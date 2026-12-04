@@ -6,3 +6,4 @@ app/RustLib/
 app/Sources/scritto_coreFFI/include/scritto_coreFFI.h
 app/Sources/scritto_coreFFI/include/module.modulemap
 app/Sources/ScrittoCore/scritto_core.swift
+app/.build-swiftc/
