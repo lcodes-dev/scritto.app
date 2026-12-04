@@ -14,7 +14,7 @@
 
 ## To improve later
 
-- Links in emails do nothing yet: clicks are blocked inside the email, but are not opened in the browser.
-- The Today count in the sidebar is only refreshed while Today is on screen.
+- Links in emails open in the browser through the web view's refused-navigation event, whose `url` field is missing
+  from NSH's TypeScript types. Checked in code on Linux; confirm on the Mac.
 - Inbox rows are drawn as separate rows, not inside one rounded card as in the prototype.
 - Motion: pages and the email view switch instantly; add the short slide-up for an opening email.

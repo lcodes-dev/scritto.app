@@ -1,7 +1,7 @@
 // One email, drawn over the list it was opened from. Back (or Esc) returns.
-import { Text, View, WebView } from "nsh";
+import { openUrl, Text, View, WebView } from "nsh";
 import type { MessageScreen } from "../core-types/MessageScreen";
-import { closeMessage, page, perform } from "../store";
+import { closeMessage, page, performAndClose } from "../store";
 import { Avatar } from "../ui/Avatar";
 import { Button, ToolbarDivider } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -21,18 +21,7 @@ function pageForEmailBody(bodyHtml: string) {
 }
 
 export function MessagePage(props: { message: MessageScreen }) {
-  const archiveAndClose = () => {
-    perform({ type: "archiveMessage", messageId: props.message.messageId });
-    closeMessage();
-  };
-  const markUnreadAndClose = () => {
-    perform({ type: "markMessageAsUnread", messageId: props.message.messageId });
-    closeMessage();
-  };
-  const trashAndClose = () => {
-    perform({ type: "moveMessageToTrash", messageId: props.message.messageId });
-    closeMessage();
-  };
+  const messageId = () => props.message.messageId;
   return (
     <View class="absolute inset-0 bg-card">
       <View class="h-[50px] flex-row items-center gap-1 border-b border-border px-4">
@@ -45,10 +34,10 @@ export function MessagePage(props: { message: MessageScreen }) {
         />
         <ToolbarDivider />
         <If when={props.message.isInInbox}>
-          <Button label="Done" icon="done" look="quiet" hint="Archive (E)" onPress={archiveAndClose} />
+          <Button label="Done" icon="done" look="quiet" hint="Archive (E)" onPress={() => performAndClose({ type: "archiveMessage", messageId: messageId() })} />
         </If>
-        <Button label="Unread" icon="unread" look="quiet" hint="Mark as unread (U)" onPress={markUnreadAndClose} />
-        <Button label="Trash" icon="trash" look="quiet" hint="Move to Trash" onPress={trashAndClose} />
+        <Button label="Unread" icon="unread" look="quiet" hint="Mark as unread (U)" onPress={() => performAndClose({ type: "markMessageAsUnread", messageId: messageId() })} />
+        <Button label="Trash" icon="trash" look="quiet" hint="Move to Trash" onPress={() => performAndClose({ type: "moveMessageToTrash", messageId: messageId() })} />
       </View>
 
       <View class="w-full self-center gap-2.5 px-6 pb-2 pt-5" style={{ maxWidth: COLUMN_WIDTH + 48 }}>
@@ -90,6 +79,11 @@ export function MessagePage(props: { message: MessageScreen }) {
           javaScriptEnabled={false}
           incognito
           allowNavigation={[]}
+          onError={(error) => {
+            // A click on a link is a refused navigation: the link opens in the browser instead.
+            const { code, url } = error as { code?: string; url?: string };
+            if (code === "ERR_ACCESS_DENIED" && url?.match(/^(https?|mailto):/)) openUrl(url);
+          }}
           class="flex-1"
         />
       </View>

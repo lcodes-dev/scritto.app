@@ -4,6 +4,7 @@ mod html_mail;
 mod inbox;
 mod mail_store;
 mod message;
+mod sidebar;
 mod time_labels;
 mod today;
 mod user_actions;
@@ -19,6 +20,7 @@ use tokio::sync::watch;
 
 pub use inbox::{InboxFilters, InboxRow, InboxScreen};
 pub use message::MessageScreen;
+pub use sidebar::SidebarScreen;
 pub use today::{TodayRow, TodayScreen, TodaySection};
 pub use user_actions::{ActionResult, UserAction};
 
@@ -57,6 +59,10 @@ impl Scritto {
         demo_mailbox::create_demo_mailbox(&mut self.changes(), &self.vault_folder, message_count, &self.now())?;
         self.announce_change();
         Ok(())
+    }
+
+    pub fn read_sidebar_screen(&self) -> Result<SidebarScreen> {
+        sidebar::read_sidebar_screen(&self.screens(), &self.now())
     }
 
     pub fn read_today_screen(&self) -> Result<TodayScreen> {

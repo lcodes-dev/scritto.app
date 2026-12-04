@@ -8,6 +8,7 @@ import { Core } from "scritto-native";
 import type { ActionResult } from "./core-types/ActionResult";
 import type { InboxScreen } from "./core-types/InboxScreen";
 import type { MessageScreen } from "./core-types/MessageScreen";
+import type { SidebarScreen } from "./core-types/SidebarScreen";
 import type { TodayScreen } from "./core-types/TodayScreen";
 import type { UserAction } from "./core-types/UserAction";
 
@@ -19,12 +20,14 @@ Core.openProfile(process.dataDir ? path.join(process.dataDir, "profile") : null)
 
 const currentPage = signal<Page>("today");
 const inboxSearchText = signal("");
+const sidebarScreen = signal(readSidebarScreen());
 const todayScreen = signal(readTodayScreen());
 const inboxScreen = signal(readInboxScreen(0, INBOX_ROWS_PER_READ));
 const openMessage = signal<MessageScreen | null>(null);
 const latestConfirmation = signal<ActionResult | null>(null);
 
 export const page = () => currentPage();
+export const sidebar = () => sidebarScreen();
 export const today = () => todayScreen();
 export const inbox = () => inboxScreen();
 export const searchText = () => inboxSearchText();
@@ -64,6 +67,12 @@ export function perform(action: UserAction) {
   if (result.confirmation) latestConfirmation.set(result);
 }
 
+/** For actions on the open email that take it off screen (Done, Unread, Trash). */
+export function performAndClose(action: UserAction) {
+  perform(action);
+  closeMessage();
+}
+
 export function dismissConfirmation() {
   latestConfirmation.set(null);
 }
@@ -78,6 +87,7 @@ export async function keepScreensUpToDate() {
 }
 
 function readScreensOnDisplay() {
+  sidebarScreen.set(readSidebarScreen());
   if (currentPage() === "today") todayScreen.set(readTodayScreen());
   if (currentPage() === "inbox") {
     const rowsOnScreen = Math.max(inboxScreen().rows.length, INBOX_ROWS_PER_READ);
@@ -85,6 +95,10 @@ function readScreensOnDisplay() {
   }
   const shown = openMessage();
   if (shown) openMessage.set(Core.readMessageScreen(shown.messageId) as MessageScreen | null);
+}
+
+function readSidebarScreen() {
+  return Core.readSidebarScreen() as SidebarScreen;
 }
 
 function readTodayScreen() {

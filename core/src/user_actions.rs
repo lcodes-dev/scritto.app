@@ -193,6 +193,14 @@ fn apply_change_locally(transaction: &Transaction, message_id: &str, kind: Chang
     Ok(())
 }
 
+struct ChangeToUndo {
+    change_id: String,
+    message_id: String,
+    kind: String,
+    value_before: String,
+    state: String,
+}
+
 fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
     let last_action: Option<(String, String)> = transaction
         .query_row(
@@ -215,28 +223,28 @@ fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
     )?;
     let changes = statement
         .query_map(params![user_action_id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, String>(4)?,
-            ))
+            Ok(ChangeToUndo {
+                change_id: row.get(0)?,
+                message_id: row.get(1)?,
+                kind: row.get(2)?,
+                value_before: row.get(3)?,
+                state: row.get(4)?,
+            })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let undo = UserActionRecord::new("Undo", false);
-    for (change_id, message_id, kind, value_before, state) in changes {
-        let kind = ChangeKind::from_str(&kind)?;
-        if state == "waiting" {
-            apply_change_locally(transaction, &message_id, kind, &value_before)?;
-            transaction.execute("DELETE FROM pending_changes WHERE id = ?1", params![change_id])?;
+    for change in changes {
+        let kind = ChangeKind::from_str(&change.kind)?;
+        if change.state == "waiting" {
+            apply_change_locally(transaction, &change.message_id, kind, &change.value_before)?;
+            transaction.execute("DELETE FROM pending_changes WHERE id = ?1", params![change.change_id])?;
         } else {
             transaction.execute(
                 "UPDATE pending_changes SET can_be_undone = 0 WHERE id = ?1",
-                params![change_id],
+                params![change.change_id],
             )?;
-            change_message(transaction, &undo, &message_id, kind, &value_before)?;
+            change_message(transaction, &undo, &change.message_id, kind, &change.value_before)?;
         }
     }
     Ok(ActionResult {

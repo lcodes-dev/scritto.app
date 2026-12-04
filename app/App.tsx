@@ -9,12 +9,12 @@ import { TodayPage } from "./src/pages/TodayPage";
 import {
   closeMessage,
   goToPage,
-  inbox,
   keepScreensUpToDate,
   message,
   page,
   perform,
-  today,
+  performAndClose,
+  sidebar,
   type Page,
 } from "./src/store";
 import { Icon, type IconName } from "./src/ui/Icon";
@@ -25,15 +25,11 @@ keymap.bind("escape", closeMessage);
 keymap.bind("mod+z", () => perform({ type: "undoLastAction" }));
 keymap.bind("e", () => {
   const shown = message();
-  if (!shown?.isInInbox) return;
-  perform({ type: "archiveMessage", messageId: shown.messageId });
-  closeMessage();
+  if (shown?.isInInbox) performAndClose({ type: "archiveMessage", messageId: shown.messageId });
 });
 keymap.bind("u", () => {
   const shown = message();
-  if (!shown) return;
-  perform({ type: "markMessageAsUnread", messageId: shown.messageId });
-  closeMessage();
+  if (shown) performAndClose({ type: "markMessageAsUnread", messageId: shown.messageId });
 });
 
 keepScreensUpToDate();
@@ -59,11 +55,10 @@ function SidebarItem(props: { label: string; icon: IconName; target: Page; count
 }
 
 function Sidebar() {
-  const thingsNeedingYou = () => today().needsYou.reduce((sum, section) => sum + section.rows.length, 0);
   return (
     <View class="w-[236px] gap-px border-r border-border bg-sidebar px-2.5 py-3 max-[640px]:hidden">
-      <SidebarItem label="Today" icon="today" target="today" count={thingsNeedingYou()} />
-      <SidebarItem label="Inbox" icon="inbox" target="inbox" count={inbox().unreadMessageCount} />
+      <SidebarItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} />
+      <SidebarItem label="Inbox" icon="inbox" target="inbox" count={sidebar().unreadInInbox} />
     </View>
   );
 }

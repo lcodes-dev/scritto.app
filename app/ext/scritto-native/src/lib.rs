@@ -47,6 +47,11 @@ impl Core {
         Ok(())
     }
 
+    /// The counts next to the pages in the sidebar.
+    pub fn read_sidebar_screen() -> Result<JsonValue> {
+        to_json(scritto()?.read_sidebar_screen()?)
+    }
+
     /// The Today page.
     pub fn read_today_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_today_screen()?)

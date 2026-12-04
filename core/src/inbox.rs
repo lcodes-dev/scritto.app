@@ -49,8 +49,9 @@ pub fn read_inbox_screen(
     let search_query = full_text_search_query(&filters.search_text);
     let title = if search_query.is_some() { "Search" } else { "Inbox" };
 
+    // ?1 is the search query, which is null (and unused) for the inbox itself.
     let matching_messages = match search_query {
-        None => "FROM messages WHERE ?1 IS NULL AND messages.mailbox = 'inbox'",
+        None => "FROM messages WHERE messages.mailbox = 'inbox' AND ?1 IS NULL",
         Some(_) => {
             "FROM messages WHERE messages.mailbox != 'trash'
                AND messages.id IN (SELECT message_id FROM message_search WHERE message_search MATCH ?1)"
