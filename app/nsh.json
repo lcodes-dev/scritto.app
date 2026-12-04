@@ -1,0 +1,20 @@
+{
+  "name": "Scritto",
+  "id": "app.scritto.mail",
+  "version": "0.1.0",
+  "build": 1,
+  "theme": "theme.json",
+  "singleInstance": true,
+  "dependencies": {
+    "scritto-native": {
+      "path": "ext/scritto-native"
+    }
+  },
+  "capabilities": {
+    "application": true,
+    "windows": true,
+    "webview": {
+      "hosts": []
+    }
+  }
+}

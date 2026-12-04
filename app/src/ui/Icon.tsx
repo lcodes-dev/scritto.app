@@ -1,0 +1,40 @@
+// Line icons drawn on a 24-unit grid, one stroke weight, tinted with a theme color.
+import { Image, token } from "nsh";
+
+const ICON_PATHS = {
+  today: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  inbox: "M3 13h5l2 3h4l2-3h5M5.5 5h13l2.5 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  back: "M15 6l-6 6 6 6",
+  done: "M20 6L9 17l-5-5",
+  unread: "M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  attachment: "M20.5 11.5l-8.6 8.6a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-8",
+  mail: "M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6",
+  close: "M6 6l12 12M18 6L6 18",
+} as const;
+
+export type IconName = keyof typeof ICON_PATHS;
+export type IconColor = "foreground" | "muted-foreground" | "faint" | "primary" | "primary-foreground" | "toast-foreground";
+
+function svgFor(name: IconName) {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" ` +
+    `stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON_PATHS[name]}"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+export function Icon(props: { name: IconName; color?: IconColor; size?: number }) {
+  return (
+    <Image
+      src={svgFor(props.name)}
+      accessibilityElementsHidden
+      style={{
+        width: props.size ?? 16,
+        height: props.size ?? 16,
+        tintColor: token(props.color ?? "muted-foreground"),
+        pointerEvents: "none",
+      }}
+    />
+  );
+}

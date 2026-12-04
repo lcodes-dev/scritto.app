@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "scritto-native",
+      "version": "0.1.0",
+      "path": "ext/scritto-native",
+      "module": "scritto-native"
+    }
+  ]
+}

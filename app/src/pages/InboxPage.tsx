@@ -1,0 +1,79 @@
+// Inbox: the list only. A row opens its email on top of the list.
+import { List, Text, View } from "nsh";
+import { Button as BaseButton, Input } from "nsh/base";
+import type { InboxRow } from "../core-types/InboxRow";
+import { inbox, loadMoreInboxRows, searchInbox, searchText, showMessage } from "../store";
+import { Avatar } from "../ui/Avatar";
+import { Icon } from "../ui/Icon";
+import { COLUMN_WIDTH, PageHeader } from "../ui/Layout";
+
+export function InboxPage() {
+  const startsNewSection = (row: InboxRow, index: number) =>
+    index === 0 || inbox().rows[index - 1]?.daySectionLabel !== row.daySectionLabel;
+  return (
+    <View class="flex-1">
+      <PageHeader title={inbox().title}>
+        <View class="h-[30px] w-72 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2">
+          <Icon name="search" size={15} color="faint" />
+          <Input
+            value={searchText()}
+            onChange={({ value }) => searchInbox(value)}
+            placeholder="Search"
+            accessibilityLabel="Search all mail"
+            class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"
+          />
+        </View>
+      </PageHeader>
+      <List
+        each={inbox().rows}
+        keyExtractor={(row) => row.messageId}
+        estimatedItemSize={52}
+        onLoadMore={loadMoreInboxRows}
+        class="flex-1"
+        contentClass="pb-10"
+        empty={<Text class="p-8 text-center text-muted-foreground">Nothing matches your search.</Text>}
+      >
+        {(row, index) => (
+          <View class="w-full self-center px-6" style={{ maxWidth: COLUMN_WIDTH + 48 }}>
+            <If when={startsNewSection(row(), index())}>
+              <Text role="header" class="px-1 pb-2 pt-5 text-xs font-semibold text-faint">
+                {row().daySectionLabel}
+              </Text>
+            </If>
+            <InboxRowButton row={row()} />
+          </View>
+        )}
+      </List>
+    </View>
+  );
+}
+
+function InboxRowButton(props: { row: InboxRow }) {
+  const weight = () => (props.row.isUnread ? "font-semibold" : "font-normal");
+  return (
+    <BaseButton
+      onPress={() => showMessage(props.row.messageId)}
+      accessibilityLabel={`${props.row.isUnread ? "Unread. " : ""}${props.row.senderName}, ${props.row.subject}, ${props.row.timeLabel}`}
+      class="flex-row items-center gap-2.5 border-b border-border bg-card px-4 py-[7px] hover:bg-hover focus-visible:bg-selected"
+    >
+      <View class={`h-1.5 w-1.5 rounded-full ${props.row.isUnread ? "bg-primary" : ""}`} />
+      <Avatar name={props.row.senderName} />
+      <View class="flex-1 gap-px">
+        <View class="flex-row items-center gap-1.5">
+          <Text class={`line-clamp-1 flex-1 text-[13.5px] text-foreground ${weight()}`}>
+            {props.row.senderName}
+          </Text>
+          <If when={props.row.hasAttachments}>
+            <Icon name="attachment" size={13} color="faint" />
+          </If>
+          <Text class="text-xs text-faint">{props.row.timeLabel}</Text>
+          <View class="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: props.row.accountColor }} />
+        </View>
+        <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">
+          <Text class={`text-foreground ${weight()}`}>{props.row.subject}</Text>
+          {` · ${props.row.preview}`}
+        </Text>
+      </View>
+    </BaseButton>
+  );
+}

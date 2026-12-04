@@ -1,0 +1,15 @@
+[package]
+name = "scritto-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+# Keep at the version of the nsh CLI that builds the app (nsh --version).
+nsh-core = "=0.8.1"
+scritto-core = { path = "../../../core" }
+serde = "1"
+serde_json = "1"
