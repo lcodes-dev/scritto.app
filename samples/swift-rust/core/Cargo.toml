@@ -1,0 +1,13 @@
+[package]
+name = "scritto_core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+# staticlib: linked into the Swift app. cdylib: used by uniffi-bindgen to read metadata.
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "scritto_core"
+
+[dependencies]
+uniffi = "0.33"
