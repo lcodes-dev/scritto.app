@@ -10,7 +10,7 @@
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use scritto_core::{
-    core_version, BundleCard, MailStore, MessageSummary, RowKind, SenderDecision, TodayRow,
+    Action, BundleCard, Core, Listener, MessageSummary, RowKind, SenderDecision, Topic, TodayRow,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 use webkit6::prelude::*;
@@ -52,7 +52,7 @@ struct MessageWidgets {
 }
 
 struct Ui {
-    store: Arc<MailStore>,
+    core: Arc<Core>,
     page: RefCell<Page>,
     opened: RefCell<Option<String>>,
     query: RefCell<String>,
@@ -86,7 +86,7 @@ fn main() -> glib::ExitCode {
 }
 
 fn build_window(app: &adw::Application) {
-    let store = MailStore::demo();
+    let core = Core::demo();
 
     // ----- sidebar -------------------------------------------------------
     let sidebar = gtk::ListBox::new();
@@ -96,7 +96,7 @@ fn build_window(app: &adw::Application) {
     sidebar.append(&sidebar_row("weather-clear-symbolic", "Today", None));
     sidebar.append(&sidebar_row("mail-unread-symbolic", "Inbox", Some(&unread_badge)));
 
-    let version = gtk::Label::new(Some(&core_version()));
+    let version = gtk::Label::new(Some(&core.version()));
     version.add_css_class("version");
     version.set_xalign(0.0);
     let side_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -160,7 +160,7 @@ fn build_window(app: &adw::Application) {
     window.add_breakpoint(bp);
 
     let ui = Rc::new(Ui {
-        store,
+        core,
         page: RefCell::new(Page::Today),
         opened: RefCell::new(None),
         query: RefCell::new(String::new()),
@@ -189,7 +189,7 @@ fn build_window(app: &adw::Application) {
         let ui2 = ui.clone();
         search.connect_search_changed(move |e| {
             *ui2.query.borrow_mut() = e.text().to_string();
-            ui2.refresh();
+            ui2.reload(&[Topic::Inbox]);
         });
     }
     {
@@ -232,7 +232,19 @@ fn build_window(app: &adw::Application) {
         window.add_controller(dbg);
     }
 
-    ui.refresh();
+    // The core says which screens changed (from any thread); re-read them on
+    // the GTK main loop. This is the whole Linux side of the change plumbing.
+    let (tx, rx) = async_channel::unbounded();
+    ui.core.subscribe(Arc::new(ChannelListener(tx)));
+    let weak = Rc::downgrade(&ui);
+    glib::spawn_future_local(async move {
+        while let Ok(topics) = rx.recv().await {
+            let Some(ui) = weak.upgrade() else { break };
+            ui.reload(&topics);
+        }
+    });
+
+    ui.reload(&[Topic::Today, Topic::Inbox]);
     let start = match std::env::var("SCRITTO_PAGE").as_deref() {
         Ok("inbox") => Page::Inbox,
         _ => Page::Today,
@@ -280,7 +292,7 @@ impl Ui {
     }
 
     fn open(self: &Rc<Self>, id: &str) {
-        let Ok(d) = self.store.open_message(id.to_string()) else { return };
+        let Ok(d) = self.core.message(id.to_string()) else { return };
         let s = &d.summary;
         let m = &self.msg;
         m.back_label.set_label(self.page.borrow().title());
@@ -299,7 +311,7 @@ impl Ui {
         *self.opened.borrow_mut() = Some(s.id.clone());
         self.stack.set_transition_type(gtk::StackTransitionType::OverUp);
         self.stack.set_visible_child_name("message");
-        self.refresh();
+        self.send(Action::OpenMessage { id: id.to_string() });
     }
 
     fn close(&self) {
@@ -312,25 +324,31 @@ impl Ui {
     fn mark_replied(self: &Rc<Self>) {
         let id = self.opened.borrow().clone();
         if let Some(id) = id {
-            let _ = self.store.mark_replied(id);
-            self.refresh();
+            self.send(Action::MarkReplied { id });
             self.close();
         }
     }
 
-    /// Rebuilds both pages from the core. Fine for a sample; the real app
-    /// would use gio::ListStore + ListView for 50k-message inboxes.
-    fn refresh(self: &Rc<Self>) {
-        let n = self.store.unread_count();
-        self.unread_badge.set_label(&if n > 0 { n.to_string() } else { String::new() });
-        self.build_today();
-        self.build_inbox();
+    /// The only write path. Errors would become a toast in the real app.
+    fn send(&self, action: Action) {
+        let _ = self.core.dispatch(action);
+    }
+
+    /// Re-reads the screens the core says changed. Rebuilding is fine for a
+    /// sample; the real app would use gio::ListStore + ListView for big inboxes.
+    fn reload(self: &Rc<Self>, topics: &[Topic]) {
+        if topics.contains(&Topic::Today) {
+            self.build_today();
+        }
+        if topics.contains(&Topic::Inbox) {
+            self.build_inbox();
+        }
     }
 
     fn build_today(self: &Rc<Self>) {
         clear(&self.today_box);
         let b = &self.today_box;
-        let t = self.store.today();
+        let t = self.core.today();
         b.append(&label(&t.greeting, &["greeting"]));
         let date = glib::DateTime::now_local().unwrap().format("%A %-d %B %Y").unwrap();
         b.append(&label(&date, &["dim-label"]));
@@ -413,8 +431,7 @@ impl Ui {
                     btn.add_css_class("small-button");
                     let (ui, id) = (self.clone(), id.clone());
                     btn.connect_clicked(move |_| {
-                        let _ = ui.store.decide_sender(id.clone(), d.clone());
-                        ui.refresh();
+                        ui.send(Action::DecideSender { message_id: id.clone(), decision: d.clone() });
                     });
                     btns.append(&btn);
                 }
@@ -437,7 +454,10 @@ impl Ui {
     fn build_inbox(self: &Rc<Self>) {
         clear(&self.inbox_box);
         let q = self.query.borrow().clone();
-        let msgs = self.store.search(q.clone());
+        let inbox = self.core.inbox(q.clone());
+        let n = inbox.unread;
+        self.unread_badge.set_label(&if n > 0 { n.to_string() } else { String::new() });
+        let msgs = inbox.messages;
         self.inbox_box.append(&section_label("Today", Some(msgs.len())));
         if msgs.is_empty() {
             self.inbox_box.append(&label(&format!("No emails match “{q}”."), &["dim-label"]));
@@ -456,6 +476,15 @@ impl Ui {
 // ---------------------------------------------------------------------------
 // Widgets
 // ---------------------------------------------------------------------------
+
+/// Forwards change notices from the core to the GTK main loop.
+struct ChannelListener(async_channel::Sender<Vec<Topic>>);
+
+impl Listener for ChannelListener {
+    fn changed(&self, topics: Vec<Topic>) {
+        let _ = self.0.send_blocking(topics);
+    }
+}
 
 fn page_shell(title: &str, body: &gtk::Box, title_widget: Option<&gtk::SearchEntry>) -> adw::ToolbarView {
     body.set_margin_start(28);

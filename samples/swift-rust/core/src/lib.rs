@@ -105,7 +105,7 @@ impl std::fmt::Display for CoreError {
 }
 
 // ---------------------------------------------------------------------------
-// The store (becomes a Swift class backed by an Arc)
+// Internal state (never crosses the bridge)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
@@ -143,182 +143,244 @@ pub(crate) struct State {
     pub blocked: Vec<String>,
 }
 
+// ---------------------------------------------------------------------------
+// The bridge surface: one object, one action enum, one listener.
+//
+// Front ends (SwiftUI via UniFFI, GTK4 directly in Rust) only ever:
+//   1. read a whole screen  (`today`, `inbox`, `message`)
+//   2. send an `Action`     (`dispatch`)
+//   3. hear which screens changed (`Listener::changed`) and re-read them.
+// Adding a feature adds an enum variant or a screen record, never new glue.
+// ---------------------------------------------------------------------------
+
+/// Everything the user can do. New features add variants here.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum Action {
+    /// Opening an email marks it read (the real core syncs this upstream).
+    OpenMessage { id: String },
+    /// Per the agreed UX, replying also ticks the linked to-do and reminder.
+    MarkReplied { id: String },
+    /// Approve or block a sender from the "New senders" list.
+    DecideSender { message_id: String, decision: SenderDecision },
+}
+
+/// A screen whose data changed. Front ends re-read only these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum Topic {
+    Today,
+    Inbox,
+    Message,
+}
+
+/// Implemented by each front end (a Swift class, or a Rust struct in GTK).
+/// May be called from any thread: hop to the UI thread before touching UI.
+#[uniffi::export(with_foreign)]
+pub trait Listener: Send + Sync {
+    fn changed(&self, topics: Vec<Topic>);
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct InboxView {
+    /// Newest first. Blocked and not-yet-approved senders never appear.
+    pub messages: Vec<MessageSummary>,
+    pub unread: u32,
+}
+
 #[derive(uniffi::Object)]
-pub struct MailStore {
+pub struct Core {
     state: Mutex<State>,
+    listeners: Mutex<Vec<Arc<dyn Listener>>>,
 }
 
 #[uniffi::export]
-impl MailStore {
-    /// A store pre-filled with a small fake mailbox.
+impl Core {
+    /// A core pre-filled with a small fake mailbox.
     #[uniffi::constructor]
     pub fn demo() -> Arc<Self> {
-        Arc::new(Self { state: Mutex::new(demo::state()) })
+        Arc::new(Self { state: Mutex::new(demo::state()), listeners: Mutex::new(Vec::new()) })
     }
+
+    pub fn version(&self) -> String {
+        format!("scritto_core {}", env!("CARGO_PKG_VERSION"))
+    }
+
+    pub fn subscribe(&self, listener: Arc<dyn Listener>) {
+        self.listeners.lock().unwrap().push(listener);
+    }
+
+    /// The single write entry point. Applies the action locally (local-first:
+    /// it never waits on the network) and then tells listeners what changed.
+    pub fn dispatch(&self, action: Action) -> Result<(), CoreError> {
+        let topics = {
+            let mut s = self.state.lock().unwrap();
+            apply(&mut s, action)?
+        };
+        // Lock released before calling out, so listeners may read straight away.
+        for l in self.listeners.lock().unwrap().clone() {
+            l.changed(topics.clone());
+        }
+        Ok(())
+    }
+
+    // ----- screens (read-only) --------------------------------------------
 
     /// Everything the Today page shows, in display order.
     pub fn today(&self) -> TodayView {
         let s = self.state.lock().unwrap();
+        today_view(&s)
+    }
 
-        let reply: Vec<TodayRow> = s
-            .messages
-            .iter()
-            .filter(|m| m.needs_reply)
-            .map(|m| row(&m.detail.summary, RowKind::Reply, ""))
-            .collect();
-
-        let todos: Vec<TodayRow> = s
-            .todos
-            .iter()
-            .filter(|t| !t.done)
-            .map(|t| TodayRow {
-                id: t.id.clone(),
-                kind: RowKind::Todo,
-                title: t.title.clone(),
-                detail: "To-do".into(),
-                time_label: t.due_label.clone(),
-                message_id: t.message_id.clone(),
-            })
-            .collect();
-
-        let reminders: Vec<TodayRow> = s
-            .reminders
-            .iter()
-            .filter(|r| !r.done)
-            .map(|r| TodayRow {
-                id: r.id.clone(),
-                kind: RowKind::Reminder,
-                title: r.title.clone(),
-                detail: "Reminder".into(),
-                time_label: r.time_label.clone(),
-                message_id: r.message_id.clone(),
-            })
-            .collect();
-
-        let new_to_read: Vec<TodayRow> = s
-            .messages
-            .iter()
-            .filter(|m| m.detail.summary.unread && !m.needs_reply && !m.from_new_sender)
-            .map(|m| row(&m.detail.summary, RowKind::NewToRead, &m.detail.summary.from_name))
-            .collect();
-
-        let new_senders: Vec<TodayRow> = s
-            .messages
-            .iter()
-            .filter(|m| m.from_new_sender)
-            .map(|m| {
-                let mut r = row(&m.detail.summary, RowKind::NewSender, "");
-                r.title = m.detail.summary.from_name.clone();
-                r.detail = m.detail.summary.from_address.clone();
-                r
-            })
-            .collect();
-
-        let needs_you = [
-            ("Reply", reply),
-            ("To-dos due", todos),
-            ("Reminders", reminders),
-            ("New to read", new_to_read),
-            ("New senders", new_senders),
-        ]
-        .into_iter()
-        .filter(|(_, rows)| !rows.is_empty())
-        .map(|(title, rows)| TodaySection { title: title.into(), rows })
-        .collect();
-
-        TodayView {
-            greeting: "Good morning".into(),
-            needs_you,
-            coming_up: s.events.clone(),
-            bundles: s.bundles.clone(),
+    /// Inbox list filtered by a free-text query ("" = everything).
+    pub fn inbox(&self, query: String) -> InboxView {
+        let s = self.state.lock().unwrap();
+        let q = query.trim().to_lowercase();
+        let visible = s.messages.iter().filter(|m| !m.from_new_sender);
+        InboxView {
+            unread: visible.clone().filter(|m| m.detail.summary.unread).count() as u32,
+            messages: visible
+                .map(|m| m.detail.summary.clone())
+                .filter(|m| {
+                    q.is_empty()
+                        || [&m.from_name, &m.from_address, &m.subject, &m.preview]
+                            .iter()
+                            .any(|f| f.to_lowercase().contains(&q))
+                })
+                .collect(),
         }
     }
 
-    /// Inbox list, newest first. Blocked senders never appear.
-    pub fn inbox(&self) -> Vec<MessageSummary> {
+    /// One email, for the reading pane.
+    pub fn message(&self, id: String) -> Result<MessageDetail, CoreError> {
         let s = self.state.lock().unwrap();
         s.messages
             .iter()
-            .filter(|m| !m.from_new_sender)
-            .map(|m| m.detail.summary.clone())
-            .collect()
-    }
-
-    /// Case-insensitive search over sender, subject and preview.
-    pub fn search(&self, query: String) -> Vec<MessageSummary> {
-        let q = query.trim().to_lowercase();
-        if q.is_empty() {
-            return self.inbox();
-        }
-        self.inbox()
-            .into_iter()
-            .filter(|m| {
-                [&m.from_name, &m.from_address, &m.subject, &m.preview]
-                    .iter()
-                    .any(|f| f.to_lowercase().contains(&q))
-            })
-            .collect()
-    }
-
-    /// Opens an email. Marks it read (the real app would sync this upstream).
-    pub fn open_message(&self, id: String) -> Result<MessageDetail, CoreError> {
-        let mut s = self.state.lock().unwrap();
-        let m = find_mut(&mut s, &id)?;
-        m.detail.summary.unread = false;
-        Ok(m.detail.clone())
-    }
-
-    /// Records that the user replied. Per the agreed UX this also ticks the
-    /// linked to-do and reminder.
-    pub fn mark_replied(&self, id: String) -> Result<(), CoreError> {
-        let mut s = self.state.lock().unwrap();
-        let m = find_mut(&mut s, &id)?;
-        m.needs_reply = false;
-        m.detail.summary.unread = false;
-        m.detail.summary.linked_todo = None;
-        for t in s.todos.iter_mut().filter(|t| t.message_id.as_deref() == Some(&id)) {
-            t.done = true;
-        }
-        for r in s.reminders.iter_mut().filter(|r| r.message_id.as_deref() == Some(&id)) {
-            r.done = true;
-        }
-        Ok(())
-    }
-
-    /// Approve or block a sender from the "New senders" list.
-    pub fn decide_sender(&self, message_id: String, decision: SenderDecision) -> Result<(), CoreError> {
-        let mut s = self.state.lock().unwrap();
-        let address = find_mut(&mut s, &message_id)?.detail.summary.from_address.clone();
-        let domain = address.split('@').nth(1).unwrap_or_default().to_string();
-        match decision {
-            SenderDecision::Allow => {
-                for m in s.messages.iter_mut().filter(|m| m.detail.summary.from_address == address) {
-                    m.from_new_sender = false;
-                }
-            }
-            SenderDecision::BlockSender => {
-                s.messages.retain(|m| m.detail.summary.from_address != address);
-                s.blocked.push(address);
-            }
-            SenderDecision::BlockDomain => {
-                let suffix = format!("@{domain}");
-                s.messages.retain(|m| !m.detail.summary.from_address.ends_with(&suffix));
-                s.blocked.push(suffix);
-            }
-        }
-        Ok(())
-    }
-
-    pub fn unread_count(&self) -> u32 {
-        let s = self.state.lock().unwrap();
-        s.messages.iter().filter(|m| !m.from_new_sender && m.detail.summary.unread).count() as u32
+            .find(|m| m.detail.summary.id == id)
+            .map(|m| m.detail.clone())
+            .ok_or(CoreError::NotFound { id })
     }
 }
 
-/// Version string, to check the bridge works from Swift.
-#[uniffi::export]
-pub fn core_version() -> String {
-    format!("scritto_core {}", env!("CARGO_PKG_VERSION"))
+// ---------------------------------------------------------------------------
+// Business rules (plain Rust, no FFI concerns)
+// ---------------------------------------------------------------------------
+
+fn apply(s: &mut State, action: Action) -> Result<Vec<Topic>, CoreError> {
+    use Topic::*;
+    match action {
+        Action::OpenMessage { id } => {
+            find_mut(s, &id)?.detail.summary.unread = false;
+            Ok(vec![Today, Inbox, Message])
+        }
+        Action::MarkReplied { id } => {
+            let m = find_mut(s, &id)?;
+            m.needs_reply = false;
+            m.detail.summary.unread = false;
+            m.detail.summary.linked_todo = None;
+            for t in s.todos.iter_mut().filter(|t| t.message_id.as_deref() == Some(&id)) {
+                t.done = true;
+            }
+            for r in s.reminders.iter_mut().filter(|r| r.message_id.as_deref() == Some(&id)) {
+                r.done = true;
+            }
+            Ok(vec![Today, Inbox, Message])
+        }
+        Action::DecideSender { message_id, decision } => {
+            let address = find_mut(s, &message_id)?.detail.summary.from_address.clone();
+            let domain = address.split('@').nth(1).unwrap_or_default().to_string();
+            match decision {
+                SenderDecision::Allow => {
+                    for m in s.messages.iter_mut().filter(|m| m.detail.summary.from_address == address) {
+                        m.from_new_sender = false;
+                    }
+                }
+                SenderDecision::BlockSender => {
+                    s.messages.retain(|m| m.detail.summary.from_address != address);
+                    s.blocked.push(address);
+                }
+                SenderDecision::BlockDomain => {
+                    let suffix = format!("@{domain}");
+                    s.messages.retain(|m| !m.detail.summary.from_address.ends_with(&suffix));
+                    s.blocked.push(suffix);
+                }
+            }
+            Ok(vec![Today, Inbox])
+        }
+    }
+}
+
+fn today_view(s: &State) -> TodayView {
+    let reply: Vec<TodayRow> = s
+        .messages
+        .iter()
+        .filter(|m| m.needs_reply)
+        .map(|m| row(&m.detail.summary, RowKind::Reply, ""))
+        .collect();
+
+    let todos: Vec<TodayRow> = s
+        .todos
+        .iter()
+        .filter(|t| !t.done)
+        .map(|t| TodayRow {
+            id: t.id.clone(),
+            kind: RowKind::Todo,
+            title: t.title.clone(),
+            detail: "To-do".into(),
+            time_label: t.due_label.clone(),
+            message_id: t.message_id.clone(),
+        })
+        .collect();
+
+    let reminders: Vec<TodayRow> = s
+        .reminders
+        .iter()
+        .filter(|r| !r.done)
+        .map(|r| TodayRow {
+            id: r.id.clone(),
+            kind: RowKind::Reminder,
+            title: r.title.clone(),
+            detail: "Reminder".into(),
+            time_label: r.time_label.clone(),
+            message_id: r.message_id.clone(),
+        })
+        .collect();
+
+    let new_to_read: Vec<TodayRow> = s
+        .messages
+        .iter()
+        .filter(|m| m.detail.summary.unread && !m.needs_reply && !m.from_new_sender)
+        .map(|m| row(&m.detail.summary, RowKind::NewToRead, &m.detail.summary.from_name))
+        .collect();
+
+    let new_senders: Vec<TodayRow> = s
+        .messages
+        .iter()
+        .filter(|m| m.from_new_sender)
+        .map(|m| {
+            let mut r = row(&m.detail.summary, RowKind::NewSender, "");
+            r.title = m.detail.summary.from_name.clone();
+            r.detail = m.detail.summary.from_address.clone();
+            r
+        })
+        .collect();
+
+    let needs_you = [
+        ("Reply", reply),
+        ("To-dos due", todos),
+        ("Reminders", reminders),
+        ("New to read", new_to_read),
+        ("New senders", new_senders),
+    ]
+    .into_iter()
+    .filter(|(_, rows)| !rows.is_empty())
+    .map(|(title, rows)| TodaySection { title: title.into(), rows })
+    .collect();
+
+    TodayView {
+        greeting: "Good morning".into(),
+        needs_you,
+        coming_up: s.events.clone(),
+        bundles: s.bundles.clone(),
+    }
 }
 
 fn row(m: &MessageSummary, kind: RowKind, detail: &str) -> TodayRow {

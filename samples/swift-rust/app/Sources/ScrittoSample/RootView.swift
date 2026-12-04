@@ -10,7 +10,7 @@ struct RootView: View {
             List(selection: $model.page) {
                 Label("Today", systemImage: "sun.max").tag(Page.today)
                 Label("Inbox", systemImage: "tray")
-                    .badge(Int(model.unread))
+                    .badge(Int(model.inbox.unread))
                     .tag(Page.inbox)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)

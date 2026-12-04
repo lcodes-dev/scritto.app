@@ -67,9 +67,9 @@ struct TodayRowView: View {
                 Text(row.detail).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
                 if row.kind == .newSender, let id = row.messageId {
                     HStack(spacing: 6) {
-                        Button("Allow") { model.decide(id, .allow) }
-                        Button("Block sender") { model.decide(id, .blockSender) }
-                        Button("Block domain") { model.decide(id, .blockDomain) }
+                        Button("Allow") { model.send(.decideSender(messageId: id, decision: .allow)) }
+                        Button("Block sender") { model.send(.decideSender(messageId: id, decision: .blockSender)) }
+                        Button("Block domain") { model.send(.decideSender(messageId: id, decision: .blockDomain)) }
                     }
                     .buttonStyle(PlainBordered()).padding(.top, 6)
                 }

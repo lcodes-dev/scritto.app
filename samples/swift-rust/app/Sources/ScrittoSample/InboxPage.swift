@@ -9,11 +9,11 @@ struct InboxPage: View {
         @Bindable var model = model
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                SectionLabel(text: "Today", count: model.inbox.count)
+                SectionLabel(text: "Today", count: model.inbox.messages.count)
                 Card {
-                    ForEach(model.inbox) { m in InboxRow(message: m) }
+                    ForEach(model.inbox.messages) { m in InboxRow(message: m) }
                 }
-                if model.inbox.isEmpty {
+                if model.inbox.messages.isEmpty {
                     Text("No emails match “\(model.query)”.")
                         .foregroundStyle(.secondary).padding(.vertical, 16)
                 }

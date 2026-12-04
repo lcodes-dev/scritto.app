@@ -27,8 +27,23 @@ From the agreed prototype v3, in miniature:
   (done in Rust; the Today page updates because Swift re-reads the core).
 - Sidebar unread badge and core version string come from Rust.
 
-The Swift side holds no mail logic: `AppModel` calls `MailStore` methods and
-re-reads `today()` / `search()` after each action.
+The Swift side holds no mail logic.
+
+## The bridge: one object, one action enum, one listener
+
+The core exposes a fixed, tiny surface (see `core/src/lib.rs`):
+
+| Call | What it does |
+|---|---|
+| `Core.demo()` | create the core |
+| `today()`, `inbox(query)`, `message(id)` | read one whole screen as a record |
+| `dispatch(Action)` | the only write path (`OpenMessage`, `MarkReplied`, `DecideSender`, ...) |
+| `subscribe(Listener)` | the core calls `changed([Topic])` after each change; the UI re-reads those screens |
+
+A new feature adds an `Action` variant or a screen record in Rust. UniFFI turns
+them into a Swift enum / struct, and views call `model.send(.newAction(...))`:
+no new glue on either side. The GTK4 sample uses the same three calls directly
+in Rust (listener -> `async_channel` -> GTK main loop).
 
 ## Build and run on macOS
 
@@ -74,7 +89,7 @@ cargo run -p uniffi-bindgen -- generate --library target/release/libscritto_core
 ## Layout
 
 ```
-core/src/lib.rs     API exported to Swift (records, enums, MailStore object)
+core/src/lib.rs     bridge surface (Core, Action, Topic, Listener, screen records) + rules
 core/src/demo.rs    fake mailbox
 core/tests/         behaviour tests (Today sections, replied ticks to-do, sender screening)
 app/Package.swift   C target linking the Rust lib + ScrittoCore (generated) + ScrittoSample (app)
@@ -86,11 +101,11 @@ app/Sources/ScrittoSample/
 ## Notes for the stack decision
 
 - About 390 lines of Rust and 410 of Swift (non-blank, non-comment).
-- The same `MailStore` API could back a GTK4 (gtk4-rs) front end on Linux
-  directly in Rust, with no FFI at all.
+- The same `Core` API backs the GTK4 front end (`samples/gtk4`) directly in
+  Rust, with no FFI at all.
 - UniFFI handles strings, vectors, optionals, enums, errors (Swift `throws`)
-  and objects (`MailStore` is an `Arc` on the Rust side, a class in Swift).
-  Async functions and callback interfaces (for push updates from a sync
-  engine) are also supported but not used here.
+  and objects (`Core` is an `Arc` on the Rust side, a class in Swift).
+  The `Listener` is a foreign trait (`#[uniffi::export(with_foreign)]`),
+  implemented by a 5-line Swift class. No async crosses the bridge.
 - Not covered: real IMAP, persistence, background threads, notifications,
   app bundle/signing, Linux.

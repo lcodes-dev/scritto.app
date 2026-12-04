@@ -18,7 +18,7 @@ struct MessagePage: View {
                 Spacer()
                 Button("Later") {}.buttonStyle(PlainBordered())
                 Button("Mark replied") {
-                    model.markReplied(s.id)
+                    model.send(.markReplied(id: s.id))
                     model.close()
                 }
                 .buttonStyle(PlainBordered())
