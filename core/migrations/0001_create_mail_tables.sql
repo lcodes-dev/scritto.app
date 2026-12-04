@@ -22,7 +22,7 @@ CREATE TABLE messages (
     raw_message_file TEXT NOT NULL
 );
 
-CREATE INDEX messages_by_mailbox_newest_first ON messages (mailbox, received_at DESC);
+CREATE INDEX messages_by_mailbox_newest_first ON messages (mailbox, received_at DESC, is_read);
 
 CREATE VIRTUAL TABLE message_search USING fts5 (
     message_id UNINDEXED,

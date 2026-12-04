@@ -49,12 +49,13 @@ pub fn read_inbox_screen(
     let search_query = full_text_search_query(&filters.search_text);
     let title = if search_query.is_some() { "Search" } else { "Inbox" };
 
-    // An empty search query matches every message, so one statement serves both cases.
-    let matching_messages = "
-        FROM messages JOIN accounts ON accounts.id = messages.account_id
-        WHERE (?1 IS NULL AND messages.mailbox = 'inbox')
-           OR (?1 IS NOT NULL AND messages.mailbox != 'trash'
-               AND messages.id IN (SELECT message_id FROM message_search WHERE message_search MATCH ?1))";
+    let matching_messages = match search_query {
+        None => "FROM messages WHERE ?1 IS NULL AND messages.mailbox = 'inbox'",
+        Some(_) => {
+            "FROM messages WHERE messages.mailbox != 'trash'
+               AND messages.id IN (SELECT message_id FROM message_search WHERE message_search MATCH ?1)"
+        }
+    };
 
     let (total_message_count, unread_message_count) = connection.query_row(
         &format!("SELECT count(*), coalesce(sum(NOT messages.is_read), 0) {matching_messages}"),
@@ -63,7 +64,8 @@ pub fn read_inbox_screen(
     )?;
 
     let mut statement = connection.prepare(&format!(
-        "SELECT messages.id, sender_name, subject, preview, received_at, is_read, has_attachments, accounts.color
+        "SELECT messages.id, sender_name, subject, preview, received_at, is_read, has_attachments,
+                (SELECT color FROM accounts WHERE accounts.id = messages.account_id)
          {matching_messages}
          ORDER BY received_at DESC
          LIMIT ?2 OFFSET ?3"
