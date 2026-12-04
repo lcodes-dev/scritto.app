@@ -1,0 +1,9 @@
+[package]
+name = "scritto-core"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Toy stand-in for Scritto's Rust core: fake in-memory mail, to-dos and reminders. No UI code."
+
+[dependencies]

@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["crates/scritto-core", "crates/scritto-gpui"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Blitz/Stylo are very slow unoptimised; keep dependencies at -O2 even in dev
+# builds so the HTML email renders quickly, while our own code stays fast to build.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

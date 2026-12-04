@@ -1,0 +1,27 @@
+[package]
+name = "scritto-gpui"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "GPUI sample: Today, Inbox, open email on top, Cmd/Ctrl-K palette, one HTML email via Blitz"
+
+[features]
+default = ["html"]
+# Render HTML email bodies with Blitz (Stylo + Taffy + Parley) rasterised by
+# vello_cpu into an image GPUI draws. Turn off with --no-default-features for a
+# much faster first build; HTML emails then fall back to their plain-text part.
+html = ["dep:blitz-dom", "dep:blitz-html", "dep:blitz-paint", "dep:blitz-traits", "dep:anyrender", "dep:anyrender_vello_cpu", "dep:image", "dep:smallvec"]
+
+[dependencies]
+scritto-core = { path = "../scritto-core" }
+gpui-kit = "0.12"
+
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["system-fonts", "floats", "complex-scripts", "svg"], optional = true }
+blitz-html = { version = "=0.3.0-beta.6", optional = true }
+blitz-paint = { version = "=0.3.0-beta.6", optional = true }
+blitz-traits = { version = "=0.3.0-beta.6", optional = true }
+anyrender = { version = "0.15", optional = true }
+anyrender_vello_cpu = { version = "0.19", default-features = false, optional = true }
+image = { version = "0.25", default-features = false, optional = true }
+smallvec = { version = "1", optional = true }
