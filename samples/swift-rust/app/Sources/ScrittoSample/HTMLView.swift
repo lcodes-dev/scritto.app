@@ -30,6 +30,12 @@ struct HTMLView: NSViewRepresentable {
         <style>
           :root { color-scheme: light dark; }
           body { margin: 8px 0 24px; font: 14px/1.6 -apple-system, system-ui, sans-serif; }
+          /* Emails often set a light background inline but no text colour, so in
+             dark mode the inherited light text becomes unreadable on it. An
+             inline `color` still wins over this rule. */
+          @media (prefers-color-scheme: dark) {
+            [style*="background"] { color: #1d1d1f; }
+          }
         </style></head><body>\(html)</body></html>
         """
         view.loadHTMLString(page, baseURL: nil)
