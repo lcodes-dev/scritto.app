@@ -39,7 +39,7 @@ export function MessagePage(props: { message: MessageDetail }) {
       </View>
 
       <View class="w-full self-center px-7 pt-5 pb-2 gap-2.5" style={{ maxWidth: MAX_COLUMN + 56 }}>
-        <Text class="text-foreground text-[22px] font-semibold" accessibilityRole="header">{s().subject}</Text>
+        <Text class="text-foreground text-[22px] font-semibold" role="header">{s().subject}</Text>
         <View class="flex-row items-center gap-2.5">
           <Avatar name={s().fromName} />
           <View class="flex-1 gap-px">

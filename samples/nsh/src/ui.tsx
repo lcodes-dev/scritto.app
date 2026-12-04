@@ -18,7 +18,7 @@ export const glyph: Record<RowKind, string> = {
 /** Small grey label above each group. */
 export function SectionLabel(props: { text: string; count?: number }) {
   return (
-    <View class="flex-row gap-1.5 pt-[18px] pb-1" accessibilityRole="header">
+    <View class="flex-row gap-1.5 pt-[18px] pb-1" role="header">
       <Text class="text-faint text-xs font-semibold">{props.text}</Text>
       <If when={props.count !== undefined}>
         <Text class="text-faint text-xs">{String(props.count)}</Text>
@@ -30,7 +30,7 @@ export function SectionLabel(props: { text: string; count?: number }) {
 /** A big page heading ("Needs you", "Coming up"). */
 export function Heading(props: { text: string }) {
   return (
-    <Text class="text-foreground text-[15px] font-semibold pt-6" accessibilityRole="header">
+    <Text class="text-foreground text-[15px] font-semibold pt-6" role="header">
       {props.text}
     </Text>
   );

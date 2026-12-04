@@ -8,7 +8,7 @@ export function TodayPage() {
   return (
     <Scroll class="flex-1">
       <View class="w-full self-center px-7 pb-10" style={{ maxWidth: MAX_COLUMN + 56 }}>
-        <Text class="text-foreground text-[28px] font-semibold pt-7" accessibilityRole="header">
+        <Text class="text-foreground text-[28px] font-semibold pt-7" role="header">
           {today().greeting}
         </Text>
         <Text class="text-muted-foreground">{longDate()}</Text>

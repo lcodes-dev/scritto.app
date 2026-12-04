@@ -6,9 +6,15 @@
   "theme": "theme.json",
   "singleInstance": true,
   "dependencies": {
-    "scritto-native": { "path": "ext/scritto-native" }
+    "scritto-native": {
+      "path": "ext/scritto-native"
+    }
   },
   "capabilities": {
-    "webview": { "hosts": [] }
+    "application": true,
+    "windows": true,
+    "webview": {
+      "hosts": []
+    }
   }
 }

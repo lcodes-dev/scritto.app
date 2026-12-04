@@ -1,6 +1,6 @@
 // Inbox: list only, with search. Activating a row opens the email on top.
-import { Input, Scroll, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Scroll, Text, View } from "nsh";
+import { Button, Input } from "nsh/base";
 import { inbox, open, query, setQuery, type MessageSummary } from "./store";
 import { Avatar, Card, Chip, MAX_COLUMN, SectionLabel } from "./ui";
 
@@ -8,7 +8,7 @@ export function InboxPage() {
   return (
     <View class="flex-1">
       <View class="flex-row items-center px-7 py-2.5 border-b border-border">
-        <Text class="text-foreground text-[15px] font-semibold flex-1" accessibilityRole="header">Inbox</Text>
+        <Text class="text-foreground text-[15px] font-semibold flex-1" role="header">Inbox</Text>
         <Input
           value={query()}
           onChange={({ value }) => setQuery(value)}
