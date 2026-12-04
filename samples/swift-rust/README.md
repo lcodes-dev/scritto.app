@@ -10,7 +10,7 @@ deliberately tiny and comparable in scope to the GPUI sample.
 - **`uniffi-bindgen/`**: the UniFFI CLI pinned to the same version.
 - **`app/`**: SwiftUI macOS app (SwiftPM package, macOS 14+).
 - **`build.sh`**: builds the Rust static library, generates the Swift
-  bindings, and packages both into `app/` for SwiftPM/Xcode.
+  bindings, and puts both into `app/` for SwiftPM/Xcode.
 
 ## What it shows
 
@@ -32,11 +32,12 @@ re-reads `today()` / `search()` after each action.
 
 ## Build and run on macOS
 
-Needs Xcode 15 or newer (for macOS 14 SDK and Swift 5.9) and Rust via rustup.
+Needs Rust via rustup and either Xcode 15+ or just the Command Line Tools
+(Swift 5.9+, macOS 14 SDK). `swift run` works without Xcode.
 
 ```sh
 # once
-xcode-select --install          # if you only have Command Line Tools, install Xcode instead
+xcode-select --install          # Command Line Tools are enough
 curl https://sh.rustup.rs -sSf | sh
 
 # every time the Rust core changes
@@ -53,9 +54,9 @@ swift run                       # or: open Package.swift  (then Run in Xcode)
 1. `cargo build --release -p scritto_core --target <host>` → `libscritto_core.a`
 2. `uniffi-bindgen generate --library … --language swift` →
    `scritto_core.swift`, `scritto_coreFFI.h`, `scritto_coreFFI.modulemap`
-3. `xcodebuild -create-xcframework` with the `.a` and the header/modulemap →
-   `app/Frameworks/scritto_coreFFI.xcframework`
-4. copies `scritto_core.swift` into `app/Sources/ScrittoCore/`
+3. puts the `.a` in `app/RustLib/`, the header and modulemap in
+   `app/Sources/scritto_coreFFI/include/` (a C target SwiftPM links against
+   the library), and `scritto_core.swift` in `app/Sources/ScrittoCore/`
 
 Generated files are git-ignored.
 
@@ -76,7 +77,7 @@ cargo run -p uniffi-bindgen -- generate --library target/release/libscritto_core
 core/src/lib.rs     API exported to Swift (records, enums, MailStore object)
 core/src/demo.rs    fake mailbox
 core/tests/         behaviour tests (Today sections, replied ticks to-do, sender screening)
-app/Package.swift   binary target (Rust) + ScrittoCore (generated) + ScrittoSample (app)
+app/Package.swift   C target linking the Rust lib + ScrittoCore (generated) + ScrittoSample (app)
 app/Sources/ScrittoSample/
   App.swift  AppModel.swift  RootView.swift  TodayPage.swift
   InboxPage.swift  MessagePage.swift  HTMLView.swift  Theme.swift
