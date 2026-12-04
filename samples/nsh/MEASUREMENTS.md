@@ -39,3 +39,52 @@ message in the demo inbox.
 
 `screenshots/01-today.png` … `08-narrow.png`. 01–05 light, 06–08 dark. 08 is 581 pt wide: the window would not
 resize narrower than that, although `minSize` is 420.
+
+# Linux: real Hyprland with Omarchy (4 Dec 2026, Hetzner Cloud)
+
+Hetzner CPX52 (12 vCPU AMD, 24 GB; CX43/CX53 were sold out in every EU location), Arch Linux cloud image written
+over the Debian disk. Hyprland 0.57.2 with Omarchy's current config (master `851c554`: Lua config, quickshell shell,
+Tokyo Night), GTK 4.24.2, WebKitGTK 2.54.4, Mesa 26.3.1, CPU rendering only (virtio-gpu KMS + llvmpipe).
+1920×1080 output, scale set the Omarchy way (`omarchy-hyprland-monitor-persist` + `hl.monitor`). Real mouse via
+ydotool (uinput) with the pointer placed by Hyprland, keyboard via wtype, screenshots with grim. NSH 0.8.0
+(`install.sh`), Rust 1.100.1. No Linux fixes were needed: the sample built and ran as committed.
+
+## Build and size
+
+| | |
+|---|---|
+| Clean `nsh package --target linux` | 5 min 29 s (crate 1 min 4 s, release runner 4 min 16 s), on 12 vCPU |
+| Package dir / `.tar.gz` | 36 MB / 15 MB |
+| Executable | 37.5 MB, 31.6 MB stripped; links GTK 4 + WebKitGTK 6.0, not libadwaita |
+
+## Memory (PSS from `/proc/<pid>/smaps_rollup`), scale 1.5, fresh launch each time
+
+| State | App | WebKitWebProcess | WebKitNetworkProcess | Total |
+|---|---|---|---|---|
+| Idle on Today, 9 s | 188 MB | – | – | **188 MB** |
+| Giulia's HTML email | 256 MB | 206 MB | 32 MB | **494 MB** |
+| The Slow Ledger newsletter | 279 MB | 228 MB | 32 MB | **539 MB** |
+| Giulia, then the newsletter (one session) | 302 MB | 238 MB | 32 MB | 572 MB |
+
+The web processes start on the first email, not at launch. Same box type earlier: GTK4 sample 188 / 521 MB, GPUI 143 / 191 MB.
+
+## Checks
+
+| | |
+|---|---|
+| Native Wayland | yes (`xwayland: 0`) |
+| Sharpness at 1.25 / 1.5 | sharp at both |
+| Tiling | fills the tile; at half width (621 pt) the sidebar hides and lists/email reflow |
+| Omarchy theme | follows it, live: Tokyo Night → dark, Catppuccin Latte → light without restart |
+| Mouse | sidebar, rows, Back, Mark replied, Allow, search field all work; hover highlights rows |
+| Wheel | scrolls pages and the email web view |
+| Keyboard | Ctrl+1 / Ctrl+2, Tab to a row + Return, Esc back, Ctrl+R mark replied all work |
+| Giulia's HTML email | WebKitGTK, bwrap sandbox on; text and table follow dark mode, the attachment box stays white in dark |
+| Newsletter | layout intact: header, SVG data-URI images, stat table, buttons, two columns, sponsor box. Stays light in dark mode (its own colours). In a half tile the media query kicks in: one column, header meta hidden |
+
+## Screenshots (prefix `hypr-nsh-`)
+
+`s125-01-today`, `s125-02-inbox`, `s125-03-email-html`, `s125-04-today-after-replied`, `s15-01-today`,
+`s15-02-inbox-mouse`, `s15-03-email-html`, `s15-04-dark-today`, `s15-05-tiled-half` (newsletter in a half tile),
+`s15-06-newsletter`, `s15-07-newsletter-dark`, plus `s15-08-newsletter-columns`, `s15-09-tiled-half-newsletter-1col`,
+`s15-10-tiled-half-inbox`.
