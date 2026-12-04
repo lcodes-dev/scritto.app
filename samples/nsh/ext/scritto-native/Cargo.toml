@@ -1,0 +1,15 @@
+[package]
+name = "scritto-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+# Keep at the version of the `nsh` CLI you run (nsh --version).
+nsh-core = "0.8.1"
+nsh-base = "0.8.1"
+serde_json = "1"
+# The same core the SwiftUI and GTK4 samples use.
+scritto_core = { path = "../../../swift-rust/core" }

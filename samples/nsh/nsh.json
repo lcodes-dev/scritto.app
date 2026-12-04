@@ -1,0 +1,14 @@
+{
+  "name": "Scritto NSH sample",
+  "id": "app.scritto.nshsample",
+  "version": "0.1.0",
+  "build": 1,
+  "theme": "theme.json",
+  "singleInstance": true,
+  "dependencies": {
+    "scritto-native": { "path": "ext/scritto-native" }
+  },
+  "capabilities": {
+    "webview": { "hosts": [] }
+  }
+}
