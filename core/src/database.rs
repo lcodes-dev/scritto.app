@@ -1,0 +1,28 @@
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use rusqlite::Connection;
+
+const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_create_mail_tables.sql")];
+
+pub fn open_database(database_file: &Path) -> Result<Connection> {
+    let connection = Connection::open(database_file).with_context(|| format!("opening {}", database_file.display()))?;
+    connection.pragma_update(None, "journal_mode", "WAL")?;
+    connection.pragma_update(None, "foreign_keys", "ON")?;
+    connection.pragma_update(None, "synchronous", "NORMAL")?;
+    connection.busy_timeout(std::time::Duration::from_secs(5))?;
+    Ok(connection)
+}
+
+pub fn bring_schema_up_to_date(connection: &mut Connection) -> Result<()> {
+    let applied: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let transaction = connection.transaction()?;
+    for (index, migration) in MIGRATIONS.iter().enumerate().skip(applied as usize) {
+        transaction
+            .execute_batch(migration)
+            .with_context(|| format!("applying migration {}", index + 1))?;
+    }
+    transaction.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+    transaction.commit()?;
+    Ok(())
+}

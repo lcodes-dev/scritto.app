@@ -1,0 +1,40 @@
+---
+source: core/tests/demo_mailbox.rs
+expression: "first_window.rows[..4]"
+---
+- messageId: "[message id]"
+  senderName: Sara Monti
+  subject: Quick question about the B2B area
+  preview: "Hi Lorenzo, Booked a table for four at eight, tell me if you can make it. See you soon, Sara"
+  timeLabel: "10:15"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#2F6BFF"
+- messageId: "[message id]"
+  senderName: Marco Bassi
+  subject: Documents for the December tax payment
+  preview: "Hi Lorenzo, Booked a table for four at eight, tell me if you can make it. See you soon, Marco"
+  timeLabel: "09:39"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#2F6BFF"
+- messageId: "[message id]"
+  senderName: Francesca Neri
+  subject: "Draft contract, please check"
+  preview: "Hi Lorenzo, Booked a table for four at eight, tell me if you can make it. See you soon, Francesca"
+  timeLabel: "09:17"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#2F6BFF"
+- messageId: "[message id]"
+  senderName: The Weekly Desk
+  subject: "Issue 112: working offline, on purpose"
+  preview: "This week: why more people keep their mail on their own computer."
+  timeLabel: "08:15"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#2F6BFF"
