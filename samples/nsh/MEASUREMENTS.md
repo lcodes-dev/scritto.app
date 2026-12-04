@@ -40,6 +40,20 @@ message in the demo inbox.
 `screenshots/01-today.png` … `08-narrow.png`. 01–05 light, 06–08 dark. 08 is 581 pt wide: the window would not
 resize narrower than that, although `minSize` is 420.
 
+## Newsletter (The Slow Ledger, m7), macOS, rebuilt with the new core
+
+`footprint` phys_footprint / `ps` RSS, about 9 s after the email opened. To open it without driving the UI, a
+throwaway build opened `m7` 3 s after launch (hook not committed); window at the default size.
+
+| | App | WebKit GPU | WebContent | Networking |
+|---|---|---|---|---|
+| **NSH** newsletter | 50 MB / 144 MB | 18 MB / 24 MB | 30 MB / 34 MB | 5.4 MB / 9 MB |
+| **SwiftUI** newsletter | 48 MB / 123 MB | 18 MB / 24 MB | 26 MB / 29 MB | 4.4 MB / 8 MB |
+
+Both render it intact (header, SVG images, table, buttons, two columns, sponsor box) and keep the newsletter's own
+light colours in dark mode. Screenshots: `screenshots/09-newsletter.png`, `10-newsletter-dark.png`, and
+`../swift-rust/screenshots/05-newsletter.png`, `06-newsletter-dark.png`. Rebuild: NSH release runner 1 min 57 s.
+
 # Linux: real Hyprland with Omarchy (4 Dec 2026, Hetzner Cloud)
 
 Hetzner CPX52 (12 vCPU AMD, 24 GB; CX43/CX53 were sold out in every EU location), Arch Linux cloud image written
