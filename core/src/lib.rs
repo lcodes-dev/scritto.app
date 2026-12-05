@@ -31,6 +31,7 @@ mod secrets;
 mod sender_addresses;
 mod senders;
 mod sidebar;
+mod thunderbird_import;
 mod time_labels;
 mod today;
 mod todos;
@@ -338,6 +339,24 @@ impl Scritto {
         let mbox_file = folder.join(format!("{email_address}.mbox"));
         mbox::export_mbox(&self.screens(), &self.vault_folder, account_id, &mbox_file)?;
         Ok(mbox_file.display().to_string())
+    }
+
+    /// Brings in the mail of Thunderbird's Local Folders, found under `home_folder`,
+    /// as an archived account. Returns how many emails came in.
+    pub async fn import_from_thunderbird(self: &Arc<Self>, home_folder: PathBuf) -> Result<usize> {
+        let scritto = Arc::clone(self);
+        let added_count = NETWORK_RUNTIME
+            .spawn_blocking(move || {
+                let mut connection = scritto.changes();
+                let transaction = connection.transaction()?;
+                let added_count =
+                    thunderbird_import::import_from_thunderbird(&transaction, &scritto.vault_folder, &home_folder)?;
+                transaction.commit()?;
+                anyhow::Ok(added_count)
+            })
+            .await??;
+        self.announce_change();
+        Ok(added_count)
     }
 
     pub fn read_rules_screen(&self) -> Result<RulesScreen> {

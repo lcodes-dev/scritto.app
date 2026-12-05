@@ -1,9 +1,10 @@
 // Adding a mail account: pick the provider, then sign in. Gmail and Outlook
 // sign in in the browser; the others take an (app-specific) password checked
-// with the server before the account is saved.
+// with the server before the account is saved. Old mail can also come in
+// from Thunderbird.
 import { openUrl, Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
-import { addPasswordAccount, signInInBrowser, tryWithDemoMail } from "../store";
+import { addPasswordAccount, importFromThunderbird, signInInBrowser, tryWithDemoMail } from "../store";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
@@ -70,26 +71,43 @@ export function AddAccountPage(props: { isWelcome: boolean }) {
 }
 
 function ProviderList(props: { onChoose: (provider: Provider) => void; isWelcome: boolean }) {
+  const isImporting = signal(false);
+  const importProblem = signal<string | null>(null);
+  async function bringInThunderbirdMail() {
+    if (isImporting()) return;
+    isImporting.set(true);
+    importProblem.set(await importFromThunderbird());
+    isImporting.set(false);
+  }
   return (
     <View>
       <SectionLabel text="Choose your mail provider" />
       <Card>
         <Each of={PROVIDERS} key={(choice) => choice.provider}>
           {(choice) => (
-            <BaseButton
+            <ChoiceRow
+              name={choice().name}
+              detail={choice().detail}
               onPress={() => props.onChoose(choice().provider)}
-              accessibilityLabel={`${choice().name}, ${choice().detail}`}
-              class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover focus-visible:bg-selected"
-            >
-              <Icon name="mail" />
-              <View class="flex-1 gap-px">
-                <Text class="text-[13.5px] font-semibold text-foreground">{choice().name}</Text>
-                <Text class="text-[12.5px] text-muted-foreground">{choice().detail}</Text>
-              </View>
-            </BaseButton>
+            />
           )}
         </Each>
       </Card>
+      <SectionLabel text="Or bring in old mail" />
+      <Card>
+        <ChoiceRow
+          name="Thunderbird"
+          detail={isImporting() ? "Bringing in its mail…" : "Its Local Folders, kept as an archived account"}
+          onPress={bringInThunderbirdMail}
+        />
+      </Card>
+      <If when={importProblem()}>
+        {(text) => (
+          <Text role="alert" class="px-1 pt-2 text-[13px] text-destructive">
+            {text()}
+          </Text>
+        )}
+      </If>
       <If when={props.isWelcome}>
         <View class="flex-row items-center gap-3 pt-6">
           <Text class="flex-1 text-[13px] text-muted-foreground">Just looking around? Try Scritto with made-up mail.</Text>
@@ -97,6 +115,22 @@ function ProviderList(props: { onChoose: (provider: Provider) => void; isWelcome
         </View>
       </If>
     </View>
+  );
+}
+
+function ChoiceRow(props: { name: string; detail: string; onPress: () => void }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      accessibilityLabel={`${props.name}, ${props.detail}`}
+      class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover focus-visible:bg-selected"
+    >
+      <Icon name="mail" />
+      <View class="flex-1 gap-px">
+        <Text class="text-[13.5px] font-semibold text-foreground">{props.name}</Text>
+        <Text class="text-[12.5px] text-muted-foreground">{props.detail}</Text>
+      </View>
+    </BaseButton>
   );
 }
 

@@ -167,6 +167,12 @@ impl Core {
         scritto()?.export_account_as_mbox(&account_id, &folder)
     }
 
+    /// Brings in the mail of Thunderbird's Local Folders as an archived account; returns how many emails came in.
+    pub async fn import_from_thunderbird() -> Result<usize> {
+        let home_folder = PathBuf::from(std::env::var("HOME")?);
+        scritto()?.import_from_thunderbird(home_folder).await
+    }
+
     /// The person's rules, and the choices for a new one.
     pub fn read_rules_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_rules_screen()?)

@@ -436,6 +436,23 @@ export async function addPasswordAccount(newAccount: NewPasswordAccount): Promis
   }
 }
 
+/** Resolves with what went wrong, or null once the mail is in. */
+export async function importFromThunderbird(): Promise<string | null> {
+  try {
+    const addedCount = (await Core.importFromThunderbird()) as number;
+    const added = addedCount === 1 ? "1 email" : `${addedCount} emails`;
+    latestConfirmation.set({
+      confirmation: `Brought in ${added} from Thunderbird`,
+      canBeUndone: false,
+      draftToReopen: null,
+    });
+    accountsAdded();
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
 /** Opens the provider's sign-in page in the browser, then waits for the person to sign in there. */
 export async function signInInBrowser(
   provider: "gmail" | "outlook" | "google-calendar",
