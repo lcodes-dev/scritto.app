@@ -121,8 +121,8 @@ fn candidates(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<Candid
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::calendar::{NewEvent, add_event};
     use crate::database;
+    use crate::events::{NewEvent, add_event};
     use crate::reminders::add_reminder;
 
     fn at(time: &str) -> ZonedDateTime {

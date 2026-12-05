@@ -2,8 +2,8 @@
 // the email's subject and stays linked to it: replying ticks them off.
 import { signal, Text, View } from "nsh";
 import { Calendar, Input, Popover, TimeField } from "nsh/base";
-import { typedChoice } from "./LaterPopover";
-import { addEvent, addReminder, addTodo, laterChoices, todos } from "./store";
+import { addEvent, addReminder, addTodo, todos } from "./store";
+import { TypedTimeChoices } from "./TimePickers";
 import { Button, PopupTrigger } from "./ui/Button";
 import { CALENDAR_CLASSES, CalendarItem } from "./ui/CalendarItem";
 import { POPOVER_CLASS, PopoverDivider, PopoverRow } from "./ui/PopoverRow";
@@ -108,39 +108,23 @@ export function EventFromEmailPopover(props: { messageId: string; subject: strin
 
 export function ReminderFromEmailPopover(props: { messageId: string; subject: string }) {
   const isOpen = signal(false);
-  const typed = signal("");
-  const remind = (at: number) => {
-    addReminder(props.subject, at, props.messageId);
-    isOpen.set(false);
-  };
   return (
     <Popover
       open={isOpen()}
-      onOpenChange={({ open }) => {
-        isOpen.set(open);
-        typed.set("");
-      }}
+      onOpenChange={({ open }) => isOpen.set(open)}
       align="start"
       offset={6}
       margin={8}
       popupClass={POPOVER_CLASS}
       trigger={<PopupTrigger label="Remind me" icon="bell" hideLabel look="quiet" isOpen={isOpen()} />}
     >
-      <Input
-        value={typed()}
-        onChange={({ value }) => typed.set(value)}
-        onSubmit={() => {
-          const choice = typedChoice(typed());
-          if (choice) remind(choice.until);
+      <TypedTimeChoices
+        label="Type when to remind you"
+        onChoose={(choice) => {
+          addReminder(props.subject, choice.until, props.messageId);
+          isOpen.set(false);
         }}
-        autoFocus
-        placeholder="Type a time: fri 9am, in 2 hours"
-        accessibilityLabel="Type when to remind you"
-        class={TITLE_INPUT_CLASS}
       />
-      <Each of={laterChoices(typed())} key={(choice) => `${choice.name} ${choice.until}`}>
-        {(choice) => <PopoverRow name={choice().name} detail={choice().timeLabel} onPress={() => remind(choice().until)} />}
-      </Each>
     </Popover>
   );
 }

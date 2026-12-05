@@ -1,12 +1,11 @@
 // One to-do, top to bottom: title, chips (day, reminder, list, Block time),
 // notes, steps and the email it came from. Every change is saved at once.
 import { signal, Text, View } from "nsh";
-import { Button as BaseButton, Calendar, Input, Popover, TimeField } from "nsh/base";
+import { Button as BaseButton, Calendar, Input, Popover } from "nsh/base";
 import type { TodoChanges } from "./core-types/TodoChanges";
 import type { TodoDetail } from "./core-types/TodoDetail";
 import type { TodoStep } from "./core-types/TodoStep";
 import { writeEmail } from "./Composer";
-import { typedChoice } from "./LaterPopover";
 import {
   addTodoList,
   addTodoStep,
@@ -20,6 +19,7 @@ import {
   showEvent,
   todos,
 } from "./store";
+import { PickedDayAndTime } from "./TimePickers";
 import { Button } from "./ui/Button";
 import { CALENDAR_CLASSES, CalendarItem } from "./ui/CalendarItem";
 import { ChipButton, ChipTrigger } from "./ui/Chip";
@@ -162,12 +162,6 @@ function DueChip(props: { todo: TodoDetail; onChange: (dueOn: string | null) => 
 
 function RemindChip(props: { todo: TodoDetail; onChange: (remindAt: number | null) => void }) {
   const isOpen = signal(false);
-  const pickedDay = signal<string | null>(null);
-  const pickedTime = signal("09:00");
-  const pickedChoice = () => {
-    const day = pickedDay();
-    return day ? typedChoice(`${day} ${pickedTime()}`) : undefined;
-  };
   const choose = (remindAt: number | null) => {
     isOpen.set(false);
     props.onChange(remindAt);
@@ -175,10 +169,7 @@ function RemindChip(props: { todo: TodoDetail; onChange: (remindAt: number | nul
   return (
     <Popover
       open={isOpen()}
-      onOpenChange={({ open }) => {
-        isOpen.set(open);
-        pickedDay.set(null);
-      }}
+      onOpenChange={({ open }) => isOpen.set(open)}
       align="start"
       offset={6}
       margin={8}
@@ -195,28 +186,7 @@ function RemindChip(props: { todo: TodoDetail; onChange: (remindAt: number | nul
         {(choice) => <PopoverRow name={choice().name} detail={choice().detail} onPress={() => choose(choice().at)} />}
       </Each>
       <PopoverDivider />
-      <Calendar
-        value={pickedDay()}
-        onChange={({ value }) => pickedDay.set(typeof value === "string" ? value : null)}
-        accessibilityLabel="Pick a day"
-        {...CALENDAR_CLASSES}
-        renderItem={(entry) => <CalendarItem entry={entry} />}
-      />
-      <View class="flex-row items-center gap-2 px-1 pt-1">
-        <Text class="text-[13px] text-muted-foreground">At</Text>
-        <TimeField
-          value={pickedTime()}
-          onChange={({ value }) => pickedTime.set(value)}
-          accessibilityLabel="Time of the reminder"
-          class="h-7 flex-row items-center rounded-(--radius) border border-border bg-background px-2"
-          segmentClass="rounded px-0.5 text-[13px] text-foreground focus:bg-selected"
-          separatorClass="text-[13px] text-faint"
-        />
-        <View class="flex-1" />
-        <If when={pickedChoice()}>
-          {(choice) => <Button label={choice().timeLabel} look="confirm" onPress={() => choose(choice().until)} />}
-        </If>
-      </View>
+      <PickedDayAndTime timeLabel="Time of the reminder" onChoose={(choice) => choose(choice.until)} />
       <If when={props.todo.remindAt}>
         <PopoverDivider />
         <PopoverRow name="No reminder" detail="" onPress={() => choose(null)} />

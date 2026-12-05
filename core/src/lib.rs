@@ -8,6 +8,7 @@ mod conversation;
 mod database;
 mod demo_mailbox;
 mod drafts;
+mod events;
 mod html_mail;
 mod icalendar;
 mod imap_connection;
@@ -51,11 +52,12 @@ use secrets::Secrets;
 pub use accounts::NewPasswordAccount;
 pub use calendar::{
     CalendarAccountRow, CalendarChoice, CalendarDay, CalendarScreen, CalendarView, ComingUpEvent, DayReminder, DayTodo,
-    EventChanges, EventDetail, EventTodo, MiniDay, MiniMonth, NewEvent, ShownEvent,
+    MiniDay, MiniMonth, ShownEvent,
 };
 pub use calendar_sync::NewCalendarAccount;
 pub use conversation::{ConversationMessage, ConversationScreen, PlanLink, ShownMessage};
 pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, SenderChoice};
+pub use events::{EventChanges, EventDetail, EventTodo, NewEvent};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
 pub use later_times::LaterChoice;
 pub use notifications::DueNotification;
@@ -340,24 +342,24 @@ impl Scritto {
 
     /// The event as its panel shows it, or None once it's deleted.
     pub fn read_event_detail(&self, event_id: &str) -> Result<Option<EventDetail>> {
-        calendar::read_event_detail(&self.screens(), event_id, &self.now())
+        events::read_event_detail(&self.screens(), event_id, &self.now())
     }
 
     pub fn add_event(&self, new_event: &NewEvent) -> Result<String> {
-        let event_id = calendar::add_event(&self.changes(), new_event, &self.now())?;
+        let event_id = events::add_event(&self.changes(), new_event, &self.now())?;
         self.announce_change_by_person();
         Ok(event_id)
     }
 
     pub fn save_event(&self, event_id: &str, changes: &EventChanges) -> Result<()> {
-        calendar::save_event(&self.changes(), event_id, changes, &self.now())?;
+        events::save_event(&self.changes(), event_id, changes, &self.now())?;
         self.announce_change_by_person();
         Ok(())
     }
 
     /// Puts an hour for the to-do in the calendar and returns the event's id.
     pub fn block_time_for_todo(&self, todo_id: &str) -> Result<String> {
-        let event_id = calendar::block_time_for_todo(&self.changes(), todo_id, &self.now())?;
+        let event_id = events::block_time_for_todo(&self.changes(), todo_id, &self.now())?;
         self.announce_change_by_person();
         Ok(event_id)
     }

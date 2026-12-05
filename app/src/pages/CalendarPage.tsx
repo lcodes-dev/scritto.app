@@ -9,14 +9,12 @@ import type { LaterChoice } from "../core-types/LaterChoice";
 import type { ReminderRow } from "../core-types/ReminderRow";
 import type { ShownEvent } from "../core-types/ShownEvent";
 import { EventPanel } from "../EventPanel";
-import { typedChoice } from "../LaterPopover";
 import {
   addEvent,
   addReminder,
   calendar,
   calendarView,
   changeCalendarView,
-  laterChoices,
   perform,
   showCalendar,
   showConversation,
@@ -24,11 +22,12 @@ import {
   showTodo,
   shownEvent,
 } from "../store";
+import { TypedTimeChoices } from "../TimePickers";
 import { Button, PopupTrigger } from "../ui/Button";
 import { DoneCheck } from "../ui/DoneCheck";
 import { Icon } from "../ui/Icon";
 import { PageHeader } from "../ui/Layout";
-import { POPOVER_CLASS, PopoverRow } from "../ui/PopoverRow";
+import { POPOVER_CLASS } from "../ui/PopoverRow";
 
 const HOUR_HEIGHT = 48;
 const MINUTE_HEIGHT = HOUR_HEIGHT / 60;
@@ -226,7 +225,6 @@ function ReminderRowView(props: { reminder: ReminderRow }) {
 function AddReminderField() {
   const title = signal("");
   const isOpen = signal(false);
-  const typedTime = signal("");
   const choose = (choice: LaterChoice) => {
     addReminder(title(), choice.until, null);
     title.set("");
@@ -246,31 +244,14 @@ function AddReminderField() {
       <If when={title().trim()}>
         <Popover
           open={isOpen()}
-          onOpenChange={({ open }) => {
-            isOpen.set(open);
-            typedTime.set("");
-          }}
+          onOpenChange={({ open }) => isOpen.set(open)}
           align="start"
           offset={6}
           margin={8}
           popupClass={POPOVER_CLASS}
           trigger={<PopupTrigger label="When" isOpen={isOpen()} />}
         >
-          <Input
-            value={typedTime()}
-            onChange={({ value }) => typedTime.set(value)}
-            onSubmit={() => {
-              const choice = typedChoice(typedTime());
-              if (choice) choose(choice);
-            }}
-            autoFocus
-            placeholder="Type a time: fri 6pm, in 2 hours"
-            accessibilityLabel="Type when to remind you"
-            class="mb-1 h-8 rounded-(--radius) border border-border bg-background px-2 text-[13px] text-foreground placeholder:text-faint"
-          />
-          <Each of={laterChoices(typedTime())} key={(choice) => `${choice.name} ${choice.until}`}>
-            {(choice) => <PopoverRow name={choice().name} detail={choice().timeLabel} onPress={() => choose(choice())} />}
-          </Each>
+          <TypedTimeChoices label="Type when to remind you" onChoose={choose} />
         </Popover>
       </If>
     </View>
