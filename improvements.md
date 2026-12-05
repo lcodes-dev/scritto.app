@@ -28,3 +28,4 @@
 - Sync: Gmail's All Mail and other large folders are fully downloaded on the first sync (the vault keeps everything).
   Show progress for the first sync, and download the newest mail first across folders.
 - Sync: other folders than the inbox are checked when the inbox has news or every 25 minutes.
+- Accounts can't be removed yet (planned with settings in M2), and their sync can't be paused.

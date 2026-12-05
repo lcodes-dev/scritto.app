@@ -15,7 +15,7 @@ mod time_labels;
 mod today;
 mod user_actions;
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
@@ -50,7 +50,8 @@ pub struct Scritto {
     /// Goes up whenever the person changes something: sync loops send it.
     user_change_number: watch::Sender<u32>,
     google_sign_in: Mutex<Option<GoogleSignInInProgress>>,
-    syncing_accounts: Mutex<Option<HashMap<String, tokio::task::AbortHandle>>>,
+    /// The accounts with a sync loop, once syncing started.
+    syncing_accounts: Mutex<Option<HashSet<String>>>,
     fixed_time: Option<ZonedDateTime>,
 }
 
@@ -139,10 +140,6 @@ impl Scritto {
     }
 
     pub fn perform_user_action(&self, action: UserAction) -> Result<ActionResult> {
-        if let UserAction::RemoveAccount { account_id } = &action {
-            self.stop_syncing(account_id);
-            self.secrets.forget(account_id);
-        }
         let result = user_actions::perform_user_action(&mut self.changes(), action)?;
         self.user_change_number.send_modify(|number| *number += 1);
         self.announce_change();
@@ -242,18 +239,8 @@ impl Scritto {
         let Some(syncing_accounts) = syncing_accounts.as_mut() else {
             return;
         };
-        if syncing_accounts.contains_key(account_id) {
-            return;
-        }
-        let task = NETWORK_RUNTIME.spawn(Arc::clone(self).keep_account_in_sync(account_id.to_owned()));
-        syncing_accounts.insert(account_id.to_owned(), task.abort_handle());
-    }
-
-    fn stop_syncing(&self, account_id: &str) {
-        if let Some(syncing_accounts) = self.syncing_accounts.lock().unwrap().as_mut()
-            && let Some(task) = syncing_accounts.remove(account_id)
-        {
-            task.abort();
+        if syncing_accounts.insert(account_id.to_owned()) {
+            NETWORK_RUNTIME.spawn(Arc::clone(self).keep_account_in_sync(account_id.to_owned()));
         }
     }
 

@@ -5,6 +5,7 @@
 //! one (already sent).
 
 use anyhow::{Result, bail};
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -21,7 +22,6 @@ pub enum UserAction {
     MoveConversationToInbox { conversation_id: String },
     MoveConversationToTrash { conversation_id: String },
     AlwaysLoadImagesFromSender { sender_address: String },
-    RemoveAccount { account_id: String },
     UndoLastAction,
 }
 
@@ -47,12 +47,14 @@ impl ChangeKind {
             ChangeKind::MoveToMailbox => "move_to_mailbox",
         }
     }
+}
 
-    pub fn from_str(text: &str) -> Result<Self> {
-        match text {
+impl FromSql for ChangeKind {
+    fn column_result(value: ValueRef) -> FromSqlResult<Self> {
+        match value.as_str()? {
             "set_read" => Ok(ChangeKind::SetRead),
             "move_to_mailbox" => Ok(ChangeKind::MoveToMailbox),
-            other => bail!("unknown change kind {other:?}"),
+            _ => Err(FromSqlError::InvalidType),
         }
     }
 }
@@ -144,13 +146,6 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
                 params![sender_address.to_lowercase()],
             )?;
             ActionResult::default()
-        }
-        UserAction::RemoveAccount { account_id } => {
-            transaction.execute("DELETE FROM accounts WHERE id = ?1", params![account_id])?;
-            ActionResult {
-                confirmation: Some("Account removed".to_owned()),
-                can_be_undone: false,
-            }
         }
         UserAction::UndoLastAction => undo_last_action(&transaction)?,
     };
@@ -251,7 +246,7 @@ fn apply_change_locally(transaction: &Transaction, message_id: &str, kind: Chang
 struct ChangeToUndo {
     change_id: String,
     message_id: String,
-    kind: String,
+    kind: ChangeKind,
     value_before: String,
     state: String,
 }
@@ -290,16 +285,21 @@ fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
 
     let undo = UserActionRecord::new("Undo", false);
     for change in changes {
-        let kind = ChangeKind::from_str(&change.kind)?;
         if change.state == "waiting" {
-            apply_change_locally(transaction, &change.message_id, kind, &change.value_before)?;
+            apply_change_locally(transaction, &change.message_id, change.kind, &change.value_before)?;
             transaction.execute("DELETE FROM pending_changes WHERE id = ?1", params![change.change_id])?;
         } else {
             transaction.execute(
                 "UPDATE pending_changes SET can_be_undone = 0 WHERE id = ?1",
                 params![change.change_id],
             )?;
-            change_message(transaction, &undo, &change.message_id, kind, &change.value_before)?;
+            change_message(
+                transaction,
+                &undo,
+                &change.message_id,
+                change.kind,
+                &change.value_before,
+            )?;
         }
     }
     Ok(ActionResult {

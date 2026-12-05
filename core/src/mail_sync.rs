@@ -225,35 +225,19 @@ fn read_waiting_changes(connection: &Connection, account_id: &str) -> Result<Vec
     )?;
     let changes = statement
         .query_map(params![account_id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, Option<String>>(4)?,
-                row.get::<_, Option<u32>>(5)?,
-                row.get::<_, String>(6)?,
-                row.get::<_, u32>(7)?,
-            ))
+            Ok(PendingChange {
+                id: row.get(0)?,
+                message_id: row.get(1)?,
+                kind: row.get(2)?,
+                value_after: row.get(3)?,
+                server_folder: row.get(4)?,
+                server_uid: row.get(5)?,
+                message_id_header: row.get(6)?,
+                attempts: row.get(7)?,
+            })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    changes
-        .into_iter()
-        .map(
-            |(id, message_id, kind, value_after, server_folder, server_uid, message_id_header, attempts)| {
-                Ok(PendingChange {
-                    id,
-                    message_id,
-                    kind: ChangeKind::from_str(&kind)?,
-                    value_after,
-                    server_folder,
-                    server_uid,
-                    message_id_header,
-                    attempts,
-                })
-            },
-        )
-        .collect()
+    Ok(changes)
 }
 
 async fn send_change(

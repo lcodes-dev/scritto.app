@@ -35,7 +35,7 @@ export function AddAccountPage(props: { isWelcome: boolean }) {
       <Scroll class="flex-1">
         <PageColumn>
           <If when={props.isWelcome}>
-            <Text role="header" class="pt-6 text-[28px] font-semibold text-foreground">
+            <Text role="header" class="pb-1 pt-6 text-[28px] font-semibold text-foreground">
               Welcome to Scritto
             </Text>
             <Text class="pb-2 text-[15px] text-muted-foreground">

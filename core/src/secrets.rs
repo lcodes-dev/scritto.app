@@ -40,17 +40,4 @@ impl Secrets {
                 .context("the password is missing"),
         }
     }
-
-    pub fn forget(&self, account_id: &str) {
-        match self {
-            Secrets::Keychain => {
-                if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, account_id) {
-                    let _ = entry.delete_credential();
-                }
-            }
-            Secrets::InMemory(secrets) => {
-                secrets.lock().unwrap().remove(account_id);
-            }
-        }
-    }
 }
