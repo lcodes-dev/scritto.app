@@ -25,6 +25,7 @@ struct StoredEmail {
     is_read: bool,
 }
 
+#[derive(Clone)]
 pub struct Submission {
     pub recipients: Vec<String>,
     pub raw: String,
@@ -177,12 +178,8 @@ impl FakeJmapServer {
             .collect()
     }
 
-    pub fn submissions(&self) -> Vec<(Vec<String>, String)> {
-        let mail = self.mail.lock().unwrap();
-        mail.submissions
-            .iter()
-            .map(|submission| (submission.recipients.clone(), submission.raw.clone()))
-            .collect()
+    pub fn submissions(&self) -> Vec<Submission> {
+        self.mail.lock().unwrap().submissions.clone()
     }
 
     async fn serve(self, stream: TcpStream) {

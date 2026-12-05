@@ -2,7 +2,7 @@
 // draft at once; Send puts it in the outbox, where Undo can still take it back.
 import type { JSX } from "nsh";
 import { signal, Text, View } from "nsh";
-import { Button as BaseButton, Input, Menu, MenuItem } from "nsh/base";
+import { Button as BaseButton, Input, Menu } from "nsh/base";
 import { Window } from "nsh/desktop";
 import type { DraftChanges } from "./core-types/DraftChanges";
 import type { DraftScreen } from "./core-types/DraftScreen";
@@ -18,6 +18,7 @@ import {
 } from "./store";
 import { Button, PopupTrigger } from "./ui/Button";
 import { Icon } from "./ui/Icon";
+import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
 
 const FOLLOW_UP_CHOICES = [
   { days: 0, label: "No reminder" },
@@ -107,7 +108,7 @@ function ComposerFields(props: { draft: DraftScreen }) {
       </If>
       <FieldRow label="From">
         <Menu
-          popupClass="min-w-[280px] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+          popupClass={`${MENU_POPUP_CLASS} min-w-[280px]`}
           offset={4}
           trigger={
             <View accessibilityLabel={`From ${senderLabel()}`} class="h-7 flex-row items-center gap-1 rounded-md px-1">
@@ -118,12 +119,7 @@ function ComposerFields(props: { draft: DraftScreen }) {
         >
           <Each of={props.draft.senderChoices} key={(choice) => choice.senderAddressId}>
             {(choice) => (
-              <MenuItem
-                onSelect={() => chooseSender(choice().senderAddressId)}
-                class="h-8 flex-row items-center rounded-md px-2 hover:bg-hover focus:bg-hover"
-              >
-                <Text class="text-[13px] text-foreground">{choice().label}</Text>
-              </MenuItem>
+              <TextMenuItem label={choice().label} onSelect={() => chooseSender(choice().senderAddressId)} />
             )}
           </Each>
         </Menu>
@@ -188,19 +184,14 @@ function ComposerFields(props: { draft: DraftScreen }) {
         <Button label="Send" look="confirm" onPress={send} hint="Undo is possible for a few seconds" />
         <Button label="Attach" icon="attachment" look="quiet" onPress={attach} />
         <Menu
-          popupClass="min-w-[300px] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+          popupClass={`${MENU_POPUP_CLASS} min-w-[300px]`}
           placement="top"
           offset={4}
           trigger={<PopupTrigger label={followUpLabel()} icon="later" look="quiet" />}
         >
           <Each of={FOLLOW_UP_CHOICES}>
             {(choice) => (
-              <MenuItem
-                onSelect={() => change({ followUpAfterDays: choice().days })}
-                class="h-8 flex-row items-center rounded-md px-2 hover:bg-hover focus:bg-hover"
-              >
-                <Text class="text-[13px] text-foreground">{choice().label}</Text>
-              </MenuItem>
+              <TextMenuItem label={choice().label} onSelect={() => change({ followUpAfterDays: choice().days })} />
             )}
           </Each>
         </Menu>

@@ -299,20 +299,7 @@ async fn save_email(
     };
 
     let message_id_header = email["messageId"][0].as_str().unwrap_or_default();
-    let known_message_id = {
-        let connection = scritto.changes();
-        let by_email_id: Option<String> = connection
-            .query_row(
-                "SELECT id FROM messages WHERE account_id = ?1 AND server_email_id = ?2",
-                params![account_id, email_id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        match by_email_id {
-            Some(message_id) => Some(message_id),
-            None => find_saved_message(&connection, account_id, message_id_header)?,
-        }
-    };
+    let known_message_id = find_known_message(&scritto.changes(), account_id, email_id, message_id_header)?;
     if let Some(message_id) = known_message_id {
         scritto.changes().execute(
             "UPDATE messages SET server_email_id = ?2, mailbox = ?3, is_read = ?4
@@ -343,6 +330,26 @@ async fn save_email(
         params![message_id, email_id],
     )?;
     Ok(())
+}
+
+/// By the server's email id, or by Message-ID for mail Scritto sent itself.
+fn find_known_message(
+    connection: &Connection,
+    account_id: &str,
+    email_id: &str,
+    message_id_header: &str,
+) -> Result<Option<String>> {
+    let by_email_id = connection
+        .query_row(
+            "SELECT id FROM messages WHERE account_id = ?1 AND server_email_id = ?2",
+            params![account_id, email_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match by_email_id {
+        Some(message_id) => Ok(Some(message_id)),
+        None => find_saved_message(connection, account_id, message_id_header),
+    }
 }
 
 /// An email can be in several mailboxes; the inbox wins, then Sent, Trash,

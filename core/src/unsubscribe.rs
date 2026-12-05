@@ -4,6 +4,7 @@
 
 use anyhow::{Result, bail};
 use mail_parser::Message;
+use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 use url::Url;
@@ -22,6 +23,38 @@ pub enum UnsubscribeWay {
     OneClick { address: String },
     Email { to: String, subject: String, body: String },
     WebPage { address: String },
+}
+
+pub struct ListEmail {
+    pub message_id: String,
+    pub sender_address: String,
+    pub sender_name: String,
+}
+
+/// The conversation's newest email that wasn't sent by the person.
+pub fn read_newest_list_email(connection: &Connection, conversation_id: &str) -> Result<ListEmail> {
+    Ok(connection.query_row(
+        "SELECT id, sender_address, sender_name FROM messages
+         WHERE conversation_id = ?1 AND mailbox != 'trash'
+           AND sender_address NOT IN (SELECT email_address FROM accounts)
+         ORDER BY received_at DESC LIMIT 1",
+        params![conversation_id],
+        |row| {
+            Ok(ListEmail {
+                message_id: row.get(0)?,
+                sender_address: row.get(1)?,
+                sender_name: row.get(2)?,
+            })
+        },
+    )?)
+}
+
+pub fn record_unsubscribed_sender(connection: &Connection, sender_address: &str) -> Result<()> {
+    connection.execute(
+        "INSERT OR REPLACE INTO unsubscribed_senders (sender_address, unsubscribed_at) VALUES (?1, unixepoch())",
+        params![sender_address.to_lowercase()],
+    )?;
+    Ok(())
 }
 
 pub fn unsubscribe_way(parsed: &Message) -> Option<UnsubscribeWay> {

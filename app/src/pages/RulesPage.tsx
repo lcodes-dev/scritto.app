@@ -2,13 +2,14 @@
 // "When the sender contains “figma.com”, archive it", and also runs on the
 // inbox when it is added.
 import { Scroll, signal, Text, View } from "nsh";
-import { Input, Menu, MenuItem } from "nsh/base";
+import { Input, Menu } from "nsh/base";
 import type { RuleChoice } from "../core-types/RuleChoice";
 import type { RuleRow } from "../core-types/RuleRow";
 import { addRule, removeRule, rules } from "../store";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
+import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
 export function RulesPage() {
   return (
@@ -77,7 +78,7 @@ function ChoiceMenu(props: { label: string; choices: RuleChoice[]; chosen: strin
   const chosenName = () => props.choices.find((choice) => choice.id === props.chosen)?.name ?? "";
   return (
     <Menu
-      popupClass="min-w-[200px] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+      popupClass={`${MENU_POPUP_CLASS} min-w-[200px]`}
       offset={4}
       trigger={
         <View
@@ -91,12 +92,7 @@ function ChoiceMenu(props: { label: string; choices: RuleChoice[]; chosen: strin
     >
       <Each of={props.choices} key={(choice) => choice.id}>
         {(choice) => (
-          <MenuItem
-            onSelect={() => props.onChoose(choice().id)}
-            class="h-8 flex-row items-center rounded-md px-2 hover:bg-hover focus:bg-hover"
-          >
-            <Text class="text-[13px] text-foreground">{choice().name}</Text>
-          </MenuItem>
+          <TextMenuItem label={choice().name} onSelect={() => props.onChoose(choice().id)} />
         )}
       </Each>
     </Menu>

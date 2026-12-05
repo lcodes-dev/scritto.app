@@ -124,7 +124,10 @@ pub fn add_rule(connection: &Connection, new_rule: &NewRule) -> Result<usize> {
         contains,
         action: new_rule.action.clone(),
     };
-    let mut statement = connection.prepare("SELECT id FROM messages WHERE mailbox = 'inbox'")?;
+    let mut statement = connection.prepare(
+        "SELECT id FROM messages
+         WHERE mailbox = 'inbox' AND account_id NOT IN (SELECT id FROM accounts WHERE archived_at IS NOT NULL)",
+    )?;
     let inbox = statement
         .query_map([], |row| row.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;

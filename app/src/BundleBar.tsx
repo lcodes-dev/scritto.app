@@ -1,11 +1,12 @@
 // The bar above a newsletter or notification: which bundle its sender is in,
 // moving them to another bundle or back to the inbox, and unsubscribing.
 import { openUrl, Text, View } from "nsh";
-import { Menu, MenuItem } from "nsh/base";
+import { Menu } from "nsh/base";
 import type { ConversationScreen } from "./core-types/ConversationScreen";
 import { perform, unsubscribe } from "./store";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
+import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
 
 const BUNDLE_NAMES: Record<string, string> = { newsletters: "Newsletters", notifications: "Notifications" };
 
@@ -19,7 +20,7 @@ export function BundleBar(props: { conversation: ConversationScreen }) {
         {shown().isUnsubscribed ? `${where()} · Unsubscribed` : where()}
       </Text>
       <Menu
-        popupClass="min-w-[220px] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+        popupClass={`${MENU_POPUP_CLASS} min-w-[220px]`}
         offset={4}
         trigger={
           <View accessibilityLabel="Move this sender" class="h-7 flex-row items-center gap-1 rounded-(--radius) px-2 hover:bg-hover">
@@ -30,22 +31,18 @@ export function BundleBar(props: { conversation: ConversationScreen }) {
       >
         <Each of={Object.entries(BUNDLE_NAMES)} key={([bundle]) => bundle}>
           {(entry) => (
-            <MenuItem
+            <TextMenuItem
+              label={`To ${entry()[1]}`}
               onSelect={() =>
                 perform({ type: "putSenderInBundle", senderAddress: shown().senderAddress, bundle: entry()[0] })
               }
-              class="h-8 flex-row items-center rounded-md px-2 hover:bg-hover focus:bg-hover"
-            >
-              <Text class="text-[13px] text-foreground">{`To ${entry()[1]}`}</Text>
-            </MenuItem>
+            />
           )}
         </Each>
-        <MenuItem
+        <TextMenuItem
+          label="Keep in the inbox"
           onSelect={() => perform({ type: "allowSender", senderAddress: shown().senderAddress })}
-          class="h-8 flex-row items-center rounded-md px-2 hover:bg-hover focus:bg-hover"
-        >
-          <Text class="text-[13px] text-foreground">Keep in the inbox</Text>
-        </MenuItem>
+        />
       </Menu>
       <If when={shown().canUnsubscribe}>
         <Button

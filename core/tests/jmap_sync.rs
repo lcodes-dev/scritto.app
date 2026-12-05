@@ -150,8 +150,8 @@ async fn sending_submits_the_email_and_keeps_one_copy_in_sent() {
 
     let submissions = setup.server.submissions();
     assert_eq!(submissions.len(), 1);
-    assert_eq!(submissions[0].0, ["anna@example.com", "marco@example.com"]);
-    assert!(submissions[0].1.contains("Subject: Lunch on Friday"));
+    assert_eq!(submissions[0].recipients, ["anna@example.com", "marco@example.com"]);
+    assert!(submissions[0].raw.contains("Subject: Lunch on Friday"));
     assert_eq!(setup.server.emails_in("sent").len(), 1);
     let conversation_id = setup.conversation_with_subject("Lunch");
     let conversation = setup

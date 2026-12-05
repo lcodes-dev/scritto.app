@@ -1,12 +1,11 @@
 // An account in the sidebar, with what it is doing. Its menu archives it, or,
 // once archived, opens its mail and exports it as an mbox file.
 import { signal, Text, View } from "nsh";
-import { Dialog, Menu, MenuItem } from "nsh/base";
+import { Dialog, Menu } from "nsh/base";
 import type { SidebarAccount } from "./core-types/SidebarAccount";
 import { archiveAccount, exportAccountAsMbox, showArchivedAccount } from "./store";
 import { Button } from "./ui/Button";
-
-const MENU_ROW = "h-8 flex-row items-center rounded-md px-2 hover:bg-hover focus:bg-hover";
+import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
 
 export function AccountRow(props: { account: SidebarAccount }) {
   const account = () => props.account;
@@ -14,7 +13,7 @@ export function AccountRow(props: { account: SidebarAccount }) {
   return (
     <>
       <Menu
-        popupClass="min-w-[220px] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+        popupClass={`${MENU_POPUP_CLASS} min-w-[220px]`}
         offset={4}
         trigger={
           <View
@@ -34,17 +33,11 @@ export function AccountRow(props: { account: SidebarAccount }) {
         <If
           when={account().isArchived}
           else={
-            <MenuItem onSelect={() => isConfirmingArchive.set(true)} class={MENU_ROW}>
-              <Text class="text-[13px] text-foreground">Archive this account…</Text>
-            </MenuItem>
+            <TextMenuItem label="Archive this account…" onSelect={() => isConfirmingArchive.set(true)} />
           }
         >
-          <MenuItem onSelect={() => showArchivedAccount(account().accountId)} class={MENU_ROW}>
-            <Text class="text-[13px] text-foreground">Open its mail</Text>
-          </MenuItem>
-          <MenuItem onSelect={() => exportAccountAsMbox(account().accountId)} class={MENU_ROW}>
-            <Text class="text-[13px] text-foreground">Export as mbox</Text>
-          </MenuItem>
+          <TextMenuItem label="Open its mail" onSelect={() => showArchivedAccount(account().accountId)} />
+          <TextMenuItem label="Export as mbox" onSelect={() => exportAccountAsMbox(account().accountId)} />
         </If>
       </Menu>
       <Dialog
