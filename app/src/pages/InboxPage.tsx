@@ -3,10 +3,12 @@ import { List, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
 import { FilterChips } from "../FilterChips";
-import { changeFilters, filters, inbox, loadMoreInboxRows, page, showConversation } from "../store";
+import { changeFilters, filters, inbox, loadMoreInboxRows, page, showBundle, showConversation } from "../store";
+import { BundleRow } from "../ui/BundleRow";
+import { Button } from "../ui/Button";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-import { COLUMN_WIDTH, PageHeader } from "../ui/Layout";
+import { Card, COLUMN_WIDTH, PageHeader } from "../ui/Layout";
 
 export function InboxPage() {
   const startsNewSection = (row: InboxRow, index: number) =>
@@ -14,6 +16,9 @@ export function InboxPage() {
   return (
     <View class="flex-1">
       <PageHeader title={inbox().title}>
+        <If when={filters().bundle}>
+          <Button label="Back to the inbox" icon="back" look="quiet" onPress={() => showBundle(null)} />
+        </If>
         <If when={page() === "inbox"}>
           <View class="h-[30px] w-72 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2">
             <Icon name="search" size={15} color="faint" />
@@ -37,6 +42,17 @@ export function InboxPage() {
         onLoadMore={loadMoreInboxRows}
         class="flex-1"
         contentClass="pb-10"
+        header={
+          <If when={inbox().bundles.length > 0}>
+            <View class="w-full self-center px-6 pt-4" style={{ maxWidth: COLUMN_WIDTH + 48 }}>
+              <Card>
+                <Each of={inbox().bundles} key={(card) => card.bundle}>
+                  {(card) => <BundleRow card={card()} />}
+                </Each>
+              </Card>
+            </View>
+          </If>
+        }
         empty={
           <Text class="p-8 text-center text-muted-foreground">
             {page() === "later" ? "Nothing put off for later." : "Nothing matches."}

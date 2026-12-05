@@ -6,6 +6,7 @@ use mail_parser::{AddressList, Message, MessageParser};
 use rusqlite::{Connection, OptionalExtension, params};
 use ulid::Ulid;
 
+use crate::bundles::guess_bundle;
 use crate::remote_images::has_remote_images;
 
 pub struct NewMessage<'a> {
@@ -64,8 +65,8 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
         "INSERT INTO messages (id, account_id, conversation_id, mailbox, server_folder, server_uid, message_id_header,
                                replied_to_message_ids, sender_name, sender_address, recipients, recipient_addresses,
                                subject, preview, received_at, is_read, has_attachments, has_remote_images,
-                               raw_message_file)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+                               raw_message_file, bundle_guess)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
         params![
             message_id,
             message.account_id,
@@ -85,7 +86,8 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
             message.is_read,
             parsed.has_attachments(),
             has_remote_images(&body_html),
-            raw_message_file
+            raw_message_file,
+            guess_bundle(&parsed, &sender_address)
         ],
     )?;
     connection.execute(

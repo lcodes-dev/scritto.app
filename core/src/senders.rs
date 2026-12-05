@@ -8,6 +8,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::bundles::BUNDLE_OF_NEWEST;
 use crate::time_labels::short_time_label;
 
 /// An SQL condition on a message called `newest`.
@@ -38,7 +39,7 @@ pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<
                 max(conversations.shown_at) AS shown_at
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
          WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND newest.mailbox = 'inbox'
-           AND {NOT_FROM_A_BLOCKED_SENDER}
+           AND {NOT_FROM_A_BLOCKED_SENDER} AND {BUNDLE_OF_NEWEST} IS NULL
            AND newest.sender_address NOT IN (SELECT sender_or_domain FROM sender_decisions)
            AND newest.sender_address NOT IN (SELECT email_address FROM people_i_wrote_to)
            AND newest.sender_address NOT IN (SELECT email_address FROM accounts)

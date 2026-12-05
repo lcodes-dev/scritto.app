@@ -17,6 +17,10 @@
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
 - **License shop (M6).** Where licenses are sold (Lemon Squeezy, Paddle or similar) and the signing key used to check
   license codes offline.
+- **On-device model for bundles.** Bundles work from the headers (lists, automatic senders) and the person's choices.
+  The planned small multilingual model (~120 MB) for mail the headers don't settle needs a pick: which model, its
+  license, and where the app downloads it from (it shouldn't be inside the installer). Then it plugs in where
+  `guess_bundle` returns nothing.
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 
@@ -55,3 +59,6 @@
 - Reminders, to-do reminders and event alerts are shown as system notifications only while Scritto runs. Follow-up and
   Later returns still have none.
 - To-dos and reminders stay on this computer (no sync with other apps or devices).
+- Bundles: the guess is made when a message arrives; mail saved before bundles existed stays in the inbox.
+- Unsubscribing by email sends it from the account the newsletter came to, without Undo. A list that only offers a
+  web page opens it in the browser, and Scritto can't tell whether it worked.

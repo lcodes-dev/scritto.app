@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, read_bundle_cards};
 use crate::calendar::{ComingUpEvent, read_coming_up};
 use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, read_new_senders};
 use crate::time_labels::{day_label, later_label, local_time, long_date_label, short_time_label};
@@ -24,6 +25,8 @@ pub struct TodayScreen {
     /// To-dos due today or before, and today's reminders.
     pub todos_and_reminders: Vec<PlanRow>,
     pub coming_up: Vec<ComingUpEvent>,
+    /// Newsletters and notifications, kept out of the sections above.
+    pub bundles: Vec<BundleCard>,
     /// Where "Tomorrow" moves a to-do: 2026-12-04.
     pub tomorrow: String,
     /// Where "In 1 hour" moves a reminder.
@@ -101,7 +104,7 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
     let one_week_ago = now.checked_sub(7.days())?.timestamp().as_second();
     let mut to_read = read_rows(
         connection,
-        "conversations.unread_count > 0 AND conversations.shown_at >= ?2",
+        &format!("conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND {BUNDLE_OF_NEWEST} IS NULL"),
         one_week_ago,
         now,
     )?;
@@ -129,6 +132,7 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
         new_senders,
         todos_and_reminders: read_todos_and_reminders(connection, now)?,
         coming_up: read_coming_up(connection, now, 4)?,
+        bundles: read_bundle_cards(connection, now)?,
         tomorrow: now.date().tomorrow()?.to_string(),
         in_an_hour: in_an_hour.timestamp().as_second(),
         in_an_hour_label: later_label(&in_an_hour, now),

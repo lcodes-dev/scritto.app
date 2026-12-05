@@ -21,8 +21,8 @@ fn inbox_shows_newest_conversations_first_in_windows() {
     let first_window = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
     let second_window = scritto.read_inbox_screen(&everything(), 10, 10).unwrap();
 
-    // 30 messages, four of them my replies.
-    assert_eq!(first_window.conversation_count, 26);
+    // 30 messages: four of them my replies, one a newsletter in its bundle.
+    assert_eq!(first_window.conversation_count, 25);
     assert_eq!(first_window.rows.len(), 10);
     assert_eq!(first_window.rows[0].day_section_label, "Today");
     assert_ne!(
@@ -104,13 +104,13 @@ fn archiving_removes_a_message_from_the_inbox_and_undo_brings_it_back() {
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        4
+        3
     );
 
     let undone = scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
     assert_eq!(undone.confirmation.as_deref(), Some("Undone: archived"));
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 5);
+    assert_eq!(inbox.conversation_count, 4);
     assert_eq!(inbox.rows[0].conversation_id, newest_id);
 }
 
@@ -132,7 +132,7 @@ fn opening_a_message_is_not_what_undo_reverses() {
     scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
 
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 5);
+    assert_eq!(inbox.conversation_count, 4);
     assert!(!inbox.rows[1].is_unread);
 }
 
@@ -221,7 +221,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        4
+        3
     );
     let later = scritto
         .read_inbox_screen(
@@ -249,7 +249,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        5
+        4
     );
 }
 
@@ -479,4 +479,94 @@ async fn replying_ticks_off_the_todo_made_from_the_email() {
         .unwrap()
         .unwrap();
     assert_eq!(conversation.links.len(), 1);
+}
+
+fn bundle_filter(bundle: &str) -> InboxFilters {
+    InboxFilters {
+        bundle: Some(bundle.to_owned()),
+        ..InboxFilters::default()
+    }
+}
+
+#[test]
+fn newsletters_and_notifications_wait_in_their_bundles_instead_of_the_inbox() {
+    let (_profile, scritto) = demo_with_messages(5);
+
+    let inbox = scritto.read_inbox_screen(&everything(), 0, 20).unwrap();
+    let cards: Vec<(&str, u32, &str)> = inbox
+        .bundles
+        .iter()
+        .map(|card| (card.name.as_str(), card.conversation_count, card.senders.as_str()))
+        .collect();
+    assert_eq!(
+        cards,
+        [
+            ("Newsletters", 3, "The Weekly Desk, Figma, Linear"),
+            ("Notifications", 3, "Studio CI, Stripe, GitHub")
+        ]
+    );
+    assert!(inbox.rows.iter().all(|row| row.sender_names != "Figma"));
+    let newsletters = scritto.read_inbox_screen(&bundle_filter("newsletters"), 0, 20).unwrap();
+    assert_eq!(newsletters.title, "Newsletters");
+    assert_eq!(newsletters.rows.len(), 3);
+    assert_eq!(scritto.read_today_screen().unwrap().bundles.len(), 2);
+}
+
+#[test]
+fn a_sender_put_in_a_bundle_leaves_the_inbox_until_undone() {
+    let (_profile, scritto) = demo_with_messages(5);
+    let newest = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0].clone();
+    let sender_address = scritto
+        .read_conversation_screen(&newest.conversation_id, None)
+        .unwrap()
+        .unwrap()
+        .shown_message
+        .sender_address;
+
+    let moved = scritto
+        .perform_user_action(UserAction::PutSenderInBundle {
+            sender_address,
+            bundle: "notifications".to_owned(),
+        })
+        .unwrap();
+    assert_eq!(moved.confirmation.as_deref(), Some("Moved to Notifications"));
+    let notifications = scritto
+        .read_inbox_screen(&bundle_filter("notifications"), 0, 20)
+        .unwrap();
+    assert!(
+        notifications
+            .rows
+            .iter()
+            .any(|row| row.conversation_id == newest.conversation_id)
+    );
+
+    scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
+    let inbox = scritto.read_inbox_screen(&everything(), 0, 1).unwrap();
+    assert_eq!(inbox.rows[0].conversation_id, newest.conversation_id);
+}
+
+#[tokio::test]
+async fn unsubscribing_by_email_sends_one_and_remembers_the_sender() {
+    let (_profile, scritto) = demo_with_messages(5);
+    let changelog = scritto
+        .read_inbox_screen(&bundle_filter("newsletters"), 0, 20)
+        .unwrap()
+        .rows
+        .into_iter()
+        .find(|row| row.sender_names == "Linear")
+        .unwrap();
+    let shown = |scritto: &Arc<Scritto>| {
+        scritto
+            .read_conversation_screen(&changelog.conversation_id, None)
+            .unwrap()
+            .unwrap()
+            .shown_message
+    };
+    assert!(shown(&scritto).can_unsubscribe);
+
+    let result = scritto.unsubscribe(&changelog.conversation_id).await.unwrap();
+
+    assert_eq!(result.confirmation, "Unsubscribed from Linear");
+    assert!(shown(&scritto).is_unsubscribed);
+    assert!(!shown(&scritto).can_unsubscribe);
 }

@@ -61,6 +61,11 @@ pub enum UserAction {
     AlwaysLoadImagesFromSender {
         sender_address: String,
     },
+    /// Bundles all mail from this sender, old mail too: "newsletters" or "notifications".
+    PutSenderInBundle {
+        sender_address: String,
+        bundle: String,
+    },
     /// Puts the draft in the outbox; it leaves after a few seconds, unless undone.
     SendDraft {
         draft_id: String,
@@ -342,6 +347,15 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
                 params![sender_address.to_lowercase()],
             )?;
             ActionResult::default()
+        }
+        UserAction::PutSenderInBundle { sender_address, bundle } => {
+            let label = match bundle.as_str() {
+                "newsletters" => "Moved to Newsletters",
+                "notifications" => "Moved to Notifications",
+                _ => bail!("There is no bundle called {bundle}."),
+            };
+            let sender = [sender_address.to_lowercase()];
+            change_with_undo(&transaction, label, &sender, ChangeKind::SetSenderDecision, &bundle)?
         }
         UserAction::SendDraft { draft_id } => {
             transaction.execute("UPDATE drafts SET send_problem = '' WHERE id = ?1", params![draft_id])?;

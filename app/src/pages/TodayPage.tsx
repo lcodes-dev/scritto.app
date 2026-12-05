@@ -10,6 +10,7 @@ import { goToPage, perform, showConversation, showEvent, showTodo, today } from 
 import { DoneCheck } from "../ui/DoneCheck";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/Avatar";
+import { BundleRow } from "../ui/BundleRow";
 import { Button } from "../ui/Button";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
@@ -118,6 +119,14 @@ export function TodayPage() {
               <Icon name="next" size={14} />
             </BaseButton>
           </Card>
+          <If when={today().bundles.length > 0}>
+            <SectionLabel text="Bundles" />
+            <Card>
+              <Each of={today().bundles} key={(card) => card.bundle}>
+                {(card) => <BundleRow card={card()} />}
+              </Each>
+            </Card>
+          </If>
         </PageColumn>
       </Scroll>
     </View>

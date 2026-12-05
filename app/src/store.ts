@@ -31,6 +31,7 @@ import type { TodoChanges } from "./core-types/TodoChanges";
 import type { TodoDetail } from "./core-types/TodoDetail";
 import type { TodoScreen } from "./core-types/TodoScreen";
 import type { TypedTodo } from "./core-types/TypedTodo";
+import type { UnsubscribeResult } from "./core-types/UnsubscribeResult";
 import type { UserAction } from "./core-types/UserAction";
 
 export type Page = "today" | "inbox" | "later" | "todo" | "calendar" | "addAccount" | "senderAddresses";
@@ -91,6 +92,7 @@ export const imagesAreLoaded = () => bodyWithImages()?.messageId === openConvers
 
 export function goToPage(page: Page) {
   closeConversation();
+  if (page === "inbox") chosenFilters.set({ ...chosenFilters(), bundle: null });
   currentPage.set(page);
   readScreensOnDisplay();
 }
@@ -101,8 +103,9 @@ export function changeFilters(changes: ChosenFilters) {
   inboxScreen.set(readInboxScreen(0, INBOX_ROWS_PER_READ));
 }
 
+/** Clears the filter chips; a bundle stays open. */
 export function clearFilters() {
-  chosenFilters.set({});
+  chosenFilters.set({ bundle: chosenFilters().bundle });
   inboxScreen.set(readInboxScreen(0, INBOX_ROWS_PER_READ));
 }
 
@@ -166,6 +169,23 @@ export function perform(action: UserAction) {
   const result = Core.performUserAction(action) as ActionResult;
   if (result.confirmation) latestConfirmation.set(result);
   return result;
+}
+
+/** Leaves the conversation's list: one click, an email, or the list's web page. */
+export async function unsubscribe(conversationId: string, openInBrowser: (address: string) => void) {
+  try {
+    const result = (await Core.unsubscribe(conversationId)) as UnsubscribeResult;
+    if (result.webPageToOpen) openInBrowser(result.webPageToOpen);
+    latestConfirmation.set({ confirmation: result.confirmation, canBeUndone: false, draftToReopen: null });
+  } catch (error) {
+    latestConfirmation.set({ confirmation: messageOf(error), canBeUndone: false, draftToReopen: null });
+  }
+}
+
+/** Shows the inbox's mail in one bundle, or with null the inbox without bundles. */
+export function showBundle(bundle: string | null) {
+  if (currentPage() !== "inbox") goToPage("inbox");
+  changeFilters({ bundle });
 }
 
 /** For actions on the open conversation that take it off screen (Done, Unread, Trash). */

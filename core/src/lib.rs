@@ -1,6 +1,7 @@
 mod accounts;
 mod brand_logos;
 mod browser_sign_in;
+mod bundles;
 mod caldav;
 mod calendar;
 mod calendar_sync;
@@ -29,6 +30,7 @@ mod sidebar;
 mod time_labels;
 mod today;
 mod todos;
+mod unsubscribe;
 mod user_actions;
 
 use std::collections::HashSet;
@@ -50,6 +52,7 @@ use imap_connection::{ImapSession, SignIn};
 use secrets::Secrets;
 
 pub use accounts::NewPasswordAccount;
+pub use bundles::BundleCard;
 pub use calendar::{
     CalendarAccountRow, CalendarChoice, CalendarDay, CalendarScreen, CalendarView, ComingUpEvent, DayReminder, DayTodo,
     MiniDay, MiniMonth, ShownEvent,
@@ -70,6 +73,7 @@ pub use todos::{
     DayChoice, LinkedEvent, NewTodo, SourceEmail, TimeChoice, TodoChanges, TodoDetail, TodoGroup, TodoList, TodoRow,
     TodoScreen, TodoStep, TypedTodo,
 };
+pub use unsubscribe::UnsubscribeResult;
 pub use user_actions::{ActionResult, UserAction};
 
 /// The whole app behind the screens: one per profile folder.
@@ -210,6 +214,66 @@ impl Scritto {
         let with_images =
             NETWORK_RUNTIME.spawn(async move { remote_images::put_remote_images_in_html(&safe_html).await });
         Ok(with_images.await?)
+    }
+
+    /// Leaves the list the conversation's newest email came from.
+    pub async fn unsubscribe(self: &Arc<Self>, conversation_id: &str) -> Result<UnsubscribeResult> {
+        let (message_id, sender_address, sender_name): (String, String, String) = self.screens().query_row(
+            "SELECT messages.id, sender_address, sender_name FROM messages
+             WHERE conversation_id = ?1 AND mailbox != 'trash'
+               AND sender_address NOT IN (SELECT email_address FROM accounts)
+             ORDER BY received_at DESC LIMIT 1",
+            rusqlite::params![conversation_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        let raw_message = conversation::read_raw_message(&self.screens(), &self.vault_folder, &message_id)?;
+        let parsed = mail_parser::MessageParser::default().parse(&raw_message);
+        let Some(way) = parsed.as_ref().and_then(unsubscribe::unsubscribe_way) else {
+            anyhow::bail!("This email doesn't say how to unsubscribe.");
+        };
+        match way {
+            unsubscribe::UnsubscribeWay::OneClick { address } => {
+                NETWORK_RUNTIME
+                    .spawn(async move { unsubscribe::unsubscribe_with_one_click(&address).await })
+                    .await??;
+            }
+            unsubscribe::UnsubscribeWay::Email { to, subject, body } => {
+                let draft_id = self.start_draft(&NewDraft::Reply {
+                    message_id,
+                    to_everyone: false,
+                })?;
+                let draft = drafts::read_draft_screen(&self.screens(), &draft_id)?
+                    .ok_or_else(|| anyhow::anyhow!("The unsubscribe email couldn't be written."))?;
+                self.save_draft(
+                    &draft_id,
+                    &DraftChanges {
+                        sender_address_id: draft.sender_address_id,
+                        to,
+                        cc: String::new(),
+                        bcc: String::new(),
+                        subject,
+                        body,
+                        follow_up_after_days: 0,
+                    },
+                )?;
+                self.perform_user_action(UserAction::SendDraft { draft_id })?;
+            }
+            unsubscribe::UnsubscribeWay::WebPage { address } => {
+                return Ok(UnsubscribeResult {
+                    confirmation: format!("{sender_name}'s page to unsubscribe opens in your browser"),
+                    web_page_to_open: Some(address),
+                });
+            }
+        }
+        self.changes().execute(
+            "INSERT OR REPLACE INTO unsubscribed_senders (sender_address, unsubscribed_at) VALUES (?1, unixepoch())",
+            rusqlite::params![sender_address.to_lowercase()],
+        )?;
+        self.announce_change();
+        Ok(UnsubscribeResult {
+            confirmation: format!("Unsubscribed from {sender_name}"),
+            web_page_to_open: None,
+        })
     }
 
     pub fn perform_user_action(&self, action: UserAction) -> Result<ActionResult> {

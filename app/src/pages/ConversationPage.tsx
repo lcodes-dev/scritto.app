@@ -18,6 +18,7 @@ import {
   shownBodyHtml,
   showTodo,
 } from "../store";
+import { BundleBar } from "../BundleBar";
 import { writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
 import { EventFromEmailPopover, ReminderFromEmailPopover, TodoFromEmailPopover } from "../PlanPopovers";
@@ -179,6 +180,9 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
               )}
             </Each>
           </View>
+        </If>
+        <If when={shown().bundle || shown().canUnsubscribe || shown().isUnsubscribed}>
+          <BundleBar conversation={props.conversation} />
         </If>
         <If when={shown().hasRemoteImages && !imagesAreLoaded()}>
           <View class="flex-row items-center gap-2 rounded-(--radius) bg-background px-3 py-1.5">

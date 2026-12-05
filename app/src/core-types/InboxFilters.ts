@@ -16,4 +16,8 @@ person: string | null, year: number | null,
 /**
  * 1 to 12, with `year`.
  */
-month: number | null, };
+month: number | null, 
+/**
+ * Only the inbox's mail in this bundle; without it the inbox leaves bundled mail out.
+ */
+bundle: string | null, };

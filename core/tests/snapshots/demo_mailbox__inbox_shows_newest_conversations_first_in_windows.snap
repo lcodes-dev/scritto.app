@@ -33,12 +33,12 @@ expression: "first_window.rows[..4]"
   hasAttachments: true
   accountColor: "#2F6BFF"
 - conversationId: "[conversation id]"
-  senderNames: The Weekly Desk
+  senderNames: Tommaso Gallo
   messageCount: 1
-  subject: "Issue 112: working offline, on purpose"
-  preview: "This week: why more people keep their mail on their own computer."
-  timeLabel: "07:31"
+  subject: Invoice for November
+  preview: "Hi Lorenzo, Attached you will find the invoice for November. See you soon, Tommaso"
+  timeLabel: "06:29"
   daySectionLabel: Today
   isUnread: true
   hasAttachments: false
-  accountColor: "#E5484D"
+  accountColor: "#2F6BFF"

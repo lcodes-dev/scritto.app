@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::bundles::BUNDLE_OF_NEWEST;
 use crate::senders::NOT_FROM_A_BLOCKED_SENDER;
 use crate::time_labels::short_time_label;
 use crate::today::read_today_screen;
@@ -40,7 +41,7 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
         &format!(
             "SELECT count(*) FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
              WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND conversations.unread_count > 0
-               AND {NOT_FROM_A_BLOCKED_SENDER}"
+               AND {NOT_FROM_A_BLOCKED_SENDER} AND {BUNDLE_OF_NEWEST} IS NULL"
         ),
         params![now_in_seconds],
         |row| row.get(0),

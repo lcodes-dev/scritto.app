@@ -13,6 +13,7 @@ test("main screens in light and dark", async () => {
   await app.wait(300);
   await app.screenshot("screenshots/03-phishing-hints.png");
   await app.keyboard.press("escape");
+  await app.press("text:Newsletters");
   await app.press("text:Issue 112: working offline, on purpose");
   await app.wait(1500);
   await app.screenshot("screenshots/04-newsletter-with-logo.png");

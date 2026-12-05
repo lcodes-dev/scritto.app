@@ -194,6 +194,20 @@ pub fn create_demo_mailbox(
             },
         )?;
     }
+    for (hours_ago, raw_message) in bundled_emails(now.timestamp()) {
+        save_new_message(
+            &transaction,
+            vault_folder,
+            NewMessage {
+                account_id: DEMO_ACCOUNTS[0].0,
+                mailbox: "inbox",
+                server_folder: None,
+                server_uid: None,
+                raw_message: raw_message.as_bytes(),
+                is_read: hours_ago > 48,
+            },
+        )?;
+    }
     save_brand_logo(&transaction, "weeklydesk.example", Some(WEEKLY_DESK_LOGO))?;
     add_demo_plans(&transaction, now)?;
     transaction.commit()?;
@@ -404,6 +418,62 @@ fn newsletter_email(sent_at: Timestamp) -> String {
         mail_date(sent_at),
         NEWSLETTER_HTML
     )
+}
+
+/// Newsletters and notifications for the bundles, with how many hours ago they came.
+fn bundled_emails(now: Timestamp) -> Vec<(i64, String)> {
+    let emails = [
+        (
+            1,
+            "Studio CI <builds@ci.example>",
+            "Auto-Submitted: auto-generated\r\n",
+            "Build passed: scritto main",
+            "All 184 checks passed in 6 minutes.",
+        ),
+        (
+            5,
+            "Stripe <notifications@stripe.example>",
+            "",
+            "Your payout of €1,240.00 is on the way",
+            "It should reach your bank account by Monday.",
+        ),
+        (
+            20,
+            "Figma <news@figma.example>",
+            "List-Unsubscribe: <https://figma.example/unsubscribe/42>\r\n\
+             List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n",
+            "What's new in December",
+            "Variables in prototypes, faster files and a new plugin API.",
+        ),
+        (
+            30,
+            "Linear <changelog@linear.example>",
+            "List-Unsubscribe: <mailto:leave@linear.example?subject=unsubscribe>\r\n",
+            "Changelog: triage rules",
+            "Route new issues to the right team automatically.",
+        ),
+        (
+            70,
+            "GitHub <notifications@github.example>",
+            "",
+            "[scritto] A new comment on issue 12",
+            "Kiko: I can reproduce it on Hyprland too.",
+        ),
+    ];
+    emails
+        .into_iter()
+        .enumerate()
+        .map(|(number, (hours_ago, from, headers, subject, body))| {
+            let sent_at = now - (hours_ago * 3600).seconds();
+            let raw_message = format!(
+                "From: {from}\r\nTo: lorenzo@example.com\r\nMessage-ID: <bundled-{number}@scritto.example>\r\n\
+                 {headers}Subject: {subject}\r\nDate: {}\r\nMIME-Version: 1.0\r\n\
+                 Content-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n",
+                mail_date(sent_at)
+            );
+            (hours_ago, raw_message)
+        })
+        .collect()
 }
 
 /// An email that pretends to come from PayPal, to show the phishing hints.

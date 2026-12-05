@@ -6,6 +6,7 @@ use rusqlite::{Connection, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, bundle_name, read_bundle_cards};
 use crate::senders::NOT_FROM_A_BLOCKED_SENDER;
 use crate::time_labels::{day_section_label, later_label, local_time, short_time_label};
 
@@ -35,6 +36,8 @@ pub struct InboxFilters {
     pub year: Option<i16>,
     /// 1 to 12, with `year`.
     pub month: Option<i8>,
+    /// Only the inbox's mail in this bundle; without it the inbox leaves bundled mail out.
+    pub bundle: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -46,6 +49,8 @@ pub struct InboxScreen {
     pub unread_conversation_count: u32,
     pub first_row_number: u32,
     pub rows: Vec<InboxRow>,
+    /// Shown above the inbox's own mail.
+    pub bundles: Vec<BundleCard>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -98,7 +103,16 @@ pub fn read_inbox_screen(
                 "conversations.is_in_inbox = 1 AND conversations.shown_at <= ?",
                 vec![now_in_seconds.into()],
             );
-            ("Inbox", "conversations.shown_at DESC")
+            match &filters.bundle {
+                Some(bundle) => {
+                    add_condition(&format!("{BUNDLE_OF_NEWEST} = ?"), vec![Value::Text(bundle.clone())]);
+                    (bundle_name(bundle), "conversations.shown_at DESC")
+                }
+                None => {
+                    add_condition(&format!("{BUNDLE_OF_NEWEST} IS NULL"), vec![]);
+                    ("Inbox", "conversations.shown_at DESC")
+                }
+            }
         }
         (None, InboxView::Later) => {
             add_condition(
@@ -180,12 +194,18 @@ pub fn read_inbox_screen(
         row.sender_names = sender_names_of_conversation(connection, &row.conversation_id)?;
     }
 
+    let shows_bundles = search_query.is_none() && filters.view == InboxView::Inbox && filters.bundle.is_none();
     Ok(InboxScreen {
         title: title.to_owned(),
         conversation_count,
         unread_conversation_count,
         first_row_number,
         rows,
+        bundles: if shows_bundles {
+            read_bundle_cards(connection, now)?
+        } else {
+            Vec::new()
+        },
     })
 }
 

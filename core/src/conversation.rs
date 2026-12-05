@@ -11,10 +11,12 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::brand_logos::{BrandLogo, read_brand_logo};
+use crate::bundles::BUNDLE_OF_NEWEST;
 use crate::html_mail::{make_html_safe_to_show, plain_text_as_html};
 use crate::icalendar::all_day_date;
 use crate::phishing_hints::{SenderToCheck, phishing_hints};
 use crate::time_labels::{day_label, full_time_label, local_time, short_time_label};
+use crate::unsubscribe::unsubscribe_way;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +79,11 @@ pub struct ShownMessage {
     pub sender_is_verified: bool,
     /// The logo the sender's domain publishes, as a data address.
     pub brand_logo: Option<String>,
+    /// "newsletters" or "notifications" when the sender's mail is bundled.
+    pub bundle: Option<String>,
+    /// The email says how to leave its list, and the person hasn't yet.
+    pub can_unsubscribe: bool,
+    pub is_unsubscribed: bool,
 }
 
 struct StoredMessage {
@@ -268,6 +275,16 @@ fn read_shown_message(
         BrandLogo::Known(logo) if sender_is_verified => logo,
         _ => None,
     };
+    let bundle = connection.query_row(
+        &format!("SELECT {BUNDLE_OF_NEWEST} FROM messages AS newest WHERE id = ?1"),
+        params![shown.message_id],
+        |row| row.get(0),
+    )?;
+    let is_unsubscribed: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM unsubscribed_senders WHERE sender_address = ?1)",
+        params![shown.sender_address.to_lowercase()],
+        |row| row.get(0),
+    )?;
     let phishing_hints = phishing_hints(&SenderToCheck {
         display_name: &display_name,
         address: &shown.sender_address,
@@ -292,6 +309,9 @@ fn read_shown_message(
         phishing_hints,
         sender_is_verified,
         brand_logo,
+        bundle,
+        can_unsubscribe: !is_unsubscribed && unsubscribe_way(&parsed).is_some(),
+        is_unsubscribed,
     })
 }
 

@@ -264,6 +264,11 @@ impl Core {
         scritto()?.remove_calendar_on_this_computer(&calendar_id)
     }
 
+    /// Leaves the list the conversation's email came from.
+    pub async fn unsubscribe(conversation_id: String) -> Result<JsonValue> {
+        to_json(scritto()?.unsubscribe(&conversation_id).await?)
+    }
+
     /// Checks the password by finding the calendars, then adds the account.
     pub async fn add_calendar_account(new_account: JsonValue) -> Result<()> {
         let new_account = serde_json::from_value(new_account)?;

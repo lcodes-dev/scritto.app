@@ -13,7 +13,8 @@ async function openWithDemoMail() {
 test("Today lists new mail to read and new senders, and a conversation opens over it and closes with Esc", async () => {
   const app = await openWithDemoMail();
   await app.waitFor("text:To read");
-  await app.press("text:Issue 112: working offline, on purpose");
+  await app.waitFor("text:New senders");
+  await app.press("text:Your account is on hold");
   await app.waitFor("label:Done");
   await app.keyboard.press("escape");
   await app.waitFor("label:Done", { state: "gone" });
@@ -131,4 +132,15 @@ test("the calendar shows the week's events, opens one, and switches to the month
   await app.waitFor("text:Call with Kiko");
   await app.press("text:Add a calendar");
   await app.waitFor("text:Google Calendar");
+});
+
+test("newsletters wait in their bundle, where one can be unsubscribed from", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+1");
+  await app.press("text:Newsletters");
+  await app.press("text:Linear");
+  await app.waitFor("text:In Newsletters");
+  await app.press("label:Unsubscribe");
+  await app.waitFor("text:Unsubscribed from Linear");
+  await app.waitFor("text:In Newsletters · Unsubscribed");
 });

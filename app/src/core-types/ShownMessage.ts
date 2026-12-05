@@ -16,4 +16,12 @@ senderIsVerified: boolean,
 /**
  * The logo the sender's domain publishes, as a data address.
  */
-brandLogo: string | null, };
+brandLogo: string | null, 
+/**
+ * "newsletters" or "notifications" when the sender's mail is bundled.
+ */
+bundle: string | null, 
+/**
+ * The email says how to leave its list, and the person hasn't yet.
+ */
+canUnsubscribe: boolean, isUnsubscribed: boolean, };
