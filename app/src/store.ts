@@ -204,7 +204,8 @@ export function addRule(newRule: NewRule): string | null {
   try {
     const changedCount = Core.addRule(newRule) as number;
     const changed = changedCount === 1 ? "1 email" : `${changedCount} emails`;
-    latestConfirmation.set({ confirmation: `Rule added, it changed ${changed}`, canBeUndone: false, draftToReopen: null });
+    const confirmation = changedCount === 0 ? "Rule added" : `Rule added, it changed ${changed}`;
+    latestConfirmation.set({ confirmation, canBeUndone: false, draftToReopen: null });
     return null;
   } catch (error) {
     return messageOf(error);
