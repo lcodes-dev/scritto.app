@@ -90,11 +90,12 @@ pub struct ImportedLink {
     pub address: String,
 }
 
-/// The note and imported item of a to-do, from the columns `ORIGIN_COLUMNS` reads at `first`.
+/// The note and imported item of a to-do: `origin_of` reads these columns.
 const ORIGIN_COLUMNS: &str = "notes.id, notes.title, connections.service, todos.imported_label, todos.imported_address";
 const ORIGIN_JOINS: &str = "LEFT JOIN notes ON notes.id = todos.note_id
          LEFT JOIN connections ON connections.id = todos.connection_id";
 
+/// The note and imported item from the `ORIGIN_COLUMNS` of `row`, the first at `first`.
 fn origin_of(row: &rusqlite::Row, first: usize) -> rusqlite::Result<(Option<NoteLink>, Option<ImportedLink>)> {
     let note_id: Option<String> = row.get(first)?;
     let service: Option<String> = row.get(first + 2)?;

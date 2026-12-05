@@ -142,10 +142,9 @@ function ServiceToConnect(props: { service: ServiceToAdd }) {
             <Field label="Email address" value={email()} onChange={email.set} placeholder="you@example.com" />
           </If>
           <Field label={`${service().name} token`} value={token()} onChange={token.set} masked onSubmit={connect} />
-          <View class="flex-row items-center gap-1">
-            <Text class="text-[12.5px] text-muted-foreground">Make a read-only token in</Text>
+          <View class="flex-row">
             <Button
-              label={`your ${service().name} settings`}
+              label={`Make a token in your ${service().name} settings`}
               look="quiet"
               icon="arrow"
               onPress={() => openUrl(service().tokenPage)}

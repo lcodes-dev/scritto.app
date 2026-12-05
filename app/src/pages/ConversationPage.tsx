@@ -110,7 +110,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
         <TodoFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
         <EventFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
         <ReminderFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
-        <Button label="Note" icon="note" look="quiet" hint="A note about this email; a passage you selected is quoted in it" onPress={noteAboutEmail} />
+        <Button label="Note" icon="note" look="quiet" hint="A note about this email, quoting the text you selected" onPress={noteAboutEmail} />
         <View class="flex-1" />
         <MoreMenu conversation={props.conversation} />
       </View>

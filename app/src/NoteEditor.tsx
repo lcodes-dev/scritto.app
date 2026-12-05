@@ -69,15 +69,15 @@ export function NoteEditor(props: { note: NoteDetail }) {
         )}
       </If>
       <View class="flex-row items-center gap-0.5 self-start rounded-[10px] border border-border bg-background p-0.5">
-        <ToolButton label="Heading" text="H" isOn={isOn("heading", { level: 2 })} onPress={() => run(command("toggleHeading", { level: 2 }))} />
-        <ToolButton label="Body text" text="Aa" isOn={isOn("paragraph")} onPress={() => run(command("setParagraph"))} />
+        <ToolButton label="Heading" text="H" textClass="font-semibold" isOn={isOn("heading", { level: 2 })} onPress={() => run(command("toggleHeading", { level: 2 }))} />
+        <ToolButton label="Body text" text="Aa" textClass="font-semibold" isOn={isOn("paragraph")} onPress={() => run(command("setParagraph"))} />
         <View class="mx-1 h-4 w-px bg-border" />
         <ToolButton label="Bullets" icon="list" isOn={isOn("bulletList")} onPress={() => run(command("toggleBulletList"))} />
         <ToolButton label="Checklist" icon="todo" isOn={isOn("taskList")} onPress={() => run(command("toggleTaskList"))} />
         <View class="mx-1 h-4 w-px bg-border" />
-        <ToolButton label="Bold" text="B" isOn={isOn("bold")} onPress={() => run(command("toggleBold"))} />
-        <ToolButton label="Italic" text="I" isOn={isOn("italic")} onPress={() => run(command("toggleItalic"))} />
-        <ToolButton label="Highlight" text="H" isHighlight isOn={isOn("highlight")} onPress={() => run(command("toggleHighlight"))} />
+        <ToolButton label="Bold" text="B" textClass="font-bold" isOn={isOn("bold")} onPress={() => run(command("toggleBold"))} />
+        <ToolButton label="Italic" text="I" textClass="italic" isOn={isOn("italic")} onPress={() => run(command("toggleItalic"))} />
+        <ToolButton label="Highlight" text="H" textClass="rounded-[3px] bg-warn-soft px-1 font-semibold" isOn={isOn("highlight")} onPress={() => run(command("toggleHighlight"))} />
       </View>
       <Scroll class="flex-1">
         <RichEditor
@@ -148,7 +148,7 @@ function ToolButton(props: {
   label: string;
   text?: string;
   icon?: IconName;
-  isHighlight?: boolean;
+  textClass?: string;
   isOn: boolean;
   onPress: () => void;
 }) {
@@ -163,13 +163,7 @@ function ToolButton(props: {
       <If when={props.icon}>{(icon) => <Icon name={icon()} size={15} color="foreground" />}</If>
       <If when={props.text}>
         {(text) => (
-          <Text
-            class={`text-[13px] font-semibold text-foreground ${props.label === "Italic" ? "italic" : ""} ${
-              props.isHighlight ? "rounded-[3px] bg-warn-soft px-1" : ""
-            }`}
-          >
-            {text()}
-          </Text>
+          <Text class={`text-[13px] text-foreground ${props.textClass ?? ""}`}>{text()}</Text>
         )}
       </If>
     </BaseButton>
