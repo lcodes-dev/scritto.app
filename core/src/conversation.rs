@@ -338,7 +338,7 @@ pub fn read_raw_message(connection: &Connection, vault_folder: &Path, message_id
     read_saved_message(vault_folder, &raw_message_file)
 }
 
-fn read_saved_message(vault_folder: &Path, raw_message_file: &str) -> Result<Vec<u8>> {
+pub fn read_saved_message(vault_folder: &Path, raw_message_file: &str) -> Result<Vec<u8>> {
     fs::read(vault_folder.join(raw_message_file))
         .with_context(|| format!("reading the saved copy of {raw_message_file}"))
 }

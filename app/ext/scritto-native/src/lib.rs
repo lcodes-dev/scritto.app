@@ -149,6 +149,19 @@ impl Core {
         scritto()?.discard_draft(&draft_id)
     }
 
+    /// Stops syncing the account and forgets its password; its mail stays, read-only.
+    pub fn archive_account(account_id: String) -> Result<()> {
+        scritto()?.archive_account(&account_id)
+    }
+
+    /// Writes the account's mail to an mbox file in Downloads and returns its path.
+    pub fn export_account_as_mbox(account_id: String) -> Result<String> {
+        let home_folder = std::path::PathBuf::from(std::env::var("HOME")?);
+        let downloads_folder = home_folder.join("Downloads");
+        let folder = if downloads_folder.is_dir() { downloads_folder } else { home_folder };
+        scritto()?.export_account_as_mbox(&account_id, &folder)
+    }
+
     /// The person's rules, and the choices for a new one.
     pub fn read_rules_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_rules_screen()?)

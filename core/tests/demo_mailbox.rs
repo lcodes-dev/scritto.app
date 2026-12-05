@@ -570,3 +570,37 @@ async fn unsubscribing_by_email_sends_one_and_remembers_the_sender() {
     assert!(shown(&scritto).is_unsubscribed);
     assert!(!shown(&scritto).can_unsubscribe);
 }
+
+#[test]
+fn an_archived_account_leaves_the_inbox_and_its_mail_exports_as_mbox() {
+    let (profile, scritto) = demo_with_messages(10);
+    let inbox_before = scritto
+        .read_inbox_screen(&everything(), 0, 50)
+        .unwrap()
+        .conversation_count;
+
+    scritto.archive_account("demo-work").unwrap();
+
+    let inbox_after = scritto.read_inbox_screen(&everything(), 0, 50).unwrap();
+    assert!(inbox_after.conversation_count < inbox_before);
+    let archive = scritto
+        .read_inbox_screen(
+            &InboxFilters {
+                view: InboxView::ArchivedAccount,
+                account_id: Some("demo-work".to_owned()),
+                ..InboxFilters::default()
+            },
+            0,
+            50,
+        )
+        .unwrap();
+    assert_eq!(archive.title, "Studio");
+    assert_eq!(archive.rows[0].day_section_label, "2026");
+    assert!(archive.conversation_count >= inbox_before - inbox_after.conversation_count);
+    let sidebar_account = scritto.read_sidebar_screen().unwrap().accounts.pop().unwrap();
+    assert!(sidebar_account.is_archived);
+
+    let mbox_file = scritto.export_account_as_mbox("demo-work", profile.path()).unwrap();
+    let mbox = std::fs::read_to_string(mbox_file).unwrap();
+    assert!(mbox.lines().filter(|line| line.starts_with("From ")).count() >= archive.conversation_count as usize);
+}

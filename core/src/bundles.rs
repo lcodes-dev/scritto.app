@@ -10,6 +10,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::senders::NOT_FROM_A_BLOCKED_SENDER;
 use crate::time_labels::short_time_label;
 
@@ -86,7 +87,7 @@ pub fn read_bundle_cards(connection: &Connection, now: &ZonedDateTime) -> Result
             "SELECT newest.sender_name, conversations.unread_count > 0, conversations.shown_at
              FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
              WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND {NOT_FROM_A_BLOCKED_SENDER}
-               AND {BUNDLE_OF_NEWEST} = ?2
+               AND {NOT_IN_AN_ARCHIVED_ACCOUNT} AND {BUNDLE_OF_NEWEST} = ?2
              ORDER BY conversations.shown_at DESC"
         ))?;
         let conversations = statement

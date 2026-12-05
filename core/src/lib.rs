@@ -17,6 +17,7 @@ mod inbox;
 mod later_times;
 mod mail_store;
 mod mail_sync;
+mod mbox;
 mod notifications;
 mod outbox;
 mod phishing_hints;
@@ -316,6 +317,26 @@ impl Scritto {
         drafts::discard_draft(&self.changes(), draft_id)?;
         self.announce_change();
         Ok(())
+    }
+
+    /// Stops syncing the account and forgets its password; its mail stays, read-only.
+    pub fn archive_account(&self, account_id: &str) -> Result<()> {
+        accounts::archive_account(&self.changes(), account_id)?;
+        self.secrets.remove(account_id).ok();
+        self.announce_change_by_person();
+        Ok(())
+    }
+
+    /// Writes the account's mail to an mbox file in `folder` and returns the file's path.
+    pub fn export_account_as_mbox(&self, account_id: &str, folder: &Path) -> Result<String> {
+        let email_address: String = self.screens().query_row(
+            "SELECT email_address FROM accounts WHERE id = ?1",
+            rusqlite::params![account_id],
+            |row| row.get(0),
+        )?;
+        let mbox_file = folder.join(format!("{email_address}.mbox"));
+        mbox::export_mbox(&self.screens(), &self.vault_folder, account_id, &mbox_file)?;
+        Ok(mbox_file.display().to_string())
     }
 
     pub fn read_rules_screen(&self) -> Result<RulesScreen> {

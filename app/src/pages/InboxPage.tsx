@@ -3,7 +3,17 @@ import { List, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
 import { FilterChips } from "../FilterChips";
-import { changeFilters, filters, inbox, loadMoreInboxRows, page, showBundle, showConversation } from "../store";
+import {
+  archivedAccountId,
+  changeFilters,
+  exportAccountAsMbox,
+  filters,
+  inbox,
+  loadMoreInboxRows,
+  page,
+  showBundle,
+  showConversation,
+} from "../store";
 import { BundleRow } from "../ui/BundleRow";
 import { Button } from "../ui/Button";
 import { Avatar } from "../ui/Avatar";
@@ -16,7 +26,12 @@ export function InboxPage() {
   return (
     <View class="flex-1">
       <PageHeader title={inbox().title}>
-        <If when={filters().bundle}>
+        <If when={page() === "archivedAccount" ? archivedAccountId() : null}>
+          {(accountId) => (
+            <Button label="Export as mbox" hint="Saves all its mail in one file in Downloads" onPress={() => exportAccountAsMbox(accountId())} />
+          )}
+        </If>
+        <If when={page() === "inbox" && filters().bundle}>
           <Button label="Back to the inbox" icon="back" look="quiet" onPress={() => showBundle(null)} />
         </If>
         <If when={page() === "inbox"}>

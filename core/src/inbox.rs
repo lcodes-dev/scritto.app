@@ -6,6 +6,7 @@ use rusqlite::{Connection, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, bundle_name, read_bundle_cards};
 use crate::senders::NOT_FROM_A_BLOCKED_SENDER;
 use crate::time_labels::{day_section_label, later_label, local_time, short_time_label};
@@ -18,6 +19,8 @@ pub enum InboxView {
     Inbox,
     /// Conversations put off until later, soonest first.
     Later,
+    /// All the mail of the archived account in `account_id`, newest first, by year.
+    ArchivedAccount,
 }
 
 /// What the list shows. The filter chips narrow it down.
@@ -96,30 +99,42 @@ pub fn read_inbox_screen(
                      SELECT message_id FROM message_search WHERE message_search MATCH ?))",
                 vec![Value::Text(search_query.clone())],
             );
-            ("Search", "conversations.shown_at DESC")
+            ("Search".to_owned(), "conversations.shown_at DESC")
         }
         (None, InboxView::Inbox) => {
             add_condition(
-                "conversations.is_in_inbox = 1 AND conversations.shown_at <= ?",
+                &format!(
+                    "conversations.is_in_inbox = 1 AND conversations.shown_at <= ? AND {NOT_IN_AN_ARCHIVED_ACCOUNT}"
+                ),
                 vec![now_in_seconds.into()],
             );
             match &filters.bundle {
                 Some(bundle) => {
                     add_condition(&format!("{BUNDLE_OF_NEWEST} = ?"), vec![Value::Text(bundle.clone())]);
-                    (bundle_name(bundle), "conversations.shown_at DESC")
+                    (bundle_name(bundle).to_owned(), "conversations.shown_at DESC")
                 }
                 None => {
                     add_condition(&format!("{BUNDLE_OF_NEWEST} IS NULL"), vec![]);
-                    ("Inbox", "conversations.shown_at DESC")
+                    ("Inbox".to_owned(), "conversations.shown_at DESC")
                 }
             }
         }
         (None, InboxView::Later) => {
             add_condition(
-                "conversations.is_in_inbox = 1 AND conversations.later_until > ?",
+                &format!(
+                    "conversations.is_in_inbox = 1 AND conversations.later_until > ? AND {NOT_IN_AN_ARCHIVED_ACCOUNT}"
+                ),
                 vec![now_in_seconds.into()],
             );
-            ("Later", "conversations.later_until")
+            ("Later".to_owned(), "conversations.later_until")
+        }
+        (None, InboxView::ArchivedAccount) => {
+            let account_name = connection.query_row(
+                "SELECT display_name FROM accounts WHERE id = ?1",
+                params![filters.account_id],
+                |row| row.get::<_, String>(0),
+            )?;
+            (account_name, "conversations.newest_received_at DESC")
         }
     };
     if let Some(account_id) = &filters.account_id {
@@ -183,6 +198,7 @@ pub fn read_inbox_screen(
                 day_section_label: match filters.view {
                     InboxView::Later => "Coming back".to_owned(),
                     InboxView::Inbox => day_section_label(shown_at, now),
+                    InboxView::ArchivedAccount => local_time(shown_at, now).year().to_string(),
                 },
                 is_unread: row.get::<_, u32>(6)? > 0,
                 has_attachments: row.get(7)?,
@@ -196,7 +212,7 @@ pub fn read_inbox_screen(
 
     let shows_bundles = search_query.is_none() && filters.view == InboxView::Inbox && filters.bundle.is_none();
     Ok(InboxScreen {
-        title: title.to_owned(),
+        title,
         conversation_count,
         unread_conversation_count,
         first_row_number,

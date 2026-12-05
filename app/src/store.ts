@@ -36,7 +36,7 @@ import type { TypedTodo } from "./core-types/TypedTodo";
 import type { UnsubscribeResult } from "./core-types/UnsubscribeResult";
 import type { UserAction } from "./core-types/UserAction";
 
-export type Page = "today" | "inbox" | "later" | "todo" | "calendar" | "addAccount" | "senderAddresses" | "rules";
+export type Page = "today" | "inbox" | "later" | "todo" | "calendar" | "addAccount" | "senderAddresses" | "rules" | "archivedAccount";
 
 /** What narrows the Inbox down, the page aside (Inbox or Later). */
 export type ChosenFilters = Partial<Omit<InboxFilters, "view">>;
@@ -48,6 +48,7 @@ Core.openProfile(process.dataDir ? path.join(process.dataDir, "profile") : null)
 const accountsExist = signal(Core.hasAccounts() as boolean);
 const currentPage = signal<Page>("today");
 const chosenFilters = signal<ChosenFilters>({});
+const shownArchivedAccountId = signal<string | null>(null);
 const sidebarScreen = signal(readSidebarScreen());
 const todayScreen = signal(readTodayScreen());
 const inboxScreen = signal(readInboxScreen(0, INBOX_ROWS_PER_READ));
@@ -173,6 +174,29 @@ export function perform(action: UserAction) {
   const result = Core.performUserAction(action) as ActionResult;
   if (result.confirmation) latestConfirmation.set(result);
   return result;
+}
+
+/** All the mail of an archived account, by year. */
+export function showArchivedAccount(accountId: string) {
+  shownArchivedAccountId.set(accountId);
+  goToPage("archivedAccount");
+}
+
+export const archivedAccountId = () => shownArchivedAccountId();
+
+/** Stops syncing the account and forgets its password; its mail stays, read-only. */
+export function archiveAccount(accountId: string) {
+  Core.archiveAccount(accountId);
+  latestConfirmation.set({ confirmation: "Account archived", canBeUndone: false, draftToReopen: null });
+}
+
+export function exportAccountAsMbox(accountId: string) {
+  try {
+    const mboxFile = Core.exportAccountAsMbox(accountId) as string;
+    latestConfirmation.set({ confirmation: `Saved to ${mboxFile}`, canBeUndone: false, draftToReopen: null });
+  } catch (error) {
+    latestConfirmation.set({ confirmation: messageOf(error), canBeUndone: false, draftToReopen: null });
+  }
 }
 
 /** Adds a rule, which also runs on the inbox. Resolves with what went wrong, or null. */
@@ -459,7 +483,7 @@ function readScreensOnDisplay() {
   showDueNotifications();
   sidebarScreen.set(readSidebarScreen());
   if (currentPage() === "today") todayScreen.set(readTodayScreen());
-  if (currentPage() === "inbox" || currentPage() === "later") {
+  if (currentPage() === "inbox" || currentPage() === "later" || currentPage() === "archivedAccount") {
     const rowsOnScreen = Math.max(inboxScreen().rows.length, INBOX_ROWS_PER_READ);
     inboxScreen.set(readInboxScreen(0, rowsOnScreen));
   }
@@ -492,7 +516,12 @@ function readTodayScreen() {
 }
 
 function readInboxScreen(firstRowNumber: number, rowCount: number) {
-  const filtersOfPage = currentPage() === "later" ? { view: "later" } : { ...chosenFilters(), view: "inbox" };
+  const filtersOfPage =
+    currentPage() === "later"
+      ? { view: "later" }
+      : currentPage() === "archivedAccount"
+        ? { view: "archivedAccount", accountId: shownArchivedAccountId() }
+        : { ...chosenFilters(), view: "inbox" };
   return Core.readInboxScreen(filtersOfPage, firstRowNumber, rowCount) as InboxScreen;
 }
 

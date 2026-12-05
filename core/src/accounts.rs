@@ -138,8 +138,13 @@ pub fn read_mail_server(connection: &Connection, account_id: &str) -> Result<Mai
     )?)
 }
 
+/// An SQL condition on a row called `conversations`: its account still syncs.
+pub const NOT_IN_AN_ARCHIVED_ACCOUNT: &str =
+    "conversations.account_id NOT IN (SELECT id FROM accounts WHERE archived_at IS NOT NULL)";
+
 pub fn accounts_to_sync(connection: &Connection) -> Result<Vec<String>> {
-    let mut statement = connection.prepare("SELECT id FROM accounts WHERE provider != 'demo' ORDER BY created_at")?;
+    let mut statement = connection
+        .prepare("SELECT id FROM accounts WHERE provider != 'demo' AND archived_at IS NULL ORDER BY created_at")?;
     let account_ids = statement
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<String>>>()?;
@@ -157,5 +162,20 @@ pub fn record_sync_result(connection: &Connection, account_id: &str, problem: Op
             params![account_id, problem],
         )?,
     };
+    Ok(())
+}
+
+/// Stops syncing the account and drops the changes it hasn't sent yet. Its
+/// mail stays on this computer.
+pub fn archive_account(connection: &Connection, account_id: &str) -> Result<()> {
+    connection.execute(
+        "UPDATE accounts SET archived_at = unixepoch() WHERE id = ?1",
+        params![account_id],
+    )?;
+    connection.execute(
+        "DELETE FROM pending_changes WHERE state = 'waiting'
+           AND target IN (SELECT id FROM messages WHERE account_id = ?1)",
+        params![account_id],
+    )?;
     Ok(())
 }

@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, read_bundle_cards};
 use crate::calendar::{ComingUpEvent, read_coming_up};
 use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, read_new_senders};
@@ -271,7 +272,7 @@ fn read_rows(connection: &Connection, condition: &str, since: i64, now: &ZonedDa
         "SELECT conversations.id, newest.sender_name, newest.subject, conversations.shown_at
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
          WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND {NOT_FROM_A_BLOCKED_SENDER}
-           AND {condition}
+           AND {NOT_IN_AN_ARCHIVED_ACCOUNT} AND {condition}
          ORDER BY conversations.shown_at DESC LIMIT ?3"
     ))?;
     let rows = statement

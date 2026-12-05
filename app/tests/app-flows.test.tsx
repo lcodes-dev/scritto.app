@@ -155,3 +155,16 @@ test("a rule reads like a sentence and runs on the inbox when added", async () =
   await app.waitFor("text:When the subject contains “invoice”");
   await app.waitFor("text:Archive it");
 });
+
+// Runs last: the other tests use the Studio account's mail.
+test("an archived account keeps its mail by year, out of the inbox", async () => {
+  const app = await openWithDemoMail();
+  await app.press("label:Studio, Demo mail, not synced");
+  await app.press("text:Archive this account…");
+  await app.press("label:Archive");
+  await app.waitFor("text:Account archived");
+  await app.press("label:Studio, Archived, kept on this computer");
+  await app.press("text:Open its mail");
+  await app.waitFor("text:2026");
+  await app.waitFor("label:Export as mbox");
+});

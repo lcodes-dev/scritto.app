@@ -4,10 +4,10 @@
 import { keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Window } from "nsh/desktop";
+import { AccountRow } from "./src/AccountRow";
 import { CommandPalette } from "./src/CommandPalette";
 import { undoLastAction, writeEmail } from "./src/Composer";
 import { ConfirmationToast } from "./src/ConfirmationToast";
-import type { SidebarAccount } from "./src/core-types/SidebarAccount";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { CalendarPage } from "./src/pages/CalendarPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
@@ -82,23 +82,6 @@ function SidebarItem(props: { label: string; icon: IconName; target: Page; count
   );
 }
 
-function AccountRow(props: { account: SidebarAccount }) {
-  return (
-    <View
-      accessibilityLabel={`${props.account.name}, ${props.account.syncStatus}`}
-      class="flex-row items-start gap-2.5 px-2.5 py-1.5"
-    >
-      <View class="mt-[5px] h-2 w-2 rounded-full" style={{ backgroundColor: props.account.color }} />
-      <View class="flex-1 gap-px">
-        <Text class="line-clamp-1 text-[13px] text-sidebar-foreground">{props.account.name}</Text>
-        <Text class={`line-clamp-2 text-[11.5px] ${props.account.hasSyncProblem ? "text-destructive" : "text-faint"}`}>
-          {props.account.syncStatus}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 function Sidebar() {
   return (
     <View class="w-[236px] gap-px border-r border-border bg-sidebar px-2.5 py-3 max-[640px]:hidden">
@@ -136,7 +119,7 @@ function CurrentPage() {
       <If when={page() === "today"}>
         <TodayPage />
       </If>
-      <If when={page() === "inbox" || page() === "later"}>
+      <If when={page() === "inbox" || page() === "later" || page() === "archivedAccount"}>
         <InboxPage />
       </If>
       <If when={page() === "todo"}>
