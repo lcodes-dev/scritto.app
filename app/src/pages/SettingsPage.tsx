@@ -169,8 +169,7 @@ function ThemeCard(props: { theme: ThemeChoice }) {
       onPress={() => chooseLook(props.theme.id, settings().appearance)}
       selected={isChosen()}
       accessibilityLabel={`${props.theme.name} theme`}
-      class="w-[220px] grow gap-2 rounded-[12px] border border-border p-2 hover:bg-hover selected:border-primary"
-      style={isChosen() ? { borderWidth: 2, padding: 7 } : undefined}
+      class="w-[220px] grow gap-2 rounded-[12px] border border-border p-2 hover:bg-hover selected:border-2 selected:border-primary selected:p-[7px]"
     >
       <View class="h-[58px] flex-row overflow-hidden rounded-[8px] border border-border" style={{ backgroundColor: page }}>
         <View class="w-[34%] gap-1 p-1.5" style={{ backgroundColor: sidebar }}>
