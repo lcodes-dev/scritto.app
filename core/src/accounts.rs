@@ -13,7 +13,7 @@ const ACCOUNT_COLORS: [&str; 6] = ["#2F6BFF", "#E5484D", "#30A46C", "#F76B15", "
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct NewPasswordAccount {
-    /// "icloud", "fastmail" or "imap".
+    /// "icloud", "fastmail", "proton" or "imap".
     pub provider: String,
     pub email_address: String,
     pub password: String,
@@ -46,6 +46,8 @@ impl MailServer {
         let ((imap_host, imap_port), (smtp_host, smtp_port)) = match new_account.provider.as_str() {
             "icloud" => (("imap.mail.me.com", 993), ("smtp.mail.me.com", 587)),
             "fastmail" => (("imap.fastmail.com", 993), ("smtp.fastmail.com", 465)),
+            // Proton Mail Bridge, running on this computer with its usual ports.
+            "proton" => (("127.0.0.1", 1143), ("127.0.0.1", 1025)),
             "imap" if new_account.imap_host.trim().is_empty() => bail!("Please type the IMAP server."),
             "imap" if new_account.smtp_host.trim().is_empty() => bail!("Please type the SMTP server."),
             "imap" => (

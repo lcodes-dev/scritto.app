@@ -9,7 +9,7 @@ import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
-type Provider = "gmail" | "outlook" | "icloud" | "fastmail" | "imap";
+type Provider = "gmail" | "outlook" | "icloud" | "fastmail" | "proton" | "imap";
 type BrowserProvider = "gmail" | "outlook";
 
 const PROVIDERS: { provider: Provider; name: string; detail: string }[] = [
@@ -17,6 +17,7 @@ const PROVIDERS: { provider: Provider; name: string; detail: string }[] = [
   { provider: "outlook", name: "Outlook", detail: "Sign in with Microsoft in your browser" },
   { provider: "icloud", name: "iCloud", detail: "With an app-specific password" },
   { provider: "fastmail", name: "Fastmail", detail: "With an app password" },
+  { provider: "proton", name: "Proton Mail", detail: "Through Proton Mail Bridge on this computer" },
   { provider: "imap", name: "Other mail account", detail: "Any provider with IMAP" },
 ];
 
@@ -25,6 +26,8 @@ const PASSWORD_HINTS: Record<Provider, string> = {
   outlook: "",
   icloud: "Make an app-specific password at account.apple.com, under Sign-In and Security.",
   fastmail: "Make an app password in Fastmail under Settings, Privacy & Security, Manage app passwords.",
+  proton:
+    "Open Proton Mail Bridge, pick your account and copy the password it shows for mail apps. Bridge must keep running for Scritto to get your mail.",
   imap: "Your mail provider can tell you its IMAP and SMTP servers. Scritto always connects securely.",
 };
 

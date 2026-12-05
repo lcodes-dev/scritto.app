@@ -5,7 +5,7 @@
  */
 export type NewPasswordAccount = { 
 /**
- * "icloud", "fastmail" or "imap".
+ * "icloud", "fastmail", "proton" or "imap".
  */
 provider: string, emailAddress: string, password: string, 
 /**

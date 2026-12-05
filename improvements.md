@@ -21,6 +21,9 @@
   The planned small multilingual model (~120 MB) for mail the headers don't settle needs a pick: which model, its
   license, and where the app downloads it from (it shouldn't be inside the installer). Then it plugs in where
   `guess_bundle` returns nothing.
+- **Try Proton Mail Bridge.** Scritto reaches Bridge on 127.0.0.1 ports 1143 (IMAP) and 1025 (SMTP), with STARTTLS
+  when Bridge's greeting offers it, accepting Bridge's own certificate since nothing leaves the computer. It was
+  only tested against our own test servers: check it with a real Proton account, and with Bridge's SSL mode.
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 

@@ -11,6 +11,7 @@ use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, Mailboxes, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
+use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use mail_parser::MessageParser;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -180,12 +181,16 @@ fn people(addresses: &str) -> Result<Vec<Mailbox>> {
     Ok(people.into_iter().collect())
 }
 
-/// TLS from the start on port 465, STARTTLS on other ports. Only a server on
-/// this computer (a test server, or a bridge app) is reached without TLS.
+/// TLS from the start on port 465, STARTTLS on other ports. A server on this
+/// computer (a bridge app, or a test server) gets STARTTLS when it offers it,
+/// with the certificate it made itself, as the connection never leaves the computer.
 pub async fn send_with_smtp(server: &MailServer, sign_in: SignIn, email: &Message) -> Result<()> {
     let host = server.smtp_host.as_str();
     let transport = if matches!(host, "localhost" | "127.0.0.1" | "::1") {
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
+        let local_tls = TlsParameters::builder(host.to_owned())
+            .dangerous_accept_invalid_certs(true)
+            .build()?;
+        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host).tls(Tls::Opportunistic(local_tls))
     } else if server.smtp_port == 465 {
         AsyncSmtpTransport::<Tokio1Executor>::relay(host)?
     } else {
@@ -250,12 +255,12 @@ pub fn record_send_problem(connection: &Connection, draft_id: &str, problem: &st
 }
 
 /// The server folder Sent mail is copied to, unless the provider keeps sent
-/// mail itself (Gmail and Outlook do).
+/// mail itself (Gmail, Outlook and Proton Mail do).
 pub fn sent_folder_to_copy_to(connection: &Connection, account_id: &str) -> Result<Option<String>> {
     Ok(connection
         .query_row(
             "SELECT server_folders.name FROM server_folders JOIN accounts ON accounts.id = server_folders.account_id
-             WHERE account_id = ?1 AND mailbox = 'sent' AND accounts.provider NOT IN ('gmail', 'outlook')",
+             WHERE account_id = ?1 AND mailbox = 'sent' AND accounts.provider NOT IN ('gmail', 'outlook', 'proton')",
             params![account_id],
             |row| row.get(0),
         )
