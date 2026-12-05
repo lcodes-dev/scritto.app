@@ -6,10 +6,15 @@ use std::path::Path;
 use anyhow::Result;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use rusqlite::{Connection, params};
+use ulid::Ulid;
 
 use crate::accounts::add_own_sender_address;
 use crate::brand_logos::save_brand_logo;
+use crate::calendar::add_calendar_on_this_computer;
+use crate::icalendar::all_day_seconds;
 use crate::mail_store::{NewMessage, save_new_message};
+use crate::reminders::add_reminder;
+use crate::todos::{add_list, add_step};
 
 const DEMO_ACCOUNTS: [(&str, &str, &str, &str); 2] = [
     ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"),
@@ -190,7 +195,126 @@ pub fn create_demo_mailbox(
         )?;
     }
     save_brand_logo(&transaction, "weeklydesk.example", Some(WEEKLY_DESK_LOGO))?;
+    add_demo_plans(&transaction, now)?;
     transaction.commit()?;
+    Ok(())
+}
+
+/// To-dos, reminders and two calendars on this computer around `now`, some made from the newest email.
+fn add_demo_plans(connection: &Connection, now: &ZonedDateTime) -> Result<()> {
+    let newest_email: String = connection.query_row(
+        "SELECT id FROM messages WHERE mailbox = 'inbox' ORDER BY received_at DESC LIMIT 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let today = now.date();
+    let day = |days: i64| today.checked_add(days.days()).unwrap_or(today);
+    let at = |days: i64, hour: i8, minute: i8| -> Result<i64> {
+        Ok(day(days)
+            .to_datetime(jiff::civil::Time::new(hour, minute, 0, 0)?)
+            .to_zoned_datetime(now.time_zone().clone())?
+            .timestamp()
+            .as_second())
+    };
+
+    let studio = add_list(connection, "Studio", None)?;
+    let todos = [
+        (
+            "Answer Anna about the launch date",
+            Some(day(0)),
+            Some(&newest_email),
+            None,
+        ),
+        ("Send the Q3 report", Some(day(-2)), None, Some(&studio)),
+        ("Renew the domain", Some(day(0)), None, Some(&studio)),
+        (
+            "Send the November invoices to the accountant",
+            Some(day(1)),
+            None,
+            Some(&studio),
+        ),
+        ("Estimate the B2B area", Some(day(5)), None, Some(&studio)),
+        ("Book the Lisbon hotel", None, None, None),
+    ];
+    for (title, due_on, from_message_id, list_id) in todos {
+        connection.execute(
+            "INSERT INTO todos (id, title, due_on, from_message_id, list_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                Ulid::generate().to_string(),
+                title,
+                due_on.map(|day| day.to_string()),
+                from_message_id,
+                list_id,
+                at(-1, 9, 0)?
+            ],
+        )?;
+    }
+    let answer_anna: String = connection.query_row(
+        "SELECT id FROM todos WHERE from_message_id = ?1",
+        params![newest_email],
+        |row| row.get(0),
+    )?;
+    add_step(connection, &answer_anna, "Ask Paolo about the test window")?;
+    add_step(connection, &answer_anna, "Propose a date in January")?;
+    connection.execute(
+        "UPDATE todos SET notes = 'Two weeks of testing before the launch.', remind_at = ?2 WHERE id = ?1",
+        params![answer_anna, at(0, 11, 30)?],
+    )?;
+    add_reminder(connection, "Call mum", at(0, 18, 0)?, None)?;
+    add_reminder(connection, "Water the plants", at(2, 10, 0)?, None)?;
+
+    let work = add_calendar_on_this_computer(connection, "Work", Some("#2f6bff"))?;
+    let personal = add_calendar_on_this_computer(connection, "Personal", Some("#16a34a"))?;
+    let monday = day(-(today.weekday().to_monday_zero_offset() as i64));
+    let events = [
+        (
+            &work,
+            "Call with Kiko",
+            at(0, 15, 0)?,
+            45,
+            "Google Meet",
+            Some(&newest_email),
+            "",
+        ),
+        (&personal, "Lunch with Marco", at(0, 12, 30)?, 60, "Pescaria", None, ""),
+        (&work, "Design review", at(-1, 10, 0)?, 60, "", None, ""),
+        (&work, "Focus: B2B area", at(2, 14, 0)?, 150, "", None, ""),
+        (&personal, "Lunch with parents", at(3, 12, 30)?, 120, "Monza", None, ""),
+        (&personal, "Dentist", at(6, 10, 30)?, 45, "Via Tortona 12", None, ""),
+        (
+            &personal,
+            "Gym",
+            at((monday - today).get_days() as i64, 19, 0)?,
+            60,
+            "",
+            None,
+            "FREQ=WEEKLY;BYDAY=MO,TH",
+        ),
+    ];
+    for (calendar_id, title, starts_at, minutes, location, from_message_id, repeat_rule) in events {
+        connection.execute(
+            "INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, time_zone, location, repeat_rule,
+                                 from_message_id, alert_minutes_before, updated_at)
+             VALUES (?1, ?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 10, unixepoch())",
+            params![
+                Ulid::generate().to_string(),
+                calendar_id,
+                title,
+                starts_at,
+                starts_at + minutes * 60,
+                now.time_zone().iana_name().unwrap_or_default(),
+                location,
+                repeat_rule,
+                from_message_id
+            ],
+        )?;
+    }
+    connection.execute(
+        "INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, updated_at)
+         VALUES ('demo-holiday', ?1, 'demo-holiday', 'Holiday', ?2, ?3, 1, unixepoch())",
+        params![personal, all_day_seconds(day(5)), all_day_seconds(day(6))],
+    )?;
     Ok(())
 }
 

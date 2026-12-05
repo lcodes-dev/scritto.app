@@ -67,7 +67,8 @@ impl Core {
         scritto()?.add_password_account(new_account).await
     }
 
-    /// Returns the address of the sign-in page of `provider` ("gmail" or "outlook"), to open in the browser.
+    /// Returns the address of the sign-in page of `provider` ("gmail", "outlook" or
+    /// "google-calendar"), to open in the browser.
     pub async fn start_browser_sign_in(provider: String) -> Result<String> {
         scritto()?.start_browser_sign_in(&provider).await
     }
@@ -166,6 +167,117 @@ impl Core {
     /// Removes an added sender address (never the account's own).
     pub fn remove_sender_address(sender_address_id: String) -> Result<()> {
         scritto()?.remove_sender_address(&sender_address_id)
+    }
+
+    /// The To-do page for one list, or for all of them.
+    pub fn read_todo_screen(list_id: Option<String>) -> Result<JsonValue> {
+        to_json(scritto()?.read_todo_screen(list_id.as_deref())?)
+    }
+
+    /// One to-do with its steps and email, or null once it's deleted.
+    pub fn read_todo_detail(todo_id: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_todo_detail(&todo_id)?)
+    }
+
+    /// The day and list the typed words name ("Call Anna tomorrow #work").
+    pub fn read_typed_todo(typed: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_typed_todo(&typed)?)
+    }
+
+    /// Adds a to-do and returns its id.
+    pub fn add_todo(new_todo: JsonValue) -> Result<String> {
+        scritto()?.add_todo(&serde_json::from_value(new_todo)?)
+    }
+
+    /// Saves the title, notes, day, reminder and list of a to-do.
+    pub fn save_todo(todo_id: String, changes: JsonValue) -> Result<()> {
+        scritto()?.save_todo(&todo_id, &serde_json::from_value(changes)?)
+    }
+
+    /// Adds a step at the end of a to-do's steps.
+    pub fn add_todo_step(todo_id: String, title: String) -> Result<()> {
+        scritto()?.add_todo_step(&todo_id, &title)
+    }
+
+    /// Ticks a step off, or brings it back.
+    pub fn set_todo_step_done(step_id: String, is_done: bool) -> Result<()> {
+        scritto()?.set_todo_step_done(&step_id, is_done)
+    }
+
+    /// Removes a step from its to-do.
+    pub fn remove_todo_step(step_id: String) -> Result<()> {
+        scritto()?.remove_todo_step(&step_id)
+    }
+
+    /// Adds a list and returns its id; without a colour it gets the next free one.
+    pub fn add_todo_list(name: String, colour: Option<String>) -> Result<String> {
+        scritto()?.add_todo_list(&name, colour.as_deref())
+    }
+
+    /// Its to-dos stay, without a list.
+    pub fn remove_todo_list(list_id: String) -> Result<()> {
+        scritto()?.remove_todo_list(&list_id)
+    }
+
+    /// `remind_at` is in Unix seconds.
+    pub fn add_reminder(title: String, remind_at: f64, from_message_id: Option<String>) -> Result<String> {
+        scritto()?.add_reminder(&title, remind_at as i64, from_message_id.as_deref())
+    }
+
+    /// The Calendar page: a week or a month, the calendars and the reminders.
+    pub fn read_calendar_screen(view: JsonValue) -> Result<JsonValue> {
+        to_json(scritto()?.read_calendar_screen(&serde_json::from_value(view)?)?)
+    }
+
+    /// One event as its panel shows it, or null once it's deleted.
+    pub fn read_event_detail(event_id: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_event_detail(&event_id)?)
+    }
+
+    /// Adds an event and returns its id.
+    pub fn add_event(new_event: JsonValue) -> Result<String> {
+        scritto()?.add_event(&serde_json::from_value(new_event)?)
+    }
+
+    /// Saves an event; the calendar sync uploads it.
+    pub fn save_event(event_id: String, changes: JsonValue) -> Result<()> {
+        scritto()?.save_event(&event_id, &serde_json::from_value(changes)?)
+    }
+
+    /// Puts an hour for the to-do in the calendar and returns the event's id.
+    pub fn block_time_for_todo(todo_id: String) -> Result<String> {
+        scritto()?.block_time_for_todo(&todo_id)
+    }
+
+    /// Adds a calendar that is never synced and returns its id.
+    pub fn add_calendar_on_this_computer(name: String, colour: Option<String>) -> Result<String> {
+        scritto()?.add_calendar_on_this_computer(&name, colour.as_deref())
+    }
+
+    /// Shows or hides a calendar's events.
+    pub fn show_calendar(calendar_id: String, is_shown: bool) -> Result<()> {
+        scritto()?.show_calendar(&calendar_id, is_shown)
+    }
+
+    /// Deletes a calendar on this computer with its events.
+    pub fn remove_calendar_on_this_computer(calendar_id: String) -> Result<()> {
+        scritto()?.remove_calendar_on_this_computer(&calendar_id)
+    }
+
+    /// Checks the password by finding the calendars, then adds the account.
+    pub async fn add_calendar_account(new_account: JsonValue) -> Result<()> {
+        let new_account = serde_json::from_value(new_account)?;
+        scritto()?.add_calendar_account(new_account).await
+    }
+
+    /// Removes a calendar account, its calendars and its password.
+    pub fn remove_calendar_account(calendar_account_id: String) -> Result<()> {
+        scritto()?.remove_calendar_account(&calendar_account_id)
+    }
+
+    /// Notifications due now; each is given only once.
+    pub fn take_due_notifications() -> Result<JsonValue> {
+        to_json(scritto()?.take_due_notifications()?)
     }
 
     /// Applies a change at once (it reaches the provider later) and says what to confirm.

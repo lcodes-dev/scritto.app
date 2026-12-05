@@ -9,10 +9,12 @@ import { undoLastAction, writeEmail } from "./src/Composer";
 import { ConfirmationToast } from "./src/ConfirmationToast";
 import type { SidebarAccount } from "./src/core-types/SidebarAccount";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
+import { CalendarPage } from "./src/pages/CalendarPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
 import { SenderAddressesPage } from "./src/pages/SenderAddressesPage";
 import { TodayPage } from "./src/pages/TodayPage";
+import { TodoPage } from "./src/pages/TodoPage";
 import {
   closeConversation,
   conversation,
@@ -30,6 +32,8 @@ import { Icon, type IconName } from "./src/ui/Icon";
 keymap.bind("mod+1", () => goToPage("today"));
 keymap.bind("mod+2", () => goToPage("inbox"));
 keymap.bind("mod+3", () => goToPage("later"));
+keymap.bind("mod+4", () => goToPage("todo"));
+keymap.bind("mod+5", () => goToPage("calendar"));
 keymap.bind("mod+k", openCommandPalette);
 keymap.bind("escape", closeConversation);
 keymap.bind("mod+z", undoLastAction);
@@ -109,6 +113,8 @@ function Sidebar() {
       <SidebarItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} />
       <SidebarItem label="Inbox" icon="inbox" target="inbox" count={sidebar().unreadConversationsInInbox} />
       <SidebarItem label="Later" icon="later" target="later" count={sidebar().conversationsInLater} />
+      <SidebarItem label="To-do" icon="todo" target="todo" count={sidebar().openTodos} />
+      <SidebarItem label="Calendar" icon="calendar" target="calendar" count={0} />
       <View class="flex-1" />
       <Text role="header" class="px-2.5 pb-1 text-xs font-semibold text-faint">
         Accounts
@@ -130,6 +136,12 @@ function CurrentPage() {
       </If>
       <If when={page() === "inbox" || page() === "later"}>
         <InboxPage />
+      </If>
+      <If when={page() === "todo"}>
+        <TodoPage />
+      </If>
+      <If when={page() === "calendar"}>
+        <CalendarPage />
       </If>
       <If when={page() === "addAccount"}>
         <AddAccountPage isWelcome={false} />

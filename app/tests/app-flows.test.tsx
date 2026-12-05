@@ -96,3 +96,39 @@ test("a sender address gets a new signature", async () => {
   await app.press("label:Save");
   await app.waitFor("label:Save", { state: "gone" });
 });
+
+test("a typed to-do gets its day and list, and ticking it off can be undone", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+4");
+  await app.type("label:Add a to-do", "Book the train tomorrow #Travel");
+  await app.waitFor("text:New list: Travel");
+  await app.keyboard.press("enter");
+  await app.waitFor("label:Travel, 1");
+  await app.press("label:Book the train >> nth=0");
+  await app.waitFor("text:Done");
+  await app.press("text:Undo");
+  await app.waitFor("text:Undone: done");
+});
+
+test("a to-do made from an email shows as a chip on it and opens with the email beside it", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Search all mail", "weekly desk");
+  await app.press("text:The Weekly Desk");
+  await app.press("label:Make a to-do");
+  await app.press("text:Tomorrow");
+  await app.press("text:To-do · Tomorrow");
+  await app.waitFor("text:Replying ticks this off.");
+});
+
+test("the calendar shows the week's events, opens one, and switches to the month", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+5");
+  await app.press("text:Call with Kiko");
+  await app.waitFor("text:From email");
+  await app.press("label:Close");
+  await app.press("label:Month view");
+  await app.waitFor("text:Call with Kiko");
+  await app.press("text:Add a calendar");
+  await app.waitFor("text:Google Calendar");
+});

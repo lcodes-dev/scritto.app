@@ -12,8 +12,9 @@ use ts_rs::TS;
 
 use crate::brand_logos::{BrandLogo, read_brand_logo};
 use crate::html_mail::{make_html_safe_to_show, plain_text_as_html};
+use crate::icalendar::all_day_date;
 use crate::phishing_hints::{SenderToCheck, phishing_hints};
-use crate::time_labels::{full_time_label, short_time_label};
+use crate::time_labels::{day_label, full_time_label, local_time, short_time_label};
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +29,20 @@ pub struct ConversationScreen {
     /// Oldest first, the shown message included.
     pub messages: Vec<ConversationMessage>,
     pub shown_message: ShownMessage,
+    /// To-dos, events and reminders made from this conversation.
+    pub links: Vec<PlanLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlanLink {
+    /// "todo", "event" or "reminder"
+    pub kind: String,
+    pub id: String,
+    /// "To-do · Tomorrow", "Call with Kiko · Today 15:00", "Reminder · Sat 10:00"
+    pub label: String,
+    pub colour: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -155,7 +170,61 @@ pub fn read_conversation_screen(
         is_in_inbox: stored_messages.iter().any(|message| message.mailbox == "inbox"),
         messages,
         shown_message: read_shown_message(connection, vault_folder, shown, now)?,
+        links: read_plan_links(connection, conversation_id, now)?,
     }))
+}
+
+fn read_plan_links(connection: &Connection, conversation_id: &str, now: &ZonedDateTime) -> Result<Vec<PlanLink>> {
+    let mut statement = connection.prepare(
+        "SELECT 'todo', todos.id, todos.title, todos.due_on, coalesce(todo_lists.colour, '#9aa0aa'), 0
+         FROM todos LEFT JOIN todo_lists ON todo_lists.id = todos.list_id
+         WHERE todos.done_at IS NULL AND todos.deleted_at IS NULL
+           AND todos.from_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)
+         UNION ALL
+         SELECT 'event', events.id, events.title, events.starts_at, calendars.colour, events.is_all_day
+         FROM events JOIN calendars ON calendars.id = events.calendar_id
+         WHERE events.deleted_at IS NULL
+           AND events.from_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)
+         UNION ALL
+         SELECT 'reminder', id, title, remind_at, '#e08a00', 0 FROM reminders
+         WHERE done_at IS NULL AND from_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)",
+    )?;
+    let links = statement
+        .query_map(params![conversation_id], |row| {
+            let kind: String = row.get(0)?;
+            let title: String = row.get(2)?;
+            let when = match kind.as_str() {
+                "todo" => row
+                    .get::<_, Option<String>>(3)?
+                    .and_then(|day| day.parse().ok())
+                    .map(|day| day_label(day, now.date())),
+                "event" if row.get::<_, bool>(5)? => Some(day_label(all_day_date(row.get(3)?), now.date())),
+                _ => {
+                    let moment = local_time(row.get(3)?, now);
+                    Some(format!(
+                        "{} {}",
+                        day_label(moment.date(), now.date()),
+                        moment.strftime("%H:%M")
+                    ))
+                }
+            };
+            let name = match kind.as_str() {
+                "todo" => "To-do".to_owned(),
+                "reminder" => "Reminder".to_owned(),
+                _ => title,
+            };
+            Ok(PlanLink {
+                label: match when {
+                    Some(when) => format!("{name} · {when}"),
+                    None => name,
+                },
+                kind,
+                id: row.get(1)?,
+                colour: row.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(links)
 }
 
 fn read_shown_message(

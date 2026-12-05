@@ -2,15 +2,18 @@
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { openComposer } from "../Composer";
+import type { ComingUpEvent } from "../core-types/ComingUpEvent";
 import type { NewSender } from "../core-types/NewSender";
+import type { PlanRow } from "../core-types/PlanRow";
 import type { TodayRow } from "../core-types/TodayRow";
-import { perform, showConversation, today } from "../store";
+import { goToPage, perform, showConversation, showEvent, showTodo, today } from "../store";
+import { DoneCheck } from "../ui/DoneCheck";
+import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
-const nothingNeedsYou = () =>
-  today().notSent.length + today().needsYou.length + today().noReplyYet.length + today().newSenders.length === 0;
+const nothingNeedsYou = () => today().summary === "Nothing needs you right now";
 
 export function TodayPage() {
   return (
@@ -86,11 +89,35 @@ export function TodayPage() {
               </Each>
             </Card>
           </If>
+          <If when={today().todosAndReminders.length > 0}>
+            <SectionLabel text="To-do and reminders" count={today().todosAndReminders.length} />
+            <Card>
+              <Each of={today().todosAndReminders} key={(plan) => plan.id}>
+                {(plan) => <PlanRowView plan={plan()} />}
+              </Each>
+            </Card>
+          </If>
           <If when={nothingNeedsYou()}>
             <Card>
               <Text class="p-6 text-center text-muted-foreground">All done. Enjoy the quiet.</Text>
             </Card>
           </If>
+          <SectionLabel text="Coming up" />
+          <Card>
+            <Each of={today().comingUp} key={(event) => `${event.eventId} ${event.dayLabel} ${event.timeLabel}`}>
+              {(event) => <ComingUpRow event={event()} />}
+            </Each>
+            <BaseButton
+              onPress={() => goToPage("calendar")}
+              accessibilityLabel="Open the calendar"
+              class="flex-row items-center gap-2 border-t border-border px-4 py-2 first:border-t-0 hover:bg-hover"
+            >
+              <Text class="flex-1 text-[12.5px] text-muted-foreground">
+                {today().comingUp.length > 0 ? "Open the calendar" : "Nothing in the next two weeks. Open the calendar"}
+              </Text>
+              <Icon name="next" size={14} />
+            </BaseButton>
+          </Card>
         </PageColumn>
       </Scroll>
     </View>
@@ -114,6 +141,69 @@ function TodayRowButton(props: { row: TodayRow }) {
         </Text>
       </View>
       <Text class="text-xs text-faint">{props.row.timeLabel}</Text>
+    </BaseButton>
+  );
+}
+
+/** A to-do due today or before, or one of today's reminders: tick it off or move it on. */
+function PlanRowView(props: { plan: PlanRow }) {
+  const open = () => {
+    if (props.plan.isTodo) showTodo(props.plan.id);
+    else if (props.plan.conversationId) showConversation(props.plan.conversationId);
+    else goToPage("calendar");
+  };
+  const markDone = () =>
+    perform(
+      props.plan.isTodo
+        ? { type: "markTodoDone", todoId: props.plan.id }
+        : { type: "markReminderDone", reminderId: props.plan.id },
+    );
+  const moveOn = () =>
+    perform(
+      props.plan.isTodo
+        ? { type: "moveTodoToDay", todoId: props.plan.id, day: today().tomorrow, dayLabel: "Tomorrow" }
+        : {
+            type: "remindAgainAt",
+            reminderId: props.plan.id,
+            at: today().inAnHour,
+            timeLabel: today().inAnHourLabel,
+          },
+    );
+  return (
+    <View class="flex-row items-center gap-2.5 border-t border-border px-4 py-2 first:border-t-0">
+      <DoneCheck isDone={false} colour={props.plan.isTodo ? "#9aa0aa" : "#e08a00"} label={props.plan.title} onChange={markDone} />
+      <BaseButton
+        onPress={open}
+        accessibilityLabel={`${props.plan.title}, ${props.plan.detail}, ${props.plan.timeLabel}`}
+        class="flex-1 gap-px rounded-md hover:opacity-80"
+      >
+        <Text class="line-clamp-1 text-[13.5px] font-semibold text-foreground">{props.plan.title}</Text>
+        <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">{props.plan.detail}</Text>
+      </BaseButton>
+      <Text class={`text-xs ${props.plan.isOverdue ? "text-destructive" : "text-faint"}`}>{props.plan.timeLabel}</Text>
+      <Button label={props.plan.isTodo ? "Tomorrow" : "In 1 hour"} icon="later" look="quiet" onPress={moveOn} />
+    </View>
+  );
+}
+
+function ComingUpRow(props: { event: ComingUpEvent }) {
+  return (
+    <BaseButton
+      onPress={() => showEvent(props.event.eventId)}
+      accessibilityLabel={`${props.event.title}, ${props.event.dayLabel} ${props.event.timeLabel}`}
+      class="flex-row items-center gap-3 border-t border-border px-4 py-2 first:border-t-0 hover:bg-hover"
+    >
+      <View class="w-14 gap-px">
+        <Text class="text-[12.5px] font-medium text-foreground">{props.event.timeLabel}</Text>
+        <Text class="text-[11.5px] text-faint">{props.event.dayLabel}</Text>
+      </View>
+      <View class="h-8 w-[3px] rounded-full" style={{ backgroundColor: props.event.colour }} />
+      <View class="flex-1 gap-px">
+        <Text class="line-clamp-1 text-[13.5px] text-foreground">{props.event.title}</Text>
+        <If when={props.event.detail}>
+          <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">{props.event.detail}</Text>
+        </If>
+      </View>
     </BaseButton>
   );
 }

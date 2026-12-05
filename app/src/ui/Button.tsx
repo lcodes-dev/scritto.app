@@ -47,15 +47,24 @@ export function Button(props: {
 }
 
 /** Looks like a button and opens a popover or menu, which handles the press. */
-export function PopupTrigger(props: { label: string; icon?: IconName; look?: ButtonLook; isOpen?: boolean }) {
+export function PopupTrigger(props: {
+  label: string;
+  icon?: IconName;
+  look?: ButtonLook;
+  isOpen?: boolean;
+  hideLabel?: boolean;
+}) {
   const look = () => LOOKS[props.look ?? "bordered"];
   return (
     <View
       accessibilityLabel={props.label}
+      tooltip={props.hideLabel ? props.label : undefined}
       class={`h-7 flex-row items-center gap-1.5 rounded-(--radius) px-2.5 ${look().box} ${props.isOpen ? "bg-selected" : ""}`}
     >
       <If when={props.icon}>{(icon) => <Icon name={icon()} />}</If>
-      <Text class={`text-[13px] font-medium ${look().label}`}>{props.label}</Text>
+      <If when={!props.hideLabel}>
+        <Text class={`text-[13px] font-medium ${look().label}`}>{props.label}</Text>
+      </If>
     </View>
   );
 }

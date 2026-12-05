@@ -4,18 +4,24 @@ import { openUrl, Text, View, WebView } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
+import type { PlanLink } from "../core-types/PlanLink";
 import {
   closeConversation,
+  goToPage,
   imagesAreLoaded,
   loadImages,
   page,
   perform,
   performAndClose,
+  showEvent,
   showMessageInConversation,
   shownBodyHtml,
+  showTodo,
 } from "../store";
 import { writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
+import { EventFromEmailPopover, ReminderFromEmailPopover, TodoFromEmailPopover } from "../PlanPopovers";
+import { ChipButton } from "../ui/Chip";
 import { Avatar } from "../ui/Avatar";
 import { Button, ToolbarDivider } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -42,7 +48,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
     <View class="absolute inset-0 bg-card">
       <View class="h-[50px] flex-row items-center gap-1 border-b border-border px-4">
         <Button
-          label={{ today: "Today", inbox: "Inbox", later: "Later", addAccount: "Back", senderAddresses: "Back" }[page()]}
+          label={{ today: "Today", inbox: "Inbox", later: "Later", todo: "To-do", calendar: "Calendar", addAccount: "Back", senderAddresses: "Back" }[page()]}
           icon="back"
           look="quiet"
           hint="Back to the list (Esc)"
@@ -105,6 +111,10 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
           hint="Forward (F)"
           onPress={() => writeEmail({ type: "forward", messageId: shown().messageId })}
         />
+        <ToolbarDivider />
+        <TodoFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
+        <EventFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
+        <ReminderFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
       </View>
 
       <View class="w-full self-center gap-2.5 px-6 pb-2 pt-5" style={{ maxWidth: COLUMN_WIDTH + 48 }}>
@@ -115,6 +125,13 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
         <Text role="header" class="text-[22px] font-semibold text-foreground">
           {props.conversation.subject}
         </Text>
+        <If when={props.conversation.links.length > 0}>
+          <View class="flex-row flex-wrap gap-1.5">
+            <Each of={props.conversation.links} key={(link) => `${link.kind}:${link.id}`}>
+              {(link) => <PlanLinkChip link={link()} />}
+            </Each>
+          </View>
+        </If>
         <If when={props.conversation.messages.length > 1}>
           <View class="overflow-hidden rounded-xl border border-border">
             <Each of={props.conversation.messages} key={(message) => message.messageId}>
@@ -209,5 +226,25 @@ function MessageRow(props: { message: ConversationMessage }) {
       <Text class="line-clamp-1 flex-1 text-[12.5px] text-muted-foreground">{props.message.preview}</Text>
       <Text class="text-xs text-faint">{props.message.timeLabel}</Text>
     </BaseButton>
+  );
+}
+
+const PLAN_LINK_ICONS = { todo: "todo", event: "calendar", reminder: "bell" } as const;
+
+/** A to-do, event or reminder made from this email: pressing it opens it. */
+function PlanLinkChip(props: { link: PlanLink }) {
+  const open = () => {
+    if (props.link.kind === "todo") showTodo(props.link.id);
+    if (props.link.kind === "event") showEvent(props.link.id);
+    if (props.link.kind === "reminder") goToPage("calendar");
+  };
+  return (
+    <ChipButton
+      label={props.link.label}
+      icon={PLAN_LINK_ICONS[props.link.kind as keyof typeof PLAN_LINK_ICONS]}
+      dotColour={props.link.kind === "event" ? props.link.colour : undefined}
+      look="set"
+      onPress={open}
+    />
   );
 }

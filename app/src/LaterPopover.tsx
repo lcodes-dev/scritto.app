@@ -1,13 +1,11 @@
 // "Later": puts the open conversation off until a preset time, a typed one
 // ("fri 9am", "in 2 days"), or a day and time picked on a calendar.
 import { signal, Text, View } from "nsh";
-import { Button as BaseButton, Calendar, type CalendarEntry, Input, Popover, TimeField } from "nsh/base";
+import { Button as BaseButton, Calendar, Input, Popover, TimeField } from "nsh/base";
 import type { LaterChoice } from "./core-types/LaterChoice";
 import { laterChoices, putConversationOff } from "./store";
 import { Button, PopupTrigger } from "./ui/Button";
-
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+import { CALENDAR_CLASSES, CalendarItem } from "./ui/CalendarItem";
 
 export function LaterPopover(props: { conversationId: string }) {
   const isOpen = signal(false);
@@ -58,9 +56,7 @@ export function LaterPopover(props: { conversationId: string }) {
         value={pickedDay()}
         onChange={({ value }) => pickedDay.set(typeof value === "string" ? value : null)}
         accessibilityLabel="Pick a day"
-        headerClass="flex-row items-center justify-between px-1 pb-1"
-        rowClass="flex-row justify-between"
-        itemClass="group h-8 w-9 items-center justify-center rounded-md hover:bg-hover selected:bg-primary data-outside:opacity-40 disabled:opacity-30"
+        {...CALENDAR_CLASSES}
         renderItem={(entry) => <CalendarItem entry={entry} />}
       />
       <View class="flex-row items-center gap-2 px-1 pt-1">
@@ -83,7 +79,7 @@ export function LaterPopover(props: { conversationId: string }) {
 }
 
 /** The time the typed words mean, if any: the core names it after the words. */
-function typedChoice(words: string) {
+export function typedChoice(words: string) {
   const name = words.trim().toLowerCase();
   return laterChoices(words).find((choice) => choice.name === name);
 }
@@ -98,24 +94,5 @@ function ChoiceRow(props: { choice: LaterChoice; onPress: () => void }) {
       <Text class="flex-1 text-[13px] text-foreground">{props.choice.name}</Text>
       <Text class="text-xs text-faint">{props.choice.timeLabel}</Text>
     </BaseButton>
-  );
-}
-
-function CalendarItem(props: { entry: CalendarEntry }) {
-  const label = () => {
-    const entry = props.entry;
-    if (entry.kind === "previous") return "‹";
-    if (entry.kind === "next") return "›";
-    if (entry.kind === "weekday") return WEEKDAY_LETTERS[entry.value];
-    if (entry.kind === "monthToggle" || entry.kind === "month") return MONTH_NAMES[entry.month - 1];
-    return String(entry.value);
-  };
-  const isWeekday = () => props.entry.kind === "weekday";
-  return (
-    <Text
-      class={`text-[12.5px] group-selected:text-primary-foreground ${isWeekday() ? "text-faint" : "text-foreground"} ${props.entry.today ? "font-semibold" : ""}`}
-    >
-      {label()}
-    </Text>
   );
 }

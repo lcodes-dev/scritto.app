@@ -40,4 +40,14 @@ impl Secrets {
                 .context("the password is missing"),
         }
     }
+
+    pub fn remove(&self, account_id: &str) -> Result<()> {
+        match self {
+            Secrets::Keychain => Ok(keyring::Entry::new(KEYCHAIN_SERVICE, account_id)?.delete_credential()?),
+            Secrets::InMemory(secrets) => {
+                secrets.lock().unwrap().remove(account_id);
+                Ok(())
+            }
+        }
+    }
 }

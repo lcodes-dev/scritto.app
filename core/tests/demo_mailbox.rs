@@ -408,3 +408,75 @@ fn forwarding_an_email_keeps_its_attachments() {
             .starts_with("\n\nLorenzo\n\n---------- Forwarded message ----------")
     );
 }
+
+#[test]
+fn today_lists_todos_and_reminders_due_and_the_events_coming_up() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let today = scritto.read_today_screen().unwrap();
+    let plans: Vec<(&str, &str)> = today
+        .todos_and_reminders
+        .iter()
+        .map(|plan| (plan.title.as_str(), plan.time_label.as_str()))
+        .collect();
+    assert_eq!(
+        plans,
+        [
+            ("Send the Q3 report", "Overdue"),
+            ("Answer Anna about the launch date", "Today"),
+            ("Renew the domain", "Today"),
+            ("Call mum", "18:00"),
+        ]
+    );
+    let coming_up: Vec<&str> = today.coming_up.iter().map(|event| event.title.as_str()).collect();
+    assert_eq!(
+        coming_up,
+        ["Lunch with Marco", "Call with Kiko", "Gym", "Focus: B2B area"]
+    );
+}
+
+#[test]
+fn marking_a_todo_done_takes_it_off_today_until_undone() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let renew = scritto.read_today_screen().unwrap().todos_and_reminders[2].clone();
+    scritto
+        .perform_user_action(UserAction::MarkTodoDone {
+            todo_id: renew.id.clone(),
+        })
+        .unwrap();
+    let today = scritto.read_today_screen().unwrap();
+    assert!(today.todos_and_reminders.iter().all(|plan| plan.id != renew.id));
+
+    scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
+    let today = scritto.read_today_screen().unwrap();
+    assert!(today.todos_and_reminders.iter().any(|plan| plan.id == renew.id));
+}
+
+#[tokio::test]
+async fn replying_ticks_off_the_todo_made_from_the_email() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let answer_anna = scritto.read_today_screen().unwrap().todos_and_reminders[1].clone();
+    let conversation_id = answer_anna.conversation_id.clone().unwrap();
+    let conversation = scritto
+        .read_conversation_screen(&conversation_id, None)
+        .unwrap()
+        .unwrap();
+    let links: Vec<&str> = conversation.links.iter().map(|link| link.label.as_str()).collect();
+    assert_eq!(links, ["To-do · Today", "Call with Kiko · Today 15:00"]);
+
+    let draft_id = scritto
+        .start_draft(&NewDraft::Reply {
+            message_id: conversation.shown_message.message_id.clone(),
+            to_everyone: false,
+        })
+        .unwrap();
+    scritto.perform_user_action(UserAction::SendDraft { draft_id }).unwrap();
+    scritto.send_outbox_without_waiting().await.unwrap();
+
+    let today = scritto.read_today_screen().unwrap();
+    assert!(today.todos_and_reminders.iter().all(|plan| plan.id != answer_anna.id));
+    let conversation = scritto
+        .read_conversation_screen(&conversation_id, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(conversation.links.len(), 1);
+}

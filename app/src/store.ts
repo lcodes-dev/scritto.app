@@ -1,27 +1,39 @@
 // What the app shows right now. The Rust core owns all mail state: this file
 // keeps the screens it last read, sends user actions to it, and reads the
 // screens on display again whenever the core says something changed.
-import { Picker, signal } from "nsh";
+import { Notifications, Picker, signal } from "nsh";
 import path from "path";
 import process from "process";
 import { Core } from "scritto-native";
 import type { ActionResult } from "./core-types/ActionResult";
+import type { CalendarScreen } from "./core-types/CalendarScreen";
+import type { CalendarView } from "./core-types/CalendarView";
 import type { ConversationScreen } from "./core-types/ConversationScreen";
 import type { DraftChanges } from "./core-types/DraftChanges";
 import type { DraftScreen } from "./core-types/DraftScreen";
+import type { DueNotification } from "./core-types/DueNotification";
+import type { EventChanges } from "./core-types/EventChanges";
+import type { EventDetail } from "./core-types/EventDetail";
 import type { FilterChoices } from "./core-types/FilterChoices";
 import type { InboxFilters } from "./core-types/InboxFilters";
 import type { InboxScreen } from "./core-types/InboxScreen";
 import type { LaterChoice } from "./core-types/LaterChoice";
+import type { NewCalendarAccount } from "./core-types/NewCalendarAccount";
 import type { NewDraft } from "./core-types/NewDraft";
+import type { NewEvent } from "./core-types/NewEvent";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
+import type { NewTodo } from "./core-types/NewTodo";
 import type { SenderAddress } from "./core-types/SenderAddress";
 import type { SenderAddressesScreen } from "./core-types/SenderAddressesScreen";
 import type { SidebarScreen } from "./core-types/SidebarScreen";
 import type { TodayScreen } from "./core-types/TodayScreen";
+import type { TodoChanges } from "./core-types/TodoChanges";
+import type { TodoDetail } from "./core-types/TodoDetail";
+import type { TodoScreen } from "./core-types/TodoScreen";
+import type { TypedTodo } from "./core-types/TypedTodo";
 import type { UserAction } from "./core-types/UserAction";
 
-export type Page = "today" | "inbox" | "later" | "addAccount" | "senderAddresses";
+export type Page = "today" | "inbox" | "later" | "todo" | "calendar" | "addAccount" | "senderAddresses";
 
 /** What narrows the Inbox down, the page aside (Inbox or Later). */
 export type ChosenFilters = Partial<Omit<InboxFilters, "view">>;
@@ -41,6 +53,14 @@ const bodyWithImages = signal<{ messageId: string; html: string } | null>(null);
 const latestConfirmation = signal<ActionResult | null>(null);
 const senderAddressesScreen = signal(readSenderAddressesScreen());
 const paletteIsOpen = signal(false);
+const chosenTodoListId = signal<string | null>(null);
+const todoScreen = signal(readTodoScreen());
+const shownTodoDetail = signal<TodoDetail | null>(null);
+const chosenCalendarView = signal<CalendarView>({ kind: "week", day: "" });
+const calendarScreen = signal(readCalendarScreen());
+const shownEventDetail = signal<EventDetail | null>(null);
+/** What each notification shown in this run opens when pressed. */
+const notificationTargets = new Map<string, string>();
 
 export const hasAccounts = () => accountsExist();
 export const page = () => currentPage();
@@ -52,6 +72,12 @@ export const commandPaletteIsOpen = () => paletteIsOpen();
 export const conversation = () => openConversation();
 export const confirmation = () => latestConfirmation();
 export const senderAddresses = () => senderAddressesScreen();
+export const todos = () => todoScreen();
+export const todoListId = () => chosenTodoListId();
+export const shownTodo = () => shownTodoDetail();
+export const calendar = () => calendarScreen();
+export const calendarView = () => chosenCalendarView();
+export const shownEvent = () => shownEventDetail();
 
 /** The shown email's HTML, with its remote images once they are loaded. */
 export function shownBodyHtml() {
@@ -195,6 +221,132 @@ export function removeSenderAddress(senderAddressId: string) {
   Core.removeSenderAddress(senderAddressId);
 }
 
+export function chooseTodoList(listId: string | null) {
+  chosenTodoListId.set(listId);
+  todoScreen.set(readTodoScreen());
+}
+
+/** Shows the to-do in the detail panel of the To-do page. */
+export function showTodo(todoId: string) {
+  if (currentPage() !== "todo") goToPage("todo");
+  shownTodoDetail.set(readTodoDetail(todoId));
+}
+
+export function closeTodo() {
+  shownTodoDetail.set(null);
+}
+
+/** The day and list the typed words name, shown while typing. */
+export function typedTodo(typed: string) {
+  return Core.readTypedTodo(typed) as TypedTodo;
+}
+
+export function addTodo(newTodo: NewTodo) {
+  return Core.addTodo(newTodo) as string;
+}
+
+export function saveTodo(todoId: string, changes: TodoChanges) {
+  Core.saveTodo(todoId, changes);
+  if (changes.remindAt !== null) askToShowNotifications();
+}
+
+export function addTodoStep(todoId: string, title: string) {
+  Core.addTodoStep(todoId, title);
+}
+
+export function setTodoStepDone(stepId: string, isDone: boolean) {
+  Core.setTodoStepDone(stepId, isDone);
+}
+
+export function removeTodoStep(stepId: string) {
+  Core.removeTodoStep(stepId);
+}
+
+export function addTodoList(name: string, colour: string | null) {
+  return Core.addTodoList(name, colour) as string;
+}
+
+export function removeTodoList(listId: string) {
+  if (chosenTodoListId() === listId) chosenTodoListId.set(null);
+  Core.removeTodoList(listId);
+}
+
+/** Puts an hour for the to-do in the calendar. */
+export function blockTime(todoId: string) {
+  return Core.blockTimeForTodo(todoId) as string;
+}
+
+export function addReminder(title: string, remindAt: number, fromMessageId: string | null) {
+  Core.addReminder(title, remindAt, fromMessageId);
+  askToShowNotifications();
+}
+
+export function changeCalendarView(view: CalendarView) {
+  chosenCalendarView.set(view);
+  calendarScreen.set(readCalendarScreen());
+}
+
+/** Shows the event in the panel of the Calendar page, on its week. */
+export function showEvent(eventId: string) {
+  const detail = readEventDetail(eventId);
+  if (!detail) return;
+  if (currentPage() !== "calendar") goToPage("calendar");
+  changeCalendarView({ ...chosenCalendarView(), day: detail.day });
+  shownEventDetail.set(detail);
+}
+
+export function closeEvent() {
+  shownEventDetail.set(null);
+}
+
+/** Adds an event and shows it. */
+export function addEvent(newEvent: NewEvent) {
+  showEvent(Core.addEvent(newEvent) as string);
+}
+
+export function saveEvent(eventId: string, changes: EventChanges) {
+  Core.saveEvent(eventId, changes);
+  if (changes.alertMinutesBefore !== null) askToShowNotifications();
+}
+
+export function addCalendarOnThisComputer(name: string, colour: string | null) {
+  Core.addCalendarOnThisComputer(name, colour);
+}
+
+export function showCalendar(calendarId: string, isShown: boolean) {
+  Core.showCalendar(calendarId, isShown);
+}
+
+export function removeCalendarOnThisComputer(calendarId: string) {
+  Core.removeCalendarOnThisComputer(calendarId);
+}
+
+/** Resolves with what went wrong, or null once the calendars are added. */
+export async function addCalendarAccount(newAccount: NewCalendarAccount): Promise<string | null> {
+  try {
+    await Core.addCalendarAccount(newAccount);
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+export function removeCalendarAccount(calendarAccountId: string) {
+  Core.removeCalendarAccount(calendarAccountId);
+}
+
+/** What pressing a notification opens. */
+export function openNotification(notificationId: string) {
+  const [kind, id] = (notificationTargets.get(notificationId) ?? notificationId).split(":");
+  if (kind === "conversation") {
+    goToPage("today");
+    showConversation(id);
+  }
+  if (kind === "todo") showTodo(id);
+  if (kind === "event") showEvent(id);
+  if (kind === "reminder") goToPage("calendar");
+}
+
 export function dismissConfirmation() {
   latestConfirmation.set(null);
 }
@@ -217,13 +369,13 @@ export async function addPasswordAccount(newAccount: NewPasswordAccount): Promis
 
 /** Opens the provider's sign-in page in the browser, then waits for the person to sign in there. */
 export async function signInInBrowser(
-  provider: "gmail" | "outlook",
+  provider: "gmail" | "outlook" | "google-calendar",
   openInBrowser: (address: string) => void,
 ): Promise<string | null> {
   try {
     openInBrowser((await Core.startBrowserSignIn(provider)) as string);
     await Core.finishBrowserSignIn();
-    accountsAdded();
+    if (provider !== "google-calendar") accountsAdded();
     return null;
   } catch (error) {
     return messageOf(error);
@@ -232,6 +384,7 @@ export async function signInInBrowser(
 
 /** Runs for as long as the app does. */
 export async function keepScreensUpToDate() {
+  Notifications.on("press", ({ id }) => openNotification(id));
   let seenChangeNumber = Core.latestChangeNumber();
   for (;;) {
     seenChangeNumber = await Core.waitUntilSomethingChanges(seenChangeNumber);
@@ -250,7 +403,20 @@ function setConversation(screen: ConversationScreen | null) {
   if (shown?.hasRemoteImages && shown.alwaysLoadImagesFromSender && !imagesAreLoaded()) loadImages();
 }
 
+/** Asks once for the permission, when the person first sets a reminder or alert. */
+async function askToShowNotifications() {
+  if ((await Notifications.permission()) === "default") await Notifications.requestPermission();
+}
+
+function showDueNotifications() {
+  for (const due of Core.takeDueNotifications() as DueNotification[]) {
+    notificationTargets.set(due.notificationId, due.opens);
+    Notifications.show({ id: due.notificationId, title: due.title, body: due.body });
+  }
+}
+
 function readScreensOnDisplay() {
+  showDueNotifications();
   sidebarScreen.set(readSidebarScreen());
   if (currentPage() === "today") todayScreen.set(readTodayScreen());
   if (currentPage() === "inbox" || currentPage() === "later") {
@@ -258,6 +424,16 @@ function readScreensOnDisplay() {
     inboxScreen.set(readInboxScreen(0, rowsOnScreen));
   }
   if (currentPage() === "senderAddresses") senderAddressesScreen.set(readSenderAddressesScreen());
+  if (currentPage() === "todo") {
+    todoScreen.set(readTodoScreen());
+    const todo = shownTodoDetail();
+    if (todo) shownTodoDetail.set(readTodoDetail(todo.todoId));
+  }
+  if (currentPage() === "calendar") {
+    calendarScreen.set(readCalendarScreen());
+    const event = shownEventDetail();
+    if (event) shownEventDetail.set(readEventDetail(event.eventId));
+  }
   const shown = openConversation();
   if (shown) setConversation(readConversationScreen(shown.conversationId, shown.shownMessage.messageId));
 }
@@ -281,6 +457,22 @@ function readInboxScreen(firstRowNumber: number, rowCount: number) {
 
 function readSenderAddressesScreen() {
   return Core.readSenderAddressesScreen() as SenderAddressesScreen;
+}
+
+function readTodoScreen() {
+  return Core.readTodoScreen(chosenTodoListId()) as TodoScreen;
+}
+
+function readTodoDetail(todoId: string) {
+  return Core.readTodoDetail(todoId) as TodoDetail | null;
+}
+
+function readCalendarScreen() {
+  return Core.readCalendarScreen(chosenCalendarView()) as CalendarScreen;
+}
+
+function readEventDetail(eventId: string) {
+  return Core.readEventDetail(eventId) as EventDetail | null;
 }
 
 function readConversationScreen(conversationId: string, shownMessageId: string | null) {

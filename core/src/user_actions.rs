@@ -69,6 +69,35 @@ pub enum UserAction {
     StopFollowingUp {
         message_id: String,
     },
+    MarkTodoDone {
+        todo_id: String,
+    },
+    MarkTodoNotDone {
+        todo_id: String,
+    },
+    DeleteTodo {
+        todo_id: String,
+    },
+    /// Moves the to-do to another day, such as tomorrow.
+    MoveTodoToDay {
+        todo_id: String,
+        day: String,
+        /// Shown in the confirmation: "Tomorrow".
+        day_label: String,
+    },
+    MarkReminderDone {
+        reminder_id: String,
+    },
+    RemindAgainAt {
+        reminder_id: String,
+        #[ts(type = "number")]
+        at: i64,
+        /// Shown in the confirmation: "Today, 11:30".
+        time_label: String,
+    },
+    DeleteEvent {
+        event_id: String,
+    },
     UndoLastAction,
 }
 
@@ -90,6 +119,49 @@ pub enum ChangeKind {
     SetLaterUntil,
     SetSenderDecision,
     SetSendAt,
+    SetTodoDoneAt,
+    SetTodoDeletedAt,
+    SetTodoDueOn,
+    SetReminderDoneAt,
+    SetReminderRemindAt,
+    SetEventDeletedAt,
+}
+
+/// The kinds that change one column of a to-do, reminder or event, as (table, column).
+const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 6] = [
+    (ChangeKind::SetTodoDoneAt, "set_todo_done_at", "todos", "done_at"),
+    (
+        ChangeKind::SetTodoDeletedAt,
+        "set_todo_deleted_at",
+        "todos",
+        "deleted_at",
+    ),
+    (ChangeKind::SetTodoDueOn, "set_todo_due_on", "todos", "due_on"),
+    (
+        ChangeKind::SetReminderDoneAt,
+        "set_reminder_done_at",
+        "reminders",
+        "done_at",
+    ),
+    (
+        ChangeKind::SetReminderRemindAt,
+        "set_reminder_remind_at",
+        "reminders",
+        "remind_at",
+    ),
+    (
+        ChangeKind::SetEventDeletedAt,
+        "set_event_deleted_at",
+        "events",
+        "deleted_at",
+    ),
+];
+
+fn planning_column(kind: ChangeKind) -> Option<(&'static str, &'static str, &'static str)> {
+    PLANNING_COLUMNS
+        .iter()
+        .find(|(planning_kind, ..)| *planning_kind == kind)
+        .map(|(_, name, table, column)| (*name, *table, *column))
 }
 
 impl ChangeKind {
@@ -100,14 +172,14 @@ impl ChangeKind {
             ChangeKind::SetLaterUntil => "set_later_until",
             ChangeKind::SetSenderDecision => "set_sender_decision",
             ChangeKind::SetSendAt => "set_send_at",
+            planning => planning_column(planning).map_or("", |(name, ..)| name),
         }
     }
 
+    /// Only read and mailbox changes go to the mail server. Events of calendars
+    /// on a server are sent by the calendar sync.
     fn stays_on_this_computer(self) -> bool {
-        matches!(
-            self,
-            ChangeKind::SetLaterUntil | ChangeKind::SetSenderDecision | ChangeKind::SetSendAt
-        )
+        !matches!(self, ChangeKind::SetRead | ChangeKind::MoveToMailbox)
     }
 }
 
@@ -119,7 +191,11 @@ impl FromSql for ChangeKind {
             "set_later_until" => Ok(ChangeKind::SetLaterUntil),
             "set_sender_decision" => Ok(ChangeKind::SetSenderDecision),
             "set_send_at" => Ok(ChangeKind::SetSendAt),
-            _ => Err(FromSqlError::InvalidType),
+            name => PLANNING_COLUMNS
+                .iter()
+                .find(|(_, planning_name, ..)| *planning_name == name)
+                .map(|(kind, ..)| *kind)
+                .ok_or(FromSqlError::InvalidType),
         }
     }
 }
@@ -282,6 +358,68 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
             transaction.execute("DELETE FROM follow_ups WHERE message_id = ?1", params![message_id])?;
             ActionResult::default()
         }
+        UserAction::MarkTodoDone { todo_id } => {
+            let now = jiff::Timestamp::now().as_second().to_string();
+            change_with_undo(&transaction, "Done", &[todo_id], ChangeKind::SetTodoDoneAt, &now)?
+        }
+        UserAction::MarkTodoNotDone { todo_id } => {
+            change_with_undo(&transaction, "Not done", &[todo_id], ChangeKind::SetTodoDoneAt, "")?
+        }
+        UserAction::DeleteTodo { todo_id } => {
+            let now = jiff::Timestamp::now().as_second().to_string();
+            change_with_undo(&transaction, "Deleted", &[todo_id], ChangeKind::SetTodoDeletedAt, &now)?
+        }
+        UserAction::MoveTodoToDay {
+            todo_id,
+            day,
+            day_label,
+        } => {
+            change_with_undo(&transaction, "Moved", &[todo_id], ChangeKind::SetTodoDueOn, &day)?;
+            ActionResult {
+                confirmation: Some(format!("Moved to {}", day_label.to_lowercase())),
+                can_be_undone: true,
+                ..ActionResult::default()
+            }
+        }
+        UserAction::MarkReminderDone { reminder_id } => {
+            let now = jiff::Timestamp::now().as_second().to_string();
+            change_with_undo(
+                &transaction,
+                "Done",
+                &[reminder_id],
+                ChangeKind::SetReminderDoneAt,
+                &now,
+            )?
+        }
+        UserAction::RemindAgainAt {
+            reminder_id,
+            at,
+            time_label,
+        } => {
+            let at = at.to_string();
+            change_with_undo(
+                &transaction,
+                "Reminder moved",
+                &[reminder_id],
+                ChangeKind::SetReminderRemindAt,
+                &at,
+            )?;
+            ActionResult {
+                confirmation: Some(format!("Reminder: {time_label}")),
+                can_be_undone: true,
+                ..ActionResult::default()
+            }
+        }
+        UserAction::DeleteEvent { event_id } => {
+            let now = jiff::Timestamp::now().as_second().to_string();
+            change_with_undo(
+                &transaction,
+                "Event deleted",
+                &[event_id],
+                ChangeKind::SetEventDeletedAt,
+                &now,
+            )?
+        }
         UserAction::UndoLastAction => undo_last_action(&transaction)?,
     };
     transaction.commit()?;
@@ -362,6 +500,10 @@ fn current_value(transaction: &Transaction, target: &str, kind: ChangeKind) -> R
         ChangeKind::SetSenderDecision => {
             "SELECT coalesce((SELECT decision FROM sender_decisions WHERE sender_or_domain = ?1), '')"
         }
+        planning => {
+            let (_, table, column) = planning_column(planning).unwrap_or_default();
+            &format!("SELECT coalesce(CAST({column} AS TEXT), '') FROM {table} WHERE id = ?1")
+        }
     };
     match transaction
         .query_row(query, params![target], |row| row.get(0))
@@ -388,6 +530,16 @@ fn apply_change_locally(transaction: &Transaction, target: &str, kind: ChangeKin
         ChangeKind::SetSenderDecision => {
             "INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, ?2)
              ON CONFLICT (sender_or_domain) DO UPDATE SET decision = ?2"
+        }
+        // A deleted event of a calendar on a server is deleted there by the calendar sync.
+        ChangeKind::SetEventDeletedAt => {
+            "UPDATE events SET deleted_at = nullif(?2, ''),
+                               needs_upload = (remote_address IS NOT NULL OR needs_upload)
+             WHERE id = ?1"
+        }
+        planning => {
+            let (_, table, column) = planning_column(planning).unwrap_or_default();
+            &format!("UPDATE {table} SET {column} = nullif(?2, '') WHERE id = ?1")
         }
     };
     transaction.execute(statement, params![target, value])?;

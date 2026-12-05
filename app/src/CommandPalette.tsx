@@ -3,6 +3,8 @@
 import { Text, View } from "nsh";
 import { Command, type CommandItem, Dialog } from "nsh/base";
 import {
+  addEvent,
+  calendar,
   closeCommandPalette,
   commandPaletteIsOpen,
   conversation,
@@ -16,11 +18,18 @@ import { Icon } from "./ui/Icon";
 
 type PaletteCommand = CommandItem & { run: () => void };
 
+function addEventInTheNextHour() {
+  const nextHour = Math.min(new Date().getHours() + 1, 23);
+  addEvent({ title: "New event", day: calendar().today, starts: `${String(nextHour).padStart(2, "0")}:00`, fromMessageId: null });
+}
+
 function paletteCommands(): PaletteCommand[] {
   const commands: PaletteCommand[] = [
     { id: "today", label: "Go to Today", group: "Go to", shortcut: "mod+1", run: () => goToPage("today") },
     { id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: "mod+2", run: () => goToPage("inbox") },
     { id: "later", label: "Go to Later", group: "Go to", shortcut: "mod+3", run: () => goToPage("later") },
+    { id: "todo", label: "Go to To-do", group: "Go to", shortcut: "mod+4", run: () => goToPage("todo") },
+    { id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: "mod+5", run: () => goToPage("calendar") },
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
     {
       id: "sender-addresses",
@@ -31,6 +40,8 @@ function paletteCommands(): PaletteCommand[] {
     },
     { id: "write", label: "Write an email", group: "Mail", shortcut: "mod+n", run: () => writeEmail({ type: "new" }) },
     { id: "undo", label: "Undo", group: "Mail", shortcut: "mod+z", run: undoLastAction },
+    { id: "new-todo", label: "New to-do", keywords: ["task"], group: "Plan", run: () => goToPage("todo") },
+    { id: "new-event", label: "New event", keywords: ["meeting", "calendar"], group: "Plan", run: addEventInTheNextHour },
   ];
   const shown = conversation();
   if (!shown) return commands;

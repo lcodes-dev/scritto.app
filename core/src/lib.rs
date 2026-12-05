@@ -1,25 +1,33 @@
 mod accounts;
 mod brand_logos;
 mod browser_sign_in;
+mod caldav;
+mod calendar;
+mod calendar_sync;
 mod conversation;
 mod database;
 mod demo_mailbox;
 mod drafts;
 mod html_mail;
+mod icalendar;
 mod imap_connection;
 mod inbox;
 mod later_times;
 mod mail_store;
 mod mail_sync;
+mod notifications;
 mod outbox;
 mod phishing_hints;
+mod reminders;
 mod remote_images;
+mod repeats;
 mod secrets;
 mod sender_addresses;
 mod senders;
 mod sidebar;
 mod time_labels;
 mod today;
+mod todos;
 mod user_actions;
 
 use std::collections::HashSet;
@@ -36,18 +44,30 @@ use tokio::sync::watch;
 
 use accounts::MailServer;
 use browser_sign_in::SignInInProgress;
+use caldav::CalendarSignIn;
 use imap_connection::{ImapSession, SignIn};
 use secrets::Secrets;
 
 pub use accounts::NewPasswordAccount;
-pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage};
+pub use calendar::{
+    CalendarAccountRow, CalendarChoice, CalendarDay, CalendarScreen, CalendarView, ComingUpEvent, DayReminder, DayTodo,
+    EventChanges, EventDetail, EventTodo, MiniDay, MiniMonth, NewEvent, ShownEvent,
+};
+pub use calendar_sync::NewCalendarAccount;
+pub use conversation::{ConversationMessage, ConversationScreen, PlanLink, ShownMessage};
 pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, SenderChoice};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
 pub use later_times::LaterChoice;
+pub use notifications::DueNotification;
+pub use reminders::ReminderRow;
 pub use sender_addresses::{AccountSenderAddresses, SenderAddress, SenderAddressesScreen};
 pub use senders::NewSender;
 pub use sidebar::{SidebarAccount, SidebarScreen};
-pub use today::{NoReplyYet, NotSentEmail, TodayRow, TodayScreen, TodaySection};
+pub use today::{NoReplyYet, NotSentEmail, PlanRow, TodayRow, TodayScreen, TodaySection};
+pub use todos::{
+    DayChoice, LinkedEvent, NewTodo, SourceEmail, TimeChoice, TodoChanges, TodoDetail, TodoGroup, TodoList, TodoRow,
+    TodoScreen, TodoStep, TypedTodo,
+};
 pub use user_actions::{ActionResult, UserAction};
 
 /// The whole app behind the screens: one per profile folder.
@@ -78,6 +98,7 @@ static NETWORK_RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 
 const LONGEST_IDLE: Duration = Duration::from_secs(25 * 60);
 const CHECK_WITHOUT_IDLE_EVERY: Duration = Duration::from_secs(2 * 60);
+const SYNC_CALENDARS_EVERY: Duration = Duration::from_secs(5 * 60);
 
 impl Scritto {
     pub fn open(profile_folder: &Path) -> Result<Scritto> {
@@ -191,8 +212,7 @@ impl Scritto {
 
     pub fn perform_user_action(&self, action: UserAction) -> Result<ActionResult> {
         let result = user_actions::perform_user_action(&mut self.changes(), action)?;
-        self.user_change_number.send_modify(|number| *number += 1);
-        self.announce_change();
+        self.announce_change_by_person();
         Ok(result)
     }
 
@@ -252,6 +272,160 @@ impl Scritto {
         Ok(())
     }
 
+    pub fn read_todo_screen(&self, list_id: Option<&str>) -> Result<TodoScreen> {
+        todos::read_todo_screen(&self.screens(), list_id, &self.now())
+    }
+
+    /// The to-do as the detail panel shows it, or None once it's deleted.
+    pub fn read_todo_detail(&self, todo_id: &str) -> Result<Option<TodoDetail>> {
+        todos::read_todo_detail(&self.screens(), todo_id, &self.now())
+    }
+
+    /// The day and list the typed words name, shown while typing.
+    pub fn read_typed_todo(&self, typed: &str) -> Result<TypedTodo> {
+        todos::read_typed_todo(&self.screens(), typed, &self.now())
+    }
+
+    pub fn add_todo(&self, new_todo: &NewTodo) -> Result<String> {
+        let todo_id = todos::add_todo(&self.changes(), new_todo, &self.now())?;
+        self.announce_change();
+        Ok(todo_id)
+    }
+
+    pub fn save_todo(&self, todo_id: &str, changes: &TodoChanges) -> Result<()> {
+        todos::save_todo(&self.changes(), todo_id, changes)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn add_todo_step(&self, todo_id: &str, title: &str) -> Result<()> {
+        todos::add_step(&self.changes(), todo_id, title)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn set_todo_step_done(&self, step_id: &str, is_done: bool) -> Result<()> {
+        todos::set_step_done(&self.changes(), step_id, is_done)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn remove_todo_step(&self, step_id: &str) -> Result<()> {
+        todos::remove_step(&self.changes(), step_id)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn add_todo_list(&self, name: &str, colour: Option<&str>) -> Result<String> {
+        let list_id = todos::add_list(&self.changes(), name, colour)?;
+        self.announce_change();
+        Ok(list_id)
+    }
+
+    pub fn remove_todo_list(&self, list_id: &str) -> Result<()> {
+        todos::remove_list(&self.changes(), list_id)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn add_reminder(&self, title: &str, remind_at: i64, from_message_id: Option<&str>) -> Result<String> {
+        let reminder_id = reminders::add_reminder(&self.changes(), title, remind_at, from_message_id)?;
+        self.announce_change();
+        Ok(reminder_id)
+    }
+
+    pub fn read_calendar_screen(&self, view: &CalendarView) -> Result<CalendarScreen> {
+        calendar::read_calendar_screen(&self.screens(), view, &self.now())
+    }
+
+    /// The event as its panel shows it, or None once it's deleted.
+    pub fn read_event_detail(&self, event_id: &str) -> Result<Option<EventDetail>> {
+        calendar::read_event_detail(&self.screens(), event_id, &self.now())
+    }
+
+    pub fn add_event(&self, new_event: &NewEvent) -> Result<String> {
+        let event_id = calendar::add_event(&self.changes(), new_event, &self.now())?;
+        self.announce_change_by_person();
+        Ok(event_id)
+    }
+
+    pub fn save_event(&self, event_id: &str, changes: &EventChanges) -> Result<()> {
+        calendar::save_event(&self.changes(), event_id, changes, &self.now())?;
+        self.announce_change_by_person();
+        Ok(())
+    }
+
+    /// Puts an hour for the to-do in the calendar and returns the event's id.
+    pub fn block_time_for_todo(&self, todo_id: &str) -> Result<String> {
+        let event_id = calendar::block_time_for_todo(&self.changes(), todo_id, &self.now())?;
+        self.announce_change_by_person();
+        Ok(event_id)
+    }
+
+    pub fn add_calendar_on_this_computer(&self, name: &str, colour: Option<&str>) -> Result<String> {
+        let calendar_id = calendar::add_calendar_on_this_computer(&self.changes(), name, colour)?;
+        self.announce_change();
+        Ok(calendar_id)
+    }
+
+    pub fn show_calendar(&self, calendar_id: &str, is_shown: bool) -> Result<()> {
+        calendar::show_calendar(&self.changes(), calendar_id, is_shown)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn remove_calendar_on_this_computer(&self, calendar_id: &str) -> Result<()> {
+        calendar::remove_calendar_on_this_computer(&self.changes(), calendar_id)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    /// Checks the password by finding the calendars, then adds the account and syncs it.
+    pub async fn add_calendar_account(self: &Arc<Self>, new_account: NewCalendarAccount) -> Result<()> {
+        let server_address = calendar_sync::start_address(
+            &new_account.provider,
+            &new_account.user_name,
+            &new_account.server_address,
+        );
+        let sign_in = CalendarSignIn::Password {
+            user_name: new_account.user_name.clone(),
+            password: new_account.password.clone(),
+        };
+        let checked_address = server_address.clone();
+        NETWORK_RUNTIME
+            .spawn(async move { caldav::find_calendars(&checked_address, &sign_in).await })
+            .await??;
+        let account_id = calendar_sync::insert_calendar_account(
+            &self.changes(),
+            &new_account.provider,
+            &server_address,
+            &new_account.user_name,
+        )?;
+        self.secrets.save(&account_id, &new_account.password)?;
+        self.sync_calendar_account_once(&account_id).await
+    }
+
+    pub fn remove_calendar_account(&self, calendar_account_id: &str) -> Result<()> {
+        calendar::remove_calendar_account(&self.changes(), calendar_account_id)?;
+        self.secrets.remove(calendar_account_id).ok();
+        self.announce_change();
+        Ok(())
+    }
+
+    /// One sync pass for a calendar account.
+    pub async fn sync_calendar_account_once(self: &Arc<Self>, calendar_account_id: &str) -> Result<()> {
+        let scritto = Arc::clone(self);
+        let calendar_account_id = calendar_account_id.to_owned();
+        NETWORK_RUNTIME
+            .spawn(async move { scritto.sync_calendar_account(&calendar_account_id).await })
+            .await?
+    }
+
+    /// Reminders, to-do reminders and event alerts due now, each given once.
+    pub fn take_due_notifications(&self) -> Result<Vec<DueNotification>> {
+        notifications::take_due_notifications(&self.changes(), &self.now())
+    }
+
     /// Sends every email in the outbox, also those still waiting for Undo.
     pub async fn send_outbox_without_waiting(self: &Arc<Self>) -> Result<()> {
         let draft_ids = outbox::drafts_in_outbox(&self.screens())?;
@@ -282,7 +456,8 @@ impl Scritto {
         Ok(())
     }
 
-    /// Returns the address of the provider's sign-in page ("gmail" or "outlook"), to open in the browser.
+    /// Returns the address of the provider's sign-in page ("gmail", "outlook" or
+    /// "google-calendar"), to open in the browser.
     pub async fn start_browser_sign_in(&self, provider: &str) -> Result<String> {
         let Some(provider) = browser_sign_in::provider_named(provider) else {
             anyhow::bail!("{provider} doesn't sign in in the browser.");
@@ -304,6 +479,17 @@ impl Scritto {
         let account = NETWORK_RUNTIME
             .spawn(browser_sign_in::finish_sign_in(sign_in))
             .await??;
+        if provider.provider == browser_sign_in::GOOGLE_CALENDAR.provider {
+            let server_address = calendar_sync::start_address("google", &account.email_address, "");
+            let account_id = calendar_sync::insert_calendar_account(
+                &self.changes(),
+                "google",
+                &server_address,
+                &account.email_address,
+            )?;
+            self.secrets.save(&account_id, &account.refresh_token)?;
+            return self.sync_calendar_account_once(&account_id).await;
+        }
         let server = MailServer::signed_in_in_browser(provider, &account.email_address);
         let account_id = accounts::insert_account(&self.changes(), &server)?;
         self.secrets.save(&account_id, &account.refresh_token)?;
@@ -312,12 +498,14 @@ impl Scritto {
         Ok(())
     }
 
-    /// Keeps every account in step with its server from now on, and
-    /// announces when conversations come back from Later.
+    /// Keeps every mail and calendar account in step with its server from now
+    /// on, and announces when conversations come back from Later and when
+    /// notifications are due.
     pub fn start_syncing(self: &Arc<Self>) -> Result<()> {
         self.syncing_accounts.lock().unwrap().get_or_insert_default();
-        NETWORK_RUNTIME.spawn(Arc::clone(self).announce_returns_from_later());
+        NETWORK_RUNTIME.spawn(Arc::clone(self).announce_timed_changes());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_sending_outbox());
+        NETWORK_RUNTIME.spawn(Arc::clone(self).keep_calendars_in_sync());
         for account_id in accounts::accounts_to_sync(&self.screens())? {
             self.start_syncing_account(&account_id);
         }
@@ -378,9 +566,11 @@ impl Scritto {
         }
     }
 
-    async fn announce_returns_from_later(self: Arc<Self>) {
+    /// Wakes up when a conversation comes back from Later or a notification is
+    /// due, and looks again after every change.
+    async fn announce_timed_changes(self: Arc<Self>) {
         loop {
-            let seen_user_change = *self.user_change_number.borrow();
+            let seen_change = self.latest_change_number();
             let next_return: Option<i64> = self
                 .screens()
                 .query_row(
@@ -389,15 +579,58 @@ impl Scritto {
                     |row| row.get(0),
                 )
                 .unwrap_or(None);
+            let next_notification = notifications::next_notification_at(&self.screens(), &self.now()).unwrap_or(None);
+            let next_change = next_return.into_iter().chain(next_notification).min();
             let seconds_to_wait =
-                next_return.map_or(3600, |next_return| next_return - jiff::Timestamp::now().as_second());
+                next_change.map_or(3600, |next_change| next_change - self.now().timestamp().as_second());
             tokio::select! {
                 _ = tokio::time::sleep(Duration::from_secs(seconds_to_wait.clamp(1, 3600) as u64)) => {
                     self.announce_change();
                 }
+                _ = self.wait_until_something_changes(seen_change) => {}
+            }
+        }
+    }
+
+    /// Syncs every few minutes, and soon after the person changed an event.
+    async fn keep_calendars_in_sync(self: Arc<Self>) {
+        loop {
+            let seen_user_change = *self.user_change_number.borrow();
+            let account_ids = calendar_sync::calendar_accounts_to_sync(&self.screens()).unwrap_or_default();
+            for account_id in account_ids {
+                let _ = self.sync_calendar_account(&account_id).await;
+            }
+            let next_deletion = calendar_sync::next_deletion_to_send_at(&self.screens()).unwrap_or(None);
+            let wait = next_deletion.map_or(SYNC_CALENDARS_EVERY, |next_deletion| {
+                let seconds = (next_deletion - jiff::Timestamp::now().as_second()).clamp(1, 300);
+                Duration::from_secs(seconds as u64)
+            });
+            tokio::select! {
+                _ = tokio::time::sleep(wait) => {}
                 _ = self.wait_for_user_change(seen_user_change) => {}
             }
         }
+    }
+
+    /// The outcome is kept on the account, where the Calendar page shows it.
+    async fn sync_calendar_account(&self, account_id: &str) -> Result<()> {
+        let (provider, _, user_name) = calendar_sync::read_calendar_account(&self.changes(), account_id)?;
+        let secret = self.secrets.read(account_id)?;
+        let sign_in = if provider == "google" {
+            let token = browser_sign_in::fresh_access_token(&browser_sign_in::GOOGLE_CALENDAR, &secret).await?;
+            CalendarSignIn::AccessToken(token)
+        } else {
+            CalendarSignIn::Password {
+                user_name,
+                password: secret,
+            }
+        };
+        let time_zone = self.now().time_zone().clone();
+        let result = calendar_sync::sync_calendar_account(self, account_id, &sign_in, &time_zone).await;
+        let problem = result.as_ref().err().map(|error| error.to_string());
+        calendar_sync::record_calendar_sync_result(&self.changes(), account_id, problem.as_deref())?;
+        self.announce_change();
+        result.map(|_| ())
     }
 
     /// The outbox uses the real clock, also when screens pretend another time.
@@ -543,6 +776,12 @@ impl Scritto {
 
     pub(crate) fn announce_change(&self) {
         self.change_number.send_modify(|change_number| *change_number += 1);
+    }
+
+    /// Also wakes the sync loops, which send what the person changed.
+    fn announce_change_by_person(&self) {
+        self.user_change_number.send_modify(|number| *number += 1);
+        self.announce_change();
     }
 
     fn screens(&self) -> MutexGuard<'_, Connection> {

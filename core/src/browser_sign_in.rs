@@ -1,5 +1,5 @@
-//! Signing in to Gmail or Outlook in the browser (OAuth with PKCE and a
-//! loopback address): the provider sends the browser back to a tiny server on
+//! Signing in to Gmail, Outlook or Google Calendar in the browser (OAuth with
+//! PKCE and a loopback address): the provider sends the browser back to a tiny server on
 //! this computer with a code, which is exchanged for a token that can read
 //! the mail.
 
@@ -57,8 +57,19 @@ pub const OUTLOOK: BrowserSignInProvider = BrowserSignInProvider {
     client_secret: None,
 };
 
+/// For Google calendars only, over CalDAV.
+pub const GOOGLE_CALENDAR: BrowserSignInProvider = BrowserSignInProvider {
+    provider: "google-calendar",
+    scopes: "https://www.googleapis.com/auth/calendar openid email",
+    imap_host: "",
+    smtp_host: "",
+    ..GMAIL
+};
+
 pub fn provider_named(provider: &str) -> Option<&'static BrowserSignInProvider> {
-    [&GMAIL, &OUTLOOK].into_iter().find(|known| known.provider == provider)
+    [&GMAIL, &OUTLOOK, &GOOGLE_CALENDAR]
+        .into_iter()
+        .find(|known| known.provider == provider)
 }
 
 pub struct SignInInProgress {

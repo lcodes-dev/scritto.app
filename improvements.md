@@ -7,7 +7,8 @@
   test users can sign in. Make a "Desktop app" OAuth client and build the app with its id and secret in
   `SCRITTO_GOOGLE_CLIENT_ID` and `SCRITTO_GOOGLE_CLIENT_SECRET` (for desktop clients Google doesn't treat the secret as
   secret). Without them the Gmail choice says sign-in isn't available in this build. Scopes used:
-  `https://mail.google.com/` and `email`.
+  `https://mail.google.com/` and `email`. Google Calendar also needs `https://www.googleapis.com/auth/calendar`
+  (and the CalDAV API turned on) in the same project.
 - **Microsoft sign-in (Outlook).** Register the app in Microsoft Entra as a public client ("Mobile and desktop
   applications", redirect `http://127.0.0.1`, any port), for personal and work accounts, with the delegated
   permissions `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access`, `openid` and `email`. Build with its id in
@@ -43,5 +44,14 @@
 - The To, Cc and Bcc fields don't suggest people yet; addresses are typed as `Name <address>, ...`.
 - A sent copy is put in the server's Sent folder for iCloud, Fastmail and other IMAP accounts; Gmail and Outlook keep
   their own. If that copy fails, the email is only in Scritto's Sent.
-- Follow-up reminders show on Today; there is no system notification yet.
 - Attachments are kept inside the database while the email is a draft; very large files make it grow until sent.
+- Calendars: repeating events and changed single repeats are shown, but can only be changed in the app they come from.
+  Repeat rules with parts other than interval, count, until, weekdays, month days and months show only the first one.
+- Calendars: when an event changed both here and on the server, the server's version wins.
+- Calendars: events are kept from a year back to two years ahead. Time zones with Windows names (from Outlook
+  invitations) are read as local time.
+- Calendars: there are no Outlook (Microsoft 365) calendars yet; they need Microsoft Graph instead of CalDAV.
+- Calendars: events can't be dragged or resized in the week; times are changed in the event panel.
+- Reminders, to-do reminders and event alerts are shown as system notifications only while Scritto runs. Follow-up and
+  Later returns still have none.
+- To-dos and reminders stay on this computer (no sync with other apps or devices).

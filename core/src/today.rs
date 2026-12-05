@@ -4,8 +4,9 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::calendar::{ComingUpEvent, read_coming_up};
 use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, read_new_senders};
-use crate::time_labels::{long_date_label, short_time_label};
+use crate::time_labels::{day_label, later_label, local_time, long_date_label, short_time_label};
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -20,6 +21,31 @@ pub struct TodayScreen {
     pub no_reply_yet: Vec<NoReplyYet>,
     /// Senders to allow or block, shown after the other sections.
     pub new_senders: Vec<NewSender>,
+    /// To-dos due today or before, and today's reminders.
+    pub todos_and_reminders: Vec<PlanRow>,
+    pub coming_up: Vec<ComingUpEvent>,
+    /// Where "Tomorrow" moves a to-do: 2026-12-04.
+    pub tomorrow: String,
+    /// Where "In 1 hour" moves a reminder.
+    #[ts(type = "number")]
+    pub in_an_hour: i64,
+    pub in_an_hour_label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlanRow {
+    pub is_todo: bool,
+    /// The to-do's or the reminder's id.
+    pub id: String,
+    pub title: String,
+    /// "To-do, from Anna Ferri" or "Reminder"
+    pub detail: String,
+    /// "Overdue", "Today" or the reminder's time.
+    pub time_label: String,
+    pub is_overdue: bool,
+    pub conversation_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -93,6 +119,7 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
         })
         .collect();
 
+    let in_an_hour = now.checked_add(1.hour())?;
     let mut today = TodayScreen {
         date_title: long_date_label(now),
         summary: String::new(),
@@ -100,6 +127,11 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
         needs_you,
         no_reply_yet: read_no_reply_yet(connection, now)?,
         new_senders,
+        todos_and_reminders: read_todos_and_reminders(connection, now)?,
+        coming_up: read_coming_up(connection, now, 4)?,
+        tomorrow: now.date().tomorrow()?.to_string(),
+        in_an_hour: in_an_hour.timestamp().as_second(),
+        in_an_hour_label: later_label(&in_an_hour, now),
     };
     today.summary = match today.things_needing_you() {
         0 => "Nothing needs you right now".to_owned(),
@@ -115,7 +147,71 @@ impl TodayScreen {
             + self.needs_you.iter().map(|section| section.rows.len()).sum::<usize>()
             + self.no_reply_yet.len()
             + self.new_senders.len()
+            + self.todos_and_reminders.len()
     }
+}
+
+/// Open to-dos due today or before, then reminders due by the end of today.
+fn read_todos_and_reminders(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<PlanRow>> {
+    let today = now.date();
+    let mut statement = connection.prepare(
+        "SELECT todos.id, todos.title, todos.due_on, messages.sender_name, messages.conversation_id
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE todos.due_on <= ?1 AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+         ORDER BY todos.due_on, todos.created_at",
+    )?;
+    let mut rows = statement
+        .query_map(params![today.to_string()], |row| {
+            let due_on: String = row.get(2)?;
+            let sender_name: Option<String> = row.get(3)?;
+            let is_overdue = due_on < today.to_string();
+            Ok(PlanRow {
+                is_todo: true,
+                id: row.get(0)?,
+                title: row.get(1)?,
+                detail: match sender_name {
+                    Some(sender_name) => format!("To-do, from {sender_name}"),
+                    None => "To-do".to_owned(),
+                },
+                time_label: if is_overdue { "Overdue" } else { "Today" }.to_owned(),
+                is_overdue,
+                conversation_id: row.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let end_of_today = today.tomorrow()?.to_zoned_datetime(now.time_zone().clone())?;
+    let mut statement = connection.prepare(
+        "SELECT reminders.id, reminders.title, reminders.remind_at, messages.sender_name, messages.conversation_id
+         FROM reminders LEFT JOIN messages ON messages.id = reminders.from_message_id
+         WHERE reminders.remind_at < ?1 AND reminders.done_at IS NULL
+         ORDER BY reminders.remind_at",
+    )?;
+    let reminders = statement.query_map(params![end_of_today.timestamp().as_second()], |row| {
+        let remind_at: i64 = row.get(2)?;
+        let sender_name: Option<String> = row.get(3)?;
+        let moment = local_time(remind_at, now);
+        Ok(PlanRow {
+            is_todo: false,
+            id: row.get(0)?,
+            title: row.get(1)?,
+            detail: match sender_name {
+                Some(sender_name) => format!("Reminder, from {sender_name}"),
+                None => "Reminder".to_owned(),
+            },
+            time_label: if moment.date() == today {
+                moment.strftime("%H:%M").to_string()
+            } else {
+                day_label(moment.date(), today)
+            },
+            is_overdue: moment.date() < today,
+            conversation_id: row.get(4)?,
+        })
+    })?;
+    for reminder in reminders {
+        rows.push(reminder?);
+    }
+    Ok(rows)
 }
 
 fn read_not_sent_emails(connection: &Connection) -> Result<Vec<NotSentEmail>> {

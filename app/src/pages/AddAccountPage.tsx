@@ -2,9 +2,10 @@
 // sign in in the browser; the others take an (app-specific) password checked
 // with the server before the account is saved.
 import { openUrl, Scroll, signal, Text, View } from "nsh";
-import { Button as BaseButton, Input } from "nsh/base";
+import { Button as BaseButton } from "nsh/base";
 import { addPasswordAccount, signInInBrowser, tryWithDemoMail } from "../store";
 import { Button } from "../ui/Button";
+import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
@@ -195,32 +196,6 @@ function BrowserSignIn(props: { provider: BrowserProvider; onBack: () => void })
           <Button label="Continue in the browser" look="confirm" onPress={signIn} />
         </If>
       </View>
-    </View>
-  );
-}
-
-function Field(props: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  masked?: boolean;
-  onSubmit?: () => void;
-}) {
-  return (
-    <View class="gap-1">
-      <Text class="text-xs font-semibold text-muted-foreground">{props.label}</Text>
-      <Input
-        value={props.value}
-        onChange={({ value }) => props.onChange(value)}
-        onSubmit={() => props.onSubmit?.()}
-        placeholder={props.placeholder}
-        masked={props.masked}
-        autoCorrect={false}
-        autoCapitalize="none"
-        accessibilityLabel={props.label}
-        class="h-8 rounded-(--radius) border border-input bg-card px-2.5 text-[13.5px] text-foreground placeholder:text-faint focus:border-ring"
-      />
     </View>
   );
 }
