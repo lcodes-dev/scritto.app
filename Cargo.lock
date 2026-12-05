@@ -2497,6 +2497,7 @@ dependencies = [
  "keyring",
  "lettre",
  "mail-parser",
+ "percent-encoding",
  "reqwest",
  "roxmltree",
  "rusqlite",

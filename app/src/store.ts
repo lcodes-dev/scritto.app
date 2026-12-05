@@ -240,6 +240,10 @@ export function performAndClose(action: UserAction) {
 }
 
 /** Starts a new email, reply or forward, and returns its draft's id. */
+export function launchArguments() {
+  return Core.launchArguments() as string[];
+}
+
 export function startDraft(newDraft: NewDraft) {
   return Core.startDraft(newDraft) as string;
 }

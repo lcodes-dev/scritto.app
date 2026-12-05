@@ -51,6 +51,11 @@ impl Core {
         scritto.start_syncing()
     }
 
+    /// The command line's arguments, such as the mailto: link Linux starts the mail app with.
+    pub fn launch_arguments() -> Vec<String> {
+        std::env::args().skip(1).collect()
+    }
+
     /// Whether any account (or the demo mail) was added yet.
     pub fn has_accounts() -> Result<bool> {
         scritto()?.has_accounts()

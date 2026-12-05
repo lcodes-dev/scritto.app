@@ -3,10 +3,10 @@
 // it shows the welcome page.
 import { keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
-import { Window } from "nsh/desktop";
+import { Application, Window } from "nsh/desktop";
 import { AccountRow } from "./src/AccountRow";
 import { CommandPalette } from "./src/CommandPalette";
-import { undoLastAction, writeEmail } from "./src/Composer";
+import { undoLastAction, writeEmail, writeEmailFromLink } from "./src/Composer";
 import { ConfirmationToast } from "./src/ConfirmationToast";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { CalendarPage } from "./src/pages/CalendarPage";
@@ -22,6 +22,7 @@ import {
   goToPage,
   hasAccounts,
   keepScreensUpToDate,
+  launchArguments,
   openCommandPalette,
   page,
   performAndClose,
@@ -59,6 +60,11 @@ keymap.bind("f", () => {
   const shown = conversation();
   if (shown) writeEmail({ type: "forward", messageId: shown.shownMessage.messageId });
 });
+
+// As the system's mail app, Linux starts Scritto with a mailto: link; a later
+// launch hands its link to the Scritto already running.
+launchArguments().forEach(writeEmailFromLink);
+Application.on("secondInstance", ({ args }) => args.forEach(writeEmailFromLink));
 
 keepScreensUpToDate();
 

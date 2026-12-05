@@ -32,6 +32,10 @@
 
 ## To improve later
 
+- Mail links on the Mac. NSH keeps `mailto:` for the system and won't let an app claim it, so on the Mac Scritto
+  can't be the default mail app yet. Linux works through the installer's desktop entry (`x-scheme-handler/mailto`)
+  and the launch arguments. Needs NSH to let mail apps claim `mailto:` (worth asking Longbridge).
+
 - JMAP accounts ask for news every minute. Fastmail's push (an event source on the session) would make new mail
   arrive at once, like IMAP IDLE does.
 - Links in emails open in the browser through the web view's refused-navigation event, whose `url` field is missing

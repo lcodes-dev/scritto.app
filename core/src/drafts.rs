@@ -3,13 +3,15 @@
 
 use std::path::Path;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use jiff::ZonedDateTime;
 use mail_parser::{AddressList, Message, MessageParser};
+use percent_encoding::percent_decode_str;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use ulid::Ulid;
+use url::Url;
 
 use crate::conversation::read_raw_message;
 use crate::sender_addresses::read_sender_address;
@@ -20,8 +22,17 @@ use crate::time_labels::full_time_label;
 #[ts(export)]
 pub enum NewDraft {
     New,
-    Reply { message_id: String, to_everyone: bool },
-    Forward { message_id: String },
+    Reply {
+        message_id: String,
+        to_everyone: bool,
+    },
+    Forward {
+        message_id: String,
+    },
+    /// A mailto: link another app opened, such as "mailto:anna@example.com?subject=Hi".
+    Mailto {
+        link: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -92,26 +103,64 @@ pub fn start_draft(
             to_everyone,
         } => start_reply(connection, vault_folder, message_id, *to_everyone, now),
         NewDraft::Forward { message_id } => start_forward(connection, vault_folder, message_id, now),
+        NewDraft::Mailto { link } => start_from_mailto_link(connection, link),
     }
 }
 
 /// From the first account's own address.
 fn start_new_email(connection: &Connection) -> Result<String> {
-    let sender_address_id: String =
-        connection.query_row("SELECT id FROM accounts ORDER BY created_at LIMIT 1", [], |row| {
-            row.get(0)
-        })?;
     insert_draft(
         connection,
         &DraftToInsert {
-            sender_address_id,
+            sender_address_id: first_account_address(connection)?,
             to: String::new(),
             cc: String::new(),
             subject: String::new(),
+            text: String::new(),
             quote: String::new(),
             replying_to_message_id: None,
         },
     )
+}
+
+/// Takes the recipients, subject and text from the link (RFC 6068). A Bcc in
+/// the link is left out, so a link can't add a hidden recipient.
+fn start_from_mailto_link(connection: &Connection, link: &str) -> Result<String> {
+    let link = Url::parse(link.trim()).context("This isn't an email link.")?;
+    if link.scheme() != "mailto" {
+        bail!("This isn't an email link.");
+    }
+    let field = |name: &str| -> Vec<String> {
+        link.query_pairs()
+            .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.into_owned())
+            .collect()
+    };
+    let path = percent_decode_str(link.path()).decode_utf8_lossy().into_owned();
+    let to: Vec<String> = std::iter::once(path)
+        .chain(field("to"))
+        .filter(|address| !address.trim().is_empty())
+        .collect();
+    insert_draft(
+        connection,
+        &DraftToInsert {
+            sender_address_id: first_account_address(connection)?,
+            to: to.join(", "),
+            cc: field("cc").join(", "),
+            subject: field("subject").join(" "),
+            text: field("body").join("\n"),
+            quote: String::new(),
+            replying_to_message_id: None,
+        },
+    )
+}
+
+fn first_account_address(connection: &Connection) -> Result<String> {
+    Ok(connection.query_row(
+        "SELECT id FROM accounts WHERE archived_at IS NULL ORDER BY created_at LIMIT 1",
+        [],
+        |row| row.get(0),
+    )?)
 }
 
 fn start_reply(
@@ -137,6 +186,7 @@ fn start_reply(
             to: address_list(&people_in(original.reply_to().or(original.from()))),
             cc: address_list(&cc),
             subject: with_prefix("Re:", original.subject().unwrap_or_default()),
+            text: String::new(),
             quote: quoted_reply(&original, now),
             replying_to_message_id: Some(message_id.to_owned()),
         },
@@ -159,6 +209,7 @@ fn start_forward(
             to: String::new(),
             cc: String::new(),
             subject: with_prefix("Fwd:", original.subject().unwrap_or_default()),
+            text: String::new(),
             quote: forwarded_message(&original, now),
             replying_to_message_id: None,
         },
@@ -187,6 +238,8 @@ struct DraftToInsert {
     to: String,
     cc: String,
     subject: String,
+    /// What the person writes, above the signature.
+    text: String,
     /// The replied or forwarded message, under the signature.
     quote: String,
     replying_to_message_id: Option<String>,
@@ -205,7 +258,7 @@ fn insert_draft(connection: &Connection, draft: &DraftToInsert) -> Result<String
             draft.to,
             draft.cc,
             draft.subject,
-            body_with_signature(&signature, &draft.quote),
+            body_with_signature(&draft.text, &signature, &draft.quote),
             draft.replying_to_message_id
         ],
     )?;
@@ -337,8 +390,8 @@ pub fn discard_draft(connection: &Connection, draft_id: &str) -> Result<()> {
 }
 
 /// The new text goes above the signature, the quoted message below it.
-fn body_with_signature(signature: &str, quote: &str) -> String {
-    let mut body = String::from("\n\n");
+fn body_with_signature(text: &str, signature: &str, quote: &str) -> String {
+    let mut body = format!("{text}\n\n");
     if !signature.is_empty() {
         body.push_str(&format!("{signature}\n\n"));
     }

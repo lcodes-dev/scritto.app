@@ -410,6 +410,25 @@ fn forwarding_an_email_keeps_its_attachments() {
 }
 
 #[test]
+fn an_email_link_fills_in_the_recipients_subject_and_text_but_never_a_hidden_copy() {
+    let (_profile, scritto) = demo_with_messages(5);
+
+    let draft_id = scritto
+        .start_draft(&NewDraft::Mailto {
+            link: "mailto:anna@example.com?cc=marco@example.com&bcc=spy@example.com&subject=Lunch%20on%20Friday&body=Shall%20we%3F"
+                .to_owned(),
+        })
+        .unwrap();
+
+    let draft = scritto.read_draft_screen(&draft_id).unwrap().unwrap();
+    assert_eq!(draft.to, "anna@example.com");
+    assert_eq!(draft.cc, "marco@example.com");
+    assert_eq!(draft.bcc, "");
+    assert_eq!(draft.subject, "Lunch on Friday");
+    assert!(draft.body.starts_with("Shall we?\n\n"));
+}
+
+#[test]
 fn today_lists_todos_and_reminders_due_and_the_events_coming_up() {
     let (_profile, scritto) = demo_with_messages(30);
     let today = scritto.read_today_screen().unwrap();

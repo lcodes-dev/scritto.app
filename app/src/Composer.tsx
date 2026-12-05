@@ -10,6 +10,7 @@ import type { NewDraft } from "./core-types/NewDraft";
 import {
   attachFiles,
   discardDraft,
+  hasAccounts,
   perform,
   readDraftScreen,
   removeAttachment,
@@ -28,6 +29,12 @@ const FOLLOW_UP_CHOICES = [
 
 export function writeEmail(newDraft: NewDraft) {
   openComposer(startDraft(newDraft));
+}
+
+/** Links come from other apps, so only mailto: links are taken, and only once an account exists. */
+export function writeEmailFromLink(link: string) {
+  if (!link.toLowerCase().startsWith("mailto:") || !hasAccounts()) return;
+  writeEmail({ type: "mailto", link });
 }
 
 export function openComposer(draftId: string) {
