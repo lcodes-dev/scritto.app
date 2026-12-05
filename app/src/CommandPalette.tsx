@@ -34,6 +34,13 @@ function paletteCommands(): PaletteCommand[] {
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
     { id: "rules", label: "Rules", keywords: ["filter", "automatic"], group: "Go to", run: () => goToPage("rules") },
     {
+      id: "settings",
+      label: "Settings",
+      keywords: ["preferences", "mcp", "ai", "notifications"],
+      group: "Go to",
+      run: () => goToPage("settings"),
+    },
+    {
       id: "sender-addresses",
       label: "Sender addresses and signatures",
       keywords: ["alias", "signature", "from"],

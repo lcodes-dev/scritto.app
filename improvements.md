@@ -32,6 +32,9 @@
 
 ## To improve later
 
+- The MCP server always uses port 47823. If another app holds it, the server doesn't start and Settings doesn't
+  say so yet. It answers with plain JSON (no event stream), which current MCP clients accept.
+
 - Mail links on the Mac. NSH keeps `mailto:` for the system and won't let an app claim it, so on the Mac Scritto
   can't be the default mail app yet. Linux works through the installer's desktop entry (`x-scheme-handler/mailto`)
   and the launch arguments. Needs NSH to let mail apps claim `mailto:` (worth asking Longbridge).

@@ -90,6 +90,12 @@ test("main screens in light and dark", async () => {
   await app.wait(300);
   await app.screenshot("screenshots/25-add-fastmail.png");
   await app.press("text:Back");
+  await app.press("text:Settings");
+  await app.press("label:MCP server");
+  await app.press("label:Read mail");
+  await app.press("label:Write emails");
+  await app.wait(300);
+  await app.screenshot("screenshots/28-settings.png");
   await app.setColorScheme("dark");
   await app.wait(300);
   await app.screenshot("screenshots/10-inbox-dark.png");

@@ -17,6 +17,7 @@ import {
   showMessageInConversation,
   shownBodyHtml,
   showTodo,
+  type Page,
 } from "../store";
 import { BundleBar } from "../BundleBar";
 import { writeEmail } from "../Composer";
@@ -42,6 +43,19 @@ function pageForEmailBody(bodyHtml: string) {
 </style></head><body>${bodyHtml}</body></html>`;
 }
 
+const BACK_LABELS: Record<Page, string> = {
+  today: "Today",
+  inbox: "Inbox",
+  later: "Later",
+  todo: "To-do",
+  calendar: "Calendar",
+  addAccount: "Back",
+  senderAddresses: "Back",
+  rules: "Rules",
+  settings: "Back",
+  archivedAccount: "Back",
+};
+
 export function ConversationPage(props: { conversation: ConversationScreen }) {
   const conversationId = () => props.conversation.conversationId;
   const shown = () => props.conversation.shownMessage;
@@ -49,7 +63,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
     <View class="absolute inset-0 bg-card">
       <View class="h-[50px] flex-row items-center gap-1 border-b border-border px-4">
         <Button
-          label={{ today: "Today", inbox: "Inbox", later: "Later", todo: "To-do", calendar: "Calendar", addAccount: "Back", senderAddresses: "Back", rules: "Rules", archivedAccount: "Back" }[page()]}
+          label={BACK_LABELS[page()]}
           icon="back"
           look="quiet"
           hint="Back to the list (Esc)"

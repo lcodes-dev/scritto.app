@@ -11,6 +11,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_rules.sql"),
     include_str!("../migrations/0006_archived_accounts.sql"),
     include_str!("../migrations/0007_jmap.sql"),
+    include_str!("../migrations/0008_settings.sql"),
 ];
 
 pub fn open_database(database_file: &Path) -> Result<Connection> {

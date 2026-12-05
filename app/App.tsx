@@ -1,24 +1,26 @@
 // The window: a sidebar with the pages and accounts, the page itself, and an
 // open conversation on top; ⌘K opens the command palette. Without any account
 // it shows the welcome page.
-import { keymap, mount, Text, View } from "nsh";
+import { effect, keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Application, Window } from "nsh/desktop";
 import { AccountRow } from "./src/AccountRow";
 import { CommandPalette } from "./src/CommandPalette";
-import { undoLastAction, writeEmail, writeEmailFromLink } from "./src/Composer";
+import { openComposer, undoLastAction, writeEmail, writeEmailFromLink } from "./src/Composer";
 import { ConfirmationToast } from "./src/ConfirmationToast";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { CalendarPage } from "./src/pages/CalendarPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
 import { RulesPage } from "./src/pages/RulesPage";
+import { SettingsPage } from "./src/pages/SettingsPage";
 import { SenderAddressesPage } from "./src/pages/SenderAddressesPage";
 import { TodayPage } from "./src/pages/TodayPage";
 import { TodoPage } from "./src/pages/TodoPage";
 import {
   closeConversation,
   conversation,
+  draftsToShow,
   goToPage,
   hasAccounts,
   keepScreensUpToDate,
@@ -65,6 +67,9 @@ keymap.bind("f", () => {
 // launch hands its link to the Scritto already running.
 launchArguments().forEach(writeEmailFromLink);
 Application.on("secondInstance", ({ args }) => args.forEach(writeEmailFromLink));
+
+// An email an AI app wrote opens for the person to check and send.
+effect(() => draftsToShow().forEach(openComposer));
 
 keepScreensUpToDate();
 
@@ -115,6 +120,7 @@ function Sidebar() {
       <SidebarItem label="Add account" icon="add" target="addAccount" count={0} />
       <SidebarItem label="Signatures" icon="mail" target="senderAddresses" count={0} />
       <SidebarItem label="Rules" icon="rules" target="rules" count={0} />
+      <SidebarItem label="Settings" icon="settings" target="settings" count={0} />
     </View>
   );
 }
@@ -142,6 +148,9 @@ function CurrentPage() {
       </If>
       <If when={page() === "senderAddresses"}>
         <SenderAddressesPage />
+      </If>
+      <If when={page() === "settings"}>
+        <SettingsPage />
       </If>
     </>
   );

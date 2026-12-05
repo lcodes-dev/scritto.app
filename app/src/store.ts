@@ -25,6 +25,7 @@ import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
 import type { NewTodo } from "./core-types/NewTodo";
 import type { NewRule } from "./core-types/NewRule";
 import type { RulesScreen } from "./core-types/RulesScreen";
+import type { SettingsScreen } from "./core-types/SettingsScreen";
 import type { SenderAddress } from "./core-types/SenderAddress";
 import type { SenderAddressesScreen } from "./core-types/SenderAddressesScreen";
 import type { SidebarScreen } from "./core-types/SidebarScreen";
@@ -36,7 +37,17 @@ import type { TypedTodo } from "./core-types/TypedTodo";
 import type { UnsubscribeResult } from "./core-types/UnsubscribeResult";
 import type { UserAction } from "./core-types/UserAction";
 
-export type Page = "today" | "inbox" | "later" | "todo" | "calendar" | "addAccount" | "senderAddresses" | "rules" | "archivedAccount";
+export type Page =
+  | "today"
+  | "inbox"
+  | "later"
+  | "todo"
+  | "calendar"
+  | "addAccount"
+  | "senderAddresses"
+  | "rules"
+  | "settings"
+  | "archivedAccount";
 
 /** What narrows the Inbox down, the page aside (Inbox or Later). */
 export type ChosenFilters = Partial<Omit<InboxFilters, "view">>;
@@ -57,6 +68,8 @@ const bodyWithImages = signal<{ messageId: string; html: string } | null>(null);
 const latestConfirmation = signal<ActionResult | null>(null);
 const senderAddressesScreen = signal(readSenderAddressesScreen());
 const rulesScreen = signal(Core.readRulesScreen() as RulesScreen);
+const settingsScreen = signal(Core.readSettingsScreen() as SettingsScreen);
+const draftsWrittenByAiApps = signal<string[]>([]);
 const paletteIsOpen = signal(false);
 const chosenTodoListId = signal<string | null>(null);
 const todoScreen = signal(readTodoScreen());
@@ -78,6 +91,9 @@ export const conversation = () => openConversation();
 export const confirmation = () => latestConfirmation();
 export const senderAddresses = () => senderAddressesScreen();
 export const rules = () => rulesScreen();
+export const settings = () => settingsScreen();
+/** Emails AI apps wrote through the MCP server, to open in the composer. */
+export const draftsToShow = () => draftsWrittenByAiApps();
 export const todos = () => todoScreen();
 export const todoListId = () => chosenTodoListId();
 export const shownTodo = () => shownTodoDetail();
@@ -197,6 +213,11 @@ export function exportAccountAsMbox(accountId: string) {
   } catch (error) {
     latestConfirmation.set({ confirmation: messageOf(error), canBeUndone: false, draftToReopen: null });
   }
+}
+
+export function switchSetting(setting: string, isOn: boolean) {
+  Core.switchSetting(setting, isOn);
+  settingsScreen.set(Core.readSettingsScreen() as SettingsScreen);
 }
 
 /** Adds a rule, which also runs on the inbox. Resolves with what went wrong, or null. */
@@ -503,6 +524,8 @@ function showDueNotifications() {
 
 function readScreensOnDisplay() {
   showDueNotifications();
+  const draftIds = Core.takeDraftsToShow() as string[];
+  if (draftIds.length > 0) draftsWrittenByAiApps.set(draftIds);
   sidebarScreen.set(readSidebarScreen());
   if (currentPage() === "today") todayScreen.set(readTodayScreen());
   if (currentPage() === "inbox" || currentPage() === "later" || currentPage() === "archivedAccount") {
@@ -511,6 +534,7 @@ function readScreensOnDisplay() {
   }
   if (currentPage() === "senderAddresses") senderAddressesScreen.set(readSenderAddressesScreen());
   if (currentPage() === "rules") rulesScreen.set(Core.readRulesScreen() as RulesScreen);
+  if (currentPage() === "settings") settingsScreen.set(Core.readSettingsScreen() as SettingsScreen);
   if (currentPage() === "todo") {
     todoScreen.set(readTodoScreen());
     const todo = shownTodoDetail();

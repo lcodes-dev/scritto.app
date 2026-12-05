@@ -293,7 +293,7 @@ fn monday_of(day: Date) -> Date {
         .unwrap_or(day)
 }
 
-fn day_start(day: Date, zone: &TimeZone) -> i64 {
+pub fn day_start(day: Date, zone: &TimeZone) -> i64 {
     day.to_zoned_datetime(zone.clone())
         .map(|start| start.timestamp().as_second())
         .unwrap_or_default()

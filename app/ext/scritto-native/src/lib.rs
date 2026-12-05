@@ -173,6 +173,21 @@ impl Core {
         scritto()?.import_from_thunderbird(home_folder).await
     }
 
+    /// The Settings page: its switches, and where AI apps reach the MCP server.
+    pub fn read_settings_screen() -> Result<JsonValue> {
+        to_json(scritto()?.read_settings_screen()?)
+    }
+
+    /// Turns a setting on or off.
+    pub fn switch_setting(setting: String, is_on: bool) -> Result<()> {
+        scritto()?.switch_setting(&setting, is_on)
+    }
+
+    /// The emails AI apps wrote since the last call, to open for the person to check.
+    pub fn take_drafts_to_show() -> Result<Vec<String>> {
+        Ok(scritto()?.take_drafts_to_show())
+    }
+
     /// The person's rules, and the choices for a new one.
     pub fn read_rules_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_rules_screen()?)

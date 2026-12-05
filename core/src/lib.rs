@@ -20,6 +20,7 @@ mod later_times;
 mod mail_store;
 mod mail_sync;
 mod mbox;
+mod mcp_server;
 mod notifications;
 mod outbox;
 mod phishing_hints;
@@ -30,6 +31,7 @@ mod rules;
 mod secrets;
 mod sender_addresses;
 mod senders;
+mod settings;
 mod sidebar;
 mod thunderbird_import;
 mod time_labels;
@@ -75,6 +77,7 @@ pub use reminders::ReminderRow;
 pub use rules::{NewRule, RuleChoice, RuleRow, RulesScreen};
 pub use sender_addresses::{AccountSenderAddresses, SenderAddress, SenderAddressesScreen};
 pub use senders::NewSender;
+pub use settings::{SettingSwitch, SettingsScreen};
 pub use sidebar::{SidebarAccount, SidebarScreen};
 pub use today::{NoReplyYet, NotSentEmail, PlanRow, TodayRow, TodayScreen, TodaySection};
 pub use todos::{
@@ -97,6 +100,8 @@ pub struct Scritto {
     browser_sign_in: Mutex<Option<SignInInProgress>>,
     /// The accounts with a sync loop, once syncing started.
     syncing_accounts: Mutex<Option<HashSet<String>>>,
+    /// Emails an AI app wrote through the MCP server, for the app to open.
+    drafts_to_show: Mutex<Vec<String>>,
     fixed_time: Option<ZonedDateTime>,
 }
 
@@ -130,6 +135,7 @@ impl Scritto {
             user_change_number: watch::Sender::new(0),
             browser_sign_in: Mutex::new(None),
             syncing_accounts: Mutex::new(None),
+            drafts_to_show: Mutex::default(),
             fixed_time: None,
         })
     }
@@ -549,7 +555,32 @@ impl Scritto {
 
     /// Reminders, to-do reminders and event alerts due now, each given once.
     pub fn take_due_notifications(&self) -> Result<Vec<DueNotification>> {
-        notifications::take_due_notifications(&self.changes(), &self.now())
+        let due = notifications::take_due_notifications(&self.changes(), &self.now())?;
+        if !settings::is_on(&self.screens(), "notifications")? {
+            return Ok(Vec::new());
+        }
+        Ok(due)
+    }
+
+    pub fn read_settings_screen(&self) -> Result<SettingsScreen> {
+        let mcp_address = format!("http://127.0.0.1:{}/mcp", mcp_server::MCP_PORT);
+        settings::read_settings_screen(&self.screens(), &mcp_address)
+    }
+
+    pub fn switch_setting(&self, setting: &str, is_on: bool) -> Result<()> {
+        settings::switch(&self.changes(), setting, is_on)?;
+        self.announce_change_by_person();
+        Ok(())
+    }
+
+    /// The emails AI apps wrote since the last call, for the app to open.
+    pub fn take_drafts_to_show(&self) -> Vec<String> {
+        std::mem::take(&mut *self.drafts_to_show.lock().unwrap())
+    }
+
+    pub(crate) fn show_draft_to_the_person(&self, draft_id: &str) {
+        self.drafts_to_show.lock().unwrap().push(draft_id.to_owned());
+        self.announce_change();
     }
 
     /// Sends every email in the outbox, also those still waiting for Undo.
@@ -636,6 +667,7 @@ impl Scritto {
         NETWORK_RUNTIME.spawn(Arc::clone(self).announce_timed_changes());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_sending_outbox());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_calendars_in_sync());
+        NETWORK_RUNTIME.spawn(Arc::clone(self).keep_mcp_server_running());
         for account_id in accounts::accounts_to_sync(&self.screens())? {
             self.start_syncing_account(&account_id);
         }
@@ -782,6 +814,34 @@ impl Scritto {
         calendar_sync::record_calendar_sync_result(&self.changes(), account_id, problem.as_deref())?;
         self.announce_change();
         result.map(|_| ())
+    }
+
+    /// Listens while the person has the MCP server switched on.
+    async fn keep_mcp_server_running(self: Arc<Self>) {
+        loop {
+            let seen_user_change = *self.user_change_number.borrow();
+            if self.mcp_server_is_on()
+                && let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", mcp_server::MCP_PORT)).await
+            {
+                tokio::select! {
+                    _ = mcp_server::serve(Arc::clone(&self), listener) => {}
+                    _ = self.wait_until_mcp_server_is_switched_off() => {}
+                }
+                continue;
+            }
+            self.wait_for_user_change(seen_user_change).await;
+        }
+    }
+
+    fn mcp_server_is_on(&self) -> bool {
+        settings::is_on(&self.screens(), "mcp").unwrap_or(false)
+    }
+
+    async fn wait_until_mcp_server_is_switched_off(&self) {
+        while self.mcp_server_is_on() {
+            let seen_user_change = *self.user_change_number.borrow();
+            self.wait_for_user_change(seen_user_change).await;
+        }
     }
 
     /// The outbox uses the real clock, also when screens pretend another time.
@@ -953,7 +1013,7 @@ impl Scritto {
         self.fixed_time = Some(now);
     }
 
-    fn now(&self) -> ZonedDateTime {
+    pub(crate) fn now(&self) -> ZonedDateTime {
         self.fixed_time.clone().unwrap_or_else(ZonedDateTime::now)
     }
 
@@ -967,7 +1027,7 @@ impl Scritto {
         self.announce_change();
     }
 
-    fn screens(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn screens(&self) -> MutexGuard<'_, Connection> {
         self.connection_for_screens
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

@@ -156,6 +156,18 @@ test("a rule reads like a sentence and runs on the inbox when added", async () =
   await app.waitFor("text:Archive it");
 });
 
+test("switching on the MCP server shows its address and the permissions for AI apps", async () => {
+  const app = await openWithDemoMail();
+  await app.press("text:Settings");
+  await app.waitFor("label:Notifications");
+  await app.waitFor("label:Read mail", { state: "gone" });
+  await app.press("label:MCP server");
+  await app.waitFor("text:http://127.0.0.1:47823/mcp");
+  await app.press("label:Read mail");
+  await app.press("label:MCP server");
+  await app.waitFor("label:Read mail", { state: "gone" });
+});
+
 // Runs last: the other tests use the Studio account's mail.
 test("an archived account keeps its mail by year, out of the inbox", async () => {
   const app = await openWithDemoMail();
