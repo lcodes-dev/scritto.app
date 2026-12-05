@@ -47,7 +47,8 @@ jobs:
         run: nsh check
       - name: Run the UI tests
         working-directory: app
-        timeout-minutes: 20
+        # The first run builds the headless runner from scratch, which takes about half an hour on Linux.
+        timeout-minutes: 60
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a nsh test tests/app-flows.test.tsx
