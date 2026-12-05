@@ -38,7 +38,8 @@ test("adding an account shows what went wrong when the server can't be reached",
   await app.type("label:Email address", "me@example.com");
   await app.type("label:Password", "secret");
   await app.type("label:IMAP server", "127.0.0.1");
-  await app.type("label:Port", "1");
+  await app.type("label:IMAP port", "1");
+  await app.type("label:SMTP server", "127.0.0.1");
   await app.press("label:Add account >> nth=1");
   await app.waitFor("text:Couldn't reach 127.0.0.1.");
 });
@@ -69,4 +70,29 @@ test("an email pretending to be a bank warns, and its sender can be blocked from
   await app.keyboard.press("enter");
   await app.waitFor("text:Blocked");
   await app.waitFor("text:Your account is on hold", { state: "gone" });
+});
+
+test("a reply is written in its own window, and undoing its Send brings the window back", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Search all mail", "weekly desk");
+  await app.press("text:The Weekly Desk");
+  await app.press("label:Reply");
+  await app.waitFor("label:Message");
+  await app.type("label:Message", "Thanks for this issue!");
+  await app.press("label:Send");
+  await app.waitFor("text:Sending");
+  await app.press("text:Undo");
+  await app.waitFor("label:Message");
+  await app.press("label:Discard");
+  await app.waitFor("label:Message", { state: "gone" });
+});
+
+test("a sender address gets a new signature", async () => {
+  const app = await openWithDemoMail();
+  await app.press("text:Signatures");
+  await app.clear("label:Signature for lorenzo@example.com");
+  await app.type("label:Signature for lorenzo@example.com", "Lorenzo, Scritto");
+  await app.press("label:Save");
+  await app.waitFor("label:Save", { state: "gone" });
 });

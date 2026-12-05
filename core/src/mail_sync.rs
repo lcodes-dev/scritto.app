@@ -294,7 +294,7 @@ async fn send_change(
                 params![change.message_id, target_folder],
             )?;
         }
-        ChangeKind::SetLaterUntil | ChangeKind::SetSenderDecision => {}
+        ChangeKind::SetLaterUntil | ChangeKind::SetSenderDecision | ChangeKind::SetSendAt => {}
     }
     Ok(())
 }

@@ -4,15 +4,18 @@ mod browser_sign_in;
 mod conversation;
 mod database;
 mod demo_mailbox;
+mod drafts;
 mod html_mail;
 mod imap_connection;
 mod inbox;
 mod later_times;
 mod mail_store;
 mod mail_sync;
+mod outbox;
 mod phishing_hints;
 mod remote_images;
 mod secrets;
+mod sender_addresses;
 mod senders;
 mod sidebar;
 mod time_labels;
@@ -38,11 +41,13 @@ use secrets::Secrets;
 
 pub use accounts::NewPasswordAccount;
 pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage};
+pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, SenderChoice};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
 pub use later_times::LaterChoice;
+pub use sender_addresses::{AccountSenderAddresses, SenderAddress, SenderAddressesScreen};
 pub use senders::NewSender;
 pub use sidebar::{SidebarAccount, SidebarScreen};
-pub use today::{TodayRow, TodayScreen, TodaySection};
+pub use today::{NoReplyYet, NotSentEmail, TodayRow, TodayScreen, TodaySection};
 pub use user_actions::{ActionResult, UserAction};
 
 /// The whole app behind the screens: one per profile folder.
@@ -191,6 +196,72 @@ impl Scritto {
         Ok(result)
     }
 
+    /// Starts an email and returns its draft's id.
+    pub fn start_draft(&self, new_draft: &NewDraft) -> Result<String> {
+        drafts::start_draft(&self.changes(), &self.vault_folder, new_draft, &self.now())
+    }
+
+    /// The draft as the composer shows it, or None once it was sent or discarded.
+    pub fn read_draft_screen(&self, draft_id: &str) -> Result<Option<DraftScreen>> {
+        drafts::read_draft_screen(&self.screens(), draft_id)
+    }
+
+    pub fn save_draft(&self, draft_id: &str, changes: &DraftChanges) -> Result<()> {
+        drafts::save_draft(&self.changes(), draft_id, changes)
+    }
+
+    pub fn add_attachment_to_draft(
+        &self,
+        draft_id: &str,
+        file_name: &str,
+        content_type: &str,
+        content: &[u8],
+    ) -> Result<()> {
+        drafts::add_attachment(&self.changes(), draft_id, file_name, content_type, content)
+    }
+
+    pub fn remove_attachment_from_draft(&self, attachment_id: &str) -> Result<()> {
+        drafts::remove_attachment(&self.changes(), attachment_id)
+    }
+
+    pub fn discard_draft(&self, draft_id: &str) -> Result<()> {
+        drafts::discard_draft(&self.changes(), draft_id)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn read_sender_addresses_screen(&self) -> Result<SenderAddressesScreen> {
+        sender_addresses::read_sender_addresses_screen(&self.screens())
+    }
+
+    pub fn add_sender_address(&self, account_id: &str, email_address: &str) -> Result<()> {
+        sender_addresses::add_sender_address(&self.changes(), account_id, email_address)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn save_sender_address(&self, sender_address: &SenderAddress) -> Result<()> {
+        sender_addresses::save_sender_address(&self.changes(), sender_address)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn remove_sender_address(&self, sender_address_id: &str) -> Result<()> {
+        sender_addresses::remove_sender_address(&self.changes(), sender_address_id)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    /// Sends every email in the outbox, also those still waiting for Undo.
+    pub async fn send_outbox_without_waiting(self: &Arc<Self>) -> Result<()> {
+        let draft_ids = outbox::drafts_in_outbox(&self.screens())?;
+        let scritto = Arc::clone(self);
+        NETWORK_RUNTIME
+            .spawn(async move { scritto.send_emails(draft_ids).await })
+            .await?;
+        Ok(())
+    }
+
     /// Checks the password with the server before saving the account.
     pub async fn add_password_account(self: &Arc<Self>, new_account: NewPasswordAccount) -> Result<()> {
         let server = MailServer::for_new_account(&new_account)?;
@@ -246,6 +317,7 @@ impl Scritto {
     pub fn start_syncing(self: &Arc<Self>) -> Result<()> {
         self.syncing_accounts.lock().unwrap().get_or_insert_default();
         NETWORK_RUNTIME.spawn(Arc::clone(self).announce_returns_from_later());
+        NETWORK_RUNTIME.spawn(Arc::clone(self).keep_sending_outbox());
         for account_id in accounts::accounts_to_sync(&self.screens())? {
             self.start_syncing_account(&account_id);
         }
@@ -270,13 +342,21 @@ impl Scritto {
     }
 
     /// Adds an account for a test server on this computer, without checking it.
-    pub fn add_test_account(&self, imap_port: u16, email_address: &str, password: &str) -> Result<String> {
+    pub fn add_test_account(
+        &self,
+        imap_port: u16,
+        smtp_port: u16,
+        email_address: &str,
+        password: &str,
+    ) -> Result<String> {
         let server = MailServer::for_new_account(&NewPasswordAccount {
             provider: "imap".to_owned(),
             email_address: email_address.to_owned(),
             password: password.to_owned(),
             imap_host: "127.0.0.1".to_owned(),
             imap_port,
+            smtp_host: "127.0.0.1".to_owned(),
+            smtp_port,
         })?;
         let account_id = accounts::insert_account(&self.changes(), &server)?;
         self.secrets.save(&account_id, password)?;
@@ -318,6 +398,55 @@ impl Scritto {
                 _ = self.wait_for_user_change(seen_user_change) => {}
             }
         }
+    }
+
+    /// The outbox uses the real clock, also when screens pretend another time.
+    async fn keep_sending_outbox(self: Arc<Self>) {
+        loop {
+            let seen_user_change = *self.user_change_number.borrow();
+            let due_draft_ids = outbox::drafts_due_to_send(&self.screens(), jiff::Timestamp::now());
+            self.send_emails(due_draft_ids.unwrap_or_default()).await;
+            let next_send_at = outbox::next_send_at(&self.screens()).unwrap_or(None);
+            let seconds_to_wait =
+                next_send_at.map_or(3600, |next_send_at| next_send_at - jiff::Timestamp::now().as_second());
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(seconds_to_wait.clamp(1, 3600) as u64)) => {}
+                _ = self.wait_for_user_change(seen_user_change) => {}
+            }
+        }
+    }
+
+    /// A problem keeps the email as a draft, with the problem shown on Today.
+    async fn send_emails(&self, draft_ids: Vec<String>) {
+        for draft_id in draft_ids {
+            if let Err(problem) = self.send_email(&draft_id).await {
+                let _ = outbox::record_send_problem(&self.changes(), &draft_id, &problem.to_string());
+            }
+            self.announce_change();
+        }
+    }
+
+    async fn send_email(&self, draft_id: &str) -> Result<()> {
+        let email = outbox::build_email(&self.screens(), &self.vault_folder, draft_id, &ZonedDateTime::now())?;
+        let server = accounts::read_mail_server(&self.screens(), &email.account_id)?;
+        let is_demo = server.provider == "demo";
+        if !is_demo {
+            let sign_in = self.sign_in_for(&email.account_id, &server.provider).await?;
+            outbox::send_with_smtp(&server, sign_in, &email.email).await?;
+        }
+        outbox::keep_sent_email(&self.changes(), &self.vault_folder, &email, &ZonedDateTime::now())?;
+
+        // A copy for the server's Sent folder: a failure only means it's missing there.
+        let sent_folder = outbox::sent_folder_to_copy_to(&self.screens(), &email.account_id)?;
+        if let Some(sent_folder) = sent_folder
+            && let Ok(mut session) = self.sign_in_to_server(&email.account_id).await
+        {
+            let _ = session
+                .append(&sent_folder, Some("(\\Seen)"), None, email.email.formatted())
+                .await;
+            session.logout().await.ok();
+        }
+        Ok(())
     }
 
     async fn keep_account_in_sync(self: Arc<Self>, account_id: String) {
@@ -369,12 +498,17 @@ impl Scritto {
 
     async fn sign_in_to_server(&self, account_id: &str) -> Result<ImapSession> {
         let server = accounts::read_mail_server(&self.changes(), account_id)?;
+        let sign_in = self.sign_in_for(account_id, &server.provider).await?;
+        imap_connection::connect_and_sign_in(&server, sign_in).await
+    }
+
+    /// The password, or a fresh access token for accounts that signed in in the browser.
+    async fn sign_in_for(&self, account_id: &str, provider: &str) -> Result<SignIn> {
         let secret = self.secrets.read(account_id)?;
-        let sign_in = match browser_sign_in::provider_named(&server.provider) {
+        Ok(match browser_sign_in::provider_named(provider) {
             Some(provider) => SignIn::AccessToken(browser_sign_in::fresh_access_token(provider, &secret).await?),
             None => SignIn::Password(secret),
-        };
-        imap_connection::connect_and_sign_in(&server, sign_in).await
+        })
     }
 
     async fn wait_for_user_change(&self, seen_user_change: u32) {

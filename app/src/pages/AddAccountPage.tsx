@@ -24,7 +24,7 @@ const PASSWORD_HINTS: Record<Provider, string> = {
   outlook: "",
   icloud: "Make an app-specific password at account.apple.com, under Sign-In and Security.",
   fastmail: "Make an app password in Fastmail under Settings, Privacy & Security, Manage app passwords.",
-  imap: "Your mail provider can tell you its IMAP server. Scritto always connects securely, on port 993 unless you change it.",
+  imap: "Your mail provider can tell you its IMAP and SMTP servers. Scritto always connects securely.",
 };
 
 /** On the first start (`isWelcome`) it greets the person and also offers demo mail. */
@@ -100,6 +100,8 @@ function PasswordForm(props: { provider: Provider; onBack: () => void }) {
   const password = signal("");
   const imapHost = signal("");
   const imapPort = signal("993");
+  const smtpHost = signal("");
+  const smtpPort = signal("465");
   const isChecking = signal(false);
   const problem = signal<string | null>(null);
   const providerName = PROVIDERS.find((choice) => choice.provider === props.provider)?.name ?? "";
@@ -115,6 +117,8 @@ function PasswordForm(props: { provider: Provider; onBack: () => void }) {
         password: password(),
         imapHost: imapHost(),
         imapPort: Number(imapPort()) || 993,
+        smtpHost: smtpHost(),
+        smtpPort: Number(smtpPort()) || 465,
       }),
     );
     isChecking.set(false);
@@ -131,7 +135,15 @@ function PasswordForm(props: { provider: Provider; onBack: () => void }) {
             <Field label="IMAP server" value={imapHost()} onChange={imapHost.set} placeholder="imap.example.com" />
           </View>
           <View class="w-24">
-            <Field label="Port" value={imapPort()} onChange={imapPort.set} />
+            <Field label="IMAP port" value={imapPort()} onChange={imapPort.set} />
+          </View>
+        </View>
+        <View class="flex-row gap-3">
+          <View class="flex-1">
+            <Field label="SMTP server" value={smtpHost()} onChange={smtpHost.set} placeholder="smtp.example.com" />
+          </View>
+          <View class="w-24">
+            <Field label="SMTP port" value={smtpPort()} onChange={smtpPort.set} />
           </View>
         </View>
       </If>

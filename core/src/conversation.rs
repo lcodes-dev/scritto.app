@@ -232,16 +232,21 @@ pub fn sender_domain(sender_address: &str) -> &str {
 
 /// The safe HTML of a saved message, for loading its remote images.
 pub fn read_safe_body_html(connection: &Connection, vault_folder: &Path, message_id: &str) -> Result<String> {
+    let raw_message = read_raw_message(connection, vault_folder, message_id)?;
+    let Some(parsed) = MessageParser::default().parse(&raw_message) else {
+        bail!("the saved message could not be parsed");
+    };
+    Ok(safe_body_html(&parsed))
+}
+
+/// The message exactly as it came from the server.
+pub fn read_raw_message(connection: &Connection, vault_folder: &Path, message_id: &str) -> Result<Vec<u8>> {
     let raw_message_file: String = connection.query_row(
         "SELECT raw_message_file FROM messages WHERE id = ?1",
         params![message_id],
         |row| row.get(0),
     )?;
-    let raw_message = read_saved_message(vault_folder, &raw_message_file)?;
-    let Some(parsed) = MessageParser::default().parse(&raw_message) else {
-        bail!("the saved message could not be parsed");
-    };
-    Ok(safe_body_html(&parsed))
+    read_saved_message(vault_folder, &raw_message_file)
 }
 
 fn read_saved_message(vault_folder: &Path, raw_message_file: &str) -> Result<Vec<u8>> {

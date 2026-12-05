@@ -11,7 +11,8 @@
 - **Microsoft sign-in (Outlook).** Register the app in Microsoft Entra as a public client ("Mobile and desktop
   applications", redirect `http://127.0.0.1`, any port), for personal and work accounts, with the delegated
   permissions `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access`, `openid` and `email`. Build with its id in
-  `SCRITTO_MICROSOFT_CLIENT_ID`.
+  `SCRITTO_MICROSOFT_CLIENT_ID`. Sending uses `smtp-mail.outlook.com`; check it with a work (Microsoft 365) account
+  too, which may need `smtp.office365.com` and SMTP sign-in turned on by its admin.
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
 - **License shop (M6).** Where licenses are sold (Lemon Squeezy, Paddle or similar) and the signing key used to check
   license codes offline.
@@ -38,3 +39,9 @@
   logos are looked up once per domain and never refreshed.
 - Blocking a sender only hides their mail in Scritto; nothing is moved or deleted on the server.
 - Later has no search or filter chips yet.
+- Emails are written and sent as plain text. No formatting, inline images or HTML signatures yet.
+- The To, Cc and Bcc fields don't suggest people yet; addresses are typed as `Name <address>, ...`.
+- A sent copy is put in the server's Sent folder for iCloud, Fastmail and other IMAP accounts; Gmail and Outlook keep
+  their own. If that copy fails, the email is only in Scritto's Sent.
+- Follow-up reminders show on Today; there is no system notification yet.
+- Attachments are kept inside the database while the email is a draft; very large files make it grow until sent.

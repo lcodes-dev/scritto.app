@@ -11,4 +11,8 @@ provider: string, emailAddress: string, password: string,
 /**
  * Only for "imap".
  */
-imapHost: string, imapPort: number, };
+imapHost: string, imapPort: number, 
+/**
+ * Only for "imap".
+ */
+smtpHost: string, smtpPort: number, };

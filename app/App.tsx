@@ -5,11 +5,13 @@ import { keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { CommandPalette } from "./src/CommandPalette";
+import { undoLastAction, writeEmail } from "./src/Composer";
 import { ConfirmationToast } from "./src/ConfirmationToast";
 import type { SidebarAccount } from "./src/core-types/SidebarAccount";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
+import { SenderAddressesPage } from "./src/pages/SenderAddressesPage";
 import { TodayPage } from "./src/pages/TodayPage";
 import {
   closeConversation,
@@ -19,7 +21,6 @@ import {
   keepScreensUpToDate,
   openCommandPalette,
   page,
-  perform,
   performAndClose,
   sidebar,
   type Page,
@@ -31,7 +32,8 @@ keymap.bind("mod+2", () => goToPage("inbox"));
 keymap.bind("mod+3", () => goToPage("later"));
 keymap.bind("mod+k", openCommandPalette);
 keymap.bind("escape", closeConversation);
-keymap.bind("mod+z", () => perform({ type: "undoLastAction" }));
+keymap.bind("mod+z", undoLastAction);
+keymap.bind("mod+n", () => writeEmail({ type: "new" }));
 keymap.bind("e", () => {
   const shown = conversation();
   if (shown?.isInInbox) performAndClose({ type: "archiveConversation", conversationId: shown.conversationId });
@@ -39,6 +41,18 @@ keymap.bind("e", () => {
 keymap.bind("u", () => {
   const shown = conversation();
   if (shown) performAndClose({ type: "markConversationAsUnread", conversationId: shown.conversationId });
+});
+keymap.bind("r", () => {
+  const shown = conversation();
+  if (shown) writeEmail({ type: "reply", messageId: shown.shownMessage.messageId, toEveryone: false });
+});
+keymap.bind("a", () => {
+  const shown = conversation();
+  if (shown) writeEmail({ type: "reply", messageId: shown.shownMessage.messageId, toEveryone: true });
+});
+keymap.bind("f", () => {
+  const shown = conversation();
+  if (shown) writeEmail({ type: "forward", messageId: shown.shownMessage.messageId });
 });
 
 keepScreensUpToDate();
@@ -83,6 +97,15 @@ function AccountRow(props: { account: SidebarAccount }) {
 function Sidebar() {
   return (
     <View class="w-[236px] gap-px border-r border-border bg-sidebar px-2.5 py-3 max-[640px]:hidden">
+      <BaseButton
+        onPress={() => writeEmail({ type: "new" })}
+        accessibilityLabel="Write an email"
+        accessibilityHint="Ctrl or ⌘ N"
+        class="mb-2 h-8 flex-row items-center gap-2.5 rounded-(--radius) border border-border bg-card px-2.5 hover:bg-hover"
+      >
+        <Icon name="write" color="foreground" />
+        <Text class="text-[13.5px] font-medium text-foreground">Write</Text>
+      </BaseButton>
       <SidebarItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} />
       <SidebarItem label="Inbox" icon="inbox" target="inbox" count={sidebar().unreadConversationsInInbox} />
       <SidebarItem label="Later" icon="later" target="later" count={sidebar().conversationsInLater} />
@@ -94,6 +117,7 @@ function Sidebar() {
         {(account) => <AccountRow account={account()} />}
       </Each>
       <SidebarItem label="Add account" icon="add" target="addAccount" count={0} />
+      <SidebarItem label="Signatures" icon="mail" target="senderAddresses" count={0} />
     </View>
   );
 }
@@ -109,6 +133,9 @@ function CurrentPage() {
       </If>
       <If when={page() === "addAccount"}>
         <AddAccountPage isWelcome={false} />
+      </If>
+      <If when={page() === "senderAddresses"}>
+        <SenderAddressesPage />
       </If>
     </>
   );

@@ -7,6 +7,7 @@ use anyhow::Result;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use rusqlite::{Connection, params};
 
+use crate::accounts::add_own_sender_address;
 use crate::brand_logos::save_brand_logo;
 use crate::mail_store::{NewMessage, save_new_message};
 
@@ -156,6 +157,11 @@ pub fn create_demo_mailbox(
             "INSERT INTO accounts (id, email_address, display_name, provider, color, created_at)
              VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())",
             params![account_id, email_address, display_name, color],
+        )?;
+        add_own_sender_address(&transaction, account_id)?;
+        transaction.execute(
+            "UPDATE sender_addresses SET display_name = 'Lorenzo', signature = 'Lorenzo' WHERE id = ?1",
+            params![account_id],
         )?;
     }
 

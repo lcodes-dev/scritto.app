@@ -113,6 +113,61 @@ impl Core {
         scritto()?.read_message_body_with_images(&message_id).await
     }
 
+    /// Starts a new email, reply or forward and returns its draft's id.
+    pub fn start_draft(new_draft: JsonValue) -> Result<String> {
+        scritto()?.start_draft(&serde_json::from_value(new_draft)?)
+    }
+
+    /// The draft as the composer shows it, or null once it was sent or discarded.
+    pub fn read_draft_screen(draft_id: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_draft_screen(&draft_id)?)
+    }
+
+    /// Saves what was typed in the composer.
+    pub fn save_draft(draft_id: String, changes: JsonValue) -> Result<()> {
+        scritto()?.save_draft(&draft_id, &serde_json::from_value(changes)?)
+    }
+
+    /// Adds a file the person picked to the draft.
+    pub fn add_attachment_to_draft(
+        draft_id: String,
+        file_name: String,
+        content_type: String,
+        content: Vec<u8>,
+    ) -> Result<()> {
+        scritto()?.add_attachment_to_draft(&draft_id, &file_name, &content_type, &content)
+    }
+
+    /// Takes a file off the draft.
+    pub fn remove_attachment_from_draft(attachment_id: String) -> Result<()> {
+        scritto()?.remove_attachment_from_draft(&attachment_id)
+    }
+
+    /// Deletes the draft for good.
+    pub fn discard_draft(draft_id: String) -> Result<()> {
+        scritto()?.discard_draft(&draft_id)
+    }
+
+    /// Every account with the addresses it sends from and their signatures.
+    pub fn read_sender_addresses_screen() -> Result<JsonValue> {
+        to_json(scritto()?.read_sender_addresses_screen()?)
+    }
+
+    /// Adds another address the account can send from.
+    pub fn add_sender_address(account_id: String, email_address: String) -> Result<()> {
+        scritto()?.add_sender_address(&account_id, &email_address)
+    }
+
+    /// Saves a sender address's name and signature.
+    pub fn save_sender_address(sender_address: JsonValue) -> Result<()> {
+        scritto()?.save_sender_address(&serde_json::from_value(sender_address)?)
+    }
+
+    /// Removes an added sender address (never the account's own).
+    pub fn remove_sender_address(sender_address_id: String) -> Result<()> {
+        scritto()?.remove_sender_address(&sender_address_id)
+    }
+
     /// Applies a change at once (it reaches the provider later) and says what to confirm.
     pub fn perform_user_action(action: JsonValue) -> Result<JsonValue> {
         let action = serde_json::from_value(action)?;

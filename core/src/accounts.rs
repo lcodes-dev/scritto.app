@@ -20,6 +20,9 @@ pub struct NewPasswordAccount {
     /// Only for "imap".
     pub imap_host: String,
     pub imap_port: u16,
+    /// Only for "imap".
+    pub smtp_host: String,
+    pub smtp_port: u16,
 }
 
 /// Where an account's mail is and how to sign in to it.
@@ -29,6 +32,8 @@ pub struct MailServer {
     pub email_address: String,
     pub imap_host: String,
     pub imap_port: u16,
+    pub smtp_host: String,
+    pub smtp_port: u16,
     pub sign_in_name: String,
 }
 
@@ -38,19 +43,25 @@ impl MailServer {
         if !email_address.contains('@') {
             bail!("Please type the whole email address.");
         }
-        let (imap_host, imap_port) = match new_account.provider.as_str() {
-            "icloud" => ("imap.mail.me.com".to_owned(), 993),
-            "fastmail" => ("imap.fastmail.com".to_owned(), 993),
+        let ((imap_host, imap_port), (smtp_host, smtp_port)) = match new_account.provider.as_str() {
+            "icloud" => (("imap.mail.me.com", 993), ("smtp.mail.me.com", 587)),
+            "fastmail" => (("imap.fastmail.com", 993), ("smtp.fastmail.com", 465)),
             "imap" if new_account.imap_host.trim().is_empty() => bail!("Please type the IMAP server."),
-            "imap" => (new_account.imap_host.trim().to_owned(), new_account.imap_port),
+            "imap" if new_account.smtp_host.trim().is_empty() => bail!("Please type the SMTP server."),
+            "imap" => (
+                (new_account.imap_host.trim(), new_account.imap_port),
+                (new_account.smtp_host.trim(), new_account.smtp_port),
+            ),
             other => bail!("unknown provider {other:?}"),
         };
         Ok(MailServer {
             provider: new_account.provider.clone(),
             sign_in_name: email_address.clone(),
             email_address,
-            imap_host,
+            imap_host: imap_host.to_owned(),
             imap_port,
+            smtp_host: smtp_host.to_owned(),
+            smtp_port,
         })
     }
 
@@ -60,6 +71,8 @@ impl MailServer {
             email_address: email_address.to_owned(),
             imap_host: provider.imap_host.to_owned(),
             imap_port: 993,
+            smtp_host: provider.smtp_host.to_owned(),
+            smtp_port: provider.smtp_port,
             sign_in_name: email_address.to_owned(),
         }
     }
@@ -77,25 +90,39 @@ pub fn insert_account(connection: &Connection, server: &MailServer) -> Result<St
     let account_count: i64 = connection.query_row("SELECT count(*) FROM accounts", [], |row| row.get(0))?;
     let account_id = Ulid::generate().to_string();
     connection.execute(
-        "INSERT INTO accounts (id, email_address, display_name, provider, imap_host, imap_port, sign_in_name,
-                               color, created_at)
-         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, unixepoch())",
+        "INSERT INTO accounts (id, email_address, display_name, provider, imap_host, imap_port, smtp_host, smtp_port,
+                               sign_in_name, color, created_at)
+         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())",
         params![
             account_id,
             server.email_address,
             server.provider,
             server.imap_host,
             server.imap_port,
+            server.smtp_host,
+            server.smtp_port,
             server.sign_in_name,
             ACCOUNT_COLORS[account_count as usize % ACCOUNT_COLORS.len()]
         ],
     )?;
+    add_own_sender_address(connection, &account_id)?;
     Ok(account_id)
+}
+
+/// The account's own address is the sender address with the account's id.
+pub fn add_own_sender_address(connection: &Connection, account_id: &str) -> Result<()> {
+    connection.execute(
+        "INSERT INTO sender_addresses (id, account_id, email_address, display_name)
+         SELECT id, id, email_address, '' FROM accounts WHERE id = ?1",
+        params![account_id],
+    )?;
+    Ok(())
 }
 
 pub fn read_mail_server(connection: &Connection, account_id: &str) -> Result<MailServer> {
     Ok(connection.query_row(
-        "SELECT provider, email_address, imap_host, imap_port, sign_in_name FROM accounts WHERE id = ?1",
+        "SELECT provider, email_address, imap_host, imap_port, smtp_host, smtp_port, sign_in_name
+         FROM accounts WHERE id = ?1",
         params![account_id],
         |row| {
             Ok(MailServer {
@@ -103,7 +130,9 @@ pub fn read_mail_server(connection: &Connection, account_id: &str) -> Result<Mai
                 email_address: row.get(1)?,
                 imap_host: row.get(2)?,
                 imap_port: row.get(3)?,
-                sign_in_name: row.get(4)?,
+                smtp_host: row.get(4)?,
+                smtp_port: row.get(5)?,
+                sign_in_name: row.get(6)?,
             })
         },
     )?)

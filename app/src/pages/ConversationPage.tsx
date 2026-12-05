@@ -14,6 +14,7 @@ import {
   showMessageInConversation,
   shownBodyHtml,
 } from "../store";
+import { writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
 import { Avatar } from "../ui/Avatar";
 import { Button, ToolbarDivider } from "../ui/Button";
@@ -41,7 +42,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
     <View class="absolute inset-0 bg-card">
       <View class="h-[50px] flex-row items-center gap-1 border-b border-border px-4">
         <Button
-          label={{ today: "Today", inbox: "Inbox", later: "Later", addAccount: "Back" }[page()]}
+          label={{ today: "Today", inbox: "Inbox", later: "Later", addAccount: "Back", senderAddresses: "Back" }[page()]}
           icon="back"
           look="quiet"
           hint="Back to the list (Esc)"
@@ -82,6 +83,27 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
           look="quiet"
           hint="Move to Trash"
           onPress={() => performAndClose({ type: "moveConversationToTrash", conversationId: conversationId() })}
+        />
+        <ToolbarDivider />
+        <Button
+          label="Reply"
+          icon="reply"
+          look="quiet"
+          hint="Reply (R)"
+          onPress={() => writeEmail({ type: "reply", messageId: shown().messageId, toEveryone: false })}
+        />
+        <Button
+          label="Reply all"
+          look="quiet"
+          hint="Reply to everyone (A)"
+          onPress={() => writeEmail({ type: "reply", messageId: shown().messageId, toEveryone: true })}
+        />
+        <Button
+          label="Forward"
+          icon="forward"
+          look="quiet"
+          hint="Forward (F)"
+          onPress={() => writeEmail({ type: "forward", messageId: shown().messageId })}
         />
       </View>
 

@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 
@@ -88,12 +88,22 @@ impl FakeMailServer {
             "From: Anna Ferri <anna@example.com>\r\nTo: me@example.com\r\nSubject: {subject}\r\n\
              Date: Thu, 03 Dec 2026 09:00:00 +0000\r\nMessage-ID: <{message_id}>\r\n\r\nHello!\r\n"
         );
+        self.store(folder, raw.into_bytes());
+    }
+
+    fn store(&self, folder: &str, raw: Vec<u8>) {
+        let text = String::from_utf8_lossy(&raw);
+        let message_id = text
+            .split_once("Message-ID: <")
+            .and_then(|(_, rest)| rest.split_once('>'))
+            .map(|(message_id, _)| message_id.to_owned())
+            .unwrap_or_default();
         let mut mail = self.mail.lock().unwrap();
         mail.change_number += 1;
         let change_number = mail.change_number;
         mail.messages.push(StoredMessage {
-            message_id: message_id.to_owned(),
-            raw: raw.into_bytes(),
+            message_id,
+            raw,
             labels: BTreeSet::from([folder.to_owned()]),
             is_read: false,
             change_number,
@@ -165,6 +175,16 @@ impl FakeMailServer {
                 }
                 "CREATE" => {
                     self.mail.lock().unwrap().folders.push((unquote(&arguments[0]), ""));
+                    String::new()
+                }
+                "APPEND" => {
+                    let folder = unquote(&arguments[0]);
+                    let size_in_bytes: usize = arguments.last().unwrap().trim_matches(['{', '}']).parse().unwrap();
+                    writer.write_all(b"+ go ahead\r\n").await.unwrap();
+                    let mut raw = vec![0; size_in_bytes];
+                    lines.get_mut().read_exact(&mut raw).await.unwrap();
+                    let _end_of_line = lines.next_line().await;
+                    self.store(&folder, raw);
                     String::new()
                 }
                 "UID" => self.uid_command(&selected_folder, arguments),

@@ -1,0 +1,395 @@
+//! Emails being written: new ones, replies and forwards. A draft is saved as
+//! it is typed, so nothing is lost if the app closes.
+
+use std::path::Path;
+
+use anyhow::{Result, bail};
+use jiff::ZonedDateTime;
+use mail_parser::{AddressList, Message, MessageParser};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use ulid::Ulid;
+
+use crate::conversation::read_raw_message;
+use crate::sender_addresses::read_sender_address;
+use crate::time_labels::full_time_label;
+
+#[derive(Debug, Clone, PartialEq, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[ts(export)]
+pub enum NewDraft {
+    New,
+    Reply { message_id: String, to_everyone: bool },
+    Forward { message_id: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DraftScreen {
+    pub draft_id: String,
+    pub sender_address_id: String,
+    pub sender_choices: Vec<SenderChoice>,
+    /// "Anna Ferri <anna@example.com>, marco@example.net"
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub body: String,
+    pub attachments: Vec<DraftAttachment>,
+    /// Remind the person when nobody replied after this many days; 0 never.
+    pub follow_up_after_days: u32,
+    /// Why the last try to send it failed.
+    pub send_problem: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SenderChoice {
+    pub sender_address_id: String,
+    /// "Lorenzo <lorenzo@example.com>"
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DraftAttachment {
+    pub attachment_id: String,
+    pub file_name: String,
+    /// "240 KB"
+    pub size_label: String,
+}
+
+/// What the composer saves as the person types.
+#[derive(Debug, Clone, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DraftChanges {
+    pub sender_address_id: String,
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    pub body: String,
+    pub follow_up_after_days: u32,
+}
+
+/// Starts a draft and returns its id. Replies and forwards are sent from the
+/// address the original was sent to, and quote it below the signature.
+pub fn start_draft(
+    connection: &Connection,
+    vault_folder: &Path,
+    new_draft: &NewDraft,
+    now: &ZonedDateTime,
+) -> Result<String> {
+    let draft_id = Ulid::generate().to_string();
+    let (message_id, to_everyone) = match new_draft {
+        NewDraft::New => {
+            let sender_address_id: String =
+                connection.query_row("SELECT id FROM accounts ORDER BY created_at LIMIT 1", [], |row| {
+                    row.get(0)
+                })?;
+            let signature = read_sender_address(connection, &sender_address_id)?.signature;
+            connection.execute(
+                "INSERT INTO drafts (id, sender_address_id, body, updated_at) VALUES (?1, ?2, ?3, unixepoch())",
+                params![draft_id, sender_address_id, body_with_signature(&signature, "")],
+            )?;
+            return Ok(draft_id);
+        }
+        NewDraft::Reply {
+            message_id,
+            to_everyone,
+        } => (message_id, *to_everyone),
+        NewDraft::Forward { message_id } => (message_id, false),
+    };
+
+    let raw_message = read_raw_message(connection, vault_folder, message_id)?;
+    let Some(original) = MessageParser::default().parse(&raw_message) else {
+        bail!("the original message could not be parsed");
+    };
+    let sender_address_id = sender_address_the_original_went_to(connection, message_id)?;
+    let sender = read_sender_address(connection, &sender_address_id)?;
+    let original_subject = original.subject().unwrap_or_default();
+    let (to, cc, subject, quote) = match new_draft {
+        NewDraft::Forward { .. } => (
+            String::new(),
+            String::new(),
+            with_prefix("Fwd:", original_subject),
+            forwarded_message(&original, now),
+        ),
+        _ => {
+            let reply_to = original.reply_to().or(original.from());
+            let mut cc = Vec::new();
+            if to_everyone {
+                cc.extend(people_in(original.to()));
+                cc.extend(people_in(original.cc()));
+            }
+            let my_addresses = my_addresses(connection)?;
+            cc.retain(|(_, address)| !my_addresses.contains(&address.to_lowercase()));
+            (
+                address_list(&people_in(reply_to)),
+                address_list(&cc),
+                with_prefix("Re:", original_subject),
+                quoted_reply(&original, now),
+            )
+        }
+    };
+    let replying_to = matches!(new_draft, NewDraft::Reply { .. }).then_some(message_id);
+    connection.execute(
+        "INSERT INTO drafts (id, sender_address_id, to_addresses, cc_addresses, subject, body,
+                             replying_to_message_id, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, unixepoch())",
+        params![
+            draft_id,
+            sender_address_id,
+            to,
+            cc,
+            subject,
+            body_with_signature(&sender.signature, &quote),
+            replying_to
+        ],
+    )?;
+    if matches!(new_draft, NewDraft::Forward { .. }) {
+        for attachment in original.attachments() {
+            add_attachment(
+                connection,
+                &draft_id,
+                attachment.attachment_name().unwrap_or("attachment"),
+                &attachment
+                    .content_type()
+                    .map(|content_type| {
+                        format!(
+                            "{}/{}",
+                            content_type.ctype(),
+                            content_type.subtype().unwrap_or("octet-stream")
+                        )
+                    })
+                    .unwrap_or_else(|| "application/octet-stream".to_owned()),
+                &attachment.decoded(),
+            )?;
+        }
+    }
+    Ok(draft_id)
+}
+
+pub fn read_draft_screen(connection: &Connection, draft_id: &str) -> Result<Option<DraftScreen>> {
+    let draft = connection
+        .query_row(
+            "SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body,
+                    follow_up_after_days, send_problem
+             FROM drafts WHERE id = ?1",
+            params![draft_id],
+            |row| {
+                Ok(DraftScreen {
+                    draft_id: draft_id.to_owned(),
+                    sender_address_id: row.get(0)?,
+                    sender_choices: Vec::new(),
+                    to: row.get(1)?,
+                    cc: row.get(2)?,
+                    bcc: row.get(3)?,
+                    subject: row.get(4)?,
+                    body: row.get(5)?,
+                    attachments: Vec::new(),
+                    follow_up_after_days: row.get(6)?,
+                    send_problem: row.get(7)?,
+                })
+            },
+        )
+        .optional()?;
+    let Some(mut draft) = draft else {
+        return Ok(None);
+    };
+
+    let mut statement = connection.prepare(
+        "SELECT id, display_name, email_address FROM sender_addresses
+         ORDER BY (SELECT created_at FROM accounts WHERE accounts.id = account_id), id != account_id, email_address",
+    )?;
+    draft.sender_choices = statement
+        .query_map([], |row| {
+            let display_name: String = row.get(1)?;
+            let email_address: String = row.get(2)?;
+            Ok(SenderChoice {
+                sender_address_id: row.get(0)?,
+                label: if display_name.is_empty() {
+                    email_address
+                } else {
+                    format!("{display_name} <{email_address}>")
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let mut statement = connection
+        .prepare("SELECT id, file_name, length(content) FROM draft_attachments WHERE draft_id = ?1 ORDER BY id")?;
+    draft.attachments = statement
+        .query_map(params![draft_id], |row| {
+            Ok(DraftAttachment {
+                attachment_id: row.get(0)?,
+                file_name: row.get(1)?,
+                size_label: size_label(row.get(2)?),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(Some(draft))
+}
+
+/// Saves what was typed. Choosing another sender address swaps the signature.
+pub fn save_draft(connection: &Connection, draft_id: &str, changes: &DraftChanges) -> Result<()> {
+    let sender_address_before: String = connection.query_row(
+        "SELECT sender_address_id FROM drafts WHERE id = ?1",
+        params![draft_id],
+        |row| row.get(0),
+    )?;
+    let mut body = changes.body.clone();
+    if sender_address_before != changes.sender_address_id {
+        let signature_before = read_sender_address(connection, &sender_address_before)?.signature;
+        let signature_after = read_sender_address(connection, &changes.sender_address_id)?.signature;
+        if !signature_before.is_empty() {
+            body = body.replacen(&signature_before, &signature_after, 1);
+        }
+    }
+    connection.execute(
+        "UPDATE drafts SET sender_address_id = ?2, to_addresses = ?3, cc_addresses = ?4, bcc_addresses = ?5,
+                           subject = ?6, body = ?7, follow_up_after_days = ?8, updated_at = unixepoch()
+         WHERE id = ?1",
+        params![
+            draft_id,
+            changes.sender_address_id,
+            changes.to,
+            changes.cc,
+            changes.bcc,
+            changes.subject,
+            body,
+            changes.follow_up_after_days
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn add_attachment(
+    connection: &Connection,
+    draft_id: &str,
+    file_name: &str,
+    content_type: &str,
+    content: &[u8],
+) -> Result<()> {
+    connection.execute(
+        "INSERT INTO draft_attachments (id, draft_id, file_name, content_type, content) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![Ulid::generate().to_string(), draft_id, file_name, content_type, content],
+    )?;
+    Ok(())
+}
+
+pub fn remove_attachment(connection: &Connection, attachment_id: &str) -> Result<()> {
+    connection.execute("DELETE FROM draft_attachments WHERE id = ?1", params![attachment_id])?;
+    Ok(())
+}
+
+pub fn discard_draft(connection: &Connection, draft_id: &str) -> Result<()> {
+    connection.execute("DELETE FROM drafts WHERE id = ?1", params![draft_id])?;
+    Ok(())
+}
+
+/// The new text goes above the signature, the quoted message below it.
+fn body_with_signature(signature: &str, quote: &str) -> String {
+    let mut body = String::from("\n\n");
+    if !signature.is_empty() {
+        body.push_str(&format!("{signature}\n\n"));
+    }
+    body.push_str(quote);
+    body
+}
+
+fn with_prefix(prefix: &str, subject: &str) -> String {
+    if subject.to_lowercase().starts_with(&prefix.to_lowercase()) {
+        subject.to_owned()
+    } else {
+        format!("{prefix} {subject}")
+    }
+}
+
+fn quoted_reply(original: &Message, now: &ZonedDateTime) -> String {
+    let sender = people_in(original.from())
+        .first()
+        .map(|(name, address)| name.clone().unwrap_or_else(|| address.clone()))
+        .unwrap_or_default();
+    let quoted: String = original
+        .body_text(0)
+        .unwrap_or_default()
+        .lines()
+        .map(|line| format!("> {line}\n"))
+        .collect();
+    format!("On {}, {sender} wrote:\n{quoted}", sent_label(original, now))
+}
+
+fn forwarded_message(original: &Message, now: &ZonedDateTime) -> String {
+    format!(
+        "---------- Forwarded message ----------\nFrom: {}\nDate: {}\nSubject: {}\nTo: {}\n\n{}",
+        address_list(&people_in(original.from())),
+        sent_label(original, now),
+        original.subject().unwrap_or_default(),
+        address_list(&people_in(original.to())),
+        original.body_text(0).unwrap_or_default()
+    )
+}
+
+fn sent_label(original: &Message, now: &ZonedDateTime) -> String {
+    let sent_at = original.date().map_or(0, |date| date.to_timestamp());
+    full_time_label(sent_at, now)
+}
+
+fn people_in(addresses: Option<AddressList>) -> Vec<(Option<String>, String)> {
+    addresses
+        .into_iter()
+        .flat_map(|addresses| addresses.mailboxes())
+        .filter_map(|person| Some((person.name().map(str::to_owned), person.address()?.to_owned())))
+        .collect()
+}
+
+/// "Anna Ferri <anna@example.com>, marco@example.net"
+fn address_list(people: &[(Option<String>, String)]) -> String {
+    people
+        .iter()
+        .map(|(name, address)| match name {
+            Some(name) if name.contains([',', ';', '"']) => format!("\"{}\" <{address}>", name.replace('"', "")),
+            Some(name) => format!("{name} <{address}>"),
+            None => address.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn my_addresses(connection: &Connection) -> Result<Vec<String>> {
+    let mut statement = connection.prepare("SELECT lower(email_address) FROM sender_addresses")?;
+    let addresses = statement
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    Ok(addresses)
+}
+
+fn sender_address_the_original_went_to(connection: &Connection, message_id: &str) -> Result<String> {
+    Ok(connection.query_row(
+        "SELECT coalesce(
+             (SELECT sender_addresses.id FROM sender_addresses
+              WHERE sender_addresses.account_id = messages.account_id
+                AND instr(messages.recipient_addresses, ' ' || lower(sender_addresses.email_address) || ' ')
+              ORDER BY sender_addresses.id != sender_addresses.account_id DESC LIMIT 1),
+             messages.account_id)
+         FROM messages WHERE id = ?1",
+        params![message_id],
+        |row| row.get(0),
+    )?)
+}
+
+fn size_label(bytes: i64) -> String {
+    if bytes < 1_000 {
+        format!("{bytes} bytes")
+    } else if bytes < 1_000_000 {
+        format!("{} KB", bytes / 1_000)
+    } else {
+        format!("{:.1} MB", bytes as f64 / 1_000_000.0)
+    }
+}

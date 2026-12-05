@@ -18,7 +18,7 @@ async fn signed_in_to(acts_like_gmail: bool) -> Setup {
     let mut scritto = Scritto::open(profile.path()).unwrap();
     scritto.keep_passwords_in_memory();
     let account_id = scritto
-        .add_test_account(server.port, "me@example.com", PASSWORD)
+        .add_test_account(server.port, 0, "me@example.com", PASSWORD)
         .unwrap();
     Setup {
         _profile: profile,
@@ -251,7 +251,7 @@ async fn a_wrong_password_is_reported() {
     let mut scritto = Scritto::open(profile.path()).unwrap();
     scritto.keep_passwords_in_memory();
     let account_id = scritto
-        .add_test_account(server.port, "me@example.com", "wrong")
+        .add_test_account(server.port, 0, "me@example.com", "wrong")
         .unwrap();
 
     let error = Arc::new(scritto).sync_account_once(&account_id).await.unwrap_err();

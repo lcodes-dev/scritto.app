@@ -1,12 +1,16 @@
 // Today: one calm column with what needs the user, newest first.
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { openComposer } from "../Composer";
 import type { NewSender } from "../core-types/NewSender";
 import type { TodayRow } from "../core-types/TodayRow";
 import { perform, showConversation, today } from "../store";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
+
+const nothingNeedsYou = () =>
+  today().notSent.length + today().needsYou.length + today().noReplyYet.length + today().newSenders.length === 0;
 
 export function TodayPage() {
   return (
@@ -18,6 +22,23 @@ export function TodayPage() {
             {today().dateTitle}
           </Text>
           <Text class="pb-2 text-[15px] text-muted-foreground">{today().summary}</Text>
+          <If when={today().notSent.length > 0}>
+            <SectionLabel text="Not sent" count={today().notSent.length} />
+            <Card>
+              <Each of={today().notSent} key={(email) => email.draftId}>
+                {(email) => (
+                  <BaseButton
+                    onPress={() => openComposer(email().draftId)}
+                    accessibilityLabel={`Not sent: ${email().subject}`}
+                    class="gap-px border-t border-border px-4 py-2 first:border-t-0 hover:bg-hover"
+                  >
+                    <Text class="line-clamp-1 text-[13.5px] font-semibold text-foreground">{email().subject}</Text>
+                    <Text class="line-clamp-2 text-[12.5px] text-destructive">{email().sendProblem}</Text>
+                  </BaseButton>
+                )}
+              </Each>
+            </Card>
+          </If>
           <Each of={today().needsYou} key={(section) => section.title}>
             {(section) => (
               <View>
@@ -30,6 +51,33 @@ export function TodayPage() {
               </View>
             )}
           </Each>
+          <If when={today().noReplyYet.length > 0}>
+            <SectionLabel text="No reply yet" count={today().noReplyYet.length} />
+            <Card>
+              <Each of={today().noReplyYet} key={(sent) => sent.messageId}>
+                {(sent) => (
+                  <View class="flex-row items-center gap-2.5 border-t border-border px-4 py-2 first:border-t-0">
+                    <BaseButton
+                      onPress={() => showConversation(sent().conversationId)}
+                      accessibilityLabel={`No reply yet: ${sent().subject}, to ${sent().recipients}`}
+                      class="flex-1 gap-px rounded-md hover:opacity-80"
+                    >
+                      <Text class="line-clamp-1 text-[13.5px] font-semibold text-foreground">{sent().subject}</Text>
+                      <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">
+                        {`To ${sent().recipients}, sent ${sent().timeLabel}`}
+                      </Text>
+                    </BaseButton>
+                    <Button
+                      label="Done"
+                      look="quiet"
+                      hint="No more reminders for this email"
+                      onPress={() => perform({ type: "stopFollowingUp", messageId: sent().messageId })}
+                    />
+                  </View>
+                )}
+              </Each>
+            </Card>
+          </If>
           <If when={today().newSenders.length > 0}>
             <SectionLabel text="New senders" count={today().newSenders.length} />
             <Card>
@@ -38,7 +86,7 @@ export function TodayPage() {
               </Each>
             </Card>
           </If>
-          <If when={today().needsYou.length === 0 && today().newSenders.length === 0}>
+          <If when={nothingNeedsYou()}>
             <Card>
               <Text class="p-6 text-center text-muted-foreground">All done. Enjoy the quiet.</Text>
             </Card>

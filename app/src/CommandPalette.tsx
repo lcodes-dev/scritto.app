@@ -8,10 +8,10 @@ import {
   conversation,
   goToPage,
   laterChoices,
-  perform,
   performAndClose,
   putConversationOff,
 } from "./store";
+import { undoLastAction, writeEmail } from "./Composer";
 import { Icon } from "./ui/Icon";
 
 type PaletteCommand = CommandItem & { run: () => void };
@@ -22,13 +22,45 @@ function paletteCommands(): PaletteCommand[] {
     { id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: "mod+2", run: () => goToPage("inbox") },
     { id: "later", label: "Go to Later", group: "Go to", shortcut: "mod+3", run: () => goToPage("later") },
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
-    { id: "undo", label: "Undo", group: "Mail", shortcut: "mod+z", run: () => perform({ type: "undoLastAction" }) },
+    {
+      id: "sender-addresses",
+      label: "Sender addresses and signatures",
+      keywords: ["alias", "signature", "from"],
+      group: "Go to",
+      run: () => goToPage("senderAddresses"),
+    },
+    { id: "write", label: "Write an email", group: "Mail", shortcut: "mod+n", run: () => writeEmail({ type: "new" }) },
+    { id: "undo", label: "Undo", group: "Mail", shortcut: "mod+z", run: undoLastAction },
   ];
   const shown = conversation();
   if (!shown) return commands;
 
   const conversationId = shown.conversationId;
+  const messageId = shown.shownMessage.messageId;
   const senderAddress = shown.shownMessage.senderAddress;
+  commands.push(
+    {
+      id: "reply",
+      label: "Reply",
+      group: "This conversation",
+      shortcut: "r",
+      run: () => writeEmail({ type: "reply", messageId, toEveryone: false }),
+    },
+    {
+      id: "reply-all",
+      label: "Reply all",
+      group: "This conversation",
+      shortcut: "a",
+      run: () => writeEmail({ type: "reply", messageId, toEveryone: true }),
+    },
+    {
+      id: "forward",
+      label: "Forward",
+      group: "This conversation",
+      shortcut: "f",
+      run: () => writeEmail({ type: "forward", messageId }),
+    },
+  );
   if (shown.isInInbox) {
     commands.push({
       id: "archive",

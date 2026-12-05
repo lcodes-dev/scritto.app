@@ -4,4 +4,4 @@ export type UserAction = { "type": "openConversation", conversationId: string, }
 /**
  * Shown in the confirmation: "Tomorrow, 09:00".
  */
-timeLabel: string, } | { "type": "bringConversationBackFromLater", conversationId: string, } | { "type": "allowSender", senderAddress: string, } | { "type": "blockSender", senderAddress: string, } | { "type": "blockSendersDomain", senderAddress: string, } | { "type": "alwaysLoadImagesFromSender", senderAddress: string, } | { "type": "undoLastAction" };
+timeLabel: string, } | { "type": "bringConversationBackFromLater", conversationId: string, } | { "type": "allowSender", senderAddress: string, } | { "type": "blockSender", senderAddress: string, } | { "type": "blockSendersDomain", senderAddress: string, } | { "type": "alwaysLoadImagesFromSender", senderAddress: string, } | { "type": "sendDraft", draftId: string, } | { "type": "stopFollowingUp", messageId: string, } | { "type": "undoLastAction" };

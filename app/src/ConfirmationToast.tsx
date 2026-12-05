@@ -1,7 +1,8 @@
 // "Archived · Undo" at the bottom of the window, for a few seconds after a change.
 import { effect, cleanup, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
-import { confirmation, dismissConfirmation, perform } from "./store";
+import { undoLastAction } from "./Composer";
+import { confirmation, dismissConfirmation } from "./store";
 
 const SECONDS_SHOWN = 5;
 
@@ -21,7 +22,7 @@ export function ConfirmationToast() {
               <BaseButton
                 onPress={() => {
                   dismissConfirmation();
-                  perform({ type: "undoLastAction" });
+                  undoLastAction();
                 }}
                 accessibilityHint="Ctrl or ⌘ Z"
                 class="rounded-md px-1.5 py-0.5 active:opacity-60"

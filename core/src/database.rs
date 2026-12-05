@@ -3,7 +3,10 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_create_tables.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_create_tables.sql"),
+    include_str!("../migrations/0002_writing.sql"),
+];
 
 pub fn open_database(database_file: &Path) -> Result<Connection> {
     let connection = Connection::open(database_file).with_context(|| format!("opening {}", database_file.display()))?;

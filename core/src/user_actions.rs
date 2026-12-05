@@ -1,7 +1,7 @@
 //! Every change the person makes is applied to the local database at once and
 //! saved as a pending change. Changes to messages wait there for the sync loop
-//! to send them to the provider; Later and sender decisions stay on this
-//! computer. The same rows give undo: an undo restores the values from before
+//! to send them to the provider; Later, sender decisions and the outbox stay on
+//! this computer. The same rows give undo: an undo restores the values from before
 //! and either drops the pending change (not sent yet) or queues the opposite
 //! one (already sent).
 
@@ -11,6 +11,8 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use ulid::Ulid;
+
+use crate::outbox::SECONDS_TO_UNDO_SEND;
 
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -59,6 +61,14 @@ pub enum UserAction {
     AlwaysLoadImagesFromSender {
         sender_address: String,
     },
+    /// Puts the draft in the outbox; it leaves after a few seconds, unless undone.
+    SendDraft {
+        draft_id: String,
+    },
+    /// No more reminder that nobody replied to this sent message.
+    StopFollowingUp {
+        message_id: String,
+    },
     UndoLastAction,
 }
 
@@ -69,6 +79,8 @@ pub struct ActionResult {
     /// A short confirmation to show, such as "Archived".
     pub confirmation: Option<String>,
     pub can_be_undone: bool,
+    /// An undone Send: the draft to show in the composer again.
+    pub draft_to_reopen: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -77,6 +89,7 @@ pub enum ChangeKind {
     MoveToMailbox,
     SetLaterUntil,
     SetSenderDecision,
+    SetSendAt,
 }
 
 impl ChangeKind {
@@ -86,11 +99,15 @@ impl ChangeKind {
             ChangeKind::MoveToMailbox => "move_to_mailbox",
             ChangeKind::SetLaterUntil => "set_later_until",
             ChangeKind::SetSenderDecision => "set_sender_decision",
+            ChangeKind::SetSendAt => "set_send_at",
         }
     }
 
     fn stays_on_this_computer(self) -> bool {
-        matches!(self, ChangeKind::SetLaterUntil | ChangeKind::SetSenderDecision)
+        matches!(
+            self,
+            ChangeKind::SetLaterUntil | ChangeKind::SetSenderDecision | ChangeKind::SetSendAt
+        )
     }
 }
 
@@ -101,6 +118,7 @@ impl FromSql for ChangeKind {
             "move_to_mailbox" => Ok(ChangeKind::MoveToMailbox),
             "set_later_until" => Ok(ChangeKind::SetLaterUntil),
             "set_sender_decision" => Ok(ChangeKind::SetSenderDecision),
+            "set_send_at" => Ok(ChangeKind::SetSendAt),
             _ => Err(FromSqlError::InvalidType),
         }
     }
@@ -198,6 +216,7 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
             ActionResult {
                 confirmation: Some(format!("Later: {time_label}")),
                 can_be_undone: true,
+                ..ActionResult::default()
             }
         }
         UserAction::BringConversationBackFromLater { conversation_id } => {
@@ -248,6 +267,21 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
             )?;
             ActionResult::default()
         }
+        UserAction::SendDraft { draft_id } => {
+            transaction.execute("UPDATE drafts SET send_problem = '' WHERE id = ?1", params![draft_id])?;
+            let send_at = jiff::Timestamp::now().as_second() + SECONDS_TO_UNDO_SEND;
+            change_with_undo(
+                &transaction,
+                "Sending",
+                &[draft_id],
+                ChangeKind::SetSendAt,
+                &send_at.to_string(),
+            )?
+        }
+        UserAction::StopFollowingUp { message_id } => {
+            transaction.execute("DELETE FROM follow_ups WHERE message_id = ?1", params![message_id])?;
+            ActionResult::default()
+        }
         UserAction::UndoLastAction => undo_last_action(&transaction)?,
     };
     transaction.commit()?;
@@ -279,6 +313,7 @@ fn change_with_undo(
     Ok(ActionResult {
         confirmation: Some(label.to_owned()),
         can_be_undone: true,
+        ..ActionResult::default()
     })
 }
 
@@ -323,6 +358,7 @@ fn current_value(transaction: &Transaction, target: &str, kind: ChangeKind) -> R
         ChangeKind::SetRead => "SELECT CASE WHEN is_read THEN 'true' ELSE 'false' END FROM messages WHERE id = ?1",
         ChangeKind::MoveToMailbox => "SELECT mailbox FROM messages WHERE id = ?1",
         ChangeKind::SetLaterUntil => "SELECT coalesce(CAST(later_until AS TEXT), '') FROM messages WHERE id = ?1",
+        ChangeKind::SetSendAt => "SELECT coalesce(CAST(send_at AS TEXT), '') FROM drafts WHERE id = ?1",
         ChangeKind::SetSenderDecision => {
             "SELECT coalesce((SELECT decision FROM sender_decisions WHERE sender_or_domain = ?1), '')"
         }
@@ -348,6 +384,7 @@ fn apply_change_locally(transaction: &Transaction, target: &str, kind: ChangeKin
         ChangeKind::SetRead => "UPDATE messages SET is_read = (?2 = 'true') WHERE id = ?1",
         ChangeKind::MoveToMailbox => "UPDATE messages SET mailbox = ?2 WHERE id = ?1",
         ChangeKind::SetLaterUntil => "UPDATE messages SET later_until = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1",
+        ChangeKind::SetSendAt => "UPDATE drafts SET send_at = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1",
         ChangeKind::SetSenderDecision => {
             "INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, ?2)
              ON CONFLICT (sender_or_domain) DO UPDATE SET decision = ?2"
@@ -378,6 +415,7 @@ fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
         return Ok(ActionResult {
             confirmation: Some("Nothing to undo".to_owned()),
             can_be_undone: false,
+            ..ActionResult::default()
         });
     };
 
@@ -398,7 +436,11 @@ fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let undo = UserActionRecord::new("Undo", false);
+    let mut draft_to_reopen = None;
     for change_to_undo in changes {
+        if change_to_undo.kind == ChangeKind::SetSendAt {
+            draft_to_reopen = Some(change_to_undo.target.clone());
+        }
         if change_to_undo.is_sent {
             transaction.execute(
                 "UPDATE pending_changes SET can_be_undone = 0 WHERE id = ?1",
@@ -427,5 +469,6 @@ fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
     Ok(ActionResult {
         confirmation: Some(format!("Undone: {}", label.to_lowercase())),
         can_be_undone: false,
+        draft_to_reopen,
     })
 }

@@ -1,22 +1,27 @@
 // What the app shows right now. The Rust core owns all mail state: this file
 // keeps the screens it last read, sends user actions to it, and reads the
 // screens on display again whenever the core says something changed.
-import { signal } from "nsh";
+import { Picker, signal } from "nsh";
 import path from "path";
 import process from "process";
 import { Core } from "scritto-native";
 import type { ActionResult } from "./core-types/ActionResult";
 import type { ConversationScreen } from "./core-types/ConversationScreen";
+import type { DraftChanges } from "./core-types/DraftChanges";
+import type { DraftScreen } from "./core-types/DraftScreen";
 import type { FilterChoices } from "./core-types/FilterChoices";
 import type { InboxFilters } from "./core-types/InboxFilters";
 import type { InboxScreen } from "./core-types/InboxScreen";
 import type { LaterChoice } from "./core-types/LaterChoice";
+import type { NewDraft } from "./core-types/NewDraft";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
+import type { SenderAddress } from "./core-types/SenderAddress";
+import type { SenderAddressesScreen } from "./core-types/SenderAddressesScreen";
 import type { SidebarScreen } from "./core-types/SidebarScreen";
 import type { TodayScreen } from "./core-types/TodayScreen";
 import type { UserAction } from "./core-types/UserAction";
 
-export type Page = "today" | "inbox" | "later" | "addAccount";
+export type Page = "today" | "inbox" | "later" | "addAccount" | "senderAddresses";
 
 /** What narrows the Inbox down, the page aside (Inbox or Later). */
 export type ChosenFilters = Partial<Omit<InboxFilters, "view">>;
@@ -34,6 +39,7 @@ const inboxScreen = signal(readInboxScreen(0, INBOX_ROWS_PER_READ));
 const openConversation = signal<ConversationScreen | null>(null);
 const bodyWithImages = signal<{ messageId: string; html: string } | null>(null);
 const latestConfirmation = signal<ActionResult | null>(null);
+const senderAddressesScreen = signal(readSenderAddressesScreen());
 const paletteIsOpen = signal(false);
 
 export const hasAccounts = () => accountsExist();
@@ -45,6 +51,7 @@ export const filters = () => chosenFilters();
 export const commandPaletteIsOpen = () => paletteIsOpen();
 export const conversation = () => openConversation();
 export const confirmation = () => latestConfirmation();
+export const senderAddresses = () => senderAddressesScreen();
 
 /** The shown email's HTML, with its remote images once they are loaded. */
 export function shownBodyHtml() {
@@ -132,12 +139,60 @@ export async function loadImages() {
 export function perform(action: UserAction) {
   const result = Core.performUserAction(action) as ActionResult;
   if (result.confirmation) latestConfirmation.set(result);
+  return result;
 }
 
 /** For actions on the open conversation that take it off screen (Done, Unread, Trash). */
 export function performAndClose(action: UserAction) {
   perform(action);
   closeConversation();
+}
+
+/** Starts a new email, reply or forward, and returns its draft's id. */
+export function startDraft(newDraft: NewDraft) {
+  return Core.startDraft(newDraft) as string;
+}
+
+export function readDraftScreen(draftId: string) {
+  return Core.readDraftScreen(draftId) as DraftScreen | null;
+}
+
+export function saveDraft(draftId: string, changes: DraftChanges) {
+  Core.saveDraft(draftId, changes);
+}
+
+/** Lets the person pick files and adds them to the draft. */
+export async function attachFiles(draftId: string) {
+  for (const picked of await Picker.pickFiles({ multiple: true })) {
+    if (!picked.file) continue;
+    const content = new Uint8Array(await picked.file.arrayBuffer());
+    Core.addAttachmentToDraft(draftId, picked.name, picked.type, content);
+  }
+}
+
+export function removeAttachment(attachmentId: string) {
+  Core.removeAttachmentFromDraft(attachmentId);
+}
+
+export function discardDraft(draftId: string) {
+  Core.discardDraft(draftId);
+}
+
+export function addSenderAddress(accountId: string, emailAddress: string): string | null {
+  try {
+    Core.addSenderAddress(accountId, emailAddress);
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+export function saveSenderAddress(senderAddress: SenderAddress) {
+  Core.saveSenderAddress(senderAddress);
+}
+
+export function removeSenderAddress(senderAddressId: string) {
+  Core.removeSenderAddress(senderAddressId);
 }
 
 export function dismissConfirmation() {
@@ -202,6 +257,7 @@ function readScreensOnDisplay() {
     const rowsOnScreen = Math.max(inboxScreen().rows.length, INBOX_ROWS_PER_READ);
     inboxScreen.set(readInboxScreen(0, rowsOnScreen));
   }
+  if (currentPage() === "senderAddresses") senderAddressesScreen.set(readSenderAddressesScreen());
   const shown = openConversation();
   if (shown) setConversation(readConversationScreen(shown.conversationId, shown.shownMessage.messageId));
 }
@@ -221,6 +277,10 @@ function readTodayScreen() {
 function readInboxScreen(firstRowNumber: number, rowCount: number) {
   const filtersOfPage = currentPage() === "later" ? { view: "later" } : { ...chosenFilters(), view: "inbox" };
   return Core.readInboxScreen(filtersOfPage, firstRowNumber, rowCount) as InboxScreen;
+}
+
+function readSenderAddressesScreen() {
+  return Core.readSenderAddressesScreen() as SenderAddressesScreen;
 }
 
 function readConversationScreen(conversationId: string, shownMessageId: string | null) {

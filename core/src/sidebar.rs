@@ -33,7 +33,7 @@ pub struct SidebarAccount {
 
 pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Result<SidebarScreen> {
     let today = read_today_screen(connection, now)?;
-    let things_needing_you = today.needs_you.iter().map(|section| section.rows.len() as u32).sum();
+    let things_needing_you = today.things_needing_you() as u32;
     let now_in_seconds = now.timestamp().as_second();
     let unread_conversations_in_inbox = connection.query_row(
         &format!(

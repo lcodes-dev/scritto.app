@@ -4,4 +4,8 @@ export type ActionResult = {
 /**
  * A short confirmation to show, such as "Archived".
  */
-confirmation: string | null, canBeUndone: boolean, };
+confirmation: string | null, canBeUndone: boolean, 
+/**
+ * An undone Send: the draft to show in the composer again.
+ */
+draftToReopen: string | null, };

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use scritto_core::{InboxFilters, InboxView, Scritto, UserAction};
+use scritto_core::{InboxFilters, InboxView, NewDraft, Scritto, UserAction};
 
 fn demo_with_messages(message_count: u32) -> (tempfile::TempDir, Arc<Scritto>) {
     let profile_folder = tempfile::tempdir().unwrap();
@@ -380,4 +380,31 @@ fn the_person_filter_leaves_conversations_with_that_person() {
 
     assert!(!with_anna.rows.is_empty());
     assert!(with_anna.rows.iter().all(|row| row.sender_names.starts_with("Anna")));
+}
+
+#[test]
+fn forwarding_an_email_keeps_its_attachments() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let inbox = scritto.read_inbox_screen(&everything(), 0, 50).unwrap();
+    let with_attachment = inbox.rows.iter().find(|row| row.has_attachments).unwrap();
+    let conversation = scritto
+        .read_conversation_screen(&with_attachment.conversation_id, None)
+        .unwrap()
+        .unwrap();
+
+    let draft_id = scritto
+        .start_draft(&NewDraft::Forward {
+            message_id: conversation.shown_message.message_id,
+        })
+        .unwrap();
+
+    let draft = scritto.read_draft_screen(&draft_id).unwrap().unwrap();
+    assert_eq!(draft.subject, format!("Fwd: {}", conversation.subject));
+    assert_eq!(draft.to, "");
+    assert_eq!(draft.attachments[0].file_name, "notes.pdf");
+    assert!(
+        draft
+            .body
+            .starts_with("\n\nLorenzo\n\n---------- Forwarded message ----------")
+    );
 }
