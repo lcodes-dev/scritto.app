@@ -8,11 +8,10 @@ import { settings, switchSetting } from "../store";
 import { Button } from "../ui/Button";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
-const MCP_PERMISSIONS = ["mcp_read_mail", "mcp_write_drafts", "mcp_todos", "mcp_calendar"];
-
 export function SettingsPage() {
   const switchNamed = (setting: string) => settings().switches.find((choice) => choice.setting === setting)!;
   const mcpIsOn = () => switchNamed("mcp").isOn;
+  const mcpPermissions = () => settings().switches.filter((choice) => choice.setting.startsWith("mcp_"));
   const claudeCodeCommand = () =>
     `claude mcp add --transport http scritto ${settings().mcpAddress} --header "Authorization: Bearer ${settings().mcpKey}"`;
   return (
@@ -41,7 +40,9 @@ export function SettingsPage() {
                   />
                 </View>
               </View>
-              <Each of={MCP_PERMISSIONS}>{(setting) => <SwitchRow choice={switchNamed(setting())} />}</Each>
+              <Each of={mcpPermissions()} key={(choice) => choice.setting}>
+                {(choice) => <SwitchRow choice={choice()} />}
+              </Each>
             </If>
           </Card>
           <Text class="px-1 pt-2 text-[12.5px] text-muted-foreground">

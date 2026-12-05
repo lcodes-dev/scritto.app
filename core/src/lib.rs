@@ -557,6 +557,7 @@ impl Scritto {
 
     /// Reminders, to-do reminders and event alerts due now, each given once.
     pub fn take_due_notifications(&self) -> Result<Vec<DueNotification>> {
+        // Taken also while switched off, so switching on again doesn't bring a pile of old ones.
         let due = notifications::take_due_notifications(&self.changes(), &self.now())?;
         if !settings::is_on(&self.screens(), "notifications")? {
             return Ok(Vec::new());

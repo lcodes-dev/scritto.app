@@ -281,6 +281,7 @@ fn search_mail(scritto: &Scritto, query: &str, limit: u64) -> Result<String> {
 }
 
 fn read_conversation(scritto: &Scritto, conversation_id: &str) -> Result<String> {
+    let now = scritto.now();
     let connection = scritto.screens();
     let mut statement = connection.prepare(
         "SELECT messages.sender_name, messages.sender_address, messages.recipients, messages.received_at,
@@ -295,7 +296,7 @@ fn read_conversation(scritto: &Scritto, conversation_id: &str) -> Result<String>
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
+                full_time_label(row.get(3)?, &now),
                 row.get::<_, String>(4)?,
                 row.get::<_, String>(5)?,
             ))
@@ -304,29 +305,7 @@ fn read_conversation(scritto: &Scritto, conversation_id: &str) -> Result<String>
     if emails.is_empty() {
         bail!("There is no conversation with this id.");
     }
-    let now = scritto.now();
-    let emails: Vec<String> = emails
-        .into_iter()
-        .map(|email| with_readable_date(&email, &now))
-        .collect();
     Ok(emails.join("\n\n----------\n\n"))
-}
-
-/// The date line holds seconds since 1970 until here.
-fn with_readable_date(email: &str, now: &jiff::ZonedDateTime) -> String {
-    email
-        .lines()
-        .map(|line| {
-            match line
-                .strip_prefix("Date: ")
-                .and_then(|seconds| seconds.parse::<i64>().ok())
-            {
-                Some(seconds) => format!("Date: {}", full_time_label(seconds, now)),
-                None => line.to_owned(),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn write_email(scritto: &Scritto, to: &str, cc: &str, subject: &str, body: &str) -> Result<String> {

@@ -11,6 +11,7 @@ import {
   attachFiles,
   discardDraft,
   hasAccounts,
+  licence,
   perform,
   readDraftScreen,
   removeAttachment,
@@ -31,9 +32,9 @@ export function writeEmail(newDraft: NewDraft) {
   openComposer(startDraft(newDraft));
 }
 
-/** Links come from other apps, so only mailto: links are taken, and only once an account exists. */
+/** Links come from other apps, so only mailto: links are taken, and only once Scritto is set up. */
 export function writeEmailFromLink(link: string) {
-  if (!link.toLowerCase().startsWith("mailto:") || !hasAccounts()) return;
+  if (!link.toLowerCase().startsWith("mailto:") || !licence().isLicensed || !hasAccounts()) return;
   writeEmail({ type: "mailto", link });
 }
 

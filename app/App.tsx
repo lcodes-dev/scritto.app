@@ -1,6 +1,7 @@
 // The window: a sidebar with the pages and accounts, the page itself, and an
-// open conversation on top; ⌘K opens the command palette. Without any account
-// it shows the welcome page.
+// open conversation on top; ⌘K opens the command palette. Before a licence
+// code is typed in it asks for one, and without any account it shows the
+// welcome page.
 import { effect, keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Application, Window } from "nsh/desktop";
