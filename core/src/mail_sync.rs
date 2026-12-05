@@ -206,7 +206,7 @@ async fn send_pending_changes(
                 return result;
             }
         }
-        record_change_result(&scritto.changes(), &change, result.err())?;
+        record_change_result(&scritto.changes(), &change.id, change.attempts, result.err())?;
     }
     scritto.changes().execute(
         "DELETE FROM pending_changes WHERE state != 'waiting' AND created_at < unixepoch() - 86400",
@@ -337,14 +337,19 @@ fn folder_for_move(
     Ok((target_folder, source_keeps_copies))
 }
 
-fn record_change_result(connection: &Connection, change: &PendingChange, error: Option<anyhow::Error>) -> Result<()> {
+pub fn record_change_result(
+    connection: &Connection,
+    change_id: &str,
+    attempts_before: u32,
+    error: Option<anyhow::Error>,
+) -> Result<()> {
     match error {
         None => connection.execute(
             "UPDATE pending_changes SET state = 'sent' WHERE id = ?1",
-            params![change.id],
+            params![change_id],
         )?,
         Some(error) => {
-            let attempts = change.attempts + 1;
+            let attempts = attempts_before + 1;
             let state = if attempts >= MOST_ATTEMPTS_PER_CHANGE {
                 "failed"
             } else {
@@ -352,7 +357,7 @@ fn record_change_result(connection: &Connection, change: &PendingChange, error: 
             };
             connection.execute(
                 "UPDATE pending_changes SET attempts = ?2, last_error = ?3, state = ?4 WHERE id = ?1",
-                params![change.id, attempts, error.to_string(), state],
+                params![change_id, attempts, error.to_string(), state],
             )?
         }
     };

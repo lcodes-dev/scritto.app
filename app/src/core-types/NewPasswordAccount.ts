@@ -7,7 +7,11 @@ export type NewPasswordAccount = {
 /**
  * "icloud", "fastmail", "proton" or "imap".
  */
-provider: string, emailAddress: string, password: string, 
+provider: string, emailAddress: string, 
+/**
+ * For Fastmail, an API token.
+ */
+password: string, 
 /**
  * Only for "imap".
  */

@@ -16,7 +16,7 @@ const PROVIDERS: { provider: Provider; name: string; detail: string }[] = [
   { provider: "gmail", name: "Gmail", detail: "Sign in with Google in your browser" },
   { provider: "outlook", name: "Outlook", detail: "Sign in with Microsoft in your browser" },
   { provider: "icloud", name: "iCloud", detail: "With an app-specific password" },
-  { provider: "fastmail", name: "Fastmail", detail: "With an app password" },
+  { provider: "fastmail", name: "Fastmail", detail: "With an API token" },
   { provider: "proton", name: "Proton Mail", detail: "Through Proton Mail Bridge on this computer" },
   { provider: "imap", name: "Other mail account", detail: "Any provider with IMAP" },
 ];
@@ -25,7 +25,8 @@ const PASSWORD_HINTS: Record<Provider, string> = {
   gmail: "",
   outlook: "",
   icloud: "Make an app-specific password at account.apple.com, under Sign-In and Security.",
-  fastmail: "Make an app password in Fastmail under Settings, Privacy & Security, Manage app passwords.",
+  fastmail:
+    "Make an API token in Fastmail under Settings, Privacy & Security, API tokens. Give it access to mail and to sending email.",
   proton:
     "Open Proton Mail Bridge, pick your account and copy the password it shows for mail apps. Bridge must keep running for Scritto to get your mail.",
   imap: "Your mail provider can tell you its IMAP and SMTP servers. Scritto always connects securely.",
@@ -132,7 +133,13 @@ function PasswordForm(props: { provider: Provider; onBack: () => void }) {
     <View class="gap-3">
       <SectionLabel text={providerName} />
       <Field label="Email address" value={emailAddress()} onChange={emailAddress.set} placeholder="you@example.com" />
-      <Field label="Password" value={password()} onChange={password.set} masked onSubmit={addAccount} />
+      <Field
+        label={props.provider === "fastmail" ? "API token" : "Password"}
+        value={password()}
+        onChange={password.set}
+        masked
+        onSubmit={addAccount}
+      />
       <If when={props.provider === "imap"}>
         <View class="flex-row gap-3">
           <View class="flex-1">

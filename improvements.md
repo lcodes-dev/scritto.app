@@ -24,11 +24,16 @@
 - **Try Proton Mail Bridge.** Scritto reaches Bridge on 127.0.0.1 ports 1143 (IMAP) and 1025 (SMTP), with STARTTLS
   when Bridge's greeting offers it, accepting Bridge's own certificate since nothing leaves the computer. It was
   only tested against our own test servers: check it with a real Proton account, and with Bridge's SSL mode.
+- **Try Fastmail.** Fastmail accounts now sync over JMAP with an API token (Settings, Privacy & Security, API
+  tokens, with mail and sending access). It was only tested against our own test server: add a real account,
+  read, archive and send once. Fastmail accounts added before this used IMAP and must be added again.
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 
 ## To improve later
 
+- JMAP accounts ask for news every minute. Fastmail's push (an event source on the session) would make new mail
+  arrive at once, like IMAP IDLE does.
 - Links in emails open in the browser through the web view's refused-navigation event, whose `url` field is missing
   from NSH's TypeScript types. Checked in code on Linux; confirm on the Mac.
 - Inbox rows are drawn as separate rows, not inside one rounded card as in the prototype.

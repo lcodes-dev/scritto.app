@@ -14,6 +14,8 @@ mod html_mail;
 mod icalendar;
 mod imap_connection;
 mod inbox;
+mod jmap;
+mod jmap_sync;
 mod later_times;
 mod mail_store;
 mod mail_sync;
@@ -51,6 +53,7 @@ use accounts::MailServer;
 use browser_sign_in::SignInInProgress;
 use caldav::CalendarSignIn;
 use imap_connection::{ImapSession, SignIn};
+use jmap::JmapClient;
 use secrets::Secrets;
 
 pub use accounts::NewPasswordAccount;
@@ -108,6 +111,7 @@ static NETWORK_RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 const LONGEST_IDLE: Duration = Duration::from_secs(25 * 60);
 const CHECK_WITHOUT_IDLE_EVERY: Duration = Duration::from_secs(2 * 60);
 const SYNC_CALENDARS_EVERY: Duration = Duration::from_secs(5 * 60);
+const SYNC_JMAP_ACCOUNTS_EVERY: Duration = Duration::from_secs(60);
 
 impl Scritto {
     pub fn open(profile_folder: &Path) -> Result<Scritto> {
@@ -549,6 +553,10 @@ impl Scritto {
         let checked_server = server.clone();
         NETWORK_RUNTIME
             .spawn(async move {
+                if !checked_server.jmap_session_address.is_empty() {
+                    JmapClient::connect(&checked_server.jmap_session_address, &password).await?;
+                    return anyhow::Ok(());
+                }
                 let mut session =
                     imap_connection::connect_and_sign_in(&checked_server, SignIn::Password(password)).await?;
                 session.logout().await.ok();
@@ -624,10 +632,14 @@ impl Scritto {
         let account_id = account_id.to_owned();
         NETWORK_RUNTIME
             .spawn(async move {
-                let mut session = scritto.sign_in_to_server(&account_id).await?;
-                let abilities = mail_sync::read_server_abilities(&mut session).await?;
-                mail_sync::sync_account(&scritto, &account_id, &mut session, &abilities).await?;
-                session.logout().await.ok();
+                if let Some(client) = scritto.connect_to_jmap_server(&account_id).await? {
+                    jmap_sync::sync_account(&scritto, &account_id, &client).await?;
+                } else {
+                    let mut session = scritto.sign_in_to_server(&account_id).await?;
+                    let abilities = mail_sync::read_server_abilities(&mut session).await?;
+                    mail_sync::sync_account(&scritto, &account_id, &mut session, &abilities).await?;
+                    session.logout().await.ok();
+                }
                 accounts::record_sync_result(&scritto.changes(), &account_id, None)?;
                 scritto.announce_change();
                 anyhow::Ok(())
@@ -654,6 +666,23 @@ impl Scritto {
         })?;
         let account_id = accounts::insert_account(&self.changes(), &server)?;
         self.secrets.save(&account_id, password)?;
+        Ok(account_id)
+    }
+
+    /// Adds an account for a JMAP test server on this computer, without checking it.
+    pub fn add_test_jmap_account(&self, session_address: &str, email_address: &str, token: &str) -> Result<String> {
+        let mut server = MailServer::for_new_account(&NewPasswordAccount {
+            provider: "fastmail".to_owned(),
+            email_address: email_address.to_owned(),
+            password: token.to_owned(),
+            imap_host: String::new(),
+            imap_port: 0,
+            smtp_host: String::new(),
+            smtp_port: 0,
+        })?;
+        server.jmap_session_address = session_address.to_owned();
+        let account_id = accounts::insert_account(&self.changes(), &server)?;
+        self.secrets.save(&account_id, token)?;
         Ok(account_id)
     }
 
@@ -768,6 +797,11 @@ impl Scritto {
     async fn send_email(&self, draft_id: &str) -> Result<()> {
         let email = outbox::build_email(&self.screens(), &self.vault_folder, draft_id, &ZonedDateTime::now())?;
         let server = accounts::read_mail_server(&self.screens(), &email.account_id)?;
+        if let Some(client) = self.connect_to_jmap_server(&email.account_id).await? {
+            jmap_sync::send_email(&client, &email.email).await?;
+            outbox::keep_sent_email(&self.changes(), &self.vault_folder, &email, &ZonedDateTime::now())?;
+            return Ok(());
+        }
         let is_demo = server.provider == "demo";
         if !is_demo {
             let sign_in = self.sign_in_for(&email.account_id, &server.provider).await?;
@@ -807,6 +841,9 @@ impl Scritto {
     }
 
     async fn sync_until_disconnected(&self, account_id: &str) -> Result<()> {
+        if let Some(client) = self.connect_to_jmap_server(account_id).await? {
+            return self.sync_jmap_account_until_it_fails(account_id, &client).await;
+        }
         let mut session = self.sign_in_to_server(account_id).await?;
         let abilities = mail_sync::read_server_abilities(&mut session).await?;
         let can_idle = session.capabilities().await?.has_str("IDLE");
@@ -833,6 +870,30 @@ impl Scritto {
                 }
             }
         }
+    }
+
+    /// JMAP servers are asked for news every minute, and soon after the person changed something.
+    async fn sync_jmap_account_until_it_fails(&self, account_id: &str, client: &JmapClient) -> Result<()> {
+        loop {
+            let seen_user_change = *self.user_change_number.borrow();
+            jmap_sync::sync_account(self, account_id, client).await?;
+            accounts::record_sync_result(&self.changes(), account_id, None)?;
+            self.announce_change();
+            tokio::select! {
+                _ = tokio::time::sleep(SYNC_JMAP_ACCOUNTS_EVERY) => {}
+                _ = self.wait_for_user_change(seen_user_change) => {}
+            }
+        }
+    }
+
+    /// None for accounts that sync over IMAP.
+    async fn connect_to_jmap_server(&self, account_id: &str) -> Result<Option<JmapClient>> {
+        let server = accounts::read_mail_server(&self.changes(), account_id)?;
+        if server.jmap_session_address.is_empty() {
+            return Ok(None);
+        }
+        let token = self.secrets.read(account_id)?;
+        Ok(Some(JmapClient::connect(&server.jmap_session_address, &token).await?))
     }
 
     async fn sign_in_to_server(&self, account_id: &str) -> Result<ImapSession> {

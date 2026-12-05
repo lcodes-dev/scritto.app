@@ -5,6 +5,7 @@ use ts_rs::TS;
 use ulid::Ulid;
 
 use crate::browser_sign_in::BrowserSignInProvider;
+use crate::jmap::FASTMAIL_SESSION_ADDRESS;
 
 const ACCOUNT_COLORS: [&str; 6] = ["#2F6BFF", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#12A594"];
 
@@ -16,6 +17,7 @@ pub struct NewPasswordAccount {
     /// "icloud", "fastmail", "proton" or "imap".
     pub provider: String,
     pub email_address: String,
+    /// For Fastmail, an API token.
     pub password: String,
     /// Only for "imap".
     pub imap_host: String,
@@ -35,6 +37,8 @@ pub struct MailServer {
     pub smtp_host: String,
     pub smtp_port: u16,
     pub sign_in_name: String,
+    /// Only for accounts that sync over JMAP instead of IMAP and SMTP.
+    pub jmap_session_address: String,
 }
 
 impl MailServer {
@@ -45,7 +49,7 @@ impl MailServer {
         }
         let ((imap_host, imap_port), (smtp_host, smtp_port)) = match new_account.provider.as_str() {
             "icloud" => (("imap.mail.me.com", 993), ("smtp.mail.me.com", 587)),
-            "fastmail" => (("imap.fastmail.com", 993), ("smtp.fastmail.com", 465)),
+            "fastmail" => (("", 0), ("", 0)),
             // Proton Mail Bridge, running on this computer with its usual ports.
             "proton" => (("127.0.0.1", 1143), ("127.0.0.1", 1025)),
             "imap" if new_account.imap_host.trim().is_empty() => bail!("Please type the IMAP server."),
@@ -64,6 +68,10 @@ impl MailServer {
             imap_port,
             smtp_host: smtp_host.to_owned(),
             smtp_port,
+            jmap_session_address: match new_account.provider.as_str() {
+                "fastmail" => FASTMAIL_SESSION_ADDRESS.to_owned(),
+                _ => String::new(),
+            },
         })
     }
 
@@ -76,6 +84,7 @@ impl MailServer {
             smtp_host: provider.smtp_host.to_owned(),
             smtp_port: provider.smtp_port,
             sign_in_name: email_address.to_owned(),
+            jmap_session_address: String::new(),
         }
     }
 }
@@ -93,8 +102,8 @@ pub fn insert_account(connection: &Connection, server: &MailServer) -> Result<St
     let account_id = Ulid::generate().to_string();
     connection.execute(
         "INSERT INTO accounts (id, email_address, display_name, provider, imap_host, imap_port, smtp_host, smtp_port,
-                               sign_in_name, color, created_at)
-         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())",
+                               sign_in_name, color, jmap_session_address, created_at)
+         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, unixepoch())",
         params![
             account_id,
             server.email_address,
@@ -104,7 +113,8 @@ pub fn insert_account(connection: &Connection, server: &MailServer) -> Result<St
             server.smtp_host,
             server.smtp_port,
             server.sign_in_name,
-            ACCOUNT_COLORS[account_count as usize % ACCOUNT_COLORS.len()]
+            ACCOUNT_COLORS[account_count as usize % ACCOUNT_COLORS.len()],
+            server.jmap_session_address
         ],
     )?;
     add_own_sender_address(connection, &account_id)?;
@@ -123,7 +133,8 @@ pub fn add_own_sender_address(connection: &Connection, account_id: &str) -> Resu
 
 pub fn read_mail_server(connection: &Connection, account_id: &str) -> Result<MailServer> {
     Ok(connection.query_row(
-        "SELECT provider, email_address, imap_host, imap_port, smtp_host, smtp_port, sign_in_name
+        "SELECT provider, email_address, imap_host, imap_port, smtp_host, smtp_port, sign_in_name,
+                jmap_session_address
          FROM accounts WHERE id = ?1",
         params![account_id],
         |row| {
@@ -135,6 +146,7 @@ pub fn read_mail_server(connection: &Connection, account_id: &str) -> Result<Mai
                 smtp_host: row.get(4)?,
                 smtp_port: row.get(5)?,
                 sign_in_name: row.get(6)?,
+                jmap_session_address: row.get(7)?,
             })
         },
     )?)
