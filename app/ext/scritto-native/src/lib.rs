@@ -149,6 +149,21 @@ impl Core {
         scritto()?.discard_draft(&draft_id)
     }
 
+    /// The person's rules, and the choices for a new one.
+    pub fn read_rules_screen() -> Result<JsonValue> {
+        to_json(scritto()?.read_rules_screen()?)
+    }
+
+    /// Adds a rule, runs it on the inbox and returns how many emails it changed.
+    pub fn add_rule(new_rule: JsonValue) -> Result<u32> {
+        Ok(scritto()?.add_rule(&serde_json::from_value(new_rule)?)? as u32)
+    }
+
+    /// Removes a rule; what it already changed stays.
+    pub fn remove_rule(rule_id: String) -> Result<()> {
+        scritto()?.remove_rule(&rule_id)
+    }
+
     /// Every account with the addresses it sends from and their signatures.
     pub fn read_sender_addresses_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_sender_addresses_screen()?)

@@ -12,6 +12,7 @@ import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { CalendarPage } from "./src/pages/CalendarPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
+import { RulesPage } from "./src/pages/RulesPage";
 import { SenderAddressesPage } from "./src/pages/SenderAddressesPage";
 import { TodayPage } from "./src/pages/TodayPage";
 import { TodoPage } from "./src/pages/TodoPage";
@@ -124,6 +125,7 @@ function Sidebar() {
       </Each>
       <SidebarItem label="Add account" icon="add" target="addAccount" count={0} />
       <SidebarItem label="Signatures" icon="mail" target="senderAddresses" count={0} />
+      <SidebarItem label="Rules" icon="rules" target="rules" count={0} />
     </View>
   );
 }
@@ -145,6 +147,9 @@ function CurrentPage() {
       </If>
       <If when={page() === "addAccount"}>
         <AddAccountPage isWelcome={false} />
+      </If>
+      <If when={page() === "rules"}>
+        <RulesPage />
       </If>
       <If when={page() === "senderAddresses"}>
         <SenderAddressesPage />

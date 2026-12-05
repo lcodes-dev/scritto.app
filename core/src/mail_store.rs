@@ -8,6 +8,7 @@ use ulid::Ulid;
 
 use crate::bundles::guess_bundle;
 use crate::remote_images::has_remote_images;
+use crate::rules::run_rules_on_new_message;
 
 pub struct NewMessage<'a> {
     pub account_id: &'a str,
@@ -90,6 +91,9 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
             guess_bundle(&parsed, &sender_address)
         ],
     )?;
+    if message.mailbox == "inbox" {
+        run_rules_on_new_message(connection, &message_id)?;
+    }
     connection.execute(
         "INSERT INTO message_search (message_id, sender, subject, body_text) VALUES (?1, ?2, ?3, ?4)",
         params![

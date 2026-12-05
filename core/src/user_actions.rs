@@ -441,6 +441,18 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
 }
 
 /// The conversation's messages that match `condition`, newest first.
+/// A change a rule makes to a new message. Rules can't be undone, but their
+/// changes sync like the person's own.
+pub fn change_by_rule(connection: &Connection, message_id: &str, kind: ChangeKind, value: &str) -> Result<()> {
+    change(
+        connection,
+        &UserActionRecord::new("Rule", false),
+        message_id,
+        kind,
+        value,
+    )
+}
+
 fn messages_of_conversation(transaction: &Transaction, conversation_id: &str, condition: &str) -> Result<Vec<String>> {
     let mut statement = transaction.prepare(&format!(
         "SELECT id FROM messages WHERE conversation_id = ?1 AND {condition} ORDER BY received_at DESC"
@@ -471,18 +483,18 @@ fn change_with_undo(
 
 /// Changes one message, or one sender decision, and keeps the change.
 fn change(
-    transaction: &Transaction,
+    connection: &Connection,
     user_action: &UserActionRecord,
     target: &str,
     kind: ChangeKind,
     value_after: &str,
 ) -> Result<()> {
-    let value_before = current_value(transaction, target, kind)?;
+    let value_before = current_value(connection, target, kind)?;
     if value_before == value_after {
         return Ok(());
     }
-    apply_change_locally(transaction, target, kind, value_after)?;
-    transaction.execute(
+    apply_change_locally(connection, target, kind, value_after)?;
+    connection.execute(
         "INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target,
                                       change_kind, value_before, value_after, state, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())",
@@ -505,7 +517,7 @@ fn change(
     Ok(())
 }
 
-fn current_value(transaction: &Transaction, target: &str, kind: ChangeKind) -> Result<String> {
+fn current_value(connection: &Connection, target: &str, kind: ChangeKind) -> Result<String> {
     let query = match kind {
         ChangeKind::SetRead => "SELECT CASE WHEN is_read THEN 'true' ELSE 'false' END FROM messages WHERE id = ?1",
         ChangeKind::MoveToMailbox => "SELECT mailbox FROM messages WHERE id = ?1",
@@ -519,7 +531,7 @@ fn current_value(transaction: &Transaction, target: &str, kind: ChangeKind) -> R
             &format!("SELECT coalesce(CAST({column} AS TEXT), '') FROM {table} WHERE id = ?1")
         }
     };
-    match transaction
+    match connection
         .query_row(query, params![target], |row| row.get(0))
         .optional()?
     {
@@ -528,9 +540,9 @@ fn current_value(transaction: &Transaction, target: &str, kind: ChangeKind) -> R
     }
 }
 
-fn apply_change_locally(transaction: &Transaction, target: &str, kind: ChangeKind, value: &str) -> Result<()> {
+fn apply_change_locally(connection: &Connection, target: &str, kind: ChangeKind, value: &str) -> Result<()> {
     if kind == ChangeKind::SetSenderDecision && value.is_empty() {
-        transaction.execute(
+        connection.execute(
             "DELETE FROM sender_decisions WHERE sender_or_domain = ?1",
             params![target],
         )?;
@@ -556,7 +568,7 @@ fn apply_change_locally(transaction: &Transaction, target: &str, kind: ChangeKin
             &format!("UPDATE {table} SET {column} = nullif(?2, '') WHERE id = ?1")
         }
     };
-    transaction.execute(statement, params![target, value])?;
+    connection.execute(statement, params![target, value])?;
     Ok(())
 }
 

@@ -23,6 +23,8 @@ import type { NewDraft } from "./core-types/NewDraft";
 import type { NewEvent } from "./core-types/NewEvent";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
 import type { NewTodo } from "./core-types/NewTodo";
+import type { NewRule } from "./core-types/NewRule";
+import type { RulesScreen } from "./core-types/RulesScreen";
 import type { SenderAddress } from "./core-types/SenderAddress";
 import type { SenderAddressesScreen } from "./core-types/SenderAddressesScreen";
 import type { SidebarScreen } from "./core-types/SidebarScreen";
@@ -34,7 +36,7 @@ import type { TypedTodo } from "./core-types/TypedTodo";
 import type { UnsubscribeResult } from "./core-types/UnsubscribeResult";
 import type { UserAction } from "./core-types/UserAction";
 
-export type Page = "today" | "inbox" | "later" | "todo" | "calendar" | "addAccount" | "senderAddresses";
+export type Page = "today" | "inbox" | "later" | "todo" | "calendar" | "addAccount" | "senderAddresses" | "rules";
 
 /** What narrows the Inbox down, the page aside (Inbox or Later). */
 export type ChosenFilters = Partial<Omit<InboxFilters, "view">>;
@@ -53,6 +55,7 @@ const openConversation = signal<ConversationScreen | null>(null);
 const bodyWithImages = signal<{ messageId: string; html: string } | null>(null);
 const latestConfirmation = signal<ActionResult | null>(null);
 const senderAddressesScreen = signal(readSenderAddressesScreen());
+const rulesScreen = signal(Core.readRulesScreen() as RulesScreen);
 const paletteIsOpen = signal(false);
 const chosenTodoListId = signal<string | null>(null);
 const todoScreen = signal(readTodoScreen());
@@ -73,6 +76,7 @@ export const commandPaletteIsOpen = () => paletteIsOpen();
 export const conversation = () => openConversation();
 export const confirmation = () => latestConfirmation();
 export const senderAddresses = () => senderAddressesScreen();
+export const rules = () => rulesScreen();
 export const todos = () => todoScreen();
 export const todoListId = () => chosenTodoListId();
 export const shownTodo = () => shownTodoDetail();
@@ -169,6 +173,22 @@ export function perform(action: UserAction) {
   const result = Core.performUserAction(action) as ActionResult;
   if (result.confirmation) latestConfirmation.set(result);
   return result;
+}
+
+/** Adds a rule, which also runs on the inbox. Resolves with what went wrong, or null. */
+export function addRule(newRule: NewRule): string | null {
+  try {
+    const changedCount = Core.addRule(newRule) as number;
+    const changed = changedCount === 1 ? "1 email" : `${changedCount} emails`;
+    latestConfirmation.set({ confirmation: `Rule added, it changed ${changed}`, canBeUndone: false, draftToReopen: null });
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+export function removeRule(ruleId: string) {
+  Core.removeRule(ruleId);
 }
 
 /** Leaves the conversation's list: one click, an email, or the list's web page. */
@@ -444,6 +464,7 @@ function readScreensOnDisplay() {
     inboxScreen.set(readInboxScreen(0, rowsOnScreen));
   }
   if (currentPage() === "senderAddresses") senderAddressesScreen.set(readSenderAddressesScreen());
+  if (currentPage() === "rules") rulesScreen.set(Core.readRulesScreen() as RulesScreen);
   if (currentPage() === "todo") {
     todoScreen.set(readTodoScreen());
     const todo = shownTodoDetail();

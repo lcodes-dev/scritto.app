@@ -144,3 +144,14 @@ test("newsletters wait in their bundle, where one can be unsubscribed from", asy
   await app.waitFor("text:Unsubscribed from Linear");
   await app.waitFor("text:In Newsletters · Unsubscribed");
 });
+
+test("a rule reads like a sentence and runs on the inbox when added", async () => {
+  const app = await openWithDemoMail();
+  await app.press("text:Rules");
+  await app.type("label:Words the email contains", "invoice");
+  await app.press("label:Part of the email: Sender");
+  await app.press("text:Subject");
+  await app.press("label:Add rule");
+  await app.waitFor("text:When the subject contains “invoice”");
+  await app.waitFor("text:Archive it");
+});

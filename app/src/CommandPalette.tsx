@@ -4,6 +4,7 @@ import { Text, View } from "nsh";
 import { Command, type CommandItem, Dialog } from "nsh/base";
 import {
   addEvent,
+  addRule,
   calendar,
   closeCommandPalette,
   commandPaletteIsOpen,
@@ -31,6 +32,7 @@ function paletteCommands(): PaletteCommand[] {
     { id: "todo", label: "Go to To-do", group: "Go to", shortcut: "mod+4", run: () => goToPage("todo") },
     { id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: "mod+5", run: () => goToPage("calendar") },
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
+    { id: "rules", label: "Rules", keywords: ["filter", "automatic"], group: "Go to", run: () => goToPage("rules") },
     {
       id: "sender-addresses",
       label: "Sender addresses and signatures",
@@ -103,6 +105,13 @@ function paletteCommands(): PaletteCommand[] {
       label: "Move to Trash",
       group: "This conversation",
       run: () => performAndClose({ type: "moveConversationToTrash", conversationId }),
+    },
+    {
+      id: "rule-archive-sender",
+      label: `Always archive mail from ${senderAddress}`,
+      keywords: ["rule", "filter"],
+      group: "This conversation",
+      run: () => addRule({ field: "sender", contains: senderAddress, action: "archive" }),
     },
     {
       id: "block-sender",

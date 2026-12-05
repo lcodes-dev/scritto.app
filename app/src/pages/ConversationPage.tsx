@@ -49,7 +49,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
     <View class="absolute inset-0 bg-card">
       <View class="h-[50px] flex-row items-center gap-1 border-b border-border px-4">
         <Button
-          label={{ today: "Today", inbox: "Inbox", later: "Later", todo: "To-do", calendar: "Calendar", addAccount: "Back", senderAddresses: "Back" }[page()]}
+          label={{ today: "Today", inbox: "Inbox", later: "Later", todo: "To-do", calendar: "Calendar", addAccount: "Back", senderAddresses: "Back", rules: "Rules" }[page()]}
           icon="back"
           look="quiet"
           hint="Back to the list (Esc)"

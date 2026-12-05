@@ -23,6 +23,7 @@ mod phishing_hints;
 mod reminders;
 mod remote_images;
 mod repeats;
+mod rules;
 mod secrets;
 mod sender_addresses;
 mod senders;
@@ -65,6 +66,7 @@ pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen
 pub use later_times::LaterChoice;
 pub use notifications::DueNotification;
 pub use reminders::ReminderRow;
+pub use rules::{NewRule, RuleChoice, RuleRow, RulesScreen};
 pub use sender_addresses::{AccountSenderAddresses, SenderAddress, SenderAddressesScreen};
 pub use senders::NewSender;
 pub use sidebar::{SidebarAccount, SidebarScreen};
@@ -312,6 +314,23 @@ impl Scritto {
 
     pub fn discard_draft(&self, draft_id: &str) -> Result<()> {
         drafts::discard_draft(&self.changes(), draft_id)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn read_rules_screen(&self) -> Result<RulesScreen> {
+        rules::read_rules_screen(&self.screens())
+    }
+
+    /// Adds the rule and runs it on the inbox; returns how many emails it changed.
+    pub fn add_rule(&self, new_rule: &NewRule) -> Result<usize> {
+        let changed_count = rules::add_rule(&self.changes(), new_rule)?;
+        self.announce_change_by_person();
+        Ok(changed_count)
+    }
+
+    pub fn remove_rule(&self, rule_id: &str) -> Result<()> {
+        rules::remove_rule(&self.changes(), rule_id)?;
         self.announce_change();
         Ok(())
     }
