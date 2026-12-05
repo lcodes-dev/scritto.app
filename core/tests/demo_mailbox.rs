@@ -360,3 +360,24 @@ fn a_verified_sender_shows_the_logo_their_domain_publishes() {
     assert!(shown.sender_is_verified);
     assert!(shown.brand_logo.unwrap().starts_with("data:image/svg+xml;base64,"));
 }
+
+#[test]
+fn the_person_filter_leaves_conversations_with_that_person() {
+    let (_profile, scritto) = demo_with_messages(60);
+    let anna = scritto.read_filter_choices("anna").unwrap().people[0].clone();
+    assert_eq!(anna.name, "Anna Ferri");
+
+    let with_anna = scritto
+        .read_inbox_screen(
+            &InboxFilters {
+                person: Some(anna.email_address),
+                ..InboxFilters::default()
+            },
+            0,
+            50,
+        )
+        .unwrap();
+
+    assert!(!with_anna.rows.is_empty());
+    assert!(with_anna.rows.iter().all(|row| row.sender_names.starts_with("Anna")));
+}

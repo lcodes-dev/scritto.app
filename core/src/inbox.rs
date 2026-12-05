@@ -79,9 +79,9 @@ pub fn read_inbox_screen(
     let now_in_seconds = now.timestamp().as_second();
     let mut conditions = vec![NOT_FROM_A_BLOCKED_SENDER.to_owned()];
     let mut values: Vec<Value> = Vec::new();
-    let mut add_condition = |condition: &str, value: Value| {
-        values.push(value);
-        conditions.push(condition.replace('?', &format!("?{}", values.len())));
+    let mut add_condition = |condition: &str, condition_values: Vec<Value>| {
+        conditions.push(condition.to_owned());
+        values.extend(condition_values);
     };
 
     let (title, order) = match (&search_query, filters.view) {
@@ -89,44 +89,47 @@ pub fn read_inbox_screen(
             add_condition(
                 "conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
                      SELECT message_id FROM message_search WHERE message_search MATCH ?))",
-                Value::Text(search_query.clone()),
+                vec![Value::Text(search_query.clone())],
             );
             ("Search", "conversations.shown_at DESC")
         }
         (None, InboxView::Inbox) => {
             add_condition(
                 "conversations.is_in_inbox = 1 AND conversations.shown_at <= ?",
-                now_in_seconds.into(),
+                vec![now_in_seconds.into()],
             );
             ("Inbox", "conversations.shown_at DESC")
         }
         (None, InboxView::Later) => {
             add_condition(
                 "conversations.is_in_inbox = 1 AND conversations.later_until > ?",
-                now_in_seconds.into(),
+                vec![now_in_seconds.into()],
             );
             ("Later", "conversations.later_until")
         }
     };
     if let Some(account_id) = &filters.account_id {
-        add_condition("conversations.account_id = ?", Value::Text(account_id.clone()));
+        add_condition("conversations.account_id = ?", vec![Value::Text(account_id.clone())]);
     }
     if let Some(person) = &filters.person {
+        let person = person.to_lowercase();
         add_condition(
-            "conversations.id IN (SELECT conversation_id FROM messages, (SELECT ? AS person)
-                                  WHERE sender_address = person OR instr(recipient_addresses, ' ' || person || ' '))",
-            Value::Text(person.to_lowercase()),
+            "conversations.id IN (SELECT conversation_id FROM messages
+                                  WHERE sender_address = ? OR instr(recipient_addresses, ?))",
+            vec![Value::Text(person.clone()), Value::Text(format!(" {person} "))],
         );
     }
     if let Some((start, end)) = date_range(filters.year, filters.month, now) {
-        add_condition("conversations.newest_received_at >= ?", start.into());
-        add_condition("conversations.newest_received_at < ?", end.into());
+        add_condition(
+            "conversations.newest_received_at >= ? AND conversations.newest_received_at < ?",
+            vec![start.into(), end.into()],
+        );
     }
     if filters.only_unread {
-        conditions.push("conversations.unread_count > 0".to_owned());
+        add_condition("conversations.unread_count > 0", vec![]);
     }
     if filters.only_with_attachments {
-        conditions.push("conversations.has_attachments".to_owned());
+        add_condition("conversations.has_attachments", vec![]);
     }
 
     let from_and_where = format!(
@@ -203,25 +206,15 @@ fn sender_names_of_conversation(connection: &Connection, conversation_id: &str) 
     Ok(first_names.join(", "))
 }
 
-/// What the filter chips offer.
+/// The years and people the filter chips offer; the accounts are the sidebar's.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct FilterChoices {
-    pub accounts: Vec<FilterAccount>,
     /// Newest first.
     pub years: Vec<i16>,
     /// People matching the typed name or address, those with most mail first.
     pub people: Vec<FilterPerson>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct FilterAccount {
-    pub account_id: String,
-    pub name: String,
-    pub color: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -235,17 +228,6 @@ pub struct FilterPerson {
 const MOST_PEOPLE_TO_CHOOSE_FROM: u32 = 8;
 
 pub fn read_filter_choices(connection: &Connection, typed_person: &str, now: &ZonedDateTime) -> Result<FilterChoices> {
-    let mut statement = connection.prepare("SELECT id, display_name, color FROM accounts ORDER BY created_at")?;
-    let accounts = statement
-        .query_map([], |row| {
-            Ok(FilterAccount {
-                account_id: row.get(0)?,
-                name: row.get(1)?,
-                color: row.get(2)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-
     let oldest: Option<i64> = connection.query_row("SELECT min(received_at) FROM messages", [], |row| row.get(0))?;
     let oldest_year = oldest.map_or(now.year(), |oldest| local_time(oldest, now).year());
     let years = (oldest_year..=now.year()).rev().collect();
@@ -266,11 +248,7 @@ pub fn read_filter_choices(connection: &Connection, typed_person: &str, now: &Zo
             },
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(FilterChoices {
-        accounts,
-        years,
-        people,
-    })
+    Ok(FilterChoices { years, people })
 }
 
 /// The start and end (Unix seconds) of a year, or of one month in it.

@@ -3,7 +3,7 @@
 import type { JSX } from "nsh";
 import { signal, Text, View } from "nsh";
 import { Button as BaseButton, Input, Menu, MenuItem, Popover } from "nsh/base";
-import { changeFilters, clearFilters, filterChoices, filters } from "./store";
+import { changeFilters, clearFilters, filterChoices, filters, sidebar } from "./store";
 import { Icon } from "./ui/Icon";
 
 const MONTH_NAMES = [
@@ -98,7 +98,7 @@ function MenuRow(props: { label: string; color?: string; onSelect: () => void })
 }
 
 function AccountChip() {
-  const accounts = () => filterChoices("").accounts;
+  const accounts = () => sidebar().accounts;
   const chosenName = () => accounts().find((account) => account.accountId === filters().accountId)?.name ?? null;
   return (
     <MenuChip label="Account" chosen={chosenName()}>

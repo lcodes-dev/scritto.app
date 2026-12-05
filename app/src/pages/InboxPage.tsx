@@ -3,7 +3,7 @@ import { List, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
 import { FilterChips } from "../FilterChips";
-import { filters, inbox, loadMoreInboxRows, page, searchInbox, showConversation } from "../store";
+import { changeFilters, filters, inbox, loadMoreInboxRows, page, showConversation } from "../store";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { COLUMN_WIDTH, PageHeader } from "../ui/Layout";
@@ -19,7 +19,7 @@ export function InboxPage() {
             <Icon name="search" size={15} color="faint" />
             <Input
               value={filters().searchText ?? ""}
-              onChange={({ value }) => searchInbox(value)}
+              onChange={({ value }) => changeFilters({ searchText: value })}
               placeholder="Search"
               accessibilityLabel="Search all mail"
               class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"

@@ -337,13 +337,17 @@ fn current_value(transaction: &Transaction, target: &str, kind: ChangeKind) -> R
 }
 
 fn apply_change_locally(transaction: &Transaction, target: &str, kind: ChangeKind, value: &str) -> Result<()> {
+    if kind == ChangeKind::SetSenderDecision && value.is_empty() {
+        transaction.execute(
+            "DELETE FROM sender_decisions WHERE sender_or_domain = ?1",
+            params![target],
+        )?;
+        return Ok(());
+    }
     let statement = match kind {
         ChangeKind::SetRead => "UPDATE messages SET is_read = (?2 = 'true') WHERE id = ?1",
         ChangeKind::MoveToMailbox => "UPDATE messages SET mailbox = ?2 WHERE id = ?1",
         ChangeKind::SetLaterUntil => "UPDATE messages SET later_until = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1",
-        ChangeKind::SetSenderDecision if value.is_empty() => {
-            "DELETE FROM sender_decisions WHERE sender_or_domain = ?1 AND ?2 = ''"
-        }
         ChangeKind::SetSenderDecision => {
             "INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, ?2)
              ON CONFLICT (sender_or_domain) DO UPDATE SET decision = ?2"

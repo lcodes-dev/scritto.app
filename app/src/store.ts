@@ -62,10 +62,6 @@ export function goToPage(page: Page) {
   readScreensOnDisplay();
 }
 
-export function searchInbox(text: string) {
-  changeFilters({ searchText: text });
-}
-
 /** Changes some filters and keeps the others. */
 export function changeFilters(changes: ChosenFilters) {
   chosenFilters.set({ ...chosenFilters(), ...changes });

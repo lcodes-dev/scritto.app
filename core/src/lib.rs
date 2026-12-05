@@ -38,7 +38,7 @@ use secrets::Secrets;
 
 pub use accounts::NewPasswordAccount;
 pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage};
-pub use inbox::{FilterAccount, FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
+pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
 pub use later_times::LaterChoice;
 pub use senders::NewSender;
 pub use sidebar::{SidebarAccount, SidebarScreen};
