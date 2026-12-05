@@ -27,6 +27,10 @@
 - **Try Fastmail.** Fastmail accounts now sync over JMAP with an API token (Settings, Privacy & Security, API
   tokens, with mail and sending access). It was only tested against our own test server: add a real account,
   read, archive and send once. Fastmail accounts added before this used IMAP and must be added again.
+- **GitHub Actions billing.** Since 5 December, 04:13 Rome time, CI jobs don't start: GitHub says recent payments failed or the
+  spending limit is reached (Settings, Billing and plans). macOS runners cost ten times Linux minutes, and the
+  first build of the NSH test runner takes about 30 minutes, so you may want the macOS job only on demand.
+  Older runs are now cancelled when a newer push comes.
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 
