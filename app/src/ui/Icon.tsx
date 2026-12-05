@@ -33,11 +33,26 @@ const ICON_PATHS = {
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-1.7 1l-.3 2h-4l-.3-2a7 7 0 0 1-1.7-1l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-3l-1.6-1.2 2-3.4 1.9.7a7 7 0 0 1 1.7-1l.3-2h4l.3 2a7 7 0 0 1 1.7 1l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 3z",
   newsletter: "M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7.5 9h6M7.5 12.5h6M7.5 16h4",
   leave: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  people: "M15 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M19 8v6M22 11h-6",
+  archive: "M3 4h18v4H3zM5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4",
+  more: "M6 12a1 1 0 1 0-2 0a1 1 0 1 0 2 0M13 12a1 1 0 1 0-2 0a1 1 0 1 0 2 0M20 12a1 1 0 1 0-2 0a1 1 0 1 0 2 0",
+  block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
+  arrow: "M5 12h14M13 6l6 6-6 6",
   verified: "M12 3l2.4 1.8 3-.2.9 2.9 2.4 1.8-.9 2.9.9 2.9-2.4 1.8-.9 2.9-3-.2L12 21l-2.4-1.8-3 .2-.9-2.9-2.4-1.8.9-2.9-.9-2.9 2.4-1.8.9-2.9 3 .2zM8.5 12l2.5 2.5 4.5-5",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;
-export type IconColor = "foreground" | "muted-foreground" | "faint" | "primary" | "primary-foreground" | "toast-foreground" | "warn";
+export type IconColor =
+  | "foreground"
+  | "muted-foreground"
+  | "faint"
+  | "primary"
+  | "primary-foreground"
+  | "primary-soft-foreground"
+  | "toast-foreground"
+  | "warn"
+  | "ok"
+  | "destructive";
 
 function svgFor(name: IconName) {
   const svg =

@@ -25,7 +25,7 @@ const ALERT_CHOICES: { minutes: number | null; name: string }[] = [
 ];
 
 const TIME_FIELD_CLASSES = {
-  class: "h-7 flex-row items-center rounded-full border border-border bg-card px-2.5",
+  class: "h-7 flex-row items-center rounded-(--radius) border border-border bg-card px-2.5",
   segmentClass: "rounded px-0.5 text-[12.5px] font-medium text-foreground focus:bg-selected",
   separatorClass: "text-[12.5px] text-faint",
 };
@@ -50,98 +50,100 @@ export function EventPanel(props: { event: EventDetail }) {
   const event = () => props.event;
 
   return (
-    <View class="flex-1">
-      <View class="h-11 flex-row items-center gap-1 border-b border-border px-3">
-        <View class="h-2 w-2 rounded-full" style={{ backgroundColor: event().colour }} />
-        <Text class="flex-1 text-xs text-faint">{event().calendarName}</Text>
-        <If when={event().canBeChanged}>
-          <Button label="Delete" icon="trash" look="quiet" hideLabel onPress={() => perform({ type: "deleteEvent", eventId })} />
-        </If>
-        <Button label="Close" icon="close" look="quiet" hideLabel onPress={closeEvent} />
-      </View>
-      <View class="flex-1 gap-4 p-5">
-        <If when={event().canBeChanged} else={<ReadOnlyEvent event={event()} />}>
+    <View class="flex-1 gap-3 px-4 pb-4 pt-3.5">
+      <View class="flex-row items-start gap-2">
+        <View class="mt-[9px] h-3 w-3 rounded-[4px]" style={{ backgroundColor: event().colour }} />
+        <If
+          when={event().canBeChanged}
+          else={<Text class="flex-1 px-1 py-0.5 text-lg font-semibold text-foreground">{event().title}</Text>}
+        >
           <Input
             defaultValue={fields().title}
             onChange={({ value }) => change({ title: value })}
             multiline
             autoFocus={fields().title === "New event"}
             accessibilityLabel="Title"
-            class="text-[17px] font-semibold text-foreground"
+            class="flex-1 rounded-md px-1 py-0.5 text-lg font-semibold text-foreground hover:bg-hover focus:bg-background"
           />
-          <View class="flex-row flex-wrap items-center gap-1.5">
-            <DayChip event={event()} onChange={(day) => change({ day })} />
-            <If when={!fields().isAllDay}>
-              <TimeField
-                value={fields().starts}
-                onChange={({ value }) => change({ starts: value })}
-                accessibilityLabel="Starts at"
-                {...TIME_FIELD_CLASSES}
-              />
-              <Text class="text-[12.5px] text-faint">to</Text>
-              <TimeField
-                value={fields().ends}
-                onChange={({ value }) => change({ ends: value })}
-                accessibilityLabel="Ends at"
-                {...TIME_FIELD_CLASSES}
-              />
-            </If>
-            <Checkbox
-              checked={fields().isAllDay}
-              onChange={({ checked }) => change({ isAllDay: checked })}
-              accessibilityLabel="All day"
-              class="h-7 flex-row items-center gap-1.5 px-1"
-              indicatorClass="h-3.5 w-3.5 items-center justify-center rounded-[4px] border-[1.5px] border-border"
-              indicator={fields().isAllDay ? <Icon name="done" size={11} color="foreground" /> : undefined}
-            >
-              <Text class="text-[12.5px] text-muted-foreground">All day</Text>
-            </Checkbox>
-          </View>
-          <View class="flex-row flex-wrap gap-1.5">
-            <CalendarChip event={event()} onChange={(calendarId) => change({ calendarId })} />
-            <AlertChip minutes={fields().alertMinutesBefore} onChange={(alertMinutesBefore) => change({ alertMinutesBefore })} />
-          </View>
-          <View class="h-8 flex-row items-center gap-2 rounded-lg border border-border bg-background px-2.5">
-            <Icon name="place" size={14} color="faint" />
-            <Input
-              defaultValue={fields().location}
-              onChange={({ value }) => change({ location: value })}
-              placeholder="Place or video link"
-              accessibilityLabel="Place"
-              class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"
+        </If>
+        <Button label="Close" icon="close" look="quiet" hideLabel onPress={closeEvent} />
+      </View>
+      <If when={event().canBeChanged} else={<ReadOnlyEvent event={event()} />}>
+        <View class="ml-[22px] flex-row flex-wrap items-center gap-1.5">
+          <DayChip event={event()} onChange={(day) => change({ day })} />
+          <If when={!fields().isAllDay}>
+            <TimeField
+              value={fields().starts}
+              onChange={({ value }) => change({ starts: value })}
+              accessibilityLabel="Starts at"
+              {...TIME_FIELD_CLASSES}
+            />
+            <Text class="text-[12.5px] text-faint">to</Text>
+            <TimeField
+              value={fields().ends}
+              onChange={({ value }) => change({ ends: value })}
+              accessibilityLabel="Ends at"
+              {...TIME_FIELD_CLASSES}
+            />
+          </If>
+          <Checkbox
+            checked={fields().isAllDay}
+            onChange={({ checked }) => change({ isAllDay: checked })}
+            accessibilityLabel="All day"
+            class="h-7 flex-row items-center gap-1.5 px-1"
+            indicatorClass="h-3.5 w-3.5 items-center justify-center rounded-[4px] border-[1.5px] border-border"
+            indicator={fields().isAllDay ? <Icon name="done" size={11} color="foreground" /> : undefined}
+          >
+            <Text class="text-[12.5px] text-muted-foreground">All day</Text>
+          </Checkbox>
+          <CalendarChip event={event()} onChange={(calendarId) => change({ calendarId })} />
+          <AlertChip minutes={fields().alertMinutesBefore} onChange={(alertMinutesBefore) => change({ alertMinutesBefore })} />
+        </View>
+        <View class="ml-[22px] h-8 flex-row items-center gap-2 rounded-lg px-2 hover:bg-hover">
+          <Icon name="place" size={15} color="faint" />
+          <Input
+            defaultValue={fields().location}
+            onChange={({ value }) => change({ location: value })}
+            placeholder="Add a place or video link"
+            accessibilityLabel="Place"
+            class="h-7 flex-1 text-sm text-foreground placeholder:text-faint"
+          />
+        </View>
+        <Input
+          defaultValue={fields().notes}
+          onChange={({ value }) => change({ notes: value })}
+          multiline
+          placeholder="Add notes"
+          accessibilityLabel="Notes"
+          class="ml-[22px] min-h-[44px] rounded-lg px-2 py-1.5 text-sm text-foreground placeholder:text-faint hover:bg-hover focus:bg-background"
+        />
+      </If>
+      <If when={event().todo}>
+        {(todo) => (
+          <View class="ml-[22px] flex-row">
+            <ChipButton
+              label={`To-do: ${todo().title}`}
+              icon={todo().isDone ? "done" : "todo"}
+              look="set"
+              onPress={() => showTodo(todo().todoId)}
             />
           </View>
-          <Input
-            defaultValue={fields().notes}
-            onChange={({ value }) => change({ notes: value })}
-            multiline
-            placeholder="Notes"
-            accessibilityLabel="Notes"
-            class="min-h-[60px] rounded-lg border border-border bg-background p-2.5 text-[13.5px] text-foreground placeholder:text-faint"
-          />
-        </If>
-        <If when={event().todo}>
-          {(todo) => (
-            <View class="gap-2">
-              <Text class="text-xs font-semibold text-faint">Time for the to-do</Text>
-              <ChipButton
-                label={todo().title}
-                icon="todo"
-                look={todo().isDone ? "unset" : "set"}
-                onPress={() => showTodo(todo().todoId)}
-              />
-            </View>
-          )}
-        </If>
-        <If when={event().sourceEmail}>
-          {(email) => (
-            <View class="gap-2">
-              <Text class="text-xs font-semibold text-faint">From email</Text>
-              <SourceEmailCard email={email()} />
-            </View>
-          )}
-        </If>
-      </View>
+        )}
+      </If>
+      <If when={event().sourceEmail}>
+        {(email) => (
+          <View class="ml-[22px]">
+            <SourceEmailCard email={email()} />
+          </View>
+        )}
+      </If>
+      <View class="flex-1" />
+      <If when={event().canBeChanged}>
+        <View class="flex-row items-center justify-between border-t border-border pt-2.5">
+          <Button label="Delete" icon="trash" look="danger" onPress={() => perform({ type: "deleteEvent", eventId })} />
+          <Button label="Done" look="confirm" onPress={closeEvent} />
+        </View>
+      </If>
     </View>
   );
 }
@@ -149,8 +151,7 @@ export function EventPanel(props: { event: EventDetail }) {
 function ReadOnlyEvent(props: { event: EventDetail }) {
   const timeLabel = () => (props.event.isAllDay ? "All day" : `${props.event.starts}–${props.event.ends}`);
   return (
-    <View class="gap-3">
-      <Text class="text-[17px] font-semibold text-foreground">{props.event.title}</Text>
+    <View class="ml-[22px] gap-3">
       <Text class="text-[13.5px] text-foreground">{`${props.event.dayLabel}, ${timeLabel()}`}</Text>
       <If when={props.event.repeatLabel}>
         <View class="flex-row items-center gap-1.5">

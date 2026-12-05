@@ -1,11 +1,10 @@
-// Inbox and Later: the list only. A row opens its email on top of the list.
+// Inbox and Later: the list only, in cards by day. A row opens its email on top of the list.
 import { List, Text, View } from "nsh";
-import { Button as BaseButton, Input } from "nsh/base";
+import { Button as BaseButton } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
 import { FilterChips } from "../FilterChips";
 import {
   archivedAccountId,
-  changeFilters,
   exportAccountAsMbox,
   filters,
   inbox,
@@ -13,75 +12,72 @@ import {
   page,
   showBundle,
   showConversation,
+  sidebar,
 } from "../store";
+import { Avatar } from "../ui/Avatar";
 import { BundleRow } from "../ui/BundleRow";
 import { Button } from "../ui/Button";
-import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-import { Card, COLUMN_WIDTH, PageHeader } from "../ui/Layout";
+import { Card, COLUMN_WIDTH, PageHeader, SectionLabel } from "../ui/Layout";
+
+const COLUMN_STYLE = { maxWidth: COLUMN_WIDTH + 48 };
 
 export function InboxPage() {
-  const startsNewSection = (row: InboxRow, index: number) =>
-    index === 0 || inbox().rows[index - 1]?.daySectionLabel !== row.daySectionLabel;
+  const rows = () => inbox().rows;
+  const startsSection = (row: InboxRow, index: number) => rows()[index - 1]?.daySectionLabel !== row.daySectionLabel;
+  const endsSection = (row: InboxRow, index: number) => rows()[index + 1]?.daySectionLabel !== row.daySectionLabel;
+  const title = () => {
+    const account = sidebar().accounts.find((shown) => shown.accountId === filters().accountId);
+    return page() === "inbox" && account && !filters().bundle ? account.emailAddress : inbox().title;
+  };
   return (
     <View class="flex-1">
-      <PageHeader title={inbox().title}>
-        <If when={page() === "archivedAccount" ? archivedAccountId() : null}>
-          {(accountId) => (
-            <Button label="Export as mbox" hint="Saves all its mail in one file in Downloads" onPress={() => exportAccountAsMbox(accountId())} />
-          )}
-        </If>
+      <PageHeader title={title()}>
         <If when={page() === "inbox" && filters().bundle}>
           <Button label="Back to the inbox" icon="back" look="quiet" onPress={() => showBundle(null)} />
         </If>
         <If when={page() === "inbox"}>
-          <View class="h-[30px] w-72 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2">
-            <Icon name="search" size={15} color="faint" />
-            <Input
-              value={filters().searchText ?? ""}
-              onChange={({ value }) => changeFilters({ searchText: value })}
-              placeholder="Search"
-              accessibilityLabel="Search all mail"
-              class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"
-            />
-          </View>
+          <FilterChips />
         </If>
       </PageHeader>
-      <If when={page() === "inbox"}>
-        <FilterChips />
-      </If>
       <List
-        each={inbox().rows}
+        each={rows()}
         keyExtractor={(row) => row.conversationId}
-        estimatedItemSize={52}
+        estimatedItemSize={50}
         onLoadMore={loadMoreInboxRows}
         class="flex-1"
-        contentClass="pb-10"
+        contentClass="pb-10 pt-2"
         header={
-          <If when={inbox().bundles.length > 0}>
-            <View class="w-full self-center px-6 pt-4" style={{ maxWidth: COLUMN_WIDTH + 48 }}>
+          <View class="w-full self-center px-6" style={COLUMN_STYLE}>
+            <If when={page() === "archivedAccount" ? archivedAccountId() : null}>
+              {(accountId) => <ArchiveNote accountId={accountId()} />}
+            </If>
+            <If when={inbox().bundles.length > 0}>
+              <SectionLabel text="Bundles" />
               <Card>
                 <Each of={inbox().bundles} key={(card) => card.bundle}>
                   {(card) => <BundleRow card={card()} />}
                 </Each>
               </Card>
-            </View>
-          </If>
+            </If>
+          </View>
         }
         empty={
           <Text class="p-8 text-center text-muted-foreground">
-            {page() === "later" ? "Nothing put off for later." : "Nothing matches."}
+            {page() === "later" ? "Nothing put off for later." : "Nothing matches. Remove a filter to widen the search."}
           </Text>
         }
       >
         {(row, index) => (
-          <View class="w-full self-center px-6" style={{ maxWidth: COLUMN_WIDTH + 48 }}>
-            <If when={startsNewSection(row(), index())}>
-              <Text role="header" class="px-1 pb-2 pt-5 text-xs font-semibold text-faint">
-                {row().daySectionLabel}
-              </Text>
+          <View class="w-full self-center px-6" style={COLUMN_STYLE}>
+            <If when={startsSection(row(), index())}>
+              <SectionLabel text={row().daySectionLabel} />
             </If>
-            <InboxRowButton row={row()} />
+            <InboxRowButton
+              row={row()}
+              isFirst={startsSection(row(), index())}
+              isLast={endsSection(row(), index())}
+            />
           </View>
         )}
       </List>
@@ -89,15 +85,46 @@ export function InboxPage() {
   );
 }
 
-function InboxRowButton(props: { row: InboxRow }) {
-  const weight = () => (props.row.isUnread ? "font-semibold" : "font-normal");
+/** What an archived account is, above its mail. */
+function ArchiveNote(props: { accountId: string }) {
+  return (
+    <View class="mt-4 flex-row gap-3 rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-sm">
+      <View class="h-8 w-8 items-center justify-center rounded-[9px] bg-selected">
+        <Icon name="archive" size={17} />
+      </View>
+      <View class="flex-1 gap-1">
+        <Text class="text-[13.5px] font-semibold text-foreground">Saved archive · read-only</Text>
+        <Text class="text-[12.5px] text-muted-foreground">
+          Scritto no longer syncs this account. All its mail and attachments stay on this computer, so you can still
+          read, search and forward them. Nothing syncs and nothing can be sent from it.
+        </Text>
+        <View class="flex-row pt-1.5">
+          <Button
+            label="Export as mbox"
+            hint="Saves all its mail in one file in Downloads"
+            onPress={() => exportAccountAsMbox(props.accountId)}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** A row of a day's card: the first and last rows round the card's corners. */
+function InboxRowButton(props: { row: InboxRow; isFirst: boolean; isLast: boolean }) {
+  const weight = () => (props.row.isUnread ? "font-semibold" : "font-medium");
+  const cardEdges = () =>
+    [
+      props.isFirst ? "rounded-t-[14px] border-t" : "border-t",
+      props.isLast ? "rounded-b-[14px] border-b" : "",
+    ].join(" ");
   return (
     <BaseButton
       onPress={() => showConversation(props.row.conversationId)}
       accessibilityLabel={`${props.row.isUnread ? "Unread. " : ""}${props.row.senderNames}, ${props.row.subject}, ${props.row.timeLabel}`}
-      class="flex-row items-center gap-2.5 border-b border-border bg-card px-4 py-[7px] hover:bg-hover focus-visible:bg-selected"
+      class={`flex-row items-center gap-2.5 border-x border-border bg-card px-4 py-[7px] hover:bg-hover focus-visible:bg-selected ${cardEdges()}`}
     >
-      <View class={`h-1.5 w-1.5 rounded-full ${props.row.isUnread ? "bg-primary" : ""}`} />
+      <View class={`absolute left-[5px] h-1.5 w-1.5 rounded-full ${props.row.isUnread ? "bg-primary" : ""}`} />
       <Avatar name={props.row.senderNames} />
       <View class="flex-1 gap-px">
         <View class="flex-row items-center gap-1.5">

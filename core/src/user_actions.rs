@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use ulid::Ulid;
 
+use crate::bundles::BUNDLE_OF_NEWEST;
 use crate::outbox::SECONDS_TO_UNDO_SEND;
 
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
@@ -29,6 +30,10 @@ pub enum UserAction {
     },
     ArchiveConversation {
         conversation_id: String,
+    },
+    /// Archives every conversation of the inbox in a bundle: "newsletters" or "notifications".
+    ArchiveBundle {
+        bundle: String,
     },
     MoveConversationToInbox {
         conversation_id: String,
@@ -57,6 +62,10 @@ pub enum UserAction {
     /// Hides all mail from the sender's whole domain.
     BlockSendersDomain {
         sender_address: String,
+    },
+    /// Shows a blocked sender's mail again: an address, or "@domain" for a whole domain.
+    UnblockSender {
+        sender_or_domain: String,
     },
     AlwaysLoadImagesFromSender {
         sender_address: String,
@@ -262,6 +271,16 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
                 "archive",
             )?
         }
+        UserAction::ArchiveBundle { bundle } => {
+            let message_ids = inbox_messages_in_bundle(&transaction, &bundle)?;
+            change_with_undo(
+                &transaction,
+                "Archived",
+                &message_ids,
+                ChangeKind::MoveToMailbox,
+                "archive",
+            )?
+        }
         UserAction::MoveConversationToInbox { conversation_id } => {
             let message_ids = messages_of_conversation(
                 &transaction,
@@ -340,6 +359,10 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
                 ChangeKind::SetSenderDecision,
                 "blocked",
             )?
+        }
+        UserAction::UnblockSender { sender_or_domain } => {
+            let sender = [sender_or_domain.to_lowercase()];
+            change_with_undo(&transaction, "Unblocked", &sender, ChangeKind::SetSenderDecision, "")?
         }
         UserAction::AlwaysLoadImagesFromSender { sender_address } => {
             transaction.execute(
@@ -459,6 +482,19 @@ fn messages_of_conversation(transaction: &Transaction, conversation_id: &str, co
     ))?;
     let message_ids = statement
         .query_map(params![conversation_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    Ok(message_ids)
+}
+
+fn inbox_messages_in_bundle(transaction: &Transaction, bundle: &str) -> Result<Vec<String>> {
+    let mut statement = transaction.prepare(&format!(
+        "SELECT messages.id FROM messages
+         JOIN conversations ON conversations.id = messages.conversation_id
+         JOIN messages AS newest ON newest.id = conversations.newest_message_id
+         WHERE messages.mailbox = 'inbox' AND {BUNDLE_OF_NEWEST} = ?1"
+    ))?;
+    let message_ids = statement
+        .query_map(params![bundle], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     Ok(message_ids)
 }

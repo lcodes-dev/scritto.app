@@ -14,6 +14,7 @@ import {
   laterChoices,
   performAndClose,
   putConversationOff,
+  showInboxOf,
 } from "./store";
 import { undoLastAction, writeEmail } from "./Composer";
 import { Icon } from "./ui/Icon";
@@ -28,10 +29,17 @@ function addEventInTheNextHour() {
 function paletteCommands(): PaletteCommand[] {
   const commands: PaletteCommand[] = [
     { id: "today", label: "Go to Today", group: "Go to", shortcut: "mod+1", run: () => goToPage("today") },
-    { id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: "mod+2", run: () => goToPage("inbox") },
-    { id: "later", label: "Go to Later", group: "Go to", shortcut: "mod+3", run: () => goToPage("later") },
-    { id: "todo", label: "Go to To-do", group: "Go to", shortcut: "mod+4", run: () => goToPage("todo") },
-    { id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: "mod+5", run: () => goToPage("calendar") },
+    { id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: "mod+2", run: () => showInboxOf(null) },
+    { id: "todo", label: "Go to To-do", group: "Go to", shortcut: "mod+3", run: () => goToPage("todo") },
+    { id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: "mod+4", run: () => goToPage("calendar") },
+    {
+      id: "later",
+      label: "Go to Later",
+      keywords: ["snoozed", "put off"],
+      group: "Go to",
+      shortcut: "mod+5",
+      run: () => goToPage("later"),
+    },
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
     { id: "rules", label: "Rules", keywords: ["filter", "automatic"], group: "Go to", run: () => goToPage("rules") },
     {

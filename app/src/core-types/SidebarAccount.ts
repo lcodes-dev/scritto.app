@@ -4,4 +4,4 @@ export type SidebarAccount = { accountId: string, name: string, emailAddress: st
 /**
  * "Up to date, 09:41", or what went wrong the last time.
  */
-syncStatus: string, hasSyncProblem: boolean, isArchived: boolean, };
+syncStatus: string, hasSyncProblem: boolean, isArchived: boolean, unreadConversationsInInbox: number, };

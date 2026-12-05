@@ -121,15 +121,21 @@ export function goToPage(page: Page) {
   readScreensOnDisplay();
 }
 
+/** The inbox of every account, or of one when an account is given. */
+export function showInboxOf(accountId: string | null) {
+  chosenFilters.set({ ...chosenFilters(), accountId });
+  goToPage("inbox");
+}
+
 /** Changes some filters and keeps the others. */
 export function changeFilters(changes: ChosenFilters) {
   chosenFilters.set({ ...chosenFilters(), ...changes });
   inboxScreen.set(readInboxScreen(0, INBOX_ROWS_PER_READ));
 }
 
-/** Clears the filter chips; a bundle stays open. */
+/** Clears the search and the filter chips; the account and bundle shown stay. */
 export function clearFilters() {
-  chosenFilters.set({ bundle: chosenFilters().bundle });
+  chosenFilters.set({ bundle: chosenFilters().bundle, accountId: chosenFilters().accountId });
   inboxScreen.set(readInboxScreen(0, INBOX_ROWS_PER_READ));
 }
 

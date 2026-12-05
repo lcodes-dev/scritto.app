@@ -33,9 +33,9 @@ test("Today lists new mail to read and new senders, and a conversation opens ove
   await app.waitFor("text:To read");
   await app.waitFor("text:New senders");
   await app.press("text:Your account is on hold");
-  await app.waitFor("label:Done");
+  await app.waitFor("label:Reply");
   await app.keyboard.press("escape");
-  await app.waitFor("label:Done", { state: "gone" });
+  await app.waitFor("label:Reply", { state: "gone" });
 });
 
 test("searching the inbox, then archiving a conversation and undoing it", async () => {
@@ -68,11 +68,11 @@ test("a typed time puts a conversation off, and Later lists it until it is broug
   await app.keyboard.press("mod+2");
   await app.type("label:Search all mail", "weekly desk");
   await app.press("text:The Weekly Desk");
-  await app.press("label:Later >> nth=1");
+  await app.press("label:Later");
   await app.type("label:Type when it comes back", "tomorrow 8am");
   await app.keyboard.press("enter");
   await app.waitFor("text:Later: Tomorrow, 08:00");
-  await app.keyboard.press("mod+3");
+  await app.keyboard.press("mod+5");
   await app.press("text:The Weekly Desk");
   await app.press("label:Bring back");
   await app.waitFor("text:Back in the inbox");
@@ -91,15 +91,15 @@ test("an email pretending to be a bank warns, and its sender can be blocked from
   await app.waitFor("text:Your account is on hold", { state: "gone" });
 });
 
-test("a reply is written in its own window, and undoing its Send brings the window back", async () => {
+test("a reply opened in its own window, and undoing its Send brings the window back", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
   await app.type("label:Search all mail", "weekly desk");
   await app.press("text:The Weekly Desk");
-  await app.press("label:Reply");
+  await app.press("label:Open in a window");
   await app.waitFor("label:Message");
   await app.type("label:Message", "Thanks for this issue!");
-  await app.press("label:Send");
+  await app.press("label:Send >> nth=1");
   await app.waitFor("text:Sending");
   await app.press("text:Undo");
   await app.waitFor("label:Message");
@@ -107,9 +107,29 @@ test("a reply is written in its own window, and undoing its Send brings the wind
   await app.waitFor("label:Message", { state: "gone" });
 });
 
+test("a reply typed under the conversation is sent from there", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Search all mail", "weekly desk");
+  await app.press("text:The Weekly Desk");
+  await app.type("label:Reply", "Thanks for this issue!");
+  await app.press("label:Send");
+  await app.waitFor("text:Sending");
+});
+
+// Follows the test that blocks the bank's sender.
+test("a blocked sender is listed in Settings until they are unblocked", async () => {
+  const app = await openWithDemoMail();
+  await app.press("text:Settings");
+  await app.waitFor("text:One sender");
+  await app.press("label:Unblock");
+  await app.waitFor("text:Nobody blocked.");
+});
+
 test("a sender address gets a new signature", async () => {
   const app = await openWithDemoMail();
-  await app.press("text:Signatures");
+  await app.press("text:Settings");
+  await app.press("text:Sender addresses and signatures");
   await app.clear("label:Signature for lorenzo@example.com");
   await app.type("label:Signature for lorenzo@example.com", "Lorenzo, Scritto");
   await app.press("label:Save");
@@ -118,7 +138,7 @@ test("a sender address gets a new signature", async () => {
 
 test("a typed to-do gets its day and list, and ticking it off can be undone", async () => {
   const app = await openWithDemoMail();
-  await app.keyboard.press("mod+4");
+  await app.keyboard.press("mod+3");
   await app.type("label:Add a to-do", "Book the train tomorrow #Travel");
   await app.waitFor("text:New list: Travel");
   await app.keyboard.press("enter");
@@ -134,7 +154,7 @@ test("a to-do made from an email shows as a chip on it and opens with the email 
   await app.keyboard.press("mod+2");
   await app.type("label:Search all mail", "weekly desk");
   await app.press("text:The Weekly Desk");
-  await app.press("label:Make a to-do");
+  await app.press("label:To-do");
   await app.press("text:Tomorrow");
   await app.press("text:To-do · Tomorrow");
   await app.waitFor("text:Replying ticks this off.");
@@ -142,20 +162,20 @@ test("a to-do made from an email shows as a chip on it and opens with the email 
 
 test("the calendar shows the week's events, opens one, and switches to the month", async () => {
   const app = await openWithDemoMail();
-  await app.keyboard.press("mod+5");
+  await app.keyboard.press("mod+4");
   await app.press("text:Call with Kiko");
-  await app.waitFor("text:From email");
+  await app.waitFor("label:Place");
   await app.press("label:Close");
   await app.press("label:Month view");
   await app.waitFor("text:Call with Kiko");
-  await app.press("text:Add a calendar");
+  await app.press("label:Add a calendar");
   await app.waitFor("text:Google Calendar");
 });
 
 test("newsletters wait in their bundle, where one can be unsubscribed from", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+1");
-  await app.press("text:Newsletters");
+  await app.press("label:Open Newsletters");
   await app.press("text:Linear");
   await app.waitFor("text:In Newsletters");
   await app.press("label:Unsubscribe");
@@ -165,6 +185,7 @@ test("newsletters wait in their bundle, where one can be unsubscribed from", asy
 
 test("a rule reads like a sentence and runs on the inbox when added", async () => {
   const app = await openWithDemoMail();
+  await app.press("text:Settings");
   await app.press("text:Rules");
   await app.type("label:Words the email contains", "invoice");
   await app.press("label:Part of the email: Sender");
@@ -189,11 +210,12 @@ test("switching on the MCP server shows its address and the permissions for AI a
 // Runs last: the other tests use the Studio account's mail.
 test("an archived account keeps its mail by year, out of the inbox", async () => {
   const app = await openWithDemoMail();
-  await app.press("label:Studio, Demo mail, not synced");
+  await app.press("text:Settings");
+  await app.press("label:More for hello@studio.example");
   await app.press("text:Archive this account…");
   await app.press("label:Archive");
   await app.waitFor("text:Account archived");
-  await app.press("label:Studio, Archived, kept on this computer");
+  await app.press("label:More for hello@studio.example");
   await app.press("text:Open its mail");
   await app.waitFor("text:2026");
   await app.waitFor("label:Export as mbox");

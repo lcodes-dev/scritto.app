@@ -292,6 +292,59 @@ fn blocking_a_sender_hides_their_old_mail_and_undo_shows_it_again() {
 }
 
 #[test]
+fn a_blocked_domain_is_listed_in_settings_until_unblocked() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let conversations_before = scritto
+        .read_inbox_screen(&everything(), 0, 50)
+        .unwrap()
+        .conversation_count;
+
+    scritto
+        .perform_user_action(UserAction::BlockSendersDomain {
+            sender_address: "anna@kiko.example".to_owned(),
+        })
+        .unwrap();
+    assert_eq!(
+        scritto.read_settings_screen().unwrap().blocked_senders,
+        ["@kiko.example"]
+    );
+
+    scritto
+        .perform_user_action(UserAction::UnblockSender {
+            sender_or_domain: "@kiko.example".to_owned(),
+        })
+        .unwrap();
+    assert!(scritto.read_settings_screen().unwrap().blocked_senders.is_empty());
+    assert_eq!(
+        scritto
+            .read_inbox_screen(&everything(), 0, 50)
+            .unwrap()
+            .conversation_count,
+        conversations_before
+    );
+}
+
+#[test]
+fn each_account_in_the_sidebar_counts_its_own_unread_conversations() {
+    let (_profile, scritto) = demo_with_messages(30);
+
+    let sidebar = scritto.read_sidebar_screen().unwrap();
+
+    let unread_of_accounts: u32 = sidebar
+        .accounts
+        .iter()
+        .map(|account| account.unread_conversations_in_inbox)
+        .sum();
+    assert_eq!(unread_of_accounts, sidebar.unread_conversations_in_inbox);
+    assert!(
+        sidebar
+            .accounts
+            .iter()
+            .all(|account| account.unread_conversations_in_inbox > 0)
+    );
+}
+
+#[test]
 fn allowed_senders_are_no_longer_new() {
     let (_profile, scritto) = demo_with_messages(30);
     let new_senders = scritto.read_today_screen().unwrap().new_senders;
@@ -529,6 +582,35 @@ fn newsletters_and_notifications_wait_in_their_bundles_instead_of_the_inbox() {
     assert_eq!(newsletters.title, "Newsletters");
     assert_eq!(newsletters.rows.len(), 3);
     assert_eq!(scritto.read_today_screen().unwrap().bundles.len(), 2);
+}
+
+#[test]
+fn archiving_a_bundle_empties_it_until_undone() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let newsletters = scritto.read_inbox_screen(&bundle_filter("newsletters"), 0, 50).unwrap();
+    assert!(newsletters.conversation_count > 0);
+
+    scritto
+        .perform_user_action(UserAction::ArchiveBundle {
+            bundle: "newsletters".to_owned(),
+        })
+        .unwrap();
+    assert_eq!(
+        scritto
+            .read_inbox_screen(&bundle_filter("newsletters"), 0, 50)
+            .unwrap()
+            .conversation_count,
+        0
+    );
+
+    scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
+    assert_eq!(
+        scritto
+            .read_inbox_screen(&bundle_filter("newsletters"), 0, 50)
+            .unwrap()
+            .conversation_count,
+        newsletters.conversation_count
+    );
 }
 
 #[test]

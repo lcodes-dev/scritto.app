@@ -8,7 +8,7 @@ import { PickedDayAndTime, TypedTimeChoices } from "./TimePickers";
 import { PopupTrigger } from "./ui/Button";
 import { PopoverDivider } from "./ui/PopoverRow";
 
-export function LaterPopover(props: { conversationId: string }) {
+export function LaterPopover(props: { conversationId: string; look?: "quiet" | "bordered" }) {
   const isOpen = signal(false);
   const choose = (choice: LaterChoice) => {
     isOpen.set(false);
@@ -22,7 +22,7 @@ export function LaterPopover(props: { conversationId: string }) {
       offset={6}
       margin={8}
       popupClass="w-[300px] gap-1 rounded-xl border border-border bg-card p-1.5 shadow-lg"
-      trigger={<PopupTrigger label="Later" icon="later" look="quiet" isOpen={isOpen()} />}
+      trigger={<PopupTrigger label="Later" icon="later" look={props.look ?? "quiet"} isOpen={isOpen()} />}
     >
       <TypedTimeChoices label="Type when it comes back" onChoose={choose} />
       <PopoverDivider />

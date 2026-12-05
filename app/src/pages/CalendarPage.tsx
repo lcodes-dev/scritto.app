@@ -40,8 +40,7 @@ export function CalendarPage() {
   const isWeek = () => calendarView().kind === "week";
   return (
     <View class="flex-1">
-      <PageHeader title="Calendar">
-        <Text class="pr-2 text-[13.5px] text-muted-foreground">{calendar().title}</Text>
+      <PageHeader title={calendar().title}>
         <Button label="Today" onPress={() => changeCalendarView({ ...calendarView(), day: calendar().today })} />
         <Button
           label="Previous"
@@ -68,24 +67,20 @@ export function CalendarPage() {
         />
       </PageHeader>
       <View class="flex-1 flex-row">
-        <Scroll class={`w-[232px] border-r border-border bg-sidebar max-[900px]:hidden ${shownEvent() ? "max-[1300px]:hidden" : ""}`}>
+        <Scroll class="w-[248px] border-r border-border bg-background max-[900px]:hidden">
           <View class="gap-1 p-3">
             <SmallMonth />
-            <RailLabel text="Calendars" />
+            <View class="flex-row items-center pr-1">
+              <RailLabel text="Calendars" />
+              <View class="flex-1" />
+              <Button label="Add a calendar" shortLabel="Add" icon="add" onPress={() => isAddingCalendar.set(true)} />
+            </View>
             <Each of={calendar().calendars} key={(choice) => choice.calendarId}>
               {(choice) => <CalendarToggle choice={choice()} />}
             </Each>
             <Each of={calendar().calendarAccounts.filter((account) => account.syncProblem)} key={(account) => account.calendarAccountId}>
               {(account) => <Text class="px-1 text-[11.5px] text-destructive">{`${account().userName}: ${account().syncProblem}`}</Text>}
             </Each>
-            <BaseButton
-              onPress={() => isAddingCalendar.set(true)}
-              accessibilityLabel="Add a calendar"
-              class="h-7 flex-row items-center gap-2 rounded-md px-1 hover:bg-hover"
-            >
-              <Icon name="add" size={14} color="faint" />
-              <Text class="text-[12.5px] text-muted-foreground">Add a calendar</Text>
-            </BaseButton>
             <RailLabel text="Reminders" />
             <Each of={calendar().reminders} key={(reminder) => reminder.reminderId}>
               {(reminder) => <ReminderRowView reminder={reminder()} />}
@@ -93,19 +88,19 @@ export function CalendarPage() {
             <AddReminderField />
           </View>
         </Scroll>
-        <View class="flex-1">
+        <View class="flex-1 bg-card">
           <If when={isWeek()} else={<MonthGrid />}>
             <WeekGrid />
           </If>
+          <If when={shownEvent()}>
+            <View class="absolute bottom-2.5 right-2.5 top-2.5 w-[360px] max-w-[94%] rounded-[14px] border border-border bg-card shadow-xl">
+              {/* Keyed by the event, so its fields start over when another one is picked. */}
+              <Each of={[shownEvent()!]} key={(event) => event.eventId}>
+                {(event) => <EventPanel event={event()} />}
+              </Each>
+            </View>
+          </If>
         </View>
-        <If when={shownEvent()}>
-          <View class="w-[360px] border-l border-border bg-card">
-            {/* Keyed by the event, so its fields start over when another one is picked. */}
-            <Each of={[shownEvent()!]} key={(event) => event.eventId}>
-              {(event) => <EventPanel event={event()} />}
-            </Each>
-          </View>
-        </If>
       </View>
       <AddCalendarDialog isOpen={isAddingCalendar()} onClose={() => isAddingCalendar.set(false)} />
     </View>

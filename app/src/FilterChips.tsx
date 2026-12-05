@@ -1,10 +1,9 @@
-// The row of chips under the Inbox header that narrows the list down:
-// unread, with attachments, one account, one person, a year and a month.
-import type { JSX } from "nsh";
+// The search box and the chips in the Inbox header that narrow the list down:
+// one person, with attachments, a year and a month.
 import { signal, Text, View } from "nsh";
-import { Button as BaseButton, Input, Menu, MenuItem, Popover } from "nsh/base";
-import { changeFilters, clearFilters, filterChoices, filters, sidebar } from "./store";
-import { Icon } from "./ui/Icon";
+import { Button as BaseButton, Input, Popover } from "nsh/base";
+import { changeFilters, clearFilters, filterChoices, filters } from "./store";
+import { Icon, type IconName } from "./ui/Icon";
 
 const MONTH_NAMES = [
   "January",
@@ -21,121 +20,125 @@ const MONTH_NAMES = [
   "December",
 ];
 const POPUP_LOOK = "min-w-[200px] max-h-[360px] rounded-xl border border-border bg-card p-1.5 shadow-lg";
-const MENU_ROW_LOOK = "h-8 flex-row items-center gap-2 rounded-md px-2 hover:bg-hover focus:bg-hover";
+const PERSON_ROW_LOOK = "h-8 flex-row items-center gap-2 rounded-md px-2 hover:bg-hover focus:bg-hover";
 
 export function FilterChips() {
   const anyFilterIsOn = () => {
     const chosen = filters();
-    return Boolean(chosen.onlyUnread || chosen.onlyWithAttachments || chosen.accountId || chosen.person || chosen.year);
+    return Boolean(chosen.onlyWithAttachments || chosen.person || chosen.year || chosen.searchText);
   };
   return (
-    <View class="flex-row flex-wrap items-center gap-1.5 border-b border-border bg-card px-4 py-2">
-      <ToggleChip
-        label="Unread"
-        isOn={Boolean(filters().onlyUnread)}
-        onPress={() => changeFilters({ onlyUnread: !filters().onlyUnread })}
-      />
-      <ToggleChip
-        label="Attachments"
-        isOn={Boolean(filters().onlyWithAttachments)}
-        onPress={() => changeFilters({ onlyWithAttachments: !filters().onlyWithAttachments })}
-      />
-      <AccountChip />
+    <>
+      <View class="h-[30px] max-w-[420px] flex-1 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2.5">
+        <Icon name="search" size={15} />
+        <Input
+          value={filters().searchText ?? ""}
+          onChange={({ value }) => changeFilters({ searchText: value })}
+          placeholder="Search"
+          accessibilityLabel="Search all mail"
+          class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"
+        />
+      </View>
       <PersonChip />
-      <YearChip />
-      <If when={filters().year}>
-        <MonthChip />
-      </If>
+      <BaseButton
+        onPress={() => changeFilters({ onlyWithAttachments: !filters().onlyWithAttachments })}
+        selected={Boolean(filters().onlyWithAttachments)}
+        accessibilityLabel="Has attachment"
+        tooltip="Has attachment"
+        class={chipLook(Boolean(filters().onlyWithAttachments))}
+      >
+        <Icon name="attachment" size={14} color={filters().onlyWithAttachments ? "primary-soft-foreground" : "muted-foreground"} />
+      </BaseButton>
+      <DateChip />
       <If when={anyFilterIsOn()}>
-        <BaseButton onPress={clearFilters} class="h-7 justify-center rounded-full px-2.5 hover:bg-hover">
-          <Text class="text-[12.5px] text-muted-foreground">Clear</Text>
+        <BaseButton onPress={clearFilters} accessibilityLabel="Clear filters" tooltip="Clear filters" class={chipLook(false)}>
+          <Icon name="close" size={14} />
         </BaseButton>
       </If>
-    </View>
+    </>
   );
 }
 
 function chipLook(isOn: boolean) {
-  const colors = isOn ? "border-foreground/40 bg-selected" : "border-border bg-card hover:bg-hover";
-  return `h-7 flex-row items-center gap-1 rounded-full border px-3 ${colors}`;
+  const colors = isOn ? "border-transparent bg-primary-soft" : "border-border bg-card hover:bg-hover";
+  return `h-[30px] flex-row items-center gap-1 rounded-(--radius) border px-2 ${colors}`;
 }
 
-function ToggleChip(props: { label: string; isOn: boolean; onPress: () => void }) {
+function ChipFace(props: { label: string; icon: IconName; isOn: boolean }) {
   return (
-    <BaseButton onPress={props.onPress} selected={props.isOn} accessibilityLabel={props.label} class={chipLook(props.isOn)}>
-      <Text class="text-[12.5px] text-foreground">{props.label}</Text>
-    </BaseButton>
+    <View accessibilityLabel={props.label} class={chipLook(props.isOn)}>
+      <Icon name={props.icon} size={14} color={props.isOn ? "primary-soft-foreground" : "muted-foreground"} />
+      <Text
+        class={`line-clamp-1 max-w-[92px] text-[12.5px] ${props.isOn ? "font-medium text-primary-soft-foreground" : "text-muted-foreground"}`}
+      >
+        {props.label}
+      </Text>
+      <Icon name="chevronDown" size={14} color={props.isOn ? "primary-soft-foreground" : "muted-foreground"} />
+    </View>
   );
 }
 
-/** A chip that opens a menu; it shows the chosen value once there is one. */
-function MenuChip(props: { label: string; chosen: string | null; children: JSX.Element }) {
-  return (
-    <Menu
-      popupClass={POPUP_LOOK}
-      offset={4}
-      trigger={
-        <View accessibilityLabel={props.chosen ?? props.label} class={chipLook(props.chosen !== null)}>
-          <Text class="text-[12.5px] text-foreground">{props.chosen ?? props.label}</Text>
-          <Icon name="chevronDown" size={13} color="faint" />
-        </View>
-      }
-    >
-      {props.children}
-    </Menu>
-  );
-}
-
-function MenuRow(props: { label: string; color?: string; onSelect: () => void }) {
-  return (
-    <MenuItem onSelect={props.onSelect} class={MENU_ROW_LOOK}>
-      <If when={props.color}>
-        {(color) => <View class="h-2 w-2 rounded-full" style={{ backgroundColor: color() }} />}
-      </If>
-      <Text class="text-[13px] text-foreground">{props.label}</Text>
-    </MenuItem>
-  );
-}
-
-function AccountChip() {
-  const accounts = () => sidebar().accounts;
-  const chosenName = () => accounts().find((account) => account.accountId === filters().accountId)?.name ?? null;
-  return (
-    <MenuChip label="Account" chosen={chosenName()}>
-      <MenuRow label="All accounts" onSelect={() => changeFilters({ accountId: null })} />
-      <Each of={accounts()} key={(account) => account.accountId}>
-        {(account) => (
-          <MenuRow
-            label={account().name}
-            color={account().color}
-            onSelect={() => changeFilters({ accountId: account().accountId })}
-          />
-        )}
-      </Each>
-    </MenuChip>
-  );
-}
-
-function YearChip() {
-  return (
-    <MenuChip label="Year" chosen={filters().year ? String(filters().year) : null}>
-      <MenuRow label="Any year" onSelect={() => changeFilters({ year: null, month: null })} />
-      <Each of={filterChoices("").years}>
-        {(year) => <MenuRow label={String(year())} onSelect={() => changeFilters({ year: year(), month: null })} />}
-      </Each>
-    </MenuChip>
-  );
-}
-
-function MonthChip() {
+/** A year, then a month of it, as small grids of buttons. */
+function DateChip() {
+  const isOpen = signal(false);
+  const year = () => filters().year;
   const month = () => filters().month;
+  const label = () => (year() ? [month() ? MONTH_NAMES[month()! - 1].slice(0, 3) : "", String(year())].join(" ").trim() : "Date");
   return (
-    <MenuChip label="Month" chosen={month() ? MONTH_NAMES[month()! - 1] : null}>
-      <MenuRow label="Whole year" onSelect={() => changeFilters({ month: null })} />
-      <Each of={MONTH_NAMES}>
-        {(name, index) => <MenuRow label={name()} onSelect={() => changeFilters({ month: index() + 1 })} />}
-      </Each>
-    </MenuChip>
+    <Popover
+      open={isOpen()}
+      onOpenChange={({ open }) => isOpen.set(open)}
+      align="end"
+      offset={4}
+      popupClass={`${POPUP_LOOK} w-[260px] gap-1`}
+      trigger={<ChipFace label={label()} icon="calendar" isOn={Boolean(year())} />}
+    >
+      <GridLabel text="Year" />
+      <View class="flex-row flex-wrap gap-[3px] px-1">
+        <GridChoice label="Any" isChosen={!year()} onPress={() => changeFilters({ year: null, month: null })} />
+        <Each of={filterChoices("").years}>
+          {(choice) => (
+            <GridChoice
+              label={String(choice())}
+              isChosen={year() === choice()}
+              onPress={() => changeFilters({ year: choice(), month: null })}
+            />
+          )}
+        </Each>
+      </View>
+      <If when={year()}>
+        <GridLabel text="Month" />
+        <View class="flex-row flex-wrap gap-[3px] px-1 pb-1">
+          <GridChoice label="Any" isChosen={!month()} onPress={() => changeFilters({ month: null })} />
+          <Each of={MONTH_NAMES}>
+            {(name, index) => (
+              <GridChoice
+                label={name().slice(0, 3)}
+                isChosen={month() === index() + 1}
+                onPress={() => changeFilters({ month: index() + 1 })}
+              />
+            )}
+          </Each>
+        </View>
+      </If>
+    </Popover>
+  );
+}
+
+function GridLabel(props: { text: string }) {
+  return <Text class="px-1.5 pb-0.5 pt-1.5 text-[11.5px] font-semibold text-faint">{props.text}</Text>;
+}
+
+function GridChoice(props: { label: string; isChosen: boolean; onPress: () => void }) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      selected={props.isChosen}
+      accessibilityLabel={props.label}
+      class={`h-[26px] w-[56px] items-center justify-center rounded-[7px] border ${props.isChosen ? "border-foreground bg-foreground" : "border-border hover:bg-hover"}`}
+    >
+      <Text class={`text-xs ${props.isChosen ? "text-background" : "text-foreground"}`}>{props.label}</Text>
+    </BaseButton>
   );
 }
 
@@ -158,10 +161,7 @@ function PersonChip() {
       offset={4}
       popupClass={`${POPUP_LOOK} w-[280px] gap-0.5`}
       trigger={
-        <View accessibilityLabel={filters().person ?? "Person"} class={chipLook(Boolean(filters().person))}>
-          <Text class="text-[12.5px] text-foreground">{filters().person ?? "Person"}</Text>
-          <Icon name="chevronDown" size={13} color="faint" />
-        </View>
+        <ChipFace label={filters().person ?? "From"} icon="people" isOn={Boolean(filters().person)} />
       }
     >
       <Input
@@ -190,7 +190,7 @@ function PersonChip() {
 
 function PersonRow(props: { name: string; detail: string; onPress: () => void }) {
   return (
-    <BaseButton onPress={props.onPress} accessibilityLabel={props.name} class={MENU_ROW_LOOK}>
+    <BaseButton onPress={props.onPress} accessibilityLabel={props.name} class={PERSON_ROW_LOOK}>
       <Text class="line-clamp-1 text-[13px] text-foreground">{props.name}</Text>
       <Text class="line-clamp-1 flex-1 text-xs text-faint">{props.detail}</Text>
     </BaseButton>

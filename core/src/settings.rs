@@ -41,6 +41,8 @@ pub struct SettingsScreen {
     /// Where AI apps reach the MCP server, and the key they sign in with; empty while it is off.
     pub mcp_address: String,
     pub mcp_key: String,
+    /// Blocked addresses, and "@domain" for blocked domains.
+    pub blocked_senders: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -76,7 +78,18 @@ pub fn read_settings_screen(connection: &Connection, mcp_address: &str) -> Resul
         } else {
             String::new()
         },
+        blocked_senders: blocked_senders(connection)?,
     })
+}
+
+fn blocked_senders(connection: &Connection) -> Result<Vec<String>> {
+    let mut statement = connection.prepare(
+        "SELECT sender_or_domain FROM sender_decisions WHERE decision = 'blocked' ORDER BY sender_or_domain",
+    )?;
+    let senders = statement
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    Ok(senders)
 }
 
 pub fn is_on(connection: &Connection, setting: &str) -> Result<bool> {

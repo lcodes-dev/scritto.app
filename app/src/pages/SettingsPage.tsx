@@ -1,11 +1,14 @@
-// Settings: notifications, and the MCP server through which AI apps on this
-// computer can use Scritto. Each thing they may do has its own switch, and
-// emails they write only open here, for the person to send.
+// Settings: the accounts, writing (signatures and rules), notifications, the
+// MCP server through which AI apps on this computer can use Scritto, and the
+// blocked senders. Each thing AI apps may do has its own switch, and emails
+// they write only open here, for the person to send.
 import { Clipboard, Scroll, Text, View } from "nsh";
-import { Switch } from "nsh/base";
+import { Button as BaseButton, Switch } from "nsh/base";
+import { AccountRow } from "../AccountRow";
 import type { SettingSwitch } from "../core-types/SettingSwitch";
-import { settings, switchSetting } from "../store";
+import { goToPage, perform, settings, sidebar, switchSetting, type Page } from "../store";
 import { Button } from "../ui/Button";
+import { Icon, type IconName } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
 export function SettingsPage() {
@@ -19,6 +22,28 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       <Scroll class="flex-1">
         <PageColumn>
+          <Text class="px-1 pb-1 text-[13.5px] text-muted-foreground">Everything here lives on this computer.</Text>
+          <SectionLabel text="Accounts" />
+          <Card>
+            <Each of={sidebar().accounts} key={(account) => account.accountId}>
+              {(account) => <AccountRow account={account()} />}
+            </Each>
+            <View class="border-t border-border px-4 py-2.5 first:border-t-0">
+              <View class="flex-row">
+                <Button label="Add account" icon="add" onPress={() => goToPage("addAccount")} />
+              </View>
+            </View>
+          </Card>
+          <SectionLabel text="Writing and sorting" />
+          <Card>
+            <PageRow
+              icon="mail"
+              name="Sender addresses and signatures"
+              detail="The addresses you write from, each with its own signature"
+              target="senderAddresses"
+            />
+            <PageRow icon="rules" name="Rules" detail="What happens to mail once you have read it" target="rules" />
+          </Card>
           <SectionLabel text="General" />
           <Card>
             <SwitchRow choice={switchNamed("notifications")} />
@@ -49,6 +74,30 @@ export function SettingsPage() {
             AI apps reach Scritto only from this computer, only while Scritto is open, and never send an email
             themselves.
           </Text>
+          <SectionLabel text="Blocked senders" />
+          <Card>
+            <Each of={settings().blockedSenders} key={(blocked) => blocked}>
+              {(blocked) => (
+                <View class="flex-row items-center gap-2.5 border-t border-border px-4 py-2.5 first:border-t-0">
+                  <View class="h-7 w-7 items-center justify-center rounded-full bg-selected">
+                    <Icon name="block" size={15} />
+                  </View>
+                  <View class="flex-1 gap-px">
+                    <Text class="text-[13.5px] font-medium text-foreground">
+                      {blocked().startsWith("@") ? `Everyone at ${blocked()}` : blocked()}
+                    </Text>
+                    <Text class="text-[12.5px] text-muted-foreground">
+                      {blocked().startsWith("@") ? "Whole domain" : "One sender"}
+                    </Text>
+                  </View>
+                  <Button label="Unblock" onPress={() => perform({ type: "unblockSender", senderOrDomain: blocked() })} />
+                </View>
+              )}
+            </Each>
+            <If when={settings().blockedSenders.length === 0}>
+              <Text class="p-5 text-center text-muted-foreground">Nobody blocked.</Text>
+            </If>
+          </Card>
         </PageColumn>
       </Scroll>
     </View>
@@ -59,7 +108,7 @@ function SwitchRow(props: { choice: SettingSwitch }) {
   return (
     <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0">
       <View class="flex-1 gap-px">
-        <Text class="text-[13.5px] text-foreground">{props.choice.name}</Text>
+        <Text class="text-[13.5px] font-medium text-foreground">{props.choice.name}</Text>
         <Text class="text-[12.5px] text-muted-foreground">{props.choice.detail}</Text>
       </View>
       <Switch
@@ -70,5 +119,23 @@ function SwitchRow(props: { choice: SettingSwitch }) {
         thumbClass="h-4 w-4 rounded-full bg-white shadow-sm checked:translate-x-4"
       />
     </View>
+  );
+}
+
+/** A row that opens a page of its own. */
+function PageRow(props: { icon: IconName; name: string; detail: string; target: Page }) {
+  return (
+    <BaseButton
+      onPress={() => goToPage(props.target)}
+      accessibilityLabel={props.name}
+      class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover"
+    >
+      <Icon name={props.icon} />
+      <View class="flex-1 gap-px">
+        <Text class="text-[13.5px] font-medium text-foreground">{props.name}</Text>
+        <Text class="text-[12.5px] text-muted-foreground">{props.detail}</Text>
+      </View>
+      <Icon name="next" size={14} color="faint" />
+    </BaseButton>
   );
 }

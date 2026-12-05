@@ -1,34 +1,29 @@
-// An account in the sidebar, with what it is doing. Its menu archives it, or,
+// An account in Settings, with what it is doing. Its menu archives it, or,
 // once archived, opens its mail and exports it as an mbox file.
 import { signal, Text, View } from "nsh";
 import { Dialog, Menu } from "nsh/base";
 import type { SidebarAccount } from "./core-types/SidebarAccount";
 import { archiveAccount, exportAccountAsMbox, showArchivedAccount } from "./store";
-import { Button } from "./ui/Button";
+import { Button, PopupTrigger } from "./ui/Button";
 import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
 
 export function AccountRow(props: { account: SidebarAccount }) {
   const account = () => props.account;
   const isConfirmingArchive = signal(false);
   return (
-    <>
+    <View class="flex-row items-center gap-2.5 border-t border-border px-4 py-2.5 first:border-t-0">
+      <View class="mx-1 h-2 w-2 rounded-full" style={{ backgroundColor: account().color }} />
+      <View class="flex-1 gap-px">
+        <Text class="line-clamp-1 text-[13.5px] font-medium text-foreground">{account().emailAddress}</Text>
+        <Text class={`line-clamp-2 text-[12.5px] ${account().hasSyncProblem ? "text-destructive" : "text-muted-foreground"}`}>
+          {`${account().name} · ${account().syncStatus}`}
+        </Text>
+      </View>
       <Menu
         popupClass={`${MENU_POPUP_CLASS} min-w-[220px]`}
         offset={4}
-        trigger={
-          <View
-            accessibilityLabel={`${account().name}, ${account().syncStatus}`}
-            class="flex-row items-start gap-2.5 rounded-(--radius) px-2.5 py-1.5 hover:bg-hover"
-          >
-            <View class="mt-[5px] h-2 w-2 rounded-full" style={{ backgroundColor: account().color }} />
-            <View class="flex-1 gap-px">
-              <Text class="line-clamp-1 text-[13px] text-sidebar-foreground">{account().name}</Text>
-              <Text class={`line-clamp-2 text-[11.5px] ${account().hasSyncProblem ? "text-destructive" : "text-faint"}`}>
-                {account().syncStatus}
-              </Text>
-            </View>
-          </View>
-        }
+        align="end"
+        trigger={<PopupTrigger label={`More for ${account().emailAddress}`} icon="more" look="quiet" hideLabel />}
       >
         <If
           when={account().isArchived}
@@ -68,6 +63,6 @@ export function AccountRow(props: { account: SidebarAccount }) {
           </View>
         </View>
       </Dialog>
-    </>
+    </View>
   );
 }

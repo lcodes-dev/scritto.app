@@ -3,7 +3,7 @@ import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 
-type ButtonLook = "bordered" | "quiet" | "confirm";
+type ButtonLook = "bordered" | "quiet" | "soft" | "danger" | "confirm";
 
 const LOOKS: Record<ButtonLook, { box: string; label: string }> = {
   bordered: {
@@ -14,11 +14,27 @@ const LOOKS: Record<ButtonLook, { box: string; label: string }> = {
     box: "hover:bg-hover active:bg-selected",
     label: "text-muted-foreground hover:text-foreground",
   },
+  soft: {
+    box: "bg-primary-soft hover:opacity-90 active:opacity-80",
+    label: "font-semibold text-primary-soft-foreground",
+  },
+  danger: {
+    box: "hover:bg-hover active:bg-selected",
+    label: "text-destructive",
+  },
   confirm: {
     box: "bg-primary hover:opacity-90 active:opacity-80",
     label: "text-primary-foreground",
   },
 };
+
+const ICON_COLORS = {
+  bordered: "muted-foreground",
+  quiet: "muted-foreground",
+  soft: "primary-soft-foreground",
+  danger: "destructive",
+  confirm: "primary-foreground",
+} as const;
 
 export function Button(props: {
   label: string;
@@ -26,6 +42,8 @@ export function Button(props: {
   look?: ButtonLook;
   icon?: IconName;
   hideLabel?: boolean;
+  /** Shown in place of the label where the place around makes it clear: "Add" for "Add a calendar". */
+  shortLabel?: string;
   hint?: string;
 }) {
   const look = () => LOOKS[props.look ?? "bordered"];
@@ -37,10 +55,10 @@ export function Button(props: {
       class={`h-7 flex-row items-center gap-1.5 rounded-(--radius) px-2.5 focus-visible:border-ring ${look().box}`}
     >
       <If when={props.icon}>
-        {(icon) => <Icon name={icon()} color={props.look === "confirm" ? "primary-foreground" : "muted-foreground"} />}
+        {(icon) => <Icon name={icon()} color={ICON_COLORS[props.look ?? "bordered"]} />}
       </If>
       <If when={!props.hideLabel}>
-        <Text class={`text-[13px] font-medium ${look().label}`}>{props.label}</Text>
+        <Text class={`text-[13px] font-medium ${look().label}`}>{props.shortLabel ?? props.label}</Text>
       </If>
     </BaseButton>
   );

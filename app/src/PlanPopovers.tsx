@@ -29,7 +29,7 @@ export function TodoFromEmailPopover(props: { messageId: string; subject: string
       offset={6}
       margin={8}
       popupClass={POPOVER_CLASS}
-      trigger={<PopupTrigger label="Make a to-do" icon="todo" hideLabel look="quiet" isOpen={isOpen()} />}
+      trigger={<PopupTrigger label="To-do" icon="todo" look="quiet" isOpen={isOpen()} />}
     >
       <Input
         value={title()}
@@ -71,7 +71,7 @@ export function EventFromEmailPopover(props: { messageId: string; subject: strin
       offset={6}
       margin={8}
       popupClass={POPOVER_CLASS}
-      trigger={<PopupTrigger label="Add to the calendar" icon="calendar" hideLabel look="quiet" isOpen={isOpen()} />}
+      trigger={<PopupTrigger label="Calendar" icon="calendar" look="quiet" isOpen={isOpen()} />}
     >
       <Input
         value={title()}
@@ -116,7 +116,7 @@ export function ReminderFromEmailPopover(props: { messageId: string; subject: st
       offset={6}
       margin={8}
       popupClass={POPOVER_CLASS}
-      trigger={<PopupTrigger label="Remind me" icon="bell" hideLabel look="quiet" isOpen={isOpen()} />}
+      trigger={<PopupTrigger label="Remind me" icon="bell" look="quiet" isOpen={isOpen()} />}
     >
       <TypedTimeChoices
         label="Type when to remind you"

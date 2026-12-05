@@ -1,19 +1,39 @@
 // The pieces every page is built from, so density, rows and labels match everywhere.
 import type { JSX } from "nsh";
 import { Text, View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
+import { writeEmail } from "../Composer";
+import { Icon, type IconName } from "./Icon";
 
 export const COLUMN_WIDTH = 760;
 
-/** The bar at the top of a page: its title, then whatever the page puts on the right. */
+/** The bar at the top of a page: its title, whatever the page puts on the right, and Write. */
 export function PageHeader(props: { title: string; children?: JSX.Element }) {
   return (
-    <View class="h-[50px] flex-row items-center gap-2 border-b border-border bg-card px-4">
-      <Text role="header" class="text-[15px] font-semibold text-foreground">
+    <View class="h-[50px] flex-row items-center gap-1.5 border-b border-border bg-card px-4">
+      <Text role="header" class="mr-2 line-clamp-1 text-base font-semibold text-foreground">
         {props.title}
       </Text>
       <View class="flex-1" />
       {props.children}
+      <WriteButton size={30} />
     </View>
+  );
+}
+
+/** The square pen button that starts a new email. */
+export function WriteButton(props: { size: number }) {
+  return (
+    <BaseButton
+      onPress={() => writeEmail({ type: "new" })}
+      accessibilityLabel="New email"
+      accessibilityHint="Ctrl or ⌘ N"
+      tooltip="New email"
+      class="items-center justify-center rounded-(--radius) border border-border bg-card hover:bg-hover"
+      style={{ width: props.size, height: props.size }}
+    >
+      <Icon name="write" color="foreground" />
+    </BaseButton>
   );
 }
 
@@ -40,5 +60,16 @@ export function SectionLabel(props: { text: string; count?: number }) {
 
 /** A rounded card holding rows. */
 export function Card(props: { children?: JSX.Element }) {
-  return <View class="overflow-hidden rounded-xl border border-border bg-card">{props.children}</View>;
+  return <View class="overflow-hidden rounded-[14px] border border-border bg-card shadow-sm">{props.children}</View>;
+}
+
+/** A heading inside a card, above its own group of rows. */
+export function CardGroupLabel(props: { text: string; count: number; icon: IconName }) {
+  return (
+    <View role="header" class="flex-row items-center gap-[7px] border-t border-border px-4 pb-1.5 pt-3.5 first:border-t-0">
+      <Icon name={props.icon} size={15} color="faint" />
+      <Text class="text-[12.5px] font-semibold text-muted-foreground">{props.text}</Text>
+      <Text class="text-[12.5px] text-faint">{String(props.count)}</Text>
+    </View>
+  );
 }

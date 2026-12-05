@@ -44,76 +44,70 @@ export function TodoPanel(props: { todo: TodoDetail }) {
   const todo = () => props.todo;
 
   return (
-    <View class="flex-1">
-      <View class="h-11 flex-row items-center gap-1 border-b border-border px-3">
-        <Text class="flex-1 text-xs text-faint">{todo().createdLabel}</Text>
-        <Button
-          label="Delete"
-          icon="trash"
-          look="quiet"
-          hideLabel
-          onPress={() => perform({ type: "deleteTodo", todoId })}
+    <View class="flex-1 gap-3.5 px-5 pb-5 pt-[18px]">
+      <View class="flex-row items-start gap-2.5">
+        <View class="pt-1.5">
+          <DoneCheck
+            isDone={todo().isDone}
+            colour={todo().colour}
+            label={fields().title}
+            size={22}
+            onChange={(isDone) => perform({ type: isDone ? "markTodoDone" : "markTodoNotDone", todoId })}
+          />
+        </View>
+        <Input
+          defaultValue={fields().title}
+          onChange={({ value }) => change({ title: value })}
+          multiline
+          accessibilityLabel="Title"
+          class="flex-1 rounded-md px-1 py-0.5 text-lg font-semibold text-foreground hover:bg-hover focus:bg-background"
         />
         <Button label="Close" icon="close" look="quiet" hideLabel onPress={closeTodo} />
       </View>
-      <View class="flex-1 gap-4 p-5">
-        <View class="flex-row items-start gap-3">
-          <View class="pt-1">
-            <DoneCheck
-              isDone={todo().isDone}
-              colour={todo().colour}
-              label={fields().title}
-              size={20}
-              onChange={(isDone) => perform({ type: isDone ? "markTodoDone" : "markTodoNotDone", todoId })}
-            />
-          </View>
-          <Input
-            defaultValue={fields().title}
-            onChange={({ value }) => change({ title: value })}
-            multiline
-            accessibilityLabel="Title"
-            class="flex-1 text-[17px] font-semibold text-foreground"
-          />
-        </View>
-        <View class="flex-row flex-wrap gap-1.5">
-          <DueChip todo={todo()} onChange={(dueOn) => change({ dueOn })} />
-          <RemindChip todo={todo()} onChange={(remindAt) => change({ remindAt })} />
-          <ListChip todo={todo()} onChange={(listId) => change({ listId })} />
-          <If
-            when={todo().blockedTime}
-            else={<ChipButton label="Block time" icon="calendar" look="unset" onPress={() => blockTime(todoId)} hint="Puts an hour for it in the calendar" />}
-          >
-            {(event) => (
-              <ChipButton label={event().label} dotColour={event().colour} look="set" onPress={() => showEvent(event().eventId)} />
-            )}
-          </If>
-        </View>
-        <Input
-          defaultValue={fields().notes}
-          onChange={({ value }) => change({ notes: value })}
-          multiline
-          placeholder="Notes"
-          accessibilityLabel="Notes"
-          class="min-h-[60px] rounded-lg border border-border bg-background p-2.5 text-[13.5px] text-foreground placeholder:text-faint"
-        />
-        <Steps todo={todo()} />
-        <If when={todo().sourceEmail}>
-          {(email) => (
-            <View class="gap-2">
-              <Text class="text-xs font-semibold text-faint">From email</Text>
-              <SourceEmailCard email={email()} />
-              <View class="flex-row items-center gap-1.5">
-                <Button label="Open email" onPress={() => showConversation(email().conversationId)} />
-                <Button
-                  label="Reply"
-                  icon="reply"
-                  onPress={() => writeEmail({ type: "reply", messageId: email().messageId, toEveryone: false })}
-                />
-                <Text class="text-xs text-faint">Replying ticks this off.</Text>
-              </View>
-            </View>
+      <View class="ml-8 flex-row flex-wrap gap-1.5">
+        <DueChip todo={todo()} onChange={(dueOn) => change({ dueOn })} />
+        <RemindChip todo={todo()} onChange={(remindAt) => change({ remindAt })} />
+        <ListChip todo={todo()} onChange={(listId) => change({ listId })} />
+        <If
+          when={todo().blockedTime}
+          else={<ChipButton label="Block time" icon="later" look="unset" onPress={() => blockTime(todoId)} hint="Puts an hour for it in the calendar" />}
+        >
+          {(event) => (
+            <ChipButton label={event().label} dotColour={event().colour} look="set" onPress={() => showEvent(event().eventId)} />
           )}
         </If>
+      </View>
+      <Input
+        defaultValue={fields().notes}
+        onChange={({ value }) => change({ notes: value })}
+        multiline
+        placeholder="Add notes"
+        accessibilityLabel="Notes"
+        class="ml-8 min-h-[44px] rounded-lg px-2 py-1.5 text-sm text-foreground placeholder:text-faint hover:bg-hover focus:bg-background"
+      />
+      <View class="ml-8">
+        <Steps todo={todo()} />
+      </View>
+      <If when={todo().sourceEmail}>
+        {(email) => (
+          <View class="ml-8 gap-1.5">
+            <SourceEmailCard email={email()} />
+            <View class="flex-row items-center gap-1.5">
+              <Button label="Open email" onPress={() => showConversation(email().conversationId)} />
+              <Button
+                label="Reply"
+                icon="reply"
+                onPress={() => writeEmail({ type: "reply", messageId: email().messageId, toEveryone: false })}
+              />
+              <Text class="text-xs text-faint">Replying ticks this off.</Text>
+            </View>
+          </View>
+        )}
+      </If>
+      <View class="flex-1" />
+      <View class="flex-row items-center border-t border-border pt-2.5">
+        <Text class="flex-1 text-xs text-muted-foreground">{todo().isDone ? "Done" : todo().createdLabel}</Text>
+        <Button label="Delete" icon="trash" look="danger" onPress={() => perform({ type: "deleteTodo", todoId })} />
       </View>
     </View>
   );
@@ -137,7 +131,7 @@ function DueChip(props: { todo: TodoDetail; onChange: (dueOn: string | null) => 
         <ChipTrigger
           label={props.todo.dueLabel || "Add a day"}
           icon="calendar"
-          look={props.todo.isOverdue ? "overdue" : props.todo.dueOn ? "set" : "unset"}
+          look={props.todo.isOverdue ? "overdue" : props.todo.dueLabel === "Today" ? "today" : props.todo.dueOn ? "set" : "unset"}
         />
       }
     >
@@ -252,12 +246,12 @@ function Steps(props: { todo: TodoDetail }) {
   };
   return (
     <View class="gap-1">
-      <View class="flex-row items-center gap-2">
-        <Text class="text-xs font-semibold text-faint">Steps</Text>
-        <If when={props.todo.steps.length > 0}>
+      <If when={props.todo.steps.length > 0}>
+        <View class="flex-row items-center justify-between px-0.5">
+          <Text class="text-xs font-semibold text-faint">Steps</Text>
           <Text class="text-xs text-faint">{`${props.todo.stepsDone}/${props.todo.steps.length}`}</Text>
-        </If>
-      </View>
+        </View>
+      </If>
       <Each of={props.todo.steps} key={(step) => step.stepId}>
         {(step) => <StepRow step={step()} colour={props.todo.colour} />}
       </Each>

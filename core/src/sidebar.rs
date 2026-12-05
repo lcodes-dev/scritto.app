@@ -33,22 +33,26 @@ pub struct SidebarAccount {
     pub sync_status: String,
     pub has_sync_problem: bool,
     pub is_archived: bool,
+    pub unread_conversations_in_inbox: u32,
 }
 
 pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Result<SidebarScreen> {
     let today = read_today_screen(connection, now)?;
     let things_needing_you = today.things_needing_you() as u32;
     let now_in_seconds = now.timestamp().as_second();
-    let unread_conversations_in_inbox = connection.query_row(
-        &format!(
-            "SELECT count(*) FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
-             WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND conversations.unread_count > 0
-               AND {NOT_FROM_A_BLOCKED_SENDER} AND {BUNDLE_OF_NEWEST} IS NULL
-               AND {NOT_IN_AN_ARCHIVED_ACCOUNT}"
-        ),
-        params![now_in_seconds],
-        |row| row.get(0),
-    )?;
+    let unread_in_inbox_of_account = |account_id: Option<&str>| -> rusqlite::Result<u32> {
+        connection.query_row(
+            &format!(
+                "SELECT count(*) FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+                 WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND conversations.unread_count > 0
+                   AND {NOT_FROM_A_BLOCKED_SENDER} AND {BUNDLE_OF_NEWEST} IS NULL
+                   AND {NOT_IN_AN_ARCHIVED_ACCOUNT} AND (?2 IS NULL OR conversations.account_id = ?2)"
+            ),
+            params![now_in_seconds, account_id],
+            |row| row.get(0),
+        )
+    };
+    let unread_conversations_in_inbox = unread_in_inbox_of_account(None)?;
     let conversations_in_later = connection.query_row(
         "SELECT count(*) FROM conversations WHERE is_in_inbox = 1 AND later_until > ?1",
         params![now_in_seconds],
@@ -65,7 +69,7 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
         "SELECT id, display_name, email_address, color, sync_problem, last_synced_at, provider, archived_at IS NOT NULL
          FROM accounts ORDER BY archived_at IS NOT NULL, created_at, display_name",
     )?;
-    let accounts = statement
+    let mut accounts = statement
         .query_map([], |row| {
             let sync_problem: String = row.get(4)?;
             let last_synced_at: Option<i64> = row.get(5)?;
@@ -86,9 +90,13 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
                 sync_status,
                 has_sync_problem: !sync_problem.is_empty() && !is_archived,
                 is_archived,
+                unread_conversations_in_inbox: 0,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    for account in &mut accounts {
+        account.unread_conversations_in_inbox = unread_in_inbox_of_account(Some(&account.account_id))?;
+    }
 
     Ok(SidebarScreen {
         things_needing_you,
