@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow};
 use jiff::ZonedDateTime;
 use mail_parser::{AddressList, Message, MessageParser};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -85,94 +85,137 @@ pub fn start_draft(
     new_draft: &NewDraft,
     now: &ZonedDateTime,
 ) -> Result<String> {
-    let draft_id = Ulid::generate().to_string();
-    let (message_id, to_everyone) = match new_draft {
-        NewDraft::New => {
-            let sender_address_id: String =
-                connection.query_row("SELECT id FROM accounts ORDER BY created_at LIMIT 1", [], |row| {
-                    row.get(0)
-                })?;
-            let signature = read_sender_address(connection, &sender_address_id)?.signature;
-            connection.execute(
-                "INSERT INTO drafts (id, sender_address_id, body, updated_at) VALUES (?1, ?2, ?3, unixepoch())",
-                params![draft_id, sender_address_id, body_with_signature(&signature, "")],
-            )?;
-            return Ok(draft_id);
-        }
+    match new_draft {
+        NewDraft::New => start_new_email(connection),
         NewDraft::Reply {
             message_id,
             to_everyone,
-        } => (message_id, *to_everyone),
-        NewDraft::Forward { message_id } => (message_id, false),
-    };
+        } => start_reply(connection, vault_folder, message_id, *to_everyone, now),
+        NewDraft::Forward { message_id } => start_forward(connection, vault_folder, message_id, now),
+    }
+}
 
-    let raw_message = read_raw_message(connection, vault_folder, message_id)?;
-    let Some(original) = MessageParser::default().parse(&raw_message) else {
-        bail!("the original message could not be parsed");
-    };
-    let sender_address_id = sender_address_the_original_went_to(connection, message_id)?;
-    let sender = read_sender_address(connection, &sender_address_id)?;
-    let original_subject = original.subject().unwrap_or_default();
-    let (to, cc, subject, quote) = match new_draft {
-        NewDraft::Forward { .. } => (
-            String::new(),
-            String::new(),
-            with_prefix("Fwd:", original_subject),
-            forwarded_message(&original, now),
-        ),
-        _ => {
-            let reply_to = original.reply_to().or(original.from());
-            let mut cc = Vec::new();
-            if to_everyone {
-                cc.extend(people_in(original.to()));
-                cc.extend(people_in(original.cc()));
-            }
-            let my_addresses = my_addresses(connection)?;
-            cc.retain(|(_, address)| !my_addresses.contains(&address.to_lowercase()));
-            (
-                address_list(&people_in(reply_to)),
-                address_list(&cc),
-                with_prefix("Re:", original_subject),
-                quoted_reply(&original, now),
-            )
-        }
-    };
-    let replying_to = matches!(new_draft, NewDraft::Reply { .. }).then_some(message_id);
+/// From the first account's own address.
+fn start_new_email(connection: &Connection) -> Result<String> {
+    let sender_address_id: String =
+        connection.query_row("SELECT id FROM accounts ORDER BY created_at LIMIT 1", [], |row| {
+            row.get(0)
+        })?;
+    insert_draft(
+        connection,
+        &DraftToInsert {
+            sender_address_id,
+            to: String::new(),
+            cc: String::new(),
+            subject: String::new(),
+            quote: String::new(),
+            replying_to_message_id: None,
+        },
+    )
+}
+
+fn start_reply(
+    connection: &Connection,
+    vault_folder: &Path,
+    message_id: &str,
+    to_everyone: bool,
+    now: &ZonedDateTime,
+) -> Result<String> {
+    let original_raw = read_raw_message(connection, vault_folder, message_id)?;
+    let original = parse_original(&original_raw)?;
+    let mut cc = Vec::new();
+    if to_everyone {
+        cc.extend(people_in(original.to()));
+        cc.extend(people_in(original.cc()));
+        let my_addresses = my_addresses(connection)?;
+        cc.retain(|(_, address)| !my_addresses.contains(&address.to_lowercase()));
+    }
+    insert_draft(
+        connection,
+        &DraftToInsert {
+            sender_address_id: sender_address_the_original_went_to(connection, message_id)?,
+            to: address_list(&people_in(original.reply_to().or(original.from()))),
+            cc: address_list(&cc),
+            subject: with_prefix("Re:", original.subject().unwrap_or_default()),
+            quote: quoted_reply(&original, now),
+            replying_to_message_id: Some(message_id.to_owned()),
+        },
+    )
+}
+
+/// The original's attachments go along.
+fn start_forward(
+    connection: &Connection,
+    vault_folder: &Path,
+    message_id: &str,
+    now: &ZonedDateTime,
+) -> Result<String> {
+    let original_raw = read_raw_message(connection, vault_folder, message_id)?;
+    let original = parse_original(&original_raw)?;
+    let draft_id = insert_draft(
+        connection,
+        &DraftToInsert {
+            sender_address_id: sender_address_the_original_went_to(connection, message_id)?,
+            to: String::new(),
+            cc: String::new(),
+            subject: with_prefix("Fwd:", original.subject().unwrap_or_default()),
+            quote: forwarded_message(&original, now),
+            replying_to_message_id: None,
+        },
+    )?;
+    for attachment in original.attachments() {
+        let content_type = attachment.content_type().map_or_else(
+            || "application/octet-stream".to_owned(),
+            |content_type| {
+                let subtype = content_type.subtype().unwrap_or("octet-stream");
+                format!("{}/{subtype}", content_type.ctype())
+            },
+        );
+        add_attachment(
+            connection,
+            &draft_id,
+            attachment.attachment_name().unwrap_or("attachment"),
+            &content_type,
+            &attachment.decoded(),
+        )?;
+    }
+    Ok(draft_id)
+}
+
+struct DraftToInsert {
+    sender_address_id: String,
+    to: String,
+    cc: String,
+    subject: String,
+    /// The replied or forwarded message, under the signature.
+    quote: String,
+    replying_to_message_id: Option<String>,
+}
+
+fn insert_draft(connection: &Connection, draft: &DraftToInsert) -> Result<String> {
+    let draft_id = Ulid::generate().to_string();
+    let signature = read_sender_address(connection, &draft.sender_address_id)?.signature;
     connection.execute(
         "INSERT INTO drafts (id, sender_address_id, to_addresses, cc_addresses, subject, body,
                              replying_to_message_id, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, unixepoch())",
         params![
             draft_id,
-            sender_address_id,
-            to,
-            cc,
-            subject,
-            body_with_signature(&sender.signature, &quote),
-            replying_to
+            draft.sender_address_id,
+            draft.to,
+            draft.cc,
+            draft.subject,
+            body_with_signature(&signature, &draft.quote),
+            draft.replying_to_message_id
         ],
     )?;
-    if matches!(new_draft, NewDraft::Forward { .. }) {
-        for attachment in original.attachments() {
-            add_attachment(
-                connection,
-                &draft_id,
-                attachment.attachment_name().unwrap_or("attachment"),
-                &attachment
-                    .content_type()
-                    .map(|content_type| {
-                        format!(
-                            "{}/{}",
-                            content_type.ctype(),
-                            content_type.subtype().unwrap_or("octet-stream")
-                        )
-                    })
-                    .unwrap_or_else(|| "application/octet-stream".to_owned()),
-                &attachment.decoded(),
-            )?;
-        }
-    }
     Ok(draft_id)
+}
+
+fn parse_original(raw_message: &[u8]) -> Result<Message<'_>> {
+    MessageParser::default()
+        .parse(raw_message)
+        .ok_or_else(|| anyhow!("the original message could not be parsed"))
 }
 
 pub fn read_draft_screen(connection: &Connection, draft_id: &str) -> Result<Option<DraftScreen>> {

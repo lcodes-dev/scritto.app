@@ -57,43 +57,45 @@ pub fn next_send_at(connection: &Connection) -> Result<Option<i64>> {
     Ok(connection.query_row("SELECT min(send_at) FROM drafts", [], |row| row.get(0))?)
 }
 
+struct DraftToSend {
+    sender_address_id: String,
+    to: String,
+    cc: String,
+    bcc: String,
+    subject: String,
+    body: String,
+    replying_to_message_id: Option<String>,
+    follow_up_after_days: i64,
+}
+
 pub fn build_email(
     connection: &Connection,
     vault_folder: &Path,
     draft_id: &str,
     now: &ZonedDateTime,
 ) -> Result<EmailToSend> {
-    let (sender_address_id, to, cc, bcc, subject, body, replying_to, follow_up_after_days): (
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        Option<String>,
-        i64,
-    ) = connection.query_row(
+    let draft = connection.query_row(
         "SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body,
                 replying_to_message_id, follow_up_after_days
          FROM drafts WHERE id = ?1",
         params![draft_id],
         |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-                row.get(5)?,
-                row.get(6)?,
-                row.get(7)?,
-            ))
+            Ok(DraftToSend {
+                sender_address_id: row.get(0)?,
+                to: row.get(1)?,
+                cc: row.get(2)?,
+                bcc: row.get(3)?,
+                subject: row.get(4)?,
+                body: row.get(5)?,
+                replying_to_message_id: row.get(6)?,
+                follow_up_after_days: row.get(7)?,
+            })
         },
     )?;
-    let sender = read_sender_address(connection, &sender_address_id)?;
+    let sender = read_sender_address(connection, &draft.sender_address_id)?;
     let account_id: String = connection.query_row(
         "SELECT account_id FROM sender_addresses WHERE id = ?1",
-        params![sender_address_id],
+        params![draft.sender_address_id],
         |row| row.get(0),
     )?;
 
@@ -105,15 +107,15 @@ pub fn build_email(
     let domain = sender.email_address.rsplit('@').next().unwrap_or("localhost");
     let mut email = Message::builder()
         .from(Mailbox::new(from_name, from_address))
-        .subject(subject)
+        .subject(draft.subject)
         .date(SystemTime::UNIX_EPOCH + Duration::from_secs(now.timestamp().as_second() as u64))
         .message_id(Some(format!(
             "<{}@{domain}>",
             Ulid::generate().to_string().to_lowercase()
         )));
-    let to = people(&to)?;
-    let cc = people(&cc)?;
-    let bcc = people(&bcc)?;
+    let to = people(&draft.to)?;
+    let cc = people(&draft.cc)?;
+    let bcc = people(&draft.bcc)?;
     if to.is_empty() && cc.is_empty() && bcc.is_empty() {
         bail!("Add someone to send it to.");
     }
@@ -126,7 +128,7 @@ pub fn build_email(
     for person in bcc {
         email = email.bcc(person);
     }
-    if let Some(replying_to) = replying_to {
+    if let Some(replying_to) = draft.replying_to_message_id {
         let original = read_raw_message(connection, vault_folder, &replying_to)?;
         if let Some(original) = MessageParser::default().parse(&original)
             && let Some(original_id) = original.message_id()
@@ -142,7 +144,7 @@ pub fn build_email(
         }
     }
 
-    let text = SinglePart::plain(body);
+    let text = SinglePart::plain(draft.body);
     let mut statement = connection
         .prepare("SELECT file_name, content_type, content FROM draft_attachments WHERE draft_id = ?1 ORDER BY id")?;
     let attachments = statement
@@ -163,7 +165,7 @@ pub fn build_email(
         draft_id: draft_id.to_owned(),
         account_id,
         email,
-        follow_up_after_days,
+        follow_up_after_days: draft.follow_up_after_days,
     })
 }
 
