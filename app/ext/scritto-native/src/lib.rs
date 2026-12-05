@@ -338,6 +338,47 @@ impl Core {
         to_json(scritto()?.unsubscribe(&conversation_id).await?)
     }
 
+    /// The notes, newest first, narrowed to those with the searched words.
+    pub fn read_notes_screen(search: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_notes_screen(&search)?)
+    }
+
+    /// One note with its document, email and to-dos, or null once it's deleted.
+    pub fn read_note_detail(note_id: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_note_detail(&note_id)?)
+    }
+
+    /// Starts a note, about an email and quoting a passage of it when given them; returns its id.
+    pub fn start_note(from_message_id: Option<String>, passage: String) -> Result<String> {
+        scritto()?.start_note(from_message_id.as_deref(), &passage)
+    }
+
+    /// Keeps the editor's document (JSON); its to-do lines become to-dos.
+    pub fn save_note(note_id: String, document: String) -> Result<()> {
+        scritto()?.save_note(&note_id, &document)
+    }
+
+    /// The connected services and those that can be added.
+    pub fn read_connections_screen() -> Result<JsonValue> {
+        to_json(scritto()?.read_connections_screen()?)
+    }
+
+    /// Checks the token by importing the open items, then keeps the connection.
+    pub async fn add_connection(new_connection: JsonValue) -> Result<()> {
+        let new_connection = serde_json::from_value(new_connection)?;
+        scritto()?.add_connection(new_connection).await
+    }
+
+    /// Imports the connection's open items again.
+    pub async fn sync_connection(connection_id: String) -> Result<()> {
+        scritto()?.sync_connection(&connection_id).await
+    }
+
+    /// Removes a connection, its token and the to-dos it imported.
+    pub fn remove_connection(connection_id: String) -> Result<()> {
+        scritto()?.remove_connection(&connection_id)
+    }
+
     /// Checks the password by finding the calendars, then adds the account.
     pub async fn add_calendar_account(new_account: JsonValue) -> Result<()> {
         let new_account = serde_json::from_value(new_account)?;

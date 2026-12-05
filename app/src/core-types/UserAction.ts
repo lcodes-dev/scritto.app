@@ -4,7 +4,7 @@ export type UserAction = { "type": "openConversation", conversationId: string, }
 /**
  * Shown in the confirmation: "Tomorrow, 09:00".
  */
-timeLabel: string, } | { "type": "bringConversationBackFromLater", conversationId: string, } | { "type": "allowSender", senderAddress: string, } | { "type": "blockSender", senderAddress: string, } | { "type": "blockSendersDomain", senderAddress: string, } | { "type": "unblockSender", senderOrDomain: string, } | { "type": "alwaysLoadImagesFromSender", senderAddress: string, } | { "type": "putSenderInBundle", senderAddress: string, bundle: string, } | { "type": "sendDraft", draftId: string, } | { "type": "stopFollowingUp", messageId: string, } | { "type": "markTodoDone", todoId: string, } | { "type": "markTodoNotDone", todoId: string, } | { "type": "deleteTodo", todoId: string, } | { "type": "moveTodoToDay", todoId: string, day: string, 
+timeLabel: string, } | { "type": "bringConversationBackFromLater", conversationId: string, } | { "type": "allowSender", senderAddress: string, } | { "type": "blockSender", senderAddress: string, } | { "type": "blockSendersDomain", senderAddress: string, } | { "type": "unblockSender", senderOrDomain: string, } | { "type": "alwaysLoadImagesFromSender", senderAddress: string, } | { "type": "putSenderInBundle", senderAddress: string, bundle: string, } | { "type": "sendDraft", draftId: string, } | { "type": "stopFollowingUp", messageId: string, } | { "type": "markTodoDone", todoId: string, } | { "type": "markTodoNotDone", todoId: string, } | { "type": "deleteTodo", todoId: string, } | { "type": "deleteNote", noteId: string, } | { "type": "moveTodoToDay", todoId: string, day: string, 
 /**
  * Shown in the confirmation: "Tomorrow".
  */

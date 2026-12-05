@@ -14,6 +14,9 @@ use crate::calendar::add_calendar_on_this_computer;
 use crate::icalendar::all_day_seconds;
 use crate::mail_store::{NewMessage, save_new_message};
 use crate::reminders::add_reminder;
+use serde_json::json;
+
+use crate::notes::{save_note, start_note};
 use crate::todos::{add_list, add_step};
 
 const DEMO_ACCOUNTS: [(&str, &str, &str, &str); 2] = [
@@ -329,6 +332,37 @@ fn add_demo_plans(connection: &Connection, now: &ZonedDateTime) -> Result<()> {
          VALUES ('demo-holiday', ?1, 'demo-holiday', 'Holiday', ?2, ?3, 1, unixepoch())",
         params![personal, all_day_seconds(day(5)), all_day_seconds(day(6))],
     )?;
+    add_demo_notes(connection, &newest_email, now)
+}
+
+fn add_demo_notes(connection: &Connection, newest_email: &str, now: &ZonedDateTime) -> Result<()> {
+    let paragraph = |text: &str| json!({ "type": "paragraph", "content": [{ "type": "text", "text": text }] });
+    let heading = |level: u8, text: &str| json!({ "type": "heading", "attrs": { "level": level }, "content": [{ "type": "text", "text": text }] });
+    let bullets = |items: &[&str]| json!({ "type": "bulletList", "content": items.iter().map(|item| json!({ "type": "listItem", "content": [paragraph(item)] })).collect::<Vec<_>>() });
+    let checklist = |items: &[(&str, bool)]| {
+        json!({ "type": "taskList", "content": items.iter().map(|(item, checked)| json!({
+            "type": "taskItem", "attrs": { "checked": checked }, "content": [paragraph(item)]
+        })).collect::<Vec<_>>() })
+    };
+    let call_with_kiko = json!({ "type": "doc", "content": [
+        heading(1, "Call with Kiko"),
+        heading(2, "Agenda"),
+        bullets(&["Launch date: Anna wants January", "B2B price lists per customer, imported from their ERP as CSV"]),
+        json!({ "type": "blockquote", "content": [paragraph("Can we move the launch to January? Our warehouse closes for inventory in December.")] }),
+        checklist(&[("Ask Paolo about the test window", true), ("Send the revised timeline after the call", false)]),
+        heading(2, "Decisions"),
+        paragraph("TODO: confirm the new launch date to Anna in writing"),
+    ]});
+    let note_id = start_note(connection, Some(newest_email), "", now)?;
+    save_note(connection, &note_id, &call_with_kiko.to_string(), now)?;
+
+    let lisbon = json!({ "type": "doc", "content": [
+        heading(1, "Lisbon in May"),
+        paragraph("Flights from Bergamo, 9 May. Areas: Principe Real or Alfama."),
+        checklist(&[("Compare two hotels", false)]),
+    ]});
+    let note_id = start_note(connection, None, "", now)?;
+    save_note(connection, &note_id, &lisbon.to_string(), now)?;
     Ok(())
 }
 

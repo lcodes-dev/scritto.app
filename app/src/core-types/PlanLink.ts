@@ -2,7 +2,7 @@
 
 export type PlanLink = { 
 /**
- * "todo", "event" or "reminder"
+ * "todo", "event", "reminder" or "note"
  */
 kind: string, id: string, 
 /**

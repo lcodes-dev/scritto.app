@@ -108,3 +108,9 @@
 - Themes: titles use the bundled Newsreader and Fraunces fonts; body text stays in the system font in every theme
   (the prototype used Geist, and Cantarell for Adwaita). Sage's titles use Newsreader in place of Iowan Old Style,
   which only Macs have.
+- Notes: a passage selected in an email is quoted in the new note, but the email does not keep it highlighted.
+  Reading the selection was checked on Linux only; check the Note button with a selection on a Mac.
+- Notes: to-dos from a note's lines have no day until one is set in To-do; notes can't be pinned to a day yet.
+- Connections sign in with a token the person makes (no browser sign-in), and import into To-do only: Linear cycle
+  ends and GitHub milestones in the calendar, and hiding GitHub's notification emails about imported items, are
+  still to do.

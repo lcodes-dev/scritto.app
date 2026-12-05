@@ -1,6 +1,6 @@
 // One to-do, top to bottom: title, chips (day, reminder, list, Block time),
 // notes, steps and the email it came from. Every change is saved at once.
-import { signal, Text, View } from "nsh";
+import { openUrl, signal, Text, View } from "nsh";
 import { Button as BaseButton, Calendar, Input, Popover } from "nsh/base";
 import type { TodoChanges } from "./core-types/TodoChanges";
 import type { TodoDetail } from "./core-types/TodoDetail";
@@ -18,6 +18,7 @@ import {
   showConversation,
   showEvent,
   todos,
+  showNote,
 } from "./store";
 import { PickedDayAndTime } from "./TimePickers";
 import { Button } from "./ui/Button";
@@ -101,6 +102,24 @@ export function TodoPanel(props: { todo: TodoDetail }) {
               />
               <Text class="text-xs text-faint">Replying ticks this off.</Text>
             </View>
+          </View>
+        )}
+      </If>
+      <If when={todo().note}>
+        {(note) => (
+          <View class="ml-8 flex-row">
+            <Button label={`Note · ${note().title}`} icon="note" onPress={() => showNote(note().noteId)} />
+          </View>
+        )}
+      </If>
+      <If when={todo().imported}>
+        {(imported) => (
+          <View class="ml-8 flex-row">
+            <Button
+              label={`Open ${imported().label} in ${imported().serviceName}`}
+              icon="arrow"
+              onPress={() => openUrl(imported().address)}
+            />
           </View>
         )}
       </If>

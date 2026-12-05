@@ -72,7 +72,7 @@ test("a typed time puts a conversation off, and Later lists it until it is broug
   await app.type("label:Type when it comes back", "tomorrow 8am");
   await app.keyboard.press("enter");
   await app.waitFor("text:Later: Tomorrow, 08:00");
-  await app.keyboard.press("mod+5");
+  await app.keyboard.press("mod+6");
   await app.press("text:The Weekly Desk");
   await app.press("label:Bring back");
   await app.waitFor("text:Back in the inbox");
@@ -218,6 +218,36 @@ test("the theme and light or dark chosen in Settings are kept for the next start
   expect(reopened.accessibility("label:Sage theme")?.selected).toBe(true);
   expect(reopened.accessibility("label:Dark appearance")?.selected).toBe(true);
   expect(reopened.accessibility("label:Paper theme")?.selected).toBe(false);
+});
+
+test("a checklist item typed in a note shows up in To-do, linked to the note", async () => {
+  const app = await openWithDemoMail();
+  await app.press("label:Notes");
+  await app.press("label:New note");
+  await app.type("label:Note", "Launch party");
+  await app.keyboard.press("enter");
+  await app.type("label:Note", "[ ] Book the terrace");
+  await app.wait(800);
+  await app.waitFor("text:In your To-do list  1");
+  await app.press("label:Open the to-do Book the terrace");
+  await app.waitFor("label:Note · Launch party");
+});
+
+test("a note about an email is started from the email and links back to it", async () => {
+  const app = await openWithDemoMail();
+  await app.press("text:Your account is on hold");
+  await app.press("label:Note");
+  await app.waitFor("label:Open the email Your account is on hold");
+  await app.waitFor("label:Delete");
+});
+
+test("Connections lists the services to import from, and Jira asks for its site", async () => {
+  const app = await openWithDemoMail();
+  await app.press("label:Connections");
+  await app.waitFor("text:Open issues assigned to you");
+  await app.press("label:Connect Jira");
+  await app.waitFor("label:Jira site");
+  await app.waitFor("label:Jira token");
 });
 
 // Runs last: the other tests use the Studio account's mail.

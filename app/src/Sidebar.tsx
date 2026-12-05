@@ -137,6 +137,7 @@ export function Sidebar() {
       />
       <PageItem label="To-do" icon="todo" target="todo" count={sidebar().openTodos} />
       <PageItem label="Calendar" icon="calendar" target="calendar" count={0} />
+      <PageItem label="Notes" icon="note" target="notes" count={0} />
       <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-semibold text-sidebar-faint">
         Accounts
       </Text>
@@ -146,6 +147,7 @@ export function Sidebar() {
       <PageItem label="Add account" icon="add" target="addAccount" count={0} />
       <View class="flex-1" />
       <View class="-mx-2.5 mb-2 border-t border-sidebar-border" />
+      <PageItem label="Connections" icon="plug" target="connections" count={0} />
       <PageItem label="Settings" icon="settings" target="settings" count={0} />
       <SyncStatus />
     </View>

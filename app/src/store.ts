@@ -8,6 +8,7 @@ import { Core } from "scritto-native";
 import type { ActionResult } from "./core-types/ActionResult";
 import type { CalendarScreen } from "./core-types/CalendarScreen";
 import type { CalendarView } from "./core-types/CalendarView";
+import type { ConnectionsScreen } from "./core-types/ConnectionsScreen";
 import type { ConversationScreen } from "./core-types/ConversationScreen";
 import type { DraftChanges } from "./core-types/DraftChanges";
 import type { DraftScreen } from "./core-types/DraftScreen";
@@ -20,10 +21,13 @@ import type { InboxScreen } from "./core-types/InboxScreen";
 import type { LaterChoice } from "./core-types/LaterChoice";
 import type { LicenceScreen } from "./core-types/LicenceScreen";
 import type { NewCalendarAccount } from "./core-types/NewCalendarAccount";
+import type { NewConnection } from "./core-types/NewConnection";
 import type { NewDraft } from "./core-types/NewDraft";
 import type { NewEvent } from "./core-types/NewEvent";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
 import type { NewTodo } from "./core-types/NewTodo";
+import type { NoteDetail } from "./core-types/NoteDetail";
+import type { NotesScreen } from "./core-types/NotesScreen";
 import type { NewRule } from "./core-types/NewRule";
 import type { RulesScreen } from "./core-types/RulesScreen";
 import type { SettingsScreen } from "./core-types/SettingsScreen";
@@ -45,6 +49,8 @@ export type Page =
   | "later"
   | "todo"
   | "calendar"
+  | "notes"
+  | "connections"
   | "addAccount"
   | "senderAddresses"
   | "rules"
@@ -80,6 +86,10 @@ const shownTodoDetail = signal<TodoDetail | null>(null);
 const chosenCalendarView = signal<CalendarView>({ kind: "week", day: "" });
 const calendarScreen = signal(readCalendarScreen());
 const shownEventDetail = signal<EventDetail | null>(null);
+const typedNoteSearch = signal("");
+const notesScreen = signal(Core.readNotesScreen("") as NotesScreen);
+const shownNoteDetail = signal<NoteDetail | null>(null);
+const connectionsScreen = signal(Core.readConnectionsScreen() as ConnectionsScreen);
 /** What each notification shown in this run opens when pressed. */
 const notificationTargets = new Map<string, string>();
 
@@ -104,6 +114,10 @@ export const shownTodo = () => shownTodoDetail();
 export const calendar = () => calendarScreen();
 export const calendarView = () => chosenCalendarView();
 export const shownEvent = () => shownEventDetail();
+export const notes = () => notesScreen();
+export const noteSearch = () => typedNoteSearch();
+export const shownNote = () => shownNoteDetail();
+export const connections = () => connectionsScreen();
 
 /** The shown email's HTML, with its remote images once they are loaded. */
 export function shownBodyHtml() {
@@ -543,6 +557,49 @@ function setConversation(screen: ConversationScreen | null) {
   if (shown?.hasRemoteImages && shown.alwaysLoadImagesFromSender && !imagesAreLoaded()) loadImages();
 }
 
+export function searchNotes(search: string) {
+  typedNoteSearch.set(search);
+  notesScreen.set(Core.readNotesScreen(search) as NotesScreen);
+}
+
+/** Shows the note in the editor of the Notes page. */
+export function showNote(noteId: string) {
+  goToPage("notes");
+  shownNoteDetail.set(Core.readNoteDetail(noteId) as NoteDetail | null);
+}
+
+export function closeNote() {
+  shownNoteDetail.set(null);
+}
+
+/** Starts a note, about an email and quoting a passage of it when given them, and shows it. */
+export function startNote(fromMessageId: string | null, passage: string) {
+  showNote(Core.startNote(fromMessageId, passage) as string);
+}
+
+export function saveNote(noteId: string, document: string) {
+  Core.saveNote(noteId, document);
+}
+
+/** Resolves with what went wrong, or null once the connection imported its items. */
+export async function addConnection(newConnection: NewConnection): Promise<string | null> {
+  try {
+    await Core.addConnection(newConnection);
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+export async function syncConnection(connectionId: string) {
+  // What went wrong is kept on the connection, where the page shows it.
+  await Core.syncConnection(connectionId).catch(() => {});
+}
+
+export function removeConnection(connectionId: string) {
+  Core.removeConnection(connectionId);
+}
+
 /** Asks once for the permission, when the person first sets a reminder or alert. */
 async function askToShowNotifications() {
   if ((await Notifications.permission()) === "default") await Notifications.requestPermission();
@@ -573,6 +630,12 @@ function readScreensOnDisplay() {
     const todo = shownTodoDetail();
     if (todo) shownTodoDetail.set(readTodoDetail(todo.todoId));
   }
+  if (currentPage() === "notes") {
+    notesScreen.set(Core.readNotesScreen(typedNoteSearch()) as NotesScreen);
+    const note = shownNoteDetail();
+    if (note) shownNoteDetail.set(Core.readNoteDetail(note.noteId) as NoteDetail | null);
+  }
+  if (currentPage() === "connections") connectionsScreen.set(Core.readConnectionsScreen() as ConnectionsScreen);
   if (currentPage() === "calendar") {
     calendarScreen.set(readCalendarScreen());
     const event = shownEventDetail();

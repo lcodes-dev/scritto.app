@@ -1,7 +1,7 @@
 // One conversation, drawn over the list it was opened from. Back (or Esc)
 // returns. Its messages are cards, oldest first: the shown one open, the others
 // folded; a reply box sits at the bottom.
-import { openUrl, Scroll, signal, Text, View, WebView } from "nsh";
+import { openUrl, Scroll, signal, Text, View, WebView, type WebViewRef } from "nsh";
 import { Button as BaseButton, Input, Menu } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
@@ -22,6 +22,8 @@ import {
   showTodo,
   startDraft,
   type Page,
+  showNote,
+  startNote,
 } from "../store";
 import { BundleBar } from "../BundleBar";
 import { writeEmail } from "../Composer";
@@ -54,6 +56,8 @@ const BACK_LABELS: Record<Page, string> = {
   later: "Later",
   todo: "To-do",
   calendar: "Calendar",
+  notes: "Notes",
+  connections: "Back",
   addAccount: "Back",
   senderAddresses: "Back",
   rules: "Rules",
@@ -67,6 +71,10 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
   const shownIndex = () => props.conversation.messages.findIndex((message) => message.isShown);
   const messagesBefore = () => props.conversation.messages.slice(0, shownIndex());
   const messagesAfter = () => props.conversation.messages.slice(shownIndex() + 1);
+  let bodyView: WebViewRef | undefined;
+  const noteAboutEmail = async () => {
+    startNote(shown().messageId, await selectedTextIn(bodyView));
+  };
   return (
     <View class="absolute inset-0 bg-card">
       <View class="h-[50px] flex-row items-center gap-0.5 border-b border-border px-4">
@@ -102,6 +110,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
         <TodoFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
         <EventFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
         <ReminderFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
+        <Button label="Note" icon="note" look="quiet" hint="A note about this email; a passage you selected is quoted in it" onPress={noteAboutEmail} />
         <View class="flex-1" />
         <MoreMenu conversation={props.conversation} />
       </View>
@@ -136,6 +145,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
           <ShownMessageHeader conversation={props.conversation} />
           <View class="flex-1 px-3.5">
             <WebView
+              ref={(view) => (bodyView = view)}
               html={pageForEmailBody(shownBodyHtml())}
               javaScriptEnabled={false}
               incognito
@@ -305,14 +315,25 @@ function MoreMenu(props: { conversation: ConversationScreen }) {
   );
 }
 
-const PLAN_LINK_ICONS = { todo: "todo", event: "calendar", reminder: "bell" } as const;
+/** The text the person selected in the email, or nothing where it can't be read. */
+async function selectedTextIn(bodyView: WebViewRef | undefined) {
+  try {
+    const { value } = (await bodyView?.evaluate("String(window.getSelection())", { timeout: 1000 })) ?? { value: "" };
+    return typeof value === "string" ? value : "";
+  } catch {
+    return "";
+  }
+}
 
-/** A to-do, event or reminder made from this email: pressing it opens it. */
+const PLAN_LINK_ICONS = { todo: "todo", event: "calendar", reminder: "bell", note: "note" } as const;
+
+/** A to-do, event, reminder or note made from this email: pressing it opens it. */
 function PlanLinkChip(props: { link: PlanLink }) {
   const open = () => {
     if (props.link.kind === "todo") showTodo(props.link.id);
     if (props.link.kind === "event") showEvent(props.link.id);
     if (props.link.kind === "reminder") goToPage("calendar");
+    if (props.link.kind === "note") showNote(props.link.id);
   };
   return (
     <ChipButton

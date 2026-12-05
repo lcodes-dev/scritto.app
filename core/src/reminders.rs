@@ -61,12 +61,13 @@ pub fn add_reminder(
 }
 
 /// Replying ticks off the open to-dos and reminders made from the conversation the reply is in.
+/// The to-dos of a note's lines stay: the note's lines say when they are done.
 pub fn tick_off_plans_for_reply(connection: &Connection, reply_message_id: &str, now: &ZonedDateTime) -> Result<()> {
-    for table in ["todos", "reminders"] {
+    for (table, which) in [("todos", "note_id IS NULL"), ("reminders", "1")] {
         connection.execute(
             &format!(
                 "UPDATE {table} SET done_at = ?2
-                 WHERE done_at IS NULL AND from_message_id IN (
+                 WHERE done_at IS NULL AND {which} AND from_message_id IN (
                      SELECT id FROM messages WHERE conversation_id =
                          (SELECT conversation_id FROM messages WHERE id = ?1))"
             ),

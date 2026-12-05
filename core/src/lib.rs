@@ -5,6 +5,7 @@ mod bundles;
 mod caldav;
 mod calendar;
 mod calendar_sync;
+mod connections;
 mod conversation;
 mod database;
 mod demo_mailbox;
@@ -22,6 +23,7 @@ mod mail_store;
 mod mail_sync;
 mod mbox;
 mod mcp_server;
+mod notes;
 mod notifications;
 mod outbox;
 mod phishing_hints;
@@ -68,12 +70,14 @@ pub use calendar::{
     MiniDay, MiniMonth, ShownEvent,
 };
 pub use calendar_sync::NewCalendarAccount;
+pub use connections::{ConnectionRow, ConnectionsScreen, NewConnection, ServiceToAdd};
 pub use conversation::{ConversationMessage, ConversationScreen, PlanLink, ShownMessage};
 pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, SenderChoice};
 pub use events::{EventChanges, EventDetail, EventTodo, NewEvent};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
 pub use later_times::LaterChoice;
 pub use licence::{LicenceScreen, make_code as make_licence_code};
+pub use notes::{NoteDetail, NoteGroup, NoteRow, NoteTodo, NotesScreen};
 pub use notifications::DueNotification;
 pub use reminders::ReminderRow;
 pub use rules::{NewRule, RuleChoice, RuleRow, RulesScreen};
@@ -83,8 +87,8 @@ pub use settings::{SettingSwitch, SettingsScreen};
 pub use sidebar::{SidebarAccount, SidebarScreen};
 pub use today::{NoReplyYet, NotSentEmail, PlanRow, TodayRow, TodayScreen, TodaySection};
 pub use todos::{
-    DayChoice, LinkedEvent, NewTodo, SourceEmail, TimeChoice, TodoChanges, TodoDetail, TodoGroup, TodoList, TodoRow,
-    TodoScreen, TodoStep, TypedTodo,
+    DayChoice, ImportedLink, LinkedEvent, NewTodo, NoteLink, SourceEmail, TimeChoice, TodoChanges, TodoDetail,
+    TodoGroup, TodoList, TodoRow, TodoScreen, TodoStep, TypedTodo,
 };
 pub use unsubscribe::UnsubscribeResult;
 pub use user_actions::{ActionResult, UserAction};
@@ -120,6 +124,7 @@ static NETWORK_RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 const LONGEST_IDLE: Duration = Duration::from_secs(25 * 60);
 const CHECK_WITHOUT_IDLE_EVERY: Duration = Duration::from_secs(2 * 60);
 const SYNC_CALENDARS_EVERY: Duration = Duration::from_secs(5 * 60);
+const SYNC_CONNECTIONS_EVERY: Duration = Duration::from_secs(5 * 60);
 const SYNC_JMAP_ACCOUNTS_EVERY: Duration = Duration::from_secs(60);
 
 impl Scritto {
@@ -406,6 +411,99 @@ impl Scritto {
         Ok(())
     }
 
+    pub fn read_notes_screen(&self, search: &str) -> Result<NotesScreen> {
+        notes::read_notes_screen(&self.screens(), search, &self.now())
+    }
+
+    /// The note as the editor shows it, or None once it's deleted.
+    pub fn read_note_detail(&self, note_id: &str) -> Result<Option<NoteDetail>> {
+        notes::read_note_detail(&self.screens(), note_id, &self.now())
+    }
+
+    /// Starts a note, about an email and quoting a passage of it when given them.
+    pub fn start_note(&self, from_message_id: Option<&str>, passage: &str) -> Result<String> {
+        let note_id = notes::start_note(&self.changes(), from_message_id, passage, &self.now())?;
+        self.announce_change();
+        Ok(note_id)
+    }
+
+    /// Keeps the editor's document; its to-do lines become to-dos.
+    pub fn save_note(&self, note_id: &str, document: &str) -> Result<()> {
+        notes::save_note(&self.changes(), note_id, document, &self.now())?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn read_connections_screen(&self) -> Result<ConnectionsScreen> {
+        connections::read_connections_screen(&self.screens(), &self.now())
+    }
+
+    /// Checks the token by importing the open items, then keeps the connection.
+    pub async fn add_connection(self: &Arc<Self>, new_connection: NewConnection) -> Result<()> {
+        let server_address = connections::server_address_of(&new_connection)?;
+        let items = self
+            .fetch_open_items(
+                &new_connection.service,
+                &server_address,
+                &new_connection.user_name,
+                &new_connection.token,
+            )
+            .await?;
+        let connection_id = connections::insert_connection(
+            &self.changes(),
+            &new_connection.service,
+            &server_address,
+            new_connection.user_name.trim(),
+        )?;
+        self.secrets.save(&connection_id, &new_connection.token)?;
+        connections::keep_imported_todos(&self.changes(), &connection_id, &items, &self.now())?;
+        connections::record_sync_result(&self.changes(), &connection_id, None)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn remove_connection(&self, connection_id: &str) -> Result<()> {
+        connections::remove_connection(&self.changes(), connection_id)?;
+        self.secrets.remove(connection_id).ok();
+        self.announce_change();
+        Ok(())
+    }
+
+    /// Imports the open items again; what went wrong is kept on the connection too.
+    pub async fn sync_connection(self: &Arc<Self>, connection_id: &str) -> Result<()> {
+        let (service, server_address, user_name) = connections::read_connection(&self.changes(), connection_id)?;
+        let token = self.secrets.read(connection_id)?;
+        let result = self
+            .fetch_open_items(&service, &server_address, &user_name, &token)
+            .await;
+        let problem = result.as_ref().err().map(|error| error.to_string());
+        if let Ok(items) = &result {
+            connections::keep_imported_todos(&self.changes(), connection_id, items, &self.now())?;
+        }
+        connections::record_sync_result(&self.changes(), connection_id, problem.as_deref())?;
+        self.announce_change();
+        result.map(|_| ())
+    }
+
+    async fn fetch_open_items(
+        &self,
+        service: &str,
+        server_address: &str,
+        user_name: &str,
+        token: &str,
+    ) -> Result<Vec<connections::ImportedItem>> {
+        let (service, server_address, user_name, token) = (
+            service.to_owned(),
+            server_address.to_owned(),
+            user_name.to_owned(),
+            token.trim().to_owned(),
+        );
+        let today = self.now().date().to_string();
+        NETWORK_RUNTIME
+            .spawn(async move { connections::fetch_open_items(&service, &server_address, &user_name, &token, &today).await })
+            .await?
+    }
+
     pub fn read_todo_screen(&self, list_id: Option<&str>) -> Result<TodoScreen> {
         todos::read_todo_screen(&self.screens(), list_id, &self.now())
     }
@@ -685,6 +783,7 @@ impl Scritto {
         NETWORK_RUNTIME.spawn(Arc::clone(self).announce_timed_changes());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_sending_outbox());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_calendars_in_sync());
+        NETWORK_RUNTIME.spawn(Arc::clone(self).keep_connections_in_sync());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_mcp_server_running());
         for account_id in accounts::accounts_to_sync(&self.screens())? {
             self.start_syncing_account(&account_id);
@@ -810,6 +909,16 @@ impl Scritto {
                 _ = tokio::time::sleep(wait) => {}
                 _ = self.wait_for_user_change(seen_user_change) => {}
             }
+        }
+    }
+
+    async fn keep_connections_in_sync(self: Arc<Self>) {
+        loop {
+            let connection_ids = connections::connection_ids(&self.screens()).unwrap_or_default();
+            for connection_id in connection_ids {
+                let _ = self.sync_connection(&connection_id).await;
+            }
+            tokio::time::sleep(SYNC_CONNECTIONS_EVERY).await;
         }
     }
 

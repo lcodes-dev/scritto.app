@@ -10,9 +10,11 @@ import { openComposer, undoLastAction, writeEmail, writeEmailFromLink } from "./
 import { ConfirmationToast } from "./src/ConfirmationToast";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { CalendarPage } from "./src/pages/CalendarPage";
+import { ConnectionsPage } from "./src/pages/ConnectionsPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
 import { LicencePage } from "./src/pages/LicencePage";
+import { NotesPage } from "./src/pages/NotesPage";
 import { RulesPage } from "./src/pages/RulesPage";
 import { SettingsPage } from "./src/pages/SettingsPage";
 import { SenderAddressesPage } from "./src/pages/SenderAddressesPage";
@@ -39,7 +41,8 @@ keymap.bind("mod+1", () => goToPage("today"));
 keymap.bind("mod+2", () => showInboxOf(null));
 keymap.bind("mod+3", () => goToPage("todo"));
 keymap.bind("mod+4", () => goToPage("calendar"));
-keymap.bind("mod+5", () => goToPage("later"));
+keymap.bind("mod+5", () => goToPage("notes"));
+keymap.bind("mod+6", () => goToPage("later"));
 keymap.bind("mod+k", openCommandPalette);
 keymap.bind("escape", closeConversation);
 keymap.bind("mod+z", undoLastAction);
@@ -93,6 +96,12 @@ function CurrentPage() {
       </If>
       <If when={page() === "calendar"}>
         <CalendarPage />
+      </If>
+      <If when={page() === "notes"}>
+        <NotesPage />
+      </If>
+      <If when={page() === "connections"}>
+        <ConnectionsPage />
       </If>
       <If when={page() === "addAccount"}>
         <AddAccountPage isWelcome={false} />

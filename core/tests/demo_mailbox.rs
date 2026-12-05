@@ -533,7 +533,10 @@ async fn replying_ticks_off_the_todo_made_from_the_email() {
         .unwrap()
         .unwrap();
     let links: Vec<&str> = conversation.links.iter().map(|link| link.label.as_str()).collect();
-    assert_eq!(links, ["To-do · Today", "Call with Kiko · Today 15:00"]);
+    assert_eq!(
+        links,
+        ["To-do · Today", "Call with Kiko · Today 15:00", "Note · Call with Kiko"]
+    );
 
     let draft_id = scritto
         .start_draft(&NewDraft::Reply {
@@ -550,7 +553,8 @@ async fn replying_ticks_off_the_todo_made_from_the_email() {
         .read_conversation_screen(&conversation_id, None)
         .unwrap()
         .unwrap();
-    assert_eq!(conversation.links.len(), 1);
+    let links: Vec<&str> = conversation.links.iter().map(|link| link.label.as_str()).collect();
+    assert_eq!(links, ["Call with Kiko · Today 15:00", "Note · Call with Kiko"]);
 }
 
 fn bundle_filter(bundle: &str) -> InboxFilters {
@@ -723,4 +727,59 @@ fn the_chosen_theme_and_appearance_are_kept_and_unknown_ones_refused() {
         (settings.theme.as_str(), settings.appearance.as_str()),
         ("sage", "dark")
     );
+}
+
+#[test]
+fn a_note_about_an_email_shows_on_its_conversation_and_its_todos_go_with_it_until_undone() {
+    let (_profile, scritto) = demo_with_messages(50);
+    let row = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows.remove(0);
+    let conversation = scritto
+        .read_conversation_screen(&row.conversation_id, None)
+        .unwrap()
+        .unwrap();
+    let message_id = conversation.shown_message.message_id.clone();
+    let note_id = scritto
+        .start_note(Some(&message_id), "Booked the place for 8pm")
+        .unwrap();
+    let note = scritto.read_note_detail(&note_id).unwrap().unwrap();
+    assert_eq!(note.title, conversation.subject);
+    assert_eq!(note.email.unwrap().message_id, message_id);
+    let notes = scritto.read_notes_screen("booked").unwrap();
+    assert_eq!(notes.groups[0].rows[0].preview, "Booked the place for 8pm");
+
+    let document = note.document.replace(
+        r#"{"type":"paragraph"}"#,
+        r#"{"type":"paragraph","content":[{"type":"text","text":"TODO: tell Marco"}]}"#,
+    );
+    scritto.save_note(&note_id, &document).unwrap();
+    let conversation = scritto
+        .read_conversation_screen(&row.conversation_id, None)
+        .unwrap()
+        .unwrap();
+    let labels: Vec<&str> = conversation.links.iter().map(|link| link.label.as_str()).collect();
+    assert!(
+        labels.contains(&format!("Note · {}", conversation.subject).as_str()),
+        "{labels:?}"
+    );
+    let todo_titles = || -> Vec<String> {
+        let screen = scritto.read_todo_screen(None).unwrap();
+        screen
+            .groups
+            .into_iter()
+            .flat_map(|group| group.rows)
+            .map(|row| row.title)
+            .collect()
+    };
+    assert!(todo_titles().contains(&"tell Marco".to_owned()));
+
+    scritto
+        .perform_user_action(UserAction::DeleteNote {
+            note_id: note_id.clone(),
+        })
+        .unwrap();
+    assert!(scritto.read_note_detail(&note_id).unwrap().is_none());
+    assert!(!todo_titles().contains(&"tell Marco".to_owned()));
+    scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
+    assert!(scritto.read_note_detail(&note_id).unwrap().is_some());
+    assert!(todo_titles().contains(&"tell Marco".to_owned()));
 }

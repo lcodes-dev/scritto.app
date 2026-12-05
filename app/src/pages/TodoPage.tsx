@@ -1,6 +1,6 @@
 // To-do: one column of to-dos by when they are due, with the picked one's
 // details beside it. Typing "Call Anna tomorrow #work" sets the day and list.
-import { Scroll, signal, Text, View } from "nsh";
+import { openUrl, Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input, Popover } from "nsh/base";
 import type { TodoList } from "../core-types/TodoList";
 import type { TodoRow } from "../core-types/TodoRow";
@@ -255,6 +255,19 @@ function TodoRowView(props: { row: TodoRow }) {
           </If>
           <If when={row().fromSender}>
             <MetaItem icon="mail" text={row().fromSender} />
+          </If>
+          <If when={row().note}>{(note) => <MetaItem icon="note" text={note().title} />}</If>
+          <If when={row().imported}>
+            {(imported) => (
+              <BaseButton
+                onPress={() => openUrl(imported().address)}
+                accessibilityLabel={`Open ${imported().label} in ${imported().serviceName}`}
+                class="flex-row items-center gap-1 rounded-[5px] px-1 hover:bg-hover"
+              >
+                <Text class="text-xs text-muted-foreground">{`${imported().serviceName} ${imported().label}`}</Text>
+                <Icon name="arrow" size={11} color="faint" />
+              </BaseButton>
+            )}
           </If>
           <View class="flex-1" />
           <If when={row().listName}>

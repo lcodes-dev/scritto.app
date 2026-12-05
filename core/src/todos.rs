@@ -64,6 +64,57 @@ pub struct TodoRow {
     pub list_name: String,
     pub colour: String,
     pub is_done: bool,
+    /// The note whose line it is.
+    pub note: Option<NoteLink>,
+    /// The item it was imported from.
+    pub imported: Option<ImportedLink>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NoteLink {
+    pub note_id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ImportedLink {
+    /// "GitHub"
+    pub service_name: String,
+    /// "kiko-shop#231"
+    pub label: String,
+    /// Where it opens in its own app.
+    pub address: String,
+}
+
+/// The note and imported item of a to-do, from the columns `ORIGIN_COLUMNS` reads at `first`.
+const ORIGIN_COLUMNS: &str = "notes.id, notes.title, connections.service, todos.imported_label, todos.imported_address";
+const ORIGIN_JOINS: &str = "LEFT JOIN notes ON notes.id = todos.note_id
+         LEFT JOIN connections ON connections.id = todos.connection_id";
+
+fn origin_of(row: &rusqlite::Row, first: usize) -> rusqlite::Result<(Option<NoteLink>, Option<ImportedLink>)> {
+    let note_id: Option<String> = row.get(first)?;
+    let service: Option<String> = row.get(first + 2)?;
+    let note = match note_id {
+        Some(note_id) => Some(NoteLink {
+            note_id,
+            title: row.get(first + 1)?,
+        }),
+        None => None,
+    };
+    let imported = match service {
+        Some(service) => Some(ImportedLink {
+            service_name: crate::connections::service(&service)
+                .map_or(service.clone(), |service| service.name.to_owned()),
+            label: row.get::<_, Option<String>>(first + 3)?.unwrap_or_default(),
+            address: row.get::<_, Option<String>>(first + 4)?.unwrap_or_default(),
+        }),
+        None => None,
+    };
+    Ok((note, imported))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -101,6 +152,8 @@ pub struct TodoDetail {
     pub blocked_time: Option<LinkedEvent>,
     pub is_done: bool,
     pub created_label: String,
+    pub note: Option<NoteLink>,
+    pub imported: Option<ImportedLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -269,18 +322,19 @@ fn read_rows(
     now: &ZonedDateTime,
 ) -> Result<Vec<(TodoRow, Option<Date>)>> {
     let today = now.date();
-    let mut statement = connection.prepare(
+    let mut statement = connection.prepare(&format!(
         "SELECT todos.id, todos.title, todos.due_on, todos.remind_at, todos.notes != '',
                 (SELECT count(*) FROM todo_steps WHERE todo_id = todos.id AND is_done),
                 (SELECT count(*) FROM todo_steps WHERE todo_id = todos.id),
                 coalesce(messages.sender_name, ''), coalesce(todo_lists.name, ''), todo_lists.colour,
-                todos.done_at IS NOT NULL
+                todos.done_at IS NOT NULL, {ORIGIN_COLUMNS}
          FROM todos
          LEFT JOIN todo_lists ON todo_lists.id = todos.list_id
          LEFT JOIN messages ON messages.id = todos.from_message_id
+         {ORIGIN_JOINS}
          WHERE todos.deleted_at IS NULL AND (?1 IS NULL OR todos.list_id = ?1)
-         ORDER BY todos.done_at IS NOT NULL, coalesce(todos.due_on, '9999'), todos.done_at DESC, todos.created_at",
-    )?;
+         ORDER BY todos.done_at IS NOT NULL, coalesce(todos.due_on, '9999'), todos.done_at DESC, todos.created_at"
+    ))?;
     let rows = statement
         .query_map(params![list_id], |row| {
             let due_on: Option<String> = row.get(2)?;
@@ -290,6 +344,7 @@ fn read_rows(
             let steps: u32 = row.get(6)?;
             let colour: Option<String> = row.get(9)?;
             let is_done: bool = row.get(10)?;
+            let (note, imported) = origin_of(row, 11)?;
             Ok((
                 TodoRow {
                     todo_id: row.get(0)?,
@@ -308,6 +363,8 @@ fn read_rows(
                     list_name: row.get(8)?,
                     colour: colour.unwrap_or_else(|| NO_LIST_COLOUR.to_owned()),
                     is_done,
+                    note,
+                    imported,
                 },
                 due_on,
             ))
@@ -331,11 +388,14 @@ pub fn read_todo_detail(connection: &Connection, todo_id: &str, now: &ZonedDateT
     let today = now.date();
     let todo = connection
         .query_row(
-            "SELECT todos.title, todos.notes, todos.due_on, todos.remind_at, todos.list_id,
-                    coalesce(todo_lists.name, ''), todo_lists.colour, todos.from_message_id,
-                    todos.done_at IS NOT NULL, todos.created_at
-             FROM todos LEFT JOIN todo_lists ON todo_lists.id = todos.list_id
-             WHERE todos.id = ?1 AND todos.deleted_at IS NULL",
+            &format!(
+                "SELECT todos.title, todos.notes, todos.due_on, todos.remind_at, todos.list_id,
+                        coalesce(todo_lists.name, ''), todo_lists.colour, todos.from_message_id,
+                        todos.done_at IS NOT NULL, todos.created_at, {ORIGIN_COLUMNS}
+                 FROM todos LEFT JOIN todo_lists ON todo_lists.id = todos.list_id
+                 {ORIGIN_JOINS}
+                 WHERE todos.id = ?1 AND todos.deleted_at IS NULL"
+            ),
             params![todo_id],
             |row| {
                 let due_on: Option<String> = row.get(2)?;
@@ -343,6 +403,13 @@ pub fn read_todo_detail(connection: &Connection, todo_id: &str, now: &ZonedDateT
                 let colour: Option<String> = row.get(6)?;
                 let from_message_id: Option<String> = row.get(7)?;
                 let created_at: i64 = row.get(9)?;
+                let (note, imported) = origin_of(row, 10)?;
+                let made_from = match (&note, &imported, &from_message_id) {
+                    (Some(_), _, _) => "Made from a note".to_owned(),
+                    (_, Some(imported), _) => format!("Imported from {}", imported.service_name),
+                    (_, _, Some(_)) => "Made from an email".to_owned(),
+                    _ => "Added".to_owned(),
+                };
                 Ok((
                     TodoDetail {
                         todo_id: todo_id.to_owned(),
@@ -362,11 +429,13 @@ pub fn read_todo_detail(connection: &Connection, todo_id: &str, now: &ZonedDateT
                         source_email: None,
                         blocked_time: None,
                         is_done: row.get(8)?,
-                        created_label: if from_message_id.is_some() {
-                            format!("Made from an email, {}", short_time_label(created_at, now))
-                        } else {
+                        created_label: if made_from == "Added" {
                             format!("Added {}", short_time_label(created_at, now))
+                        } else {
+                            format!("{made_from}, {}", short_time_label(created_at, now))
                         },
+                        note,
+                        imported,
                     },
                     from_message_id,
                 ))

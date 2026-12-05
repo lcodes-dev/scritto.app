@@ -92,6 +92,10 @@ pub enum UserAction {
     DeleteTodo {
         todo_id: String,
     },
+    /// Deletes the note and the to-dos of its lines.
+    DeleteNote {
+        note_id: String,
+    },
     /// Moves the to-do to another day, such as tomorrow.
     MoveTodoToDay {
         todo_id: String,
@@ -139,10 +143,11 @@ pub enum ChangeKind {
     SetReminderDoneAt,
     SetReminderRemindAt,
     SetEventDeletedAt,
+    SetNoteDeletedAt,
 }
 
 /// The kinds that change one column of a to-do, reminder or event, as (table, column).
-const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 6] = [
+const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 7] = [
     (ChangeKind::SetTodoDoneAt, "set_todo_done_at", "todos", "done_at"),
     (
         ChangeKind::SetTodoDeletedAt,
@@ -167,6 +172,12 @@ const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 6] = [
         ChangeKind::SetEventDeletedAt,
         "set_event_deleted_at",
         "events",
+        "deleted_at",
+    ),
+    (
+        ChangeKind::SetNoteDeletedAt,
+        "set_note_deleted_at",
+        "notes",
         "deleted_at",
     ),
 ];
@@ -405,6 +416,25 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
         UserAction::DeleteTodo { todo_id } => {
             let now = jiff::Timestamp::now().as_second().to_string();
             change_with_undo(&transaction, "Deleted", &[todo_id], ChangeKind::SetTodoDeletedAt, &now)?
+        }
+        UserAction::DeleteNote { note_id } => {
+            let now = jiff::Timestamp::now().as_second().to_string();
+            let user_action = UserActionRecord::new("Note deleted", true);
+            change(&transaction, &user_action, &note_id, ChangeKind::SetNoteDeletedAt, &now)?;
+            let mut statement =
+                transaction.prepare("SELECT id FROM todos WHERE note_id = ?1 AND deleted_at IS NULL")?;
+            let todo_ids = statement
+                .query_map(params![note_id], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(statement);
+            for todo_id in todo_ids {
+                change(&transaction, &user_action, &todo_id, ChangeKind::SetTodoDeletedAt, &now)?;
+            }
+            ActionResult {
+                confirmation: Some(user_action.label.to_owned()),
+                can_be_undone: true,
+                ..ActionResult::default()
+            }
         }
         UserAction::MoveTodoToDay {
             todo_id,
