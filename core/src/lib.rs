@@ -17,6 +17,7 @@ mod inbox;
 mod jmap;
 mod jmap_sync;
 mod later_times;
+mod licence;
 mod mail_store;
 mod mail_sync;
 mod mbox;
@@ -72,6 +73,7 @@ pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, SenderCho
 pub use events::{EventChanges, EventDetail, EventTodo, NewEvent};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
 pub use later_times::LaterChoice;
+pub use licence::{LicenceScreen, make_code as make_licence_code};
 pub use notifications::DueNotification;
 pub use reminders::ReminderRow;
 pub use rules::{NewRule, RuleChoice, RuleRow, RulesScreen};
@@ -560,6 +562,16 @@ impl Scritto {
             return Ok(Vec::new());
         }
         Ok(due)
+    }
+
+    pub fn read_licence_screen(&self) -> Result<LicenceScreen> {
+        licence::read_licence_screen(&self.screens())
+    }
+
+    pub fn enter_licence_code(&self, code: &str) -> Result<()> {
+        licence::enter_code(&self.changes(), code)?;
+        self.announce_change();
+        Ok(())
     }
 
     pub fn read_settings_screen(&self) -> Result<SettingsScreen> {

@@ -31,6 +31,11 @@
   spending limit is reached (Settings, Billing and plans). macOS runners cost ten times Linux minutes, and the
   first build of the NSH test runner takes about 30 minutes, so you may want the macOS job only on demand.
   Older runs are now cancelled when a newer push comes.
+- **Licence keys.** Run `cargo run --example licence_codes -- new-key` once, keep the signing key secret (a
+  password manager), and build releases with `SCRITTO_LICENCE_PUBLIC_KEY=<public key>`. A release built without
+  it accepts no code. `SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- buyer@example.com`
+  makes a buyer's code. The app's "Buy a licence" opens https://scritto.app/buy, which needs to exist, and
+  sending codes after a payment (for example from your payment provider's webhook) is still to set up.
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 

@@ -1,14 +1,32 @@
 // The app's flows on the demo mailbox, as a user takes them.
-import { open, test } from "nsh/test";
+import { expect, open, test } from "nsh/test";
 
 const openOnADesktop = () => open("../App.tsx", { platform: "linux", width: 1100, height: 760 });
 
-// The tests share one throwaway profile: the first to open adds the demo mail.
+// Opens debug builds only: it is signed with the test key.
+const TEST_LICENCE_CODE =
+  "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA";
+
+// The tests share one throwaway profile: the first to open types the licence
+// code and adds the demo mail.
 async function openWithDemoMail() {
   const app = await openOnADesktop();
+  if (app.shows("label:Licence code")) {
+    await app.type("label:Licence code", TEST_LICENCE_CODE);
+    await app.press("label:Start");
+  }
   if (app.shows("text:Try with demo mail")) await app.press("text:Try with demo mail");
   return app;
 }
+
+test("Scritto starts only with a right licence code, and links to buying one", async () => {
+  const app = await openOnADesktop();
+  await app.type("label:Licence code", "not-a-code");
+  await app.press("label:Start");
+  await app.waitFor("text:This licence code isn't right. Please copy it again from your email.");
+  await app.press("label:Buy a licence");
+  expect(app.openedUrls()).toEqual(["https://scritto.app/buy"]);
+});
 
 test("Today lists new mail to read and new senders, and a conversation opens over it and closes with Esc", async () => {
   const app = await openWithDemoMail();

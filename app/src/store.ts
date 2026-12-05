@@ -18,6 +18,7 @@ import type { FilterChoices } from "./core-types/FilterChoices";
 import type { InboxFilters } from "./core-types/InboxFilters";
 import type { InboxScreen } from "./core-types/InboxScreen";
 import type { LaterChoice } from "./core-types/LaterChoice";
+import type { LicenceScreen } from "./core-types/LicenceScreen";
 import type { NewCalendarAccount } from "./core-types/NewCalendarAccount";
 import type { NewDraft } from "./core-types/NewDraft";
 import type { NewEvent } from "./core-types/NewEvent";
@@ -56,6 +57,7 @@ const INBOX_ROWS_PER_READ = 100;
 
 Core.openProfile(process.dataDir ? path.join(process.dataDir, "profile") : null);
 
+const licenceScreen = signal(Core.readLicenceScreen() as LicenceScreen);
 const accountsExist = signal(Core.hasAccounts() as boolean);
 const currentPage = signal<Page>("today");
 const chosenFilters = signal<ChosenFilters>({});
@@ -81,6 +83,7 @@ const shownEventDetail = signal<EventDetail | null>(null);
 const notificationTargets = new Map<string, string>();
 
 export const hasAccounts = () => accountsExist();
+export const licence = () => licenceScreen();
 export const page = () => currentPage();
 export const sidebar = () => sidebarScreen();
 export const today = () => todayScreen();
@@ -212,6 +215,17 @@ export function exportAccountAsMbox(accountId: string) {
     latestConfirmation.set({ confirmation: `Saved to ${mboxFile}`, canBeUndone: false, draftToReopen: null });
   } catch (error) {
     latestConfirmation.set({ confirmation: messageOf(error), canBeUndone: false, draftToReopen: null });
+  }
+}
+
+/** Resolves with what is wrong with the code, or null once Scritto is licensed. */
+export function enterLicenceCode(code: string): string | null {
+  try {
+    Core.enterLicenceCode(code);
+    licenceScreen.set(Core.readLicenceScreen() as LicenceScreen);
+    return null;
+  } catch (error) {
+    return messageOf(error);
   }
 }
 

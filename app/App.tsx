@@ -12,6 +12,7 @@ import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { CalendarPage } from "./src/pages/CalendarPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
+import { LicencePage } from "./src/pages/LicencePage";
 import { RulesPage } from "./src/pages/RulesPage";
 import { SettingsPage } from "./src/pages/SettingsPage";
 import { SenderAddressesPage } from "./src/pages/SenderAddressesPage";
@@ -25,6 +26,7 @@ import {
   hasAccounts,
   keepScreensUpToDate,
   launchArguments,
+  licence,
   openCommandPalette,
   page,
   performAndClose,
@@ -157,6 +159,21 @@ function CurrentPage() {
 }
 
 function App() {
+  return (
+    <If
+      when={licence().isLicensed}
+      else={
+        <View class="flex-1 bg-background">
+          <LicencePage />
+        </View>
+      }
+    >
+      <MailApp />
+    </If>
+  );
+}
+
+function MailApp() {
   return (
     <If when={hasAccounts()} else={<View class="flex-1 bg-background"><AddAccountPage isWelcome /></View>}>
       <View class="flex-1 flex-row bg-background">

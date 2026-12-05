@@ -4,7 +4,14 @@ import { open, test } from "nsh/test";
 
 test("main screens in light and dark", async () => {
   const app = await open("../App.tsx", { width: 1100, height: 760 });
-  await app.waitFor("text:Welcome to Scritto");
+  await app.waitFor("label:Licence code");
+  await app.screenshot("screenshots/00-licence.png");
+  await app.type(
+    "label:Licence code",
+    "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA",
+  );
+  await app.press("label:Start");
+  await app.waitFor("text:Try with demo mail");
   await app.screenshot("screenshots/01-welcome.png");
   await app.press("text:Try with demo mail");
   await app.waitFor("text:To read");

@@ -173,6 +173,16 @@ impl Core {
         scritto()?.import_from_thunderbird(home_folder).await
     }
 
+    /// Whether a right licence code was typed in, and where to buy one.
+    pub fn read_licence_screen() -> Result<JsonValue> {
+        to_json(scritto()?.read_licence_screen()?)
+    }
+
+    /// Keeps the licence code if it is right; otherwise says what is wrong.
+    pub fn enter_licence_code(code: String) -> Result<()> {
+        scritto()?.enter_licence_code(&code)
+    }
+
     /// The Settings page: its switches, and where AI apps reach the MCP server.
     pub fn read_settings_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_settings_screen()?)
