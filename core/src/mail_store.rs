@@ -2,19 +2,23 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use mail_parser::{AddressList, MessageParser};
-use rusqlite::{Connection, params};
+use mail_parser::{AddressList, Message, MessageParser};
+use rusqlite::{Connection, OptionalExtension, params};
 use ulid::Ulid;
+
+use crate::remote_images::has_remote_images;
 
 pub struct NewMessage<'a> {
     pub account_id: &'a str,
     pub mailbox: &'a str,
+    pub server_folder: Option<&'a str>,
+    pub server_uid: Option<u32>,
     pub raw_message: &'a [u8],
     pub is_read: bool,
 }
 
 /// Keeps the raw message as a file in the vault (so it survives the server
-/// deleting it), then indexes it for lists and search.
+/// deleting it), then indexes it for lists, conversations and search.
 pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: NewMessage) -> Result<String> {
     let parsed = MessageParser::default()
         .parse(message.raw_message)
@@ -26,30 +30,42 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
     fs::create_dir_all(raw_message_path.parent().unwrap())?;
     fs::write(&raw_message_path, message.raw_message)?;
 
+    let message_id_header = parsed.message_id().unwrap_or_default().to_owned();
+    let replied_to_message_ids = replied_to_message_ids(&parsed);
+    let conversation_id = join_conversation(
+        connection,
+        message.account_id,
+        &message_id_header,
+        &replied_to_message_ids,
+    )?;
     let (sender_name, sender_address) = first_name_and_address(parsed.from());
-    let recipients = all_names(parsed.to());
     let subject = parsed.subject().unwrap_or("(no subject)").trim().to_owned();
     let body_text = parsed.body_text(0).map(|text| text.into_owned()).unwrap_or_default();
-    let preview = preview_of(&body_text);
-    let received_at = parsed.date().map(|date| date.to_timestamp()).unwrap_or_default();
-    let has_attachments = parsed.has_attachments();
+    let body_html = parsed.body_html(0).map(|html| html.into_owned()).unwrap_or_default();
 
     connection.execute(
-        "INSERT INTO messages (id, account_id, mailbox, sender_name, sender_address, recipients, subject,
-                               preview, received_at, is_read, has_attachments, raw_message_file)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        "INSERT INTO messages (id, account_id, conversation_id, mailbox, server_folder, server_uid, message_id_header,
+                               replied_to_message_ids, sender_name, sender_address, recipients, subject, preview,
+                               received_at, is_read, has_attachments, has_remote_images, raw_message_file)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
         params![
             message_id,
             message.account_id,
+            conversation_id,
             message.mailbox,
+            message.server_folder,
+            message.server_uid,
+            message_id_header,
+            replied_to_message_ids.join(" "),
             sender_name,
             sender_address,
-            recipients,
+            all_names(parsed.to()),
             subject,
-            preview,
-            received_at,
+            preview_of(&body_text),
+            parsed.date().map(|date| date.to_timestamp()).unwrap_or_default(),
             message.is_read,
-            has_attachments,
+            parsed.has_attachments(),
+            has_remote_images(&body_html),
             raw_message_file
         ],
     )?;
@@ -63,6 +79,76 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
         ],
     )?;
     Ok(message_id)
+}
+
+/// The saved message with this Message-ID header, if any.
+pub fn find_saved_message(
+    connection: &Connection,
+    account_id: &str,
+    message_id_header: &str,
+) -> Result<Option<String>> {
+    if message_id_header.is_empty() {
+        return Ok(None);
+    }
+    let message_id = connection
+        .query_row(
+            "SELECT id FROM messages WHERE account_id = ?1 AND message_id_header = ?2",
+            params![account_id, message_id_header],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(message_id)
+}
+
+fn replied_to_message_ids(parsed: &Message) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for list in [parsed.references(), parsed.in_reply_to()].into_iter().flatten() {
+        for id in list.iter() {
+            if !ids.iter().any(|known| known == id) {
+                ids.push(id.to_string());
+            }
+        }
+    }
+    ids
+}
+
+/// A message belongs to the conversation of any message it replies to, any
+/// message that replied to it, and any message replying to the same one, in
+/// whatever order they arrive.
+fn join_conversation(
+    connection: &Connection,
+    account_id: &str,
+    message_id_header: &str,
+    replied_to_message_ids: &[String],
+) -> Result<String> {
+    let related_ids: Vec<&str> = std::iter::once(message_id_header)
+        .chain(replied_to_message_ids.iter().map(String::as_str))
+        .filter(|id| !id.is_empty())
+        .collect();
+
+    let mut conversation_id = None;
+    for id in &related_ids {
+        conversation_id = connection
+            .query_row(
+                "SELECT conversation_id FROM conversation_message_ids WHERE account_id = ?1 AND message_id_header = ?2",
+                params![account_id, id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        if conversation_id.is_some() {
+            break;
+        }
+    }
+    let conversation_id = conversation_id.unwrap_or_else(|| Ulid::generate().to_string());
+
+    for id in related_ids {
+        connection.execute(
+            "INSERT OR IGNORE INTO conversation_message_ids (account_id, message_id_header, conversation_id)
+             VALUES (?1, ?2, ?3)",
+            params![account_id, id, conversation_id],
+        )?;
+    }
+    Ok(conversation_id)
 }
 
 fn first_name_and_address(addresses: Option<AddressList>) -> (String, String) {
@@ -101,6 +187,57 @@ fn preview_of(body_text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::database::{bring_schema_up_to_date, open_database};
+
+    fn email(message_id: &str, in_reply_to: Option<&str>) -> Vec<u8> {
+        let reply_header = in_reply_to
+            .map(|id| format!("In-Reply-To: <{id}>\r\n"))
+            .unwrap_or_default();
+        format!("From: a@example.com\r\nSubject: Plans\r\nMessage-ID: <{message_id}>\r\n{reply_header}\r\nHello\r\n")
+            .into_bytes()
+    }
+
+    fn conversation_of(connection: &Connection, vault_folder: &Path, raw_message: &[u8]) -> String {
+        let new_message = NewMessage {
+            account_id: "account",
+            mailbox: "inbox",
+            server_folder: None,
+            server_uid: None,
+            raw_message,
+            is_read: false,
+        };
+        let message_id = save_new_message(connection, vault_folder, new_message).unwrap();
+        connection
+            .query_row(
+                "SELECT conversation_id FROM messages WHERE id = ?1",
+                [message_id],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn replies_join_their_conversation_in_whatever_order_they_arrive() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut connection = open_database(&folder.path().join("test.sqlite")).unwrap();
+        bring_schema_up_to_date(&mut connection).unwrap();
+        connection
+            .execute(
+                "INSERT INTO accounts (id, email_address, display_name, provider, color, created_at)
+                 VALUES ('account', 'me@example.com', 'Me', 'imap', '#000', 0)",
+                [],
+            )
+            .unwrap();
+
+        let reply = conversation_of(&connection, folder.path(), &email("reply@x", Some("original@x")));
+        let other_reply = conversation_of(&connection, folder.path(), &email("other-reply@x", Some("original@x")));
+        let original = conversation_of(&connection, folder.path(), &email("original@x", None));
+        let unrelated = conversation_of(&connection, folder.path(), &email("unrelated@x", None));
+
+        assert_eq!(reply, original);
+        assert_eq!(other_reply, original);
+        assert_ne!(unrelated, original);
+    }
 
     #[test]
     fn preview_skips_quoted_lines_and_collapses_spaces() {

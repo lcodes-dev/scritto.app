@@ -4,6 +4,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::time_labels::short_time_label;
 use crate::today::read_today_screen;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -11,19 +12,61 @@ use crate::today::read_today_screen;
 #[ts(export)]
 pub struct SidebarScreen {
     pub things_needing_you: u32,
-    pub unread_in_inbox: u32,
+    pub unread_conversations_in_inbox: u32,
+    pub accounts: Vec<SidebarAccount>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SidebarAccount {
+    pub account_id: String,
+    pub name: String,
+    pub email_address: String,
+    pub color: String,
+    /// "Up to date, 09:41", or what went wrong the last time.
+    pub sync_status: String,
+    pub has_sync_problem: bool,
 }
 
 pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Result<SidebarScreen> {
     let today = read_today_screen(connection, now)?;
     let things_needing_you = today.needs_you.iter().map(|section| section.rows.len() as u32).sum();
-    let unread_in_inbox = connection.query_row(
-        "SELECT count(*) FROM messages WHERE mailbox = 'inbox' AND NOT is_read",
+    let unread_conversations_in_inbox = connection.query_row(
+        "SELECT count(DISTINCT conversation_id) FROM messages WHERE mailbox = 'inbox' AND NOT is_read",
         [],
         |row| row.get(0),
     )?;
+
+    let mut statement = connection.prepare(
+        "SELECT id, display_name, email_address, color, sync_problem, last_synced_at, provider
+         FROM accounts ORDER BY created_at, display_name",
+    )?;
+    let accounts = statement
+        .query_map([], |row| {
+            let sync_problem: String = row.get(4)?;
+            let last_synced_at: Option<i64> = row.get(5)?;
+            let provider: String = row.get(6)?;
+            let sync_status = match (sync_problem.is_empty(), last_synced_at) {
+                (false, _) => sync_problem.clone(),
+                _ if provider == "demo" => "Demo mail, not synced".to_owned(),
+                (true, Some(last_synced_at)) => format!("Up to date, {}", short_time_label(last_synced_at, now)),
+                (true, None) => "Getting your mail…".to_owned(),
+            };
+            Ok(SidebarAccount {
+                account_id: row.get(0)?,
+                name: row.get(1)?,
+                email_address: row.get(2)?,
+                color: row.get(3)?,
+                sync_status,
+                has_sync_problem: !sync_problem.is_empty(),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
     Ok(SidebarScreen {
         things_needing_you,
-        unread_in_inbox,
+        unread_conversations_in_inbox,
+        accounts,
     })
 }

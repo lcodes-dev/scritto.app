@@ -4,7 +4,10 @@
 
 - **Google sign-in verification.** Create the Google Cloud project for Scritto, set up the OAuth consent screen with the
   `https://mail.google.com/` scope, and submit it for restricted-scope verification. Until it is verified, up to 100
-  test users can sign in. The app needs the client id once it exists.
+  test users can sign in. Make a "Desktop app" OAuth client and build the app with its id and secret in
+  `SCRITTO_GOOGLE_CLIENT_ID` and `SCRITTO_GOOGLE_CLIENT_SECRET` (for desktop clients Google doesn't treat the secret as
+  secret). Without them the Gmail choice says sign-in isn't available in this build. Scopes used:
+  `https://mail.google.com/` and `email`.
 - **Microsoft sign-in (Outlook, M2).** Register the app in Microsoft Entra for IMAP/SMTP with OAuth.
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
 - **License shop (M6).** Where licenses are sold (Lemon Squeezy, Paddle or similar) and the signing key used to check
@@ -18,3 +21,10 @@
   from NSH's TypeScript types. Checked in code on Linux; confirm on the Mac.
 - Inbox rows are drawn as separate rows, not inside one rounded card as in the prototype.
 - Motion: pages and the email view switch instantly; add the short slide-up for an opening email.
+- Images: only `src` and `background` attributes are loaded on request; images in CSS (`url(...)` in style
+  attributes) stay blocked. Loaded images are fetched again each time the email is opened (no cache yet).
+- Sync: a change the server refuses five times is marked failed and dropped silently; the message then differs from
+  the server until it changes again. Show failed changes somewhere.
+- Sync: Gmail's All Mail and other large folders are fully downloaded on the first sync (the vault keeps everything).
+  Show progress for the first sync, and download the newest mail first across folders.
+- Sync: other folders than the inbox are checked when the inbox has news or every 25 minutes.

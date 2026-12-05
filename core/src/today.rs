@@ -27,7 +27,7 @@ pub struct TodaySection {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TodayRow {
-    pub message_id: String,
+    pub conversation_id: String,
     pub title: String,
     pub detail: String,
     pub time_label: String,
@@ -38,14 +38,15 @@ const MOST_ROWS_PER_SECTION: u32 = 20;
 pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result<TodayScreen> {
     let one_week_ago = now.checked_sub(7.days())?.timestamp().as_second();
     let mut statement = connection.prepare(
-        "SELECT id, sender_name, subject, received_at FROM messages
+        "SELECT conversation_id, sender_name, subject, max(received_at) AS latest_received_at FROM messages
          WHERE mailbox = 'inbox' AND NOT is_read AND received_at >= ?1
-         ORDER BY received_at DESC LIMIT ?2",
+         GROUP BY conversation_id
+         ORDER BY latest_received_at DESC LIMIT ?2",
     )?;
     let new_to_read = statement
         .query_map(params![one_week_ago, MOST_ROWS_PER_SECTION], |row| {
             Ok(TodayRow {
-                message_id: row.get(0)?,
+                conversation_id: row.get(0)?,
                 title: row.get(1)?,
                 detail: row.get(2)?,
                 time_label: short_time_label(row.get(3)?, now),

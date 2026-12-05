@@ -8,14 +8,24 @@ publish.workspace = true
 [dependencies]
 ammonia = "4"
 anyhow = "1"
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+base64 = "0.23"
 fastrand = "2"
+futures = "0.3"
 jiff = "1"
+keyring = "4"
 mail-parser = "1"
+reqwest = { version = "0.13", features = ["json", "form"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
+rustls-platform-verifier = "0.7"
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["sync"] }
+serde_json = "1.0.154"
+sha2 = "0.11"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = "0.26"
 ts-rs = "12"
 ulid = "3"
+url = "2"
 
 [dev-dependencies]
 insta = { version = "1", features = ["yaml", "redactions"] }

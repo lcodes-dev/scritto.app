@@ -32,14 +32,14 @@ fn main() -> anyhow::Result<()> {
     let (results, took) = timed(|| scritto.read_inbox_screen(&search, 0, 100));
     println!(
         "search \"contract\" ({} found): {}",
-        results?.total_message_count,
+        results?.conversation_count,
         milliseconds(took)
     );
 
     let (_, took) = timed(|| scritto.read_today_screen());
     println!("today: {}", milliseconds(took));
 
-    let (_, took) = timed(|| scritto.read_message_screen(&first_window.rows[0].message_id));
+    let (_, took) = timed(|| scritto.read_conversation_screen(&first_window.rows[0].conversation_id, None));
     println!("open the newest message: {}", milliseconds(took));
     Ok(())
 }

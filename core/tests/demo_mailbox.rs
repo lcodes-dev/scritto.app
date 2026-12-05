@@ -13,17 +13,21 @@ fn everything() -> InboxFilters {
 }
 
 #[test]
-fn inbox_shows_newest_mail_first_in_windows() {
+fn inbox_shows_newest_conversations_first_in_windows() {
     let (_profile, scritto) = demo_with_messages(30);
 
     let first_window = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
     let second_window = scritto.read_inbox_screen(&everything(), 10, 10).unwrap();
 
-    assert_eq!(first_window.total_message_count, 30);
+    // 30 messages, four of them my replies.
+    assert_eq!(first_window.conversation_count, 26);
     assert_eq!(first_window.rows.len(), 10);
     assert_eq!(first_window.rows[0].day_section_label, "Today");
-    assert_ne!(first_window.rows[9].message_id, second_window.rows[0].message_id);
-    insta::assert_yaml_snapshot!(first_window.rows[..4], { "[].messageId" => "[message id]" });
+    assert_ne!(
+        first_window.rows[9].conversation_id,
+        second_window.rows[0].conversation_id
+    );
+    insta::assert_yaml_snapshot!(first_window.rows[..4], { "[].conversationId" => "[conversation id]" });
 }
 
 #[test]
@@ -50,11 +54,12 @@ fn opening_an_html_newsletter_shows_its_layout_without_scripts() {
     let (_profile, scritto) = demo_with_messages(30);
     let newsletter_id = search_one(&scritto, "weekly desk");
 
-    let message = scritto.read_message_screen(&newsletter_id).unwrap().unwrap();
+    let conversation = scritto.read_conversation_screen(&newsletter_id, None).unwrap().unwrap();
 
-    assert_eq!(message.sender_name, "The Weekly Desk");
-    assert!(message.body_html.contains("<table"));
-    assert!(!message.body_html.contains("<script"));
+    let newsletter = conversation.shown_message;
+    assert_eq!(newsletter.sender_name, "The Weekly Desk");
+    assert!(newsletter.body_html.contains("<table"));
+    assert!(!newsletter.body_html.contains("<script"));
 }
 
 #[test]
@@ -64,31 +69,29 @@ fn opening_a_message_marks_it_as_read() {
     assert!(newest.is_unread);
 
     let result = scritto
-        .perform_user_action(UserAction::OpenMessage {
-            message_id: newest.message_id.clone(),
+        .perform_user_action(UserAction::OpenConversation {
+            conversation_id: newest.conversation_id.clone(),
         })
         .unwrap();
 
     assert_eq!(result.confirmation, None);
-    assert!(
-        !scritto
-            .read_message_screen(&newest.message_id)
-            .unwrap()
-            .unwrap()
-            .is_unread
-    );
+    let conversation = scritto
+        .read_conversation_screen(&newest.conversation_id, None)
+        .unwrap()
+        .unwrap();
+    assert!(!conversation.is_unread);
 }
 
 #[test]
 fn archiving_removes_a_message_from_the_inbox_and_undo_brings_it_back() {
     let (_profile, scritto) = demo_with_messages(5);
     let newest_id = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0]
-        .message_id
+        .conversation_id
         .clone();
 
     let archived = scritto
-        .perform_user_action(UserAction::ArchiveMessage {
-            message_id: newest_id.clone(),
+        .perform_user_action(UserAction::ArchiveConversation {
+            conversation_id: newest_id.clone(),
         })
         .unwrap();
     assert_eq!(archived.confirmation.as_deref(), Some("Archived"));
@@ -97,15 +100,15 @@ fn archiving_removes_a_message_from_the_inbox_and_undo_brings_it_back() {
         scritto
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
-            .total_message_count,
+            .conversation_count,
         4
     );
 
     let undone = scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
     assert_eq!(undone.confirmation.as_deref(), Some("Undone: archived"));
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.total_message_count, 5);
-    assert_eq!(inbox.rows[0].message_id, newest_id);
+    assert_eq!(inbox.conversation_count, 5);
+    assert_eq!(inbox.rows[0].conversation_id, newest_id);
 }
 
 #[test]
@@ -114,19 +117,19 @@ fn opening_a_message_is_not_what_undo_reverses() {
     let rows = scritto.read_inbox_screen(&everything(), 0, 2).unwrap().rows;
 
     scritto
-        .perform_user_action(UserAction::ArchiveMessage {
-            message_id: rows[0].message_id.clone(),
+        .perform_user_action(UserAction::ArchiveConversation {
+            conversation_id: rows[0].conversation_id.clone(),
         })
         .unwrap();
     scritto
-        .perform_user_action(UserAction::OpenMessage {
-            message_id: rows[1].message_id.clone(),
+        .perform_user_action(UserAction::OpenConversation {
+            conversation_id: rows[1].conversation_id.clone(),
         })
         .unwrap();
     scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
 
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.total_message_count, 5);
+    assert_eq!(inbox.conversation_count, 5);
     assert!(!inbox.rows[1].is_unread);
 }
 
@@ -147,7 +150,7 @@ async fn a_change_wakes_whoever_waits_for_one() {
     let scritto = std::sync::Arc::new(scritto);
     let seen = scritto.latest_change_number();
     let newest_id = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0]
-        .message_id
+        .conversation_id
         .clone();
 
     let waiting = tokio::spawn({
@@ -155,10 +158,29 @@ async fn a_change_wakes_whoever_waits_for_one() {
         async move { scritto.wait_until_something_changes(seen).await }
     });
     scritto
-        .perform_user_action(UserAction::MarkMessageAsUnread { message_id: newest_id })
+        .perform_user_action(UserAction::MarkConversationAsUnread {
+            conversation_id: newest_id,
+        })
         .unwrap();
 
     assert!(waiting.await.unwrap() > seen);
+}
+
+#[test]
+fn my_reply_joins_the_conversation_it_answers() {
+    let (_profile, scritto) = demo_with_messages(8);
+    let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
+    let conversation_with_reply = inbox.rows.iter().find(|row| row.message_count == 2).unwrap();
+
+    let conversation = scritto
+        .read_conversation_screen(&conversation_with_reply.conversation_id, None)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(conversation.messages.len(), 2);
+    assert_eq!(conversation.messages[1].sender_name, "Me");
+    assert!(conversation.messages[1].is_shown);
+    assert!(conversation_with_reply.sender_names.ends_with(", Me"));
 }
 
 fn search_one(scritto: &Scritto, words: &str) -> String {
@@ -171,5 +193,5 @@ fn search_one(scritto: &Scritto, words: &str) -> String {
             1,
         )
         .unwrap();
-    results.rows[0].message_id.clone()
+    results.rows[0].conversation_id.clone()
 }

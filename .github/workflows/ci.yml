@@ -46,6 +46,6 @@ jobs:
       - working-directory: app
         run: nsh check
       - working-directory: app
-        run: nsh test
+        run: nsh test tests
       - working-directory: app
         run: nsh build

@@ -1,16 +1,20 @@
-// The window: a sidebar with the pages, the page itself, and an open email on top.
+// The window: a sidebar with the pages and accounts, the page itself, and an
+// open conversation on top. Without any account it shows the welcome page.
 import { keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { ConfirmationToast } from "./src/ConfirmationToast";
+import type { SidebarAccount } from "./src/core-types/SidebarAccount";
+import { AddAccountPage } from "./src/pages/AddAccountPage";
+import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
-import { MessagePage } from "./src/pages/MessagePage";
 import { TodayPage } from "./src/pages/TodayPage";
 import {
-  closeMessage,
+  closeConversation,
+  conversation,
   goToPage,
+  hasAccounts,
   keepScreensUpToDate,
-  message,
   page,
   perform,
   performAndClose,
@@ -21,15 +25,15 @@ import { Icon, type IconName } from "./src/ui/Icon";
 
 keymap.bind("mod+1", () => goToPage("today"));
 keymap.bind("mod+2", () => goToPage("inbox"));
-keymap.bind("escape", closeMessage);
+keymap.bind("escape", closeConversation);
 keymap.bind("mod+z", () => perform({ type: "undoLastAction" }));
 keymap.bind("e", () => {
-  const shown = message();
-  if (shown?.isInInbox) performAndClose({ type: "archiveMessage", messageId: shown.messageId });
+  const shown = conversation();
+  if (shown?.isInInbox) performAndClose({ type: "archiveConversation", conversationId: shown.conversationId });
 });
 keymap.bind("u", () => {
-  const shown = message();
-  if (shown) performAndClose({ type: "markMessageAsUnread", messageId: shown.messageId });
+  const shown = conversation();
+  if (shown) performAndClose({ type: "markConversationAsUnread", conversationId: shown.conversationId });
 });
 
 keepScreensUpToDate();
@@ -54,27 +58,68 @@ function SidebarItem(props: { label: string; icon: IconName; target: Page; count
   );
 }
 
+function AccountRow(props: { account: SidebarAccount }) {
+  return (
+    <View
+      accessibilityLabel={`${props.account.name}, ${props.account.syncStatus}`}
+      class="flex-row items-start gap-2.5 px-2.5 py-1.5"
+    >
+      <View class="mt-[5px] h-2 w-2 rounded-full" style={{ backgroundColor: props.account.color }} />
+      <View class="flex-1 gap-px">
+        <Text class="line-clamp-1 text-[13px] text-sidebar-foreground">{props.account.name}</Text>
+        <Text class={`line-clamp-2 text-[11.5px] ${props.account.hasSyncProblem ? "text-destructive" : "text-faint"}`}>
+          {props.account.syncStatus}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function Sidebar() {
   return (
     <View class="w-[236px] gap-px border-r border-border bg-sidebar px-2.5 py-3 max-[640px]:hidden">
       <SidebarItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} />
-      <SidebarItem label="Inbox" icon="inbox" target="inbox" count={sidebar().unreadInInbox} />
+      <SidebarItem label="Inbox" icon="inbox" target="inbox" count={sidebar().unreadConversationsInInbox} />
+      <View class="flex-1" />
+      <Text role="header" class="px-2.5 pb-1 text-xs font-semibold text-faint">
+        Accounts
+      </Text>
+      <Each of={sidebar().accounts} key={(account) => account.accountId}>
+        {(account) => <AccountRow account={account()} />}
+      </Each>
+      <SidebarItem label="Add account" icon="add" target="addAccount" count={0} />
     </View>
+  );
+}
+
+function CurrentPage() {
+  return (
+    <>
+      <If when={page() === "today"}>
+        <TodayPage />
+      </If>
+      <If when={page() === "inbox"}>
+        <InboxPage />
+      </If>
+      <If when={page() === "addAccount"}>
+        <AddAccountPage isWelcome={false} />
+      </If>
+    </>
   );
 }
 
 function App() {
   return (
-    <View class="flex-1 flex-row bg-background">
-      <Sidebar />
-      <View class="flex-1">
-        <If when={page() === "today"} else={<InboxPage />}>
-          <TodayPage />
-        </If>
-        <If when={message()}>{(shown) => <MessagePage message={shown()} />}</If>
-        <ConfirmationToast />
+    <If when={hasAccounts()} else={<View class="flex-1 bg-background"><AddAccountPage isWelcome /></View>}>
+      <View class="flex-1 flex-row bg-background">
+        <Sidebar />
+        <View class="flex-1">
+          <CurrentPage />
+          <If when={conversation()}>{(shown) => <ConversationPage conversation={shown()} />}</If>
+          <ConfirmationToast />
+        </View>
       </View>
-    </View>
+    </If>
   );
 }
 

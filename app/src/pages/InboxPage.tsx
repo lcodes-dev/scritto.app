@@ -2,7 +2,7 @@
 import { List, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
-import { inbox, loadMoreInboxRows, searchInbox, searchText, showMessage } from "../store";
+import { inbox, loadMoreInboxRows, searchInbox, searchText, showConversation } from "../store";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { COLUMN_WIDTH, PageHeader } from "../ui/Layout";
@@ -26,7 +26,7 @@ export function InboxPage() {
       </PageHeader>
       <List
         each={inbox().rows}
-        keyExtractor={(row) => row.messageId}
+        keyExtractor={(row) => row.conversationId}
         estimatedItemSize={52}
         onLoadMore={loadMoreInboxRows}
         class="flex-1"
@@ -52,16 +52,17 @@ function InboxRowButton(props: { row: InboxRow }) {
   const weight = () => (props.row.isUnread ? "font-semibold" : "font-normal");
   return (
     <BaseButton
-      onPress={() => showMessage(props.row.messageId)}
-      accessibilityLabel={`${props.row.isUnread ? "Unread. " : ""}${props.row.senderName}, ${props.row.subject}, ${props.row.timeLabel}`}
+      onPress={() => showConversation(props.row.conversationId)}
+      accessibilityLabel={`${props.row.isUnread ? "Unread. " : ""}${props.row.senderNames}, ${props.row.subject}, ${props.row.timeLabel}`}
       class="flex-row items-center gap-2.5 border-b border-border bg-card px-4 py-[7px] hover:bg-hover focus-visible:bg-selected"
     >
       <View class={`h-1.5 w-1.5 rounded-full ${props.row.isUnread ? "bg-primary" : ""}`} />
-      <Avatar name={props.row.senderName} />
+      <Avatar name={props.row.senderNames} />
       <View class="flex-1 gap-px">
         <View class="flex-row items-center gap-1.5">
           <Text class={`line-clamp-1 flex-1 text-[13.5px] text-foreground ${weight()}`}>
-            {props.row.senderName}
+            {props.row.senderNames}
+            <Text class="font-normal text-faint">{props.row.messageCount > 1 ? `  ${props.row.messageCount}` : ""}</Text>
           </Text>
           <If when={props.row.hasAttachments}>
             <Icon name="attachment" size={13} color="faint" />

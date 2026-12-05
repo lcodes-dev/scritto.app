@@ -70,39 +70,79 @@ const PEOPLE: [Person; 12] = [
     },
 ];
 
-const SUBJECTS: [&str; 16] = [
-    "Website quote, phase 2",
-    "Saturday climbing?",
-    "Documents for the December tax payment",
-    "Dinner on Friday",
-    "Invoice for November",
-    "Photos from the weekend",
-    "Flights to Lisbon",
-    "Draft contract, please check",
-    "Meeting notes",
-    "Can we move our call?",
-    "New logo files",
-    "Quick question about the B2B area",
-    "Your booking is confirmed",
-    "Payout on its way",
-    "Feedback on the prototype",
-    "Plans for January",
+/// Subjects with the first line of their email.
+const SUBJECTS_AND_OPENINGS: [(&str, &str); 16] = [
+    (
+        "Website quote, phase 2",
+        "Here is the quote for phase 2, can we move the launch to January?",
+    ),
+    ("Saturday climbing?", "Weather looks fine, 8:30 at the usual place?"),
+    (
+        "Documents for the December tax payment",
+        "I need the supplier invoices by Friday to prepare the payment.",
+    ),
+    (
+        "Dinner on Friday",
+        "Booked a table for four at eight, tell me if you can make it.",
+    ),
+    (
+        "Invoice for November",
+        "Attached you will find the invoice for November.",
+    ),
+    (
+        "Photos from the weekend",
+        "A few good ones from the weekend, you on the last climb!",
+    ),
+    (
+        "Flights to Lisbon",
+        "Found two good flights for the 14th, which one do you prefer?",
+    ),
+    (
+        "Draft contract, please check",
+        "Could you have a look at the draft before Monday? Nothing urgent.",
+    ),
+    (
+        "Meeting notes",
+        "Thanks for the call today, here is a short summary of what we decided.",
+    ),
+    (
+        "Can we move our call?",
+        "Something came up on Thursday, would Friday morning work for you?",
+    ),
+    (
+        "New logo files",
+        "Attached are the new logo files in all the sizes we talked about.",
+    ),
+    (
+        "Quick question about the B2B area",
+        "Should resellers see the prices with or without VAT?",
+    ),
+    (
+        "Your booking is confirmed",
+        "Your room is booked for two nights. We look forward to seeing you.",
+    ),
+    (
+        "Payout on its way",
+        "Your payout of 1,240.00 EUR is on its way and arrives in 2 days.",
+    ),
+    (
+        "Feedback on the prototype",
+        "I tried the prototype on my phone, a few notes below.",
+    ),
+    ("Plans for January", "Shall we sit down next week and plan January?"),
 ];
 
-const OPENINGS: [&str; 8] = [
-    "Looks good to me, can we move the launch to January?",
-    "Weather looks fine, 8:30 at the usual place?",
-    "I need the supplier invoices by Friday to prepare the payment.",
-    "Booked a table for four at eight, tell me if you can make it.",
-    "Attached you will find the files we talked about yesterday.",
-    "Thanks for the call today, here is a short summary of what we decided.",
-    "Could you have a look before Monday? Nothing urgent.",
-    "A few good ones from the weekend, you on the last climb!",
-];
+struct DemoMessage {
+    account_index: usize,
+    person: &'static Person,
+    subject_and_opening: (&'static str, &'static str),
+    sent_at: Timestamp,
+    attachment: Option<&'static str>,
+}
 
 /// Fills a new database with demo accounts and `message_count` messages,
 /// newest first in time from `now` backwards. Messages older than two days
-/// are read.
+/// are read. Every seventh message is my reply to the message before it.
 pub fn create_demo_mailbox(
     connection: &mut Connection,
     vault_folder: &Path,
@@ -118,52 +158,77 @@ pub fn create_demo_mailbox(
         )?;
     }
 
-    let mut random = fastrand::Rng::with_seed(7);
+    let messages = random_demo_messages(message_count as usize, now)?;
     let two_days_ago = now.checked_sub(2.days())?.timestamp();
-    let mut sent_at = now.timestamp();
-    for number in 0..message_count {
-        let account_id = DEMO_ACCOUNTS[random.usize(..DEMO_ACCOUNTS.len())].0;
-        let raw_message = if number == 3 {
-            newsletter_email(sent_at)
-        } else {
-            let person = &PEOPLE[random.usize(..PEOPLE.len())];
-            let subject = SUBJECTS[random.usize(..SUBJECTS.len())];
-            let opening = OPENINGS[random.usize(..OPENINGS.len())];
-            let attachment = (random.u8(..10) == 0).then_some("notes.pdf");
-            person_email(person, subject, opening, sent_at, attachment)
+    for (number, message) in messages.iter().enumerate() {
+        let replied_message = messages.get(number + 1).filter(|_| number % 7 == 5);
+        let (mailbox, raw_message) = match replied_message {
+            _ if number == 3 => ("inbox", newsletter_email(message.sent_at)),
+            Some(replied_message) => ("sent", my_reply(number, message, number + 1, replied_message)),
+            None => ("inbox", person_email(number, message)),
         };
+        let (account_id, ..) = DEMO_ACCOUNTS[replied_message.unwrap_or(message).account_index];
         save_new_message(
             &transaction,
             vault_folder,
             NewMessage {
                 account_id,
-                mailbox: "inbox",
+                mailbox,
+                server_folder: None,
+                server_uid: None,
                 raw_message: raw_message.as_bytes(),
-                is_read: sent_at < two_days_ago,
+                is_read: mailbox == "sent" || message.sent_at < two_days_ago,
             },
         )?;
-        // Recent mail is dense, older mail thins out: about 10 a day at first.
-        let gap_in_minutes = random.i64(20..120) + i64::from(number / 200);
-        sent_at = sent_at.checked_sub(gap_in_minutes.minutes())?;
     }
     transaction.commit()?;
     Ok(())
+}
+
+fn random_demo_messages(message_count: usize, now: &ZonedDateTime) -> Result<Vec<DemoMessage>> {
+    let mut random = fastrand::Rng::with_seed(7);
+    let mut sent_at = now.timestamp();
+    let mut messages = Vec::with_capacity(message_count);
+    for number in 0..message_count {
+        messages.push(DemoMessage {
+            account_index: random.usize(..DEMO_ACCOUNTS.len()),
+            person: &PEOPLE[random.usize(..PEOPLE.len())],
+            subject_and_opening: SUBJECTS_AND_OPENINGS[random.usize(..SUBJECTS_AND_OPENINGS.len())],
+            sent_at,
+            attachment: (random.u8(..10) == 0).then_some("notes.pdf"),
+        });
+        // Recent mail is dense, older mail thins out: about 10 a day at first.
+        let gap_in_minutes = random.i64(20..120) + (number / 200) as i64;
+        sent_at = sent_at.checked_sub(gap_in_minutes.minutes())?;
+    }
+    Ok(messages)
 }
 
 fn mail_date(sent_at: Timestamp) -> String {
     sent_at.strftime("%a, %d %b %Y %H:%M:%S +0000").to_string()
 }
 
-fn person_email(person: &Person, subject: &str, opening: &str, sent_at: Timestamp, attachment: Option<&str>) -> String {
+fn message_id_header(number: usize) -> String {
+    format!("<demo-{number}@scritto.example>")
+}
+
+fn person_email(number: usize, message: &DemoMessage) -> String {
+    let person = message.person;
     let first_name = person.name.split(' ').next().unwrap_or_default();
-    let body = format!("Hi Lorenzo,\r\n\r\n{opening}\r\n\r\nSee you soon,\r\n{first_name}\r\n");
+    let body = format!(
+        "Hi Lorenzo,\r\n\r\n{}\r\n\r\nSee you soon,\r\n{first_name}\r\n",
+        message.subject_and_opening.1
+    );
     let headers = format!(
-        "From: {} <{}>\r\nTo: Lorenzo <lorenzo@example.com>\r\nSubject: {subject}\r\nDate: {}\r\nMIME-Version: 1.0\r\n",
+        "From: {} <{}>\r\nTo: Lorenzo <{}>\r\nSubject: {}\r\nDate: {}\r\nMessage-ID: {}\r\nMIME-Version: 1.0\r\n",
         person.name,
         person.address,
-        mail_date(sent_at)
+        DEMO_ACCOUNTS[message.account_index].1,
+        message.subject_and_opening.0,
+        mail_date(message.sent_at),
+        message_id_header(number)
     );
-    match attachment {
+    match message.attachment {
         None => format!("{headers}Content-Type: text/plain; charset=utf-8\r\n\r\n{body}"),
         Some(file_name) => format!(
             "{headers}Content-Type: multipart/mixed; boundary=\"part\"\r\n\r\n\
@@ -174,9 +239,28 @@ fn person_email(person: &Person, subject: &str, opening: &str, sent_at: Timestam
     }
 }
 
+fn my_reply(number: usize, message: &DemoMessage, replied_number: usize, replied_message: &DemoMessage) -> String {
+    let person = replied_message.person;
+    let first_name = person.name.split(' ').next().unwrap_or_default();
+    format!(
+        "From: Lorenzo <{}>\r\nTo: {} <{}>\r\nSubject: Re: {}\r\nDate: {}\r\nMessage-ID: {}\r\n\
+         In-Reply-To: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n\
+         Hi {first_name},\r\n\r\nSounds good, thank you!\r\n\r\nLorenzo\r\n\r\n> {}\r\n",
+        DEMO_ACCOUNTS[replied_message.account_index].1,
+        person.name,
+        person.address,
+        replied_message.subject_and_opening.0,
+        mail_date(message.sent_at),
+        message_id_header(number),
+        message_id_header(replied_number),
+        replied_message.subject_and_opening.1
+    )
+}
+
 fn newsletter_email(sent_at: Timestamp) -> String {
     format!(
         "From: The Weekly Desk <letters@weeklydesk.example>\r\nTo: lorenzo@example.com\r\n\
+         Message-ID: <weekly-desk-112@weeklydesk.example>\r\n\
          Subject: Issue 112: working offline, on purpose\r\nDate: {}\r\nMIME-Version: 1.0\r\n\
          List-Unsubscribe: <https://weeklydesk.example/unsubscribe>\r\n\
          Content-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n\
@@ -195,7 +279,8 @@ const NEWSLETTER_HTML: &str = r##"<html><head><style>
 </style></head><body>
 <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f1ea"><tr><td align="center">
 <table class="issue" width="600" cellpadding="24" cellspacing="0" bgcolor="#ffffff">
-<tr><td><h1 style="margin:0">The Weekly Desk</h1><p style="color:#6e6e73">Issue 112 &middot; working offline, on purpose</p></td></tr>
+<tr><td><img src="https://weeklydesk.example/112/cover.jpg" width="552" alt="A desk by a window">
+<h1 style="margin:0">The Weekly Desk</h1><p style="color:#6e6e73">Issue 112 &middot; working offline, on purpose</p></td></tr>
 <tr><td><h2>Mail that stays with you</h2>
 <p>More people keep a full copy of their mail on their own computer. Search is instant, nothing is lost when a provider deletes old messages, and a train without signal is no longer a problem.</p>
 <p><a class="button" href="https://weeklydesk.example/112">Read the issue</a></p></td></tr>

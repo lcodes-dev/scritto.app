@@ -14,12 +14,14 @@ use ulid::Ulid;
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 #[ts(export)]
 pub enum UserAction {
-    OpenMessage { message_id: String },
-    MarkMessageAsRead { message_id: String },
-    MarkMessageAsUnread { message_id: String },
-    ArchiveMessage { message_id: String },
-    MoveMessageToInbox { message_id: String },
-    MoveMessageToTrash { message_id: String },
+    OpenConversation { conversation_id: String },
+    MarkConversationAsRead { conversation_id: String },
+    MarkConversationAsUnread { conversation_id: String },
+    ArchiveConversation { conversation_id: String },
+    MoveConversationToInbox { conversation_id: String },
+    MoveConversationToTrash { conversation_id: String },
+    AlwaysLoadImagesFromSender { sender_address: String },
+    RemoveAccount { account_id: String },
     UndoLastAction,
 }
 
@@ -74,57 +76,110 @@ impl UserActionRecord {
 pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> Result<ActionResult> {
     let transaction = connection.transaction()?;
     let result = match action {
-        UserAction::OpenMessage { message_id } => {
+        UserAction::OpenConversation { conversation_id } => {
             let quiet_action = UserActionRecord::new("Opened", false);
-            change_message(&transaction, &quiet_action, &message_id, ChangeKind::SetRead, "true")?;
+            for message_id in messages_of_conversation(&transaction, &conversation_id, "NOT is_read")? {
+                change_message(&transaction, &quiet_action, &message_id, ChangeKind::SetRead, "true")?;
+            }
             ActionResult::default()
         }
-        UserAction::MarkMessageAsRead { message_id } => {
-            change_with_undo(&transaction, "Marked as read", &message_id, ChangeKind::SetRead, "true")?
+        UserAction::MarkConversationAsRead { conversation_id } => {
+            let message_ids = messages_of_conversation(&transaction, &conversation_id, "NOT is_read")?;
+            change_with_undo(
+                &transaction,
+                "Marked as read",
+                &message_ids,
+                ChangeKind::SetRead,
+                "true",
+            )?
         }
-        UserAction::MarkMessageAsUnread { message_id } => change_with_undo(
-            &transaction,
-            "Marked as unread",
-            &message_id,
-            ChangeKind::SetRead,
-            "false",
-        )?,
-        UserAction::ArchiveMessage { message_id } => change_with_undo(
-            &transaction,
-            "Archived",
-            &message_id,
-            ChangeKind::MoveToMailbox,
-            "archive",
-        )?,
-        UserAction::MoveMessageToInbox { message_id } => change_with_undo(
-            &transaction,
-            "Moved to Inbox",
-            &message_id,
-            ChangeKind::MoveToMailbox,
-            "inbox",
-        )?,
-        UserAction::MoveMessageToTrash { message_id } => change_with_undo(
-            &transaction,
-            "Moved to Trash",
-            &message_id,
-            ChangeKind::MoveToMailbox,
-            "trash",
-        )?,
+        UserAction::MarkConversationAsUnread { conversation_id } => {
+            let mut message_ids = messages_of_conversation(&transaction, &conversation_id, "mailbox != 'sent'")?;
+            message_ids.truncate(1);
+            change_with_undo(
+                &transaction,
+                "Marked as unread",
+                &message_ids,
+                ChangeKind::SetRead,
+                "false",
+            )?
+        }
+        UserAction::ArchiveConversation { conversation_id } => {
+            let message_ids = messages_of_conversation(&transaction, &conversation_id, "mailbox = 'inbox'")?;
+            change_with_undo(
+                &transaction,
+                "Archived",
+                &message_ids,
+                ChangeKind::MoveToMailbox,
+                "archive",
+            )?
+        }
+        UserAction::MoveConversationToInbox { conversation_id } => {
+            let message_ids = messages_of_conversation(
+                &transaction,
+                &conversation_id,
+                "mailbox IN ('archive', 'trash', 'spam')",
+            )?;
+            change_with_undo(
+                &transaction,
+                "Moved to Inbox",
+                &message_ids,
+                ChangeKind::MoveToMailbox,
+                "inbox",
+            )?
+        }
+        UserAction::MoveConversationToTrash { conversation_id } => {
+            let message_ids = messages_of_conversation(&transaction, &conversation_id, "mailbox != 'trash'")?;
+            change_with_undo(
+                &transaction,
+                "Moved to Trash",
+                &message_ids,
+                ChangeKind::MoveToMailbox,
+                "trash",
+            )?
+        }
+        UserAction::AlwaysLoadImagesFromSender { sender_address } => {
+            transaction.execute(
+                "INSERT OR IGNORE INTO senders_with_images_allowed (sender_address) VALUES (?1)",
+                params![sender_address.to_lowercase()],
+            )?;
+            ActionResult::default()
+        }
+        UserAction::RemoveAccount { account_id } => {
+            transaction.execute("DELETE FROM accounts WHERE id = ?1", params![account_id])?;
+            ActionResult {
+                confirmation: Some("Account removed".to_owned()),
+                can_be_undone: false,
+            }
+        }
         UserAction::UndoLastAction => undo_last_action(&transaction)?,
     };
     transaction.commit()?;
     Ok(result)
 }
 
+/// The conversation's messages that match `condition`, newest first.
+fn messages_of_conversation(transaction: &Transaction, conversation_id: &str, condition: &str) -> Result<Vec<String>> {
+    let mut statement = transaction.prepare(&format!(
+        "SELECT id FROM messages WHERE conversation_id = ?1 AND {condition} ORDER BY received_at DESC"
+    ))?;
+    let message_ids = statement
+        .query_map(params![conversation_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    Ok(message_ids)
+}
+
 fn change_with_undo(
     transaction: &Transaction,
     label: &'static str,
-    message_id: &str,
+    message_ids: &[String],
     kind: ChangeKind,
     value_after: &str,
 ) -> Result<ActionResult> {
     let user_action = UserActionRecord::new(label, true);
-    change_message(transaction, &user_action, message_id, kind, value_after)?;
+    for message_id in message_ids {
+        change_message(transaction, &user_action, message_id, kind, value_after)?;
+    }
     Ok(ActionResult {
         confirmation: Some(label.to_owned()),
         can_be_undone: true,

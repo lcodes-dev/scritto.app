@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Result, anyhow};
 use nsh_core::JsonValue;
@@ -13,9 +13,9 @@ fn native(registry: &mut Registry) {
 
 const DEMO_MESSAGE_COUNT: u32 = 2_000;
 
-static SCRITTO: OnceLock<Scritto> = OnceLock::new();
+static SCRITTO: OnceLock<Arc<Scritto>> = OnceLock::new();
 
-fn scritto() -> Result<&'static Scritto> {
+fn scritto() -> Result<&'static Arc<Scritto>> {
     SCRITTO.get().ok_or_else(|| anyhow!("the profile is not open yet"))
 }
 
@@ -29,25 +29,55 @@ pub struct Core;
 
 #[module]
 impl Core {
-    /// Opens the profile kept in `profile_folder`, with a demo mailbox when it has no accounts yet.
+    /// Opens the profile kept in `profile_folder` and starts syncing its accounts.
     /// Without a folder (headless tests) it opens a new throwaway profile.
     pub fn open_profile(profile_folder: Option<String>) -> Result<()> {
         if SCRITTO.get().is_some() {
             return Ok(());
         }
-        let profile_folder = match profile_folder {
-            Some(folder) => PathBuf::from(folder),
-            None => std::env::temp_dir().join(format!("scritto-profile-{}", std::process::id())),
+        let mut scritto = match profile_folder {
+            Some(folder) => Scritto::open(&PathBuf::from(folder))?,
+            None => {
+                let throwaway_folder = std::env::temp_dir().join(format!("scritto-profile-{}", std::process::id()));
+                let mut scritto = Scritto::open(&throwaway_folder)?;
+                scritto.keep_passwords_in_memory();
+                scritto
+            }
         };
-        let scritto = Scritto::open(&profile_folder)?;
-        if !scritto.has_accounts()? {
-            scritto.add_demo_mailbox(DEMO_MESSAGE_COUNT)?;
+        if let Ok(time) = std::env::var("SCRITTO_PRETEND_THE_TIME_IS") {
+            scritto.pretend_the_time_is(time.parse()?);
         }
-        let _ = SCRITTO.set(scritto);
-        Ok(())
+        let scritto = SCRITTO.get_or_init(|| Arc::new(scritto));
+        scritto.start_syncing()
     }
 
-    /// The counts next to the pages in the sidebar.
+    /// Whether any account (or the demo mail) was added yet.
+    pub fn has_accounts() -> Result<bool> {
+        scritto()?.has_accounts()
+    }
+
+    /// Made-up mail, to try Scritto without an account.
+    pub fn add_demo_mailbox() -> Result<()> {
+        scritto()?.add_demo_mailbox(DEMO_MESSAGE_COUNT)
+    }
+
+    /// Checks the password with the server, then adds the account and starts syncing it.
+    pub async fn add_password_account(new_account: JsonValue) -> Result<()> {
+        let new_account = serde_json::from_value(new_account)?;
+        scritto()?.add_password_account(new_account).await
+    }
+
+    /// Returns the address of Google's sign-in page, to open in the browser.
+    pub async fn start_google_sign_in() -> Result<String> {
+        scritto()?.start_google_sign_in().await
+    }
+
+    /// Resolves once the person signed in in the browser and the account is added.
+    pub async fn finish_google_sign_in() -> Result<()> {
+        scritto()?.finish_google_sign_in().await
+    }
+
+    /// The counts next to the pages, and the accounts with how their sync is going.
     pub fn read_sidebar_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_sidebar_screen()?)
     }
@@ -63,9 +93,14 @@ impl Core {
         to_json(scritto()?.read_inbox_screen(&filters, first_row_number, row_count)?)
     }
 
-    /// One email, or null once it no longer exists.
-    pub fn read_message_screen(message_id: String) -> Result<JsonValue> {
-        to_json(scritto()?.read_message_screen(&message_id)?)
+    /// One conversation showing `shown_message_id` (or its newest message), or null once it's gone.
+    pub fn read_conversation_screen(conversation_id: String, shown_message_id: Option<String>) -> Result<JsonValue> {
+        to_json(scritto()?.read_conversation_screen(&conversation_id, shown_message_id.as_deref())?)
+    }
+
+    /// The email's HTML with the images from other websites put in.
+    pub async fn read_message_body_with_images(message_id: String) -> Result<String> {
+        scritto()?.read_message_body_with_images(&message_id).await
     }
 
     /// Applies a change at once (it reaches the provider later) and says what to confirm.

@@ -2,7 +2,7 @@
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { TodayRow } from "../core-types/TodayRow";
-import { showMessage, today } from "../store";
+import { showConversation, today } from "../store";
 import { Avatar } from "../ui/Avatar";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
@@ -21,7 +21,7 @@ export function TodayPage() {
               <View>
                 <SectionLabel text={section().title} count={section().rows.length} />
                 <Card>
-                  <Each of={section().rows} key={(row) => row.messageId}>
+                  <Each of={section().rows} key={(row) => row.conversationId}>
                     {(row) => <TodayRowButton row={row()} />}
                   </Each>
                 </Card>
@@ -42,7 +42,7 @@ export function TodayPage() {
 function TodayRowButton(props: { row: TodayRow }) {
   return (
     <BaseButton
-      onPress={() => showMessage(props.row.messageId)}
+      onPress={() => showConversation(props.row.conversationId)}
       accessibilityLabel={`${props.row.title}, ${props.row.detail}, ${props.row.timeLabel}`}
       class="flex-row items-center gap-2.5 border-t border-border px-4 py-2 first:border-t-0 hover:bg-hover focus-visible:bg-selected"
     >

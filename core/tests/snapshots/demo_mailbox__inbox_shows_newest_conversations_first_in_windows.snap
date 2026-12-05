@@ -1,0 +1,44 @@
+---
+source: core/tests/demo_mailbox.rs
+expression: "first_window.rows[..4]"
+---
+- conversationId: "[conversation id]"
+  senderNames: Sara Monti
+  messageCount: 1
+  subject: Quick question about the B2B area
+  preview: "Hi Lorenzo, Should resellers see the prices with or without VAT? See you soon, Sara"
+  timeLabel: "10:15"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#2F6BFF"
+- conversationId: "[conversation id]"
+  senderNames: Tommaso Gallo
+  messageCount: 1
+  subject: Saturday climbing?
+  preview: "Hi Lorenzo, Weather looks fine, 8:30 at the usual place? See you soon, Tommaso"
+  timeLabel: "09:44"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#E5484D"
+- conversationId: "[conversation id]"
+  senderNames: Anna Ferri
+  messageCount: 1
+  subject: Plans for January
+  preview: "Hi Lorenzo, Shall we sit down next week and plan January? See you soon, Anna"
+  timeLabel: "08:40"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: true
+  accountColor: "#2F6BFF"
+- conversationId: "[conversation id]"
+  senderNames: The Weekly Desk
+  messageCount: 1
+  subject: "Issue 112: working offline, on purpose"
+  preview: "This week: why more people keep their mail on their own computer."
+  timeLabel: "07:31"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#E5484D"
