@@ -36,6 +36,25 @@
   it accepts no code. `SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- buyer@example.com`
   makes a buyer's code. The app's "Buy a licence" opens https://scritto.app/buy, which needs to exist, and
   sending codes after a payment (for example from your payment provider's webhook) is still to set up.
+- **Releases.** Pushing a tag like `v0.1.0` (the same version as `app/nsh.json`) runs `.github/workflows/release.yml`,
+  which builds, signs and publishes on a public repository, since this one is private and the app downloads
+  updates from there. To set it up once:
+  - Create the public repository `lcodes-dev/scritto-releases`, and a fine-grained token that can write its
+    contents, as the secret `RELEASES_TOKEN`.
+  - Run `nsh keygen updater`. Put `updater.pub` into `app/nsh.json` as `"updater": { ..., "publicKey": "..." }`
+    and `updater.secret` into the secret `UPDATER_SECRET_KEY`. Apps then refuse unsigned update manifests.
+  - Mac: a "Developer ID Application" certificate as base64 `.p12` (`MACOS_CERTIFICATE_P12`,
+    `MACOS_CERTIFICATE_PASSWORD`, and its name in `MACOS_SIGNING_IDENTITY`), and an App Store Connect API key for
+    notarizing (`APPLE_API_KEY_P8` as base64, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
+  - Linux: a GPG key without a passphrase that signs `SHA256SUMS` (`LINUX_SIGNING_GPG_KEY`, armored).
+  - `SCRITTO_LICENCE_PUBLIC_KEY` and the Google and Microsoft sign-in ids as secrets too.
+  Updates are offered in the app with the usual "new version" prompt (also in the command palette). Each release
+  also writes small patches from the previous release's archives, so updates download only what changed.
+- **AUR and Flathub.** `packaging/aur` has the PKGBUILD for `scritto-bin` (it installs a desktop entry that
+  makes Scritto the mail app for `mailto:` links), and `packaging/flatpak` the manifest for Flathub. Both take
+  the release archive; set its checksum from `SHA256SUMS` before publishing. Publishing needs your AUR and
+  Flathub accounts.
+- **App icon.** `app/assets/icon.png` is a plain envelope placeholder; a designed icon can replace it.
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 

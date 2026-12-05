@@ -4,6 +4,7 @@
 import { effect, keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Application, Window } from "nsh/desktop";
+import { promptForUpdate } from "nsh/updater";
 import { AccountRow } from "./src/AccountRow";
 import { CommandPalette } from "./src/CommandPalette";
 import { openComposer, undoLastAction, writeEmail, writeEmailFromLink } from "./src/Composer";
@@ -74,6 +75,8 @@ Application.on("secondInstance", ({ args }) => args.forEach(writeEmailFromLink))
 effect(() => draftsToShow().forEach(openComposer));
 
 keepScreensUpToDate();
+// Asks only when there is a new version, as Mac apps do; development runs never update.
+promptForUpdate({ quiet: true });
 
 function SidebarItem(props: { label: string; icon: IconName; target: Page; count: number }) {
   const selected = () => page() === props.target;

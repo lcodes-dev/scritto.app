@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Scritto
+Comment=Mail, to-dos and calendar, kept on your computer
+Exec=scritto %u
+Icon=app.scritto.mail
+StartupWMClass=app.scritto.mail
+Terminal=false
+Categories=Network;Email;Office;
+MimeType=x-scheme-handler/mailto;

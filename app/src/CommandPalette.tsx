@@ -2,6 +2,7 @@
 // open conversation only show while one is open.
 import { Text, View } from "nsh";
 import { Command, type CommandItem, Dialog } from "nsh/base";
+import { promptForUpdate } from "nsh/updater";
 import {
   addEvent,
   addRule,
@@ -33,6 +34,13 @@ function paletteCommands(): PaletteCommand[] {
     { id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: "mod+5", run: () => goToPage("calendar") },
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
     { id: "rules", label: "Rules", keywords: ["filter", "automatic"], group: "Go to", run: () => goToPage("rules") },
+    {
+      id: "checkForUpdates",
+      label: "Check for updates…",
+      keywords: ["version", "new", "upgrade"],
+      group: "Scritto",
+      run: () => promptForUpdate(),
+    },
     {
       id: "settings",
       label: "Settings",
