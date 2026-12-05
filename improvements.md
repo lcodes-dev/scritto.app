@@ -105,3 +105,6 @@
 - Bundles: the guess is made when a message arrives; mail saved before bundles existed stays in the inbox.
 - Unsubscribing by email sends it from the account the newsletter came to, without Undo. A list that only offers a
   web page opens it in the browser, and Scritto can't tell whether it worked.
+- Themes: titles use the bundled Newsreader and Fraunces fonts; body text stays in the system font in every theme
+  (the prototype used Geist, and Cantarell for Adwaita). Sage's titles use Newsreader in place of Iowan Old Style,
+  which only Macs have.

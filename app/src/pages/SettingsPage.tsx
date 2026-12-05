@@ -1,4 +1,4 @@
-// Settings: the accounts, writing (signatures and rules), notifications, the
+// Settings: the accounts, writing (signatures and rules), the theme, notifications, the
 // MCP server through which AI apps on this computer can use Scritto, and the
 // blocked senders. Each thing AI apps may do has its own switch, and emails
 // they write only open here, for the person to send.
@@ -6,7 +6,8 @@ import { Clipboard, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Switch } from "nsh/base";
 import { AccountRow } from "../AccountRow";
 import type { SettingSwitch } from "../core-types/SettingSwitch";
-import { goToPage, perform, settings, sidebar, switchSetting, type Page } from "../store";
+import { chooseLook, goToPage, perform, settings, sidebar, switchSetting, type Page } from "../store";
+import { THEMES, type ThemeChoice } from "../themes";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
@@ -43,6 +44,25 @@ export function SettingsPage() {
               target="senderAddresses"
             />
             <PageRow icon="rules" name="Rules" detail="What happens to mail once you have read it" target="rules" />
+          </Card>
+          <SectionLabel text="Appearance" />
+          <Card>
+            <View class="flex-row flex-wrap gap-2.5 p-3.5">
+              <Each of={THEMES} key={(theme) => theme.id}>
+                {(theme) => <ThemeCard theme={theme()} />}
+              </Each>
+            </View>
+            <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
+              <View class="flex-1 gap-px">
+                <Text class="text-[13.5px] font-medium text-foreground">Light or dark</Text>
+                <Text class="text-[12.5px] text-muted-foreground">Auto follows your system</Text>
+              </View>
+              <View class="flex-row rounded-(--radius) border border-border bg-card p-0.5">
+                <AppearanceToggle label="Auto" appearance="auto" />
+                <AppearanceToggle label="Light" appearance="light" />
+                <AppearanceToggle label="Dark" appearance="dark" />
+              </View>
+            </View>
           </Card>
           <SectionLabel text="General" />
           <Card>
@@ -136,6 +156,52 @@ function PageRow(props: { icon: IconName; name: string; detail: string; target: 
         <Text class="text-[12.5px] text-muted-foreground">{props.detail}</Text>
       </View>
       <Icon name="next" size={14} color="faint" />
+    </BaseButton>
+  );
+}
+
+/** A theme to choose: a small picture of it (sidebar, accent and page), its name and what it is like. */
+function ThemeCard(props: { theme: ThemeChoice }) {
+  const isChosen = () => settings().theme === props.theme.id;
+  const [page, accent, sidebar] = props.theme.swatches;
+  return (
+    <BaseButton
+      onPress={() => chooseLook(props.theme.id, settings().appearance)}
+      selected={isChosen()}
+      accessibilityLabel={`${props.theme.name} theme`}
+      class="w-[220px] grow gap-2 rounded-[12px] border border-border p-2 hover:bg-hover selected:border-primary"
+      style={isChosen() ? { borderWidth: 2, padding: 7 } : undefined}
+    >
+      <View class="h-[58px] flex-row overflow-hidden rounded-[8px] border border-border" style={{ backgroundColor: page }}>
+        <View class="w-[34%] gap-1 p-1.5" style={{ backgroundColor: sidebar }}>
+          <View class="h-1.5 w-4/5 rounded-full" style={{ backgroundColor: accent }} />
+          <View class="h-1.5 w-3/5 rounded-full bg-[#8C8C8C55]" />
+          <View class="h-1.5 w-3/4 rounded-full bg-[#8C8C8C55]" />
+        </View>
+        <View class="flex-1 gap-1 p-2">
+          <View class="h-2 w-1/2 rounded-full bg-[#8C8C8C88]" />
+          <View class="h-1.5 w-4/5 rounded-full bg-[#8C8C8C55]" />
+          <View class="h-1.5 w-2/3 rounded-full bg-[#8C8C8C55]" />
+        </View>
+      </View>
+      <View class="gap-px px-0.5">
+        <Text class="text-[13px] font-semibold text-foreground">{props.theme.name}</Text>
+        <Text class="text-[11.5px] text-muted-foreground">{props.theme.description}</Text>
+      </View>
+    </BaseButton>
+  );
+}
+
+function AppearanceToggle(props: { label: string; appearance: string }) {
+  const isChosen = () => settings().appearance === props.appearance;
+  return (
+    <BaseButton
+      onPress={() => chooseLook(settings().theme, props.appearance)}
+      selected={isChosen()}
+      accessibilityLabel={`${props.label} appearance`}
+      class="h-6 justify-center rounded-md px-2.5 hover:bg-hover selected:bg-selected"
+    >
+      <Text class={`text-[12.5px] text-foreground ${isChosen() ? "font-semibold" : ""}`}>{props.label}</Text>
     </BaseButton>
   );
 }

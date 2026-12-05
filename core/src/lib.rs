@@ -586,6 +586,11 @@ impl Scritto {
         Ok(())
     }
 
+    /// The theme and whether it shows light, dark or as the system does.
+    pub fn choose_look(&self, theme: &str, appearance: &str) -> Result<()> {
+        settings::choose_look(&self.changes(), theme, appearance)
+    }
+
     /// The emails AI apps wrote since the last call, for the app to open.
     pub fn take_drafts_to_show(&self) -> Vec<String> {
         std::mem::take(&mut *self.drafts_to_show.lock().unwrap())

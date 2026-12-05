@@ -207,6 +207,19 @@ test("switching on the MCP server shows its address and the permissions for AI a
   await app.waitFor("label:Read mail", { state: "gone" });
 });
 
+test("the theme and light or dark chosen in Settings are kept for the next start", async () => {
+  const app = await openWithDemoMail();
+  await app.press("text:Settings");
+  expect(app.accessibility("label:Paper theme")?.selected).toBe(true);
+  await app.press("label:Sage theme");
+  await app.press("label:Dark appearance");
+  const reopened = await openWithDemoMail();
+  await reopened.press("text:Settings");
+  expect(reopened.accessibility("label:Sage theme")?.selected).toBe(true);
+  expect(reopened.accessibility("label:Dark appearance")?.selected).toBe(true);
+  expect(reopened.accessibility("label:Paper theme")?.selected).toBe(false);
+});
+
 // Runs last: the other tests use the Studio account's mail.
 test("an archived account keeps its mail by year, out of the inbox", async () => {
   const app = await openWithDemoMail();

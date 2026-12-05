@@ -9,4 +9,12 @@ mcpAddress: string, mcpKey: string,
 /**
  * Blocked addresses, and "@domain" for blocked domains.
  */
-blockedSenders: Array<string>, };
+blockedSenders: Array<string>, 
+/**
+ * One of `THEMES`.
+ */
+theme: string, 
+/**
+ * One of `APPEARANCES`.
+ */
+appearance: string, };

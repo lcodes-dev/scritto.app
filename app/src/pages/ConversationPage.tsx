@@ -31,7 +31,7 @@ import { ChipButton } from "../ui/Chip";
 import { Avatar } from "../ui/Avatar";
 import { Button, PopupTrigger, ToolbarDivider } from "../ui/Button";
 import { Icon } from "../ui/Icon";
-import { COLUMN_WIDTH } from "../ui/Layout";
+import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
 // No scripts, no network: images and styles only from the email itself
@@ -112,7 +112,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
             <View class="h-[7px] w-[7px] rounded-full" style={{ backgroundColor: props.conversation.accountColor }} />
             <Text class="text-xs text-muted-foreground">{props.conversation.accountName}</Text>
           </View>
-          <Text role="header" class="text-[22px] font-semibold text-foreground">
+          <Text role="header" class="text-[22px] font-semibold text-foreground" style={headingFont()}>
             {props.conversation.subject}
           </Text>
         </View>

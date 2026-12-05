@@ -4,7 +4,7 @@ import { openUrl, Scroll, signal, Text, View } from "nsh";
 import { enterLicenceCode, licence } from "../store";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { PageColumn } from "../ui/Layout";
+import { headingFont, PageColumn } from "../ui/Layout";
 
 export function LicencePage() {
   const code = signal("");
@@ -13,7 +13,7 @@ export function LicencePage() {
   return (
     <Scroll class="flex-1">
       <PageColumn>
-        <Text role="header" class="pb-1 pt-6 text-[28px] font-semibold text-foreground">
+        <Text role="header" class="pb-1 pt-6 text-[28px] font-semibold text-foreground" style={headingFont()}>
           Welcome to Scritto
         </Text>
         <Text class="pb-4 text-[15px] text-muted-foreground">

@@ -23,8 +23,8 @@ const LOOKS: Record<ButtonLook, { box: string; label: string }> = {
     label: "text-destructive",
   },
   confirm: {
-    box: "bg-primary hover:opacity-90 active:opacity-80",
-    label: "text-primary-foreground",
+    box: "bg-confirm hover:opacity-90 active:opacity-80",
+    label: "text-confirm-foreground",
   },
 };
 
@@ -33,7 +33,7 @@ const ICON_COLORS = {
   quiet: "muted-foreground",
   soft: "primary-soft-foreground",
   danger: "destructive",
-  confirm: "primary-foreground",
+  confirm: "confirm-foreground",
 } as const;
 
 export function Button(props: {

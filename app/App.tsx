@@ -31,6 +31,7 @@ import {
   openCommandPalette,
   page,
   performAndClose,
+  showChosenLook,
   showInboxOf,
 } from "./src/store";
 
@@ -68,6 +69,8 @@ keymap.bind("f", () => {
 // launch hands its link to the Scritto already running.
 launchArguments().forEach(writeEmailFromLink);
 Application.on("secondInstance", ({ args }) => args.forEach(writeEmailFromLink));
+
+effect(showChosenLook);
 
 // An email an AI app wrote opens for the person to check and send.
 effect(() => draftsToShow().forEach(openComposer));

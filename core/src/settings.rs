@@ -30,6 +30,11 @@ pub const SWITCHES: [(&str, &str, &str); 6] = [
     ("mcp_calendar", "Calendar", "Read the calendar's events"),
 ];
 
+/// The looks the app comes in; the first is the one it starts with.
+pub const THEMES: [&str; 6] = ["paper", "graphite", "adwaita", "sage", "midnight", "coral"];
+/// Light or dark: "auto" follows the system.
+pub const APPEARANCES: [&str; 3] = ["auto", "light", "dark"];
+
 /// On until the person switches them off; every other switch starts off.
 const ON_AT_FIRST: [&str; 1] = ["notifications"];
 
@@ -43,6 +48,10 @@ pub struct SettingsScreen {
     pub mcp_key: String,
     /// Blocked addresses, and "@domain" for blocked domains.
     pub blocked_senders: Vec<String>,
+    /// One of `THEMES`.
+    pub theme: String,
+    /// One of `APPEARANCES`.
+    pub appearance: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -79,6 +88,8 @@ pub fn read_settings_screen(connection: &Connection, mcp_address: &str) -> Resul
             String::new()
         },
         blocked_senders: blocked_senders(connection)?,
+        theme: read_text(connection, "theme")?.unwrap_or_else(|| THEMES[0].to_owned()),
+        appearance: read_text(connection, "appearance")?.unwrap_or_else(|| APPEARANCES[0].to_owned()),
     })
 }
 
@@ -112,6 +123,17 @@ pub fn switch(connection: &Connection, setting: &str, is_on: bool) -> Result<()>
         save_text(connection, "mcp_key", &key)?;
     }
     Ok(())
+}
+
+pub fn choose_look(connection: &Connection, theme: &str, appearance: &str) -> Result<()> {
+    if !THEMES.contains(&theme) {
+        bail!("There is no theme called {theme}.");
+    }
+    if !APPEARANCES.contains(&appearance) {
+        bail!("There is no appearance called {appearance}.");
+    }
+    save_text(connection, "theme", theme)?;
+    save_text(connection, "appearance", appearance)
 }
 
 pub fn read_text(connection: &Connection, name: &str) -> Result<Option<String>> {

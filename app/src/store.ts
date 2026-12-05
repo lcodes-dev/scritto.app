@@ -1,7 +1,7 @@
 // What the app shows right now. The Rust core owns all mail state: this file
 // keeps the screens it last read, sends user actions to it, and reads the
 // screens on display again whenever the core says something changed.
-import { Notifications, Picker, signal } from "nsh";
+import { Notifications, Picker, setColorScheme, setTheme, signal } from "nsh";
 import path from "path";
 import process from "process";
 import { Core } from "scritto-native";
@@ -37,6 +37,7 @@ import type { TodoScreen } from "./core-types/TodoScreen";
 import type { TypedTodo } from "./core-types/TypedTodo";
 import type { UnsubscribeResult } from "./core-types/UnsubscribeResult";
 import type { UserAction } from "./core-types/UserAction";
+import { THEMES } from "./themes";
 
 export type Page =
   | "today"
@@ -233,6 +234,18 @@ export function enterLicenceCode(code: string): string | null {
   } catch (error) {
     return messageOf(error);
   }
+}
+
+export function chooseLook(theme: string, appearance: string) {
+  Core.chooseLook(theme, appearance);
+  settingsScreen.set(Core.readSettingsScreen() as SettingsScreen);
+}
+
+/** Shows the app in the theme and appearance chosen in Settings. */
+export function showChosenLook() {
+  const chosen = settings();
+  setTheme((THEMES.find((theme) => theme.id === chosen.theme) ?? THEMES[0]).theme);
+  setColorScheme(chosen.appearance === "auto" ? "system" : (chosen.appearance as "light" | "dark"));
 }
 
 export function switchSetting(setting: string, isOn: boolean) {

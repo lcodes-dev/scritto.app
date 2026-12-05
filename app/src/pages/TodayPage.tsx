@@ -14,7 +14,7 @@ import { goToPage, perform, showBundle, showConversation, showEvent, showTodo, t
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
-import { Card, CardGroupLabel, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
+import { Card, CardGroupLabel, headingFont, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
 const nothingNeedsYou = () => today().summary === "Nothing needs you right now";
 
@@ -27,7 +27,7 @@ export function TodayPage() {
       <Scroll class="flex-1">
         <PageColumn>
           <View class="pb-5 pt-2">
-            <Text role="header" class="text-[30px] font-semibold text-foreground">
+            <Text role="header" class="text-[30px] font-semibold text-foreground" style={headingFont()}>
               {today().dateTitle}
             </Text>
             <Text class="pt-1 text-[15px] text-muted-foreground">{today().summary}</Text>
@@ -325,7 +325,7 @@ function BundleTile(props: { card: BundleCard }) {
   const card = () => props.card;
   const countLabel = () => `${card().conversationCount} ${card().name.toLowerCase()}`;
   return (
-    <View class="min-w-[240px] flex-1 flex-row items-center gap-3 rounded-[14px] border border-border bg-card px-3.5 py-[11px] shadow-sm">
+    <View class="min-w-[240px] flex-1 flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card px-3.5 py-[11px] shadow-sm">
       <View class="h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-primary-soft">
         <Icon name={card().bundle === "notifications" ? "bell" : "newsletter"} color="primary-soft-foreground" />
       </View>

@@ -93,7 +93,7 @@ export function CalendarPage() {
             <WeekGrid />
           </If>
           <If when={shownEvent()}>
-            <View class="absolute bottom-2.5 right-2.5 top-2.5 w-[360px] max-w-[94%] rounded-[14px] border border-border bg-card shadow-xl">
+            <View class="absolute bottom-2.5 right-2.5 top-2.5 w-[360px] max-w-[94%] rounded-(--radius-card) border border-border bg-card shadow-xl">
               {/* Keyed by the event, so its fields start over when another one is picked. */}
               <Each of={[shownEvent()!]} key={(event) => event.eventId}>
                 {(event) => <EventPanel event={event()} />}

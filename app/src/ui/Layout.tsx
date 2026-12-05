@@ -1,17 +1,20 @@
 // The pieces every page is built from, so density, rows and labels match everywhere.
 import type { JSX } from "nsh";
-import { Text, View } from "nsh";
+import { Text, token, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { writeEmail } from "../Composer";
 import { Icon, type IconName } from "./Icon";
 
 export const COLUMN_WIDTH = 760;
 
+/** Big titles take the theme's heading font; themes without one keep the system font. */
+export const headingFont = () => ({ fontFamily: token("font-heading") });
+
 /** The bar at the top of a page: its title, whatever the page puts on the right, and Write. */
 export function PageHeader(props: { title: string; children?: JSX.Element }) {
   return (
     <View class="h-[50px] flex-row items-center gap-1.5 border-b border-border bg-card px-4">
-      <Text role="header" class="mr-2 line-clamp-1 text-base font-semibold text-foreground">
+      <Text role="header" class="mr-2 line-clamp-1 text-base font-semibold text-foreground" style={headingFont()}>
         {props.title}
       </Text>
       <View class="flex-1" />
@@ -22,17 +25,19 @@ export function PageHeader(props: { title: string; children?: JSX.Element }) {
 }
 
 /** The square pen button that starts a new email. */
-export function WriteButton(props: { size: number }) {
+export function WriteButton(props: { size: number; isOnSidebar?: boolean }) {
   return (
     <BaseButton
       onPress={() => writeEmail({ type: "new" })}
       accessibilityLabel="New email"
       accessibilityHint="Ctrl or ⌘ N"
       tooltip="New email"
-      class="items-center justify-center rounded-(--radius) border border-border bg-card hover:bg-hover"
+      class={`items-center justify-center rounded-(--radius) border ${
+        props.isOnSidebar ? "border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover" : "border-border bg-card hover:bg-hover"
+      }`}
       style={{ width: props.size, height: props.size }}
     >
-      <Icon name="write" color="foreground" />
+      <Icon name="write" color={props.isOnSidebar ? "sidebar-foreground" : "foreground"} />
     </BaseButton>
   );
 }
@@ -60,7 +65,7 @@ export function SectionLabel(props: { text: string; count?: number }) {
 
 /** A rounded card holding rows. */
 export function Card(props: { children?: JSX.Element }) {
-  return <View class="overflow-hidden rounded-[14px] border border-border bg-card shadow-sm">{props.children}</View>;
+  return <View class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm">{props.children}</View>;
 }
 
 /** A heading inside a card, above its own group of rows. */

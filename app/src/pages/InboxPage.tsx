@@ -88,7 +88,7 @@ export function InboxPage() {
 /** What an archived account is, above its mail. */
 function ArchiveNote(props: { accountId: string }) {
   return (
-    <View class="mt-4 flex-row gap-3 rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-sm">
+    <View class="mt-4 flex-row gap-3 rounded-(--radius-card) border border-border bg-card px-3.5 py-3 shadow-sm">
       <View class="h-8 w-8 items-center justify-center rounded-[9px] bg-selected">
         <Icon name="archive" size={17} />
       </View>

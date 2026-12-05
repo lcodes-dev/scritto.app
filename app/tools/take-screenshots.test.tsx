@@ -124,7 +124,19 @@ test("main screens in light and dark", async () => {
   await app.wait(300);
   await app.screenshot("screenshots/13-add-outlook-dark.png");
   await app.press("text:Back");
+  for (const theme of ["Paper", "Graphite", "Adwaita", "Sage", "Midnight", "Coral"]) {
+    await app.press("text:Settings");
+    await app.press(`label:${theme} theme`);
+    if (theme === "Midnight") await app.screenshot("screenshots/29-appearance-settings-dark.png");
+    await app.keyboard.press("mod+1");
+    for (const scheme of ["light", "dark"] as const) {
+      await app.setColorScheme(scheme);
+      await app.wait(300);
+      await app.screenshot(`screenshots/30-theme-${theme.toLowerCase()}-${scheme}.png`);
+    }
+  }
   await app.press("text:Settings");
+  await app.press("label:Paper theme");
   await app.press("label:More for hello@studio.example");
   await app.press("text:Archive this account…");
   await app.wait(300);

@@ -705,3 +705,22 @@ fn an_archived_account_leaves_the_inbox_and_its_mail_exports_as_mbox() {
     let mbox = std::fs::read_to_string(mbox_file).unwrap();
     assert!(mbox.lines().filter(|line| line.starts_with("From ")).count() >= archive.conversation_count as usize);
 }
+
+#[test]
+fn the_chosen_theme_and_appearance_are_kept_and_unknown_ones_refused() {
+    let (_profile, scritto) = demo_with_messages(1);
+    let settings = scritto.read_settings_screen().unwrap();
+    assert_eq!(
+        (settings.theme.as_str(), settings.appearance.as_str()),
+        ("paper", "auto")
+    );
+
+    scritto.choose_look("sage", "dark").unwrap();
+    assert!(scritto.choose_look("neon", "dark").is_err());
+
+    let settings = scritto.read_settings_screen().unwrap();
+    assert_eq!(
+        (settings.theme.as_str(), settings.appearance.as_str()),
+        ("sage", "dark")
+    );
+}

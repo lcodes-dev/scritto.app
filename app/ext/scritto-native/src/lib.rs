@@ -193,6 +193,11 @@ impl Core {
         scritto()?.switch_setting(&setting, is_on)
     }
 
+    /// Saves the theme and whether it shows light, dark or "auto".
+    pub fn choose_look(theme: String, appearance: String) -> Result<()> {
+        scritto()?.choose_look(&theme, &appearance)
+    }
+
     /// The emails AI apps wrote since the last call, to open for the person to check.
     pub fn take_drafts_to_show() -> Result<Vec<String>> {
         Ok(scritto()?.take_drafts_to_show())
