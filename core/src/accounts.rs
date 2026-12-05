@@ -4,6 +4,8 @@ use serde::Deserialize;
 use ts_rs::TS;
 use ulid::Ulid;
 
+use crate::browser_sign_in::BrowserSignInProvider;
+
 const ACCOUNT_COLORS: [&str; 6] = ["#2F6BFF", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#12A594"];
 
 /// What the person types to add an iCloud, Fastmail or other IMAP account.
@@ -52,11 +54,11 @@ impl MailServer {
         })
     }
 
-    pub fn gmail(email_address: &str) -> MailServer {
+    pub fn signed_in_in_browser(provider: &BrowserSignInProvider, email_address: &str) -> MailServer {
         MailServer {
-            provider: "gmail".to_owned(),
+            provider: provider.provider.to_owned(),
             email_address: email_address.to_owned(),
-            imap_host: "imap.gmail.com".to_owned(),
+            imap_host: provider.imap_host.to_owned(),
             imap_port: 993,
             sign_in_name: email_address.to_owned(),
         }

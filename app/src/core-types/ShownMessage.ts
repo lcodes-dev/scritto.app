@@ -4,4 +4,16 @@ export type ShownMessage = { messageId: string, senderName: string, senderAddres
 /**
  * Safe to show. Images from other websites are left out until loaded.
  */
-bodyHtml: string, attachmentNames: Array<string>, hasRemoteImages: boolean, alwaysLoadImagesFromSender: boolean, };
+bodyHtml: string, attachmentNames: Array<string>, hasRemoteImages: boolean, alwaysLoadImagesFromSender: boolean, 
+/**
+ * Signs that the email pretends to come from someone else.
+ */
+phishingHints: Array<string>, 
+/**
+ * The sender's domain vouched for the email (DMARC passed).
+ */
+senderIsVerified: boolean, 
+/**
+ * The logo the sender's domain publishes, as a data address.
+ */
+brandLogo: string | null, };

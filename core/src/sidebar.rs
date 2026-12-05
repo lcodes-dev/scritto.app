@@ -1,9 +1,10 @@
 use anyhow::Result;
 use jiff::ZonedDateTime;
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::senders::NOT_FROM_A_BLOCKED_SENDER;
 use crate::time_labels::short_time_label;
 use crate::today::read_today_screen;
 
@@ -13,6 +14,7 @@ use crate::today::read_today_screen;
 pub struct SidebarScreen {
     pub things_needing_you: u32,
     pub unread_conversations_in_inbox: u32,
+    pub conversations_in_later: u32,
     pub accounts: Vec<SidebarAccount>,
 }
 
@@ -32,9 +34,19 @@ pub struct SidebarAccount {
 pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Result<SidebarScreen> {
     let today = read_today_screen(connection, now)?;
     let things_needing_you = today.needs_you.iter().map(|section| section.rows.len() as u32).sum();
+    let now_in_seconds = now.timestamp().as_second();
     let unread_conversations_in_inbox = connection.query_row(
-        "SELECT count(DISTINCT conversation_id) FROM messages WHERE mailbox = 'inbox' AND NOT is_read",
-        [],
+        &format!(
+            "SELECT count(*) FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+             WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND conversations.unread_count > 0
+               AND {NOT_FROM_A_BLOCKED_SENDER}"
+        ),
+        params![now_in_seconds],
+        |row| row.get(0),
+    )?;
+    let conversations_in_later = connection.query_row(
+        "SELECT count(*) FROM conversations WHERE is_in_inbox = 1 AND later_until > ?1",
+        params![now_in_seconds],
         |row| row.get(0),
     )?;
 
@@ -67,6 +79,7 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
     Ok(SidebarScreen {
         things_needing_you,
         unread_conversations_in_inbox,
+        conversations_in_later,
         accounts,
     })
 }

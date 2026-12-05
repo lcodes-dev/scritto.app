@@ -1,16 +1,40 @@
 use anyhow::Result;
-use jiff::ZonedDateTime;
-use rusqlite::{Connection, params};
+use jiff::civil::Date;
+use jiff::{ToSpan, ZonedDateTime};
+use rusqlite::types::Value;
+use rusqlite::{Connection, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::time_labels::{day_section_label, short_time_label};
+use crate::senders::NOT_FROM_A_BLOCKED_SENDER;
+use crate::time_labels::{day_section_label, later_label, local_time, short_time_label};
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+pub enum InboxView {
+    #[default]
+    Inbox,
+    /// Conversations put off until later, soonest first.
+    Later,
+}
+
+/// What the list shows. The filter chips narrow it down.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
 pub struct InboxFilters {
+    pub view: InboxView,
+    /// Searches all mail but the trash.
     pub search_text: String,
+    pub only_unread: bool,
+    pub only_with_attachments: bool,
+    pub account_id: Option<String>,
+    /// Conversations with mail from or to this address.
+    pub person: Option<String>,
+    pub year: Option<i16>,
+    /// 1 to 12, with `year`.
+    pub month: Option<i8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -42,7 +66,8 @@ pub struct InboxRow {
 }
 
 /// Lists conversations, newest first. A conversation shows up when any of its
-/// messages is in the inbox (or matches the search), unless all are in the trash.
+/// messages is in the inbox (or matches the search), unless all are in the
+/// trash, it is put off until later, or it comes from a blocked sender.
 pub fn read_inbox_screen(
     connection: &Connection,
     filters: &InboxFilters,
@@ -51,46 +76,97 @@ pub fn read_inbox_screen(
     now: &ZonedDateTime,
 ) -> Result<InboxScreen> {
     let search_query = full_text_search_query(&filters.search_text);
-    let title = if search_query.is_some() { "Search" } else { "Inbox" };
-
-    // ?1 is the search query, which is null (and unused) for the inbox itself.
-    let matching_conversations = match search_query {
-        None => "conversations.is_in_inbox = 1 AND ?1 IS NULL",
-        Some(_) => {
-            "conversations.id IN (
-                SELECT conversation_id FROM messages WHERE id IN (
-                    SELECT message_id FROM message_search WHERE message_search MATCH ?1))"
-        }
+    let now_in_seconds = now.timestamp().as_second();
+    let mut conditions = vec![NOT_FROM_A_BLOCKED_SENDER.to_owned()];
+    let mut values: Vec<Value> = Vec::new();
+    let mut add_condition = |condition: &str, value: Value| {
+        values.push(value);
+        conditions.push(condition.replace('?', &format!("?{}", values.len())));
     };
 
+    let (title, order) = match (&search_query, filters.view) {
+        (Some(search_query), _) => {
+            add_condition(
+                "conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
+                     SELECT message_id FROM message_search WHERE message_search MATCH ?))",
+                Value::Text(search_query.clone()),
+            );
+            ("Search", "conversations.shown_at DESC")
+        }
+        (None, InboxView::Inbox) => {
+            add_condition(
+                "conversations.is_in_inbox = 1 AND conversations.shown_at <= ?",
+                now_in_seconds.into(),
+            );
+            ("Inbox", "conversations.shown_at DESC")
+        }
+        (None, InboxView::Later) => {
+            add_condition(
+                "conversations.is_in_inbox = 1 AND conversations.later_until > ?",
+                now_in_seconds.into(),
+            );
+            ("Later", "conversations.later_until")
+        }
+    };
+    if let Some(account_id) = &filters.account_id {
+        add_condition("conversations.account_id = ?", Value::Text(account_id.clone()));
+    }
+    if let Some(person) = &filters.person {
+        add_condition(
+            "conversations.id IN (SELECT conversation_id FROM messages, (SELECT ? AS person)
+                                  WHERE sender_address = person OR instr(recipient_addresses, ' ' || person || ' '))",
+            Value::Text(person.to_lowercase()),
+        );
+    }
+    if let Some((start, end)) = date_range(filters.year, filters.month, now) {
+        add_condition("conversations.newest_received_at >= ?", start.into());
+        add_condition("conversations.newest_received_at < ?", end.into());
+    }
+    if filters.only_unread {
+        conditions.push("conversations.unread_count > 0".to_owned());
+    }
+    if filters.only_with_attachments {
+        conditions.push("conversations.has_attachments".to_owned());
+    }
+
+    let from_and_where = format!(
+        "FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+         WHERE {}",
+        conditions.join(" AND ")
+    );
     let (conversation_count, unread_conversation_count) = connection.query_row(
-        &format!(
-            "SELECT count(*), coalesce(sum(unread_count > 0), 0) FROM conversations WHERE {matching_conversations}"
-        ),
-        params![search_query],
+        &format!("SELECT count(*), coalesce(sum(unread_count > 0), 0) {from_and_where}"),
+        params_from_iter(&values),
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
 
     let mut statement = connection.prepare(&format!(
         "SELECT conversations.id, newest.sender_name, message_count, newest.subject, newest.preview,
-                newest_received_at, unread_count, conversations.has_attachments,
-                (SELECT color FROM accounts WHERE accounts.id = conversations.account_id)
-         FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
-         WHERE {matching_conversations}
-         ORDER BY newest_received_at DESC
-         LIMIT ?2 OFFSET ?3"
+                conversations.shown_at, unread_count, conversations.has_attachments,
+                (SELECT color FROM accounts WHERE accounts.id = conversations.account_id), conversations.later_until
+         {from_and_where}
+         ORDER BY {order}
+         LIMIT {row_count} OFFSET {first_row_number}"
     ))?;
     let mut rows = statement
-        .query_map(params![search_query, row_count, first_row_number], |row| {
-            let newest_received_at: i64 = row.get(5)?;
+        .query_map(params_from_iter(&values), |row| {
+            let shown_at: i64 = row.get(5)?;
+            let later_until: Option<i64> = row.get(9)?;
+            let time_label = match later_until {
+                Some(later_until) if later_until > now_in_seconds => later_label(&local_time(later_until, now), now),
+                _ => short_time_label(shown_at, now),
+            };
             Ok(InboxRow {
                 conversation_id: row.get(0)?,
                 sender_names: row.get(1)?,
                 message_count: row.get(2)?,
                 subject: row.get(3)?,
                 preview: row.get(4)?,
-                time_label: short_time_label(newest_received_at, now),
-                day_section_label: day_section_label(newest_received_at, now),
+                time_label,
+                day_section_label: match filters.view {
+                    InboxView::Later => "Coming back".to_owned(),
+                    InboxView::Inbox => day_section_label(shown_at, now),
+                },
                 is_unread: row.get::<_, u32>(6)? > 0,
                 has_attachments: row.get(7)?,
                 account_color: row.get(8)?,
@@ -125,6 +201,94 @@ fn sender_names_of_conversation(connection: &Connection, conversation_id: &str) 
     }
     let first_names: Vec<&str> = names.iter().filter_map(|name| name.split_whitespace().next()).collect();
     Ok(first_names.join(", "))
+}
+
+/// What the filter chips offer.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FilterChoices {
+    pub accounts: Vec<FilterAccount>,
+    /// Newest first.
+    pub years: Vec<i16>,
+    /// People matching the typed name or address, those with most mail first.
+    pub people: Vec<FilterPerson>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FilterAccount {
+    pub account_id: String,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FilterPerson {
+    pub name: String,
+    pub email_address: String,
+}
+
+const MOST_PEOPLE_TO_CHOOSE_FROM: u32 = 8;
+
+pub fn read_filter_choices(connection: &Connection, typed_person: &str, now: &ZonedDateTime) -> Result<FilterChoices> {
+    let mut statement = connection.prepare("SELECT id, display_name, color FROM accounts ORDER BY created_at")?;
+    let accounts = statement
+        .query_map([], |row| {
+            Ok(FilterAccount {
+                account_id: row.get(0)?,
+                name: row.get(1)?,
+                color: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let oldest: Option<i64> = connection.query_row("SELECT min(received_at) FROM messages", [], |row| row.get(0))?;
+    let oldest_year = oldest.map_or(now.year(), |oldest| local_time(oldest, now).year());
+    let years = (oldest_year..=now.year()).rev().collect();
+
+    let mut statement = connection.prepare(
+        "SELECT sender_name, sender_address FROM messages
+         WHERE sender_address != '' AND (sender_name LIKE ?1 OR sender_address LIKE ?1)
+         GROUP BY sender_address ORDER BY count(*) DESC LIMIT ?2",
+    )?;
+    let people = statement
+        .query_map(
+            params![format!("%{}%", typed_person.trim()), MOST_PEOPLE_TO_CHOOSE_FROM],
+            |row| {
+                Ok(FilterPerson {
+                    name: row.get(0)?,
+                    email_address: row.get(1)?,
+                })
+            },
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(FilterChoices {
+        accounts,
+        years,
+        people,
+    })
+}
+
+/// The start and end (Unix seconds) of a year, or of one month in it.
+fn date_range(year: Option<i16>, month: Option<i8>, now: &ZonedDateTime) -> Option<(i64, i64)> {
+    let year = year?;
+    let (first_day, after_last_day) = match month {
+        Some(month) => {
+            let first_day = Date::new(year, month, 1).ok()?;
+            (first_day, first_day.checked_add(1.month()).ok()?)
+        }
+        None => (Date::new(year, 1, 1).ok()?, Date::new(year + 1, 1, 1).ok()?),
+    };
+    let start_of = |day: Date| {
+        day.to_zoned_datetime(now.time_zone().clone())
+            .ok()
+            .map(|day| day.timestamp().as_second())
+    };
+    Some((start_of(first_day)?, start_of(after_last_day)?))
 }
 
 /// Every typed word must appear, as a word or the start of one: "ann quot"

@@ -1,0 +1,118 @@
+// ⌘K / Ctrl+K: every command in one searchable list. The commands for the
+// open conversation only show while one is open.
+import { Text, View } from "nsh";
+import { Command, type CommandItem, Dialog } from "nsh/base";
+import {
+  closeCommandPalette,
+  commandPaletteIsOpen,
+  conversation,
+  goToPage,
+  laterChoices,
+  perform,
+  performAndClose,
+  putConversationOff,
+} from "./store";
+import { Icon } from "./ui/Icon";
+
+type PaletteCommand = CommandItem & { run: () => void };
+
+function paletteCommands(): PaletteCommand[] {
+  const commands: PaletteCommand[] = [
+    { id: "today", label: "Go to Today", group: "Go to", shortcut: "mod+1", run: () => goToPage("today") },
+    { id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: "mod+2", run: () => goToPage("inbox") },
+    { id: "later", label: "Go to Later", group: "Go to", shortcut: "mod+3", run: () => goToPage("later") },
+    { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
+    { id: "undo", label: "Undo", group: "Mail", shortcut: "mod+z", run: () => perform({ type: "undoLastAction" }) },
+  ];
+  const shown = conversation();
+  if (!shown) return commands;
+
+  const conversationId = shown.conversationId;
+  const senderAddress = shown.shownMessage.senderAddress;
+  if (shown.isInInbox) {
+    commands.push({
+      id: "archive",
+      label: "Done (archive)",
+      group: "This conversation",
+      shortcut: "e",
+      run: () => performAndClose({ type: "archiveConversation", conversationId }),
+    });
+    for (const choice of laterChoices("")) {
+      commands.push({
+        id: `later-${choice.name}`,
+        label: `Later: ${choice.name}`,
+        keywords: [choice.timeLabel, "snooze", "remind"],
+        group: "This conversation",
+        run: () => putConversationOff(conversationId, choice),
+      });
+    }
+  }
+  commands.push(
+    {
+      id: "unread",
+      label: "Mark as unread",
+      group: "This conversation",
+      shortcut: "u",
+      run: () => performAndClose({ type: "markConversationAsUnread", conversationId }),
+    },
+    {
+      id: "trash",
+      label: "Move to Trash",
+      group: "This conversation",
+      run: () => performAndClose({ type: "moveConversationToTrash", conversationId }),
+    },
+    {
+      id: "block-sender",
+      label: `Block ${senderAddress}`,
+      group: "This conversation",
+      run: () => performAndClose({ type: "blockSender", senderAddress }),
+    },
+  );
+  return commands;
+}
+
+export function CommandPalette() {
+  const commands = () => paletteCommands();
+  return (
+    <Dialog
+      open={commandPaletteIsOpen()}
+      animation="fade"
+      accessibilityLabel="Commands"
+      onOpenChange={({ open }) => {
+        if (!open) closeCommandPalette();
+      }}
+      style={{ justifyContent: "flex-start", paddingTop: 90 }}
+    >
+      <View class="w-[520px] self-center overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+        <Command
+          items={commands()}
+          autoFocus
+          placeholder="Type a command"
+          accessibilityLabel="Commands"
+          searchBarClass="h-11 flex-row items-center gap-2 border-b border-border px-3"
+          searchClass="flex-1 text-[14px] text-foreground placeholder:text-faint"
+          searchPrefix={<Icon name="search" size={15} color="faint" />}
+          listClass="max-h-[340px] p-1.5"
+          groupClass="px-2 pb-1 pt-2 text-xs font-semibold text-faint"
+          itemClass="h-8 flex-row items-center rounded-md px-2 focus:bg-selected"
+          renderItem={(entry) => (
+            <View class="w-[488px] flex-row items-center justify-between">
+              <Text class="text-[13.5px] text-foreground">{entry.label}</Text>
+              <If when={entry.shortcutLabel}>
+                {(shortcut) => <Text class="text-xs text-faint">{shortcut()}</Text>}
+              </If>
+            </View>
+          )}
+          empty={<Text class="p-4 text-center text-[13px] text-muted-foreground">No command matches.</Text>}
+          onSelect={({ id }) => {
+            closeCommandPalette();
+            commands()
+              .find((command) => command.id === id)
+              ?.run();
+          }}
+          onCancel={closeCommandPalette}
+        />
+      </View>
+    </Dialog>
+  );
+}

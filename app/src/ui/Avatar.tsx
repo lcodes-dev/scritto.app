@@ -1,9 +1,10 @@
-// A sender's initials on a color picked from their name, the same color every time.
-import { Text, View } from "nsh";
+// A sender's initials on a color picked from their name, the same color every
+// time, or the logo a verified sender's domain publishes.
+import { Image, Text, View } from "nsh";
 
 const AVATAR_COLORS = ["#D9480F", "#0C8599", "#7048E8", "#C2255C", "#1C7ED6", "#5C940D", "#E67700", "#2B8A3E"];
 
-export function Avatar(props: { name: string; size?: number }) {
+export function Avatar(props: { name: string; size?: number; logo?: string | null }) {
   const size = () => props.size ?? 28;
   const initials = () =>
     props.name
@@ -18,6 +19,7 @@ export function Avatar(props: { name: string; size?: number }) {
     return AVATAR_COLORS[sum % AVATAR_COLORS.length];
   };
   return (
+    <If when={!props.logo} else={<Image src={props.logo!} accessibilityElementsHidden class="rounded-full" style={{ width: size(), height: size() }} />}>
     <View
       accessibilityElementsHidden
       class="items-center justify-center rounded-full"
@@ -27,5 +29,6 @@ export function Avatar(props: { name: string; size?: number }) {
         {initials()}
       </Text>
     </View>
+    </If>
   );
 }

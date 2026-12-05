@@ -10,7 +10,9 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::brand_logos::{BrandLogo, read_brand_logo};
 use crate::html_mail::{make_html_safe_to_show, plain_text_as_html};
+use crate::phishing_hints::{SenderToCheck, phishing_hints};
 use crate::time_labels::{full_time_label, short_time_label};
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -54,6 +56,12 @@ pub struct ShownMessage {
     pub attachment_names: Vec<String>,
     pub has_remote_images: bool,
     pub always_load_images_from_sender: bool,
+    /// Signs that the email pretends to come from someone else.
+    pub phishing_hints: Vec<String>,
+    /// The sender's domain vouched for the email (DMARC passed).
+    pub sender_is_verified: bool,
+    /// The logo the sender's domain publishes, as a data address.
+    pub brand_logo: Option<String>,
 }
 
 struct StoredMessage {
@@ -162,9 +170,42 @@ fn read_shown_message(
     };
     let always_load_images_from_sender = connection.query_row(
         "SELECT count(*) > 0 FROM senders_with_images_allowed WHERE sender_address = ?1",
-        params![shown.sender_address.to_lowercase()],
+        params![shown.sender_address],
         |row| row.get(0),
     )?;
+    let sender_is_known = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM people_i_wrote_to WHERE email_address = ?1)
+             OR EXISTS (SELECT 1 FROM sender_decisions WHERE sender_or_domain = ?1 AND decision = 'allowed')",
+        params![shown.sender_address],
+        |row| row.get(0),
+    )?;
+    let display_name = parsed
+        .from()
+        .and_then(|from| from.first().and_then(|person| person.name().map(str::to_owned)))
+        .unwrap_or_default();
+    let reply_to_address = parsed.reply_to().and_then(|reply_to| {
+        reply_to
+            .first()
+            .and_then(|person| person.address().map(str::to_lowercase))
+    });
+    let authentication_results = parsed
+        .headers()
+        .get("Authentication-Results")
+        .map(|header| String::from_utf8_lossy(header.raw_value()).into_owned());
+    let sender_is_verified = authentication_results
+        .as_deref()
+        .is_some_and(|results| results.to_lowercase().contains("dmarc=pass"));
+    let brand_logo = match read_brand_logo(connection, sender_domain(&shown.sender_address))? {
+        BrandLogo::Known(logo) if sender_is_verified => logo,
+        _ => None,
+    };
+    let phishing_hints = phishing_hints(&SenderToCheck {
+        display_name: &display_name,
+        address: &shown.sender_address,
+        reply_to_address: reply_to_address.as_deref(),
+        authentication_results: authentication_results.as_deref(),
+        is_known: sender_is_known,
+    });
     Ok(ShownMessage {
         message_id: shown.message_id.clone(),
         sender_name: shown.sender_name.clone(),
@@ -179,7 +220,14 @@ fn read_shown_message(
             .collect(),
         has_remote_images: shown.has_remote_images,
         always_load_images_from_sender,
+        phishing_hints,
+        sender_is_verified,
+        brand_logo,
     })
+}
+
+pub fn sender_domain(sender_address: &str) -> &str {
+    sender_address.rsplit('@').next().unwrap_or_default()
 }
 
 /// The safe HTML of a saved message, for loading its remote images.

@@ -46,6 +46,20 @@ export function Button(props: {
   );
 }
 
+/** Looks like a button and opens a popover or menu, which handles the press. */
+export function PopupTrigger(props: { label: string; icon?: IconName; look?: ButtonLook; isOpen?: boolean }) {
+  const look = () => LOOKS[props.look ?? "bordered"];
+  return (
+    <View
+      accessibilityLabel={props.label}
+      class={`h-7 flex-row items-center gap-1.5 rounded-(--radius) px-2.5 ${look().box} ${props.isOpen ? "bg-selected" : ""}`}
+    >
+      <If when={props.icon}>{(icon) => <Icon name={icon()} />}</If>
+      <Text class={`text-[13px] font-medium ${look().label}`}>{props.label}</Text>
+    </View>
+  );
+}
+
 /** A thin vertical line between groups of toolbar buttons. */
 export function ToolbarDivider() {
   return <View class="mx-1.5 h-5 w-px bg-border" />;

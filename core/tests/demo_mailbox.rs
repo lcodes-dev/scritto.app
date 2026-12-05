@@ -1,11 +1,13 @@
-use scritto_core::{InboxFilters, Scritto, UserAction};
+use std::sync::Arc;
 
-fn demo_with_messages(message_count: u32) -> (tempfile::TempDir, Scritto) {
+use scritto_core::{InboxFilters, InboxView, Scritto, UserAction};
+
+fn demo_with_messages(message_count: u32) -> (tempfile::TempDir, Arc<Scritto>) {
     let profile_folder = tempfile::tempdir().unwrap();
     let mut scritto = Scritto::open(profile_folder.path()).unwrap();
     scritto.pretend_the_time_is("2026-12-03T10:15:00[Europe/Rome]".parse().unwrap());
     scritto.add_demo_mailbox(message_count).unwrap();
-    (profile_folder, scritto)
+    (profile_folder, Arc::new(scritto))
 }
 
 fn everything() -> InboxFilters {
@@ -38,6 +40,7 @@ fn search_finds_words_by_their_start() {
         .read_inbox_screen(
             &InboxFilters {
                 search_text: "weekly desk".to_owned(),
+                ..InboxFilters::default()
             },
             0,
             10,
@@ -147,7 +150,6 @@ fn today_lists_unread_mail_from_this_week() {
 #[tokio::test]
 async fn a_change_wakes_whoever_waits_for_one() {
     let (_profile, scritto) = demo_with_messages(5);
-    let scritto = std::sync::Arc::new(scritto);
     let seen = scritto.latest_change_number();
     let newest_id = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0]
         .conversation_id
@@ -188,10 +190,173 @@ fn search_one(scritto: &Scritto, words: &str) -> String {
         .read_inbox_screen(
             &InboxFilters {
                 search_text: words.to_owned(),
+                ..InboxFilters::default()
             },
             0,
             1,
         )
         .unwrap();
     results.rows[0].conversation_id.clone()
+}
+
+#[test]
+fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back() {
+    let (_profile, scritto) = demo_with_messages(5);
+    let newest_id = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0]
+        .conversation_id
+        .clone();
+    let tomorrow = scritto.read_later_choices("")[1].clone();
+
+    let put_off = scritto
+        .perform_user_action(UserAction::PutConversationOffUntil {
+            conversation_id: newest_id.clone(),
+            until: tomorrow.until,
+            time_label: tomorrow.time_label.clone(),
+        })
+        .unwrap();
+
+    assert_eq!(put_off.confirmation.as_deref(), Some("Later: Tomorrow, 09:00"));
+    assert_eq!(
+        scritto
+            .read_inbox_screen(&everything(), 0, 10)
+            .unwrap()
+            .conversation_count,
+        4
+    );
+    let later = scritto
+        .read_inbox_screen(
+            &InboxFilters {
+                view: InboxView::Later,
+                ..InboxFilters::default()
+            },
+            0,
+            10,
+        )
+        .unwrap();
+    assert_eq!(later.rows.len(), 1);
+    assert_eq!(later.rows[0].conversation_id, newest_id);
+    assert_eq!(later.rows[0].day_section_label, "Coming back");
+    assert_eq!(scritto.read_sidebar_screen().unwrap().conversations_in_later, 1);
+
+    let brought_back = scritto
+        .perform_user_action(UserAction::BringConversationBackFromLater {
+            conversation_id: newest_id.clone(),
+        })
+        .unwrap();
+    assert_eq!(brought_back.confirmation.as_deref(), Some("Back in the inbox"));
+    assert_eq!(
+        scritto
+            .read_inbox_screen(&everything(), 0, 10)
+            .unwrap()
+            .conversation_count,
+        5
+    );
+}
+
+#[test]
+fn blocking_a_sender_hides_their_old_mail_and_undo_shows_it_again() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let newest_id = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0]
+        .conversation_id
+        .clone();
+    let sender_address = scritto
+        .read_conversation_screen(&newest_id, None)
+        .unwrap()
+        .unwrap()
+        .shown_message
+        .sender_address;
+    let conversations_before = scritto
+        .read_inbox_screen(&everything(), 0, 50)
+        .unwrap()
+        .conversation_count;
+
+    let blocked = scritto
+        .perform_user_action(UserAction::BlockSender {
+            sender_address: sender_address.clone(),
+        })
+        .unwrap();
+
+    assert!(blocked.can_be_undone);
+    let inbox = scritto.read_inbox_screen(&everything(), 0, 50).unwrap();
+    assert!(inbox.conversation_count < conversations_before - 1);
+    assert!(inbox.rows.iter().all(|row| row.conversation_id != newest_id));
+
+    scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
+    assert_eq!(
+        scritto
+            .read_inbox_screen(&everything(), 0, 50)
+            .unwrap()
+            .conversation_count,
+        conversations_before
+    );
+}
+
+#[test]
+fn allowed_senders_are_no_longer_new() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let new_senders = scritto.read_today_screen().unwrap().new_senders;
+    assert!(!new_senders.is_empty());
+
+    scritto
+        .perform_user_action(UserAction::AllowSender {
+            sender_address: new_senders[0].sender_address.clone(),
+        })
+        .unwrap();
+
+    let still_new = scritto.read_today_screen().unwrap().new_senders;
+    assert_eq!(still_new.len(), new_senders.len() - 1);
+    assert!(
+        still_new
+            .iter()
+            .all(|sender| sender.sender_address != new_senders[0].sender_address)
+    );
+}
+
+#[test]
+fn the_unread_filter_leaves_only_unread_conversations() {
+    let (_profile, scritto) = demo_with_messages(30);
+
+    let unread = scritto
+        .read_inbox_screen(
+            &InboxFilters {
+                only_unread: true,
+                ..InboxFilters::default()
+            },
+            0,
+            50,
+        )
+        .unwrap();
+
+    assert!(!unread.rows.is_empty());
+    assert!(unread.rows.iter().all(|row| row.is_unread));
+    assert_eq!(unread.conversation_count, unread.unread_conversation_count);
+}
+
+#[test]
+fn an_email_pretending_to_be_a_brand_shows_why_it_looks_suspicious() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let pretend_bank_id = search_one(&scritto, "account on hold");
+
+    let conversation = scritto
+        .read_conversation_screen(&pretend_bank_id, None)
+        .unwrap()
+        .unwrap();
+
+    insta::assert_yaml_snapshot!(conversation.shown_message.phishing_hints);
+    assert!(!conversation.shown_message.sender_is_verified);
+}
+
+#[test]
+fn a_verified_sender_shows_the_logo_their_domain_publishes() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let newsletter_id = search_one(&scritto, "weekly desk");
+
+    let shown = scritto
+        .read_conversation_screen(&newsletter_id, None)
+        .unwrap()
+        .unwrap()
+        .shown_message;
+
+    assert!(shown.sender_is_verified);
+    assert!(shown.brand_logo.unwrap().starts_with("data:image/svg+xml;base64,"));
 }

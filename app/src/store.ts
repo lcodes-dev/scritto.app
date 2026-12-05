@@ -7,13 +7,19 @@ import process from "process";
 import { Core } from "scritto-native";
 import type { ActionResult } from "./core-types/ActionResult";
 import type { ConversationScreen } from "./core-types/ConversationScreen";
+import type { FilterChoices } from "./core-types/FilterChoices";
+import type { InboxFilters } from "./core-types/InboxFilters";
 import type { InboxScreen } from "./core-types/InboxScreen";
+import type { LaterChoice } from "./core-types/LaterChoice";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
 import type { SidebarScreen } from "./core-types/SidebarScreen";
 import type { TodayScreen } from "./core-types/TodayScreen";
 import type { UserAction } from "./core-types/UserAction";
 
-export type Page = "today" | "inbox" | "addAccount";
+export type Page = "today" | "inbox" | "later" | "addAccount";
+
+/** What narrows the Inbox down, the page aside (Inbox or Later). */
+export type ChosenFilters = Partial<Omit<InboxFilters, "view">>;
 
 const INBOX_ROWS_PER_READ = 100;
 
@@ -21,20 +27,22 @@ Core.openProfile(process.dataDir ? path.join(process.dataDir, "profile") : null)
 
 const accountsExist = signal(Core.hasAccounts() as boolean);
 const currentPage = signal<Page>("today");
-const inboxSearchText = signal("");
+const chosenFilters = signal<ChosenFilters>({});
 const sidebarScreen = signal(readSidebarScreen());
 const todayScreen = signal(readTodayScreen());
 const inboxScreen = signal(readInboxScreen(0, INBOX_ROWS_PER_READ));
 const openConversation = signal<ConversationScreen | null>(null);
 const bodyWithImages = signal<{ messageId: string; html: string } | null>(null);
 const latestConfirmation = signal<ActionResult | null>(null);
+const paletteIsOpen = signal(false);
 
 export const hasAccounts = () => accountsExist();
 export const page = () => currentPage();
 export const sidebar = () => sidebarScreen();
 export const today = () => todayScreen();
 export const inbox = () => inboxScreen();
-export const searchText = () => inboxSearchText();
+export const filters = () => chosenFilters();
+export const commandPaletteIsOpen = () => paletteIsOpen();
 export const conversation = () => openConversation();
 export const confirmation = () => latestConfirmation();
 
@@ -55,8 +63,45 @@ export function goToPage(page: Page) {
 }
 
 export function searchInbox(text: string) {
-  inboxSearchText.set(text);
+  changeFilters({ searchText: text });
+}
+
+/** Changes some filters and keeps the others. */
+export function changeFilters(changes: ChosenFilters) {
+  chosenFilters.set({ ...chosenFilters(), ...changes });
   inboxScreen.set(readInboxScreen(0, INBOX_ROWS_PER_READ));
+}
+
+export function clearFilters() {
+  chosenFilters.set({});
+  inboxScreen.set(readInboxScreen(0, INBOX_ROWS_PER_READ));
+}
+
+/** The accounts, years and people the Inbox can be narrowed to. */
+export function filterChoices(typedPerson: string) {
+  return Core.readFilterChoices(typedPerson) as FilterChoices;
+}
+
+/** The usual Later times, and the time the typed words mean. */
+export function laterChoices(typed: string) {
+  return Core.readLaterChoices(typed) as LaterChoice[];
+}
+
+export function putConversationOff(conversationId: string, choice: LaterChoice) {
+  performAndClose({
+    type: "putConversationOffUntil",
+    conversationId,
+    until: choice.until,
+    timeLabel: choice.timeLabel,
+  });
+}
+
+export function openCommandPalette() {
+  paletteIsOpen.set(true);
+}
+
+export function closeCommandPalette() {
+  paletteIsOpen.set(false);
 }
 
 export function loadMoreInboxRows() {
@@ -119,11 +164,14 @@ export async function addPasswordAccount(newAccount: NewPasswordAccount): Promis
   }
 }
 
-/** Opens Google's sign-in page in the browser, then waits for the person to sign in there. */
-export async function signInWithGoogle(openInBrowser: (address: string) => void): Promise<string | null> {
+/** Opens the provider's sign-in page in the browser, then waits for the person to sign in there. */
+export async function signInInBrowser(
+  provider: "gmail" | "outlook",
+  openInBrowser: (address: string) => void,
+): Promise<string | null> {
   try {
-    openInBrowser((await Core.startGoogleSignIn()) as string);
-    await Core.finishGoogleSignIn();
+    openInBrowser((await Core.startBrowserSignIn(provider)) as string);
+    await Core.finishBrowserSignIn();
     accountsAdded();
     return null;
   } catch (error) {
@@ -154,7 +202,7 @@ function setConversation(screen: ConversationScreen | null) {
 function readScreensOnDisplay() {
   sidebarScreen.set(readSidebarScreen());
   if (currentPage() === "today") todayScreen.set(readTodayScreen());
-  if (currentPage() === "inbox") {
+  if (currentPage() === "inbox" || currentPage() === "later") {
     const rowsOnScreen = Math.max(inboxScreen().rows.length, INBOX_ROWS_PER_READ);
     inboxScreen.set(readInboxScreen(0, rowsOnScreen));
   }
@@ -175,7 +223,8 @@ function readTodayScreen() {
 }
 
 function readInboxScreen(firstRowNumber: number, rowCount: number) {
-  return Core.readInboxScreen({ searchText: inboxSearchText() }, firstRowNumber, rowCount) as InboxScreen;
+  const filtersOfPage = currentPage() === "later" ? { view: "later" } : { ...chosenFilters(), view: "inbox" };
+  return Core.readInboxScreen(filtersOfPage, firstRowNumber, rowCount) as InboxScreen;
 }
 
 function readConversationScreen(conversationId: string, shownMessageId: string | null) {

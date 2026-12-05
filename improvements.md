@@ -8,7 +8,10 @@
   `SCRITTO_GOOGLE_CLIENT_ID` and `SCRITTO_GOOGLE_CLIENT_SECRET` (for desktop clients Google doesn't treat the secret as
   secret). Without them the Gmail choice says sign-in isn't available in this build. Scopes used:
   `https://mail.google.com/` and `email`.
-- **Microsoft sign-in (Outlook, M2).** Register the app in Microsoft Entra for IMAP/SMTP with OAuth.
+- **Microsoft sign-in (Outlook).** Register the app in Microsoft Entra as a public client ("Mobile and desktop
+  applications", redirect `http://127.0.0.1`, any port), for personal and work accounts, with the delegated
+  permissions `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access`, `openid` and `email`. Build with its id in
+  `SCRITTO_MICROSOFT_CLIENT_ID`.
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
 - **License shop (M6).** Where licenses are sold (Lemon Squeezy, Paddle or similar) and the signing key used to check
   license codes offline.
@@ -28,4 +31,10 @@
 - Sync: Gmail's All Mail and other large folders are fully downloaded on the first sync (the vault keeps everything).
   Show progress for the first sync, and download the newest mail first across folders.
 - Sync: other folders than the inbox are checked when the inbox has news or every 25 minutes.
-- Accounts can't be removed yet (planned with settings in M2), and their sync can't be paused.
+- Accounts can't be removed yet (planned with settings in M6), and their sync can't be paused.
+- Later stays on this computer: it isn't saved to the server, so another app still shows the email in the inbox. When
+  a conversation comes back, it moves to the top of the inbox and Today, but no system notification is shown yet.
+- Brand logos (BIMI) are shown when the provider's DMARC check passed. The logo's certificate (VMC) isn't checked, and
+  logos are looked up once per domain and never refreshed.
+- Blocking a sender only hides their mail in Scritto; nothing is moved or deleted on the server.
+- Later has no search or filter chips yet.

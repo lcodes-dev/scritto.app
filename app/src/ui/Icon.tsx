@@ -14,10 +14,14 @@ const ICON_PATHS = {
   close: "M6 6l12 12M18 6L6 18",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
   add: "M12 5v14M5 12h14",
+  later: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  warning: "M12 4L2.5 20h19zM12 10v4M12 17v.5",
+  chevronDown: "M7 10l5 5 5-5",
+  verified: "M12 3l2.4 1.8 3-.2.9 2.9 2.4 1.8-.9 2.9.9 2.9-2.4 1.8-.9 2.9-3-.2L12 21l-2.4-1.8-3 .2-.9-2.9-2.4-1.8.9-2.9-.9-2.9 2.4-1.8.9-2.9 3 .2zM8.5 12l2.5 2.5 4.5-5",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;
-export type IconColor = "foreground" | "muted-foreground" | "faint" | "primary" | "primary-foreground" | "toast-foreground";
+export type IconColor = "foreground" | "muted-foreground" | "faint" | "primary" | "primary-foreground" | "toast-foreground" | "warn";
 
 function svgFor(name: IconName) {
   const svg =

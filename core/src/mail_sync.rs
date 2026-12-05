@@ -217,9 +217,9 @@ async fn send_pending_changes(
 
 fn read_waiting_changes(connection: &Connection, account_id: &str) -> Result<Vec<PendingChange>> {
     let mut statement = connection.prepare(
-        "SELECT pending_changes.id, message_id, change_kind, value_after, server_folder, server_uid,
+        "SELECT pending_changes.id, target, change_kind, value_after, server_folder, server_uid,
                 message_id_header, attempts
-         FROM pending_changes JOIN messages ON messages.id = pending_changes.message_id
+         FROM pending_changes JOIN messages ON messages.id = pending_changes.target
          WHERE state = 'waiting' AND messages.account_id = ?1
          ORDER BY pending_changes.id",
     )?;
@@ -294,6 +294,7 @@ async fn send_change(
                 params![change.message_id, target_folder],
             )?;
         }
+        ChangeKind::SetLaterUntil | ChangeKind::SetSenderDecision => {}
     }
     Ok(())
 }
@@ -404,7 +405,7 @@ async fn note_messages_that_left(
             "UPDATE messages SET server_folder = NULL, server_uid = NULL,
                     mailbox = CASE WHEN mailbox = 'inbox' THEN 'archive' ELSE mailbox END
              WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM pending_changes
-                                           WHERE message_id = ?1 AND state = 'waiting')",
+                                           WHERE target = ?1 AND state = 'waiting')",
             params![message_id],
         )?;
     }
@@ -506,7 +507,7 @@ fn place_known_messages(
         connection.execute(
             "UPDATE messages SET server_folder = ?2, server_uid = ?3,
                     mailbox = CASE WHEN ?4 AND NOT EXISTS (SELECT 1 FROM pending_changes
-                                                           WHERE message_id = ?1 AND state = 'waiting')
+                                                           WHERE target = ?1 AND state = 'waiting')
                                    THEN ?5 ELSE mailbox END
              WHERE id = ?1 AND server_uid IS NULL",
             params![message_id, folder.name, uid, follows_the_server, folder.mailbox],
@@ -548,7 +549,7 @@ fn save_read_states(connection: &Connection, account_id: &str, folder_name: &str
     let mut statement = connection.prepare_cached(
         "UPDATE messages SET is_read = ?4
          WHERE account_id = ?1 AND server_folder = ?2 AND server_uid = ?3 AND is_read != ?4
-           AND NOT EXISTS (SELECT 1 FROM pending_changes WHERE message_id = messages.id AND state = 'waiting')",
+           AND NOT EXISTS (SELECT 1 FROM pending_changes WHERE target = messages.id AND state = 'waiting')",
     )?;
     for fetched in flags {
         let Some(uid) = fetched.uid else { continue };

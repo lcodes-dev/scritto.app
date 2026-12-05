@@ -13,7 +13,7 @@ fn main() -> anyhow::Result<()> {
         .transpose()?
         .unwrap_or(50_000);
     let profile_folder = tempfile::tempdir()?;
-    let scritto = Scritto::open(profile_folder.path())?;
+    let scritto = std::sync::Arc::new(Scritto::open(profile_folder.path())?);
 
     let (_, took) = timed(|| scritto.add_demo_mailbox(message_count));
     println!("create {message_count} demo messages: {}", seconds(took));
@@ -28,6 +28,7 @@ fn main() -> anyhow::Result<()> {
 
     let search = InboxFilters {
         search_text: "contract".to_owned(),
+        ..InboxFilters::default()
     };
     let (results, took) = timed(|| scritto.read_inbox_screen(&search, 0, 100));
     println!(

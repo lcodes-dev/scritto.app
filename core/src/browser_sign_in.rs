@@ -1,6 +1,7 @@
-//! Signing in to Gmail in the browser (OAuth with PKCE and a loopback
-//! address): Google sends the browser back to a tiny server on this computer
-//! with a code, which is exchanged for a token that can read the mail.
+//! Signing in to Gmail or Outlook in the browser (OAuth with PKCE and a
+//! loopback address): the provider sends the browser back to a tiny server on
+//! this computer with a code, which is exchanged for a token that can read
+//! the mail.
 
 use std::time::Duration;
 
@@ -13,15 +14,49 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::timeout;
 
-const CLIENT_ID: Option<&str> = option_env!("SCRITTO_GOOGLE_CLIENT_ID");
-const CLIENT_SECRET: Option<&str> = option_env!("SCRITTO_GOOGLE_CLIENT_SECRET");
-const SIGN_IN_PAGE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const TOKEN_ADDRESS: &str = "https://oauth2.googleapis.com/token";
-const USER_INFO_ADDRESS: &str = "https://openidconnect.googleapis.com/v1/userinfo";
-const SCOPES: &str = "https://mail.google.com/ email";
 const LONGEST_SIGN_IN: Duration = Duration::from_secs(10 * 60);
 
-pub struct GoogleSignInInProgress {
+/// A provider whose accounts sign in in the browser.
+pub struct BrowserSignInProvider {
+    pub provider: &'static str,
+    pub name: &'static str,
+    pub imap_host: &'static str,
+    sign_in_page: &'static str,
+    token_address: &'static str,
+    scopes: &'static str,
+    client_id: Option<&'static str>,
+    /// Google wants one even from desktop apps, where it can't be kept secret.
+    client_secret: Option<&'static str>,
+}
+
+pub const GMAIL: BrowserSignInProvider = BrowserSignInProvider {
+    provider: "gmail",
+    name: "Google",
+    imap_host: "imap.gmail.com",
+    sign_in_page: "https://accounts.google.com/o/oauth2/v2/auth",
+    token_address: "https://oauth2.googleapis.com/token",
+    scopes: "https://mail.google.com/ openid email",
+    client_id: option_env!("SCRITTO_GOOGLE_CLIENT_ID"),
+    client_secret: option_env!("SCRITTO_GOOGLE_CLIENT_SECRET"),
+};
+
+pub const OUTLOOK: BrowserSignInProvider = BrowserSignInProvider {
+    provider: "outlook",
+    name: "Microsoft",
+    imap_host: "outlook.office365.com",
+    sign_in_page: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    token_address: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    scopes: "https://outlook.office.com/IMAP.AccessAsUser.All offline_access openid email",
+    client_id: option_env!("SCRITTO_MICROSOFT_CLIENT_ID"),
+    client_secret: None,
+};
+
+pub fn provider_named(provider: &str) -> Option<&'static BrowserSignInProvider> {
+    [&GMAIL, &OUTLOOK].into_iter().find(|known| known.provider == provider)
+}
+
+pub struct SignInInProgress {
+    pub provider: &'static BrowserSignInProvider,
     pub sign_in_page: String,
     listener: TcpListener,
     redirect_address: String,
@@ -29,7 +64,7 @@ pub struct GoogleSignInInProgress {
     state: String,
 }
 
-pub struct GoogleAccount {
+pub struct SignedInAccount {
     pub email_address: String,
     pub refresh_token: String,
 }
@@ -38,34 +73,61 @@ pub struct GoogleAccount {
 struct Tokens {
     access_token: String,
     refresh_token: Option<String>,
+    id_token: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct UserInfo {
-    email: String,
+struct Identity {
+    email: Option<String>,
+    preferred_username: Option<String>,
 }
 
-fn client_id_and_secret() -> Result<(&'static str, &'static str)> {
-    match (CLIENT_ID, CLIENT_SECRET) {
-        (Some(client_id), Some(client_secret)) => Ok((client_id, client_secret)),
-        _ => bail!("Gmail sign-in isn't available in this build of Scritto yet."),
+impl BrowserSignInProvider {
+    fn client_id(&self) -> Result<&'static str> {
+        match self.client_id {
+            Some(client_id) => Ok(client_id),
+            None => bail!("{} sign-in isn't available in this build of Scritto yet.", self.name),
+        }
+    }
+
+    /// The client id, and the client secret when the provider wants one.
+    fn client_parameters(&self) -> Result<Vec<(&'static str, &'static str)>> {
+        let mut parameters = vec![("client_id", self.client_id()?)];
+        if let Some(client_secret) = self.client_secret {
+            parameters.push(("client_secret", client_secret));
+        }
+        Ok(parameters)
+    }
+
+    async fn request_tokens(&self, request: &[(&str, &str)]) -> Result<Tokens> {
+        let mut form = self.client_parameters()?;
+        form.extend_from_slice(request);
+        let tokens = reqwest::Client::new()
+            .post(self.token_address)
+            .form(&form)
+            .send()
+            .await?
+            .error_for_status()
+            .with_context(|| format!("{} didn't accept the sign-in. Please sign in again.", self.name))?
+            .json()
+            .await?;
+        Ok(tokens)
     }
 }
 
-pub async fn start_google_sign_in() -> Result<GoogleSignInInProgress> {
-    let (client_id, _) = client_id_and_secret()?;
+pub async fn start_sign_in(provider: &'static BrowserSignInProvider) -> Result<SignInInProgress> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let redirect_address = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
     let code_verifier = random_text(64);
     let state = random_text(24);
     let code_challenge = BASE64_URL.encode(Sha256::digest(code_verifier.as_bytes()));
     let sign_in_page = reqwest::Url::parse_with_params(
-        SIGN_IN_PAGE,
+        provider.sign_in_page,
         [
-            ("client_id", client_id),
+            ("client_id", provider.client_id()?),
             ("redirect_uri", &redirect_address),
             ("response_type", "code"),
-            ("scope", SCOPES),
+            ("scope", provider.scopes),
             ("code_challenge", &code_challenge),
             ("code_challenge_method", "S256"),
             ("state", &state),
@@ -74,7 +136,8 @@ pub async fn start_google_sign_in() -> Result<GoogleSignInInProgress> {
         ],
     )?
     .to_string();
-    Ok(GoogleSignInInProgress {
+    Ok(SignInInProgress {
+        provider,
         sign_in_page,
         listener,
         redirect_address,
@@ -83,65 +146,49 @@ pub async fn start_google_sign_in() -> Result<GoogleSignInInProgress> {
     })
 }
 
-/// Waits for the browser to come back from Google's sign-in page.
-pub async fn finish_google_sign_in(sign_in: GoogleSignInInProgress) -> Result<GoogleAccount> {
-    let (client_id, client_secret) = client_id_and_secret()?;
+/// Waits for the browser to come back from the provider's sign-in page.
+pub async fn finish_sign_in(sign_in: SignInInProgress) -> Result<SignedInAccount> {
+    let provider = sign_in.provider;
     let code = timeout(LONGEST_SIGN_IN, receive_code(&sign_in))
         .await
-        .context("The Google sign-in took too long. Please try again.")??;
-
-    let tokens: Tokens = reqwest::Client::new()
-        .post(TOKEN_ADDRESS)
-        .form(&[
-            ("client_id", client_id),
-            ("client_secret", client_secret),
+        .context("The sign-in took too long. Please try again.")??;
+    let tokens = provider
+        .request_tokens(&[
             ("code", &code),
             ("code_verifier", &sign_in.code_verifier),
             ("grant_type", "authorization_code"),
             ("redirect_uri", &sign_in.redirect_address),
         ])
-        .send()
-        .await?
-        .error_for_status()
-        .context("Google didn't accept the sign-in.")?
-        .json()
         .await?;
-    let user_info: UserInfo = reqwest::Client::new()
-        .get(USER_INFO_ADDRESS)
-        .bearer_auth(&tokens.access_token)
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    Ok(GoogleAccount {
-        email_address: user_info.email,
+    let identity = identity_in(tokens.id_token.as_deref().unwrap_or_default())?;
+    Ok(SignedInAccount {
+        email_address: identity
+            .email
+            .or(identity.preferred_username)
+            .context("The sign-in didn't say which email address it was for.")?,
         refresh_token: tokens
             .refresh_token
-            .context("Google didn't allow offline access to the mail.")?,
+            .context("The sign-in didn't allow Scritto to keep reading the mail.")?,
     })
 }
 
-pub async fn fresh_access_token(refresh_token: &str) -> Result<String> {
-    let (client_id, client_secret) = client_id_and_secret()?;
-    let tokens: Tokens = reqwest::Client::new()
-        .post(TOKEN_ADDRESS)
-        .form(&[
-            ("client_id", client_id),
-            ("client_secret", client_secret),
-            ("refresh_token", refresh_token),
-            ("grant_type", "refresh_token"),
-        ])
-        .send()
-        .await?
-        .error_for_status()
-        .context("Google signed Scritto out. Please sign in to Gmail again.")?
-        .json()
+pub async fn fresh_access_token(provider: &BrowserSignInProvider, refresh_token: &str) -> Result<String> {
+    let tokens = provider
+        .request_tokens(&[("refresh_token", refresh_token), ("grant_type", "refresh_token")])
         .await?;
     Ok(tokens.access_token)
 }
 
-async fn receive_code(sign_in: &GoogleSignInInProgress) -> Result<String> {
+/// The identity token came straight from the provider over TLS, so its
+/// claims are read without checking its signature.
+fn identity_in(id_token: &str) -> Result<Identity> {
+    let payload = id_token.split('.').nth(1).context("The sign-in sent no identity.")?;
+    Ok(serde_json::from_slice(
+        &BASE64_URL.decode(payload.trim_end_matches('='))?,
+    )?)
+}
+
+async fn receive_code(sign_in: &SignInInProgress) -> Result<String> {
     loop {
         let (mut browser, _) = sign_in.listener.accept().await?;
         let mut request = vec![0; 8192];
@@ -175,13 +222,11 @@ fn code_from_redirect(request: &str, expected_state: &str) -> Option<Result<Stri
             .map(|(_, value)| value.into_owned())
     };
     if let Some(error) = parameter("error") {
-        return Some(Err(anyhow::anyhow!("Google sign-in was cancelled ({error}).")));
+        return Some(Err(anyhow::anyhow!("The sign-in was cancelled ({error}).")));
     }
     let code = parameter("code")?;
     if parameter("state").as_deref() != Some(expected_state) {
-        return Some(Err(anyhow::anyhow!(
-            "The Google sign-in came back for another request."
-        )));
+        return Some(Err(anyhow::anyhow!("The sign-in came back for another request.")));
     }
     Some(Ok(code))
 }
@@ -193,6 +238,13 @@ fn random_text(length: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_email_address_is_read_from_the_identity_token() {
+        let payload = BASE64_URL.encode(r#"{"email":"me@example.com","sub":"1"}"#);
+        let identity = identity_in(&format!("header.{payload}.signature")).unwrap();
+        assert_eq!(identity.email.as_deref(), Some("me@example.com"));
+    }
 
     #[test]
     fn the_code_is_taken_from_the_redirect_only_when_the_state_matches() {

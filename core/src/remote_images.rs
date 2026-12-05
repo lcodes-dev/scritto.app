@@ -96,7 +96,7 @@ async fn fetch_image(client: &reqwest::Client, escaped_address: &str) -> Result<
     Ok(format!("data:{content_type};base64,{}", BASE64.encode(image)))
 }
 
-fn public_internet_client() -> Result<reqwest::Client> {
+pub(crate) fn public_internet_client() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
         .dns_resolver(PublicInternetOnly)
         .timeout(Duration::from_secs(15))

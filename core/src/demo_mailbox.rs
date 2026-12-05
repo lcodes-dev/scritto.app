@@ -7,6 +7,7 @@ use anyhow::Result;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use rusqlite::{Connection, params};
 
+use crate::brand_logos::save_brand_logo;
 use crate::mail_store::{NewMessage, save_new_message};
 
 const DEMO_ACCOUNTS: [(&str, &str, &str, &str); 2] = [
@@ -163,6 +164,7 @@ pub fn create_demo_mailbox(
     for (number, message) in messages.iter().enumerate() {
         let replied_message = messages.get(number + 1).filter(|_| number % 7 == 5);
         let (mailbox, raw_message) = match replied_message {
+            _ if number == 1 => ("inbox", pretend_bank_email(message.sent_at)),
             _ if number == 3 => ("inbox", newsletter_email(message.sent_at)),
             Some(replied_message) => ("sent", my_reply(number, message, number + 1, replied_message)),
             None => ("inbox", person_email(number, message)),
@@ -181,6 +183,7 @@ pub fn create_demo_mailbox(
             },
         )?;
     }
+    save_brand_logo(&transaction, "weeklydesk.example", Some(WEEKLY_DESK_LOGO))?;
     transaction.commit()?;
     Ok(())
 }
@@ -261,6 +264,7 @@ fn newsletter_email(sent_at: Timestamp) -> String {
     format!(
         "From: The Weekly Desk <letters@weeklydesk.example>\r\nTo: lorenzo@example.com\r\n\
          Message-ID: <weekly-desk-112@weeklydesk.example>\r\n\
+         Authentication-Results: mx.example.com; dkim=pass; spf=pass; dmarc=pass header.from=weeklydesk.example\r\n\
          Subject: Issue 112: working offline, on purpose\r\nDate: {}\r\nMIME-Version: 1.0\r\n\
          List-Unsubscribe: <https://weeklydesk.example/unsubscribe>\r\n\
          Content-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n\
@@ -271,6 +275,22 @@ fn newsletter_email(sent_at: Timestamp) -> String {
         NEWSLETTER_HTML
     )
 }
+
+/// An email that pretends to come from PayPal, to show the phishing hints.
+fn pretend_bank_email(sent_at: Timestamp) -> String {
+    format!(
+        "From: PayPal <service@paypal-accounts.example>\r\nTo: lorenzo@example.com\r\n\
+         Reply-To: help@account-review.example\r\n\
+         Authentication-Results: mx.example.com; dkim=fail; spf=softfail; dmarc=fail header.from=paypal-accounts.example\r\n\
+         Message-ID: <review-0042@paypal-accounts.example>\r\n\
+         Subject: Your account is on hold\r\nDate: {}\r\nMIME-Version: 1.0\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\r\n\
+         We noticed unusual activity. Confirm your details within 24 hours to keep your account.\r\n",
+        mail_date(sent_at)
+    )
+}
+
+const WEEKLY_DESK_LOGO: &str = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMzIiIGZpbGw9IiMxZjNhMmUiLz48cGF0aCBkPSJNMTQgMjBsNiAyNCA2LTE2IDYgMTYgNi0yNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjVlNmMwIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OSIgY3k9IjQ0IiByPSI0IiBmaWxsPSIjZjVlNmMwIi8+PC9zdmc+";
 
 const NEWSLETTER_HTML: &str = r##"<html><head><style>
 .issue { font-family: Georgia, serif; color: #1d1d1f; }

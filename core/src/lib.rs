@@ -1,15 +1,19 @@
 mod accounts;
+mod brand_logos;
+mod browser_sign_in;
 mod conversation;
 mod database;
 mod demo_mailbox;
-mod google_sign_in;
 mod html_mail;
 mod imap_connection;
 mod inbox;
+mod later_times;
 mod mail_store;
 mod mail_sync;
+mod phishing_hints;
 mod remote_images;
 mod secrets;
+mod senders;
 mod sidebar;
 mod time_labels;
 mod today;
@@ -28,13 +32,15 @@ use tokio::runtime::Runtime;
 use tokio::sync::watch;
 
 use accounts::MailServer;
-use google_sign_in::GoogleSignInInProgress;
+use browser_sign_in::SignInInProgress;
 use imap_connection::{ImapSession, SignIn};
 use secrets::Secrets;
 
 pub use accounts::NewPasswordAccount;
 pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage};
-pub use inbox::{InboxFilters, InboxRow, InboxScreen};
+pub use inbox::{FilterAccount, FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
+pub use later_times::LaterChoice;
+pub use senders::NewSender;
 pub use sidebar::{SidebarAccount, SidebarScreen};
 pub use today::{TodayRow, TodayScreen, TodaySection};
 pub use user_actions::{ActionResult, UserAction};
@@ -49,7 +55,7 @@ pub struct Scritto {
     change_number: watch::Sender<u32>,
     /// Goes up whenever the person changes something: sync loops send it.
     user_change_number: watch::Sender<u32>,
-    google_sign_in: Mutex<Option<GoogleSignInInProgress>>,
+    browser_sign_in: Mutex<Option<SignInInProgress>>,
     /// The accounts with a sync loop, once syncing started.
     syncing_accounts: Mutex<Option<HashSet<String>>>,
     fixed_time: Option<ZonedDateTime>,
@@ -81,7 +87,7 @@ impl Scritto {
             secrets: Secrets::Keychain,
             change_number: watch::Sender::new(0),
             user_change_number: watch::Sender::new(0),
-            google_sign_in: Mutex::new(None),
+            browser_sign_in: Mutex::new(None),
             syncing_accounts: Mutex::new(None),
             fixed_time: None,
         })
@@ -117,18 +123,57 @@ impl Scritto {
         inbox::read_inbox_screen(&self.screens(), filters, first_row_number, row_count, &self.now())
     }
 
+    pub fn read_filter_choices(&self, typed_person: &str) -> Result<FilterChoices> {
+        inbox::read_filter_choices(&self.screens(), typed_person, &self.now())
+    }
+
+    /// The preset Later times, then the time `typed` means, if any.
+    pub fn read_later_choices(&self, typed: &str) -> Vec<LaterChoice> {
+        let now = self.now();
+        let mut choices = later_times::later_presets(&now);
+        choices.extend(later_times::typed_later_time(typed, &now));
+        choices
+    }
+
     pub fn read_conversation_screen(
-        &self,
+        self: &Arc<Self>,
         conversation_id: &str,
         shown_message_id: Option<&str>,
     ) -> Result<Option<ConversationScreen>> {
-        conversation::read_conversation_screen(
+        let screen = conversation::read_conversation_screen(
             &self.screens(),
             &self.vault_folder,
             conversation_id,
             shown_message_id,
             &self.now(),
-        )
+        )?;
+        if let Some(screen) = &screen
+            && screen.shown_message.sender_is_verified
+        {
+            self.look_up_brand_logo_once(conversation::sender_domain(&screen.shown_message.sender_address))?;
+        }
+        Ok(screen)
+    }
+
+    /// Runs in the background; the screen is read again once the logo arrives.
+    fn look_up_brand_logo_once(self: &Arc<Self>, domain: &str) -> Result<()> {
+        if !matches!(
+            brand_logos::read_brand_logo(&self.changes(), domain)?,
+            brand_logos::BrandLogo::NotLookedUpYet
+        ) {
+            return Ok(());
+        }
+        brand_logos::save_brand_logo(&self.changes(), domain, None)?;
+        let scritto = Arc::clone(self);
+        let domain = domain.to_owned();
+        NETWORK_RUNTIME.spawn(async move {
+            if let Ok(Some(logo)) = brand_logos::look_up_brand_logo(&domain).await
+                && brand_logos::save_brand_logo(&scritto.changes(), &domain, Some(&logo)).is_ok()
+            {
+                scritto.announce_change();
+            }
+        });
+        Ok(())
     }
 
     /// The message's HTML with the images from other websites put in.
@@ -166,32 +211,41 @@ impl Scritto {
         Ok(())
     }
 
-    /// Returns the address of Google's sign-in page, to open in the browser.
-    pub async fn start_google_sign_in(&self) -> Result<String> {
-        let sign_in = NETWORK_RUNTIME.spawn(google_sign_in::start_google_sign_in()).await??;
+    /// Returns the address of the provider's sign-in page ("gmail" or "outlook"), to open in the browser.
+    pub async fn start_browser_sign_in(&self, provider: &str) -> Result<String> {
+        let Some(provider) = browser_sign_in::provider_named(provider) else {
+            anyhow::bail!("{provider} doesn't sign in in the browser.");
+        };
+        let sign_in = NETWORK_RUNTIME
+            .spawn(browser_sign_in::start_sign_in(provider))
+            .await??;
         let sign_in_page = sign_in.sign_in_page.clone();
-        *self.google_sign_in.lock().unwrap() = Some(sign_in);
+        *self.browser_sign_in.lock().unwrap() = Some(sign_in);
         Ok(sign_in_page)
     }
 
     /// Waits until the person has signed in in the browser, then adds the account.
-    pub async fn finish_google_sign_in(self: &Arc<Self>) -> Result<()> {
-        let Some(sign_in) = self.google_sign_in.lock().unwrap().take() else {
-            anyhow::bail!("No Google sign-in was started.");
+    pub async fn finish_browser_sign_in(self: &Arc<Self>) -> Result<()> {
+        let Some(sign_in) = self.browser_sign_in.lock().unwrap().take() else {
+            anyhow::bail!("No sign-in was started.");
         };
-        let google_account = NETWORK_RUNTIME
-            .spawn(google_sign_in::finish_google_sign_in(sign_in))
+        let provider = sign_in.provider;
+        let account = NETWORK_RUNTIME
+            .spawn(browser_sign_in::finish_sign_in(sign_in))
             .await??;
-        let account_id = accounts::insert_account(&self.changes(), &MailServer::gmail(&google_account.email_address))?;
-        self.secrets.save(&account_id, &google_account.refresh_token)?;
+        let server = MailServer::signed_in_in_browser(provider, &account.email_address);
+        let account_id = accounts::insert_account(&self.changes(), &server)?;
+        self.secrets.save(&account_id, &account.refresh_token)?;
         self.announce_change();
         self.start_syncing_account(&account_id);
         Ok(())
     }
 
-    /// Keeps every account in step with its server from now on.
+    /// Keeps every account in step with its server from now on, and
+    /// announces when conversations come back from Later.
     pub fn start_syncing(self: &Arc<Self>) -> Result<()> {
         self.syncing_accounts.lock().unwrap().get_or_insert_default();
+        NETWORK_RUNTIME.spawn(Arc::clone(self).announce_returns_from_later());
         for account_id in accounts::accounts_to_sync(&self.screens())? {
             self.start_syncing_account(&account_id);
         }
@@ -241,6 +295,28 @@ impl Scritto {
         };
         if syncing_accounts.insert(account_id.to_owned()) {
             NETWORK_RUNTIME.spawn(Arc::clone(self).keep_account_in_sync(account_id.to_owned()));
+        }
+    }
+
+    async fn announce_returns_from_later(self: Arc<Self>) {
+        loop {
+            let seen_user_change = *self.user_change_number.borrow();
+            let next_return: Option<i64> = self
+                .screens()
+                .query_row(
+                    "SELECT min(later_until) FROM conversations WHERE later_until > unixepoch()",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap_or(None);
+            let seconds_to_wait =
+                next_return.map_or(3600, |next_return| next_return - jiff::Timestamp::now().as_second());
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(seconds_to_wait.clamp(1, 3600) as u64)) => {
+                    self.announce_change();
+                }
+                _ = self.wait_for_user_change(seen_user_change) => {}
+            }
         }
     }
 
@@ -294,10 +370,9 @@ impl Scritto {
     async fn sign_in_to_server(&self, account_id: &str) -> Result<ImapSession> {
         let server = accounts::read_mail_server(&self.changes(), account_id)?;
         let secret = self.secrets.read(account_id)?;
-        let sign_in = if server.provider == "gmail" {
-            SignIn::GoogleAccessToken(google_sign_in::fresh_access_token(&secret).await?)
-        } else {
-            SignIn::Password(secret)
+        let sign_in = match browser_sign_in::provider_named(&server.provider) {
+            Some(provider) => SignIn::AccessToken(browser_sign_in::fresh_access_token(provider, &secret).await?),
+            None => SignIn::Password(secret),
         };
         imap_connection::connect_and_sign_in(&server, sign_in).await
     }

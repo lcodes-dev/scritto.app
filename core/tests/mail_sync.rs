@@ -44,6 +44,7 @@ impl Setup {
     fn conversation_with_subject(&self, subject: &str) -> String {
         let search = InboxFilters {
             search_text: subject.to_owned(),
+            ..InboxFilters::default()
         };
         let results = self.scritto.read_inbox_screen(&search, 0, 1).unwrap();
         results.rows[0].conversation_id.clone()
@@ -120,6 +121,7 @@ async fn a_message_moved_to_the_trash_elsewhere_follows_in_one_sync() {
     assert!(setup.inbox_subjects().is_empty());
     let search = InboxFilters {
         search_text: "dinner".to_owned(),
+        ..InboxFilters::default()
     };
     assert_eq!(
         setup
@@ -229,6 +231,7 @@ async fn gmail_mail_in_the_inbox_and_all_mail_is_saved_once() {
 
     let search = InboxFilters {
         search_text: "dinner".to_owned(),
+        ..InboxFilters::default()
     };
     assert_eq!(
         setup

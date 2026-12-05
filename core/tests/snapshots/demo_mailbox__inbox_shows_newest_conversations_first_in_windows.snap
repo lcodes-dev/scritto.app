@@ -13,10 +13,10 @@ expression: "first_window.rows[..4]"
   hasAttachments: false
   accountColor: "#2F6BFF"
 - conversationId: "[conversation id]"
-  senderNames: Tommaso Gallo
+  senderNames: PayPal
   messageCount: 1
-  subject: Saturday climbing?
-  preview: "Hi Lorenzo, Weather looks fine, 8:30 at the usual place? See you soon, Tommaso"
+  subject: Your account is on hold
+  preview: We noticed unusual activity. Confirm your details within 24 hours to keep your account.
   timeLabel: "09:44"
   daySectionLabel: Today
   isUnread: true

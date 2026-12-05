@@ -43,11 +43,29 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
     let body_text = parsed.body_text(0).map(|text| text.into_owned()).unwrap_or_default();
     let body_html = parsed.body_html(0).map(|html| html.into_owned()).unwrap_or_default();
 
+    let recipient_addresses = all_addresses([parsed.to(), parsed.cc(), parsed.bcc()]);
+    if message.mailbox == "inbox" {
+        // New mail in a conversation put off until later brings it back now.
+        connection.execute(
+            "UPDATE messages SET later_until = NULL WHERE conversation_id = ?1 AND later_until IS NOT NULL",
+            params![conversation_id],
+        )?;
+    }
+    if message.mailbox == "sent" {
+        for address in recipient_addresses.split_whitespace() {
+            connection.execute(
+                "INSERT OR IGNORE INTO people_i_wrote_to (email_address) VALUES (?1)",
+                params![address],
+            )?;
+        }
+    }
+
     connection.execute(
         "INSERT INTO messages (id, account_id, conversation_id, mailbox, server_folder, server_uid, message_id_header,
-                               replied_to_message_ids, sender_name, sender_address, recipients, subject, preview,
-                               received_at, is_read, has_attachments, has_remote_images, raw_message_file)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                               replied_to_message_ids, sender_name, sender_address, recipients, recipient_addresses,
+                               subject, preview, received_at, is_read, has_attachments, has_remote_images,
+                               raw_message_file)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             message_id,
             message.account_id,
@@ -60,6 +78,7 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
             sender_name,
             sender_address,
             all_names(parsed.to()),
+            recipient_addresses,
             subject,
             preview_of(&body_text),
             parsed.date().map(|date| date.to_timestamp()).unwrap_or_default(),
@@ -155,7 +174,7 @@ fn first_name_and_address(addresses: Option<AddressList>) -> (String, String) {
     let Some(first) = addresses.and_then(|addresses| addresses.first()) else {
         return ("Unknown sender".to_owned(), String::new());
     };
-    let email_address = first.address().unwrap_or_default().to_owned();
+    let email_address = first.address().unwrap_or_default().to_lowercase();
     let name = match first.name() {
         Some(name) if !name.trim().is_empty() => name.trim().to_owned(),
         _ => email_address.split('@').next().unwrap_or_default().to_owned(),
@@ -172,6 +191,19 @@ fn all_names(addresses: Option<AddressList>) -> String {
         .map(|person| person.name().or(person.address()).unwrap_or_default().to_owned())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// " anna@example.com marco@example.com ", so one address can be found with a
+/// simple text search for " address ".
+fn all_addresses<'a>(address_lists: impl IntoIterator<Item = Option<AddressList<'a>>>) -> String {
+    let addresses: Vec<String> = address_lists
+        .into_iter()
+        .flatten()
+        .flat_map(|list| list.mailboxes())
+        .filter_map(|person| person.address())
+        .map(str::to_lowercase)
+        .collect();
+    format!(" {} ", addresses.join(" "))
 }
 
 fn preview_of(body_text: &str) -> String {

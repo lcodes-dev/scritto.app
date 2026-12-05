@@ -1,17 +1,19 @@
-// Adding a mail account: pick the provider, then sign in. Gmail signs in in
-// the browser; the others take an (app-specific) password checked with the
-// server before the account is saved.
+// Adding a mail account: pick the provider, then sign in. Gmail and Outlook
+// sign in in the browser; the others take an (app-specific) password checked
+// with the server before the account is saved.
 import { openUrl, Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
-import { addPasswordAccount, signInWithGoogle, tryWithDemoMail } from "../store";
+import { addPasswordAccount, signInInBrowser, tryWithDemoMail } from "../store";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
-type Provider = "gmail" | "icloud" | "fastmail" | "imap";
+type Provider = "gmail" | "outlook" | "icloud" | "fastmail" | "imap";
+type BrowserProvider = "gmail" | "outlook";
 
 const PROVIDERS: { provider: Provider; name: string; detail: string }[] = [
   { provider: "gmail", name: "Gmail", detail: "Sign in with Google in your browser" },
+  { provider: "outlook", name: "Outlook", detail: "Sign in with Microsoft in your browser" },
   { provider: "icloud", name: "iCloud", detail: "With an app-specific password" },
   { provider: "fastmail", name: "Fastmail", detail: "With an app password" },
   { provider: "imap", name: "Other mail account", detail: "Any provider with IMAP" },
@@ -19,6 +21,7 @@ const PROVIDERS: { provider: Provider; name: string; detail: string }[] = [
 
 const PASSWORD_HINTS: Record<Provider, string> = {
   gmail: "",
+  outlook: "",
   icloud: "Make an app-specific password at account.apple.com, under Sign-In and Security.",
   fastmail: "Make an app password in Fastmail under Settings, Privacy & Security, Manage app passwords.",
   imap: "Your mail provider can tell you its IMAP server. Scritto always connects securely, on port 993 unless you change it.",
@@ -47,8 +50,11 @@ export function AddAccountPage(props: { isWelcome: boolean }) {
             else={<ProviderList onChoose={(provider) => chosenProvider.set(provider)} isWelcome={props.isWelcome} />}
           >
             {(provider) => (
-              <If when={provider() === "gmail"} else={<PasswordForm provider={provider()} onBack={() => chosenProvider.set(null)} />}>
-                <GoogleSignIn onBack={() => chosenProvider.set(null)} />
+              <If
+                when={provider() === "gmail" || provider() === "outlook"}
+                else={<PasswordForm provider={provider()} onBack={() => chosenProvider.set(null)} />}
+              >
+                <BrowserSignIn provider={provider() as BrowserProvider} onBack={() => chosenProvider.set(null)} />
               </If>
             )}
           </If>
@@ -145,23 +151,24 @@ function PasswordForm(props: { provider: Provider; onBack: () => void }) {
   );
 }
 
-function GoogleSignIn(props: { onBack: () => void }) {
+function BrowserSignIn(props: { provider: BrowserProvider; onBack: () => void }) {
   const isWaiting = signal(false);
   const problem = signal<string | null>(null);
+  const company = props.provider === "gmail" ? "Google" : "Microsoft";
 
   async function signIn() {
     isWaiting.set(true);
-    problem.set(await signInWithGoogle(openUrl));
+    problem.set(await signInInBrowser(props.provider, openUrl));
     isWaiting.set(false);
   }
 
   return (
     <View class="gap-3">
-      <SectionLabel text="Gmail" />
+      <SectionLabel text={props.provider === "gmail" ? "Gmail" : "Outlook"} />
       <Text class="text-[13.5px] text-foreground">
         {isWaiting()
-          ? "Waiting for you to sign in to Google in your browser…"
-          : "Google's sign-in page opens in your browser. Scritto never sees your Google password."}
+          ? `Waiting for you to sign in to ${company} in your browser…`
+          : `${company}'s sign-in page opens in your browser. Scritto never sees your password.`}
       </Text>
       <If when={problem()}>
         {(text) => (

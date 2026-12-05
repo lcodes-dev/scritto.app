@@ -14,6 +14,7 @@ import {
   showMessageInConversation,
   shownBodyHtml,
 } from "../store";
+import { LaterPopover } from "../LaterPopover";
 import { Avatar } from "../ui/Avatar";
 import { Button, ToolbarDivider } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -40,7 +41,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
     <View class="absolute inset-0 bg-card">
       <View class="h-[50px] flex-row items-center gap-1 border-b border-border px-4">
         <Button
-          label={page() === "today" ? "Today" : "Inbox"}
+          label={{ today: "Today", inbox: "Inbox", later: "Later", addAccount: "Back" }[page()]}
           icon="back"
           look="quiet"
           hint="Back to the list (Esc)"
@@ -54,6 +55,18 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
             look="quiet"
             hint="Archive (E)"
             onPress={() => performAndClose({ type: "archiveConversation", conversationId: conversationId() })}
+          />
+        </If>
+        <If when={props.conversation.isInInbox && page() !== "later"}>
+          <LaterPopover conversationId={conversationId()} />
+        </If>
+        <If when={page() === "later"}>
+          <Button
+            label="Bring back"
+            icon="inbox"
+            look="quiet"
+            hint="Back to the inbox now"
+            onPress={() => performAndClose({ type: "bringConversationBackFromLater", conversationId: conversationId() })}
           />
         </If>
         <Button
@@ -88,16 +101,34 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
           </View>
         </If>
         <View class="flex-row items-center gap-2.5">
-          <Avatar name={shown().senderName} size={32} />
+          <Avatar name={shown().senderName} size={32} logo={shown().brandLogo} />
           <View class="flex-1 gap-px">
-            <Text class="line-clamp-1 text-[13.5px] text-foreground">
-              <Text class="font-semibold">{shown().senderName}</Text>
-              <Text class="text-muted-foreground">{`  ${shown().senderAddress}`}</Text>
-            </Text>
+            <View class="flex-row items-center gap-1">
+              <Text class="line-clamp-1 text-[13.5px] text-foreground">
+                <Text class="font-semibold">{shown().senderName}</Text>
+                <Text class="text-muted-foreground">{`  ${shown().senderAddress}`}</Text>
+              </Text>
+              <If when={shown().senderIsVerified}>
+                <View accessibilityLabel="Verified sender" class="flex-row">
+                  <Icon name="verified" size={14} color="primary" />
+                </View>
+              </If>
+            </View>
             <Text class="line-clamp-1 text-xs text-muted-foreground">{`to ${shown().recipients}`}</Text>
           </View>
           <Text class="text-xs text-faint">{shown().dateLabel}</Text>
         </View>
+        <If when={shown().phishingHints.length > 0}>
+          <View role="alert" class="gap-1 rounded-(--radius) border border-warn/40 bg-warn-soft px-3 py-2">
+            <View class="flex-row items-center gap-2">
+              <Icon name="warning" size={15} color="warn" />
+              <Text class="text-[13px] font-semibold text-foreground">This email may not be from who it says</Text>
+            </View>
+            <Each of={shown().phishingHints}>
+              {(hint) => <Text class="pl-[23px] text-[12.5px] text-muted-foreground">{hint()}</Text>}
+            </Each>
+          </View>
+        </If>
         <If when={shown().attachmentNames.length > 0}>
           <View class="flex-row flex-wrap gap-1.5">
             <Each of={shown().attachmentNames}>

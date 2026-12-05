@@ -72,6 +72,18 @@ pub fn long_date_label(now: &ZonedDateTime) -> String {
     now.strftime("%A %-d %B").to_string()
 }
 
+/// "Today, 18:00", "Tomorrow, 09:00", "Sat 5 Dec, 09:00", "Tue 5 Jan 2027, 12:00".
+pub fn later_label(moment: &ZonedDateTime, now: &ZonedDateTime) -> String {
+    let moment = moment.with_time_zone(now.time_zone().clone());
+    let day = match days_between(now.date(), moment.date()) {
+        0 => "Today".to_owned(),
+        1 => "Tomorrow".to_owned(),
+        _ if moment.year() == now.year() => moment.strftime("%a %-d %b").to_string(),
+        _ => moment.strftime("%a %-d %b %Y").to_string(),
+    };
+    format!("{day}, {}", moment.strftime("%H:%M"))
+}
+
 fn days_between(earlier: Date, later: Date) -> i64 {
     (later - earlier).get_days() as i64
 }

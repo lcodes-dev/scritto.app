@@ -12,6 +12,7 @@ async-imap = { version = "0.12", default-features = false, features = ["runtime-
 base64 = "0.23"
 fastrand = "2"
 futures = "0.3"
+hickory-resolver = "0.26.4"
 jiff = "1"
 keyring = "4"
 mail-parser = "1"

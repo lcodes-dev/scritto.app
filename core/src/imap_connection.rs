@@ -20,7 +20,8 @@ pub type ImapSession = async_imap::Session<Box<dyn ServerStream>>;
 
 pub enum SignIn {
     Password(String),
-    GoogleAccessToken(String),
+    /// From a browser sign-in (Gmail, Outlook).
+    AccessToken(String),
 }
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -55,8 +56,8 @@ pub async fn connect_and_sign_in(server: &MailServer, sign_in: SignIn) -> Result
 
     let signed_in = match sign_in {
         SignIn::Password(password) => client.login(&server.sign_in_name, password).await,
-        SignIn::GoogleAccessToken(access_token) => {
-            let authenticator = GoogleAuthenticator {
+        SignIn::AccessToken(access_token) => {
+            let authenticator = AccessTokenAuthenticator {
                 email_address: server.sign_in_name.clone(),
                 access_token,
             };
@@ -70,12 +71,12 @@ fn is_on_this_computer(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 
-struct GoogleAuthenticator {
+struct AccessTokenAuthenticator {
     email_address: String,
     access_token: String,
 }
 
-impl async_imap::Authenticator for GoogleAuthenticator {
+impl async_imap::Authenticator for AccessTokenAuthenticator {
     type Response = String;
 
     fn process(&mut self, _challenge: &[u8]) -> String {

@@ -67,14 +67,14 @@ impl Core {
         scritto()?.add_password_account(new_account).await
     }
 
-    /// Returns the address of Google's sign-in page, to open in the browser.
-    pub async fn start_google_sign_in() -> Result<String> {
-        scritto()?.start_google_sign_in().await
+    /// Returns the address of the sign-in page of `provider` ("gmail" or "outlook"), to open in the browser.
+    pub async fn start_browser_sign_in(provider: String) -> Result<String> {
+        scritto()?.start_browser_sign_in(&provider).await
     }
 
     /// Resolves once the person signed in in the browser and the account is added.
-    pub async fn finish_google_sign_in() -> Result<()> {
-        scritto()?.finish_google_sign_in().await
+    pub async fn finish_browser_sign_in() -> Result<()> {
+        scritto()?.finish_browser_sign_in().await
     }
 
     /// The counts next to the pages, and the accounts with how their sync is going.
@@ -91,6 +91,16 @@ impl Core {
     pub fn read_inbox_screen(filters: JsonValue, first_row_number: u32, row_count: u32) -> Result<JsonValue> {
         let filters = serde_json::from_value(filters)?;
         to_json(scritto()?.read_inbox_screen(&filters, first_row_number, row_count)?)
+    }
+
+    /// The years, accounts and people the Inbox can be narrowed to; people match `typed_person`.
+    pub fn read_filter_choices(typed_person: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_filter_choices(&typed_person)?)
+    }
+
+    /// The usual Later times, plus the time `typed` means ("fri 9am", "in 2 days") if any.
+    pub fn read_later_choices(typed: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_later_choices(&typed))
     }
 
     /// One conversation showing `shown_message_id` (or its newest message), or null once it's gone.

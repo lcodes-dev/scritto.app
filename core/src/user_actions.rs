@@ -1,6 +1,7 @@
-//! Every change the user makes is applied to the local database at once and
-//! saved as a pending change, which the sync loop later sends to the
-//! provider. The same rows give undo: an undo restores the values from before
+//! Every change the person makes is applied to the local database at once and
+//! saved as a pending change. Changes to messages wait there for the sync loop
+//! to send them to the provider; Later and sender decisions stay on this
+//! computer. The same rows give undo: an undo restores the values from before
 //! and either drops the pending change (not sent yet) or queues the opposite
 //! one (already sent).
 
@@ -15,13 +16,49 @@ use ulid::Ulid;
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 #[ts(export)]
 pub enum UserAction {
-    OpenConversation { conversation_id: String },
-    MarkConversationAsRead { conversation_id: String },
-    MarkConversationAsUnread { conversation_id: String },
-    ArchiveConversation { conversation_id: String },
-    MoveConversationToInbox { conversation_id: String },
-    MoveConversationToTrash { conversation_id: String },
-    AlwaysLoadImagesFromSender { sender_address: String },
+    OpenConversation {
+        conversation_id: String,
+    },
+    MarkConversationAsRead {
+        conversation_id: String,
+    },
+    MarkConversationAsUnread {
+        conversation_id: String,
+    },
+    ArchiveConversation {
+        conversation_id: String,
+    },
+    MoveConversationToInbox {
+        conversation_id: String,
+    },
+    MoveConversationToTrash {
+        conversation_id: String,
+    },
+    /// Hides the conversation from the inbox until `until` (Unix seconds).
+    PutConversationOffUntil {
+        conversation_id: String,
+        #[ts(type = "number")]
+        until: i64,
+        /// Shown in the confirmation: "Tomorrow, 09:00".
+        time_label: String,
+    },
+    BringConversationBackFromLater {
+        conversation_id: String,
+    },
+    AllowSender {
+        sender_address: String,
+    },
+    /// Hides all mail from this sender, old mail too.
+    BlockSender {
+        sender_address: String,
+    },
+    /// Hides all mail from the sender's whole domain.
+    BlockSendersDomain {
+        sender_address: String,
+    },
+    AlwaysLoadImagesFromSender {
+        sender_address: String,
+    },
     UndoLastAction,
 }
 
@@ -38,6 +75,8 @@ pub struct ActionResult {
 pub enum ChangeKind {
     SetRead,
     MoveToMailbox,
+    SetLaterUntil,
+    SetSenderDecision,
 }
 
 impl ChangeKind {
@@ -45,7 +84,13 @@ impl ChangeKind {
         match self {
             ChangeKind::SetRead => "set_read",
             ChangeKind::MoveToMailbox => "move_to_mailbox",
+            ChangeKind::SetLaterUntil => "set_later_until",
+            ChangeKind::SetSenderDecision => "set_sender_decision",
         }
+    }
+
+    fn stays_on_this_computer(self) -> bool {
+        matches!(self, ChangeKind::SetLaterUntil | ChangeKind::SetSenderDecision)
     }
 }
 
@@ -54,6 +99,8 @@ impl FromSql for ChangeKind {
         match value.as_str()? {
             "set_read" => Ok(ChangeKind::SetRead),
             "move_to_mailbox" => Ok(ChangeKind::MoveToMailbox),
+            "set_later_until" => Ok(ChangeKind::SetLaterUntil),
+            "set_sender_decision" => Ok(ChangeKind::SetSenderDecision),
             _ => Err(FromSqlError::InvalidType),
         }
     }
@@ -81,7 +128,7 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
         UserAction::OpenConversation { conversation_id } => {
             let quiet_action = UserActionRecord::new("Opened", false);
             for message_id in messages_of_conversation(&transaction, &conversation_id, "NOT is_read")? {
-                change_message(&transaction, &quiet_action, &message_id, ChangeKind::SetRead, "true")?;
+                change(&transaction, &quiet_action, &message_id, ChangeKind::SetRead, "true")?;
             }
             ActionResult::default()
         }
@@ -140,6 +187,60 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
                 "trash",
             )?
         }
+        UserAction::PutConversationOffUntil {
+            conversation_id,
+            until,
+            time_label,
+        } => {
+            let message_ids = messages_of_conversation(&transaction, &conversation_id, "mailbox = 'inbox'")?;
+            let until = until.to_string();
+            change_with_undo(&transaction, "Later", &message_ids, ChangeKind::SetLaterUntil, &until)?;
+            ActionResult {
+                confirmation: Some(format!("Later: {time_label}")),
+                can_be_undone: true,
+            }
+        }
+        UserAction::BringConversationBackFromLater { conversation_id } => {
+            let message_ids = messages_of_conversation(&transaction, &conversation_id, "later_until IS NOT NULL")?;
+            change_with_undo(
+                &transaction,
+                "Back in the inbox",
+                &message_ids,
+                ChangeKind::SetLaterUntil,
+                "",
+            )?
+        }
+        UserAction::AllowSender { sender_address } => {
+            let sender = [sender_address.to_lowercase()];
+            change_with_undo(
+                &transaction,
+                "Allowed",
+                &sender,
+                ChangeKind::SetSenderDecision,
+                "allowed",
+            )?
+        }
+        UserAction::BlockSender { sender_address } => {
+            let sender = [sender_address.to_lowercase()];
+            change_with_undo(
+                &transaction,
+                "Blocked",
+                &sender,
+                ChangeKind::SetSenderDecision,
+                "blocked",
+            )?
+        }
+        UserAction::BlockSendersDomain { sender_address } => {
+            let domain = sender_address.rsplit('@').next().unwrap_or_default().to_lowercase();
+            let domain = [format!("@{domain}")];
+            change_with_undo(
+                &transaction,
+                "Domain blocked",
+                &domain,
+                ChangeKind::SetSenderDecision,
+                "blocked",
+            )?
+        }
         UserAction::AlwaysLoadImagesFromSender { sender_address } => {
             transaction.execute(
                 "INSERT OR IGNORE INTO senders_with_images_allowed (sender_address) VALUES (?1)",
@@ -167,13 +268,13 @@ fn messages_of_conversation(transaction: &Transaction, conversation_id: &str, co
 fn change_with_undo(
     transaction: &Transaction,
     label: &'static str,
-    message_ids: &[String],
+    targets: &[String],
     kind: ChangeKind,
     value_after: &str,
 ) -> Result<ActionResult> {
     let user_action = UserActionRecord::new(label, true);
-    for message_id in message_ids {
-        change_message(transaction, &user_action, message_id, kind, value_after)?;
+    for target in targets {
+        change(transaction, &user_action, target, kind, value_after)?;
     }
     Ok(ActionResult {
         confirmation: Some(label.to_owned()),
@@ -181,74 +282,83 @@ fn change_with_undo(
     })
 }
 
-fn change_message(
+/// Changes one message, or one sender decision, and keeps the change.
+fn change(
     transaction: &Transaction,
     user_action: &UserActionRecord,
-    message_id: &str,
+    target: &str,
     kind: ChangeKind,
     value_after: &str,
 ) -> Result<()> {
-    let value_before = current_value(transaction, message_id, kind)?;
+    let value_before = current_value(transaction, target, kind)?;
     if value_before == value_after {
         return Ok(());
     }
-    apply_change_locally(transaction, message_id, kind, value_after)?;
+    apply_change_locally(transaction, target, kind, value_after)?;
     transaction.execute(
-        "INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, message_id,
-                                      change_kind, value_before, value_after, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, unixepoch())",
+        "INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target,
+                                      change_kind, value_before, value_after, state, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())",
         params![
             Ulid::generate().to_string(),
             user_action.id,
             user_action.label,
             user_action.can_be_undone,
-            message_id,
+            target,
             kind.as_str(),
             value_before,
-            value_after
+            value_after,
+            if kind.stays_on_this_computer() {
+                "local"
+            } else {
+                "waiting"
+            }
         ],
     )?;
     Ok(())
 }
 
-fn current_value(transaction: &Transaction, message_id: &str, kind: ChangeKind) -> Result<String> {
-    let column = match kind {
-        ChangeKind::SetRead => "CASE WHEN is_read THEN 'true' ELSE 'false' END",
-        ChangeKind::MoveToMailbox => "mailbox",
+fn current_value(transaction: &Transaction, target: &str, kind: ChangeKind) -> Result<String> {
+    let query = match kind {
+        ChangeKind::SetRead => "SELECT CASE WHEN is_read THEN 'true' ELSE 'false' END FROM messages WHERE id = ?1",
+        ChangeKind::MoveToMailbox => "SELECT mailbox FROM messages WHERE id = ?1",
+        ChangeKind::SetLaterUntil => "SELECT coalesce(CAST(later_until AS TEXT), '') FROM messages WHERE id = ?1",
+        ChangeKind::SetSenderDecision => {
+            "SELECT coalesce((SELECT decision FROM sender_decisions WHERE sender_or_domain = ?1), '')"
+        }
     };
-    let value = transaction
-        .query_row(
-            &format!("SELECT {column} FROM messages WHERE id = ?1"),
-            params![message_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match value {
+    match transaction
+        .query_row(query, params![target], |row| row.get(0))
+        .optional()?
+    {
         Some(value) => Ok(value),
         None => bail!("This email no longer exists."),
     }
 }
 
-fn apply_change_locally(transaction: &Transaction, message_id: &str, kind: ChangeKind, value: &str) -> Result<()> {
-    match kind {
-        ChangeKind::SetRead => transaction.execute(
-            "UPDATE messages SET is_read = ?2 WHERE id = ?1",
-            params![message_id, value == "true"],
-        )?,
-        ChangeKind::MoveToMailbox => transaction.execute(
-            "UPDATE messages SET mailbox = ?2 WHERE id = ?1",
-            params![message_id, value],
-        )?,
+fn apply_change_locally(transaction: &Transaction, target: &str, kind: ChangeKind, value: &str) -> Result<()> {
+    let statement = match kind {
+        ChangeKind::SetRead => "UPDATE messages SET is_read = (?2 = 'true') WHERE id = ?1",
+        ChangeKind::MoveToMailbox => "UPDATE messages SET mailbox = ?2 WHERE id = ?1",
+        ChangeKind::SetLaterUntil => "UPDATE messages SET later_until = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1",
+        ChangeKind::SetSenderDecision if value.is_empty() => {
+            "DELETE FROM sender_decisions WHERE sender_or_domain = ?1 AND ?2 = ''"
+        }
+        ChangeKind::SetSenderDecision => {
+            "INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, ?2)
+             ON CONFLICT (sender_or_domain) DO UPDATE SET decision = ?2"
+        }
     };
+    transaction.execute(statement, params![target, value])?;
     Ok(())
 }
 
 struct ChangeToUndo {
     change_id: String,
-    message_id: String,
+    target: String,
     kind: ChangeKind,
     value_before: String,
-    state: String,
+    is_sent: bool,
 }
 
 fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
@@ -268,37 +378,45 @@ fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
     };
 
     let mut statement = transaction.prepare(
-        "SELECT id, message_id, change_kind, value_before, state FROM pending_changes
+        "SELECT id, target, change_kind, value_before, state = 'sent' FROM pending_changes
          WHERE user_action_id = ?1 ORDER BY id DESC",
     )?;
     let changes = statement
         .query_map(params![user_action_id], |row| {
             Ok(ChangeToUndo {
                 change_id: row.get(0)?,
-                message_id: row.get(1)?,
+                target: row.get(1)?,
                 kind: row.get(2)?,
                 value_before: row.get(3)?,
-                state: row.get(4)?,
+                is_sent: row.get(4)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let undo = UserActionRecord::new("Undo", false);
-    for change in changes {
-        if change.state == "waiting" {
-            apply_change_locally(transaction, &change.message_id, change.kind, &change.value_before)?;
-            transaction.execute("DELETE FROM pending_changes WHERE id = ?1", params![change.change_id])?;
-        } else {
+    for change_to_undo in changes {
+        if change_to_undo.is_sent {
             transaction.execute(
                 "UPDATE pending_changes SET can_be_undone = 0 WHERE id = ?1",
-                params![change.change_id],
+                params![change_to_undo.change_id],
             )?;
-            change_message(
+            change(
                 transaction,
                 &undo,
-                &change.message_id,
-                change.kind,
-                &change.value_before,
+                &change_to_undo.target,
+                change_to_undo.kind,
+                &change_to_undo.value_before,
+            )?;
+        } else {
+            apply_change_locally(
+                transaction,
+                &change_to_undo.target,
+                change_to_undo.kind,
+                &change_to_undo.value_before,
+            )?;
+            transaction.execute(
+                "DELETE FROM pending_changes WHERE id = ?1",
+                params![change_to_undo.change_id],
             )?;
         }
     }

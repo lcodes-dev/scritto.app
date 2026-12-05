@@ -10,10 +10,10 @@ async function openWithDemoMail() {
   return app;
 }
 
-test("Today lists new mail to read, and a conversation opens over it and closes with Esc", async () => {
+test("Today lists new mail to read and new senders, and a conversation opens over it and closes with Esc", async () => {
   const app = await openWithDemoMail();
   await app.waitFor("text:To read");
-  await app.press("text:The Weekly Desk");
+  await app.press("text:Issue 112: working offline, on purpose");
   await app.waitFor("label:Done");
   await app.keyboard.press("escape");
   await app.waitFor("label:Done", { state: "gone" });
@@ -41,4 +41,32 @@ test("adding an account shows what went wrong when the server can't be reached",
   await app.type("label:Port", "1");
   await app.press("label:Add account >> nth=1");
   await app.waitFor("text:Couldn't reach 127.0.0.1.");
+});
+
+test("a typed time puts a conversation off, and Later lists it until it is brought back", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Search all mail", "weekly desk");
+  await app.press("text:The Weekly Desk");
+  await app.press("label:Later >> nth=1");
+  await app.type("label:Type when it comes back", "tomorrow 8am");
+  await app.keyboard.press("enter");
+  await app.waitFor("text:Later: Tomorrow, 08:00");
+  await app.keyboard.press("mod+3");
+  await app.press("text:The Weekly Desk");
+  await app.press("label:Bring back");
+  await app.waitFor("text:Back in the inbox");
+});
+
+test("an email pretending to be a bank warns, and its sender can be blocked from the command palette", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+1");
+  await app.waitFor("text:New senders");
+  await app.press("text:Your account is on hold");
+  await app.waitFor("text:This email may not be from who it says");
+  await app.keyboard.press("mod+k");
+  await app.type("label:Commands", "block");
+  await app.keyboard.press("enter");
+  await app.waitFor("text:Blocked");
+  await app.waitFor("text:Your account is on hold", { state: "gone" });
 });

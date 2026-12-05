@@ -1,0 +1,7 @@
+---
+source: core/tests/demo_mailbox.rs
+expression: conversation.shown_message.phishing_hints
+---
+- "paypal-accounts.example couldn't confirm that this email really comes from it."
+- "Replies go to help@account-review.example, not to service@paypal-accounts.example."
+- "paypal-accounts.example looks like paypal.com, but it's a different address."

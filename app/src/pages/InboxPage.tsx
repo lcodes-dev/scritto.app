@@ -1,8 +1,9 @@
-// Inbox: the list only. A row opens its email on top of the list.
+// Inbox and Later: the list only. A row opens its email on top of the list.
 import { List, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
-import { inbox, loadMoreInboxRows, searchInbox, searchText, showConversation } from "../store";
+import { FilterChips } from "../FilterChips";
+import { filters, inbox, loadMoreInboxRows, page, searchInbox, showConversation } from "../store";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { COLUMN_WIDTH, PageHeader } from "../ui/Layout";
@@ -13,17 +14,22 @@ export function InboxPage() {
   return (
     <View class="flex-1">
       <PageHeader title={inbox().title}>
-        <View class="h-[30px] w-72 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2">
-          <Icon name="search" size={15} color="faint" />
-          <Input
-            value={searchText()}
-            onChange={({ value }) => searchInbox(value)}
-            placeholder="Search"
-            accessibilityLabel="Search all mail"
-            class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"
-          />
-        </View>
+        <If when={page() === "inbox"}>
+          <View class="h-[30px] w-72 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2">
+            <Icon name="search" size={15} color="faint" />
+            <Input
+              value={filters().searchText ?? ""}
+              onChange={({ value }) => searchInbox(value)}
+              placeholder="Search"
+              accessibilityLabel="Search all mail"
+              class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"
+            />
+          </View>
+        </If>
       </PageHeader>
+      <If when={page() === "inbox"}>
+        <FilterChips />
+      </If>
       <List
         each={inbox().rows}
         keyExtractor={(row) => row.conversationId}
@@ -31,7 +37,11 @@ export function InboxPage() {
         onLoadMore={loadMoreInboxRows}
         class="flex-1"
         contentClass="pb-10"
-        empty={<Text class="p-8 text-center text-muted-foreground">Nothing matches your search.</Text>}
+        empty={
+          <Text class="p-8 text-center text-muted-foreground">
+            {page() === "later" ? "Nothing put off for later." : "Nothing matches."}
+          </Text>
+        }
       >
         {(row, index) => (
           <View class="w-full self-center px-6" style={{ maxWidth: COLUMN_WIDTH + 48 }}>

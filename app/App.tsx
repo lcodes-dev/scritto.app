@@ -1,8 +1,10 @@
 // The window: a sidebar with the pages and accounts, the page itself, and an
-// open conversation on top. Without any account it shows the welcome page.
+// open conversation on top; ⌘K opens the command palette. Without any account
+// it shows the welcome page.
 import { keymap, mount, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Window } from "nsh/desktop";
+import { CommandPalette } from "./src/CommandPalette";
 import { ConfirmationToast } from "./src/ConfirmationToast";
 import type { SidebarAccount } from "./src/core-types/SidebarAccount";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
@@ -15,6 +17,7 @@ import {
   goToPage,
   hasAccounts,
   keepScreensUpToDate,
+  openCommandPalette,
   page,
   perform,
   performAndClose,
@@ -25,6 +28,8 @@ import { Icon, type IconName } from "./src/ui/Icon";
 
 keymap.bind("mod+1", () => goToPage("today"));
 keymap.bind("mod+2", () => goToPage("inbox"));
+keymap.bind("mod+3", () => goToPage("later"));
+keymap.bind("mod+k", openCommandPalette);
 keymap.bind("escape", closeConversation);
 keymap.bind("mod+z", () => perform({ type: "undoLastAction" }));
 keymap.bind("e", () => {
@@ -80,6 +85,7 @@ function Sidebar() {
     <View class="w-[236px] gap-px border-r border-border bg-sidebar px-2.5 py-3 max-[640px]:hidden">
       <SidebarItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} />
       <SidebarItem label="Inbox" icon="inbox" target="inbox" count={sidebar().unreadConversationsInInbox} />
+      <SidebarItem label="Later" icon="later" target="later" count={sidebar().conversationsInLater} />
       <View class="flex-1" />
       <Text role="header" class="px-2.5 pb-1 text-xs font-semibold text-faint">
         Accounts
@@ -98,7 +104,7 @@ function CurrentPage() {
       <If when={page() === "today"}>
         <TodayPage />
       </If>
-      <If when={page() === "inbox"}>
+      <If when={page() === "inbox" || page() === "later"}>
         <InboxPage />
       </If>
       <If when={page() === "addAccount"}>
@@ -117,6 +123,7 @@ function App() {
           <CurrentPage />
           <If when={conversation()}>{(shown) => <ConversationPage conversation={shown()} />}</If>
           <ConfirmationToast />
+          <CommandPalette />
         </View>
       </View>
     </If>
