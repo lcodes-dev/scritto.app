@@ -12,4 +12,4 @@ detail: string, isDone: boolean,
 /**
  * A reminder whose time has come.
  */
-isDue: boolean, colour: string, };
+isDue: boolean, };

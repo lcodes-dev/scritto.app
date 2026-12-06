@@ -24,10 +24,7 @@ pub struct LinkedItem {
     pub is_done: bool,
     /// A reminder whose time has come.
     pub is_due: bool,
-    pub colour: String,
 }
-
-const NOTE_COLOUR: &str = "#8e4ec6";
 
 /// The to-dos (open first), events and notes made from any email of the conversation.
 pub fn read_linked_to_conversation(
@@ -90,7 +87,6 @@ fn read_todos(connection: &Connection, condition: &str, id: &str, now: &ZonedDat
                 detail,
                 is_done: done_at.is_some(),
                 is_due: done_at.is_none() && remind_at.is_some_and(|at| at <= now.timestamp().as_second()),
-                colour: String::new(),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -99,9 +95,8 @@ fn read_todos(connection: &Connection, condition: &str, id: &str, now: &ZonedDat
 
 fn read_events(connection: &Connection, condition: &str, id: &str, now: &ZonedDateTime) -> Result<Vec<LinkedItem>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT events.id, events.title, events.starts_at, events.is_all_day, calendars.colour
-         FROM events JOIN calendars ON calendars.id = events.calendar_id
-         WHERE events.deleted_at IS NULL AND {condition}
+        "SELECT events.id, events.title, events.starts_at, events.is_all_day
+         FROM events WHERE events.deleted_at IS NULL AND {condition}
          ORDER BY events.starts_at"
     ))?;
     let events = statement
@@ -124,7 +119,6 @@ fn read_events(connection: &Connection, condition: &str, id: &str, now: &ZonedDa
                 detail,
                 is_done: false,
                 is_due: false,
-                colour: row.get(4)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -148,7 +142,6 @@ fn read_notes(connection: &Connection, condition: &str, id: &str) -> Result<Vec<
                 title,
                 is_done: false,
                 is_due: false,
-                colour: NOTE_COLOUR.to_owned(),
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
