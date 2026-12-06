@@ -4,7 +4,7 @@ export type NewSender = { senderAddress: string, senderName: string,
 /**
  * Their newest conversation in the inbox.
  */
-conversationId: string, subject: string, timeLabel: string, 
+conversationId: string, subject: string, preview: string, timeLabel: string, 
 /**
  * "Same company as Anna Ferri" when someone you wrote to has an address at their domain.
  */

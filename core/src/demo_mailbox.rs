@@ -79,6 +79,9 @@ const PEOPLE: [Person; 12] = [
     },
 ];
 
+/// People writing for the first time; the person already let the others in.
+const NEW_SENDERS: [&str; 2] = ["Elena Costa", "Luca Bianchi"];
+
 /// Subjects with the first line of their email.
 const SUBJECTS_AND_OPENINGS: [(&str, &str); 16] = [
     (
@@ -169,6 +172,13 @@ pub fn create_demo_mailbox(
         transaction.execute(
             "UPDATE sender_addresses SET display_name = 'Lorenzo', signature = 'Lorenzo' WHERE id = ?1",
             params![account_id],
+        )?;
+    }
+
+    for person in PEOPLE.iter().filter(|person| !NEW_SENDERS.contains(&person.name)) {
+        transaction.execute(
+            "INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, 'allowed')",
+            params![person.address],
         )?;
     }
 

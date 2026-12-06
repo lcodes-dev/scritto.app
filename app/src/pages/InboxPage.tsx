@@ -1,8 +1,10 @@
-// Inbox and Later: the list only, in cards by day. A row opens its email on top of the list.
+// Inbox and Later: new senders first, then the mail in cards by day, then the bundles.
+// A row opens its email on top of the list.
 import { List, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
 import { FilterChips } from "../FilterChips";
+import { NewSenderRow } from "../NewSenderRow";
 import {
   archivedAccountId,
   exportAccountAsMbox,
@@ -52,6 +54,18 @@ export function InboxPage() {
             <If when={page() === "archivedAccount" ? archivedAccountId() : null}>
               {(accountId) => <ArchiveNote accountId={accountId()} />}
             </If>
+            <If when={inbox().newSenders.length > 0}>
+              <SectionLabel text="New senders" count={inbox().newSenders.length} />
+              <Card>
+                <Each of={inbox().newSenders} key={(sender) => sender.senderAddress}>
+                  {(sender, index) => <NewSenderRow sender={sender()} isFirst={index() === 0} />}
+                </Each>
+              </Card>
+            </If>
+          </View>
+        }
+        footer={
+          <View class="w-full self-center px-6" style={COLUMN_STYLE}>
             <If when={inbox().bundles.length > 0}>
               <SectionLabel text="Bundles" />
               <Card>
@@ -112,7 +126,7 @@ function ArchiveNote(props: { accountId: string }) {
 
 /** A row of a day's card: the first and last rows round the card's corners. */
 function InboxRowButton(props: { row: InboxRow; isFirst: boolean; isLast: boolean }) {
-  const weight = () => (props.row.isUnread ? "font-semibold" : "font-medium");
+  const weight = () => (props.row.isUnread ? "font-semibold" : "font-normal");
   const cardEdges = () =>
     [
       props.isFirst ? "rounded-t-[14px] border-t" : "border-t",
@@ -124,7 +138,6 @@ function InboxRowButton(props: { row: InboxRow; isFirst: boolean; isLast: boolea
       accessibilityLabel={`${props.row.isUnread ? "Unread. " : ""}${props.row.senderNames}, ${props.row.subject}, ${props.row.timeLabel}`}
       class={`flex-row items-center gap-2.5 border-x border-border bg-card px-4 py-[7px] hover:bg-hover focus-visible:bg-selected ${cardEdges()}`}
     >
-      <View class={`absolute left-[5px] h-1.5 w-1.5 rounded-full ${props.row.isUnread ? "bg-primary" : ""}`} />
       <Avatar name={props.row.senderNames} />
       <View class="flex-1 gap-px">
         <View class="flex-row items-center gap-1.5">

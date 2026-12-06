@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, bundle_name, read_bundle_cards};
-use crate::senders::NOT_FROM_A_BLOCKED_SENDER;
+use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, from_a_new_sender, read_new_senders};
 use crate::time_labels::{day_section_label, later_label, local_time, short_time_label};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -52,7 +52,9 @@ pub struct InboxScreen {
     pub unread_conversation_count: u32,
     pub first_row_number: u32,
     pub rows: Vec<InboxRow>,
-    /// Shown above the inbox's own mail.
+    /// Shown above the inbox's own mail, which leaves their mail out.
+    pub new_senders: Vec<NewSender>,
+    /// Shown below the inbox's own mail.
     pub bundles: Vec<BundleCard>,
 }
 
@@ -84,6 +86,7 @@ pub fn read_inbox_screen(
     now: &ZonedDateTime,
 ) -> Result<InboxScreen> {
     let search_query = full_text_search_query(&filters.search_text);
+    let is_whole_inbox = search_query.is_none() && filters.view == InboxView::Inbox && filters.bundle.is_none();
     let now_in_seconds = now.timestamp().as_second();
     let mut conditions = vec![NOT_FROM_A_BLOCKED_SENDER.to_owned()];
     let mut values: Vec<Value> = Vec::new();
@@ -160,6 +163,9 @@ pub fn read_inbox_screen(
     if filters.only_with_attachments {
         add_condition("conversations.has_attachments", vec![]);
     }
+    if is_whole_inbox {
+        add_condition(&format!("NOT ({})", from_a_new_sender(now)?), vec![]);
+    }
 
     let from_and_where = format!(
         "FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
@@ -210,18 +216,19 @@ pub fn read_inbox_screen(
         row.sender_names = sender_names_of_conversation(connection, &row.conversation_id)?;
     }
 
-    let shows_bundles = search_query.is_none() && filters.view == InboxView::Inbox && filters.bundle.is_none();
+    let (new_senders, bundles) = if is_whole_inbox {
+        (read_new_senders(connection, now)?, read_bundle_cards(connection, now)?)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     Ok(InboxScreen {
         title,
         conversation_count,
         unread_conversation_count,
         first_row_number,
         rows,
-        bundles: if shows_bundles {
-            read_bundle_cards(connection, now)?
-        } else {
-            Vec::new()
-        },
+        new_senders,
+        bundles,
     })
 }
 

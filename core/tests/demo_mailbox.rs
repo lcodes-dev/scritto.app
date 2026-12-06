@@ -21,8 +21,8 @@ fn inbox_shows_newest_conversations_first_in_windows() {
     let first_window = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
     let second_window = scritto.read_inbox_screen(&everything(), 10, 10).unwrap();
 
-    // 30 messages: four of them my replies, one a newsletter in its bundle; and Sara's invitation.
-    assert_eq!(first_window.conversation_count, 26);
+    // 30 messages: four of them my replies, one a newsletter in its bundle; Sara's invitation; one new sender shown above the list.
+    assert_eq!(first_window.conversation_count, 25);
     assert_eq!(first_window.rows.len(), 10);
     assert_eq!(first_window.rows[0].day_section_label, "Today");
     assert_ne!(
@@ -104,13 +104,13 @@ fn archiving_removes_a_message_from_the_inbox_and_undo_brings_it_back() {
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        4
+        3
     );
 
     let undone = scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
     assert_eq!(undone.confirmation.as_deref(), Some("Undone: archived"));
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 5);
+    assert_eq!(inbox.conversation_count, 4);
     assert_eq!(inbox.rows[0].conversation_id, newest_id);
 }
 
@@ -132,7 +132,7 @@ fn opening_a_message_is_not_what_undo_reverses() {
     scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
 
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 5);
+    assert_eq!(inbox.conversation_count, 4);
     assert!(!inbox.rows[1].is_unread);
 }
 
@@ -225,7 +225,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        4
+        3
     );
     let later = scritto
         .read_inbox_screen(
@@ -253,7 +253,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        5
+        4
     );
 }
 

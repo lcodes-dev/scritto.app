@@ -30,6 +30,7 @@ pub struct NewSender {
     /// Their newest conversation in the inbox.
     pub conversation_id: String,
     pub subject: String,
+    pub preview: String,
     pub time_label: String,
     /// "Same company as Anna Ferri" when someone you wrote to has an address at their domain.
     pub tag: String,
@@ -53,38 +54,47 @@ const SHARED_MAIL_DOMAINS: [&str; 14] = [
     "libero.it",
 ];
 
-pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<NewSender>> {
+/// An SQL condition on a message called `newest`: nobody decided about its
+/// sender, the person never wrote to them, and their first mail is recent.
+pub fn from_a_new_sender(now: &ZonedDateTime) -> Result<String> {
     let new_since = now.checked_sub(NEW_FOR_DAYS.days())?.timestamp().as_second();
+    Ok(format!(
+        "newest.sender_address NOT IN (SELECT sender_or_domain FROM sender_decisions)
+         AND newest.sender_address NOT IN (SELECT email_address FROM people_i_wrote_to)
+         AND newest.sender_address NOT IN (SELECT email_address FROM accounts)
+         AND (SELECT min(received_at) FROM messages WHERE sender_address = newest.sender_address) >= {new_since}"
+    ))
+}
+
+pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<NewSender>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT newest.sender_address, newest.sender_name, conversations.id, newest.subject,
+        "SELECT newest.sender_address, newest.sender_name, conversations.id, newest.subject, newest.preview,
                 max(conversations.shown_at) AS shown_at
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
          WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND newest.mailbox = 'inbox'
            AND {NOT_FROM_A_BLOCKED_SENDER} AND {BUNDLE_OF_NEWEST} IS NULL AND {NOT_IN_AN_ARCHIVED_ACCOUNT}
-           AND newest.sender_address NOT IN (SELECT sender_or_domain FROM sender_decisions)
-           AND newest.sender_address NOT IN (SELECT email_address FROM people_i_wrote_to)
-           AND newest.sender_address NOT IN (SELECT email_address FROM accounts)
-           AND (SELECT min(received_at) FROM messages WHERE sender_address = newest.sender_address) >= ?2
+           AND {from_a_new_sender}
          GROUP BY newest.sender_address
          ORDER BY shown_at DESC
-         LIMIT ?3"
+         LIMIT ?2",
+        from_a_new_sender = from_a_new_sender(now)?
     ))?;
-    let new_senders: Vec<NewSender> = statement
+    let mut new_senders: Vec<NewSender> = statement
         .query_map(
-            params![now.timestamp().as_second(), new_since, MOST_NEW_SENDERS],
+            params![now.timestamp().as_second(), MOST_NEW_SENDERS],
             |row| {
                 Ok(NewSender {
                     sender_address: row.get(0)?,
                     sender_name: row.get(1)?,
                     conversation_id: row.get(2)?,
                     subject: row.get(3)?,
-                    time_label: short_time_label(row.get(4)?, now),
+                    preview: row.get(4)?,
+                    time_label: short_time_label(row.get(5)?, now),
                     tag: String::new(),
                 })
             },
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut new_senders = new_senders;
     for sender in &mut new_senders {
         if let Some(colleague) = someone_you_wrote_to_at_the_same_domain(connection, &sender.sender_address)? {
             sender.tag = format!("Same company as {colleague}");

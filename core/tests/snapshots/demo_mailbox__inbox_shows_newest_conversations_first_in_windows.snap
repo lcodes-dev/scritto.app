@@ -13,16 +13,6 @@ expression: "first_window.rows[..4]"
   hasAttachments: false
   accountColor: "#2F6BFF"
 - conversationId: "[conversation id]"
-  senderNames: PayPal
-  messageCount: 1
-  subject: Your account is on hold
-  preview: We noticed unusual activity. Confirm your details within 24 hours to keep your account.
-  timeLabel: "09:44"
-  daySectionLabel: Today
-  isUnread: true
-  hasAttachments: false
-  accountColor: "#E5484D"
-- conversationId: "[conversation id]"
   senderNames: Anna Ferri
   messageCount: 1
   subject: Plans for January
@@ -38,6 +28,16 @@ expression: "first_window.rows[..4]"
   subject: Invoice for November
   preview: "Hi Lorenzo, Attached you will find the invoice for November. See you soon, Tommaso"
   timeLabel: "06:29"
+  daySectionLabel: Today
+  isUnread: true
+  hasAttachments: false
+  accountColor: "#2F6BFF"
+- conversationId: "[conversation id]"
+  senderNames: "Francesca, Me"
+  messageCount: 2
+  subject: "Re: Draft contract, please check"
+  preview: "Hi Francesca, Sounds good, thank you! Lorenzo"
+  timeLabel: "05:59"
   daySectionLabel: Today
   isUnread: true
   hasAttachments: false
