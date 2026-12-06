@@ -143,7 +143,11 @@ fn today_lists_unread_mail_from_this_week() {
     let today = scritto.read_today_screen().unwrap();
 
     assert_eq!(today.date_title, "Thursday 3 December");
-    let to_read = today.needs_you.iter().find(|section| section.title == "To read").unwrap();
+    let to_read = today
+        .needs_you
+        .iter()
+        .find(|section| section.title == "To read")
+        .unwrap();
     assert!(!to_read.rows.is_empty());
 }
 
@@ -513,6 +517,34 @@ fn today_lists_todos_and_reminders_due_and_the_events_coming_up() {
             "Holiday"
         ]
     );
+}
+
+#[test]
+fn an_invitation_found_in_mail_becomes_an_event_when_added() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let dinner = scritto
+        .read_today_screen()
+        .unwrap()
+        .coming_up
+        .into_iter()
+        .find(|event| event.title == "Dinner in Isola")
+        .unwrap();
+    assert_eq!(dinner.detail, "Via Borsieri · Found in an email from Sara Monti");
+    assert_eq!(dinner.event_id, "");
+
+    let event_id = scritto
+        .add_invitation_to_calendar(dinner.invitation_id.as_deref().unwrap())
+        .unwrap();
+
+    let dinner = scritto
+        .read_today_screen()
+        .unwrap()
+        .coming_up
+        .into_iter()
+        .find(|event| event.title == "Dinner in Isola")
+        .unwrap();
+    assert_eq!(dinner.event_id, event_id);
+    assert_eq!(dinner.invitation_id, None);
 }
 
 #[test]

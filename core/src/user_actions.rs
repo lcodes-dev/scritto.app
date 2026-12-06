@@ -153,12 +153,7 @@ const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 6] = [
         "deleted_at",
     ),
     (ChangeKind::SetTodoDueOn, "set_todo_due_on", "todos", "due_on"),
-    (
-        ChangeKind::SetTodoRemindAt,
-        "set_todo_remind_at",
-        "todos",
-        "remind_at",
-    ),
+    (ChangeKind::SetTodoRemindAt, "set_todo_remind_at", "todos", "remind_at"),
     (
         ChangeKind::SetEventDeletedAt,
         "set_event_deleted_at",

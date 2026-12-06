@@ -1,7 +1,7 @@
 // Calendar: a week of hours or a month of days, with the calendars, a small
 // month on the left and the picked event on the right.
 import { Scroll, signal, Text, View } from "nsh";
-import { Button as BaseButton, Checkbox, Input, Popover } from "nsh/base";
+import { Button as BaseButton, Checkbox } from "nsh/base";
 import { AddCalendarDialog } from "../AddCalendarDialog";
 import type { CalendarChoice } from "../core-types/CalendarChoice";
 import type { CalendarDay } from "../core-types/CalendarDay";
@@ -12,19 +12,14 @@ import {
   calendar,
   calendarView,
   changeCalendarView,
-  perform,
   showCalendar,
-  showConversation,
   showEvent,
   showTodo,
   shownEvent,
 } from "../store";
-import { TypedTimeChoices } from "../TimePickers";
-import { Button, PopupTrigger } from "../ui/Button";
-import { DoneCheck } from "../ui/DoneCheck";
+import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { PageHeader } from "../ui/Layout";
-import { POPOVER_CLASS } from "../ui/PopoverRow";
 
 const HOUR_HEIGHT = 48;
 const MINUTE_HEIGHT = HOUR_HEIGHT / 60;

@@ -134,13 +134,13 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
         ("To read", to_read),
         ("Back from Later", back_from_later),
     ]
-        .into_iter()
-        .filter(|(_, rows)| !rows.is_empty())
-        .map(|(title, rows)| TodaySection {
-            title: title.to_owned(),
-            rows,
-        })
-        .collect();
+    .into_iter()
+    .filter(|(_, rows)| !rows.is_empty())
+    .map(|(title, rows)| TodaySection {
+        title: title.to_owned(),
+        rows,
+    })
+    .collect();
 
     let in_an_hour = now.checked_add(1.hour())?;
     let mut today = TodayScreen {
@@ -187,33 +187,36 @@ fn read_todos_and_reminders(connection: &Connection, now: &ZonedDateTime) -> Res
          ORDER BY todos.remind_at IS NOT NULL, todos.due_on, todos.remind_at, todos.created_at",
     )?;
     let rows = statement
-        .query_map(params![today.to_string(), end_of_today.timestamp().as_second()], |row| {
-            let due_on: Option<String> = row.get(2)?;
-            let remind_at: Option<i64> = row.get(3)?;
-            let sender_name: Option<String> = row.get(4)?;
-            let reminder_day = remind_at.map(|at| local_time(at, now).date());
-            let is_overdue = match reminder_day {
-                Some(day) => day < today,
-                None => due_on.is_some_and(|day| day < today.to_string()),
-            };
-            let kind = if remind_at.is_some() { "Reminder" } else { "To-do" };
-            Ok(PlanRow {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                is_reminder: remind_at.is_some(),
-                detail: match sender_name {
-                    Some(sender_name) => format!("{kind} · from {sender_name}"),
-                    None => kind.to_owned(),
-                },
-                time_label: match remind_at {
-                    _ if is_overdue => "Overdue".to_owned(),
-                    Some(at) => local_time(at, now).strftime("%H:%M").to_string(),
-                    None => String::new(),
-                },
-                is_overdue,
-                conversation_id: row.get(5)?,
-            })
-        })?
+        .query_map(
+            params![today.to_string(), end_of_today.timestamp().as_second()],
+            |row| {
+                let due_on: Option<String> = row.get(2)?;
+                let remind_at: Option<i64> = row.get(3)?;
+                let sender_name: Option<String> = row.get(4)?;
+                let reminder_day = remind_at.map(|at| local_time(at, now).date());
+                let is_overdue = match reminder_day {
+                    Some(day) => day < today,
+                    None => due_on.is_some_and(|day| day < today.to_string()),
+                };
+                let kind = if remind_at.is_some() { "Reminder" } else { "To-do" };
+                Ok(PlanRow {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    is_reminder: remind_at.is_some(),
+                    detail: match sender_name {
+                        Some(sender_name) => format!("{kind} · from {sender_name}"),
+                        None => kind.to_owned(),
+                    },
+                    time_label: match remind_at {
+                        _ if is_overdue => "Overdue".to_owned(),
+                        Some(at) => local_time(at, now).strftime("%H:%M").to_string(),
+                        None => String::new(),
+                    },
+                    is_overdue,
+                    conversation_id: row.get(5)?,
+                })
+            },
+        )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }

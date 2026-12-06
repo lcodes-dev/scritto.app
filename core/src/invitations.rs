@@ -16,12 +16,7 @@ pub const NOT_IN_A_CALENDAR_YET: &str = "
     AND (SELECT mailbox FROM messages WHERE id = invitations.message_id) != 'trash'";
 
 pub fn save_invitations(connection: &Connection, message_id: &str, parsed: &Message) -> Result<()> {
-    for part in parsed.parts() {
-        if !part.content_type().is_some_and(|kind| {
-            kind.ctype().eq_ignore_ascii_case("text") && kind.subtype().is_some_and(|sub| sub.eq_ignore_ascii_case("calendar"))
-        }) {
-            continue;
-        }
+    for part in parsed.parts().filter(|part| part.is_content_type("text", "calendar")) {
         let Some(calendar) = parse(&String::from_utf8_lossy(&part.decoded())) else {
             continue;
         };

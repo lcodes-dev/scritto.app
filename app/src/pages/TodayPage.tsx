@@ -201,7 +201,7 @@ function TodayItem(props: {
 }
 
 /** The round coloured mark in front of a to-do, a reminder or an email that wasn't sent. */
-function Kind(props: { icon: IconName; look: string; color: "ok" | "warn" | "destructive" }) {
+function Kind(props: { icon: IconName; look: string; color: "warn" | "destructive" }) {
   return (
     <View class={`h-7 w-7 items-center justify-center rounded-full ${props.look}`}>
       <Icon name={props.icon} size={15} color={props.color} />

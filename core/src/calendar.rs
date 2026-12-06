@@ -12,8 +12,8 @@ use ts_rs::TS;
 use ulid::Ulid;
 
 use crate::icalendar::all_day_date;
-use crate::repeats::{RepeatingEvent, starts_between};
 use crate::invitations::NOT_IN_A_CALENDAR_YET;
+use crate::repeats::{RepeatingEvent, starts_between};
 use crate::time_labels::{day_heading, local_time};
 use crate::todos::unused_colour;
 

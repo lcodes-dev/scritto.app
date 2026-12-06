@@ -1,4 +1,4 @@
-//! System notifications for reminders, to-do reminders and event alerts.
+//! System notifications for reminders (to-dos with a time) and event alerts.
 //! Each is shown once; one that is a day late (an event: an hour after it
 //! started) is not shown any more.
 
@@ -129,7 +129,14 @@ mod tests {
     fn reminders_and_event_alerts_are_shown_once_when_due() {
         let mut connection = Connection::open_in_memory().unwrap();
         database::bring_schema_up_to_date(&mut connection).unwrap();
-        add_todo_with_time(&connection, "Call mum", at("11:30").timestamp().as_second(), None, &at("10:00")).unwrap();
+        add_todo_with_time(
+            &connection,
+            "Call mum",
+            at("11:30").timestamp().as_second(),
+            None,
+            &at("10:00"),
+        )
+        .unwrap();
         let new_event = NewEvent {
             title: "Call with Kiko".to_owned(),
             day: "2026-12-03".to_owned(),

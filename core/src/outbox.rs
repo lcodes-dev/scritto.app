@@ -21,8 +21,8 @@ use crate::accounts::MailServer;
 use crate::conversation::read_raw_message;
 use crate::imap_connection::SignIn;
 use crate::mail_store::{NewMessage, save_new_message};
-use crate::todos::tick_off_todos_for_reply;
 use crate::sender_addresses::read_sender_address;
+use crate::todos::tick_off_todos_for_reply;
 
 /// How long a sent email waits in the outbox, for Undo.
 pub const SECONDS_TO_UNDO_SEND: i64 = 10;

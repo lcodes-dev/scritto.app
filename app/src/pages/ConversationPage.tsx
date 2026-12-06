@@ -8,7 +8,6 @@ import type { ConversationScreen } from "../core-types/ConversationScreen";
 import type { PlanLink } from "../core-types/PlanLink";
 import {
   closeConversation,
-  goToPage,
   imagesAreLoaded,
   loadImages,
   page,
