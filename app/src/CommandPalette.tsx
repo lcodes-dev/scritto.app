@@ -1,5 +1,5 @@
 // ⌘K / Ctrl+K: every command in one searchable list. The commands for the
-// open conversation only show while one is open.
+// open conversation only show while one is open, and come first.
 import { Text, View } from "nsh";
 import { Command, type CommandItem, Dialog } from "nsh/base";
 import { promptForUpdate } from "nsh/updater";
@@ -148,7 +148,8 @@ function paletteCommands(): PaletteCommand[] {
       run: () => performAndClose({ type: "blockSender", senderAddress }),
     },
   );
-  return commands;
+  const isAboutTheConversation = (command: PaletteCommand) => command.group === "This conversation";
+  return [...commands.filter(isAboutTheConversation), ...commands.filter((command) => !isAboutTheConversation(command))];
 }
 
 export function CommandPalette() {
