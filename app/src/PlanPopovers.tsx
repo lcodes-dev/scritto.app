@@ -1,5 +1,5 @@
-// Making a to-do, an event or a reminder from the open email. Each starts with
-// the email's subject and stays linked to it: replying ticks them off.
+// + Add on an email: a to-do, an event, a reminder or a note, each starting
+// with the email's subject and linked to it. Replying ticks the to-dos off.
 import { signal, Text, View } from "nsh";
 import { Calendar, Input, Popover, TimeField } from "nsh/base";
 import { addEvent, addTodo, addTodoWithTime, todos } from "./store";
@@ -11,26 +11,71 @@ import { POPOVER_CLASS, PopoverDivider, PopoverRow } from "./ui/PopoverRow";
 const TITLE_INPUT_CLASS =
   "mb-1 h-8 rounded-(--radius) border border-border bg-background px-2 text-[13px] text-foreground placeholder:text-faint";
 
-export function TodoFromEmailPopover(props: { messageId: string; subject: string }) {
+type Making = "choice" | "todo" | "event" | "reminder";
+
+export function AddFromEmailPopover(props: {
+  messageId: string;
+  subject: string;
+  onNote: () => void;
+  /** The trigger's words: "Add" in the toolbar, "Add to-do, event or note" under the Linked panel. */
+  label: string;
+}) {
+  const making = signal<Making>("choice");
   const isOpen = signal(false);
-  const title = signal(props.subject);
-  const add = (dueOn: string | null) => {
-    addTodo({ typed: title(), listId: null, fromMessageId: props.messageId, dueOn });
-    isOpen.set(false);
-  };
+  const close = () => isOpen.set(false);
   return (
     <Popover
       open={isOpen()}
       onOpenChange={({ open }) => {
         isOpen.set(open);
-        title.set(props.subject);
+        making.set("choice");
       }}
       align="start"
       offset={6}
       margin={8}
       popupClass={POPOVER_CLASS}
-      trigger={<PopupTrigger label="To-do" icon="todo" look="quiet" isOpen={isOpen()} />}
+      trigger={<PopupTrigger label={props.label} icon="add" look="quiet" isOpen={isOpen()} />}
     >
+      <If when={making() === "choice"}>
+        <PopoverRow name="To-do" detail="with a day" onPress={() => making.set("todo")} />
+        <PopoverRow name="Event" detail="in the calendar" onPress={() => making.set("event")} />
+        <PopoverRow name="Reminder" detail="at a time" onPress={() => making.set("reminder")} />
+        <PopoverRow
+          name="Note"
+          detail="quotes what you selected"
+          onPress={() => {
+            close();
+            props.onNote();
+          }}
+        />
+      </If>
+      <If when={making() === "todo"}>
+        <TodoForm messageId={props.messageId} subject={props.subject} onDone={close} />
+      </If>
+      <If when={making() === "event"}>
+        <EventForm messageId={props.messageId} subject={props.subject} onDone={close} />
+      </If>
+      <If when={making() === "reminder"}>
+        <TypedTimeChoices
+          label="Type when to remind you"
+          onChoose={(choice) => {
+            addTodoWithTime(props.subject, choice.until, props.messageId);
+            close();
+          }}
+        />
+      </If>
+    </Popover>
+  );
+}
+
+function TodoForm(props: { messageId: string; subject: string; onDone: () => void }) {
+  const title = signal(props.subject);
+  const add = (dueOn: string | null) => {
+    addTodo({ typed: title(), listId: null, fromMessageId: props.messageId, dueOn });
+    props.onDone();
+  };
+  return (
+    <>
       <Input
         value={title()}
         onChange={({ value }) => title.set(value)}
@@ -44,35 +89,22 @@ export function TodoFromEmailPopover(props: { messageId: string; subject: string
       </Each>
       <PopoverDivider />
       <PopoverRow name="No date" detail="" onPress={() => add(null)} />
-    </Popover>
+    </>
   );
 }
 
-export function EventFromEmailPopover(props: { messageId: string; subject: string }) {
-  const isOpen = signal(false);
+function EventForm(props: { messageId: string; subject: string; onDone: () => void }) {
   const title = signal(props.subject);
   const pickedDay = signal<string | null>(null);
   const pickedTime = signal("09:00");
   const add = () => {
     const day = pickedDay();
     if (!day) return;
-    isOpen.set(false);
+    props.onDone();
     addEvent({ title: title(), day, starts: pickedTime(), fromMessageId: props.messageId });
   };
   return (
-    <Popover
-      open={isOpen()}
-      onOpenChange={({ open }) => {
-        isOpen.set(open);
-        title.set(props.subject);
-        pickedDay.set(null);
-      }}
-      align="start"
-      offset={6}
-      margin={8}
-      popupClass={POPOVER_CLASS}
-      trigger={<PopupTrigger label="Calendar" icon="calendar" look="quiet" isOpen={isOpen()} />}
-    >
+    <>
       <Input
         value={title()}
         onChange={({ value }) => title.set(value)}
@@ -98,33 +130,10 @@ export function EventFromEmailPopover(props: { messageId: string; subject: strin
           separatorClass="text-[13px] text-faint"
         />
         <View class="flex-1" />
-        <If when={pickedDay()}>
+      <If when={pickedDay()}>
           <Button label="Add event" look="confirm" onPress={add} />
-        </If>
+      </If>
       </View>
-    </Popover>
-  );
-}
-
-export function ReminderFromEmailPopover(props: { messageId: string; subject: string }) {
-  const isOpen = signal(false);
-  return (
-    <Popover
-      open={isOpen()}
-      onOpenChange={({ open }) => isOpen.set(open)}
-      align="start"
-      offset={6}
-      margin={8}
-      popupClass={POPOVER_CLASS}
-      trigger={<PopupTrigger label="Remind me" icon="bell" look="quiet" isOpen={isOpen()} />}
-    >
-      <TypedTimeChoices
-        label="Type when to remind you"
-        onChoose={(choice) => {
-          addTodoWithTime(props.subject, choice.until, props.messageId);
-          isOpen.set(false);
-        }}
-      />
-    </Popover>
+    </>
   );
 }

@@ -232,6 +232,20 @@ pub fn create_demo_mailbox(
             is_read: true,
         },
     )?;
+    for (mailbox, raw_message) in website_quote_thread(now.timestamp())? {
+        save_new_message(
+            &transaction,
+            vault_folder,
+            NewMessage {
+                account_id: DEMO_ACCOUNTS[1].0,
+                mailbox,
+                server_folder: None,
+                server_uid: None,
+                raw_message: raw_message.as_bytes(),
+                is_read: true,
+            },
+        )?;
+    }
     save_brand_logo(&transaction, "weeklydesk.example", Some(WEEKLY_DESK_LOGO))?;
     add_demo_plans(&transaction, now)?;
     transaction.commit()?;
@@ -476,6 +490,28 @@ fn newsletter_email(sent_at: Timestamp) -> String {
 }
 
 /// Sara's invitation to dinner tomorrow at 20:00, sent yesterday.
+/// My quote to Anna and her answer, which waits for mine.
+fn website_quote_thread(now: Timestamp) -> Result<[(&'static str, String); 2]> {
+    let quote = format!(
+        "From: Lorenzo <{}>\r\nTo: Anna Ferri <anna@kiko.example>\r\nSubject: Website quote, phase 2\r\n\
+         Date: {}\r\nMessage-ID: <quote-phase-2@studio.example>\r\nMIME-Version: 1.0\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\r\n\
+         Hi Anna,\r\n\r\nattached the quote for phase 2: catalogue, search and the B2B area. Timeline is 6 weeks.\r\n\r\nLorenzo\r\n",
+        DEMO_ACCOUNTS[1].1,
+        mail_date(now.checked_sub(jiff::SignedDuration::from_hours(40))?)
+    );
+    let answer = format!(
+        "From: Anna Ferri <anna@kiko.example>\r\nTo: Lorenzo <{}>\r\nSubject: Re: Website quote, phase 2\r\n\
+         Date: {}\r\nMessage-ID: <quote-phase-2-answer@kiko.example>\r\n\
+         In-Reply-To: <quote-phase-2@studio.example>\r\nMIME-Version: 1.0\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\r\n\
+         Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\r\n\r\nAnna\r\n",
+        DEMO_ACCOUNTS[1].1,
+        mail_date(now.checked_sub(jiff::SignedDuration::from_hours(3))?)
+    );
+    Ok([("sent", quote), ("inbox", answer)])
+}
+
 fn dinner_invitation_email(now: &ZonedDateTime) -> Result<String> {
     let dinner = now
         .date()

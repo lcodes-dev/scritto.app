@@ -23,21 +23,21 @@ expression: "first_window.rows[..4]"
   hasAttachments: true
   accountColor: "#2F6BFF"
 - conversationId: "[conversation id]"
+  senderNames: "Me, Anna"
+  messageCount: 2
+  subject: "Re: Website quote, phase 2"
+  preview: "Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it? Anna"
+  timeLabel: "07:15"
+  daySectionLabel: Today
+  isUnread: false
+  hasAttachments: false
+  accountColor: "#2F6BFF"
+- conversationId: "[conversation id]"
   senderNames: Tommaso Gallo
   messageCount: 1
   subject: Invoice for November
   preview: "Hi Lorenzo, Attached you will find the invoice for November. See you soon, Tommaso"
   timeLabel: "06:29"
-  daySectionLabel: Today
-  isUnread: true
-  hasAttachments: false
-  accountColor: "#2F6BFF"
-- conversationId: "[conversation id]"
-  senderNames: "Francesca, Me"
-  messageCount: 2
-  subject: "Re: Draft contract, please check"
-  preview: "Hi Francesca, Sounds good, thank you! Lorenzo"
-  timeLabel: "05:59"
   daySectionLabel: Today
   isUnread: true
   hasAttachments: false

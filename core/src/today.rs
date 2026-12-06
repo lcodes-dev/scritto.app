@@ -114,17 +114,18 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
     )?;
     to_read.retain(|row| !is_from_a_new_sender(row));
 
-    let mut to_reply = read_rows(
+    // They answered something I wrote, I read it, and I haven't written back.
+    let to_reply = read_rows(
         connection,
         &format!(
             "conversations.unread_count = 0 AND conversations.shown_at >= ?2 AND {BUNDLE_OF_NEWEST} IS NULL
-             AND lower(newest.sender_address) IN (SELECT email_address FROM people_i_wrote_to)
-             AND lower(newest.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)"
+             AND lower(newest.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)
+             AND EXISTS (SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
+                         AND lower(mine.sender_address) IN (SELECT lower(email_address) FROM sender_addresses))"
         ),
         one_week_ago,
         now,
     )?;
-    to_reply.retain(|row| !is_from_a_new_sender(row));
 
     let two_days_ago = now.checked_sub(2.days())?.timestamp().as_second();
     let back_from_later = read_rows(connection, "conversations.later_until >= ?2", two_days_ago, now)?;

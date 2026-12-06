@@ -1,11 +1,10 @@
 // One conversation, drawn over the list it was opened from. Back (or Esc)
-// returns. Its messages are cards, oldest first: the shown one open, the others
-// folded; a reply box sits at the bottom.
+// returns. Its messages are one card, oldest first: the shown one open, the
+// others folded; the reply box sits under it, and the Linked panel beside it.
 import { openUrl, Scroll, signal, Text, View, WebView, type WebViewRef } from "nsh";
 import { Button as BaseButton, Input, Menu } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
-import type { PlanLink } from "../core-types/PlanLink";
 import {
   closeConversation,
   imagesAreLoaded,
@@ -15,20 +14,17 @@ import {
   performAndClose,
   readDraftScreen,
   saveDraft,
-  showEvent,
   showMessageInConversation,
   shownBodyHtml,
-  showTodo,
   startDraft,
   type Page,
-  showNote,
   startNote,
 } from "../store";
 import { BundleBar } from "../BundleBar";
 import { writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
-import { EventFromEmailPopover, ReminderFromEmailPopover, TodoFromEmailPopover } from "../PlanPopovers";
-import { ChipButton } from "../ui/Chip";
+import { LinkedPanel } from "../LinkedPanel";
+import { AddFromEmailPopover } from "../PlanPopovers";
 import { Avatar } from "../ui/Avatar";
 import { Button, PopupTrigger, ToolbarDivider } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -64,12 +60,15 @@ const BACK_LABELS: Record<Page, string> = {
   archivedAccount: "Back",
 };
 
+const LINKED_PANEL_WIDTH = 290;
+
 export function ConversationPage(props: { conversation: ConversationScreen }) {
   const conversationId = () => props.conversation.conversationId;
   const shown = () => props.conversation.shownMessage;
   const shownIndex = () => props.conversation.messages.findIndex((message) => message.isShown);
   const messagesBefore = () => props.conversation.messages.slice(0, shownIndex());
   const messagesAfter = () => props.conversation.messages.slice(shownIndex() + 1);
+  const hasLinked = () => props.conversation.linked.length > 0;
   let bodyView: WebViewRef | undefined;
   const noteAboutEmail = async () => {
     startNote(shown().messageId, await selectedTextIn(bodyView));
@@ -106,62 +105,73 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
             onPress={() => performAndClose({ type: "bringConversationBackFromLater", conversationId: conversationId() })}
           />
         </If>
-        <TodoFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
-        <EventFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
-        <ReminderFromEmailPopover messageId={shown().messageId} subject={props.conversation.subject} />
-        <Button label="Note" icon="note" look="quiet" hint="A note about this email, quoting the text you selected" onPress={noteAboutEmail} />
+        <AddFromEmailPopover
+          messageId={shown().messageId}
+          subject={props.conversation.subject}
+          onNote={noteAboutEmail}
+          label="Add"
+        />
         <View class="flex-1" />
         <MoreMenu conversation={props.conversation} />
       </View>
 
-      <View class="w-full flex-1 self-center gap-2.5 px-6 pb-5 pt-5" style={{ maxWidth: COLUMN_WIDTH + 48 }}>
-        <View class="gap-1.5">
-          <View class="flex-row items-center gap-1.5">
-            <View class="h-[7px] w-[7px] rounded-full" style={{ backgroundColor: props.conversation.accountColor }} />
-            <Text class="text-xs text-muted-foreground">{props.conversation.accountName}</Text>
+      <View
+        class="w-full flex-1 flex-row gap-5 self-center px-6 pb-5 pt-5"
+        style={{ maxWidth: COLUMN_WIDTH + 48 + (hasLinked() ? LINKED_PANEL_WIDTH : 0) }}
+      >
+        <View class="flex-1 gap-2.5">
+          <View class="gap-1.5">
+            <View class="flex-row items-center gap-1.5">
+              <View class="h-[7px] w-[7px] rounded-full" style={{ backgroundColor: props.conversation.accountColor }} />
+              <Text class="text-xs text-muted-foreground">{props.conversation.accountName}</Text>
+            </View>
+            <Text role="header" class="text-[26px] font-semibold text-foreground" style={headingFont()}>
+              {props.conversation.subject}
+            </Text>
           </View>
-          <Text role="header" class="text-[22px] font-semibold text-foreground" style={headingFont()}>
-            {props.conversation.subject}
-          </Text>
-        </View>
-        <If when={props.conversation.links.length > 0}>
-          <View class="flex-row flex-wrap gap-1.5">
-            <Each of={props.conversation.links} key={(link) => `${link.kind}:${link.id}`}>
-              {(link) => <PlanLinkChip link={link()} />}
+          <View class="flex-1 overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm">
+            <If when={messagesBefore().length > 0}>
+              <Scroll class="max-h-[168px] flex-none">
+                <Each of={messagesBefore()} key={(message) => message.messageId}>
+                  {(message) => <FoldedMessage message={message()} />}
+                </Each>
+              </Scroll>
+            </If>
+            <ShownMessageHeader conversation={props.conversation} />
+            <View class="flex-1 px-4 pl-[58px]">
+              <WebView
+                ref={(view) => (bodyView = view)}
+                html={pageForEmailBody(shownBodyHtml())}
+                javaScriptEnabled={false}
+                incognito
+                allowNavigation={[]}
+                onError={(error) => {
+                  // A click on a link is a refused navigation: the link opens in the browser instead.
+                  const { code, url } = error as { code?: string; url?: string };
+                  if (code === "ERR_ACCESS_DENIED" && url?.match(/^(https?|mailto):/)) openUrl(url);
+                }}
+                class="flex-1"
+              />
+            </View>
+            <Each of={messagesAfter()} key={(message) => message.messageId}>
+              {(message) => <FoldedMessage message={message()} />}
             </Each>
           </View>
-        </If>
-        <If when={messagesBefore().length > 0}>
-          <Scroll class="max-h-[168px] flex-none">
-            <View class="gap-2.5">
-              <Each of={messagesBefore()} key={(message) => message.messageId}>
-                {(message) => <FoldedMessage message={message()} />}
-              </Each>
-            </View>
-          </Scroll>
-        </If>
-        <View class="flex-1 rounded-xl border border-border">
-          <ShownMessageHeader conversation={props.conversation} />
-          <View class="flex-1 px-3.5">
-            <WebView
-              ref={(view) => (bodyView = view)}
-              html={pageForEmailBody(shownBodyHtml())}
-              javaScriptEnabled={false}
-              incognito
-              allowNavigation={[]}
-              onError={(error) => {
-                // A click on a link is a refused navigation: the link opens in the browser instead.
-                const { code, url } = error as { code?: string; url?: string };
-                if (code === "ERR_ACCESS_DENIED" && url?.match(/^(https?|mailto):/)) openUrl(url);
-              }}
-              class="flex-1"
-            />
-          </View>
+          <ReplyBox conversation={props.conversation} />
         </View>
-        <Each of={messagesAfter()} key={(message) => message.messageId}>
-          {(message) => <FoldedMessage message={message()} />}
-        </Each>
-        <ReplyBox conversation={props.conversation} />
+        <If when={hasLinked()}>
+          <LinkedPanel
+            items={props.conversation.linked}
+            footer={
+              <AddFromEmailPopover
+                messageId={shown().messageId}
+                subject={props.conversation.subject}
+                onNote={noteAboutEmail}
+                label="Add to-do, event or note"
+              />
+            }
+          />
+        </If>
       </View>
     </View>
   );
@@ -171,7 +181,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
 function ShownMessageHeader(props: { conversation: ConversationScreen }) {
   const shown = () => props.conversation.shownMessage;
   return (
-    <View class="gap-2.5 px-3.5 pb-2 pt-3">
+    <View class="gap-2.5 px-4 pb-2 pt-3">
       <View class="flex-row items-center gap-2.5">
         <Avatar name={shown().senderName} size={32} logo={shown().brandLogo} />
         <View class="flex-1 gap-px">
@@ -238,7 +248,7 @@ function FoldedMessage(props: { message: ConversationMessage }) {
     <BaseButton
       onPress={() => showMessageInConversation(props.message.messageId)}
       accessibilityLabel={`${props.message.senderName}, ${props.message.timeLabel}`}
-      class="flex-row items-center gap-2.5 rounded-xl border border-border px-3.5 py-2.5 hover:bg-hover"
+      class="flex-row items-center gap-2.5 border-b border-border px-4 py-3 hover:bg-hover"
     >
       <Avatar name={props.message.senderName} size={32} />
       <View class="flex-1 gap-px">
@@ -322,24 +332,4 @@ async function selectedTextIn(bodyView: WebViewRef | undefined) {
   } catch {
     return "";
   }
-}
-
-const PLAN_LINK_ICONS = { todo: "todo", event: "calendar", note: "note" } as const;
-
-/** A to-do, event, reminder or note made from this email: pressing it opens it. */
-function PlanLinkChip(props: { link: PlanLink }) {
-  const open = () => {
-    if (props.link.kind === "todo") showTodo(props.link.id);
-    if (props.link.kind === "event") showEvent(props.link.id);
-    if (props.link.kind === "note") showNote(props.link.id);
-  };
-  return (
-    <ChipButton
-      label={props.link.label}
-      icon={PLAN_LINK_ICONS[props.link.kind as keyof typeof PLAN_LINK_ICONS]}
-      dotColour={props.link.kind === "event" ? props.link.colour : undefined}
-      look="set"
-      onPress={open}
-    />
-  );
 }

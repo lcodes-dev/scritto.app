@@ -419,19 +419,6 @@ fn lines_of_text(node: &Value) -> Vec<String> {
     }
 }
 
-/// The notes about an email, as (note id, title).
-pub fn notes_about_conversation(connection: &Connection, conversation_id: &str) -> Result<Vec<(String, String)>> {
-    let mut statement = connection.prepare(
-        "SELECT id, title FROM notes
-         WHERE deleted_at IS NULL AND message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)
-         ORDER BY created_at",
-    )?;
-    let notes = statement
-        .query_map(params![conversation_id], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(notes)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

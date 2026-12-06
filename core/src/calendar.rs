@@ -554,6 +554,9 @@ fn read_calendar_accounts(connection: &Connection) -> Result<Vec<CalendarAccount
     Ok(accounts)
 }
 
+/// Drawn dotted until + Add puts the event in a calendar.
+const INVITATION_COLOUR: &str = "#2f6bff";
+
 /// The next few events from now on, for Today, with the invitations found in mail
 /// that no calendar has yet.
 pub fn read_coming_up(connection: &Connection, now: &ZonedDateTime, most: usize) -> Result<Vec<ComingUpEvent>> {
@@ -614,7 +617,7 @@ pub fn read_coming_up(connection: &Connection, now: &ZonedDateTime, most: usize)
             continue;
         }
         let found_in = format!("Found in an email from {sender_name}");
-        let mut row = coming_up_row(&title, starts_at, is_all_day, &[location, found_in], "", now);
+        let mut row = coming_up_row(&title, starts_at, is_all_day, &[location, found_in], INVITATION_COLOUR, now);
         row.invitation_id = Some(invitation_id);
         coming_up.push((starts_at, row));
     }

@@ -32,7 +32,7 @@ test("Today lists new mail to read and new senders, and a conversation opens ove
   const app = await openWithDemoMail();
   await app.waitFor("text:To read");
   await app.waitFor("text:New senders");
-  await app.press("text:Your account is on hold");
+  await app.press("text:PayPal");
   await app.waitFor("label:Reply");
   await app.keyboard.press("escape");
   await app.waitFor("label:Reply", { state: "gone" });
@@ -82,13 +82,13 @@ test("an email pretending to be a bank warns, and its sender can be blocked from
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+1");
   await app.waitFor("text:New senders");
-  await app.press("text:Your account is on hold");
+  await app.press("text:PayPal");
   await app.waitFor("text:This email may not be from who it says");
   await app.keyboard.press("mod+k");
   await app.type("label:Commands", "block");
   await app.keyboard.press("enter");
   await app.waitFor("text:Blocked");
-  await app.waitFor("text:Your account is on hold", { state: "gone" });
+  await app.waitFor("text:PayPal", { state: "gone" });
 });
 
 test("a reply opened in its own window, and undoing its Send brings the window back", async () => {
@@ -149,14 +149,15 @@ test("a typed to-do gets its day and list, and ticking it off can be undone", as
   await app.waitFor("text:Undone: done");
 });
 
-test("a to-do made from an email shows as a chip on it and opens with the email beside it", async () => {
+test("a to-do made from an email shows in its Linked panel and opens with the email beside it", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
   await app.type("label:Search all mail", "weekly desk");
   await app.press("text:The Weekly Desk");
-  await app.press("label:To-do");
+  await app.press("label:Add");
+  await app.press("label:To-do, with a day");
   await app.press("text:Tomorrow");
-  await app.press("text:To-do · Tomorrow");
+  await app.press("label:Issue 112: working offline, on purpose, Tomorrow");
   await app.waitFor("text:Replying ticks this off.");
 });
 
@@ -235,8 +236,9 @@ test("a checklist item typed in a note shows up in To-do, linked to the note", a
 
 test("a note about an email is started from the email and links back to it", async () => {
   const app = await openWithDemoMail();
-  await app.press("text:Your account is on hold");
-  await app.press("label:Note");
+  await app.press("text:PayPal");
+  await app.press("label:Add");
+  await app.press("label:Note, quotes what you selected");
   await app.waitFor("label:Open the email Your account is on hold");
   await app.waitFor("label:Delete");
 });

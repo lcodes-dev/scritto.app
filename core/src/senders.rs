@@ -80,20 +80,17 @@ pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<
         from_a_new_sender = from_a_new_sender(now)?
     ))?;
     let mut new_senders: Vec<NewSender> = statement
-        .query_map(
-            params![now.timestamp().as_second(), MOST_NEW_SENDERS],
-            |row| {
-                Ok(NewSender {
-                    sender_address: row.get(0)?,
-                    sender_name: row.get(1)?,
-                    conversation_id: row.get(2)?,
-                    subject: row.get(3)?,
-                    preview: row.get(4)?,
-                    time_label: short_time_label(row.get(5)?, now),
-                    tag: String::new(),
-                })
-            },
-        )?
+        .query_map(params![now.timestamp().as_second(), MOST_NEW_SENDERS], |row| {
+            Ok(NewSender {
+                sender_address: row.get(0)?,
+                sender_name: row.get(1)?,
+                conversation_id: row.get(2)?,
+                subject: row.get(3)?,
+                preview: row.get(4)?,
+                time_label: short_time_label(row.get(5)?, now),
+                tag: String::new(),
+            })
+        })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for sender in &mut new_senders {
         if let Some(colleague) = someone_you_wrote_to_at_the_same_domain(connection, &sender.sender_address)? {

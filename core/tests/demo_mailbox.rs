@@ -21,8 +21,8 @@ fn inbox_shows_newest_conversations_first_in_windows() {
     let first_window = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
     let second_window = scritto.read_inbox_screen(&everything(), 10, 10).unwrap();
 
-    // 30 messages: four of them my replies, one a newsletter in its bundle; Sara's invitation; one new sender shown above the list.
-    assert_eq!(first_window.conversation_count, 25);
+    // 30 messages: four of them my replies, one a newsletter in its bundle; Sara's invitation and Anna's answer; one new sender shown above the list.
+    assert_eq!(first_window.conversation_count, 26);
     assert_eq!(first_window.rows.len(), 10);
     assert_eq!(first_window.rows[0].day_section_label, "Today");
     assert_ne!(
@@ -104,13 +104,13 @@ fn archiving_removes_a_message_from_the_inbox_and_undo_brings_it_back() {
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        3
+        4
     );
 
     let undone = scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
     assert_eq!(undone.confirmation.as_deref(), Some("Undone: archived"));
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 4);
+    assert_eq!(inbox.conversation_count, 5);
     assert_eq!(inbox.rows[0].conversation_id, newest_id);
 }
 
@@ -132,7 +132,7 @@ fn opening_a_message_is_not_what_undo_reverses() {
     scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
 
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 4);
+    assert_eq!(inbox.conversation_count, 5);
     assert!(!inbox.rows[1].is_unread);
 }
 
@@ -176,7 +176,11 @@ async fn a_change_wakes_whoever_waits_for_one() {
 fn my_reply_joins_the_conversation_it_answers() {
     let (_profile, scritto) = demo_with_messages(8);
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    let conversation_with_reply = inbox.rows.iter().find(|row| row.message_count == 2).unwrap();
+    let conversation_with_reply = inbox
+        .rows
+        .iter()
+        .find(|row| row.sender_names.ends_with(", Me"))
+        .unwrap();
 
     let conversation = scritto
         .read_conversation_screen(&conversation_with_reply.conversation_id, None)
@@ -186,7 +190,6 @@ fn my_reply_joins_the_conversation_it_answers() {
     assert_eq!(conversation.messages.len(), 2);
     assert_eq!(conversation.messages[1].sender_name, "Me");
     assert!(conversation.messages[1].is_shown);
-    assert!(conversation_with_reply.sender_names.ends_with(", Me"));
 }
 
 fn search_one(scritto: &Scritto, words: &str) -> String {
@@ -225,7 +228,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        3
+        4
     );
     let later = scritto
         .read_inbox_screen(
@@ -253,7 +256,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        4
+        5
     );
 }
 
@@ -436,7 +439,7 @@ fn the_person_filter_leaves_conversations_with_that_person() {
         .unwrap();
 
     assert!(!with_anna.rows.is_empty());
-    assert!(with_anna.rows.iter().all(|row| row.sender_names.starts_with("Anna")));
+    assert!(with_anna.rows.iter().all(|row| row.sender_names.contains("Anna")));
 }
 
 #[test]
@@ -520,6 +523,23 @@ fn today_lists_todos_and_reminders_due_and_the_events_coming_up() {
 }
 
 #[test]
+fn to_reply_lists_answers_to_my_emails_that_wait_for_mine() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let today = scritto.read_today_screen().unwrap();
+    let to_reply = today
+        .needs_you
+        .iter()
+        .find(|section| section.title == "To reply")
+        .unwrap();
+    let rows: Vec<(&str, &str)> = to_reply
+        .rows
+        .iter()
+        .map(|row| (row.title.as_str(), row.detail.as_str()))
+        .collect();
+    assert_eq!(rows, [("Anna Ferri", "Re: Website quote, phase 2")]);
+}
+
+#[test]
 fn an_invitation_found_in_mail_becomes_an_event_when_added() {
     let (_profile, scritto) = demo_with_messages(30);
     let dinner = scritto
@@ -573,10 +593,18 @@ async fn replying_ticks_off_the_todo_made_from_the_email() {
         .read_conversation_screen(&conversation_id, None)
         .unwrap()
         .unwrap();
-    let links: Vec<&str> = conversation.links.iter().map(|link| link.label.as_str()).collect();
+    let linked: Vec<(&str, &str)> = conversation
+        .linked
+        .iter()
+        .map(|item| (item.title.as_str(), item.detail.as_str()))
+        .collect();
     assert_eq!(
-        links,
-        ["To-do · Today", "Call with Kiko · Today 15:00", "Note · Call with Kiko"]
+        linked,
+        [
+            ("Answer Anna about the launch date", "Today · Reminder 11:30"),
+            ("Call with Kiko", "Today · 15:00"),
+            ("Call with Kiko", "Agenda")
+        ]
     );
 
     let draft_id = scritto
@@ -594,8 +622,11 @@ async fn replying_ticks_off_the_todo_made_from_the_email() {
         .read_conversation_screen(&conversation_id, None)
         .unwrap()
         .unwrap();
-    let links: Vec<&str> = conversation.links.iter().map(|link| link.label.as_str()).collect();
-    assert_eq!(links, ["Call with Kiko · Today 15:00", "Note · Call with Kiko"]);
+    let answer_anna_is_done = conversation
+        .linked
+        .iter()
+        .any(|item| item.id == answer_anna.id && item.is_done);
+    assert!(answer_anna_is_done);
 }
 
 fn bundle_filter(bundle: &str) -> InboxFilters {
@@ -797,10 +828,11 @@ fn a_note_about_an_email_shows_on_its_conversation_and_its_todos_go_with_it_unti
         .read_conversation_screen(&row.conversation_id, None)
         .unwrap()
         .unwrap();
-    let labels: Vec<&str> = conversation.links.iter().map(|link| link.label.as_str()).collect();
     assert!(
-        labels.contains(&format!("Note · {}", conversation.subject).as_str()),
-        "{labels:?}"
+        conversation
+            .linked
+            .iter()
+            .any(|item| item.kind == "note" && item.title == conversation.subject)
     );
     let todo_titles = || -> Vec<String> {
         let screen = scritto.read_todo_screen(None).unwrap();

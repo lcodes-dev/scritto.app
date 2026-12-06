@@ -21,7 +21,9 @@ async fn signed_in_to(acts_like_gmail: bool) -> Setup {
         .add_test_account(server.port, 0, "me@example.com", PASSWORD)
         .unwrap();
     let sender_address = "anna@example.com".to_owned();
-    scritto.perform_user_action(UserAction::AllowSender { sender_address }).unwrap();
+    scritto
+        .perform_user_action(UserAction::AllowSender { sender_address })
+        .unwrap();
     Setup {
         _profile: profile,
         scritto: Arc::new(scritto),

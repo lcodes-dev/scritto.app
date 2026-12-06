@@ -21,7 +21,9 @@ async fn signed_in_to_fastmail() -> Setup {
         .add_test_jmap_account(&server.session_address, "me@example.com", TOKEN)
         .unwrap();
     let sender_address = "anna@example.com".to_owned();
-    scritto.perform_user_action(UserAction::AllowSender { sender_address }).unwrap();
+    scritto
+        .perform_user_action(UserAction::AllowSender { sender_address })
+        .unwrap();
     Setup {
         _profile: profile,
         scritto: Arc::new(scritto),
