@@ -2,15 +2,11 @@
 import type { ImportedLink } from "./ImportedLink";
 import type { NoteLink } from "./NoteLink";
 
-export type TodoRow = { todoId: string, title: string, dueLabel: string, isOverdue: boolean, isDueToday: boolean, remindLabel: string, 
-/**
- * "1/3" when it has steps.
- */
-stepsLabel: string, hasNotes: boolean, 
+export type TodoRow = { todoId: string, title: string, dueLabel: string, isOverdue: boolean, remindLabel: string, 
 /**
  * Who sent the email it was made from.
  */
-fromSender: string, listName: string, colour: string, isDone: boolean, 
+fromSender: string, colour: string, isDone: boolean, 
 /**
  * The note whose line it is.
  */

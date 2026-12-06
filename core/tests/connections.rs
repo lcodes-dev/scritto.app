@@ -65,7 +65,7 @@ async fn github_review_requests_are_due_the_day_they_arrive() {
     let (_profile, scritto) = connected_to("github", &server).await;
     let todos = open_todos(&scritto);
     assert_eq!(todos[0].title, "Review the price list API");
-    assert!(todos[0].is_due_today);
+    assert_eq!(todos[0].due_label, "Today");
 }
 
 #[tokio::test]

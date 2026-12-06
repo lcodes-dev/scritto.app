@@ -54,14 +54,9 @@ pub struct TodoRow {
     pub title: String,
     pub due_label: String,
     pub is_overdue: bool,
-    pub is_due_today: bool,
     pub remind_label: String,
-    /// "1/3" when it has steps.
-    pub steps_label: String,
-    pub has_notes: bool,
     /// Who sent the email it was made from.
     pub from_sender: String,
-    pub list_name: String,
     pub colour: String,
     pub is_done: bool,
     /// The note whose line it is.
@@ -324,11 +319,8 @@ fn read_rows(
 ) -> Result<Vec<(TodoRow, Option<Date>)>> {
     let today = now.date();
     let mut statement = connection.prepare(&format!(
-        "SELECT todos.id, todos.title, todos.due_on, todos.remind_at, todos.notes != '',
-                (SELECT count(*) FROM todo_steps WHERE todo_id = todos.id AND is_done),
-                (SELECT count(*) FROM todo_steps WHERE todo_id = todos.id),
-                coalesce(messages.sender_name, ''), coalesce(todo_lists.name, ''), todo_lists.colour,
-                todos.done_at IS NOT NULL, {ORIGIN_COLUMNS}
+        "SELECT todos.id, todos.title, todos.due_on, todos.remind_at, coalesce(messages.sender_name, ''),
+                todo_lists.colour, todos.done_at IS NOT NULL, {ORIGIN_COLUMNS}
          FROM todos
          LEFT JOIN todo_lists ON todo_lists.id = todos.list_id
          LEFT JOIN messages ON messages.id = todos.from_message_id
@@ -341,27 +333,17 @@ fn read_rows(
             let due_on: Option<String> = row.get(2)?;
             let due_on: Option<Date> = due_on.and_then(|day| day.parse().ok());
             let remind_at: Option<i64> = row.get(3)?;
-            let steps_done: u32 = row.get(5)?;
-            let steps: u32 = row.get(6)?;
-            let colour: Option<String> = row.get(9)?;
-            let is_done: bool = row.get(10)?;
-            let (note, imported) = origin_of(row, 11)?;
+            let colour: Option<String> = row.get(5)?;
+            let is_done: bool = row.get(6)?;
+            let (note, imported) = origin_of(row, 7)?;
             Ok((
                 TodoRow {
                     todo_id: row.get(0)?,
                     title: row.get(1)?,
                     due_label: due_on.map(|day| day_label(day, today)).unwrap_or_default(),
                     is_overdue: !is_done && due_on.is_some_and(|day| day < today),
-                    is_due_today: due_on == Some(today),
                     remind_label: remind_at.map(|at| remind_label(at, due_on, now)).unwrap_or_default(),
-                    steps_label: if steps > 0 {
-                        format!("{steps_done}/{steps}")
-                    } else {
-                        String::new()
-                    },
-                    has_notes: row.get(4)?,
-                    from_sender: row.get(7)?,
-                    list_name: row.get(8)?,
+                    from_sender: row.get(4)?,
                     colour: colour.unwrap_or_else(|| NO_LIST_COLOUR.to_owned()),
                     is_done,
                     note,
@@ -871,8 +853,5 @@ mod tests {
         assert_eq!(detail.due_label, "Tomorrow");
         assert_eq!(detail.remind_label, "09:00");
         assert_eq!(detail.steps_done, 1);
-        let row = &read_todo_screen(&connection, None, &thursday_morning()).unwrap().groups[0].rows[0];
-        assert_eq!(row.steps_label, "1/2");
-        assert!(row.has_notes);
     }
 }
