@@ -3,169 +3,88 @@
 import { open, test } from "nsh/test";
 
 test("main screens in light and dark", async () => {
-  const app = await open("../App.tsx", { width: 1100, height: 760 });
+  const app = await open("../App.tsx", { width: 1280, height: 860 });
   await app.waitFor("label:Licence code");
-  await app.screenshot("screenshots/00-licence.png");
   await app.type(
     "label:Licence code",
     "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA",
   );
   await app.press("label:Start");
-  await app.waitFor("text:Try with demo mail");
-  await app.screenshot("screenshots/01-welcome.png");
   await app.press("text:Try with demo mail");
   await app.waitFor("text:To read");
-  await app.screenshot("screenshots/02-today.png");
-  await app.press("text:Your account is on hold");
-  await app.wait(300);
-  await app.screenshot("screenshots/03-phishing-hints.png");
-  await app.keyboard.press("escape");
-  await app.press("label:Open Newsletters");
-  await app.press("text:The Weekly Desk");
-  await app.wait(1500);
-  await app.screenshot("screenshots/04-newsletter-with-logo.png");
-  await app.press("label:Open in a window");
-  await app.waitFor("label:Message");
-  await app.type("label:Message", "Loved this issue, thank you!");
   await app.wait(500);
-  await app.window(app.windowIds()[1]).screenshot("screenshots/05-composer-reply.png");
-  await app.press("label:Discard");
-  await app.press("label:Later");
-  await app.type("label:Type when it comes back", "fri 3pm");
-  await app.wait(300);
-  await app.screenshot("screenshots/06-later-picker.png");
-  await app.keyboard.press("escape");
-  await app.keyboard.press("mod+k");
-  await app.wait(300);
-  await app.screenshot("screenshots/07-command-palette.png");
-  await app.keyboard.press("escape");
-  await app.keyboard.press("escape");
+  await app.screenshot("screenshots/01-today.png");
+
   await app.keyboard.press("mod+2");
-  await app.wait(300);
-  await app.press("label:From");
-  await app.type("label:Find a person", "an");
-  await app.wait(300);
-  await app.screenshot("screenshots/08-inbox-filters.png");
-  await app.keyboard.press("escape");
-  await app.keyboard.press("escape");
-  const conversationWithMyReply = app.texts().find((text) => text.includes(", Me"));
-  if (conversationWithMyReply) {
-    await app.press(`text:${conversationWithMyReply}`);
-    await app.wait(1000);
-    await app.screenshot("screenshots/09-conversation.png");
-    await app.keyboard.press("escape");
-  }
+  await app.wait(500);
+  await app.screenshot("screenshots/02-inbox.png");
+
   await app.keyboard.press("mod+3");
   await app.press("text:Answer Anna about the launch date");
   await app.wait(500);
-  await app.screenshot("screenshots/14-todo.png");
-  await app.press("label:Open email");
-  await app.wait(1000);
-  await app.screenshot("screenshots/15-email-with-plans.png");
+  await app.screenshot("screenshots/03-todo.png");
+  await app.press("label:Today · 11:30");
+  await app.wait(300);
+  await app.screenshot("screenshots/04-todo-when-chip.png");
   await app.keyboard.press("escape");
-  await app.keyboard.press("mod+4");
-  await app.wait(500);
-  await app.screenshot("screenshots/16-calendar-week.png");
-  await app.press("text:Call with Kiko");
-  await app.wait(500);
-  await app.screenshot("screenshots/17-event.png");
-  await app.press("label:Close");
-  await app.press("label:Month view");
+
+  const texts = app.texts();
+  const emailGroup = texts.indexOf("Email · replying ticks this off");
+  const subject = texts.slice(emailGroup + 1).find((text) => text.length > 3);
+  await app.press(`text:${subject}`);
+  await app.wait(1000);
+  await app.screenshot("screenshots/05-conversation-linked.png");
+  await app.press("label:Add");
   await app.wait(300);
-  await app.screenshot("screenshots/18-calendar-month.png");
-  await app.press("label:Week view");
-  await app.press("label:Add a calendar");
-  await app.wait(300);
-  await app.screenshot("screenshots/19-add-calendar.png");
-  await app.press("text:Done");
+  await app.screenshot("screenshots/06-conversation-add.png");
+  await app.keyboard.press("escape");
+  await app.keyboard.press("escape");
+
   await app.keyboard.press("mod+1");
-  await app.press("label:Open Newsletters");
+  await app.press("label:Tick off Renew the domain");
   await app.wait(300);
-  await app.screenshot("screenshots/22-newsletters-bundle.png");
-  await app.press("text:Linear");
-  await app.wait(1000);
-  await app.screenshot("screenshots/23-unsubscribe-bar.png");
-  await app.keyboard.press("escape");
-  await app.press("text:Settings");
-  await app.press("text:Rules");
-  await app.type("label:Words the email contains", "linear");
-  await app.press("label:Add rule");
-  await app.wait(300);
-  await app.screenshot("screenshots/24-rules.png");
-  await app.press("text:Add account");
-  await app.press("text:Fastmail");
-  await app.wait(300);
-  await app.screenshot("screenshots/25-add-fastmail.png");
-  await app.press("text:Back");
-  await app.press("text:Settings");
-  await app.press("label:MCP server");
-  await app.press("label:Read mail");
-  await app.press("label:Write emails");
-  await app.wait(300);
-  await app.screenshot("screenshots/28-settings.png");
-  await app.press("label:Notes");
-  await app.press("label:Call with Kiko");
-  await app.wait(800);
-  await app.screenshot("screenshots/40-notes.png");
-  await app.press("label:Open the to-do Send the revised timeline after the call");
-  await app.wait(500);
-  await app.screenshot("screenshots/41-todo-from-note.png");
-  await app.press("label:Note · Call with Kiko");
-  await app.press("label:Open the email Quick question about the B2B area");
-  await app.wait(1000);
-  await app.screenshot("screenshots/42-email-with-note.png");
-  await app.keyboard.press("escape");
-  await app.press("label:Connections");
-  await app.press("label:Connect Jira");
-  await app.wait(300);
-  await app.screenshot("screenshots/43-connections.png");
-  await app.press("label:Notes");
-  await app.setColorScheme("dark");
-  await app.wait(300);
-  await app.screenshot("screenshots/10-inbox-dark.png");
-  await app.keyboard.press("mod+1");
-  await app.wait(300);
-  await app.screenshot("screenshots/11-today-dark.png");
-  await app.keyboard.press("mod+4");
-  await app.wait(300);
-  await app.screenshot("screenshots/20-calendar-dark.png");
+  await app.screenshot("screenshots/07-done-toast.png");
   await app.keyboard.press("mod+3");
+  await app.press("label:Answer Anna about the launch date >> nth=0");
   await app.wait(300);
-  await app.screenshot("screenshots/21-todo-dark.png");
+  await app.screenshot("screenshots/08-done-from-email-offers-reply.png");
+  await app.keyboard.press("mod+1");
+  await app.wait(500);
+  await app.screenshot("screenshots/09-today-finished-to-reply.png");
+
+  await app.keyboard.press("mod+4");
+  await app.wait(500);
+  await app.screenshot("screenshots/10-calendar-week.png");
+  await app.press("label:View");
+  await app.wait(300);
+  await app.screenshot("screenshots/11-calendar-view-menu.png");
+  await app.keyboard.press("escape");
+
   await app.press("label:Notes");
   await app.press("label:Call with Kiko");
   await app.wait(800);
-  await app.screenshot("screenshots/44-notes-dark.png");
+  await app.screenshot("screenshots/12-notes.png");
+
+  await app.press("label:Connections");
+  await app.wait(300);
+  await app.screenshot("screenshots/13-connections.png");
+
   await app.press("text:Settings");
-  await app.press("text:Sender addresses and signatures");
   await app.wait(300);
-  await app.screenshot("screenshots/12-addresses-dark.png");
-  await app.press("text:Add account");
-  await app.press("text:Outlook");
+  await app.screenshot("screenshots/14-settings.png");
+  await app.press("text:Blocked senders");
   await app.wait(300);
-  await app.screenshot("screenshots/13-add-outlook-dark.png");
-  await app.press("text:Back");
-  for (const theme of ["Paper", "Graphite", "Adwaita", "Sage", "Midnight", "Coral"]) {
-    await app.press("text:Settings");
-    await app.press(`label:${theme} theme`);
-    if (theme === "Midnight") await app.screenshot("screenshots/29-appearance-settings-dark.png");
-    await app.keyboard.press("mod+1");
-    for (const scheme of ["light", "dark"] as const) {
-      await app.setColorScheme(scheme);
-      await app.wait(300);
-      await app.screenshot(`screenshots/30-theme-${theme.toLowerCase()}-${scheme}.png`);
-    }
+  await app.screenshot("screenshots/15-blocked-senders.png");
+
+  await app.setColorScheme("dark");
+  for (const [shortcut, name] of [
+    ["mod+1", "today"],
+    ["mod+2", "inbox"],
+    ["mod+3", "todo"],
+    ["mod+4", "calendar"],
+  ]) {
+    await app.keyboard.press(shortcut);
+    await app.wait(400);
+    await app.screenshot(`screenshots/20-${name}-dark.png`);
   }
-  await app.press("text:Settings");
-  await app.press("label:Paper theme");
-  await app.press("label:More for hello@studio.example");
-  await app.press("text:Archive this account…");
-  await app.wait(300);
-  await app.screenshot("screenshots/26-archive-account-dark.png");
-  await app.press("label:Archive");
-  await app.waitFor("text:Account archived");
-  await app.press("label:More for hello@studio.example");
-  await app.press("text:Open its mail");
-  await app.wait(500);
-  await app.screenshot("screenshots/27-archived-account-dark.png");
 }, 120_000);
