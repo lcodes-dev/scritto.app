@@ -228,15 +228,15 @@ export const archivedAccountId = () => shownArchivedAccountId();
 /** Stops syncing the account and forgets its password; its mail stays, read-only. */
 export function archiveAccount(accountId: string) {
   Core.archiveAccount(accountId);
-  latestConfirmation.set({ confirmation: "Account archived", canBeUndone: false, draftToReopen: null });
+  showConfirmation("Account archived");
 }
 
 export function exportAccountAsMbox(accountId: string) {
   try {
     const mboxFile = Core.exportAccountAsMbox(accountId) as string;
-    latestConfirmation.set({ confirmation: `Saved to ${mboxFile}`, canBeUndone: false, draftToReopen: null });
+    showConfirmation(`Saved to ${mboxFile}`);
   } catch (error) {
-    latestConfirmation.set({ confirmation: messageOf(error), canBeUndone: false, draftToReopen: null });
+    showConfirmation(messageOf(error));
   }
 }
 
@@ -274,7 +274,7 @@ export function addRule(newRule: NewRule): string | null {
     const changedCount = Core.addRule(newRule) as number;
     const changed = changedCount === 1 ? "1 email" : `${changedCount} emails`;
     const confirmation = changedCount === 0 ? "Rule added" : `Rule added, it changed ${changed}`;
-    latestConfirmation.set({ confirmation, canBeUndone: false, draftToReopen: null });
+    showConfirmation(confirmation);
     return null;
   } catch (error) {
     return messageOf(error);
@@ -290,9 +290,9 @@ export async function unsubscribe(conversationId: string, openInBrowser: (addres
   try {
     const result = (await Core.unsubscribe(conversationId)) as UnsubscribeResult;
     if (result.webPageToOpen) openInBrowser(result.webPageToOpen);
-    latestConfirmation.set({ confirmation: result.confirmation, canBeUndone: false, draftToReopen: null });
+    showConfirmation(result.confirmation);
   } catch (error) {
-    latestConfirmation.set({ confirmation: messageOf(error), canBeUndone: false, draftToReopen: null });
+    showConfirmation(messageOf(error));
   }
 }
 
@@ -495,6 +495,11 @@ export function openNotification(notificationId: string) {
   if (kind === "event") showEvent(id);
 }
 
+/** A message in the toast, with nothing to undo. */
+function showConfirmation(confirmation: string) {
+  latestConfirmation.set({ confirmation, canBeUndone: false, draftToReopen: null, replyToMessageId: null });
+}
+
 export function dismissConfirmation() {
   latestConfirmation.set(null);
 }
@@ -520,11 +525,7 @@ export async function importFromThunderbird(): Promise<string | null> {
   try {
     const addedCount = (await Core.importFromThunderbird()) as number;
     const added = addedCount === 1 ? "1 email" : `${addedCount} emails`;
-    latestConfirmation.set({
-      confirmation: `Brought in ${added} from Thunderbird`,
-      canBeUndone: false,
-      draftToReopen: null,
-    });
+    showConfirmation(`Brought in ${added} from Thunderbird`);
     accountsAdded();
     return null;
   } catch (error) {

@@ -1,7 +1,8 @@
 // "Archived · Undo" at the bottom of the window, for a few seconds after a change.
+// A to-do made from an email, once done, offers to reply to that email.
 import { effect, cleanup, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
-import { undoLastAction } from "./Composer";
+import { undoLastAction, writeEmail } from "./Composer";
 import { confirmation, dismissConfirmation } from "./store";
 
 const SECONDS_SHOWN = 5;
@@ -29,6 +30,19 @@ export function ConfirmationToast() {
               >
                 <Text class="text-[13px] font-semibold text-toast-foreground underline">Undo</Text>
               </BaseButton>
+            </If>
+            <If when={shown().replyToMessageId}>
+              {(messageId) => (
+                <BaseButton
+                  onPress={() => {
+                    dismissConfirmation();
+                    writeEmail({ type: "reply", messageId: messageId(), toEveryone: false });
+                  }}
+                  class="rounded-md px-1.5 py-0.5 active:opacity-60"
+                >
+                  <Text class="text-[13px] font-semibold text-toast-foreground underline">Reply</Text>
+                </BaseButton>
+              )}
             </If>
           </View>
         </View>

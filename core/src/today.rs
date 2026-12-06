@@ -109,26 +109,43 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
     let mut to_read = read_rows(
         connection,
         &format!("conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND {BUNDLE_OF_NEWEST} IS NULL"),
+        "newest.subject",
         one_week_ago,
         now,
     )?;
     to_read.retain(|row| !is_from_a_new_sender(row));
 
-    // They answered something I wrote, I read it, and I haven't written back.
+    // They answered something I wrote and I read it, or I finished a to-do made
+    // from their email; either way I haven't written back since.
     let to_reply = read_rows(
         connection,
         &format!(
-            "conversations.unread_count = 0 AND conversations.shown_at >= ?2 AND {BUNDLE_OF_NEWEST} IS NULL
+            "{BUNDLE_OF_NEWEST} IS NULL AND conversations.shown_at >= ?2
              AND lower(newest.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)
-             AND EXISTS (SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
-                         AND lower(mine.sender_address) IN (SELECT lower(email_address) FROM sender_addresses))"
+             AND ((conversations.unread_count = 0 AND EXISTS (
+                     SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
+                     AND lower(mine.sender_address) IN (SELECT lower(email_address) FROM sender_addresses)))
+                  OR {FINISHED_TODO} IS NOT NULL)"
         ),
+        &format!("coalesce({FINISHED_TODO}, newest.subject)"),
         one_week_ago,
         now,
     )?;
 
+    to_read.retain(|row| {
+        !to_reply
+            .iter()
+            .any(|reply| reply.conversation_id == row.conversation_id)
+    });
+
     let two_days_ago = now.checked_sub(2.days())?.timestamp().as_second();
-    let back_from_later = read_rows(connection, "conversations.later_until >= ?2", two_days_ago, now)?;
+    let back_from_later = read_rows(
+        connection,
+        "conversations.later_until >= ?2",
+        "newest.subject",
+        two_days_ago,
+        now,
+    )?;
 
     let needs_you: Vec<TodaySection> = [
         ("To reply", to_reply),
@@ -290,9 +307,27 @@ fn read_no_reply_yet(connection: &Connection, now: &ZonedDateTime) -> Result<Vec
 
 /// Conversations in the inbox now (not put off) that match `condition`, which
 /// can use `?2` for `since`.
-fn read_rows(connection: &Connection, condition: &str, since: i64, now: &ZonedDateTime) -> Result<Vec<TodayRow>> {
+/// "Finished: <title>" for the newest to-do made from the conversation and
+/// done since ?2, when no email of mine followed it.
+const FINISHED_TODO: &str = "
+    (SELECT 'Finished: ' || todos.title FROM todos JOIN messages AS made_from ON made_from.id = todos.from_message_id
+     WHERE made_from.conversation_id = conversations.id AND todos.note_id IS NULL AND todos.deleted_at IS NULL
+       AND todos.done_at >= ?2
+       AND NOT EXISTS (SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
+                       AND mine.received_at >= todos.done_at - 300
+                       AND lower(mine.sender_address) IN (SELECT lower(email_address) FROM sender_addresses))
+     ORDER BY todos.done_at DESC LIMIT 1)";
+
+/// Inbox conversations matching `condition`, newest first: who wrote, and `detail` (an SQL expression).
+fn read_rows(
+    connection: &Connection,
+    condition: &str,
+    detail: &str,
+    since: i64,
+    now: &ZonedDateTime,
+) -> Result<Vec<TodayRow>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT conversations.id, newest.sender_name, newest.subject, conversations.shown_at
+        "SELECT conversations.id, newest.sender_name, {detail}, conversations.shown_at
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
          WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND {NOT_FROM_A_BLOCKED_SENDER}
            AND {NOT_IN_AN_ARCHIVED_ACCOUNT} AND {condition}

@@ -126,6 +126,8 @@ pub struct ActionResult {
     pub can_be_undone: bool,
     /// An undone Send: the draft to show in the composer again.
     pub draft_to_reopen: Option<String>,
+    /// A to-do made from an email was ticked off: the email to offer a reply to.
+    pub reply_to_message_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -394,7 +396,24 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
         }
         UserAction::MarkTodoDone { todo_id } => {
             let now = jiff::Timestamp::now().as_second().to_string();
-            change_with_undo(&transaction, "Done", &[todo_id], ChangeKind::SetTodoDoneAt, &now)?
+            let done = change_with_undo(
+                &transaction,
+                "Done",
+                &[todo_id.clone()],
+                ChangeKind::SetTodoDoneAt,
+                &now,
+            )?;
+            ActionResult {
+                reply_to_message_id: transaction
+                    .query_row(
+                        "SELECT from_message_id FROM todos WHERE id = ?1 AND note_id IS NULL",
+                        params![todo_id],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+                    .flatten(),
+                ..done
+            }
         }
         UserAction::MarkTodoNotDone { todo_id } => {
             change_with_undo(&transaction, "Not done", &[todo_id], ChangeKind::SetTodoDoneAt, "")?
@@ -690,5 +709,6 @@ fn undo_last_action(transaction: &Transaction) -> Result<ActionResult> {
         confirmation: Some(format!("Undone: {}", label.to_lowercase())),
         can_be_undone: false,
         draft_to_reopen,
+        reply_to_message_id: None,
     })
 }

@@ -8,4 +8,8 @@ confirmation: string | null, canBeUndone: boolean,
 /**
  * An undone Send: the draft to show in the composer again.
  */
-draftToReopen: string | null, };
+draftToReopen: string | null, 
+/**
+ * A to-do made from an email was ticked off: the email to offer a reply to.
+ */
+replyToMessageId: string | null, };

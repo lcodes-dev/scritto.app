@@ -536,6 +536,33 @@ fn new_senders_wait_above_the_inbox_unless_the_person_lets_them_straight_in() {
 }
 
 #[test]
+fn finishing_a_todo_made_from_an_email_offers_a_reply_and_puts_it_in_to_reply() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let answer_anna = scritto.read_today_screen().unwrap().todos_and_reminders[2].clone();
+    assert_eq!(answer_anna.title, "Answer Anna about the launch date");
+
+    let done = scritto
+        .perform_user_action(UserAction::MarkTodoDone {
+            todo_id: answer_anna.id.clone(),
+        })
+        .unwrap();
+    assert!(done.reply_to_message_id.is_some());
+
+    let today = scritto.read_today_screen().unwrap();
+    let to_reply = today
+        .needs_you
+        .iter()
+        .find(|section| section.title == "To reply")
+        .unwrap();
+    let finished = to_reply
+        .rows
+        .iter()
+        .find(|row| Some(&row.conversation_id) == answer_anna.conversation_id.as_ref())
+        .unwrap();
+    assert_eq!(finished.detail, "Finished: Answer Anna about the launch date");
+}
+
+#[test]
 fn to_reply_lists_answers_to_my_emails_that_wait_for_mine() {
     let (_profile, scritto) = demo_with_messages(30);
     let today = scritto.read_today_screen().unwrap();
