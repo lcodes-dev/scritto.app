@@ -15,6 +15,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_notes_and_connections.sql"),
     include_str!("../migrations/0010_reminders_are_todos.sql"),
     include_str!("../migrations/0011_invitations.sql"),
+    include_str!("../migrations/0012_claude_code_and_codex.sql"),
 ];
 
 pub fn open_database(database_file: &Path) -> Result<Connection> {

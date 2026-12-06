@@ -7,6 +7,7 @@ import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
 import {
   closeConversation,
+  discardDraft,
   imagesAreLoaded,
   loadImages,
   page,
@@ -53,6 +54,7 @@ const BACK_LABELS: Record<Page, string> = {
   calendar: "Calendar",
   notes: "Notes",
   connections: "Back",
+  claudeCodeAndCodex: "Back",
   addAccount: "Back",
   senderAddresses: "Back",
   rules: "Rules",
@@ -263,12 +265,17 @@ function FoldedMessage(props: { message: ConversationMessage }) {
   );
 }
 
-/** Reply right here; Send puts it in the outbox like the composer's Send, with Undo. */
+/** Reply right here; Send puts it in the outbox like the composer's Send, with Undo.
+ * A reply Claude Code or Codex drafted shows in grey until Tab or Use takes it. */
 function ReplyBox(props: { conversation: ConversationScreen }) {
   const typed = signal("");
   const shown = () => props.conversation.shownMessage;
+  const suggested = () => props.conversation.suggestedReply;
+  const useSuggestedReply = () => typed.set(suggested()?.text ?? "");
   const send = () => {
     if (!typed().trim()) return;
+    const suggestion = suggested();
+    if (suggestion) discardDraft(suggestion.draftId);
     const draftId = startDraft({ type: "reply", messageId: shown().messageId, toEveryone: false });
     const draft = readDraftScreen(draftId);
     if (!draft) return;
@@ -276,18 +283,34 @@ function ReplyBox(props: { conversation: ConversationScreen }) {
     perform({ type: "sendDraft", draftId });
     typed.set("");
   };
+  const placeholder = () =>
+    suggested()?.text ?? (shown().senderName === "Me" ? "Write a reply…" : `Reply to ${shown().senderName}…`);
   return (
     <View class="gap-1.5 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm">
       <Input
         value={typed()}
         onChange={({ value }) => typed.set(value)}
+        onKeyDown={(key) => {
+          if (key.key === "Tab" && !typed() && suggested()) useSuggestedReply();
+        }}
         multiline
-        placeholder={shown().senderName === "Me" ? "Write a reply…" : `Reply to ${shown().senderName}…`}
+        placeholder={placeholder()}
         accessibilityLabel="Reply"
         class="min-h-[64px] text-[14px] text-foreground placeholder:text-faint"
       />
       <View class="flex-row items-center gap-1.5">
-        <Text class="flex-1 text-[12.5px] text-muted-foreground">{`from ${props.conversation.accountName}`}</Text>
+        <If
+          when={suggested() && !typed() ? suggested() : null}
+          else={<Text class="flex-1 text-[12.5px] text-muted-foreground">{`from ${props.conversation.accountName}`}</Text>}
+        >
+          {(suggestion) => (
+            <>
+              <Text class="flex-1 text-[12.5px] text-muted-foreground">{`Draft from ${suggestion().suggestedBy}, Tab to use`}</Text>
+              <Button label="Use the draft" shortLabel="Use" look="quiet" onPress={useSuggestedReply} />
+              <Button label="Drop the draft" shortLabel="Drop" look="quiet" onPress={() => discardDraft(suggestion().draftId)} />
+            </>
+          )}
+        </If>
         <Button
           label="Open in a window"
           look="quiet"

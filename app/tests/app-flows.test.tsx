@@ -197,16 +197,20 @@ test("a rule reads like a sentence and runs on the inbox when added", async () =
   await app.waitFor("text:Archive it");
 });
 
-test("switching on the MCP server shows its address and the permissions for AI apps", async () => {
+test("Claude Code and Codex are switched on from Connections, with what each account allows", async () => {
   const app = await openWithDemoMail();
-  await app.press("text:Settings");
-  await app.waitFor("label:Notifications");
-  await app.waitFor("label:Read mail", { state: "gone" });
-  await app.press("label:MCP server");
-  await app.waitFor("text:http://127.0.0.1:47823/mcp");
-  await app.press("label:Read mail");
-  await app.press("label:MCP server");
-  await app.waitFor("label:Read mail", { state: "gone" });
+  await app.press("text:Connections");
+  await app.press("label:Claude Code and Codex, off");
+  await app.press("label:On this computer");
+  await app.waitFor("text:● Running");
+  expect(app.accessibility("label:Drafts for lorenzo@example.com")?.checked).toBe("false");
+  await app.press("label:Drafts for lorenzo@example.com");
+  await app.waitUntil(() => app.accessibility("label:Drafts for lorenzo@example.com")?.checked === "true");
+  expect(app.accessibility("label:Send for lorenzo@example.com")?.disabled).toBe(true);
+  await app.press("label:Setup command for Codex");
+  await app.waitFor("text:Run it in any terminal, then ask: “Draft a reply to Marco about the Q4 budget”");
+  await app.press("label:Disconnect");
+  await app.waitFor("text:● Running", { state: "gone" });
 });
 
 test("the theme and light or dark chosen in Settings are kept for the next start", async () => {

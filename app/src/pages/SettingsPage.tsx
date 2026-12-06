@@ -1,8 +1,6 @@
-// Settings: the theme, the accounts, notifications and signatures, filtering
-// (new senders, rules, blocked senders), and the MCP server through which AI
-// apps on this computer can use Scritto. Each thing AI apps may do has its own
-// switch, and emails they write only open here, for the person to send.
-import { Clipboard, Scroll, Text, View } from "nsh";
+// Settings: the theme, the accounts, notifications and signatures, and filtering
+// (new senders, rules, blocked senders).
+import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Switch } from "nsh/base";
 import { AccountRow } from "../AccountRow";
 import type { SettingSwitch } from "../core-types/SettingSwitch";
@@ -14,10 +12,6 @@ import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
 export function SettingsPage() {
   const switchNamed = (setting: string) => settings().switches.find((choice) => choice.setting === setting)!;
-  const mcpIsOn = () => switchNamed("mcp").isOn;
-  const mcpPermissions = () => settings().switches.filter((choice) => choice.setting.startsWith("mcp_"));
-  const claudeCodeCommand = () =>
-    `claude mcp add --transport http scritto ${settings().mcpAddress} --header "Authorization: Bearer ${settings().mcpKey}"`;
   return (
     <View class="flex-1">
       <PageHeader title="Settings" />
@@ -69,32 +63,6 @@ export function SettingsPage() {
             <PageRow name="Rules" summary={countLabel(settings().ruleCount, "rule", "rules")} target="rules" />
             <PageRow name="Blocked senders" summary={blockedSummary()} target="blockedSenders" />
           </Card>
-          <SectionLabel text="AI apps" />
-          <Card>
-            <SwitchRow choice={switchNamed("mcp")} />
-            <If when={mcpIsOn()}>
-              <View class="gap-1 border-t border-border px-4 py-3">
-                <Text class="text-[12.5px] text-muted-foreground">Address</Text>
-                <Text class="text-[13px] text-foreground">{settings().mcpAddress}</Text>
-                <Text class="pt-1 text-[12.5px] text-muted-foreground">Key, sent as “Authorization: Bearer …”</Text>
-                <Text class="text-[13px] text-foreground">{settings().mcpKey}</Text>
-                <View class="flex-row gap-2 pt-2">
-                  <Button label="Copy the key" onPress={() => Clipboard.writeText(settings().mcpKey)} />
-                  <Button
-                    label="Copy the command for Claude Code"
-                    onPress={() => Clipboard.writeText(claudeCodeCommand())}
-                  />
-                </View>
-              </View>
-              <Each of={mcpPermissions()} key={(choice) => choice.setting}>
-                {(choice) => <SwitchRow choice={choice()} />}
-              </Each>
-            </If>
-          </Card>
-          <Text class="px-1 pt-2 text-[12.5px] text-muted-foreground">
-            AI apps reach Scritto only from this computer, only while Scritto is open, and never send an email
-            themselves.
-          </Text>
         </PageColumn>
       </Scroll>
     </View>

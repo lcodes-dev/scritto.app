@@ -58,10 +58,25 @@
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 
+- **Ship `scritto-mcp` with the app.** Claude Code and Codex reach Scritto through the small `scritto-mcp` program
+  (`cargo build --release -p scritto-core --bin scritto-mcp`). The setup command on the Claude Code and Codex page
+  points at `scritto-mcp` next to the app's own program (inside `Scritto.app/Contents/MacOS/`, or `/opt/scritto/`),
+  so releases must put it there; `nsh package` only packs the app, so `release.yml` needs a step for it (and the
+  Mac signing covers it too). The design said `scritto mcp`; the AUR `scritto` wrapper could pass `mcp` on to it.
+- **Try reply drafts with the real Claude Code and Codex.** When a to-do made from an email is done, Scritto runs
+  `claude -p … --allowedTools mcp__scritto__…` or `codex exec --ephemeral --skip-git-repo-check …` (whichever was
+  used last) to draft the reply. It was tested with our own bridge only. Check that an app started from the Dock
+  finds `claude` and `codex` (the Mac gives apps a short PATH, so `~/.local/bin` may be missing), and whether
+  Codex asks to approve MCP tools in `exec` mode.
+- **Decide how a done to-do suggests a reply.** Built as recommended: a toast with Reply, and the email back in
+  To reply on Today. The other options were a "Close the loop" section and a Follow-ups page.
+
 ## To improve later
 
-- The MCP server always uses port 47823. If another app holds it, the server doesn't start and Settings doesn't
-  say so yet. It answers with plain JSON (no event stream), which current MCP clients accept.
+- The MCP server always uses port 47823. If another app holds it, the server doesn't start and the Claude Code and
+  Codex page doesn't say so yet. It answers with plain JSON (no event stream), which current MCP clients accept.
+- Note lines starting with "TODO:" become to-dos, but the editor shows them as plain text; the design shows them
+  as checklist items with a green "to-do" tag, which needs a custom mark in the note editor.
 
 - Mail links on the Mac. NSH keeps `mailto:` for the system and won't let an app claim it, so on the Mac Scritto
   can't be the default mail app yet. Linux works through the installer's desktop entry (`x-scheme-handler/mailto`)

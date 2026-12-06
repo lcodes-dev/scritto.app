@@ -1,12 +1,14 @@
-// Connections: GitHub, Jira, Linear and Todoist, whose open work comes into
-// To-do, one line each. Imports go one way; each to-do opens its item in its own app.
+// Connections: Claude Code and Codex, and GitHub, Jira, Linear and Todoist, whose
+// open work comes into To-do, one line each. Imports go one way; each to-do opens
+// its item in its own app.
 import { openUrl, Scroll, signal, Text, View } from "nsh";
-import { Menu } from "nsh/base";
+import { Button as BaseButton, Menu } from "nsh/base";
 import type { ConnectionRow } from "../core-types/ConnectionRow";
 import type { ServiceToAdd } from "../core-types/ServiceToAdd";
-import { addConnection, connections, removeConnection, syncConnection } from "../store";
+import { addConnection, claudeCodeAndCodex, connections, goToPage, removeConnection, syncConnection } from "../store";
 import { Button, PopupTrigger } from "../ui/Button";
 import { Field } from "../ui/Field";
+import { Icon } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
@@ -27,14 +29,13 @@ export function ConnectionsPage() {
             Import work from the tools you use into To-do. Imports go one way for now: items come in with a link that
             opens them in their own app, and nothing is written back.
           </Text>
-          <If when={connections().connected.length > 0}>
-            <SectionLabel text="Connected" count={connections().connected.length} />
-            <Card>
-              <Each of={connections().connected} key={(row) => row.connectionId}>
-                {(row) => <ConnectedService row={row()} />}
-              </Each>
-            </Card>
-          </If>
+          <SectionLabel text="Connected" count={connections().connected.length + 1} />
+          <Card>
+            <ClaudeCodeAndCodexRow />
+            <Each of={connections().connected} key={(row) => row.connectionId}>
+              {(row) => <ConnectedService row={row()} />}
+            </Each>
+          </Card>
           <If when={connections().servicesToAdd.length > 0}>
             <SectionLabel text="Add a connection" />
             <View class="flex-row flex-wrap gap-3">
@@ -57,6 +58,32 @@ function ServiceTile(props: { service: string; name: string }) {
     >
       <Text class="text-[15px] font-bold text-white">{props.name.slice(0, 1)}</Text>
     </View>
+  );
+}
+
+/** Claude Code and Codex, whose page has the setup, the permissions and what they made. */
+function ClaudeCodeAndCodexRow() {
+  const status = () => (claudeCodeAndCodex().isOn ? "on this computer" : "off");
+  return (
+    <BaseButton
+      onPress={() => goToPage("claudeCodeAndCodex")}
+      accessibilityLabel={`Claude Code and Codex, ${status()}`}
+      class="flex-row items-center gap-3 px-4 py-3 hover:bg-hover"
+    >
+      <View class="h-9 w-9 items-center justify-center rounded-[10px] bg-foreground">
+        <Icon name="terminal" size={18} color="background" />
+      </View>
+      <View class="flex-1 gap-px">
+        <Text class="line-clamp-1 text-[13px] text-muted-foreground">
+          <Text class="text-[14px] font-semibold text-foreground">Claude Code and Codex</Text>
+          {`  ${status()}`}
+        </Text>
+        <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">
+          Reply drafts → Inbox, to-dos and notes → To-do, Notes · never sends mail
+        </Text>
+      </View>
+      <Icon name="next" size={14} color="faint" />
+    </BaseButton>
   );
 }
 

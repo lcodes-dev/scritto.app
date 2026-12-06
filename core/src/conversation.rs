@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use jiff::ZonedDateTime;
 use mail_parser::{Message, MessageParser};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -33,6 +33,18 @@ pub struct ConversationScreen {
     pub shown_message: ShownMessage,
     /// To-dos, events and notes made from this conversation.
     pub linked: Vec<LinkedItem>,
+    /// A reply Claude Code or Codex drafted, shown in the reply box until used.
+    pub suggested_reply: Option<SuggestedReply>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SuggestedReply {
+    pub draft_id: String,
+    pub text: String,
+    /// "Claude Code"
+    pub suggested_by: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -166,7 +178,27 @@ pub fn read_conversation_screen(
         messages,
         shown_message: read_shown_message(connection, vault_folder, shown, now)?,
         linked: read_linked_to_conversation(connection, conversation_id, now)?,
+        suggested_reply: read_suggested_reply(connection, conversation_id)?,
     }))
+}
+
+fn read_suggested_reply(connection: &Connection, conversation_id: &str) -> Result<Option<SuggestedReply>> {
+    Ok(connection
+        .query_row(
+            "SELECT id, suggested_text, suggested_by FROM drafts
+             WHERE suggested_by != '' AND send_at IS NULL
+               AND replying_to_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)
+             ORDER BY updated_at DESC LIMIT 1",
+            params![conversation_id],
+            |row| {
+                Ok(SuggestedReply {
+                    draft_id: row.get(0)?,
+                    text: row.get(1)?,
+                    suggested_by: row.get(2)?,
+                })
+            },
+        )
+        .optional()?)
 }
 
 fn read_shown_message(

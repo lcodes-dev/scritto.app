@@ -3,10 +3,6 @@ import type { SettingSwitch } from "./SettingSwitch";
 
 export type SettingsScreen = { switches: Array<SettingSwitch>, 
 /**
- * Where AI apps reach the MCP server, and the key they sign in with; empty while it is off.
- */
-mcpAddress: string, mcpKey: string, 
-/**
  * Blocked addresses, and "@domain" for blocked domains.
  */
 blockedSenders: Array<string>, ruleCount: number, 

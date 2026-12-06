@@ -10,6 +10,7 @@ import { openComposer, undoLastAction, writeEmail, writeEmailFromLink } from "./
 import { ConfirmationToast } from "./src/ConfirmationToast";
 import { AddAccountPage } from "./src/pages/AddAccountPage";
 import { CalendarPage } from "./src/pages/CalendarPage";
+import { ClaudeCodeAndCodexPage } from "./src/pages/ClaudeCodeAndCodexPage";
 import { ConnectionsPage } from "./src/pages/ConnectionsPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
@@ -113,6 +114,9 @@ function CurrentPage() {
       </If>
       <If when={page() === "senderAddresses"}>
         <SenderAddressesPage />
+      </If>
+      <If when={page() === "claudeCodeAndCodex"}>
+        <ClaudeCodeAndCodexPage />
       </If>
       <If when={page() === "blockedSenders"}>
         <BlockedSendersPage />

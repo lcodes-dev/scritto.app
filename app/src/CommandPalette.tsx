@@ -46,6 +46,7 @@ function paletteCommands(): PaletteCommand[] {
     },
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
     { id: "rules", label: "Rules", keywords: ["filter", "automatic"], group: "Go to", run: () => goToPage("rules") },
+    { id: "claudeCode", label: "Claude Code and Codex", keywords: ["mcp", "ai", "codex"], group: "Go to", run: () => goToPage("claudeCodeAndCodex") },
     { id: "blocked", label: "Blocked senders", keywords: ["unblock", "filter"], group: "Go to", run: () => goToPage("blockedSenders") },
     {
       id: "checkForUpdates",

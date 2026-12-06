@@ -1,4 +1,5 @@
 mod accounts;
+mod ai_apps;
 mod brand_logos;
 mod browser_sign_in;
 mod bundles;
@@ -65,6 +66,10 @@ use secrets::Secrets;
 use unsubscribe::UnsubscribeWay;
 
 pub use accounts::NewPasswordAccount;
+pub use ai_apps::{
+    AccountPermissions, ActivityGroup, ActivityRow, AiAppRow, AiPermission, ClaudeCodeAndCodexScreen,
+    mcp_key_file_location,
+};
 pub use bundles::BundleCard;
 pub use calendar::{
     CalendarAccountRow, CalendarChoice, CalendarDay, CalendarScreen, CalendarView, ComingUpEvent, DayReminder, DayTodo,
@@ -72,7 +77,7 @@ pub use calendar::{
 };
 pub use calendar_sync::NewCalendarAccount;
 pub use connections::{ConnectionRow, ConnectionsScreen, NewConnection, ServiceToAdd};
-pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage};
+pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage, SuggestedReply};
 pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, SenderChoice};
 pub use events::{EventChanges, EventDetail, EventTodo, NewEvent};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
@@ -109,6 +114,9 @@ pub struct Scritto {
     syncing_accounts: Mutex<Option<HashSet<String>>>,
     /// Emails an AI app wrote through the MCP server, for the app to open.
     drafts_to_show: Mutex<Vec<String>>,
+    /// Where `scritto-mcp` finds the port and key while the MCP server listens.
+    mcp_key_file: Option<PathBuf>,
+    mcp_listening_since: Mutex<Option<i64>>,
     fixed_time: Option<ZonedDateTime>,
 }
 
@@ -144,6 +152,8 @@ impl Scritto {
             browser_sign_in: Mutex::new(None),
             syncing_accounts: Mutex::new(None),
             drafts_to_show: Mutex::default(),
+            mcp_key_file: None,
+            mcp_listening_since: Mutex::default(),
             fixed_time: None,
         })
     }
@@ -298,6 +308,9 @@ impl Scritto {
     pub fn perform_user_action(&self, action: UserAction) -> Result<ActionResult> {
         let result = user_actions::perform_user_action(&mut self.changes(), action)?;
         self.announce_change_by_person();
+        if let Some(message_id) = &result.reply_to_message_id {
+            self.ask_an_ai_app_for_a_reply_draft(message_id)?;
+        }
         Ok(result)
     }
 
@@ -683,8 +696,7 @@ impl Scritto {
     }
 
     pub fn read_settings_screen(&self) -> Result<SettingsScreen> {
-        let mcp_address = format!("http://127.0.0.1:{}/mcp", mcp_server::MCP_PORT);
-        settings::read_settings_screen(&self.screens(), &mcp_address)
+        settings::read_settings_screen(&self.screens())
     }
 
     pub fn switch_setting(&self, setting: &str, is_on: bool) -> Result<()> {
@@ -701,6 +713,72 @@ impl Scritto {
     /// The emails AI apps wrote since the last call, for the app to open.
     pub fn take_drafts_to_show(&self) -> Vec<String> {
         std::mem::take(&mut *self.drafts_to_show.lock().unwrap())
+    }
+
+    /// Only the profile the person uses writes it, so `scritto-mcp` reaches that one.
+    pub fn keep_mcp_key_file_at(&mut self, file: PathBuf) {
+        self.mcp_key_file = Some(file);
+    }
+
+    pub fn read_claude_code_and_codex_screen(&self) -> Result<ClaudeCodeAndCodexScreen> {
+        let on_since = *self.mcp_listening_since.lock().unwrap();
+        ai_apps::read_claude_code_and_codex_screen(&self.screens(), on_since, &self.now())
+    }
+
+    pub fn set_ai_permission(&self, account_id: &str, permission: AiPermission, is_allowed: bool) -> Result<()> {
+        ai_apps::set_permission(&self.changes(), account_id, permission, is_allowed)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn set_same_ai_permissions_for_every_account(&self, is_on: bool) -> Result<()> {
+        ai_apps::set_same_for_every_account(&self.changes(), is_on)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    /// Deletes the draft, to-do or note an AI app made.
+    pub fn undo_ai_activity(&self, activity_id: &str) -> Result<()> {
+        let (made_kind, made_id) = ai_apps::mark_activity_undone(&self.changes(), activity_id, &self.now())?;
+        match made_kind.as_str() {
+            "draft" => self.discard_draft(&made_id),
+            "todo" => self
+                .perform_user_action(UserAction::DeleteTodo { todo_id: made_id })
+                .map(drop),
+            _ => self
+                .perform_user_action(UserAction::DeleteNote { note_id: made_id })
+                .map(drop),
+        }
+    }
+
+    /// Stops the MCP server and forgets the apps; what they made stays.
+    pub fn disconnect_ai_apps(&self) -> Result<()> {
+        ai_apps::forget_apps(&self.changes())?;
+        self.announce_change_by_person();
+        Ok(())
+    }
+
+    /// When a to-do made from an email is done, the app used last drafts the
+    /// reply in the background, if the email's account allows reading and drafts.
+    fn ask_an_ai_app_for_a_reply_draft(&self, message_id: &str) -> Result<()> {
+        let connection = self.screens();
+        if !settings::is_on(&connection, "mcp")? {
+            return Ok(());
+        }
+        let (conversation_id, account_id): (String, String) = connection.query_row(
+            "SELECT conversation_id, account_id FROM messages WHERE id = ?1",
+            rusqlite::params![message_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let allows_it = ai_apps::account_allows(&connection, &account_id, AiPermission::Read)?
+            && ai_apps::account_allows(&connection, &account_id, AiPermission::Draft)?;
+        let app = ai_apps::app_used_last(&connection)?;
+        if let (true, Some(app)) = (allows_it, app)
+            && let Some(mut command) = ai_apps::reply_draft_command(&app, &conversation_id)
+        {
+            std::thread::spawn(move || command.status());
+        }
+        Ok(())
     }
 
     pub(crate) fn show_draft_to_the_person(&self, draft_id: &str) {
@@ -959,13 +1037,40 @@ impl Scritto {
             if self.mcp_server_is_on()
                 && let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", mcp_server::MCP_PORT)).await
             {
+                *self.mcp_listening_since.lock().unwrap() = Some(self.now().timestamp().as_second());
+                self.write_mcp_key_file();
                 tokio::select! {
                     _ = mcp_server::serve(Arc::clone(&self), listener) => {}
                     _ = self.wait_until_mcp_server_is_switched_off() => {}
                 }
+                *self.mcp_listening_since.lock().unwrap() = None;
+                if let Some(file) = &self.mcp_key_file {
+                    let _ = fs::remove_file(file);
+                }
                 continue;
             }
             self.wait_for_user_change(seen_user_change).await;
+        }
+    }
+
+    /// Readable by the person only, as it holds the key.
+    fn write_mcp_key_file(&self) {
+        let Some(file) = &self.mcp_key_file else {
+            return;
+        };
+        let key = settings::read_text(&self.screens(), "mcp_key")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let contents = serde_json::json!({ "port": mcp_server::MCP_PORT, "key": key }).to_string();
+        let written = file
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|_| fs::write(file, contents));
+        #[cfg(unix)]
+        if written.is_ok() {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(file, fs::Permissions::from_mode(0o600));
         }
     }
 

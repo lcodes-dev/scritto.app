@@ -6,8 +6,11 @@ import path from "path";
 import process from "process";
 import { Core } from "scritto-native";
 import type { ActionResult } from "./core-types/ActionResult";
+import type { ActivityRow } from "./core-types/ActivityRow";
+import type { AiPermission } from "./core-types/AiPermission";
 import type { CalendarScreen } from "./core-types/CalendarScreen";
 import type { CalendarView } from "./core-types/CalendarView";
+import type { ClaudeCodeAndCodexScreen } from "./core-types/ClaudeCodeAndCodexScreen";
 import type { ConnectionsScreen } from "./core-types/ConnectionsScreen";
 import type { ConversationScreen } from "./core-types/ConversationScreen";
 import type { DraftChanges } from "./core-types/DraftChanges";
@@ -51,6 +54,7 @@ export type Page =
   | "calendar"
   | "notes"
   | "connections"
+  | "claudeCodeAndCodex"
   | "addAccount"
   | "senderAddresses"
   | "rules"
@@ -91,6 +95,7 @@ const typedNoteSearch = signal("");
 const notesScreen = signal(Core.readNotesScreen("") as NotesScreen);
 const shownNoteDetail = signal<NoteDetail | null>(null);
 const connectionsScreen = signal(Core.readConnectionsScreen() as ConnectionsScreen);
+const claudeCodeAndCodexScreen = signal(readClaudeCodeAndCodexScreen());
 /** What each notification shown in this run opens when pressed. */
 const notificationTargets = new Map<string, string>();
 
@@ -119,6 +124,7 @@ export const notes = () => notesScreen();
 export const noteSearch = () => typedNoteSearch();
 export const shownNote = () => shownNoteDetail();
 export const connections = () => connectionsScreen();
+export const claudeCodeAndCodex = () => claudeCodeAndCodexScreen();
 
 /** The shown email's HTML, with its remote images once they are loaded. */
 export function shownBodyHtml() {
@@ -612,6 +618,29 @@ export function removeConnection(connectionId: string) {
   Core.removeConnection(connectionId);
 }
 
+export function setAiPermission(accountId: string, permission: AiPermission, isAllowed: boolean) {
+  Core.setAiPermission(accountId, permission, isAllowed);
+}
+
+export function setSameAiPermissionsForEveryAccount(isOn: boolean) {
+  Core.setSameAiPermissionsForEveryAccount(isOn);
+}
+
+export function undoAiActivity(activityId: string) {
+  Core.undoAiActivity(activityId);
+}
+
+export function disconnectAiApps() {
+  Core.disconnectAiApps();
+}
+
+/** Opens what Claude Code or Codex made: the reply in its conversation, the to-do or the note. */
+export function reviewAiActivity(row: ActivityRow) {
+  if (row.conversationId && row.madeKind === "draft") showConversation(row.conversationId);
+  if (row.madeKind === "todo") showTodo(row.madeId);
+  if (row.madeKind === "note") showNote(row.madeId);
+}
+
 /** Asks once for the permission, when the person first sets a reminder or alert. */
 async function askToShowNotifications() {
   if ((await Notifications.permission()) === "default") await Notifications.requestPermission();
@@ -650,6 +679,9 @@ function readScreensOnDisplay() {
     if (note) shownNoteDetail.set(Core.readNoteDetail(note.noteId) as NoteDetail | null);
   }
   if (currentPage() === "connections") connectionsScreen.set(Core.readConnectionsScreen() as ConnectionsScreen);
+  if (currentPage() === "connections" || currentPage() === "claudeCodeAndCodex") {
+    claudeCodeAndCodexScreen.set(readClaudeCodeAndCodexScreen());
+  }
   if (currentPage() === "calendar") {
     calendarScreen.set(readCalendarScreen());
     const event = shownEventDetail();
@@ -661,6 +693,10 @@ function readScreensOnDisplay() {
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : String(error);
+}
+
+function readClaudeCodeAndCodexScreen() {
+  return Core.readClaudeCodeAndCodexScreen() as ClaudeCodeAndCodexScreen;
 }
 
 function readSidebarScreen() {

@@ -36,7 +36,13 @@ impl Core {
             return Ok(());
         }
         let mut scritto = match profile_folder {
-            Some(folder) => Scritto::open(&PathBuf::from(folder))?,
+            Some(folder) => {
+                let mut scritto = Scritto::open(&PathBuf::from(folder))?;
+                if let Some(key_file) = scritto_core::mcp_key_file_location() {
+                    scritto.keep_mcp_key_file_at(key_file);
+                }
+                scritto
+            }
             None => {
                 let throwaway_folder = std::env::temp_dir().join(format!("scritto-profile-{}", std::process::id()));
                 let mut scritto = Scritto::open(&throwaway_folder)?;
@@ -163,7 +169,11 @@ impl Core {
     pub fn export_account_as_mbox(account_id: String) -> Result<String> {
         let home_folder = std::path::PathBuf::from(std::env::var("HOME")?);
         let downloads_folder = home_folder.join("Downloads");
-        let folder = if downloads_folder.is_dir() { downloads_folder } else { home_folder };
+        let folder = if downloads_folder.is_dir() {
+            downloads_folder
+        } else {
+            home_folder
+        };
         scritto()?.export_account_as_mbox(&account_id, &folder)
     }
 
@@ -382,6 +392,32 @@ impl Core {
     /// Removes a connection, its token and the to-dos it imported.
     pub fn remove_connection(connection_id: String) -> Result<()> {
         scritto()?.remove_connection(&connection_id)
+    }
+
+    /// Its setup, what each account allows and what Claude Code and Codex made.
+    pub fn read_claude_code_and_codex_screen() -> Result<JsonValue> {
+        to_json(scritto()?.read_claude_code_and_codex_screen()?)
+    }
+
+    /// `permission` is "read", "draft" or "plan".
+    pub fn set_ai_permission(account_id: String, permission: JsonValue, is_allowed: bool) -> Result<()> {
+        let permission = serde_json::from_value(permission)?;
+        scritto()?.set_ai_permission(&account_id, permission, is_allowed)
+    }
+
+    /// On, every account gets the first account's permissions, and changes go to all.
+    pub fn set_same_ai_permissions_for_every_account(is_on: bool) -> Result<()> {
+        scritto()?.set_same_ai_permissions_for_every_account(is_on)
+    }
+
+    /// Deletes the draft, to-do or note Claude Code or Codex made.
+    pub fn undo_ai_activity(activity_id: String) -> Result<()> {
+        scritto()?.undo_ai_activity(&activity_id)
+    }
+
+    /// Stops the MCP server and forgets the apps; what they made stays.
+    pub fn disconnect_ai_apps() -> Result<()> {
+        scritto()?.disconnect_ai_apps()
     }
 
     /// Checks the password by finding the calendars, then adds the account.

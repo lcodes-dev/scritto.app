@@ -198,6 +198,30 @@ pub fn start_note(
         blocks.push(json!({ "type": "blockquote", "content": [text_block("paragraph", Value::Null, paragraph)] }));
     }
     blocks.push(text_block("paragraph", Value::Null, ""));
+    insert_note(connection, from_message_id, blocks, now)
+}
+
+/// A note an AI app wrote: its title, then one paragraph per line of `text`.
+pub fn write_note(
+    connection: &Connection,
+    from_message_id: Option<&str>,
+    title: &str,
+    text: &str,
+    now: &ZonedDateTime,
+) -> Result<String> {
+    let mut blocks = vec![text_block("heading", json!({ "level": 1 }), title.trim())];
+    for line in text.lines() {
+        blocks.push(text_block("paragraph", Value::Null, line.trim_end()));
+    }
+    insert_note(connection, from_message_id, blocks, now)
+}
+
+fn insert_note(
+    connection: &Connection,
+    from_message_id: Option<&str>,
+    blocks: Vec<Value>,
+    now: &ZonedDateTime,
+) -> Result<String> {
     let note_id = Ulid::generate().to_string();
     connection.execute(
         "INSERT INTO notes (id, document, message_id, created_at, updated_at) VALUES (?1, '{}', ?2, ?3, ?3)",

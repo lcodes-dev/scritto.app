@@ -2,6 +2,7 @@
 import type { ConversationMessage } from "./ConversationMessage";
 import type { LinkedItem } from "./LinkedItem";
 import type { ShownMessage } from "./ShownMessage";
+import type { SuggestedReply } from "./SuggestedReply";
 
 export type ConversationScreen = { conversationId: string, subject: string, accountName: string, accountColor: string, isUnread: boolean, isInInbox: boolean, 
 /**
@@ -11,4 +12,8 @@ messages: Array<ConversationMessage>, shownMessage: ShownMessage,
 /**
  * To-dos, events and notes made from this conversation.
  */
-linked: Array<LinkedItem>, };
+linked: Array<LinkedItem>, 
+/**
+ * A reply Claude Code or Codex drafted, shown in the reply box until used.
+ */
+suggestedReply: SuggestedReply | null, };
