@@ -1,17 +1,14 @@
 // Calendar: a week of hours or a month of days, with the calendars, a small
-// month and the open reminders on the left and the picked event on the right.
+// month on the left and the picked event on the right.
 import { Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Checkbox, Input, Popover } from "nsh/base";
 import { AddCalendarDialog } from "../AddCalendarDialog";
 import type { CalendarChoice } from "../core-types/CalendarChoice";
 import type { CalendarDay } from "../core-types/CalendarDay";
-import type { LaterChoice } from "../core-types/LaterChoice";
-import type { ReminderRow } from "../core-types/ReminderRow";
 import type { ShownEvent } from "../core-types/ShownEvent";
 import { EventPanel } from "../EventPanel";
 import {
   addEvent,
-  addReminder,
   calendar,
   calendarView,
   changeCalendarView,
@@ -81,11 +78,6 @@ export function CalendarPage() {
             <Each of={calendar().calendarAccounts.filter((account) => account.syncProblem)} key={(account) => account.calendarAccountId}>
               {(account) => <Text class="px-1 text-[11.5px] text-destructive">{`${account().userName}: ${account().syncProblem}`}</Text>}
             </Each>
-            <RailLabel text="Reminders" />
-            <Each of={calendar().reminders} key={(reminder) => reminder.reminderId}>
-              {(reminder) => <ReminderRowView reminder={reminder()} />}
-            </Each>
-            <AddReminderField />
           </View>
         </Scroll>
         <View class="flex-1 bg-card">
@@ -186,73 +178,6 @@ function CalendarToggle(props: { choice: CalendarChoice }) {
   );
 }
 
-function ReminderRowView(props: { reminder: ReminderRow }) {
-  const reminder = () => props.reminder;
-  return (
-    <View class="flex-row items-start gap-2 px-1 py-1">
-      <View class="pt-0.5">
-        <DoneCheck
-          isDone={false}
-          colour="#8a8f98"
-          size={14}
-          label={reminder().title}
-          onChange={() => perform({ type: "markReminderDone", reminderId: reminder().reminderId })}
-        />
-      </View>
-      <BaseButton
-        onPress={() => {
-          const conversationId = reminder().conversationId;
-          if (conversationId) showConversation(conversationId);
-        }}
-        accessibilityLabel={`${reminder().title}, ${reminder().timeLabel}`}
-        class="flex-1 gap-px"
-      >
-        <Text class="text-[12.5px] text-foreground">{reminder().title}</Text>
-        <Text class={`text-[11px] ${reminder().isDue ? "font-medium text-destructive" : "text-faint"}`}>
-          {reminder().timeLabel}
-        </Text>
-      </BaseButton>
-    </View>
-  );
-}
-
-/** A reminder is its words plus a time picked from the same choices as Later. */
-function AddReminderField() {
-  const title = signal("");
-  const isOpen = signal(false);
-  const choose = (choice: LaterChoice) => {
-    addReminder(title(), choice.until, null);
-    title.set("");
-    isOpen.set(false);
-  };
-  return (
-    <View class="h-8 flex-row items-center gap-1.5 px-1">
-      <Icon name="bell" size={13} color="faint" />
-      <Input
-        value={title()}
-        onChange={({ value }) => title.set(value)}
-        onSubmit={() => title().trim() && isOpen.set(true)}
-        placeholder="Remind me to…"
-        accessibilityLabel="Add a reminder"
-        class="h-7 flex-1 text-[12.5px] text-foreground placeholder:text-faint"
-      />
-      <If when={title().trim()}>
-        <Popover
-          open={isOpen()}
-          onOpenChange={({ open }) => isOpen.set(open)}
-          align="start"
-          offset={6}
-          margin={8}
-          popupClass={POPOVER_CLASS}
-          trigger={<PopupTrigger label="When" isOpen={isOpen()} />}
-        >
-          <TypedTimeChoices label="Type when to remind you" onChoose={choose} />
-        </Popover>
-      </If>
-    </View>
-  );
-}
-
 function WeekGrid() {
   const days = () => calendar().days;
   const hasAllDayItems = () =>
@@ -343,16 +268,17 @@ function DayColumn(props: { day: CalendarDay }) {
       <Each of={props.day.timedEvents} key={(event) => event.eventId}>
         {(event) => <TimedEvent event={event()} />}
       </Each>
-      <Each of={props.day.reminders} key={(reminder) => reminder.reminderId}>
+      <Each of={props.day.reminders} key={(reminder) => reminder.todoId}>
         {(reminder) => (
-          <View
+          <BaseButton
+            onPress={() => showTodo(reminder().todoId)}
             accessibilityLabel={`Reminder: ${reminder().title}, ${reminder().timeLabel}`}
             class="absolute left-0.5 right-0.5 flex-row items-center gap-1"
             style={{ top: reminder().minute * MINUTE_HEIGHT - 7 }}
           >
             <Icon name="bell" size={11} color="warn" />
             <Text class="line-clamp-1 flex-1 text-[10.5px] font-medium text-warn">{reminder().title}</Text>
-          </View>
+          </BaseButton>
         )}
       </Each>
       <If when={props.day.nowMinute}>

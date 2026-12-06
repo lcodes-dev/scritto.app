@@ -15,6 +15,7 @@ mod html_mail;
 mod icalendar;
 mod imap_connection;
 mod inbox;
+mod invitations;
 mod jmap;
 mod jmap_sync;
 mod later_times;
@@ -27,7 +28,6 @@ mod notes;
 mod notifications;
 mod outbox;
 mod phishing_hints;
-mod reminders;
 mod remote_images;
 mod repeats;
 mod rules;
@@ -79,7 +79,6 @@ pub use later_times::LaterChoice;
 pub use licence::{LicenceScreen, make_code as make_licence_code};
 pub use notes::{NoteDetail, NoteGroup, NoteRow, NoteTodo, NotesScreen};
 pub use notifications::DueNotification;
-pub use reminders::ReminderRow;
 pub use rules::{NewRule, RuleChoice, RuleRow, RulesScreen};
 pub use sender_addresses::{AccountSenderAddresses, SenderAddress, SenderAddressesScreen};
 pub use senders::NewSender;
@@ -560,10 +559,18 @@ impl Scritto {
         Ok(())
     }
 
-    pub fn add_reminder(&self, title: &str, remind_at: i64, from_message_id: Option<&str>) -> Result<String> {
-        let reminder_id = reminders::add_reminder(&self.changes(), title, remind_at, from_message_id)?;
+    /// A reminder: a to-do with a time.
+    pub fn add_todo_with_time(&self, title: &str, remind_at: i64, from_message_id: Option<&str>) -> Result<String> {
+        let todo_id = todos::add_todo_with_time(&self.changes(), title, remind_at, from_message_id, &self.now())?;
         self.announce_change();
-        Ok(reminder_id)
+        Ok(todo_id)
+    }
+
+    /// Puts an event invited to by email in the calendar. Returns the event's id.
+    pub fn add_invitation_to_calendar(&self, invitation_id: &str) -> Result<String> {
+        let event_id = invitations::add_invitation_to_calendar(&self.changes(), invitation_id)?;
+        self.announce_change_by_person();
+        Ok(event_id)
     }
 
     pub fn read_calendar_screen(&self, view: &CalendarView) -> Result<CalendarScreen> {

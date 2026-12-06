@@ -1,4 +1,4 @@
-// The sidebar: search and Write, the pages, the accounts with their unread
+// The sidebar: search and the one compose button, the pages, the accounts with their unread
 // mail, Settings, and how syncing goes.
 import { platform, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
@@ -14,10 +14,17 @@ import {
   sidebar,
   type Page,
 } from "./store";
+import { writeEmail } from "./Composer";
 import { Icon, type IconName } from "./ui/Icon";
-import { WriteButton } from "./ui/Layout";
 
-function SidebarItem(props: { label: string; icon: IconName; isSelected: boolean; count: number; onPress: () => void }) {
+function SidebarItem(props: {
+  label: string;
+  icon: IconName;
+  isSelected: boolean;
+  count: number;
+  countIsStrong?: boolean;
+  onPress: () => void;
+}) {
   return (
     <BaseButton
       onPress={props.onPress}
@@ -30,18 +37,21 @@ function SidebarItem(props: { label: string; icon: IconName; isSelected: boolean
         {props.label}
       </Text>
       <If when={props.count > 0}>
-        <Text class="text-xs text-sidebar-faint">{String(props.count)}</Text>
+        <Text class={`text-xs ${props.countIsStrong ? "font-semibold text-sidebar-foreground" : "text-sidebar-faint"}`}>
+          {String(props.count)}
+        </Text>
       </If>
     </BaseButton>
   );
 }
 
-function PageItem(props: { label: string; icon: IconName; target: Page; count: number }) {
+function PageItem(props: { label: string; icon: IconName; target: Page; count?: number; countIsStrong?: boolean }) {
   return (
     <SidebarItem
       label={props.label}
       icon={props.icon}
-      count={props.count}
+      count={props.count ?? 0}
+      countIsStrong={props.countIsStrong}
       isSelected={page() === props.target}
       onPress={() => goToPage(props.target)}
     />
@@ -77,6 +87,21 @@ function AccountItem(props: { account: SidebarAccount }) {
       >
         <Text class="rounded-[5px] bg-sidebar-selected px-1.5 py-px text-[10.5px] font-semibold text-sidebar-muted">Archive</Text>
       </If>
+    </BaseButton>
+  );
+}
+
+/** The one button that starts a new email, beside Search. */
+function ComposeButton() {
+  return (
+    <BaseButton
+      onPress={() => writeEmail({ type: "new" })}
+      accessibilityLabel="New message"
+      accessibilityHint="C"
+      tooltip="New message (C)"
+      class="h-[34px] w-[34px] items-center justify-center rounded-(--radius) border border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover"
+    >
+      <Icon name="write" color="sidebar-foreground" />
     </BaseButton>
   );
 }
@@ -125,9 +150,9 @@ export function Sidebar() {
             {platform.os === "macos" ? "⌘K" : "Ctrl K"}
           </Text>
         </BaseButton>
-        <WriteButton size={34} isOnSidebar />
+        <ComposeButton />
       </View>
-      <PageItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} />
+      <PageItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} countIsStrong />
       <SidebarItem
         label="Inbox"
         icon="inbox"
@@ -135,20 +160,20 @@ export function Sidebar() {
         isSelected={inboxOfEveryAccount()}
         onPress={() => showInboxOf(null)}
       />
-      <PageItem label="To-do" icon="todo" target="todo" count={sidebar().openTodos} />
-      <PageItem label="Calendar" icon="calendar" target="calendar" count={0} />
-      <PageItem label="Notes" icon="note" target="notes" count={0} />
+      <PageItem label="To-do" icon="todo" target="todo" />
+      <PageItem label="Calendar" icon="calendar" target="calendar" />
+      <PageItem label="Notes" icon="note" target="notes" />
       <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-semibold text-sidebar-faint">
         Accounts
       </Text>
       <Each of={sidebar().accounts} key={(account) => account.accountId}>
         {(account) => <AccountItem account={account()} />}
       </Each>
-      <PageItem label="Add account" icon="add" target="addAccount" count={0} />
+      <PageItem label="Add account" icon="add" target="addAccount" />
       <View class="flex-1" />
       <View class="-mx-2.5 mb-2 border-t border-sidebar-border" />
-      <PageItem label="Connections" icon="plug" target="connections" count={0} />
-      <PageItem label="Settings" icon="settings" target="settings" count={0} />
+      <PageItem label="Connections" icon="plug" target="connections" />
+      <PageItem label="Settings" icon="settings" target="settings" />
       <SyncStatus />
     </View>
   );

@@ -21,8 +21,8 @@ fn inbox_shows_newest_conversations_first_in_windows() {
     let first_window = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
     let second_window = scritto.read_inbox_screen(&everything(), 10, 10).unwrap();
 
-    // 30 messages: four of them my replies, one a newsletter in its bundle.
-    assert_eq!(first_window.conversation_count, 25);
+    // 30 messages: four of them my replies, one a newsletter in its bundle; and Sara's invitation.
+    assert_eq!(first_window.conversation_count, 26);
     assert_eq!(first_window.rows.len(), 10);
     assert_eq!(first_window.rows[0].day_section_label, "Today");
     assert_ne!(
@@ -104,13 +104,13 @@ fn archiving_removes_a_message_from_the_inbox_and_undo_brings_it_back() {
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        3
+        4
     );
 
     let undone = scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
     assert_eq!(undone.confirmation.as_deref(), Some("Undone: archived"));
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 4);
+    assert_eq!(inbox.conversation_count, 5);
     assert_eq!(inbox.rows[0].conversation_id, newest_id);
 }
 
@@ -132,7 +132,7 @@ fn opening_a_message_is_not_what_undo_reverses() {
     scritto.perform_user_action(UserAction::UndoLastAction).unwrap();
 
     let inbox = scritto.read_inbox_screen(&everything(), 0, 10).unwrap();
-    assert_eq!(inbox.conversation_count, 4);
+    assert_eq!(inbox.conversation_count, 5);
     assert!(!inbox.rows[1].is_unread);
 }
 
@@ -143,8 +143,8 @@ fn today_lists_unread_mail_from_this_week() {
     let today = scritto.read_today_screen().unwrap();
 
     assert_eq!(today.date_title, "Thursday 3 December");
-    assert_eq!(today.needs_you[0].title, "To read");
-    assert!(!today.needs_you[0].rows.is_empty());
+    let to_read = today.needs_you.iter().find(|section| section.title == "To read").unwrap();
+    assert!(!to_read.rows.is_empty());
 }
 
 #[tokio::test]
@@ -221,7 +221,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        3
+        4
     );
     let later = scritto
         .read_inbox_screen(
@@ -249,7 +249,7 @@ fn a_conversation_put_off_until_later_leaves_the_inbox_until_it_is_brought_back(
             .read_inbox_screen(&everything(), 0, 10)
             .unwrap()
             .conversation_count,
-        4
+        5
     );
 }
 
@@ -494,22 +494,31 @@ fn today_lists_todos_and_reminders_due_and_the_events_coming_up() {
         plans,
         [
             ("Send the Q3 report", "Overdue"),
-            ("Answer Anna about the launch date", "Today"),
-            ("Renew the domain", "Today"),
+            ("Renew the domain", ""),
+            ("Answer Anna about the launch date", "11:30"),
             ("Call mum", "18:00"),
         ]
     );
     let coming_up: Vec<&str> = today.coming_up.iter().map(|event| event.title.as_str()).collect();
     assert_eq!(
         coming_up,
-        ["Lunch with Marco", "Call with Kiko", "Gym", "Focus: B2B area"]
+        [
+            "Lunch with Marco",
+            "Call with Kiko",
+            "Gym",
+            "Dinner in Isola",
+            "Focus: B2B area",
+            "Lunch with parents",
+            "Gym",
+            "Holiday"
+        ]
     );
 }
 
 #[test]
 fn marking_a_todo_done_takes_it_off_today_until_undone() {
     let (_profile, scritto) = demo_with_messages(30);
-    let renew = scritto.read_today_screen().unwrap().todos_and_reminders[2].clone();
+    let renew = scritto.read_today_screen().unwrap().todos_and_reminders[1].clone();
     scritto
         .perform_user_action(UserAction::MarkTodoDone {
             todo_id: renew.id.clone(),
@@ -526,7 +535,7 @@ fn marking_a_todo_done_takes_it_off_today_until_undone() {
 #[tokio::test]
 async fn replying_ticks_off_the_todo_made_from_the_email() {
     let (_profile, scritto) = demo_with_messages(30);
-    let answer_anna = scritto.read_today_screen().unwrap().todos_and_reminders[1].clone();
+    let answer_anna = scritto.read_today_screen().unwrap().todos_and_reminders[2].clone();
     let conversation_id = answer_anna.conversation_id.clone().unwrap();
     let conversation = scritto
         .read_conversation_screen(&conversation_id, None)

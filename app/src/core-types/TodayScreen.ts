@@ -7,7 +7,11 @@ import type { NotSentEmail } from "./NotSentEmail";
 import type { PlanRow } from "./PlanRow";
 import type { TodaySection } from "./TodaySection";
 
-export type TodayScreen = { dateTitle: string, summary: string, 
+export type TodayScreen = { 
+/**
+ * "Good morning, Lorenzo"
+ */
+greeting: string, dateTitle: string, summary: string, 
 /**
  * Emails that couldn't be sent, shown first.
  */

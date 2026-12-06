@@ -103,11 +103,9 @@ pub enum UserAction {
         /// Shown in the confirmation: "Tomorrow".
         day_label: String,
     },
-    MarkReminderDone {
-        reminder_id: String,
-    },
+    /// Moves a to-do's reminder to another time, such as in an hour.
     RemindAgainAt {
-        reminder_id: String,
+        todo_id: String,
         #[ts(type = "number")]
         at: i64,
         /// Shown in the confirmation: "Today, 11:30".
@@ -140,14 +138,13 @@ pub enum ChangeKind {
     SetTodoDoneAt,
     SetTodoDeletedAt,
     SetTodoDueOn,
-    SetReminderDoneAt,
-    SetReminderRemindAt,
+    SetTodoRemindAt,
     SetEventDeletedAt,
     SetNoteDeletedAt,
 }
 
-/// The kinds that change one column of a to-do, reminder or event, as (table, column).
-const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 7] = [
+/// The kinds that change one column of a to-do, event or note, as (table, column).
+const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 6] = [
     (ChangeKind::SetTodoDoneAt, "set_todo_done_at", "todos", "done_at"),
     (
         ChangeKind::SetTodoDeletedAt,
@@ -157,15 +154,9 @@ const PLANNING_COLUMNS: [(ChangeKind, &str, &str, &str); 7] = [
     ),
     (ChangeKind::SetTodoDueOn, "set_todo_due_on", "todos", "due_on"),
     (
-        ChangeKind::SetReminderDoneAt,
-        "set_reminder_done_at",
-        "reminders",
-        "done_at",
-    ),
-    (
-        ChangeKind::SetReminderRemindAt,
-        "set_reminder_remind_at",
-        "reminders",
+        ChangeKind::SetTodoRemindAt,
+        "set_todo_remind_at",
+        "todos",
         "remind_at",
     ),
     (
@@ -448,18 +439,8 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
                 ..ActionResult::default()
             }
         }
-        UserAction::MarkReminderDone { reminder_id } => {
-            let now = jiff::Timestamp::now().as_second().to_string();
-            change_with_undo(
-                &transaction,
-                "Done",
-                &[reminder_id],
-                ChangeKind::SetReminderDoneAt,
-                &now,
-            )?
-        }
         UserAction::RemindAgainAt {
-            reminder_id,
+            todo_id,
             at,
             time_label,
         } => {
@@ -467,8 +448,8 @@ pub fn perform_user_action(connection: &mut Connection, action: UserAction) -> R
             change_with_undo(
                 &transaction,
                 "Reminder moved",
-                &[reminder_id],
-                ChangeKind::SetReminderRemindAt,
+                &[todo_id],
+                ChangeKind::SetTodoRemindAt,
                 &at,
             )?;
             ActionResult {

@@ -1,6 +1,6 @@
 use anyhow::Result;
 use jiff::{ToSpan, ZonedDateTime};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -8,12 +8,14 @@ use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, read_bundle_cards};
 use crate::calendar::{ComingUpEvent, read_coming_up};
 use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, read_new_senders};
-use crate::time_labels::{day_label, later_label, local_time, long_date_label, short_time_label};
+use crate::time_labels::{later_label, local_time, long_date_label, short_time_label};
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct TodayScreen {
+    /// "Good morning, Lorenzo"
+    pub greeting: String,
     pub date_title: String,
     pub summary: String,
     /// Emails that couldn't be sent, shown first.
@@ -40,13 +42,14 @@ pub struct TodayScreen {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PlanRow {
-    pub is_todo: bool,
-    /// The to-do's or the reminder's id.
+    /// The to-do's id.
     pub id: String,
     pub title: String,
-    /// "To-do, from Anna Ferri" or "Reminder"
+    /// A to-do with a time.
+    pub is_reminder: bool,
+    /// "To-do · from Anna Ferri" or "Reminder"
     pub detail: String,
-    /// "Overdue", "Today" or the reminder's time.
+    /// "Overdue", the reminder's time, or nothing.
     pub time_label: String,
     pub is_overdue: bool,
     pub conversation_id: Option<String>,
@@ -111,10 +114,26 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
     )?;
     to_read.retain(|row| !is_from_a_new_sender(row));
 
+    let mut to_reply = read_rows(
+        connection,
+        &format!(
+            "conversations.unread_count = 0 AND conversations.shown_at >= ?2 AND {BUNDLE_OF_NEWEST} IS NULL
+             AND lower(newest.sender_address) IN (SELECT email_address FROM people_i_wrote_to)
+             AND lower(newest.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)"
+        ),
+        one_week_ago,
+        now,
+    )?;
+    to_reply.retain(|row| !is_from_a_new_sender(row));
+
     let two_days_ago = now.checked_sub(2.days())?.timestamp().as_second();
     let back_from_later = read_rows(connection, "conversations.later_until >= ?2", two_days_ago, now)?;
 
-    let needs_you: Vec<TodaySection> = [("Back from Later", back_from_later), ("To read", to_read)]
+    let needs_you: Vec<TodaySection> = [
+        ("To reply", to_reply),
+        ("To read", to_read),
+        ("Back from Later", back_from_later),
+    ]
         .into_iter()
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(title, rows)| TodaySection {
@@ -125,6 +144,7 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
 
     let in_an_hour = now.checked_add(1.hour())?;
     let mut today = TodayScreen {
+        greeting: greeting(connection, now)?,
         date_title: long_date_label(now),
         summary: String::new(),
         not_sent: read_not_sent_emails(connection)?,
@@ -132,7 +152,7 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
         no_reply_yet: read_no_reply_yet(connection, now)?,
         new_senders,
         todos_and_reminders: read_todos_and_reminders(connection, now)?,
-        coming_up: read_coming_up(connection, now, 4)?,
+        coming_up: read_coming_up(connection, now, 8)?,
         bundles: read_bundle_cards(connection, now)?,
         tomorrow: now.date().tomorrow()?.to_string(),
         in_an_hour: in_an_hour.timestamp().as_second(),
@@ -156,67 +176,66 @@ impl TodayScreen {
     }
 }
 
-/// Open to-dos due today or before, then reminders due by the end of today.
+/// Open to-dos due today or before, and those with a time before the end of today (reminders).
 fn read_todos_and_reminders(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<PlanRow>> {
     let today = now.date();
+    let end_of_today = today.tomorrow()?.to_zoned_datetime(now.time_zone().clone())?;
     let mut statement = connection.prepare(
-        "SELECT todos.id, todos.title, todos.due_on, messages.sender_name, messages.conversation_id
+        "SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id
          FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
-         WHERE todos.due_on <= ?1 AND todos.done_at IS NULL AND todos.deleted_at IS NULL
-         ORDER BY todos.due_on, todos.created_at",
+         WHERE (todos.due_on <= ?1 OR todos.remind_at < ?2) AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+         ORDER BY todos.remind_at IS NOT NULL, todos.due_on, todos.remind_at, todos.created_at",
     )?;
-    let mut rows = statement
-        .query_map(params![today.to_string()], |row| {
-            let due_on: String = row.get(2)?;
-            let sender_name: Option<String> = row.get(3)?;
-            let is_overdue = due_on < today.to_string();
+    let rows = statement
+        .query_map(params![today.to_string(), end_of_today.timestamp().as_second()], |row| {
+            let due_on: Option<String> = row.get(2)?;
+            let remind_at: Option<i64> = row.get(3)?;
+            let sender_name: Option<String> = row.get(4)?;
+            let reminder_day = remind_at.map(|at| local_time(at, now).date());
+            let is_overdue = match reminder_day {
+                Some(day) => day < today,
+                None => due_on.is_some_and(|day| day < today.to_string()),
+            };
+            let kind = if remind_at.is_some() { "Reminder" } else { "To-do" };
             Ok(PlanRow {
-                is_todo: true,
                 id: row.get(0)?,
                 title: row.get(1)?,
+                is_reminder: remind_at.is_some(),
                 detail: match sender_name {
-                    Some(sender_name) => format!("To-do, from {sender_name}"),
-                    None => "To-do".to_owned(),
+                    Some(sender_name) => format!("{kind} · from {sender_name}"),
+                    None => kind.to_owned(),
                 },
-                time_label: if is_overdue { "Overdue" } else { "Today" }.to_owned(),
+                time_label: match remind_at {
+                    _ if is_overdue => "Overdue".to_owned(),
+                    Some(at) => local_time(at, now).strftime("%H:%M").to_string(),
+                    None => String::new(),
+                },
                 is_overdue,
-                conversation_id: row.get(4)?,
+                conversation_id: row.get(5)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-
-    let end_of_today = today.tomorrow()?.to_zoned_datetime(now.time_zone().clone())?;
-    let mut statement = connection.prepare(
-        "SELECT reminders.id, reminders.title, reminders.remind_at, messages.sender_name, messages.conversation_id
-         FROM reminders LEFT JOIN messages ON messages.id = reminders.from_message_id
-         WHERE reminders.remind_at < ?1 AND reminders.done_at IS NULL
-         ORDER BY reminders.remind_at",
-    )?;
-    let reminders = statement.query_map(params![end_of_today.timestamp().as_second()], |row| {
-        let remind_at: i64 = row.get(2)?;
-        let sender_name: Option<String> = row.get(3)?;
-        let moment = local_time(remind_at, now);
-        Ok(PlanRow {
-            is_todo: false,
-            id: row.get(0)?,
-            title: row.get(1)?,
-            detail: match sender_name {
-                Some(sender_name) => format!("Reminder, from {sender_name}"),
-                None => "Reminder".to_owned(),
-            },
-            time_label: if moment.date() == today {
-                moment.strftime("%H:%M").to_string()
-            } else {
-                day_label(moment.date(), today)
-            },
-            is_overdue: moment.date() < today,
-            conversation_id: row.get(4)?,
-        })
-    })?;
-    for reminder in reminders {
-        rows.push(reminder?);
-    }
     Ok(rows)
+}
+
+/// "Good morning, Lorenzo", with the first name the person sends mail as.
+fn greeting(connection: &Connection, now: &ZonedDateTime) -> Result<String> {
+    let part_of_day = match now.hour() {
+        5..=11 => "Good morning",
+        12..=17 => "Good afternoon",
+        _ => "Good evening",
+    };
+    let name: Option<String> = connection
+        .query_row(
+            "SELECT display_name FROM sender_addresses WHERE display_name != '' ORDER BY rowid LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(match name.as_deref().and_then(|name| name.split_whitespace().next()) {
+        Some(first_name) => format!("{part_of_day}, {first_name}"),
+        None => part_of_day.to_owned(),
+    })
 }
 
 fn read_not_sent_emails(connection: &Connection) -> Result<Vec<NotSentEmail>> {

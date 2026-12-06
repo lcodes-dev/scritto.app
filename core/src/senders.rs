@@ -4,7 +4,7 @@
 
 use anyhow::Result;
 use jiff::{ToSpan, ZonedDateTime};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -31,7 +31,27 @@ pub struct NewSender {
     pub conversation_id: String,
     pub subject: String,
     pub time_label: String,
+    /// "Same company as Anna Ferri" when someone you wrote to has an address at their domain.
+    pub tag: String,
 }
+
+/// Domains anyone can have an address at, so sharing one says nothing.
+const SHARED_MAIL_DOMAINS: [&str; 14] = [
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "icloud.com",
+    "me.com",
+    "mac.com",
+    "proton.me",
+    "protonmail.com",
+    "fastmail.com",
+    "gmx.com",
+    "libero.it",
+];
 
 pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<NewSender>> {
     let new_since = now.checked_sub(NEW_FOR_DAYS.days())?.timestamp().as_second();
@@ -49,7 +69,7 @@ pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<
          ORDER BY shown_at DESC
          LIMIT ?3"
     ))?;
-    let new_senders = statement
+    let new_senders: Vec<NewSender> = statement
         .query_map(
             params![now.timestamp().as_second(), new_since, MOST_NEW_SENDERS],
             |row| {
@@ -59,9 +79,34 @@ pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<
                     conversation_id: row.get(2)?,
                     subject: row.get(3)?,
                     time_label: short_time_label(row.get(4)?, now),
+                    tag: String::new(),
                 })
             },
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut new_senders = new_senders;
+    for sender in &mut new_senders {
+        if let Some(colleague) = someone_you_wrote_to_at_the_same_domain(connection, &sender.sender_address)? {
+            sender.tag = format!("Same company as {colleague}");
+        }
+    }
     Ok(new_senders)
+}
+
+fn someone_you_wrote_to_at_the_same_domain(connection: &Connection, sender_address: &str) -> Result<Option<String>> {
+    let domain = sender_address.rsplit('@').next().unwrap_or_default().to_lowercase();
+    if domain.is_empty() || SHARED_MAIL_DOMAINS.contains(&domain.as_str()) {
+        return Ok(None);
+    }
+    let colleague = connection
+        .query_row(
+            "SELECT coalesce(nullif(messages.sender_name, ''), people_i_wrote_to.email_address)
+             FROM people_i_wrote_to LEFT JOIN messages ON messages.sender_address = people_i_wrote_to.email_address
+             WHERE people_i_wrote_to.email_address LIKE '%@' || ?1
+             ORDER BY messages.received_at DESC LIMIT 1",
+            params![domain],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(colleague)
 }

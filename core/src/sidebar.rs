@@ -17,7 +17,6 @@ pub struct SidebarScreen {
     pub things_needing_you: u32,
     pub unread_conversations_in_inbox: u32,
     pub conversations_in_later: u32,
-    pub open_todos: u32,
     pub accounts: Vec<SidebarAccount>,
 }
 
@@ -59,12 +58,6 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
         |row| row.get(0),
     )?;
 
-    let open_todos = connection.query_row(
-        "SELECT count(*) FROM todos WHERE done_at IS NULL AND deleted_at IS NULL",
-        [],
-        |row| row.get(0),
-    )?;
-
     let mut statement = connection.prepare(
         "SELECT id, display_name, email_address, color, sync_problem, last_synced_at, provider, archived_at IS NOT NULL
          FROM accounts ORDER BY archived_at IS NOT NULL, created_at, display_name",
@@ -102,7 +95,6 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
         things_needing_you,
         unread_conversations_in_inbox,
         conversations_in_later,
-        open_todos,
         accounts,
     })
 }

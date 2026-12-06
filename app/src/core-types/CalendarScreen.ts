@@ -3,10 +3,9 @@ import type { CalendarAccountRow } from "./CalendarAccountRow";
 import type { CalendarChoice } from "./CalendarChoice";
 import type { CalendarDay } from "./CalendarDay";
 import type { MiniMonth } from "./MiniMonth";
-import type { ReminderRow } from "./ReminderRow";
 
 export type CalendarScreen = { 
 /**
  * "30 Nov – 6 Dec 2026" or "December 2026"
  */
-title: string, previousDay: string, nextDay: string, today: string, days: Array<CalendarDay>, miniMonth: MiniMonth, calendars: Array<CalendarChoice>, calendarAccounts: Array<CalendarAccountRow>, reminders: Array<ReminderRow>, };
+title: string, previousDay: string, nextDay: string, today: string, days: Array<CalendarDay>, miniMonth: MiniMonth, calendars: Array<CalendarChoice>, calendarAccounts: Array<CalendarAccountRow>, };

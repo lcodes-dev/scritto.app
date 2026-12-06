@@ -1,8 +1,8 @@
 // Today: one calm column. What needs the user sits in one card, a group per
-// kind; then what is coming up, then the bundles.
+// kind; then the bundles, then what is coming up, by day.
 import type { JSX } from "nsh";
 import { Scroll, Text, View } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+import { Button as BaseButton, Menu } from "nsh/base";
 import { openComposer, writeEmail } from "../Composer";
 import type { BundleCard } from "../core-types/BundleCard";
 import type { ComingUpEvent } from "../core-types/ComingUpEvent";
@@ -10,15 +10,17 @@ import type { NewSender } from "../core-types/NewSender";
 import type { PlanRow } from "../core-types/PlanRow";
 import type { TodayRow } from "../core-types/TodayRow";
 import { LaterPopover } from "../LaterPopover";
-import { goToPage, perform, showBundle, showConversation, showEvent, showTodo, today } from "../store";
+import { addInvitationToCalendar, goToPage, perform, showBundle, showConversation, showEvent, showTodo, today } from "../store";
 import { Avatar } from "../ui/Avatar";
-import { Button } from "../ui/Button";
+import { Button, PopupTrigger } from "../ui/Button";
+import { DoneCheck } from "../ui/DoneCheck";
 import { Icon, type IconName } from "../ui/Icon";
+import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 import { Card, CardGroupLabel, headingFont, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
 const nothingNeedsYou = () => today().summary === "Nothing needs you right now";
 
-const SECTION_ICONS: Record<string, IconName> = { "Back from Later": "later", "To read": "mail" };
+const SECTION_ICONS: Record<string, IconName> = { "To reply": "reply", "Back from Later": "later", "To read": "mail" };
 
 export function TodayPage() {
   return (
@@ -26,7 +28,8 @@ export function TodayPage() {
       <PageHeader title="Today" />
       <Scroll class="flex-1">
         <PageColumn>
-          <View class="pb-5 pt-2">
+          <View class="pb-3 pt-2">
+            <Text class="pb-1 text-[14.5px] text-muted-foreground">{today().greeting}</Text>
             <Text role="header" class="text-[30px] font-semibold text-foreground" style={headingFont()}>
               {today().dateTitle}
             </Text>
@@ -48,6 +51,17 @@ export function TodayPage() {
                     actions={<Button label="Open" onPress={() => openComposer(email().draftId)} />}
                   />
                 )}
+              </Each>
+            </If>
+            <If when={today().newSenders.length > 0}>
+              <CardGroupLabel
+                text="New senders"
+                count={today().newSenders.length}
+                icon="people"
+                note="First time writing to you"
+              />
+              <Each of={today().newSenders} key={(sender) => sender.senderAddress}>
+                {(sender, index) => <NewSenderItem sender={sender()} isFirstOfGroup={index() === 0} />}
               </Each>
             </If>
             <Each of={today().needsYou} key={(section) => section.title}>
@@ -90,12 +104,6 @@ export function TodayPage() {
                 )}
               </Each>
             </If>
-            <If when={today().newSenders.length > 0}>
-              <CardGroupLabel text="New senders" count={today().newSenders.length} icon="people" />
-              <Each of={today().newSenders} key={(sender) => sender.senderAddress}>
-                {(sender, index) => <NewSenderItem sender={sender()} isFirstOfGroup={index() === 0} />}
-              </Each>
-            </If>
             <If when={today().todosAndReminders.length > 0}>
               <CardGroupLabel text="To-do and reminders" count={today().todosAndReminders.length} icon="todo" />
               <Each of={today().todosAndReminders} key={(plan) => plan.id}>
@@ -106,23 +114,6 @@ export function TodayPage() {
               <Text class="p-6 text-center text-muted-foreground">All done. Enjoy the quiet.</Text>
             </If>
           </Card>
-          <SectionLabel text="Coming up" />
-          <Card>
-            <Each of={today().comingUp} key={(event) => `${event.eventId} ${event.dayLabel} ${event.timeLabel}`}>
-              {(event) => <ComingUpItem event={event()} />}
-            </Each>
-            <BaseButton
-              onPress={() => goToPage("calendar")}
-              accessibilityLabel="Open the calendar"
-              class="flex-row items-center gap-3 border-t border-border px-4 py-2 first:border-t-0 hover:bg-hover"
-            >
-              <View class="w-[52px]" />
-              <Text class="flex-1 pl-[15px] text-[12.5px] text-muted-foreground">
-                {today().comingUp.length > 0 ? "Open calendar" : "Nothing in the next two weeks. Open calendar"}
-              </Text>
-              <Icon name="arrow" size={15} color="faint" />
-            </BaseButton>
-          </Card>
           <If when={today().bundles.length > 0}>
             <SectionLabel text="Bundles" />
             <View class="flex-row flex-wrap gap-3">
@@ -131,6 +122,35 @@ export function TodayPage() {
               </Each>
             </View>
           </If>
+          <SectionLabel text="Coming up" />
+          <Card>
+            <Each
+              of={today().comingUp}
+              key={(event) => `${event.eventId} ${event.invitationId} ${event.dayHeading} ${event.timeLabel}`}
+            >
+              {(event, index) => (
+                <>
+                  <If when={index() === 0 || today().comingUp[index() - 1]?.dayHeading !== event().dayHeading}>
+                    <Text role="header" class="border-t border-border px-4 pb-1 pt-3 text-xs text-muted-foreground first:border-t-0">
+                      {event().dayHeading}
+                    </Text>
+                  </If>
+                  <ComingUpItem event={event()} />
+                </>
+              )}
+            </Each>
+            <BaseButton
+              onPress={() => goToPage("calendar")}
+              accessibilityLabel="Open the calendar"
+              class="flex-row items-center gap-3 border-t border-border px-4 py-2 hover:bg-hover"
+            >
+              <View class="w-[52px]" />
+              <Text class="flex-1 pl-[15px] text-[12.5px] text-muted-foreground">
+                {today().comingUp.length > 0 ? "Open calendar" : "Nothing in the next two weeks. Open calendar"}
+              </Text>
+              <Icon name="arrow" size={15} color="faint" />
+            </BaseButton>
+          </Card>
         </PageColumn>
       </Scroll>
     </View>
@@ -220,71 +240,65 @@ function NewSenderItem(props: { sender: NewSender; isFirstOfGroup: boolean }) {
   const senderAddress = () => props.sender.senderAddress;
   const domain = () => senderAddress().split("@")[1];
   return (
-    <TodayItem
-      isFirstOfGroup={props.isFirstOfGroup}
-      lead={<Avatar name={props.sender.senderName} />}
-      title={`${props.sender.senderName}  @${domain()}`}
-      detail={props.sender.subject}
-      timeLabel="new"
-      onOpen={() => showConversation(props.sender.conversationId)}
-      actions={
-        <>
-          <Button
-            label="Allow"
-            icon="done"
-            look="soft"
-            onPress={() => perform({ type: "allowSender", senderAddress: senderAddress() })}
-          />
-          <Button
-            label="Block"
-            icon="block"
-            hint={`Hides all mail from ${senderAddress()}`}
-            onPress={() => perform({ type: "blockSender", senderAddress: senderAddress() })}
-          />
-          <Button
-            label="Block domain"
-            icon="block"
-            hint={`Hides all mail from anyone at ${domain()}`}
-            onPress={() => perform({ type: "blockSendersDomain", senderAddress: senderAddress() })}
-          />
-        </>
-      }
-    />
+    <View class={`flex-row items-center gap-2.5 px-4 py-[7px] hover:bg-hover ${props.isFirstOfGroup ? "" : "border-t border-border"}`}>
+      <Avatar name={props.sender.senderName} />
+      <BaseButton
+        onPress={() => showConversation(props.sender.conversationId)}
+        accessibilityLabel={`${props.sender.senderName} at ${domain()}, ${props.sender.subject}`}
+        class="flex-1 gap-px rounded-md"
+      >
+        <View class="flex-row items-center gap-2">
+          <Text class="line-clamp-1 text-[13.5px] font-semibold text-foreground">{props.sender.senderName}</Text>
+          <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">@{domain()}</Text>
+        </View>
+        <View class="flex-row items-center gap-2">
+          <If when={props.sender.tag}>
+            <Text class="rounded-[5px] bg-ok-soft px-1.5 text-xs text-ok">{props.sender.tag}</Text>
+          </If>
+          <Text class="line-clamp-1 flex-1 text-[12.5px] text-muted-foreground">{props.sender.subject}</Text>
+        </View>
+      </BaseButton>
+      <Button label="Allow" icon="done" onPress={() => perform({ type: "allowSender", senderAddress: senderAddress() })} />
+      <Button
+        label="Block"
+        icon="block"
+        hint={`Hides all mail from ${senderAddress()}`}
+        onPress={() => perform({ type: "blockSender", senderAddress: senderAddress() })}
+      />
+      <Menu
+        popupClass={`${MENU_POPUP_CLASS} min-w-[200px]`}
+        offset={4}
+        trigger={<PopupTrigger label={`More ways to block ${props.sender.senderName}`} icon="chevronDown" hideLabel />}
+      >
+        <TextMenuItem
+          label={`Block everyone at ${domain()}`}
+          onSelect={() => perform({ type: "blockSendersDomain", senderAddress: senderAddress() })}
+        />
+      </Menu>
+    </View>
   );
 }
 
 /** A to-do due today or before, or one of today's reminders: tick it off or move it on. */
 function PlanItem(props: { plan: PlanRow; isFirstOfGroup: boolean }) {
-  const open = () => {
-    if (props.plan.isTodo) showTodo(props.plan.id);
-    else if (props.plan.conversationId) showConversation(props.plan.conversationId);
-    else goToPage("calendar");
-  };
-  const markDone = () =>
-    perform(
-      props.plan.isTodo
-        ? { type: "markTodoDone", todoId: props.plan.id }
-        : { type: "markReminderDone", reminderId: props.plan.id },
-    );
+  const open = () => showTodo(props.plan.id);
+  const markDone = () => perform({ type: "markTodoDone", todoId: props.plan.id });
   const moveOn = () =>
     perform(
-      props.plan.isTodo
-        ? { type: "moveTodoToDay", todoId: props.plan.id, day: today().tomorrow, dayLabel: "Tomorrow" }
-        : {
-            type: "remindAgainAt",
-            reminderId: props.plan.id,
-            at: today().inAnHour,
-            timeLabel: today().inAnHourLabel,
-          },
+      props.plan.isReminder
+        ? { type: "remindAgainAt", todoId: props.plan.id, at: today().inAnHour, timeLabel: today().inAnHourLabel }
+        : { type: "moveTodoToDay", todoId: props.plan.id, day: today().tomorrow, dayLabel: "Tomorrow" },
     );
   return (
     <TodayItem
       isFirstOfGroup={props.isFirstOfGroup}
       lead={
-        props.plan.isTodo ? (
-          <Kind icon="todo" look="bg-ok-soft" color="ok" />
-        ) : (
+        props.plan.isReminder ? (
           <Kind icon="bell" look="bg-warn-soft" color="warn" />
+        ) : (
+          <View class="h-7 w-7 items-center justify-center">
+            <DoneCheck isDone={false} colour="#9aa0aa" label={`Tick off ${props.plan.title}`} onChange={markDone} />
+          </View>
         )
       }
       title={props.plan.title}
@@ -294,29 +308,47 @@ function PlanItem(props: { plan: PlanRow; isFirstOfGroup: boolean }) {
       onOpen={open}
       actions={
         <>
-          <Button label="Done" icon="done" look="soft" onPress={markDone} />
-          <Button label={props.plan.isTodo ? "Tomorrow" : "In 1 hour"} icon="later" onPress={moveOn} />
+          <If when={props.plan.isReminder}>
+            <Button label="Done" icon="done" look="soft" onPress={markDone} />
+          </If>
+          <Button label={props.plan.isReminder ? "In 1 hour" : "Tomorrow"} icon="later" onPress={moveOn} />
         </>
       }
     />
   );
 }
 
+/** An event, or one found in an email that + Add puts in the calendar. */
 function ComingUpItem(props: { event: ComingUpEvent }) {
-  const detail = () => [props.event.dayLabel, props.event.detail].filter(Boolean).join(" · ");
+  const invitationId = () => props.event.invitationId;
   return (
-    <BaseButton
-      onPress={() => showEvent(props.event.eventId)}
-      accessibilityLabel={`${props.event.title}, ${props.event.dayLabel} ${props.event.timeLabel}`}
-      class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover"
-    >
-      <Text class="w-[52px] text-right text-[13px] font-medium text-muted-foreground">{props.event.timeLabel}</Text>
-      <View class="w-[3px] self-stretch rounded-full" style={{ backgroundColor: props.event.colour }} />
-      <View class="flex-1 gap-px">
-        <Text class="line-clamp-1 text-[13.5px] text-foreground">{props.event.title}</Text>
-        <Text class="line-clamp-1 text-xs text-muted-foreground">{detail()}</Text>
-      </View>
-    </BaseButton>
+    <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 hover:bg-hover">
+      <BaseButton
+        onPress={() => (invitationId() ? undefined : showEvent(props.event.eventId))}
+        accessibilityLabel={`${props.event.title}, ${props.event.dayHeading} ${props.event.timeLabel}`}
+        class="flex-1 flex-row items-center gap-3"
+      >
+        <Text class="w-[52px] text-right font-mono text-[13px] text-muted-foreground">{props.event.timeLabel}</Text>
+        <View
+          class={`w-[3px] self-stretch rounded-full ${invitationId() ? "border-l-[3px] border-dotted bg-transparent" : ""}`}
+          style={invitationId() ? { borderColor: props.event.colour } : { backgroundColor: props.event.colour }}
+        />
+        <View class="flex-1 gap-px">
+          <Text class="line-clamp-1 text-[13.5px] text-foreground">{props.event.title}</Text>
+          <Text class="line-clamp-1 text-xs text-muted-foreground">{props.event.detail}</Text>
+        </View>
+      </BaseButton>
+      <If when={invitationId()}>
+        {(id) => (
+          <Button
+            label={`Add ${props.event.title} to the calendar`}
+            shortLabel="Add"
+            icon="add"
+            onPress={() => addInvitationToCalendar(id())}
+          />
+        )}
+      </If>
+    </View>
   );
 }
 

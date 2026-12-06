@@ -325,14 +325,13 @@ async function selectedTextIn(bodyView: WebViewRef | undefined) {
   }
 }
 
-const PLAN_LINK_ICONS = { todo: "todo", event: "calendar", reminder: "bell", note: "note" } as const;
+const PLAN_LINK_ICONS = { todo: "todo", event: "calendar", note: "note" } as const;
 
 /** A to-do, event, reminder or note made from this email: pressing it opens it. */
 function PlanLinkChip(props: { link: PlanLink }) {
   const open = () => {
     if (props.link.kind === "todo") showTodo(props.link.id);
     if (props.link.kind === "event") showEvent(props.link.id);
-    if (props.link.kind === "reminder") goToPage("calendar");
     if (props.link.kind === "note") showNote(props.link.id);
   };
   return (

@@ -204,10 +204,7 @@ fn read_plan_links(connection: &Connection, conversation_id: &str, now: &ZonedDa
          SELECT 'event', events.id, events.title, events.starts_at, calendars.colour, events.is_all_day
          FROM events JOIN calendars ON calendars.id = events.calendar_id
          WHERE events.deleted_at IS NULL
-           AND events.from_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)
-         UNION ALL
-         SELECT 'reminder', id, title, remind_at, '#e08a00', 0 FROM reminders
-         WHERE done_at IS NULL AND from_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)",
+           AND events.from_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)",
     )?;
     let links = statement
         .query_map(params![conversation_id], |row| {
@@ -228,11 +225,7 @@ fn read_plan_links(connection: &Connection, conversation_id: &str, now: &ZonedDa
                     ))
                 }
             };
-            let name = match kind.as_str() {
-                "todo" => "To-do".to_owned(),
-                "reminder" => "Reminder".to_owned(),
-                _ => title,
-            };
+            let name = if kind == "todo" { "To-do".to_owned() } else { title };
             Ok(PlanLink {
                 label: match when {
                     Some(when) => format!("{name} · {when}"),

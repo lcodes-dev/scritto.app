@@ -13,11 +13,10 @@ use crate::brand_logos::save_brand_logo;
 use crate::calendar::add_calendar_on_this_computer;
 use crate::icalendar::all_day_seconds;
 use crate::mail_store::{NewMessage, save_new_message};
-use crate::reminders::add_reminder;
 use serde_json::json;
 
 use crate::notes::{save_note, start_note};
-use crate::todos::{add_list, add_step};
+use crate::todos::{add_list, add_step, add_todo_with_time};
 
 const DEMO_ACCOUNTS: [(&str, &str, &str, &str); 2] = [
     ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"),
@@ -211,6 +210,18 @@ pub fn create_demo_mailbox(
             },
         )?;
     }
+    save_new_message(
+        &transaction,
+        vault_folder,
+        NewMessage {
+            account_id: DEMO_ACCOUNTS[0].0,
+            mailbox: "inbox",
+            server_folder: None,
+            server_uid: None,
+            raw_message: dinner_invitation_email(now)?.as_bytes(),
+            is_read: true,
+        },
+    )?;
     save_brand_logo(&transaction, "weeklydesk.example", Some(WEEKLY_DESK_LOGO))?;
     add_demo_plans(&transaction, now)?;
     transaction.commit()?;
@@ -278,8 +289,8 @@ fn add_demo_plans(connection: &Connection, now: &ZonedDateTime) -> Result<()> {
         "UPDATE todos SET notes = 'Two weeks of testing before the launch.', remind_at = ?2 WHERE id = ?1",
         params![answer_anna, at(0, 11, 30)?],
     )?;
-    add_reminder(connection, "Call mum", at(0, 18, 0)?, None)?;
-    add_reminder(connection, "Water the plants", at(2, 10, 0)?, None)?;
+    add_todo_with_time(connection, "Call mum", at(0, 18, 0)?, None, now)?;
+    add_todo_with_time(connection, "Water the plants", at(2, 10, 0)?, None, now)?;
 
     let work = add_calendar_on_this_computer(connection, "Work", Some("#2f6bff"))?;
     let personal = add_calendar_on_this_computer(connection, "Personal", Some("#16a34a"))?;
@@ -452,6 +463,33 @@ fn newsletter_email(sent_at: Timestamp) -> String {
         mail_date(sent_at),
         NEWSLETTER_HTML
     )
+}
+
+/// Sara's invitation to dinner tomorrow at 20:00, sent yesterday.
+fn dinner_invitation_email(now: &ZonedDateTime) -> Result<String> {
+    let dinner = now
+        .date()
+        .tomorrow()?
+        .to_datetime(jiff::civil::Time::new(20, 0, 0, 0)?)
+        .to_zoned_datetime(now.time_zone().clone())?
+        .timestamp();
+    let ical_time = |moment: Timestamp| moment.strftime("%Y%m%dT%H%M%SZ").to_string();
+    Ok(format!(
+        "From: Sara Monti <sara.m@example.org>\r\nTo: lorenzo@example.com\r\n\
+         Message-ID: <dinner-isola@example.org>\r\n\
+         Subject: Dinner in Isola\r\nDate: {}\r\nMIME-Version: 1.0\r\n\
+         Content-Type: multipart/mixed; boundary=\"mixed\"\r\n\r\n\
+         --mixed\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n\
+         Booked the place in Isola for four. Tell me if Marco comes.\r\n\
+         --mixed\r\nContent-Type: text/calendar; charset=utf-8; method=REQUEST\r\n\r\n\
+         BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n\
+         UID:dinner-isola@example.org\r\nSUMMARY:Dinner in Isola\r\nLOCATION:Via Borsieri\r\n\
+         DTSTART:{}\r\nDTEND:{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n\
+         --mixed--\r\n",
+        mail_date(now.timestamp().checked_sub(jiff::SignedDuration::from_hours(20))?),
+        ical_time(dinner),
+        ical_time(dinner.checked_add(jiff::SignedDuration::from_hours(2))?)
+    ))
 }
 
 /// Newsletters and notifications for the bundles, with how many hours ago they came.

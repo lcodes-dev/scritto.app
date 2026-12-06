@@ -21,7 +21,7 @@ use crate::accounts::MailServer;
 use crate::conversation::read_raw_message;
 use crate::imap_connection::SignIn;
 use crate::mail_store::{NewMessage, save_new_message};
-use crate::reminders::tick_off_plans_for_reply;
+use crate::todos::tick_off_todos_for_reply;
 use crate::sender_addresses::read_sender_address;
 
 /// How long a sent email waits in the outbox, for Undo.
@@ -241,7 +241,7 @@ pub fn keep_sent_email(
         )?;
     }
     connection.execute("DELETE FROM drafts WHERE id = ?1", params![sent.draft_id])?;
-    tick_off_plans_for_reply(connection, &message_id, now)?;
+    tick_off_todos_for_reply(connection, &message_id, now)?;
     Ok(message_id)
 }
 

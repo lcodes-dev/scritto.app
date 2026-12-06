@@ -2,7 +2,7 @@
 // the email's subject and stays linked to it: replying ticks them off.
 import { signal, Text, View } from "nsh";
 import { Calendar, Input, Popover, TimeField } from "nsh/base";
-import { addEvent, addReminder, addTodo, todos } from "./store";
+import { addEvent, addTodo, addTodoWithTime, todos } from "./store";
 import { TypedTimeChoices } from "./TimePickers";
 import { Button, PopupTrigger } from "./ui/Button";
 import { CALENDAR_CLASSES, CalendarItem } from "./ui/CalendarItem";
@@ -121,7 +121,7 @@ export function ReminderFromEmailPopover(props: { messageId: string; subject: st
       <TypedTimeChoices
         label="Type when to remind you"
         onChoose={(choice) => {
-          addReminder(props.subject, choice.until, props.messageId);
+          addTodoWithTime(props.subject, choice.until, props.messageId);
           isOpen.set(false);
         }}
       />

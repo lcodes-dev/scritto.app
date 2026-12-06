@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use ulid::Ulid;
 
 use crate::bundles::guess_bundle;
+use crate::invitations::save_invitations;
 use crate::remote_images::has_remote_images;
 use crate::rules::run_rules_on_new_message;
 
@@ -92,6 +93,7 @@ pub fn save_new_message(connection: &Connection, vault_folder: &Path, message: N
         ],
     )?;
     if message.mailbox == "inbox" {
+        save_invitations(connection, &message_id, &parsed)?;
         run_rules_on_new_message(connection, &message_id)?;
     }
     connection.execute(

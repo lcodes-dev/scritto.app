@@ -13,6 +13,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_jmap.sql"),
     include_str!("../migrations/0008_settings.sql"),
     include_str!("../migrations/0009_notes_and_connections.sql"),
+    include_str!("../migrations/0010_reminders_are_todos.sql"),
+    include_str!("../migrations/0011_invitations.sql"),
 ];
 
 pub fn open_database(database_file: &Path) -> Result<Connection> {

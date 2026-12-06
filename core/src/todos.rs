@@ -645,6 +645,43 @@ fn list_named(connection: &Connection, name: &str) -> Result<Option<String>> {
         .optional()?)
 }
 
+/// A reminder: a to-do with a time, due on that time's day.
+pub fn add_todo_with_time(
+    connection: &Connection,
+    title: &str,
+    remind_at: i64,
+    from_message_id: Option<&str>,
+    now: &ZonedDateTime,
+) -> Result<String> {
+    let todo_id = Ulid::generate().to_string();
+    connection.execute(
+        "INSERT INTO todos (id, title, due_on, remind_at, from_message_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            todo_id,
+            title.trim(),
+            local_time(remind_at, now).date().to_string(),
+            remind_at,
+            from_message_id,
+            now.timestamp().as_second()
+        ],
+    )?;
+    Ok(todo_id)
+}
+
+/// Replying ticks off the open to-dos made from the conversation the reply is in.
+/// The to-dos of a note's lines stay: the note's lines say when they are done.
+pub fn tick_off_todos_for_reply(connection: &Connection, reply_message_id: &str, now: &ZonedDateTime) -> Result<()> {
+    connection.execute(
+        "UPDATE todos SET done_at = ?2
+         WHERE done_at IS NULL AND note_id IS NULL AND from_message_id IN (
+             SELECT id FROM messages WHERE conversation_id =
+                 (SELECT conversation_id FROM messages WHERE id = ?1))",
+        params![reply_message_id, now.timestamp().as_second()],
+    )?;
+    Ok(())
+}
+
 pub fn save_todo(connection: &Connection, todo_id: &str, changes: &TodoChanges) -> Result<()> {
     connection.execute(
         "UPDATE todos SET title = ?2, notes = ?3, due_on = ?4, remind_at = ?5, list_id = ?6 WHERE id = ?1",

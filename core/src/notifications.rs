@@ -65,26 +65,22 @@ fn candidates(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<Candid
     let mut candidates = Vec::new();
 
     let mut statement = connection.prepare(
-        "SELECT 'reminder', reminders.id, reminders.title, reminders.remind_at,
-                coalesce('conversation:' || messages.conversation_id, 'reminder:' || reminders.id)
-         FROM reminders LEFT JOIN messages ON messages.id = reminders.from_message_id
-         WHERE reminders.done_at IS NULL AND reminders.remind_at > ?1
-         UNION ALL
-         SELECT 'todo', id, title, remind_at, 'todo:' || id FROM todos
-         WHERE remind_at > ?1 AND done_at IS NULL AND deleted_at IS NULL",
+        "SELECT todos.id, todos.title, todos.remind_at,
+                coalesce('conversation:' || messages.conversation_id, 'todo:' || todos.id)
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE todos.remind_at > ?1 AND todos.done_at IS NULL AND todos.deleted_at IS NULL",
     )?;
     let rows = statement.query_map(params![now_seconds - 86_400], |row| {
-        let kind: String = row.get(0)?;
-        let id: String = row.get(1)?;
-        let remind_at: i64 = row.get(3)?;
+        let todo_id: String = row.get(0)?;
+        let remind_at: i64 = row.get(2)?;
         Ok(Candidate {
-            notification_id: format!("{kind}:{id}:{remind_at}"),
+            notification_id: format!("todo:{todo_id}:{remind_at}"),
             due_at: remind_at,
             notification: DueNotification {
-                notification_id: format!("{kind}:{id}"),
-                title: row.get(2)?,
-                body: if kind == "todo" { "To-do" } else { "Reminder" }.to_owned(),
-                opens: row.get(4)?,
+                notification_id: format!("todo:{todo_id}"),
+                title: row.get(1)?,
+                body: "Reminder".to_owned(),
+                opens: row.get(3)?,
             },
         })
     })?;
@@ -123,7 +119,7 @@ mod tests {
     use super::*;
     use crate::database;
     use crate::events::{NewEvent, add_event};
-    use crate::reminders::add_reminder;
+    use crate::todos::add_todo_with_time;
 
     fn at(time: &str) -> ZonedDateTime {
         format!("2026-12-03T{time}:00[Europe/Rome]").parse().unwrap()
@@ -133,7 +129,7 @@ mod tests {
     fn reminders_and_event_alerts_are_shown_once_when_due() {
         let mut connection = Connection::open_in_memory().unwrap();
         database::bring_schema_up_to_date(&mut connection).unwrap();
-        add_reminder(&connection, "Call mum", at("11:30").timestamp().as_second(), None).unwrap();
+        add_todo_with_time(&connection, "Call mum", at("11:30").timestamp().as_second(), None, &at("10:00")).unwrap();
         let new_event = NewEvent {
             title: "Call with Kiko".to_owned(),
             day: "2026-12-03".to_owned(),

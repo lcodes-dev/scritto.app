@@ -47,6 +47,7 @@ keymap.bind("mod+k", openCommandPalette);
 keymap.bind("escape", closeConversation);
 keymap.bind("mod+z", undoLastAction);
 keymap.bind("mod+n", () => writeEmail({ type: "new" }));
+keymap.bind("c", () => writeEmail({ type: "new" }));
 keymap.bind("e", () => {
   const shown = conversation();
   if (shown?.isInInbox) performAndClose({ type: "archiveConversation", conversationId: shown.conversationId });

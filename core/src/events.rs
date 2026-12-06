@@ -10,6 +10,7 @@ use ulid::Ulid;
 
 use crate::calendar::{CalendarChoice, add_calendar_on_this_computer, read_calendar_choices};
 use crate::icalendar::{all_day_date, all_day_seconds};
+use crate::invitations::EventFromInvitation;
 use crate::repeats::repeat_label;
 use crate::time_labels::{day_label, local_time};
 use crate::todos::{SourceEmail, read_source_email};
@@ -234,6 +235,29 @@ fn insert_event(
             is_all_day,
             from_message_id,
             todo_id
+        ],
+    )?;
+    Ok(event_id)
+}
+
+pub fn insert_event_from_invitation(connection: &Connection, invitation: &EventFromInvitation) -> Result<String> {
+    let calendar_id = calendar_for_new_events(connection)?;
+    let event_id = Ulid::generate().to_string();
+    connection.execute(
+        "INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, location, from_message_id,
+                             needs_upload, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                 (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = ?2), unixepoch())",
+        params![
+            event_id,
+            calendar_id,
+            invitation.uid,
+            invitation.title,
+            invitation.starts_at,
+            invitation.ends_at,
+            invitation.is_all_day,
+            invitation.location,
+            invitation.message_id
         ],
     )?;
     Ok(event_id)

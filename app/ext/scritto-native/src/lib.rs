@@ -289,11 +289,16 @@ impl Core {
     }
 
     /// `remind_at` is in Unix seconds.
-    pub fn add_reminder(title: String, remind_at: f64, from_message_id: Option<String>) -> Result<String> {
-        scritto()?.add_reminder(&title, remind_at as i64, from_message_id.as_deref())
+    pub fn add_todo_with_time(title: String, remind_at: f64, from_message_id: Option<String>) -> Result<String> {
+        scritto()?.add_todo_with_time(&title, remind_at as i64, from_message_id.as_deref())
     }
 
-    /// The Calendar page: a week or a month, the calendars and the reminders.
+    /// Puts an event invited to by email in the calendar. Returns the event's id.
+    pub fn add_invitation_to_calendar(invitation_id: String) -> Result<String> {
+        scritto()?.add_invitation_to_calendar(&invitation_id)
+    }
+
+    /// The Calendar page: a week or a month and the calendars.
     pub fn read_calendar_screen(view: JsonValue) -> Result<JsonValue> {
         to_json(scritto()?.read_calendar_screen(&serde_json::from_value(view)?)?)
     }

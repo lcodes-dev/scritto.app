@@ -12,9 +12,9 @@ use ts_rs::TS;
 use ulid::Ulid;
 
 use crate::icalendar::all_day_date;
-use crate::reminders::{ReminderRow, read_open_reminders};
 use crate::repeats::{RepeatingEvent, starts_between};
-use crate::time_labels::{day_label, local_time};
+use crate::invitations::NOT_IN_A_CALENDAR_YET;
+use crate::time_labels::{day_heading, local_time};
 use crate::todos::unused_colour;
 
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
@@ -40,7 +40,6 @@ pub struct CalendarScreen {
     pub mini_month: MiniMonth,
     pub calendars: Vec<CalendarChoice>,
     pub calendar_accounts: Vec<CalendarAccountRow>,
-    pub reminders: Vec<ReminderRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -97,7 +96,7 @@ pub struct DayTodo {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DayReminder {
-    pub reminder_id: String,
+    pub todo_id: String,
     pub title: String,
     pub time_label: String,
     pub minute: u32,
@@ -153,11 +152,14 @@ pub struct CalendarAccountRow {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ComingUpEvent {
+    /// Empty for an invitation found in mail.
     pub event_id: String,
+    /// An invitation found in mail, which + Add puts in the calendar.
+    pub invitation_id: Option<String>,
     /// "15:00" or "All day"
     pub time_label: String,
-    /// "Today", "Sat"
-    pub day_label: String,
+    /// "Today", "Tomorrow", "Saturday 5 December"
+    pub day_heading: String,
     pub title: String,
     pub detail: String,
     pub colour: String,
@@ -219,7 +221,7 @@ pub fn read_calendar_screen(
     let until = day_start(last_day.checked_add(1.day())?, zone);
     let occurrences = read_occurrences(connection, from, until, now)?;
     let open_todos = read_dated_todos(connection)?;
-    let reminders = read_open_reminders(connection, now)?;
+    let reminders = read_open_reminders(connection)?;
 
     let mut days = Vec::new();
     let mut day = first_day;
@@ -258,14 +260,14 @@ pub fn read_calendar_screen(
                 .collect(),
             reminders: reminders
                 .iter()
-                .filter_map(|reminder| {
-                    let moment = local_time(reminder.remind_at, now);
+                .filter_map(|(remind_at, todo_id, title, conversation_id)| {
+                    let moment = local_time(*remind_at, now);
                     (moment.date() == day).then(|| DayReminder {
-                        reminder_id: reminder.reminder_id.clone(),
-                        title: reminder.title.clone(),
+                        todo_id: todo_id.clone(),
+                        title: title.clone(),
                         time_label: moment.strftime("%H:%M").to_string(),
                         minute: (moment.hour() as u32) * 60 + moment.minute() as u32,
-                        conversation_id: reminder.conversation_id.clone(),
+                        conversation_id: conversation_id.clone(),
                     })
                 })
                 .collect(),
@@ -284,7 +286,6 @@ pub fn read_calendar_screen(
         days,
         calendars: read_calendar_choices(connection)?,
         calendar_accounts: read_calendar_accounts(connection)?,
-        reminders,
     })
 }
 
@@ -437,7 +438,8 @@ fn read_dated_todos(connection: &Connection) -> Result<Vec<(String, DayTodo)>> {
     let mut statement = connection.prepare(
         "SELECT todos.due_on, todos.id, todos.title, coalesce(todo_lists.colour, '#9aa0aa')
          FROM todos LEFT JOIN todo_lists ON todo_lists.id = todos.list_id
-         WHERE todos.due_on IS NOT NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+         WHERE todos.due_on IS NOT NULL AND todos.remind_at IS NULL AND todos.done_at IS NULL
+           AND todos.deleted_at IS NULL
          ORDER BY todos.created_at",
     )?;
     let todos = statement
@@ -453,6 +455,20 @@ fn read_dated_todos(connection: &Connection) -> Result<Vec<(String, DayTodo)>> {
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(todos)
+}
+
+/// Open to-dos with a time, as (time, to-do id, title, conversation it came from).
+fn read_open_reminders(connection: &Connection) -> Result<Vec<(i64, String, String, Option<String>)>> {
+    let mut statement = connection.prepare(
+        "SELECT todos.remind_at, todos.id, todos.title, messages.conversation_id
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE todos.remind_at IS NOT NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+         ORDER BY todos.remind_at",
+    )?;
+    let reminders = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(reminders)
 }
 
 fn read_mini_month(
@@ -538,49 +554,106 @@ fn read_calendar_accounts(connection: &Connection) -> Result<Vec<CalendarAccount
     Ok(accounts)
 }
 
-/// The next few events from now on, for Today.
+/// The next few events from now on, for Today, with the invitations found in mail
+/// that no calendar has yet.
 pub fn read_coming_up(connection: &Connection, now: &ZonedDateTime, most: usize) -> Result<Vec<ComingUpEvent>> {
     let now_seconds = now.timestamp().as_second();
     let today_start = day_start(now.date(), now.time_zone());
-    let occurrences = read_occurrences(connection, today_start, now_seconds + 14 * 86_400, now)?;
-    let coming_up = occurrences
-        .into_iter()
-        .filter(|occurrence| {
-            if occurrence.is_all_day {
-                all_day_date(occurrence.ends_at) > now.date()
-            } else {
-                occurrence.ends_at > now_seconds
-            }
-        })
-        .take(most)
-        .map(|occurrence| {
-            let day = if occurrence.is_all_day {
-                all_day_date(occurrence.starts_at).max(now.date())
-            } else {
-                local_time(occurrence.starts_at, now).date()
-            };
-            let mut details = Vec::new();
-            if !occurrence.location.is_empty() {
-                details.push(occurrence.location.clone());
-            }
-            if occurrence.is_from_email {
-                details.push("from an email".to_owned());
-            }
-            ComingUpEvent {
-                event_id: occurrence.event_id,
-                time_label: if occurrence.is_all_day {
-                    "All day".to_owned()
-                } else {
-                    local_time(occurrence.starts_at, now).strftime("%H:%M").to_string()
-                },
-                day_label: day_label(day, now.date()),
-                title: occurrence.title,
-                detail: details.join(" · "),
-                colour: occurrence.colour,
-            }
-        })
-        .collect();
-    Ok(coming_up)
+    let until = now_seconds + 14 * 86_400;
+    let has_not_ended = |starts_at: i64, ends_at: i64, is_all_day: bool| {
+        if is_all_day {
+            all_day_date(ends_at) > now.date()
+        } else {
+            ends_at > now_seconds || starts_at >= now_seconds
+        }
+    };
+    let mut coming_up: Vec<(i64, ComingUpEvent)> = Vec::new();
+    for occurrence in read_occurrences(connection, today_start, until, now)? {
+        if !has_not_ended(occurrence.starts_at, occurrence.ends_at, occurrence.is_all_day) {
+            continue;
+        }
+        let mut details = vec![occurrence.location.clone()];
+        if occurrence.is_from_email {
+            details.push("from an email".to_owned());
+        }
+        coming_up.push((
+            occurrence.starts_at,
+            coming_up_row(
+                &occurrence.title,
+                occurrence.starts_at,
+                occurrence.is_all_day,
+                &details,
+                &occurrence.colour,
+                now,
+            ),
+        ));
+        coming_up.last_mut().unwrap().1.event_id = occurrence.event_id;
+    }
+
+    let mut statement = connection.prepare(&format!(
+        "SELECT invitations.id, invitations.title, invitations.starts_at, invitations.ends_at, invitations.is_all_day,
+                invitations.location, messages.sender_name
+         FROM invitations JOIN messages ON messages.id = invitations.message_id
+         WHERE invitations.starts_at < ?2 AND invitations.ends_at >= ?1 AND {NOT_IN_A_CALENDAR_YET}
+         ORDER BY invitations.starts_at"
+    ))?;
+    let invitations = statement.query_map(params![today_start, until], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(2)?,
+            row.get::<_, i64>(3)?,
+            row.get::<_, bool>(4)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, String>(6)?,
+        ))
+    })?;
+    for invitation in invitations {
+        let (invitation_id, title, starts_at, ends_at, is_all_day, location, sender_name) = invitation?;
+        if !has_not_ended(starts_at, ends_at, is_all_day) {
+            continue;
+        }
+        let found_in = format!("Found in an email from {sender_name}");
+        let mut row = coming_up_row(&title, starts_at, is_all_day, &[location, found_in], "", now);
+        row.invitation_id = Some(invitation_id);
+        coming_up.push((starts_at, row));
+    }
+
+    coming_up.sort_by_key(|(starts_at, _)| *starts_at);
+    Ok(coming_up.into_iter().take(most).map(|(_, row)| row).collect())
+}
+
+fn coming_up_row(
+    title: &str,
+    starts_at: i64,
+    is_all_day: bool,
+    details: &[String],
+    colour: &str,
+    now: &ZonedDateTime,
+) -> ComingUpEvent {
+    let day = if is_all_day {
+        all_day_date(starts_at).max(now.date())
+    } else {
+        local_time(starts_at, now).date()
+    };
+    ComingUpEvent {
+        event_id: String::new(),
+        invitation_id: None,
+        time_label: if is_all_day {
+            "All day".to_owned()
+        } else {
+            local_time(starts_at, now).strftime("%H:%M").to_string()
+        },
+        day_heading: day_heading(day, now.date()),
+        title: title.to_owned(),
+        detail: details
+            .iter()
+            .filter(|detail| !detail.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" · "),
+        colour: colour.to_owned(),
+    }
 }
 
 /// Returns the new calendar's id.
@@ -731,14 +804,17 @@ mod tests {
             .map(|event| {
                 (
                     event.title.as_str(),
-                    event.day_label.as_str(),
+                    event.day_heading.as_str(),
                     event.time_label.as_str(),
                 )
             })
             .collect();
         assert_eq!(
             labels,
-            [("Call with Kiko", "Today", "15:00"), ("Immacolata", "Tue", "All day")]
+            [
+                ("Call with Kiko", "Today", "15:00"),
+                ("Immacolata", "Tuesday 8 December", "All day")
+            ]
         );
     }
 }

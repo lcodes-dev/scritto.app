@@ -96,6 +96,16 @@ pub fn day_label(day: Date, today: Date) -> String {
     }
 }
 
+/// "Today", "Tomorrow", "Saturday 5 December"
+pub fn day_heading(day: Date, today: Date) -> String {
+    match days_between(today, day) {
+        0 => "Today".to_owned(),
+        1 => "Tomorrow".to_owned(),
+        _ if day.year() == today.year() => day.strftime("%A %-d %B").to_string(),
+        _ => day.strftime("%A %-d %B %Y").to_string(),
+    }
+}
+
 pub fn days_between(earlier: Date, later: Date) -> i64 {
     (later - earlier).get_days() as i64
 }

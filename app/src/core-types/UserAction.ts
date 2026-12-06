@@ -8,7 +8,7 @@ timeLabel: string, } | { "type": "bringConversationBackFromLater", conversationI
 /**
  * Shown in the confirmation: "Tomorrow".
  */
-dayLabel: string, } | { "type": "markReminderDone", reminderId: string, } | { "type": "remindAgainAt", reminderId: string, at: number, 
+dayLabel: string, } | { "type": "remindAgainAt", todoId: string, at: number, 
 /**
  * Shown in the confirmation: "Today, 11:30".
  */

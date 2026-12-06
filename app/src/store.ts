@@ -413,9 +413,15 @@ export function blockTime(todoId: string) {
   return Core.blockTimeForTodo(todoId) as string;
 }
 
-export function addReminder(title: string, remindAt: number, fromMessageId: string | null) {
-  Core.addReminder(title, remindAt, fromMessageId);
+/** A reminder: a to-do with a time. */
+export function addTodoWithTime(title: string, remindAt: number, fromMessageId: string | null) {
+  Core.addTodoWithTime(title, remindAt, fromMessageId);
   askToShowNotifications();
+}
+
+/** Puts an event invited to by email in the calendar. */
+export function addInvitationToCalendar(invitationId: string) {
+  Core.addInvitationToCalendar(invitationId);
 }
 
 export function changeCalendarView(view: CalendarView) {
@@ -481,7 +487,6 @@ export function openNotification(notificationId: string) {
   }
   if (kind === "todo") showTodo(id);
   if (kind === "event") showEvent(id);
-  if (kind === "reminder") goToPage("calendar");
 }
 
 export function dismissConfirmation() {
