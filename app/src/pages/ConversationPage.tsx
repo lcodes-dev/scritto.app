@@ -298,19 +298,17 @@ function ReplyBox(props: { conversation: ConversationScreen }) {
         accessibilityLabel="Reply"
         class="min-h-[64px] text-[14px] text-foreground placeholder:text-faint"
       />
+      <If when={suggested() && !typed() ? suggested() : null}>
+        {(suggestion) => (
+          <View class="flex-row items-center gap-1.5">
+            <Text class="flex-1 text-[12.5px] text-muted-foreground">{`Draft from ${suggestion().suggestedBy}, Tab to use`}</Text>
+            <Button label="Use the draft" shortLabel="Use" look="quiet" onPress={useSuggestedReply} />
+            <Button label="Drop the draft" shortLabel="Drop" look="quiet" onPress={() => discardDraft(suggestion().draftId)} />
+          </View>
+        )}
+      </If>
       <View class="flex-row items-center gap-1.5">
-        <If
-          when={suggested() && !typed() ? suggested() : null}
-          else={<Text class="flex-1 text-[12.5px] text-muted-foreground">{`from ${props.conversation.accountName}`}</Text>}
-        >
-          {(suggestion) => (
-            <>
-              <Text class="flex-1 text-[12.5px] text-muted-foreground">{`Draft from ${suggestion().suggestedBy}, Tab to use`}</Text>
-              <Button label="Use the draft" shortLabel="Use" look="quiet" onPress={useSuggestedReply} />
-              <Button label="Drop the draft" shortLabel="Drop" look="quiet" onPress={() => discardDraft(suggestion().draftId)} />
-            </>
-          )}
-        </If>
+        <Text class="flex-1 text-[12.5px] text-muted-foreground">{`from ${props.conversation.accountName}`}</Text>
         <Button
           label="Open in a window"
           look="quiet"

@@ -32,7 +32,6 @@ pub struct ClaudeCodeAndCodexScreen {
     pub accounts: Vec<AccountPermissions>,
     /// "Today", "Yesterday", ... newest first.
     pub activity: Vec<ActivityGroup>,
-    pub activity_count: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -156,7 +155,6 @@ pub fn read_claude_code_and_codex_screen(
         .into_iter()
         .map(|(name, tool)| read_app_row(connection, name, tool, now))
         .collect::<Result<Vec<_>>>()?;
-    let activity = read_activity(connection, now)?;
     Ok(ClaudeCodeAndCodexScreen {
         is_on,
         on_since_label: match on_since {
@@ -167,8 +165,7 @@ pub fn read_claude_code_and_codex_screen(
         same_for_every_account: settings::is_on(connection, "ai_same_for_every_account")?,
         can_read_todos_and_notes: settings::is_on(connection, "ai_read_plans")?,
         accounts: read_account_permissions(connection)?,
-        activity_count: activity.iter().map(|group| group.rows.len() as u32).sum(),
-        activity,
+        activity: read_activity(connection, now)?,
     })
 }
 

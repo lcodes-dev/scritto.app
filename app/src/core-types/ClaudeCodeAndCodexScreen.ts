@@ -15,4 +15,4 @@ onSinceLabel: string, apps: Array<AiAppRow>, sameForEveryAccount: boolean, canRe
 /**
  * "Today", "Yesterday", ... newest first.
  */
-activity: Array<ActivityGroup>, activityCount: number, };
+activity: Array<ActivityGroup>, };

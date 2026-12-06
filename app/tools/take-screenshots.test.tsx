@@ -1,5 +1,6 @@
-// Screenshots of the main screens, drawn by a real platform. The tests are in tests/, so this only runs when asked:
-//   nsh test --target linux tools/take-screenshots.test.tsx   (or --target macos)
+// Screenshots of the main screens, drawn by a real platform. The tests are in tests/, so this only runs when asked,
+// with tools/act-as-claude-code.sh running beside it:
+//   tools/act-as-claude-code.sh & nsh test --target linux tools/take-screenshots.test.tsx   (or --target macos)
 import { open, test } from "nsh/test";
 
 test("main screens in light and dark", async () => {
@@ -68,6 +69,26 @@ test("main screens in light and dark", async () => {
   await app.press("label:Connections");
   await app.wait(300);
   await app.screenshot("screenshots/13-connections.png");
+
+  await app.press("label:Claude Code and Codex, off");
+  await app.press("label:On this computer");
+  await app.waitFor("text:● Running");
+  await app.press("label:Same for every account");
+  for (const permission of ["Read", "Drafts", "To-dos, notes"]) {
+    await app.press(`label:${permission} for lorenzo@example.com`);
+  }
+  await app.press("label:Read to-dos and notes");
+  await app.waitFor("text:Review", { timeout: 30_000 });
+  await app.press("label:Setup command for Claude Code");
+  await app.wait(500);
+  await app.screenshot("screenshots/16-claude-code-and-codex.png");
+  await app.scroll("text:What they can do", 600);
+  await app.wait(300);
+  await app.screenshot("screenshots/17-claude-code-and-codex-activity.png");
+  await app.press("text:Review");
+  await app.wait(1000);
+  await app.screenshot("screenshots/18-conversation-reply-draft.png");
+  await app.keyboard.press("escape");
 
   await app.press("text:Settings");
   await app.wait(300);

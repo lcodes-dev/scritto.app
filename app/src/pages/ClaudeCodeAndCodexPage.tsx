@@ -13,7 +13,6 @@ import {
   reviewAiActivity,
   setAiPermission,
   setSameAiPermissionsForEveryAccount,
-  settings,
   switchSetting,
   undoAiActivity,
 } from "../store";
@@ -30,7 +29,7 @@ const PERMISSION_COLUMNS: { permission: AiPermission | null; label: string }[] =
 
 export function ClaudeCodeAndCodexPage() {
   const screen = () => claudeCodeAndCodex();
-  const readTodosAndNotes = () => settings().switches.find((choice) => choice.setting === "ai_read_plans")!;
+  const activityCount = () => screen().activity.reduce((count, group) => count + group.rows.length, 0);
   return (
     <View class="flex-1">
       <PageHeader title="Claude Code and Codex" />
@@ -89,18 +88,18 @@ export function ClaudeCodeAndCodexPage() {
             </Text>
             <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
               <View class="flex-1 gap-px">
-                <Text class="text-[13.5px] font-medium text-foreground">{readTodosAndNotes().name}</Text>
-                <Text class="text-[12.5px] text-muted-foreground">{readTodosAndNotes().detail}</Text>
+                <Text class="text-[13.5px] font-medium text-foreground">Read to-dos and notes</Text>
+                <Text class="text-[12.5px] text-muted-foreground">Shared across all accounts, with the calendar</Text>
               </View>
               <OnOffSwitch
-                label={readTodosAndNotes().name}
-                isOn={readTodosAndNotes().isOn}
+                label="Read to-dos and notes"
+                isOn={screen().canReadTodosAndNotes}
                 onChange={(isOn) => switchSetting("ai_read_plans", isOn)}
               />
             </View>
           </Card>
 
-          <SectionLabel text="Activity" count={screen().activityCount} />
+          <SectionLabel text="Activity" count={activityCount()} />
           <Card>
             <Each of={screen().activity} key={(group) => group.title}>
               {(group) => (

@@ -26,8 +26,8 @@ export function ConnectionsPage() {
       <Scroll class="flex-1">
         <PageColumn>
           <Text class="px-1 pb-1 text-[13.5px] text-muted-foreground">
-            Import work from the tools you use into To-do. Imports go one way for now: items come in with a link that
-            opens them in their own app, and nothing is written back.
+            Let Claude Code and Codex help with your mail, and import work from the tools you use into To-do. Imports go
+            one way for now: items come in with a link that opens them in their own app, and nothing is written back.
           </Text>
           <SectionLabel text="Connected" count={connections().connected.length + 1} />
           <Card>
