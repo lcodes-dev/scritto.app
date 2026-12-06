@@ -46,6 +46,7 @@ function paletteCommands(): PaletteCommand[] {
     },
     { id: "add-account", label: "Add an account", group: "Go to", run: () => goToPage("addAccount") },
     { id: "rules", label: "Rules", keywords: ["filter", "automatic"], group: "Go to", run: () => goToPage("rules") },
+    { id: "blocked", label: "Blocked senders", keywords: ["unblock", "filter"], group: "Go to", run: () => goToPage("blockedSenders") },
     {
       id: "checkForUpdates",
       label: "Check for updates…",
@@ -67,7 +68,7 @@ function paletteCommands(): PaletteCommand[] {
       group: "Go to",
       run: () => goToPage("senderAddresses"),
     },
-    { id: "write", label: "Write an email", group: "Mail", shortcut: "mod+n", run: () => writeEmail({ type: "new" }) },
+    { id: "write", label: "New message", keywords: ["write", "compose"], group: "Mail", shortcut: "c", run: () => writeEmail({ type: "new" }) },
     { id: "undo", label: "Undo", group: "Mail", shortcut: "mod+z", run: undoLastAction },
     { id: "new-todo", label: "New to-do", keywords: ["task"], group: "Plan", run: () => goToPage("todo") },
     { id: "new-event", label: "New event", keywords: ["meeting", "calendar"], group: "Plan", run: addEventInTheNextHour },
