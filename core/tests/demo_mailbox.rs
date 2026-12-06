@@ -523,6 +523,19 @@ fn today_lists_todos_and_reminders_due_and_the_events_coming_up() {
 }
 
 #[test]
+fn new_senders_wait_above_the_inbox_unless_the_person_lets_them_straight_in() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let held = scritto.read_inbox_screen(&everything(), 0, 50).unwrap();
+    assert_eq!(held.new_senders.len(), 1);
+
+    scritto.switch_setting("hold_new_senders", false).unwrap();
+
+    let let_in = scritto.read_inbox_screen(&everything(), 0, 50).unwrap();
+    assert!(let_in.new_senders.is_empty());
+    assert_eq!(let_in.conversation_count, held.conversation_count + 1);
+}
+
+#[test]
 fn to_reply_lists_answers_to_my_emails_that_wait_for_mine() {
     let (_profile, scritto) = demo_with_messages(30);
     let today = scritto.read_today_screen().unwrap();

@@ -14,6 +14,7 @@ use ulid::Ulid;
 use crate::icalendar::all_day_date;
 use crate::invitations::NOT_IN_A_CALENDAR_YET;
 use crate::repeats::{RepeatingEvent, starts_between};
+use crate::settings;
 use crate::time_labels::{day_heading, local_time};
 use crate::todos::unused_colour;
 
@@ -40,6 +41,9 @@ pub struct CalendarScreen {
     pub mini_month: MiniMonth,
     pub calendars: Vec<CalendarChoice>,
     pub calendar_accounts: Vec<CalendarAccountRow>,
+    /// What the View menu switches on.
+    pub shows_todos: bool,
+    pub shows_reminders: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -220,8 +224,18 @@ pub fn read_calendar_screen(
     let from = day_start(first_day, zone);
     let until = day_start(last_day.checked_add(1.day())?, zone);
     let occurrences = read_occurrences(connection, from, until, now)?;
-    let open_todos = read_dated_todos(connection)?;
-    let reminders = read_open_reminders(connection)?;
+    let shows_todos = settings::is_on(connection, "calendar_todos")?;
+    let shows_reminders = settings::is_on(connection, "calendar_reminders")?;
+    let open_todos = if shows_todos {
+        read_dated_todos(connection)?
+    } else {
+        Vec::new()
+    };
+    let reminders = if shows_reminders {
+        read_open_reminders(connection)?
+    } else {
+        Vec::new()
+    };
 
     let mut days = Vec::new();
     let mut day = first_day;
@@ -286,6 +300,8 @@ pub fn read_calendar_screen(
         days,
         calendars: read_calendar_choices(connection)?,
         calendar_accounts: read_calendar_accounts(connection)?,
+        shows_todos,
+        shows_reminders,
     })
 }
 
@@ -617,7 +633,14 @@ pub fn read_coming_up(connection: &Connection, now: &ZonedDateTime, most: usize)
             continue;
         }
         let found_in = format!("Found in an email from {sender_name}");
-        let mut row = coming_up_row(&title, starts_at, is_all_day, &[location, found_in], INVITATION_COLOUR, now);
+        let mut row = coming_up_row(
+            &title,
+            starts_at,
+            is_all_day,
+            &[location, found_in],
+            INVITATION_COLOUR,
+            now,
+        );
         row.invitation_id = Some(invitation_id);
         coming_up.push((starts_at, row));
     }

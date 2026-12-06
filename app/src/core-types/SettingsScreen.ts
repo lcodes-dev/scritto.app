@@ -9,7 +9,7 @@ mcpAddress: string, mcpKey: string,
 /**
  * Blocked addresses, and "@domain" for blocked domains.
  */
-blockedSenders: Array<string>, 
+blockedSenders: Array<string>, ruleCount: number, 
 /**
  * One of `THEMES`.
  */

@@ -1,7 +1,7 @@
 // Calendar: a week of hours or a month of days, with the calendars, a small
 // month on the left and the picked event on the right.
 import { Scroll, signal, Text, View } from "nsh";
-import { Button as BaseButton, Checkbox } from "nsh/base";
+import { Button as BaseButton, Checkbox, Menu, MenuItem } from "nsh/base";
 import { AddCalendarDialog } from "../AddCalendarDialog";
 import type { CalendarChoice } from "../core-types/CalendarChoice";
 import type { CalendarDay } from "../core-types/CalendarDay";
@@ -12,14 +12,17 @@ import {
   calendar,
   calendarView,
   changeCalendarView,
+  goToPage,
   showCalendar,
   showEvent,
   showTodo,
   shownEvent,
+  switchCalendarSetting,
 } from "../store";
-import { Button } from "../ui/Button";
+import { Button, PopupTrigger } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { PageHeader } from "../ui/Layout";
+import { MENU_POPUP_CLASS } from "../ui/TextMenuItem";
 
 const HOUR_HEIGHT = 48;
 const MINUTE_HEIGHT = HOUR_HEIGHT / 60;
@@ -52,6 +55,7 @@ export function CalendarPage() {
           <ViewToggle label="Week" isChosen={isWeek()} onPress={() => changeCalendarView({ ...calendarView(), kind: "week" })} />
           <ViewToggle label="Month" isChosen={!isWeek()} onPress={() => changeCalendarView({ ...calendarView(), kind: "month" })} />
         </View>
+        <ViewMenu />
         <Button
           label="Event"
           icon="add"
@@ -91,6 +95,39 @@ export function CalendarPage() {
       </View>
       <AddCalendarDialog isOpen={isAddingCalendar()} onClose={() => isAddingCalendar.set(false)} />
     </View>
+  );
+}
+
+const todosLabel = (count: number) => (count === 1 ? "1 to-do" : `${count} to-dos`);
+
+/** What else the calendar shows besides events. */
+function ViewMenu() {
+  return (
+    <Menu
+      popupClass={`${MENU_POPUP_CLASS} min-w-[220px]`}
+      offset={4}
+      align="end"
+      trigger={<PopupTrigger label="View" icon="chevronDown" />}
+    >
+      <ViewMenuItem label="To-dos with a date" setting="calendar_todos" isOn={calendar().showsTodos} />
+      <ViewMenuItem label="Reminders" setting="calendar_reminders" isOn={calendar().showsReminders} />
+    </Menu>
+  );
+}
+
+function ViewMenuItem(props: { label: string; setting: string; isOn: boolean }) {
+  return (
+    <MenuItem
+      onSelect={() => switchCalendarSetting(props.setting, !props.isOn)}
+      class="h-8 flex-row items-center gap-2 rounded-md px-2 hover:bg-hover focus:bg-hover"
+    >
+      <View class="w-4">
+        <If when={props.isOn}>
+          <Icon name="done" size={14} color="foreground" />
+        </If>
+      </View>
+      <Text class="text-[13px] text-foreground">{props.label}</Text>
+    </MenuItem>
   );
 }
 
@@ -152,7 +189,7 @@ function SmallMonth() {
 
 function CalendarToggle(props: { choice: CalendarChoice }) {
   return (
-    <View class="h-7 flex-row items-center gap-2 px-1">
+    <View class="flex-row items-center gap-2 px-1 py-1">
       <Checkbox
         checked={props.choice.isShown}
         onChange={({ checked }) => showCalendar(props.choice.calendarId, checked)}
@@ -167,8 +204,8 @@ function CalendarToggle(props: { choice: CalendarChoice }) {
       />
       <View class="flex-1">
         <Text class="line-clamp-1 text-[12.5px] text-foreground">{props.choice.name}</Text>
+        <Text class="line-clamp-1 text-[11px] text-faint">{props.choice.detail}</Text>
       </View>
-      <Text class="line-clamp-1 max-w-[90px] text-[11px] text-faint">{props.choice.detail}</Text>
     </View>
   );
 }
@@ -205,18 +242,16 @@ function WeekGrid() {
                 <Each of={day().allDayEvents} key={(event) => event.eventId}>
                   {(event) => <AllDayEvent event={event()} />}
                 </Each>
-                <Each of={day().todos} key={(todo) => todo.todoId}>
-                  {(todo) => (
-                    <BaseButton
-                      onPress={() => showTodo(todo().todoId)}
-                      accessibilityLabel={`To-do: ${todo().title}`}
-                      class="flex-row items-center gap-1 rounded px-1 py-0.5 hover:bg-hover"
-                    >
-                      <View class="h-2.5 w-2.5 rounded-full border-[1.5px]" style={{ borderColor: todo().colour }} />
-                      <Text class="line-clamp-1 flex-1 text-[11.5px] text-foreground">{todo().title}</Text>
-                    </BaseButton>
-                  )}
-                </Each>
+                <If when={day().todos.length > 0}>
+                  <BaseButton
+                    onPress={() => goToPage("todo")}
+                    accessibilityLabel={`${todosLabel(day().todos.length)} on ${day().weekdayLabel} ${day().numberLabel}`}
+                    class="flex-row items-center gap-1 rounded px-1 py-0.5 hover:bg-hover"
+                  >
+                    <View class="h-2.5 w-2.5 rounded-full border-[1.5px] border-faint" />
+                    <Text class="text-[11.5px] text-muted-foreground">{todosLabel(day().todos.length)}</Text>
+                  </BaseButton>
+                </If>
               </View>
             )}
           </Each>
@@ -268,11 +303,11 @@ function DayColumn(props: { day: CalendarDay }) {
           <BaseButton
             onPress={() => showTodo(reminder().todoId)}
             accessibilityLabel={`Reminder: ${reminder().title}, ${reminder().timeLabel}`}
-            class="absolute left-0.5 right-0.5 flex-row items-center gap-1"
-            style={{ top: reminder().minute * MINUTE_HEIGHT - 7 }}
+            class="absolute left-0.5 right-0.5 flex-row items-center gap-1 rounded-full bg-warn-soft px-1.5 py-px"
+            style={{ top: reminder().minute * MINUTE_HEIGHT - 8 }}
           >
             <Icon name="bell" size={11} color="warn" />
-            <Text class="line-clamp-1 flex-1 text-[10.5px] font-medium text-warn">{reminder().title}</Text>
+            <Text class="line-clamp-1 flex-1 text-[10.5px] font-medium text-warn">{`${reminder().timeLabel} ${reminder().title}`}</Text>
           </BaseButton>
         )}
       </Each>

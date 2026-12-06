@@ -1,13 +1,14 @@
 // Connections: GitHub, Jira, Linear and Todoist, whose open work comes into
-// To-do. Imports go one way; each to-do opens its item in its own app.
+// To-do, one line each. Imports go one way; each to-do opens its item in its own app.
 import { openUrl, Scroll, signal, Text, View } from "nsh";
+import { Menu } from "nsh/base";
 import type { ConnectionRow } from "../core-types/ConnectionRow";
 import type { ServiceToAdd } from "../core-types/ServiceToAdd";
 import { addConnection, connections, removeConnection, syncConnection } from "../store";
-import { Button } from "../ui/Button";
+import { Button, PopupTrigger } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { Icon, type IconName } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
+import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
 const SERVICE_COLOURS: Record<string, string> = {
   github: "#24292f",
@@ -23,31 +24,25 @@ export function ConnectionsPage() {
       <Scroll class="flex-1">
         <PageColumn>
           <Text class="px-1 pb-1 text-[13.5px] text-muted-foreground">
-            Bring the work assigned to you into To-do. Imports go one way: each item links to its own app, and nothing
-            is written back.
+            Import work from the tools you use into To-do. Imports go one way for now: items come in with a link that
+            opens them in their own app, and nothing is written back.
           </Text>
           <If when={connections().connected.length > 0}>
             <SectionLabel text="Connected" count={connections().connected.length} />
-            <View class="gap-2.5">
+            <Card>
               <Each of={connections().connected} key={(row) => row.connectionId}>
                 {(row) => <ConnectedService row={row()} />}
               </Each>
-            </View>
+            </Card>
           </If>
           <If when={connections().servicesToAdd.length > 0}>
             <SectionLabel text="Add a connection" />
-            <View class="gap-2.5">
+            <View class="flex-row flex-wrap gap-3">
               <Each of={connections().servicesToAdd} key={(service) => service.service}>
                 {(service) => <ServiceToConnect service={service()} />}
               </Each>
             </View>
           </If>
-          <SectionLabel text="How it works" />
-          <Card>
-            <HowItWorksRow icon="sync" text="Checks every 5 minutes while Scritto is open, and when you press Sync now." />
-            <HowItWorksRow icon="block" text="Tokens stay in the system keychain and go only to their service." />
-            <HowItWorksRow icon="done" text="An item closed in its app is ticked off here at the next check." />
-          </Card>
         </PageColumn>
       </Scroll>
     </View>
@@ -65,39 +60,32 @@ function ServiceTile(props: { service: string; name: string }) {
   );
 }
 
+/** One line on what it is and where its items go, with Sync now and Disconnect in its menu. */
 function ConnectedService(props: { row: ConnectionRow }) {
   const row = () => props.row;
-  const isSyncing = signal(false);
-  const syncNow = async () => {
-    isSyncing.set(true);
-    await syncConnection(row().connectionId);
-    isSyncing.set(false);
-  };
   return (
-    <Card>
-      <View class="flex-row items-center gap-3 px-4 py-3">
-        <ServiceTile service={row().service} name={row().name} />
-        <View class="flex-1 gap-px">
+    <View class="flex-row items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
+      <ServiceTile service={row().service} name={row().name} />
+      <View class="flex-1 gap-px">
+        <Text class="line-clamp-1 text-[13px] text-muted-foreground">
           <Text class="text-[14px] font-semibold text-foreground">{row().name}</Text>
-          <Text class="text-[12.5px] text-muted-foreground">{row().detail}</Text>
-        </View>
-        <Button label={isSyncing() ? "Syncing…" : `Sync ${row().name} now`} shortLabel={isSyncing() ? "Syncing…" : "Sync now"} icon="sync" onPress={syncNow} />
-        <Button
-          label={`Disconnect ${row().name}`}
-          shortLabel="Disconnect"
-          look="quiet"
-          onPress={() => removeConnection(row().connectionId)}
-        />
+          {`  ${row().detail}`}
+        </Text>
+        <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">{`${row().imports} → To-do`}</Text>
+        <If when={row().syncProblem}>
+          <Text class="text-[12.5px] text-destructive">{row().syncProblem}</Text>
+        </If>
       </View>
-      <View class="flex-row items-center gap-2 border-t border-border px-4 py-2.5">
-        <Icon name="todo" size={14} color="faint" />
-        <Text class="flex-1 text-[13px] text-foreground">{row().imports}</Text>
-        <Text class="text-xs text-muted-foreground">To-do</Text>
-      </View>
-      <If when={row().syncProblem}>
-        <Text class="border-t border-border px-4 py-2.5 text-[12.5px] text-destructive">{row().syncProblem}</Text>
-      </If>
-    </Card>
+      <Menu
+        popupClass={`${MENU_POPUP_CLASS} min-w-[180px]`}
+        offset={4}
+        align="end"
+        trigger={<PopupTrigger label={`More for ${row().name}`} icon="more" hideLabel />}
+      >
+        <TextMenuItem label="Sync now" onSelect={() => syncConnection(row().connectionId)} />
+        <TextMenuItem label="Disconnect" onSelect={() => removeConnection(row().connectionId)} />
+      </Menu>
+    </View>
   );
 }
 
@@ -124,7 +112,7 @@ function ServiceToConnect(props: { service: ServiceToAdd }) {
     isChecking.set(false);
   }
   return (
-    <Card>
+    <View class="min-w-[300px] flex-1 overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm">
       <View class="flex-row items-center gap-3 px-4 py-3">
         <ServiceTile service={service().service} name={service().name} />
         <View class="flex-1 gap-px">
@@ -159,15 +147,6 @@ function ServiceToConnect(props: { service: ServiceToAdd }) {
           </View>
         </View>
       </If>
-    </Card>
-  );
-}
-
-function HowItWorksRow(props: { icon: IconName; text: string }) {
-  return (
-    <View class="flex-row items-center gap-2.5 border-t border-border px-4 py-2.5 first:border-t-0">
-      <Icon name={props.icon} size={15} color="muted-foreground" />
-      <Text class="flex-1 text-[13px] text-foreground">{props.text}</Text>
     </View>
   );
 }

@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, bundle_name, read_bundle_cards};
 use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, from_a_new_sender, read_new_senders};
+use crate::settings;
 use crate::time_labels::{day_section_label, later_label, local_time, short_time_label};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -163,7 +164,7 @@ pub fn read_inbox_screen(
     if filters.only_with_attachments {
         add_condition("conversations.has_attachments", vec![]);
     }
-    if is_whole_inbox {
+    if is_whole_inbox && settings::is_on(connection, "hold_new_senders")? {
         add_condition(&format!("NOT ({})", from_a_new_sender(now)?), vec![]);
     }
 

@@ -16,6 +16,7 @@ import { InboxPage } from "./src/pages/InboxPage";
 import { LicencePage } from "./src/pages/LicencePage";
 import { NotesPage } from "./src/pages/NotesPage";
 import { RulesPage } from "./src/pages/RulesPage";
+import { BlockedSendersPage } from "./src/pages/BlockedSendersPage";
 import { SettingsPage } from "./src/pages/SettingsPage";
 import { SenderAddressesPage } from "./src/pages/SenderAddressesPage";
 import { TodayPage } from "./src/pages/TodayPage";
@@ -112,6 +113,9 @@ function CurrentPage() {
       </If>
       <If when={page() === "senderAddresses"}>
         <SenderAddressesPage />
+      </If>
+      <If when={page() === "blockedSenders"}>
+        <BlockedSendersPage />
       </If>
       <If when={page() === "settings"}>
         <SettingsPage />

@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::BUNDLE_OF_NEWEST;
+use crate::settings;
 use crate::time_labels::short_time_label;
 
 /// An SQL condition on a message called `newest`.
@@ -66,7 +67,11 @@ pub fn from_a_new_sender(now: &ZonedDateTime) -> Result<String> {
     ))
 }
 
+/// Empty while the person lets new senders straight into the inbox.
 pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<NewSender>> {
+    if !settings::is_on(connection, "hold_new_senders")? {
+        return Ok(Vec::new());
+    }
     let mut statement = connection.prepare(&format!(
         "SELECT newest.sender_address, newest.sender_name, conversations.id, newest.subject, newest.preview,
                 max(conversations.shown_at) AS shown_at

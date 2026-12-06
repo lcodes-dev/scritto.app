@@ -118,9 +118,10 @@ test("a reply typed under the conversation is sent from there", async () => {
 });
 
 // Follows the test that blocks the bank's sender.
-test("a blocked sender is listed in Settings until they are unblocked", async () => {
+test("a blocked sender is listed under Settings until they are unblocked", async () => {
   const app = await openWithDemoMail();
   await app.press("text:Settings");
+  await app.press("text:Blocked senders");
   await app.waitFor("text:One sender");
   await app.press("label:Unblock");
   await app.waitFor("text:Nobody blocked.");

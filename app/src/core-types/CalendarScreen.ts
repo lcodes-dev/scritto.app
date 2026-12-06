@@ -8,4 +8,8 @@ export type CalendarScreen = {
 /**
  * "30 Nov – 6 Dec 2026" or "December 2026"
  */
-title: string, previousDay: string, nextDay: string, today: string, days: Array<CalendarDay>, miniMonth: MiniMonth, calendars: Array<CalendarChoice>, calendarAccounts: Array<CalendarAccountRow>, };
+title: string, previousDay: string, nextDay: string, today: string, days: Array<CalendarDay>, miniMonth: MiniMonth, calendars: Array<CalendarChoice>, calendarAccounts: Array<CalendarAccountRow>, 
+/**
+ * What the View menu switches on.
+ */
+showsTodos: boolean, showsReminders: boolean, };

@@ -9,11 +9,16 @@ use serde::Serialize;
 use ts_rs::TS;
 
 /// Switches as (setting name, name shown, what it allows).
-pub const SWITCHES: [(&str, &str, &str); 6] = [
+pub const SWITCHES: [(&str, &str, &str); 9] = [
     (
         "notifications",
         "Notifications",
         "Reminders, to-dos and events that are due",
+    ),
+    (
+        "hold_new_senders",
+        "Hold mail from new senders for review",
+        "Allow or block first-time senders before they reach the inbox",
     ),
     (
         "mcp",
@@ -28,6 +33,12 @@ pub const SWITCHES: [(&str, &str, &str); 6] = [
     ),
     ("mcp_todos", "To-dos", "List to-dos and add new ones"),
     ("mcp_calendar", "Calendar", "Read the calendar's events"),
+    (
+        "calendar_todos",
+        "To-dos with a date",
+        "Shown in the calendar on their day",
+    ),
+    ("calendar_reminders", "Reminders", "Shown in the calendar at their time"),
 ];
 
 /// The looks the app comes in; the first is the one it starts with.
@@ -36,7 +47,12 @@ pub const THEMES: [&str; 6] = ["paper", "graphite", "adwaita", "sage", "midnight
 pub const APPEARANCES: [&str; 3] = ["auto", "light", "dark"];
 
 /// On until the person switches them off; every other switch starts off.
-const ON_AT_FIRST: [&str; 1] = ["notifications"];
+const ON_AT_FIRST: [&str; 4] = [
+    "notifications",
+    "hold_new_senders",
+    "calendar_todos",
+    "calendar_reminders",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +64,7 @@ pub struct SettingsScreen {
     pub mcp_key: String,
     /// Blocked addresses, and "@domain" for blocked domains.
     pub blocked_senders: Vec<String>,
+    pub rule_count: u32,
     /// One of `THEMES`.
     pub theme: String,
     /// One of `APPEARANCES`.
@@ -88,6 +105,7 @@ pub fn read_settings_screen(connection: &Connection, mcp_address: &str) -> Resul
             String::new()
         },
         blocked_senders: blocked_senders(connection)?,
+        rule_count: connection.query_row("SELECT count(*) FROM rules", [], |row| row.get(0))?,
         theme: read_text(connection, "theme")?.unwrap_or_else(|| THEMES[0].to_owned()),
         appearance: read_text(connection, "appearance")?.unwrap_or_else(|| APPEARANCES[0].to_owned()),
     })

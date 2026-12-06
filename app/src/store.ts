@@ -54,6 +54,7 @@ export type Page =
   | "addAccount"
   | "senderAddresses"
   | "rules"
+  | "blockedSenders"
   | "settings"
   | "archivedAccount";
 
@@ -424,6 +425,11 @@ export function addInvitationToCalendar(invitationId: string) {
   Core.addInvitationToCalendar(invitationId);
 }
 
+export function switchCalendarSetting(setting: string, isOn: boolean) {
+  Core.switchSetting(setting, isOn);
+  calendarScreen.set(readCalendarScreen());
+}
+
 export function changeCalendarView(view: CalendarView) {
   chosenCalendarView.set(view);
   calendarScreen.set(readCalendarScreen());
@@ -629,7 +635,9 @@ function readScreensOnDisplay() {
   }
   if (currentPage() === "senderAddresses") senderAddressesScreen.set(readSenderAddressesScreen());
   if (currentPage() === "rules") rulesScreen.set(Core.readRulesScreen() as RulesScreen);
-  if (currentPage() === "settings") settingsScreen.set(Core.readSettingsScreen() as SettingsScreen);
+  if (currentPage() === "settings" || currentPage() === "blockedSenders") {
+    settingsScreen.set(Core.readSettingsScreen() as SettingsScreen);
+  }
   if (currentPage() === "todo") {
     todoScreen.set(readTodoScreen());
     const todo = shownTodoDetail();

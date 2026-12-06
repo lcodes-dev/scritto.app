@@ -1,15 +1,15 @@
-// Settings: the accounts, writing (signatures and rules), the theme, notifications, the
-// MCP server through which AI apps on this computer can use Scritto, and the
-// blocked senders. Each thing AI apps may do has its own switch, and emails
-// they write only open here, for the person to send.
+// Settings: the theme, the accounts, notifications and signatures, filtering
+// (new senders, rules, blocked senders), and the MCP server through which AI
+// apps on this computer can use Scritto. Each thing AI apps may do has its own
+// switch, and emails they write only open here, for the person to send.
 import { Clipboard, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Switch } from "nsh/base";
 import { AccountRow } from "../AccountRow";
 import type { SettingSwitch } from "../core-types/SettingSwitch";
-import { chooseLook, goToPage, perform, settings, sidebar, switchSetting, type Page } from "../store";
+import { chooseLook, goToPage, settings, sidebar, switchSetting, type Page } from "../store";
 import { THEMES, type ThemeChoice } from "../themes";
 import { Button } from "../ui/Button";
-import { Icon, type IconName } from "../ui/Icon";
+import { Icon } from "../ui/Icon";
 import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 
 export function SettingsPage() {
@@ -24,27 +24,6 @@ export function SettingsPage() {
       <Scroll class="flex-1">
         <PageColumn>
           <Text class="px-1 pb-1 text-[13.5px] text-muted-foreground">Everything here lives on this computer.</Text>
-          <SectionLabel text="Accounts" />
-          <Card>
-            <Each of={sidebar().accounts} key={(account) => account.accountId}>
-              {(account) => <AccountRow account={account()} />}
-            </Each>
-            <View class="border-t border-border px-4 py-2.5 first:border-t-0">
-              <View class="flex-row">
-                <Button label="Add account" icon="add" onPress={() => goToPage("addAccount")} />
-              </View>
-            </View>
-          </Card>
-          <SectionLabel text="Writing and sorting" />
-          <Card>
-            <PageRow
-              icon="mail"
-              name="Sender addresses and signatures"
-              detail="The addresses you write from, each with its own signature"
-              target="senderAddresses"
-            />
-            <PageRow icon="rules" name="Rules" detail="What happens to mail once you have read it" target="rules" />
-          </Card>
           <SectionLabel text="Appearance" />
           <Card>
             <View class="flex-row flex-wrap gap-2.5 p-3.5">
@@ -64,9 +43,31 @@ export function SettingsPage() {
               </View>
             </View>
           </Card>
+          <SectionLabel text="Accounts" />
+          <Card>
+            <Each of={sidebar().accounts} key={(account) => account.accountId}>
+              {(account) => <AccountRow account={account()} />}
+            </Each>
+            <View class="border-t border-border px-4 py-2.5 first:border-t-0">
+              <View class="flex-row">
+                <Button label="Add account" icon="add" onPress={() => goToPage("addAccount")} />
+              </View>
+            </View>
+          </Card>
           <SectionLabel text="General" />
           <Card>
             <SwitchRow choice={switchNamed("notifications")} />
+            <PageRow
+              name="Sender addresses and signatures"
+              detail="The addresses you write from, each with its own signature"
+              target="senderAddresses"
+            />
+          </Card>
+          <SectionLabel text="Filtering" />
+          <Card>
+            <SwitchRow choice={switchNamed("hold_new_senders")} />
+            <PageRow name="Rules" summary={countLabel(settings().ruleCount, "rule", "rules")} target="rules" />
+            <PageRow name="Blocked senders" summary={blockedSummary()} target="blockedSenders" />
           </Card>
           <SectionLabel text="AI apps" />
           <Card>
@@ -94,30 +95,6 @@ export function SettingsPage() {
             AI apps reach Scritto only from this computer, only while Scritto is open, and never send an email
             themselves.
           </Text>
-          <SectionLabel text="Blocked senders" />
-          <Card>
-            <Each of={settings().blockedSenders} key={(blocked) => blocked}>
-              {(blocked) => (
-                <View class="flex-row items-center gap-2.5 border-t border-border px-4 py-2.5 first:border-t-0">
-                  <View class="h-7 w-7 items-center justify-center rounded-full bg-selected">
-                    <Icon name="block" size={15} />
-                  </View>
-                  <View class="flex-1 gap-px">
-                    <Text class="text-[13.5px] font-medium text-foreground">
-                      {blocked().startsWith("@") ? `Everyone at ${blocked()}` : blocked()}
-                    </Text>
-                    <Text class="text-[12.5px] text-muted-foreground">
-                      {blocked().startsWith("@") ? "Whole domain" : "One sender"}
-                    </Text>
-                  </View>
-                  <Button label="Unblock" onPress={() => perform({ type: "unblockSender", senderOrDomain: blocked() })} />
-                </View>
-              )}
-            </Each>
-            <If when={settings().blockedSenders.length === 0}>
-              <Text class="p-5 text-center text-muted-foreground">Nobody blocked.</Text>
-            </If>
-          </Card>
         </PageColumn>
       </Scroll>
     </View>
@@ -142,19 +119,33 @@ function SwitchRow(props: { choice: SettingSwitch }) {
   );
 }
 
-/** A row that opens a page of its own. */
-function PageRow(props: { icon: IconName; name: string; detail: string; target: Page }) {
+const countLabel = (count: number, one: string, many: string) => (count === 1 ? `1 ${one}` : `${count} ${many}`);
+
+/** "1 domain, 2 senders" or "None". */
+function blockedSummary() {
+  const domains = settings().blockedSenders.filter((blocked) => blocked.startsWith("@")).length;
+  const senders = settings().blockedSenders.length - domains;
+  const parts = [domains ? countLabel(domains, "domain", "domains") : "", senders ? countLabel(senders, "sender", "senders") : ""];
+  return parts.filter(Boolean).join(", ") || "None";
+}
+
+/** A row that opens a page of its own, with what it holds on the right. */
+function PageRow(props: { name: string; detail?: string; summary?: string; target: Page }) {
   return (
     <BaseButton
       onPress={() => goToPage(props.target)}
-      accessibilityLabel={props.name}
+      accessibilityLabel={props.summary ? `${props.name}, ${props.summary}` : props.name}
       class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover"
     >
-      <Icon name={props.icon} />
       <View class="flex-1 gap-px">
         <Text class="text-[13.5px] font-medium text-foreground">{props.name}</Text>
-        <Text class="text-[12.5px] text-muted-foreground">{props.detail}</Text>
+        <If when={props.detail}>
+          <Text class="text-[12.5px] text-muted-foreground">{props.detail!}</Text>
+        </If>
       </View>
+      <If when={props.summary}>
+        <Text class="text-[12.5px] text-muted-foreground">{props.summary!}</Text>
+      </If>
       <Icon name="next" size={14} color="faint" />
     </BaseButton>
   );
