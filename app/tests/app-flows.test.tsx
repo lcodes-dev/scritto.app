@@ -158,7 +158,7 @@ test("a to-do made from an email shows in its Linked panel and opens with the em
   await app.press("label:To-do, with a day");
   await app.press("text:Tomorrow");
   await app.press("label:Issue 112: working offline, on purpose, Tomorrow");
-  await app.waitFor("text:Replying ticks this off.");
+  await app.waitFor("text:Email · replying ticks this off");
 });
 
 test("the calendar shows the week's events, opens one, and switches to the month", async () => {
@@ -229,9 +229,9 @@ test("a checklist item typed in a note shows up in To-do, linked to the note", a
   await app.keyboard.press("enter");
   await app.type("label:Note", "[ ] Book the terrace");
   await app.wait(800);
-  await app.waitFor("text:In your To-do list  1");
-  await app.press("label:Open the to-do Book the terrace");
-  await app.waitFor("label:Note · Launch party");
+  await app.press("label:To-do");
+  await app.press("text:Book the terrace");
+  await app.waitFor("label:Launch party");
 });
 
 test("a note about an email is started from the email and links back to it", async () => {
@@ -239,7 +239,7 @@ test("a note about an email is started from the email and links back to it", asy
   await app.press("text:PayPal");
   await app.press("label:Add");
   await app.press("label:Note, quotes what you selected");
-  await app.waitFor("label:Open the email Your account is on hold");
+  await app.waitFor("label:Your account is on hold, PayPal");
   await app.waitFor("label:Delete");
 });
 

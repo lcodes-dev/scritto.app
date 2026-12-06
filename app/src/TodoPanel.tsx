@@ -1,5 +1,5 @@
-// One to-do, top to bottom: title, chips (day, reminder, list, Block time),
-// notes, steps and the email it came from. Every change is saved at once.
+// One to-do, top to bottom: title, chips (when, list, Block time), notes,
+// steps, and the Linked card with the email it came from. Every change is saved at once.
 import { openUrl, signal, Text, View } from "nsh";
 import { Button as BaseButton, Calendar, Input, Popover } from "nsh/base";
 import type { TodoChanges } from "./core-types/TodoChanges";
@@ -27,7 +27,9 @@ import { ChipButton, ChipTrigger } from "./ui/Chip";
 import { DoneCheck } from "./ui/DoneCheck";
 import { Icon } from "./ui/Icon";
 import { POPOVER_CLASS, PopoverDivider, PopoverRow } from "./ui/PopoverRow";
-import { SourceEmailCard } from "./ui/SourceEmailCard";
+import { Avatar } from "./ui/Avatar";
+import { headingFont } from "./ui/Layout";
+import { LinkedCard, LinkedGroup, LinkedRow } from "./LinkedPanel";
 
 export function TodoPanel(props: { todo: TodoDetail }) {
   const todoId = props.todo.todoId;
@@ -43,6 +45,8 @@ export function TodoPanel(props: { todo: TodoDetail }) {
     saveTodo(todoId, fields());
   };
   const todo = () => props.todo;
+  const linkedCount = () =>
+    [todo().sourceEmail, todo().blockedTime, todo().note, todo().imported].filter((linked) => linked !== null).length;
 
   return (
     <View class="flex-1 gap-3.5 px-5 pb-5 pt-[18px]">
@@ -61,13 +65,13 @@ export function TodoPanel(props: { todo: TodoDetail }) {
           onChange={({ value }) => change({ title: value })}
           multiline
           accessibilityLabel="Title"
-          class="flex-1 rounded-md px-1 py-0.5 text-lg font-semibold text-foreground hover:bg-hover focus:bg-background"
+          class="flex-1 rounded-md px-1 py-0.5 text-[22px] font-semibold leading-tight text-foreground hover:bg-hover focus:bg-background"
+          style={headingFont()}
         />
         <Button label="Close" icon="close" look="quiet" hideLabel onPress={closeTodo} />
       </View>
       <View class="ml-8 flex-row flex-wrap gap-1.5">
-        <DueChip todo={todo()} onChange={(dueOn) => change({ dueOn })} />
-        <RemindChip todo={todo()} onChange={(remindAt) => change({ remindAt })} />
+        <WhenChip todo={todo()} onChange={change} />
         <ListChip todo={todo()} onChange={(listId) => change({ listId })} />
         <If
           when={todo().blockedTime}
@@ -89,39 +93,10 @@ export function TodoPanel(props: { todo: TodoDetail }) {
       <View class="ml-8">
         <Steps todo={todo()} />
       </View>
-      <If when={todo().sourceEmail}>
-        {(email) => (
-          <View class="ml-8 gap-1.5">
-            <SourceEmailCard email={email()} />
-            <View class="flex-row items-center gap-1.5">
-              <Button label="Open email" onPress={() => showConversation(email().conversationId)} />
-              <Button
-                label="Reply"
-                icon="reply"
-                onPress={() => writeEmail({ type: "reply", messageId: email().messageId, toEveryone: false })}
-              />
-              <Text class="text-xs text-faint">Replying ticks this off.</Text>
-            </View>
-          </View>
-        )}
-      </If>
-      <If when={todo().note}>
-        {(note) => (
-          <View class="ml-8 flex-row">
-            <Button label={`Note · ${note().title}`} icon="note" onPress={() => showNote(note().noteId)} />
-          </View>
-        )}
-      </If>
-      <If when={todo().imported}>
-        {(imported) => (
-          <View class="ml-8 flex-row">
-            <Button
-              label={`Open ${imported().label} in ${imported().serviceName}`}
-              icon="arrow"
-              onPress={() => openUrl(imported().address)}
-            />
-          </View>
-        )}
+      <If when={linkedCount() > 0}>
+        <View class="ml-8">
+          <TodoLinkedCard todo={todo()} count={linkedCount()} />
+        </View>
       </If>
       <View class="flex-1" />
       <View class="flex-row items-center border-t border-border pt-2.5">
@@ -132,12 +107,16 @@ export function TodoPanel(props: { todo: TodoDetail }) {
   );
 }
 
-function DueChip(props: { todo: TodoDetail; onChange: (dueOn: string | null) => void }) {
+/** One chip for the day and the reminder: "Today · 11:30". */
+function WhenChip(props: { todo: TodoDetail; onChange: (changes: Partial<TodoChanges>) => void }) {
   const isOpen = signal(false);
-  const choose = (dueOn: string | null) => {
+  const choose = (changes: Partial<TodoChanges>) => {
     isOpen.set(false);
-    props.onChange(dueOn);
+    props.onChange(changes);
   };
+  const label = () => [props.todo.dueLabel, props.todo.remindLabel].filter(Boolean).join(" · ");
+  const look = () =>
+    props.todo.isOverdue ? "overdue" : props.todo.dueLabel === "Today" ? "today" : label() ? "set" : "unset";
   return (
     <Popover
       open={isOpen()}
@@ -146,65 +125,87 @@ function DueChip(props: { todo: TodoDetail; onChange: (dueOn: string | null) => 
       offset={6}
       margin={8}
       popupClass={POPOVER_CLASS}
-      trigger={
-        <ChipTrigger
-          label={props.todo.dueLabel || "Add a day"}
-          icon="calendar"
-          look={props.todo.isOverdue ? "overdue" : props.todo.dueLabel === "Today" ? "today" : props.todo.dueOn ? "set" : "unset"}
-        />
-      }
+      trigger={<ChipTrigger label={label() || "Add a day"} icon={props.todo.remindAt ? "bell" : "calendar"} look={look()} />}
     >
       <Each of={todos().dayChoices} key={(choice) => choice.day}>
-        {(choice) => <PopoverRow name={choice().name} detail={choice().detail} onPress={() => choose(choice().day)} />}
+        {(choice) => <PopoverRow name={choice().name} detail={choice().detail} onPress={() => choose({ dueOn: choice().day })} />}
       </Each>
-      <PopoverDivider />
       <Calendar
         value={props.todo.dueOn}
-        onChange={({ value }) => typeof value === "string" && choose(value)}
+        onChange={({ value }) => typeof value === "string" && choose({ dueOn: value })}
         accessibilityLabel="Pick a day"
         {...CALENDAR_CLASSES}
         renderItem={(entry) => <CalendarItem entry={entry} />}
       />
-      <If when={props.todo.dueOn}>
+      <PopoverDivider />
+      <Text class="px-2 pb-0.5 pt-1 text-xs font-semibold text-faint">Remind me</Text>
+      <Each of={props.todo.remindChoices} key={(choice) => `${choice.name} ${choice.at}`}>
+        {(choice) => <PopoverRow name={choice().name} detail={choice().detail} onPress={() => choose({ remindAt: choice().at })} />}
+      </Each>
+      <PickedDayAndTime timeLabel="Time of the reminder" onChoose={(choice) => choose({ remindAt: choice.until })} />
+      <If when={props.todo.dueOn || props.todo.remindAt}>
         <PopoverDivider />
-        <PopoverRow name="No date" detail="" onPress={() => choose(null)} />
+        <PopoverRow name="No date or reminder" detail="" onPress={() => choose({ dueOn: null, remindAt: null })} />
       </If>
     </Popover>
   );
 }
 
-function RemindChip(props: { todo: TodoDetail; onChange: (remindAt: number | null) => void }) {
-  const isOpen = signal(false);
-  const choose = (remindAt: number | null) => {
-    isOpen.set(false);
-    props.onChange(remindAt);
-  };
+/** The email it came from (reply from here), its event and its note or imported item. */
+function TodoLinkedCard(props: { todo: TodoDetail; count: number }) {
   return (
-    <Popover
-      open={isOpen()}
-      onOpenChange={({ open }) => isOpen.set(open)}
-      align="start"
-      offset={6}
-      margin={8}
-      popupClass={POPOVER_CLASS}
-      trigger={
-        <ChipTrigger
-          label={props.todo.remindLabel || "Remind me"}
-          icon="bell"
-          look={props.todo.remindAt ? "set" : "unset"}
-        />
-      }
-    >
-      <Each of={props.todo.remindChoices} key={(choice) => `${choice.name} ${choice.at}`}>
-        {(choice) => <PopoverRow name={choice().name} detail={choice().detail} onPress={() => choose(choice().at)} />}
-      </Each>
-      <PopoverDivider />
-      <PickedDayAndTime timeLabel="Time of the reminder" onChoose={(choice) => choose(choice.until)} />
-      <If when={props.todo.remindAt}>
-        <PopoverDivider />
-        <PopoverRow name="No reminder" detail="" onPress={() => choose(null)} />
+    <LinkedCard count={props.count}>
+      <If when={props.todo.sourceEmail}>
+        {(email) => (
+          <LinkedGroup title="Email · replying ticks this off" icon="mail">
+            <LinkedRow
+              lead={<Avatar name={email().senderName} size={18} />}
+              title={email().subject}
+              detail={`${email().senderName} · ${email().timeLabel}\n${email().preview}`}
+              onOpen={() => showConversation(email().conversationId)}
+              action={
+                <Button
+                  label="Reply"
+                  icon="reply"
+                  onPress={() => writeEmail({ type: "reply", messageId: email().messageId, toEveryone: false })}
+                />
+              }
+            />
+          </LinkedGroup>
+        )}
       </If>
-    </Popover>
+      <If when={props.todo.blockedTime}>
+        {(event) => (
+          <LinkedGroup title="Event" icon="calendar">
+            <LinkedRow
+              lead={<Icon name="calendar" size={15} />}
+              title={props.todo.title}
+              detail={event().label}
+              onOpen={() => showEvent(event().eventId)}
+            />
+          </LinkedGroup>
+        )}
+      </If>
+      <If when={props.todo.note}>
+        {(note) => (
+          <LinkedGroup title="Note" icon="note">
+            <LinkedRow lead={<Icon name="note" size={15} />} title={note().title} detail="" onOpen={() => showNote(note().noteId)} />
+          </LinkedGroup>
+        )}
+      </If>
+      <If when={props.todo.imported}>
+        {(imported) => (
+          <LinkedGroup title={imported().serviceName} icon="arrow">
+            <LinkedRow
+              lead={<Icon name="arrow" size={15} />}
+              title={`Open ${imported().label} in ${imported().serviceName}`}
+              detail=""
+              onOpen={() => openUrl(imported().address)}
+            />
+          </LinkedGroup>
+        )}
+      </If>
+    </LinkedCard>
   );
 }
 

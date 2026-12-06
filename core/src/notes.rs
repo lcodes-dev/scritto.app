@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 use ulid::Ulid;
 
-use crate::time_labels::{day_label, day_section_label, short_time_label};
+use crate::linked::{LinkedItem, read_events_of_the_notes_email};
+use crate::time_labels::{day_section_label, short_time_label};
 use crate::todos::{SourceEmail, read_source_email};
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -56,18 +57,9 @@ pub struct NoteDetail {
     /// The editor's document as JSON, each box ticked as its to-do is.
     pub document: String,
     pub email: Option<SourceEmail>,
-    pub todos: Vec<NoteTodo>,
+    /// Events made from the email the note is about.
+    pub events: Vec<LinkedItem>,
     pub changed_label: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct NoteTodo {
-    pub todo_id: String,
-    pub title: String,
-    pub due_label: String,
-    pub is_done: bool,
 }
 
 /// A to-do line of a note: a checklist item, or a line starting with "TODO:".
@@ -147,13 +139,13 @@ pub fn read_note_detail(connection: &Connection, note_id: &str, now: &ZonedDateT
     let Some((document, title, message_id, updated_at)) = note else {
         return Ok(None);
     };
-    let todos = read_note_todos(connection, note_id, now)?;
+    let todos = read_note_todos(connection, note_id)?;
     let mut document: Value = serde_json::from_str(&document)?;
     let mut line_index = 0;
     visit_todo_lines(&mut document, &mut |node, line| {
-        let todo_of_line = todos.iter().find(|(_, note_line, _)| *note_line == line_index);
-        if let (Some((_, _, todo)), Some(_)) = (todo_of_line, line.is_ticked) {
-            node["attrs"]["checked"] = json!(todo.is_done);
+        let todo_of_line = todos.iter().find(|(note_line, _)| *note_line == line_index);
+        if let (Some((_, is_done)), Some(_)) = (todo_of_line, line.is_ticked) {
+            node["attrs"]["checked"] = json!(is_done);
         }
         line_index += 1;
     });
@@ -165,38 +157,18 @@ pub fn read_note_detail(connection: &Connection, note_id: &str, now: &ZonedDateT
             Some(message_id) => read_source_email(connection, &message_id, now)?,
             None => None,
         },
-        todos: todos
-            .into_iter()
-            .filter(|(is_deleted, _, _)| !is_deleted)
-            .map(|(_, _, todo)| todo)
-            .collect(),
+        events: read_events_of_the_notes_email(connection, note_id, now)?,
         changed_label: short_time_label(updated_at, now),
     }))
 }
 
-/// The note's to-dos in line order, each with whether it was deleted in To-do and its line.
-fn read_note_todos(connection: &Connection, note_id: &str, now: &ZonedDateTime) -> Result<Vec<(bool, i64, NoteTodo)>> {
+/// The note's to-dos in line order: (line, is done).
+fn read_note_todos(connection: &Connection, note_id: &str) -> Result<Vec<(i64, bool)>> {
     let mut statement = connection.prepare(
-        "SELECT id, title, due_on, done_at IS NOT NULL, deleted_at IS NOT NULL, note_line
-         FROM todos WHERE note_id = ?1 ORDER BY note_line",
+        "SELECT note_line, done_at IS NOT NULL FROM todos WHERE note_id = ?1 AND deleted_at IS NULL ORDER BY note_line",
     )?;
     let todos = statement
-        .query_map(params![note_id], |row| {
-            let due_on: Option<String> = row.get(2)?;
-            Ok((
-                row.get(4)?,
-                row.get(5)?,
-                NoteTodo {
-                    todo_id: row.get(0)?,
-                    title: row.get(1)?,
-                    due_label: due_on
-                        .and_then(|day| day.parse().ok())
-                        .map(|day| day_label(day, now.date()))
-                        .unwrap_or_default(),
-                    is_done: row.get(3)?,
-                },
-            ))
-        })?
+        .query_map(params![note_id], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(todos)
 }
@@ -528,6 +500,5 @@ mod tests {
         let detail = read_note_detail(&connection, &note_id, &now).unwrap().unwrap();
         assert!(detail.document.contains(r#""checked":true"#));
         assert_eq!(detail.title, "Plans");
-        assert!(detail.todos[0].is_done);
     }
 }

@@ -1,5 +1,5 @@
-//! The to-dos, events and notes made from the emails of a conversation, for
-//! the conversation's Linked panel.
+//! What is tied to an email: the to-dos, events and notes made from it, for
+//! the Linked panels of a conversation and a note.
 
 use anyhow::Result;
 use jiff::ZonedDateTime;
@@ -51,6 +51,19 @@ pub fn read_linked_to_conversation(
         conversation_id,
     )?);
     Ok(linked)
+}
+
+pub fn read_events_of_the_notes_email(
+    connection: &Connection,
+    note_id: &str,
+    now: &ZonedDateTime,
+) -> Result<Vec<LinkedItem>> {
+    read_events(
+        connection,
+        "events.from_message_id = (SELECT message_id FROM notes WHERE id = ?1)",
+        note_id,
+        now,
+    )
 }
 
 fn read_todos(connection: &Connection, condition: &str, id: &str, now: &ZonedDateTime) -> Result<Vec<LinkedItem>> {

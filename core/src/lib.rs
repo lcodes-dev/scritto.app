@@ -79,7 +79,7 @@ pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen
 pub use later_times::LaterChoice;
 pub use licence::{LicenceScreen, make_code as make_licence_code};
 pub use linked::LinkedItem;
-pub use notes::{NoteDetail, NoteGroup, NoteRow, NoteTodo, NotesScreen};
+pub use notes::{NoteDetail, NoteGroup, NoteRow, NotesScreen};
 pub use notifications::DueNotification;
 pub use rules::{NewRule, RuleChoice, RuleRow, RulesScreen};
 pub use sender_addresses::{AccountSenderAddresses, SenderAddress, SenderAddressesScreen};

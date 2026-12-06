@@ -1,6 +1,6 @@
 // A note in the native rich text editor: headings, bullets, checklists, bold,
-// italic and highlight. It saves a moment after each change; its to-do lines
-// show under it as the to-dos they became.
+// italic and highlight. It saves a moment after each change; its checklist and
+// "TODO:" lines are to-dos. The Linked card shows its email and that email's events.
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import {
   Button as BaseButton,
@@ -11,7 +11,8 @@ import {
   StarterKit,
 } from "nsh/base";
 import type { NoteDetail } from "./core-types/NoteDetail";
-import { perform, saveNote, showConversation, showTodo } from "./store";
+import { LinkedCard, LinkedGroup, LinkedRow } from "./LinkedPanel";
+import { perform, saveNote, showConversation, showEvent } from "./store";
 import { Button } from "./ui/Button";
 import { Icon, type IconName } from "./ui/Icon";
 import { headingFont } from "./ui/Layout";
@@ -51,23 +52,10 @@ export function NoteEditor(props: { note: NoteDetail }) {
     editor.focus();
   };
   const note = () => props.note;
+  const linkedCount = () => note().events.length + (note().email ? 1 : 0);
 
   return (
     <View class="flex-1 gap-3 px-5 pb-4 pt-5">
-      <If when={note().email}>
-        {(email) => (
-          <View class="flex-row">
-            <BaseButton
-              onPress={() => showConversation(email().conversationId)}
-              accessibilityLabel={`Open the email ${email().subject}`}
-              class="h-7 flex-row items-center gap-1.5 rounded-md border border-border px-2 hover:bg-hover"
-            >
-              <Icon name="mail" size={13} color="primary" />
-              <Text class="line-clamp-1 text-[12.5px] text-foreground">{`${email().senderName} · ${email().subject}`}</Text>
-            </BaseButton>
-          </View>
-        )}
-      </If>
       <View class="flex-row items-center gap-0.5 self-start rounded-[10px] border border-border bg-background p-0.5">
         <ToolButton label="Heading" text="H" textClass="font-semibold" isOn={isOn("heading", { level: 2 })} onPress={() => run(command("toggleHeading", { level: 2 }))} />
         <ToolButton label="Body text" text="Aa" textClass="font-semibold" isOn={isOn("paragraph")} onPress={() => run(command("setParagraph"))} />
@@ -112,28 +100,35 @@ export function NoteEditor(props: { note: NoteDetail }) {
           }}
           styles={{ nodes: { "heading[level=1]": headingFont(), "heading[level=2]": headingFont() } }}
         />
-        <If when={note().todos.length > 0}>
-          <View class="gap-1 rounded-xl border border-border bg-background p-3">
-            <View class="flex-row items-center gap-1.5 pb-1">
-              <Icon name="todo" size={13} color="faint" />
-              <Text class="text-xs font-semibold text-muted-foreground">{`In your To-do list  ${note().todos.length}`}</Text>
-            </View>
-            <Each of={note().todos} key={(todo) => todo.todoId}>
-              {(todo) => (
-                <View class="flex-row items-center gap-2">
-                  <Text class={`flex-1 text-[13px] ${todo().isDone ? "text-faint line-through" : "text-foreground"}`}>
-                    {todo().title}
-                  </Text>
-                  <Button
-                    label={`Open the to-do ${todo().title}`}
-                    shortLabel="Open"
-                    look="quiet"
-                    onPress={() => showTodo(todo().todoId)}
+        <If when={linkedCount() > 0}>
+          <LinkedCard count={linkedCount()}>
+            <If when={note().events.length > 0}>
+              <LinkedGroup title="Event" icon="calendar">
+                <Each of={note().events} key={(event) => event.id}>
+                  {(event) => (
+                    <LinkedRow
+                      lead={<Icon name="calendar" size={15} />}
+                      title={event().title}
+                      detail={event().detail}
+                      onOpen={() => showEvent(event().id)}
+                    />
+                  )}
+                </Each>
+              </LinkedGroup>
+            </If>
+            <If when={note().email}>
+              {(email) => (
+                <LinkedGroup title="Email" icon="mail">
+                  <LinkedRow
+                    lead={<Icon name="mail" size={15} />}
+                    title={email().subject}
+                    detail={email().senderName}
+                    onOpen={() => showConversation(email().conversationId)}
                   />
-                </View>
+                </LinkedGroup>
               )}
-            </Each>
-          </View>
+            </If>
+          </LinkedCard>
         </If>
       </Scroll>
       <View class="flex-row items-center border-t border-border pt-2.5">

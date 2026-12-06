@@ -1,6 +1,6 @@
 // To-do: one column of to-dos by when they are due, with the picked one's
 // details beside it. Typing "Call Anna tomorrow #work" sets the day and list.
-import { openUrl, Scroll, signal, Text, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input, Popover } from "nsh/base";
 import type { TodoList } from "../core-types/TodoList";
 import type { TodoRow } from "../core-types/TodoRow";
@@ -46,7 +46,7 @@ export function TodoPage() {
                 <View>
                   <GroupLabel text={group().title} count={group().rows.length} isOverdue={group().isOverdue} />
                   <Each of={group().rows} key={(row) => row.todoId}>
-                    {(row) => <TodoRowView row={row()} />}
+                    {(row) => <TodoRowView row={row()} groupTitle={group().title} />}
                   </Each>
                 </View>
               )}
@@ -65,7 +65,7 @@ export function TodoPage() {
               </BaseButton>
               <If when={showsDone()}>
                 <Each of={todos().done} key={(row) => row.todoId}>
-                  {(row) => <TodoRowView row={row()} />}
+                  {(row) => <TodoRowView row={row()} groupTitle="Done" />}
                 </Each>
               </If>
             </If>
@@ -125,7 +125,7 @@ function ListsPopover() {
       align="end"
       offset={6}
       popupClass="w-[280px] gap-1 rounded-xl border border-border bg-card p-2 shadow-lg"
-      trigger={<PopupTrigger label="Lists" icon="list" isOpen={isOpen()} />}
+      trigger={<PopupTrigger label="List" icon="add" isOpen={isOpen()} />}
     >
       <Each of={todos().lists} key={(list) => list.listId}>
         {(list) => <ListRow list={list()} />}
@@ -213,12 +213,23 @@ function GroupLabel(props: { text: string; count: number; isOverdue: boolean }) 
   );
 }
 
-function TodoRowView(props: { row: TodoRow }) {
+/** One line under the title: when (unless the group says it), and where it came from. */
+function TodoRowView(props: { row: TodoRow; groupTitle: string }) {
   const row = () => props.row;
+  const sourceLine = () =>
+    [
+      props.groupTitle === row().dueLabel ? "" : row().dueLabel,
+      row().remindLabel,
+      row().fromSender ? `from ${row().fromSender}` : "",
+      row().note ? `from the note ${row().note!.title}` : "",
+      row().imported ? `${row().imported!.serviceName} ${row().imported!.label}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const selected = () => shownTodo()?.todoId === row().todoId;
   return (
     <View
-      class={`flex-row items-start gap-2.5 rounded-lg px-2 py-2 ${selected() ? "border border-border bg-card" : "hover:bg-hover"}`}
+      class={`flex-row items-start gap-2.5 rounded-lg border px-2 py-2 ${selected() ? "border-border bg-card shadow-sm" : "border-transparent hover:bg-hover"}`}
     >
       <View class="pt-0.5">
         <DoneCheck
@@ -236,59 +247,10 @@ function TodoRowView(props: { row: TodoRow }) {
         >
           {row().title}
         </Text>
-        <View class="flex-row flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <If when={row().dueLabel}>
-            <Text
-              class={`text-xs ${row().isOverdue ? "font-medium text-destructive" : row().isDueToday ? "font-medium text-warn" : "text-muted-foreground"}`}
-            >
-              {row().dueLabel}
-            </Text>
-          </If>
-          <If when={row().remindLabel}>
-            <MetaItem icon="bell" text={row().remindLabel} />
-          </If>
-          <If when={row().stepsLabel}>
-            <MetaItem icon="list" text={row().stepsLabel} />
-          </If>
-          <If when={row().hasNotes}>
-            <MetaItem icon="note" text="" />
-          </If>
-          <If when={row().fromSender}>
-            <MetaItem icon="mail" text={row().fromSender} />
-          </If>
-          <If when={row().note}>{(note) => <MetaItem icon="note" text={note().title} />}</If>
-          <If when={row().imported}>
-            {(imported) => (
-              <BaseButton
-                onPress={() => openUrl(imported().address)}
-                accessibilityLabel={`Open ${imported().label} in ${imported().serviceName}`}
-                class="flex-row items-center gap-1 rounded-[5px] px-1 hover:bg-hover"
-              >
-                <Text class="text-xs text-muted-foreground">{`${imported().serviceName} ${imported().label}`}</Text>
-                <Icon name="arrow" size={11} color="faint" />
-              </BaseButton>
-            )}
-          </If>
-          <View class="flex-1" />
-          <If when={row().listName}>
-            <View class="flex-row items-center gap-1">
-              <View class="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: row().colour }} />
-              <Text class="text-xs text-faint">{row().listName}</Text>
-            </View>
-          </If>
-        </View>
+        <If when={sourceLine()}>
+          <Text class={`text-xs ${row().isOverdue ? "text-destructive" : "text-muted-foreground"}`}>{sourceLine()}</Text>
+        </If>
       </BaseButton>
-    </View>
-  );
-}
-
-function MetaItem(props: { icon: "bell" | "list" | "note" | "mail"; text: string }) {
-  return (
-    <View class="flex-row items-center gap-1">
-      <Icon name={props.icon} size={12} color="faint" />
-      <If when={props.text}>
-        <Text class="text-xs text-muted-foreground">{props.text}</Text>
-      </If>
     </View>
   );
 }
