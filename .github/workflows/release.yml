@@ -43,6 +43,17 @@ jobs:
       - name: Build and sign the app for Apple silicon and Intel
         working-directory: app
         run: nsh package --target macos --arch universal --sign "${{ secrets.MACOS_SIGNING_IDENTITY }}"
+      - name: Put scritto-mcp, which Claude Code and Codex start, next to the app's program and sign again
+        run: |
+          cargo build --release -p scritto-core --bin scritto-mcp --target aarch64-apple-darwin
+          cargo build --release -p scritto-core --bin scritto-mcp --target x86_64-apple-darwin
+          app_bundle=app/.nsh/out/Scritto.app
+          lipo -create -output "$app_bundle/Contents/MacOS/scritto-mcp" \
+            target/aarch64-apple-darwin/release/scritto-mcp target/x86_64-apple-darwin/release/scritto-mcp
+          codesign --force --options runtime --timestamp --sign "${{ secrets.MACOS_SIGNING_IDENTITY }}" \
+            "$app_bundle/Contents/MacOS/scritto-mcp"
+          codesign --force --options runtime --timestamp --preserve-metadata=entitlements,requirements,flags \
+            --sign "${{ secrets.MACOS_SIGNING_IDENTITY }}" "$app_bundle"
       - name: Notarize, then archive the stapled app for the updater
         working-directory: app/.nsh/out
         env:
@@ -73,7 +84,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Install GTK 4 and WebKitGTK
-        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libdbus-1-dev
       - name: Install nsh
         run: |
           curl -fsSL https://nsh.dev/install.sh | sh
@@ -81,6 +92,17 @@ jobs:
       - name: Build the app and an AppImage
         working-directory: app
         run: nsh package --target linux --format appimage
+      - name: Put scritto-mcp, which Claude Code and Codex start, next to the app's program
+        run: |
+          cargo build --release -p scritto-core --bin scritto-mcp
+          for archive in app/.nsh/out/Scritto-*-linux-*.tar.gz; do
+            mkdir unpacked
+            tar -xzf "$archive" -C unpacked
+            app_folder=$(ls unpacked)
+            cp target/release/scritto-mcp "unpacked/$app_folder/"
+            tar -czf "$archive" -C unpacked "$app_folder"
+            rm -r unpacked
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: linux
