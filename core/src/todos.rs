@@ -653,13 +653,23 @@ pub fn add_todo_with_time(
 
 /// Replying ticks off the open to-dos made from the conversation the reply is in.
 /// The to-dos of a note's lines stay: the note's lines say when they are done.
+/// So do linked issues: they are done when they are closed in their own app.
 pub fn tick_off_todos_for_reply(connection: &Connection, reply_message_id: &str, now: &ZonedDateTime) -> Result<()> {
     connection.execute(
         "UPDATE todos SET done_at = ?2
-         WHERE done_at IS NULL AND note_id IS NULL AND from_message_id IN (
+         WHERE done_at IS NULL AND note_id IS NULL AND connection_id IS NULL AND from_message_id IN (
              SELECT id FROM messages WHERE conversation_id =
                  (SELECT conversation_id FROM messages WHERE id = ?1))",
         params![reply_message_id, now.timestamp().as_second()],
+    )?;
+    Ok(())
+}
+
+/// Ties an imported issue to an email, or unties it with `None`. An issue is tied to one email at most.
+pub fn link_issue_to_email(connection: &Connection, todo_id: &str, message_id: Option<&str>) -> Result<()> {
+    connection.execute(
+        "UPDATE todos SET from_message_id = ?2 WHERE id = ?1 AND connection_id IS NOT NULL",
+        params![todo_id, message_id],
     )?;
     Ok(())
 }

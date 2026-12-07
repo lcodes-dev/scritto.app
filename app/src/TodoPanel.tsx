@@ -16,6 +16,7 @@ import {
   saveTodo,
   setTodoStepDone,
   showConversation,
+  unlinkIssueFromEmail,
   showEvent,
   todos,
   showNote,
@@ -157,18 +158,29 @@ function TodoLinkedCard(props: { todo: TodoDetail; count: number }) {
     <LinkedCard count={props.count}>
       <If when={props.todo.sourceEmail}>
         {(email) => (
-          <LinkedGroup title="Email · replying ticks this off" icon="mail">
+          <LinkedGroup title={props.todo.imported ? "Email" : "Email · replying ticks this off"} icon="mail">
             <LinkedRow
               lead={<Avatar name={email().senderName} size={18} />}
               title={email().subject}
               detail={`${email().senderName} · ${email().timeLabel}\n${email().preview}`}
               onOpen={() => showConversation(email().conversationId)}
               action={
-                <Button
-                  label="Reply"
-                  icon="reply"
-                  onPress={() => writeEmail({ type: "reply", messageId: email().messageId, toEveryone: false })}
-                />
+                <View class="flex-row gap-1">
+                  <Button
+                    label="Reply"
+                    icon="reply"
+                    onPress={() => writeEmail({ type: "reply", messageId: email().messageId, toEveryone: false })}
+                  />
+                  <If when={props.todo.imported}>
+                    <Button
+                      label="Unlink from this email"
+                      icon="close"
+                      look="quiet"
+                      hideLabel
+                      onPress={() => unlinkIssueFromEmail(props.todo.todoId)}
+                    />
+                  </If>
+                </View>
               }
             />
           </LinkedGroup>

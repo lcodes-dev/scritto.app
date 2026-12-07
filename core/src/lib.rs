@@ -554,6 +554,18 @@ impl Scritto {
         Ok(())
     }
 
+    pub fn link_issue_to_email(&self, todo_id: &str, message_id: &str) -> Result<()> {
+        todos::link_issue_to_email(&self.changes(), todo_id, Some(message_id))?;
+        self.announce_change();
+        Ok(())
+    }
+
+    pub fn unlink_issue_from_email(&self, todo_id: &str) -> Result<()> {
+        todos::link_issue_to_email(&self.changes(), todo_id, None)?;
+        self.announce_change();
+        Ok(())
+    }
+
     pub fn add_todo_step(&self, todo_id: &str, title: &str) -> Result<()> {
         todos::add_step(&self.changes(), todo_id, title)?;
         self.announce_change();

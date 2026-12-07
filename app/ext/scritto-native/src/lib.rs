@@ -287,6 +287,16 @@ impl Core {
         scritto()?.save_todo(&todo_id, &serde_json::from_value(changes)?)
     }
 
+    /// Ties an imported issue to an email.
+    pub fn link_issue_to_email(todo_id: String, message_id: String) -> Result<()> {
+        scritto()?.link_issue_to_email(&todo_id, &message_id)
+    }
+
+    /// Unties an imported issue from its email.
+    pub fn unlink_issue_from_email(todo_id: String) -> Result<()> {
+        scritto()?.unlink_issue_from_email(&todo_id)
+    }
+
     /// Adds a step at the end of a to-do's steps.
     pub fn add_todo_step(todo_id: String, title: String) -> Result<()> {
         scritto()?.add_todo_step(&todo_id, &title)

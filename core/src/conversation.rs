@@ -13,7 +13,7 @@ use ts_rs::TS;
 use crate::brand_logos::{BrandLogo, read_brand_logo};
 use crate::bundles::BUNDLE_OF_NEWEST;
 use crate::html_mail::{make_html_safe_to_show, plain_text_as_html};
-use crate::linked::{LinkedItem, read_linked_to_conversation};
+use crate::linked::{LinkedItem, read_issues_to_link, read_linked_to_conversation};
 use crate::phishing_hints::{SenderToCheck, phishing_hints};
 use crate::time_labels::{full_time_label, short_time_label};
 use crate::unsubscribe::unsubscribe_way;
@@ -31,8 +31,10 @@ pub struct ConversationScreen {
     /// Oldest first, the shown message included.
     pub messages: Vec<ConversationMessage>,
     pub shown_message: ShownMessage,
-    /// To-dos, events and notes made from this conversation.
+    /// Issues linked to this conversation, and to-dos, events and notes made from it.
     pub linked: Vec<LinkedItem>,
+    /// Open imported issues the person can link to it.
+    pub issues_to_link: Vec<LinkedItem>,
     /// A reply Claude Code or Codex drafted, shown in the reply box until used.
     pub suggested_reply: Option<SuggestedReply>,
 }
@@ -178,6 +180,7 @@ pub fn read_conversation_screen(
         messages,
         shown_message: read_shown_message(connection, vault_folder, shown, now)?,
         linked: read_linked_to_conversation(connection, conversation_id, now)?,
+        issues_to_link: read_issues_to_link(connection, conversation_id)?,
         suggested_reply: read_suggested_reply(connection, conversation_id)?,
     }))
 }

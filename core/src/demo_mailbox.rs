@@ -367,7 +367,55 @@ fn add_demo_plans(connection: &Connection, now: &ZonedDateTime) -> Result<()> {
          VALUES ('demo-holiday', ?1, 'demo-holiday', 'Holiday', ?2, ?3, 1, unixepoch())",
         params![personal, all_day_seconds(day(5)), all_day_seconds(day(6))],
     )?;
+    add_demo_imports(connection, &newest_email, now)?;
     add_demo_notes(connection, &newest_email, now)
+}
+
+/// Open work from GitHub and Linear; the launch checklist is linked to the newest email.
+fn add_demo_imports(connection: &Connection, newest_email: &str, now: &ZonedDateTime) -> Result<()> {
+    let imports = [
+        (
+            "github",
+            "https://api.github.com",
+            "https://github.com/studio/kiko-shop/issues",
+            vec![
+                ("231", "Safari: payment page stays blank", "kiko-shop#231"),
+                ("228", "Import B2B price lists from CSV", "kiko-shop#228"),
+            ],
+        ),
+        (
+            "linear",
+            "https://api.linear.app",
+            "https://linear.app/studio/issue",
+            vec![("ENG-219", "Launch checklist for January", "ENG-219")],
+        ),
+    ];
+    for (service, server_address, item_addresses, items) in imports {
+        let connection_id = Ulid::generate().to_string();
+        connection.execute(
+            "INSERT INTO connections (id, service, server_address, synced_at, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?4)",
+            params![connection_id, service, server_address, now.timestamp().as_second()],
+        )?;
+        for (imported_id, title, label) in items {
+            connection.execute(
+                "INSERT INTO todos (id, title, connection_id, imported_id, imported_address, imported_label,
+                                    from_message_id, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    Ulid::generate().to_string(),
+                    title,
+                    connection_id,
+                    imported_id,
+                    format!("{item_addresses}/{imported_id}"),
+                    label,
+                    (imported_id == "ENG-219").then_some(newest_email),
+                    now.timestamp().as_second()
+                ],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn add_demo_notes(connection: &Connection, newest_email: &str, now: &ZonedDateTime) -> Result<()> {

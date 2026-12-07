@@ -1,8 +1,10 @@
 // + Add on an email: a to-do, an event, a reminder or a note, each starting
-// with the email's subject and linked to it. Replying ticks the to-dos off.
+// with the email's subject and linked to it, or an imported issue to link.
+// Replying ticks the to-dos off; an issue is done when its own app closes it.
 import { signal, Text, View } from "nsh";
 import { Calendar, Input, Popover, TimeField } from "nsh/base";
-import { addEvent, addTodo, addTodoWithTime, todos } from "./store";
+import type { LinkedItem } from "./core-types/LinkedItem";
+import { addEvent, addTodo, addTodoWithTime, linkIssueToEmail, todos } from "./store";
 import { TypedTimeChoices } from "./TimePickers";
 import { Button, PopupTrigger } from "./ui/Button";
 import { CALENDAR_CLASSES, CalendarItem } from "./ui/CalendarItem";
@@ -11,13 +13,15 @@ import { POPOVER_CLASS, PopoverDivider, PopoverRow } from "./ui/PopoverRow";
 const TITLE_INPUT_CLASS =
   "mb-1 h-8 rounded-(--radius) border border-border bg-background px-2 text-[13px] text-foreground placeholder:text-faint";
 
-type Making = "choice" | "todo" | "event" | "reminder";
+type Making = "choice" | "todo" | "event" | "reminder" | "issue";
 
 export function AddFromEmailPopover(props: {
   messageId: string;
   subject: string;
   onNote: () => void;
-  /** The trigger's words: "Add" in the toolbar, "Add to-do, event or note" under the Linked panel. */
+  /** Open issues imported from GitHub, Jira, Linear or Todoist, not linked to this email yet. */
+  issuesToLink: LinkedItem[];
+  /** The trigger's words: "Add" in the toolbar, "Add or link" under the Linked panel. */
   label: string;
 }) {
   const making = signal<Making>("choice");
@@ -46,6 +50,19 @@ export function AddFromEmailPopover(props: {
           onPress={() => {
             close();
             props.onNote();
+          }}
+        />
+        <If when={props.issuesToLink.length > 0}>
+          <PopoverDivider />
+          <PopoverRow name="Link an issue" detail="from your connections" onPress={() => making.set("issue")} />
+        </If>
+      </If>
+      <If when={making() === "issue"}>
+        <IssuePicker
+          issues={props.issuesToLink}
+          onPick={(todoId) => {
+            linkIssueToEmail(todoId, props.messageId);
+            close();
           }}
         />
       </If>
@@ -89,6 +106,36 @@ function TodoForm(props: { messageId: string; subject: string; onDone: () => voi
       </Each>
       <PopoverDivider />
       <PopoverRow name="No date" detail="" onPress={() => add(null)} />
+    </>
+  );
+}
+
+function IssuePicker(props: { issues: LinkedItem[]; onPick: (todoId: string) => void }) {
+  const typed = signal("");
+  const matching = () => {
+    const words = typed().trim().toLowerCase();
+    return props.issues.filter((issue) => `${issue.title} ${issue.detail}`.toLowerCase().includes(words)).slice(0, 8);
+  };
+  return (
+    <>
+      <Input
+        value={typed()}
+        onChange={({ value }) => typed.set(value)}
+        onSubmit={() => {
+          const first = matching()[0];
+          if (first) props.onPick(first.id);
+        }}
+        autoFocus
+        placeholder="Find an issue"
+        accessibilityLabel="Find an issue"
+        class={TITLE_INPUT_CLASS}
+      />
+      <Each of={matching()} key={(issue) => issue.id}>
+        {(issue) => <PopoverRow name={issue().title} detail={issue().detail} onPress={() => props.onPick(issue().id)} />}
+      </Each>
+      <If when={matching().length === 0}>
+        <Text class="px-2 py-1.5 text-[13px] text-muted-foreground">No open issue matches</Text>
+      </If>
     </>
   );
 }

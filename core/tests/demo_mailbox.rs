@@ -625,7 +625,7 @@ fn marking_a_todo_done_takes_it_off_today_until_undone() {
 }
 
 #[tokio::test]
-async fn replying_ticks_off_the_todo_made_from_the_email() {
+async fn replying_ticks_off_the_todo_made_from_the_email_but_not_the_linked_issue() {
     let (_profile, scritto) = demo_with_messages(30);
     let answer_anna = scritto.read_today_screen().unwrap().todos_and_reminders[2].clone();
     let conversation_id = answer_anna.conversation_id.clone().unwrap();
@@ -641,6 +641,7 @@ async fn replying_ticks_off_the_todo_made_from_the_email() {
     assert_eq!(
         linked,
         [
+            ("Launch checklist for January", "Linear ENG-219"),
             ("Answer Anna about the launch date", "Today · Reminder 11:30"),
             ("Call with Kiko", "Today · 15:00"),
             ("Call with Kiko", "Agenda")
@@ -662,11 +663,13 @@ async fn replying_ticks_off_the_todo_made_from_the_email() {
         .read_conversation_screen(&conversation_id, None)
         .unwrap()
         .unwrap();
-    let answer_anna_is_done = conversation
+    let done: Vec<&str> = conversation
         .linked
         .iter()
-        .any(|item| item.id == answer_anna.id && item.is_done);
-    assert!(answer_anna_is_done);
+        .filter(|item| item.is_done)
+        .map(|item| item.title.as_str())
+        .collect();
+    assert_eq!(done, ["Answer Anna about the launch date"]);
 }
 
 fn bundle_filter(bundle: &str) -> InboxFilters {

@@ -112,6 +112,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
           messageId={shown().messageId}
           subject={props.conversation.subject}
           onNote={noteAboutEmail}
+          issuesToLink={props.conversation.issuesToLink}
           label="Add"
         />
         <View class="flex-1" />
@@ -170,7 +171,8 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
                 messageId={shown().messageId}
                 subject={props.conversation.subject}
                 onNote={noteAboutEmail}
-                label="Add to-do, event or note"
+                issuesToLink={props.conversation.issuesToLink}
+                label="Add or link"
               />
             }
           />
