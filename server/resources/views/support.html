@@ -1,0 +1,20 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Support"}}{{end}}
+
+{{define "content"}}
+<div class="narrow">
+    <h1>Support</h1>
+    <p class="secondary">Something not working, or a question about your licence? Write to us here or at <a href="mailto:{{.Address}}">{{.Address}}</a>. We answer by email.</p>
+    <form method="POST" action="{{route "support"}}" class="card">
+        {{csrfField}}
+        <label for="email" style="margin-top: 0">Your email address</label>
+        <input id="email" type="email" name="email" value="{{old "email" .Email}}" required>
+        {{with error "email"}}<p class="error">{{.}}</p>{{end}}
+        <label for="message">Message</label>
+        <textarea id="message" name="message" required>{{old "message"}}</textarea>
+        {{with error "message"}}<p class="error">{{.}}</p>{{end}}
+        <div class="actions"><button class="button primary">Send</button></div>
+    </form>
+</div>
+{{end}}

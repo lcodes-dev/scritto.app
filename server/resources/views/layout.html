@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{block "head" .}}{{head}}{{end}}
+    <link rel="icon" href="/icon.png">
+    <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<div class="page">
+    <header class="top">
+        <a class="brand" href="{{route "home"}}"><img src="/icon.png" alt="">Scritto</a>
+        <nav>
+            <a href="{{route "download"}}">Download</a>
+            {{if auth}}
+                <a href="{{route "feature-requests"}}">Feature requests</a>
+                <a href="{{route "support"}}">Support</a>
+                <a href="{{route "dashboard"}}">Account</a>
+                <form method="POST" action="{{route "logout"}}">{{csrfField}}<button class="link-button">Log out</button></form>
+            {{else}}
+                <a href="{{route "support"}}">Support</a>
+                <a href="{{route "login"}}">Log in</a>
+                <a class="button primary small" href="{{route "buy"}}">Buy Scritto</a>
+            {{end}}
+        </nav>
+    </header>
+
+    {{with session "status"}}<div class="status">{{.}}</div>{{end}}
+
+    {{block "content" .}}{{end}}
+
+    <footer>
+        <span>© Scritto</span>
+        <a href="{{route "download"}}">Download</a>
+        <a href="{{route "support"}}">Support</a>
+        <a href="mailto:contact@scritto.app">contact@scritto.app</a>
+    </footer>
+</div>
+</body>
+</html>

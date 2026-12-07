@@ -1,0 +1,45 @@
+{{template "layout" .}}
+
+{{define "content"}}
+<section class="hero">
+    <h1>Your email, calm and on your own computer.</h1>
+    <p>Scritto is a mail app for Mac and Linux. It keeps all your mail on your computer, works offline, and turns the emails that need you into a short list for today.</p>
+    <div class="buttons">
+        <a class="button primary large" href="{{route "buy"}}">Buy Scritto</a>
+        <a class="button large" href="{{route "download"}}">Download</a>
+    </div>
+</section>
+
+<section class="features" id="features">
+    <div class="card">
+        <h3>Today, not an inbox</h3>
+        <p>Scritto opens on what needs you: replies, to-dos, reminders and new senders to allow, in one calm column.</p>
+    </div>
+    <div class="card">
+        <h3>Your mail stays yours</h3>
+        <p>Every email is kept and searchable on your computer, even offline, and even after the server deletes it.</p>
+    </div>
+    <div class="card">
+        <h3>All your accounts</h3>
+        <p>Gmail, iCloud, Fastmail and any IMAP account in one place, with to-dos, a calendar and notes linked to your emails.</p>
+    </div>
+    <div class="card">
+        <h3>New senders wait for you</h3>
+        <p>People writing for the first time wait in a short list until you allow them. Block a sender or a whole domain in one click.</p>
+    </div>
+    <div class="card">
+        <h3>Newsletters bundled</h3>
+        <p>A small model on your computer gathers notifications and newsletters into bundles. Nothing is sent anywhere.</p>
+    </div>
+    <div class="card">
+        <h3>Mac and Linux</h3>
+        <p>A real native app on macOS, and on Linux too, including Arch and Hyprland.</p>
+    </div>
+</section>
+
+<section class="card pricing" id="pricing">
+    <h2>Buy once, keep it</h2>
+    <p>One payment, no subscription. Your licence works on your own computers, and you can move it whenever you like.</p>
+    <a class="button primary large" href="{{route "buy"}}">Buy Scritto</a>
+</section>
+{{end}}

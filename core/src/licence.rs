@@ -20,13 +20,13 @@ use ts_rs::TS;
 
 use crate::settings;
 
-/// Creem's checkout page for Scritto.
+/// The page on scritto.app that logs the buyer in and opens Creem's checkout.
 pub const BUY_ADDRESS: &str = match option_env!("SCRITTO_BUY_ADDRESS") {
     Some(address) => address,
     None => "https://scritto.app/buy",
 };
 
-/// Scritto's own server that turns a Creem licence key into a licence code.
+/// The scritto.app address that turns a Creem licence key into a licence code.
 pub const ACTIVATION_ADDRESS: &str = match option_env!("SCRITTO_LICENCE_ACTIVATION_ADDRESS") {
     Some(address) => address,
     None => "https://scritto.app/api/activate-licence",

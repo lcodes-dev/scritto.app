@@ -1,0 +1,31 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Download"}}{{end}}
+
+{{define "content"}}
+<h1>Download Scritto</h1>
+<p class="secondary">Install Scritto, then type the licence key from the email you got after buying it.</p>
+
+<div class="downloads" style="margin-top: 26px">
+    <div class="card">
+        <h3>Mac</h3>
+        <p class="secondary">macOS 13 or later, Apple silicon and Intel.</p>
+        <ol>
+            <li>Open the downloaded zip.</li>
+            <li>Move Scritto to Applications.</li>
+        </ol>
+        <a class="button primary" href="{{.Mac}}">Download for Mac</a>
+    </div>
+    <div class="card">
+        <h3>Linux</h3>
+        <p class="secondary">x86-64, as an AppImage or a tar.gz. On Arch, install <span class="key">scritto-bin</span> from the AUR.</p>
+        <ol>
+            <li>Make the AppImage executable.</li>
+            <li>Open it, or add it to your launcher.</li>
+        </ol>
+        <a class="button primary" href="{{.Linux}}">Download for Linux</a>
+    </div>
+</div>
+
+<p class="secondary" style="margin-top: 26px">No licence yet? <a href="{{route "buy"}}">Buy Scritto</a>.</p>
+{{end}}

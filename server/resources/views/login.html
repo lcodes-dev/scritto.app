@@ -1,0 +1,17 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Log in"}}{{end}}
+
+{{define "content"}}
+<div class="narrow">
+    <h1>Log in</h1>
+    <p class="secondary">Type your email address and we'll send you a link to log in. No password needed. If you're new, this creates your account.</p>
+    <form method="POST" action="{{route "login"}}" class="card">
+        {{csrfField}}
+        <label for="email">Email address</label>
+        <input id="email" type="email" name="email" value="{{old "email"}}" autofocus required>
+        {{with error "email"}}<p class="error">{{.}}</p>{{end}}
+        <div class="actions"><button class="button primary">Send me a link</button></div>
+    </form>
+</div>
+{{end}}

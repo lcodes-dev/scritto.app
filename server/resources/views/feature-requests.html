@@ -1,0 +1,39 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Feature requests"}}{{end}}
+
+{{define "content"}}
+<h1>Feature requests</h1>
+<p class="secondary">Ask for what you'd like Scritto to do, and vote for the ideas you want most.</p>
+
+<form method="POST" action="{{route "feature-requests"}}" class="card">
+    {{csrfField}}
+    <label for="title" style="margin-top: 0">Your idea</label>
+    <input id="title" type="text" name="title" value="{{old "title"}}" placeholder="Show unread counts in the Dock">
+    {{with error "title"}}<p class="error">{{.}}</p>{{end}}
+    <label for="details">Details, if you like</label>
+    <textarea id="details" name="details">{{old "details"}}</textarea>
+    {{with error "details"}}<p class="error">{{.}}</p>{{end}}
+    <div class="actions"><button class="button primary">Send idea</button></div>
+</form>
+
+<div class="card">
+    {{range .}}
+    <div class="row">
+        <form method="POST" action="{{route "feature-requests.vote" "featureRequest" .ID}}">
+            {{csrfField}}{{if .VotedByMe}}{{methodField "DELETE"}}{{end}}
+            <button class="button vote{{if .VotedByMe}} voted{{end}}" title="{{if .VotedByMe}}Take back your vote{{else}}Vote{{end}}">
+                <strong>{{.VotesCount}}</strong><span class="small">{{if .VotedByMe}}Voted{{else}}Vote{{end}}</span>
+            </button>
+        </form>
+        <div class="grow">
+            <div><strong>{{.Title}}</strong></div>
+            {{with .Details}}<div class="secondary small">{{.}}</div>{{end}}
+        </div>
+        <span class="tag">{{.Status}}</span>
+    </div>
+    {{else}}
+    <p class="secondary" style="margin: 0">No ideas yet. Be the first.</p>
+    {{end}}
+</div>
+{{end}}

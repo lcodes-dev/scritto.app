@@ -31,16 +31,27 @@
   spending limit is reached (Settings, Billing and plans). macOS runners cost ten times Linux minutes, and the
   first build of the NSH test runner takes about 30 minutes, so you may want the macOS job only on demand.
   Older runs are now cancelled when a newer push comes.
-- **Licences on Creem.** Creem sells Scritto and emails each buyer a licence key. The app sends the key once to
-  `server/licence-activation/worker.js` (a Cloudflare Worker, route `scritto.app/api/activate-licence`), which
-  activates it on Creem for that computer and answers with a signed licence code the app checks offline. To set up:
+- **Licences on Creem, through scritto.app.** The site in `server/` (Laravel Go, one binary with SQLite) has the
+  marketing and download pages, log in by emailed link, buying on Creem, the account page with licence keys and
+  their computers (Remove frees a place), feature requests with votes, and support mail to contact@scritto.app.
+  The app sends the licence key once to `scritto.app/api/activate-licence`, which activates it on Creem for that
+  computer and answers with a signed licence code the app checks offline. To set up:
   - In Creem, make the Scritto product with the licence key feature on (choose how many computers one key
-    allows), and set its checkout link as the release secret `SCRITTO_BUY_ADDRESS`.
+    allows), add the webhook `https://scritto.app/webhooks/creem` for `checkout.completed`, and note the product
+    id, API key and webhook secret.
   - Run `cargo run --example licence_codes -- new-key` once. Give the public key to releases as
-    `SCRITTO_LICENCE_PUBLIC_KEY`, and the Worker the secrets `LICENCE_SIGNING_KEY` and `LICENCE_PUBLIC_KEY`
-    (`wrangler secret put`), plus `CREEM_API_KEY`. Keep the signing key in a password manager.
-  - `wrangler deploy` from `server/licence-activation`. Try it first in Creem's test mode with the Worker variable
-    `CREEM_API_ADDRESS=https://test-api.creem.io`.
+    `SCRITTO_LICENCE_PUBLIC_KEY` and the signing key to the site as `LICENCE_SIGNING_KEY`. Keep the signing key
+    in a password manager.
+  - Build with Go 1.27 (`cd server && GOOS=linux GOARCH=amd64 go build -o app .`), copy `app`, `public/` and an
+    empty `storage/` to the server, and write `.env` from `.env.example` with `APP_ENV=production`,
+    `APP_DEBUG=false`, `APP_URL=https://scritto.app`, a key from `./app key:generate --show`, the Creem values,
+    `MAIL_MAILER=resend` with `RESEND_API_KEY` (login links and support mail), and the download addresses. Run
+    `./app migrate --force`, then `./app` under systemd behind a TLS proxy (Caddy is simplest), with
+    `SERVER_HOST`/`SERVER_PORT` set and the proxy trusted in `bootstrap/app.go`. Try it first with
+    `CREEM_API_ADDRESS=https://test-api.creem.io` and Creem's test keys.
+  - Feature request statuses (Open, Planned, Done) are changed in the database for now:
+    `sqlite3 storage/scritto.sqlite "update feature_requests set status='Planned' where id=3"`.
+  - Licences bought before the site went live activate as before but don't show in an account.
   Codes made by hand (`SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- anna@example.com`)
   still work, without the server.
 - **Releases.** Pushing a tag like `v0.1.0` (the same version as `app/nsh.json`) runs `.github/workflows/release.yml`,
