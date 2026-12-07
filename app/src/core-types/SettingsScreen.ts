@@ -7,6 +7,10 @@ export type SettingsScreen = { switches: Array<SettingSwitch>,
  */
 blockedSenders: Array<string>, ruleCount: number, 
 /**
+ * What the on-device model that sorts newsletters and notifications is doing.
+ */
+bundleModelStatus: string, 
+/**
  * One of `THEMES`.
  */
 theme: string, 

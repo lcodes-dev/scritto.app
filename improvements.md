@@ -15,10 +15,12 @@
   `SCRITTO_MICROSOFT_CLIENT_ID`. Sending uses `smtp-mail.outlook.com`; check it with a work (Microsoft 365) account
   too, which may need `smtp.office365.com` and SMTP sign-in turned on by its admin.
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
-- **On-device model for bundles.** Bundles work from the headers (lists, automatic senders) and the person's choices.
-  The planned small multilingual model (~120 MB) for mail the headers don't settle needs a pick: which model, its
-  license, and where the app downloads it from (it shouldn't be inside the installer). Then it plugs in where
-  `guess_bundle` returns nothing.
+- **Bundle model on real mail.** Mail the headers don't settle is read by multilingual-e5-small (MIT licence,
+  about 100 languages), the 118 MB quantized ONNX from `Xenova/multilingual-e5-small` on Hugging Face plus its
+  17 MB tokenizer, run with `tract` on the CPU (about 15 ms an email). Scritto downloads it 10 minutes after the
+  first start, checks both files' SHA-256, and Settings › Filtering shows its state. It sorted 31 of 31 test
+  emails in 9 languages right; watch it on your own inbox, and tell me what it bundles wrongly. If Hugging Face
+  ever changes the files, the SHA-256 check refuses them: host a copy on the releases repository then.
 - **Try Proton Mail Bridge.** Scritto reaches Bridge on 127.0.0.1 ports 1143 (IMAP) and 1025 (SMTP), with STARTTLS
   when Bridge's greeting offers it, accepting Bridge's own certificate since nothing leaves the computer. It was
   only tested against our own test servers: check it with a real Proton account, and with Bridge's SSL mode.

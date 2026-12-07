@@ -2,6 +2,7 @@ mod accounts;
 mod ai_apps;
 mod brand_logos;
 mod browser_sign_in;
+mod bundle_model;
 mod bundles;
 mod caldav;
 mod calendar;
@@ -70,6 +71,7 @@ pub use ai_apps::{
     AccountPermissions, ActivityGroup, ActivityRow, AiAppRow, AiPermission, ClaudeCodeAndCodexScreen,
     mcp_key_file_location,
 };
+pub use bundle_model::MODEL_ADDRESS as BUNDLE_MODEL_ADDRESS;
 pub use bundles::BundleCard;
 pub use calendar::{
     CalendarAccountRow, CalendarChoice, CalendarDay, CalendarScreen, CalendarView, ComingUpEvent, DayReminder, DayTodo,
@@ -118,6 +120,10 @@ pub struct Scritto {
     mcp_key_file: Option<PathBuf>,
     mcp_listening_since: Mutex<Option<i64>>,
     licence_activation_address: String,
+    /// Where the bundle model downloads from; None doesn't use it (tests).
+    bundle_model_address: Option<String>,
+    /// What the bundle model is doing, for Settings.
+    bundle_model_status: Mutex<&'static str>,
     fixed_time: Option<ZonedDateTime>,
 }
 
@@ -156,6 +162,8 @@ impl Scritto {
             mcp_key_file: None,
             mcp_listening_since: Mutex::default(),
             licence_activation_address: licence::ACTIVATION_ADDRESS.to_owned(),
+            bundle_model_address: None,
+            bundle_model_status: Mutex::new("Downloads in the background, 135 MB"),
             fixed_time: None,
         })
     }
@@ -708,13 +716,20 @@ impl Scritto {
         Ok(())
     }
 
+    /// Downloads the bundle model from `model_address` once syncing starts, and sorts mail with it.
+    pub fn use_the_bundle_model_from(&mut self, model_address: &str) {
+        self.bundle_model_address = Some(model_address.to_owned());
+    }
+
     /// For tests: activates licence keys with this server instead of Scritto's.
     pub fn activate_licences_with(&mut self, activation_address: &str) {
         self.licence_activation_address = activation_address.to_owned();
     }
 
     pub fn read_settings_screen(&self) -> Result<SettingsScreen> {
-        settings::read_settings_screen(&self.screens())
+        let mut screen = settings::read_settings_screen(&self.screens())?;
+        screen.bundle_model_status = self.bundle_model_status.lock().unwrap().to_string();
+        Ok(screen)
     }
 
     pub fn switch_setting(&self, setting: &str, is_on: bool) -> Result<()> {
@@ -890,6 +905,7 @@ impl Scritto {
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_calendars_in_sync());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_connections_in_sync());
         NETWORK_RUNTIME.spawn(Arc::clone(self).keep_mcp_server_running());
+        NETWORK_RUNTIME.spawn(Arc::clone(self).keep_bundling_with_the_model());
         for account_id in accounts::accounts_to_sync(&self.screens())? {
             self.start_syncing_account(&account_id);
         }
@@ -1046,6 +1062,59 @@ impl Scritto {
         calendar_sync::record_calendar_sync_result(&self.changes(), account_id, problem.as_deref())?;
         self.announce_change();
         result.map(|_| ())
+    }
+
+    /// Downloads the bundle model in the background, then reads the mail the
+    /// headers didn't bundle, as it arrives.
+    async fn keep_bundling_with_the_model(self: Arc<Self>) {
+        let Some(model_address) = self.bundle_model_address.clone() else {
+            return;
+        };
+        let folder = self.vault_folder.with_file_name("bundle-model");
+        if !bundle_model::is_downloaded(&bundle_model::MODEL_FILES, &folder) {
+            // Not during the first minutes, while the person sets Scritto up.
+            tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+        }
+        self.show_bundle_model_status("Downloading in the background, 135 MB");
+        while bundle_model::download_model(&model_address, &bundle_model::MODEL_FILES, &folder)
+            .await
+            .is_err()
+        {
+            self.show_bundle_model_status("Couldn't download yet, tries again in an hour");
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        }
+        let Ok(Ok(model)) = tokio::task::spawn_blocking(move || bundle_model::BundleModel::load(&folder)).await else {
+            self.show_bundle_model_status("Couldn't start; bundles go by the headers");
+            return;
+        };
+        self.show_bundle_model_status("Ready, reads new mail on this computer");
+        let model = Arc::new(model);
+        loop {
+            let seen_change = *self.change_number.borrow();
+            let messages = bundle_model::messages_to_read(&self.screens()).unwrap_or_default();
+            if messages.is_empty() {
+                self.wait_until_something_changes(seen_change).await;
+                continue;
+            }
+            let reading_model = Arc::clone(&model);
+            let guesses = tokio::task::spawn_blocking(move || {
+                messages
+                    .into_iter()
+                    .map(|(message_id, text)| (message_id, reading_model.guess_bundle(&text).ok().flatten()))
+                    .collect::<Vec<_>>()
+            })
+            .await
+            .unwrap_or_default();
+            for (message_id, bundle) in guesses {
+                let _ = bundle_model::keep_guess(&self.changes(), &message_id, bundle);
+            }
+            self.announce_change();
+        }
+    }
+
+    fn show_bundle_model_status(&self, status: &'static str) {
+        *self.bundle_model_status.lock().unwrap() = status;
+        self.announce_change();
     }
 
     /// Listens while the person has the MCP server switched on.

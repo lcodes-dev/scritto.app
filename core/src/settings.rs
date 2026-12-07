@@ -58,6 +58,8 @@ pub struct SettingsScreen {
     /// Blocked addresses, and "@domain" for blocked domains.
     pub blocked_senders: Vec<String>,
     pub rule_count: u32,
+    /// What the on-device model that sorts newsletters and notifications is doing.
+    pub bundle_model_status: String,
     /// One of `THEMES`.
     pub theme: String,
     /// One of `APPEARANCES`.
@@ -88,6 +90,7 @@ pub fn read_settings_screen(connection: &Connection) -> Result<SettingsScreen> {
         switches,
         blocked_senders: blocked_senders(connection)?,
         rule_count: connection.query_row("SELECT count(*) FROM rules", [], |row| row.get(0))?,
+        bundle_model_status: String::new(),
         theme: read_text(connection, "theme")?.unwrap_or_else(|| THEMES[0].to_owned()),
         appearance: read_text(connection, "appearance")?.unwrap_or_else(|| APPEARANCES[0].to_owned()),
     })

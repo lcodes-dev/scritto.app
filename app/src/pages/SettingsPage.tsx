@@ -60,6 +60,15 @@ export function SettingsPage() {
           <SectionLabel text="Filtering" />
           <Card>
             <SwitchRow choice={switchNamed("hold_new_senders")} />
+            <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
+              <View class="flex-1 gap-px">
+                <Text class="text-[13.5px] font-medium text-foreground">Newsletters and notifications</Text>
+                <Text class="text-[12.5px] text-muted-foreground">
+                  Sorted into bundles by a small model that runs on this computer, in most languages
+                </Text>
+              </View>
+              <Text class="text-[12.5px] text-muted-foreground">{settings().bundleModelStatus}</Text>
+            </View>
             <PageRow name="Rules" summary={countLabel(settings().ruleCount, "rule", "rules")} target="rules" />
             <PageRow name="Blocked senders" summary={blockedSummary()} target="blockedSenders" />
           </Card>
