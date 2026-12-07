@@ -8,7 +8,7 @@ import { addPasswordAccount, importFromThunderbird, signInInBrowser, tryWithDemo
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
-import { Card, headingFont, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
+import { Card, PageColumn, PageHeader, SectionLabel, WelcomeHeading } from "../ui/Layout";
 
 type Provider = "gmail" | "outlook" | "icloud" | "fastmail" | "proton" | "imap";
 type BrowserProvider = "gmail" | "outlook";
@@ -44,9 +44,7 @@ export function AddAccountPage(props: { isWelcome: boolean }) {
       <Scroll class="flex-1">
         <PageColumn>
           <If when={props.isWelcome}>
-            <Text role="header" class="pb-1 pt-6 text-[28px] font-semibold text-foreground" style={headingFont()}>
-              Welcome to Scritto
-            </Text>
+            <WelcomeHeading />
             <Text class="pb-2 text-[15px] text-muted-foreground">
               Your mail stays on this computer, searchable and readable offline. Add an account to start.
             </Text>

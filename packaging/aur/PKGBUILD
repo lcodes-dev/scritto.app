@@ -1,5 +1,5 @@
 # Scritto for Arch Linux (and Omarchy), from the signed release archive.
-# To publish: copy ../linux/app.scritto.mail.desktop next to this file, run
+# To publish: copy ../linux/app.scritto.mail.desktop and ../linux/app.scritto.mail.svg next to this file, run
 # updpkgsums and makepkg --printsrcinfo > .SRCINFO, then push them to the AUR.
 pkgname=scritto-bin
 pkgver=0.1.0
@@ -15,8 +15,10 @@ provides=('scritto')
 conflicts=('scritto')
 source=("https://github.com/lcodes-dev/scritto-releases/releases/download/v${pkgver}/Scritto-${pkgver}-linux-x86_64.tar.gz"
         "scritto"
-        "app.scritto.mail.desktop")
+        "app.scritto.mail.desktop"
+        "app.scritto.mail.svg")
 sha256sums=('SKIP'
+            'SKIP'
             'SKIP'
             'SKIP')
 
@@ -25,6 +27,7 @@ package() {
   cp -a Scritto/. "$pkgdir/opt/scritto/"
   install -Dm755 scritto "$pkgdir/usr/bin/scritto"
   install -Dm644 app.scritto.mail.desktop "$pkgdir/usr/share/applications/app.scritto.mail.desktop"
+  install -Dm644 app.scritto.mail.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/app.scritto.mail.svg"
   install -Dm644 Scritto/app.scritto.mail.metainfo.xml "$pkgdir/usr/share/metainfo/app.scritto.mail.metainfo.xml"
   if [ -f Scritto/app.scritto.mail.png ]; then
     install -Dm644 Scritto/app.scritto.mail.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/app.scritto.mail.png"

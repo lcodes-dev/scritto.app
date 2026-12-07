@@ -13,4 +13,8 @@ theme: string,
 /**
  * One of `APPEARANCES`.
  */
-appearance: string, };
+appearance: string, 
+/**
+ * One of `APP_ICONS`.
+ */
+appIcon: string, };

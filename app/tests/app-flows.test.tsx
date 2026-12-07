@@ -213,17 +213,20 @@ test("Claude Code and Codex are switched on from Connections, with what each acc
   await app.waitFor("text:● Running", { state: "gone" });
 });
 
-test("the theme and light or dark chosen in Settings are kept for the next start", async () => {
+test("the theme, light or dark and app icon chosen in Settings are kept for the next start", async () => {
   const app = await openWithDemoMail();
   await app.press("text:Settings");
   expect(app.accessibility("label:Paper theme")?.selected).toBe(true);
   await app.press("label:Sage theme");
   await app.press("label:Dark appearance");
+  expect(app.accessibility("label:Paper app icon")?.selected).toBe(true);
+  await app.press("label:Plum app icon");
   const reopened = await openWithDemoMail();
   await reopened.press("text:Settings");
   expect(reopened.accessibility("label:Sage theme")?.selected).toBe(true);
   expect(reopened.accessibility("label:Dark appearance")?.selected).toBe(true);
   expect(reopened.accessibility("label:Paper theme")?.selected).toBe(false);
+  expect(reopened.accessibility("label:Plum app icon")?.selected).toBe(true);
 });
 
 test("a checklist item typed in a note shows up in To-do, linked to the note", async () => {

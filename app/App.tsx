@@ -35,6 +35,7 @@ import {
   openCommandPalette,
   page,
   performAndClose,
+  showChosenAppIcon,
   showChosenLook,
   showInboxOf,
 } from "./src/store";
@@ -77,6 +78,7 @@ launchArguments().forEach(writeEmailFromLink);
 Application.on("secondInstance", ({ args }) => args.forEach(writeEmailFromLink));
 
 effect(showChosenLook);
+showChosenAppIcon();
 
 // An email an AI app wrote opens for the person to check and send.
 effect(() => draftsToShow().forEach(openComposer));

@@ -262,6 +262,17 @@ export function chooseLook(theme: string, appearance: string) {
   settingsScreen.set(Core.readSettingsScreen() as SettingsScreen);
 }
 
+export function chooseAppIcon(appIcon: string) {
+  Core.chooseAppIcon(appIcon);
+  settingsScreen.set(Core.readSettingsScreen() as SettingsScreen);
+  showChosenAppIcon();
+}
+
+/** Shows the icon chosen in Settings in the Dock or the app list; test runs leave the system alone. */
+export function showChosenAppIcon() {
+  if (process.dataDir) Core.showAppIcon(settings().appIcon);
+}
+
 /** Shows the app in the theme and appearance chosen in Settings. */
 export function showChosenLook() {
   const chosen = settings();
