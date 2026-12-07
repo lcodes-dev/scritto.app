@@ -1,6 +1,9 @@
-//! Scritto starts once a licence code is typed in. A code is the buyer's email
-//! address and an Ed25519 signature of it, checked here without any server:
-//! "<address in base64url>.<signature in base64url>".
+//! Scritto starts once a licence is typed in. Licences are sold on Creem, which
+//! emails the buyer a licence key. The key is exchanged once, through Scritto's
+//! activation server (it holds the Creem API key, which can't ship in the app),
+//! for a licence code that is then checked here without any server. A code is
+//! what it was made for and an Ed25519 signature of it:
+//! "<text in base64url>.<signature in base64url>".
 //!
 //! Release builds check against the public key given at build time
 //! (SCRITTO_LICENCE_PUBLIC_KEY); without one, no code works. Debug builds use
@@ -12,11 +15,22 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64;
 use rusqlite::Connection;
 use serde::Serialize;
+use serde_json::{Value, json};
 use ts_rs::TS;
 
 use crate::settings;
 
-pub const BUY_ADDRESS: &str = "https://scritto.app/buy";
+/// Creem's checkout page for Scritto.
+pub const BUY_ADDRESS: &str = match option_env!("SCRITTO_BUY_ADDRESS") {
+    Some(address) => address,
+    None => "https://scritto.app/buy",
+};
+
+/// Scritto's own server that turns a Creem licence key into a licence code.
+pub const ACTIVATION_ADDRESS: &str = match option_env!("SCRITTO_LICENCE_ACTIVATION_ADDRESS") {
+    Some(address) => address,
+    None => "https://scritto.app/api/activate-licence",
+};
 
 /// The test key's seed; its codes open debug builds only.
 pub const TEST_SEED: [u8; 32] = [7; 32];
@@ -26,7 +40,7 @@ pub const TEST_SEED: [u8; 32] = [7; 32];
 #[ts(export)]
 pub struct LicenceScreen {
     pub is_licensed: bool,
-    /// The address the licence was bought with.
+    /// What the licence was made for: the buyer's address, or the Creem licence key.
     pub licensed_to: String,
     pub buy_address: String,
 }
@@ -48,7 +62,34 @@ pub fn enter_code(connection: &Connection, code: &str) -> Result<()> {
     settings::save_text(connection, "licence_code", code)
 }
 
-/// Returns the address the code was made for.
+/// Codes have a dot between their two parts; Creem's licence keys have none.
+pub fn is_licence_code(typed: &str) -> bool {
+    typed.contains('.')
+}
+
+/// Activates the Creem licence key for this computer and returns its licence code.
+pub async fn activate_licence_key(activation_address: &str, key: &str, computer_name: &str) -> Result<String> {
+    let answer = reqwest::Client::new()
+        .post(activation_address)
+        .json(&json!({ "key": key, "instance_name": computer_name }))
+        .send()
+        .await
+        .context("Scritto couldn't reach its licence server. Check the connection and try again.")?;
+    let is_success = answer.status().is_success();
+    let body: Value = answer.json().await.unwrap_or_default();
+    if !is_success {
+        let problem = body["message"]
+            .as_str()
+            .unwrap_or("This licence key isn't right. Please copy it again from your email.");
+        bail!("{problem}");
+    }
+    body["code"]
+        .as_str()
+        .map(str::to_owned)
+        .context("The licence server gave no licence code.")
+}
+
+/// Returns what the code was made for.
 fn check_code(code: &str) -> Result<String> {
     let wrong_code = || "This licence code isn't right. Please copy it again from your email.";
     let (address, signature) = code.split_once('.').context(wrong_code())?;

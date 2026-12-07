@@ -246,10 +246,10 @@ export function exportAccountAsMbox(accountId: string) {
   }
 }
 
-/** Resolves with what is wrong with the code, or null once Scritto is licensed. */
-export function enterLicenceCode(code: string): string | null {
+/** Resolves with what is wrong with the licence key or code, or null once Scritto is licensed. */
+export async function enterLicence(typed: string): Promise<string | null> {
   try {
-    Core.enterLicenceCode(code);
+    await Core.enterLicence(typed);
     licenceScreen.set(Core.readLicenceScreen() as LicenceScreen);
     return null;
   } catch (error) {

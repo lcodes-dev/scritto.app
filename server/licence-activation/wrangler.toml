@@ -1,0 +1,4 @@
+name = "scritto-licence-activation"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+routes = [{ pattern = "scritto.app/api/activate-licence", zone_name = "scritto.app" }]

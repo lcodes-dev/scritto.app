@@ -188,9 +188,10 @@ impl Core {
         to_json(scritto()?.read_licence_screen()?)
     }
 
-    /// Keeps the licence code if it is right; otherwise says what is wrong.
-    pub fn enter_licence_code(code: String) -> Result<()> {
-        scritto()?.enter_licence_code(&code)
+    /// Takes a licence code, or a Creem licence key activated for this computer first;
+    /// otherwise says what is wrong.
+    pub async fn enter_licence(typed: String) -> Result<()> {
+        scritto()?.enter_licence(&typed).await
     }
 
     /// The Settings page: its switches, and where AI apps reach the MCP server.

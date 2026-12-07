@@ -15,8 +15,6 @@
   `SCRITTO_MICROSOFT_CLIENT_ID`. Sending uses `smtp-mail.outlook.com`; check it with a work (Microsoft 365) account
   too, which may need `smtp.office365.com` and SMTP sign-in turned on by its admin.
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
-- **License shop (M6).** Where licenses are sold (Lemon Squeezy, Paddle or similar) and the signing key used to check
-  license codes offline.
 - **On-device model for bundles.** Bundles work from the headers (lists, automatic senders) and the person's choices.
   The planned small multilingual model (~120 MB) for mail the headers don't settle needs a pick: which model, its
   license, and where the app downloads it from (it shouldn't be inside the installer). Then it plugs in where
@@ -31,11 +29,18 @@
   spending limit is reached (Settings, Billing and plans). macOS runners cost ten times Linux minutes, and the
   first build of the NSH test runner takes about 30 minutes, so you may want the macOS job only on demand.
   Older runs are now cancelled when a newer push comes.
-- **Licence keys.** Run `cargo run --example licence_codes -- new-key` once, keep the signing key secret (a
-  password manager), and build releases with `SCRITTO_LICENCE_PUBLIC_KEY=<public key>`. A release built without
-  it accepts no code. `SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- buyer@example.com`
-  makes a buyer's code. The app's "Buy a licence" opens https://scritto.app/buy, which needs to exist, and
-  sending codes after a payment (for example from your payment provider's webhook) is still to set up.
+- **Licences on Creem.** Creem sells Scritto and emails each buyer a licence key. The app sends the key once to
+  `server/licence-activation/worker.js` (a Cloudflare Worker, route `scritto.app/api/activate-licence`), which
+  activates it on Creem for that computer and answers with a signed licence code the app checks offline. To set up:
+  - In Creem, make the Scritto product with the licence key feature on (choose how many computers one key
+    allows), and set its checkout link as the release secret `SCRITTO_BUY_ADDRESS`.
+  - Run `cargo run --example licence_codes -- new-key` once. Give the public key to releases as
+    `SCRITTO_LICENCE_PUBLIC_KEY`, and the Worker the secrets `LICENCE_SIGNING_KEY` and `LICENCE_PUBLIC_KEY`
+    (`wrangler secret put`), plus `CREEM_API_KEY`. Keep the signing key in a password manager.
+  - `wrangler deploy` from `server/licence-activation`. Try it first in Creem's test mode with the Worker variable
+    `CREEM_API_ADDRESS=https://test-api.creem.io`.
+  Codes made by hand (`SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- anna@example.com`)
+  still work, without the server.
 - **Releases.** Pushing a tag like `v0.1.0` (the same version as `app/nsh.json`) runs `.github/workflows/release.yml`,
   which builds, signs and publishes on a public repository, since this one is private and the app downloads
   updates from there. To set it up once:

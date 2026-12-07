@@ -11,17 +11,17 @@ const TEST_LICENCE_CODE =
 // code and adds the demo mail.
 async function openWithDemoMail() {
   const app = await openOnADesktop();
-  if (app.shows("label:Licence code")) {
-    await app.type("label:Licence code", TEST_LICENCE_CODE);
+  if (app.shows("label:Licence key")) {
+    await app.type("label:Licence key", TEST_LICENCE_CODE);
     await app.press("label:Start");
   }
   if (app.shows("text:Try with demo mail")) await app.press("text:Try with demo mail");
   return app;
 }
 
-test("Scritto starts only with a right licence code, and links to buying one", async () => {
+test("Scritto starts only with a right licence, and links to buying one", async () => {
   const app = await openOnADesktop();
-  await app.type("label:Licence code", "not-a-code");
+  await app.type("label:Licence key", "not.a-code");
   await app.press("label:Start");
   await app.waitFor("text:This licence code isn't right. Please copy it again from your email.");
   await app.press("label:Buy a licence");

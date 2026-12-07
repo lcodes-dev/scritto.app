@@ -5,9 +5,9 @@ import { open, test } from "nsh/test";
 
 test("main screens in light and dark", async () => {
   const app = await open("../App.tsx", { width: 1280, height: 860 });
-  await app.waitFor("label:Licence code");
+  await app.waitFor("label:Licence key");
   await app.type(
-    "label:Licence code",
+    "label:Licence key",
     "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA",
   );
   await app.press("label:Start");

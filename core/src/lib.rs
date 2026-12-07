@@ -117,6 +117,7 @@ pub struct Scritto {
     /// Where `scritto-mcp` finds the port and key while the MCP server listens.
     mcp_key_file: Option<PathBuf>,
     mcp_listening_since: Mutex<Option<i64>>,
+    licence_activation_address: String,
     fixed_time: Option<ZonedDateTime>,
 }
 
@@ -154,6 +155,7 @@ impl Scritto {
             drafts_to_show: Mutex::default(),
             mcp_key_file: None,
             mcp_listening_since: Mutex::default(),
+            licence_activation_address: licence::ACTIVATION_ADDRESS.to_owned(),
             fixed_time: None,
         })
     }
@@ -689,10 +691,26 @@ impl Scritto {
         licence::read_licence_screen(&self.screens())
     }
 
-    pub fn enter_licence_code(&self, code: &str) -> Result<()> {
-        licence::enter_code(&self.changes(), code)?;
+    /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
+    pub async fn enter_licence(&self, typed: &str) -> Result<()> {
+        let typed = typed.trim().to_owned();
+        let code = if licence::is_licence_code(&typed) {
+            typed
+        } else {
+            let activation_address = self.licence_activation_address.clone();
+            let computer_name = computer_name();
+            NETWORK_RUNTIME
+                .spawn(async move { licence::activate_licence_key(&activation_address, &typed, &computer_name).await })
+                .await??
+        };
+        licence::enter_code(&self.changes(), &code)?;
         self.announce_change();
         Ok(())
+    }
+
+    /// For tests: activates licence keys with this server instead of Scritto's.
+    pub fn activate_licences_with(&mut self, activation_address: &str) {
+        self.licence_activation_address = activation_address.to_owned();
     }
 
     pub fn read_settings_screen(&self) -> Result<SettingsScreen> {
@@ -1279,4 +1297,14 @@ impl Scritto {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
+
+/// Shown in Creem as the computer the licence is used on.
+fn computer_name() -> String {
+    std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| format!("{} computer", std::env::consts::OS))
 }
