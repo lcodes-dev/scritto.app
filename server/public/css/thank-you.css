@@ -1,0 +1,47 @@
+
+body{background:var(--cream);color:#201d19}
+.me{display:flex;align-items:center;gap:9px;height:38px;padding:0 10px 0 5px;border-radius:9px;background:#fffdf9;border:1px solid rgb(80 55 25/.102);box-shadow:0 1px 1px 0 rgb(70 45 15/.039);color:#201d19;text-decoration:none}
+.me b{font-weight:500}
+.me svg{width:15px;height:15px;color:#a59d91}
+.av{width:28px;height:28px;border-radius:50%;background:#2f6bff;color:#fff;font-style:normal;font-size:11px;font-weight:600;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgb(0 0 0/.059)}
+#ty-main{padding:56px 0 120px}
+#acct-nav{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:#ede3d2;border:1px solid rgb(80 55 25/.102)}
+#acct-nav a{display:flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:9px;border:1px solid transparent;color:#6f685e;text-decoration:none;font-weight:500}
+#acct-nav a svg{width:15px;height:15px;color:#a59d91}
+#acct-nav a.on{background:#fffdf9;color:#201d19;border-color:rgb(80 55 25/.102);box-shadow:0 1px 1px 0 rgb(70 45 15/.039),0 8px 24px -14px rgb(70 45 15/.22)}
+#acct-nav a.on svg{color:#201d19}
+.ok{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:6px;background:#e5f1e9;color:#2e573d;font-size:12.5px;font-weight:500}
+.ok svg{width:14px;height:14px}
+#ty-head h1{font-size:72px;line-height:70px;color:var(--ink);margin-top:22px}
+#ty-head h1 em{color:#8a7a66}
+#ty-head .lede{font-size:18px;line-height:28px;color:#5d5348;margin-top:24px;max-width:460px}
+.ty-mail{display:flex;gap:12px;align-items:flex-start;margin-top:32px;padding-top:24px;border-top:1px solid rgb(80 55 25/.12);color:#5d5348;font-size:15px;line-height:23px;max-width:460px}
+.ty-mail svg{width:18px;height:18px;color:#8a7a66;flex:none;margin-top:2px}
+.ty-mail b{color:#201d19;font-weight:600}
+#licence-card .lab{font-size:12.5px;line-height:17px;font-weight:500;color:#6f685e;margin-top:6px}
+.ty-code{margin-top:24px;height:76px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:#f8f5f0;box-shadow:inset 0 0 0 1px rgb(80 55 25/.10);font-family:"Geist Mono",monospace;font-weight:500;font-size:27px;letter-spacing:.06em;color:#201d19}
+.ty-code i{font-style:normal;color:#a59d91;margin:0 2px}
+.ty-copy{display:flex;gap:10px;margin-top:12px}
+.ty-copy .btn{flex:1;justify-content:center}
+.btn.ghost-ink{background:#fffdf9;color:#201d19;border:1px solid rgb(80 55 25/.14)}
+.btn svg{width:16px;height:16px}
+.ty-enter{margin-top:28px;padding:18px 20px;border-radius:14px;background:#f3eee6}
+.ty-enter h4{font-size:13.5px;line-height:20px;font-weight:600}
+.ty-enter ol{list-style:decimal;padding-left:0;margin:8px 0 0 18px;color:#5d5348;display:grid;gap:4px}
+.kbd{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:5px;background:#fffdf9;border:1px solid rgb(80 55 25/.12);font-family:"Geist Mono",monospace;font-size:11.5px;color:#201d19}
+.ty-receipt{display:grid;grid-template-columns:1fr 1fr auto;gap:16px;margin-top:24px;padding-top:20px;border-top:1px solid rgb(80 55 25/.10);font-size:12.5px;line-height:17px;color:#201d19}
+.ty-receipt b{display:block;color:#a59d91;font-weight:500;margin-bottom:3px}
+.ty-receipt a{align-self:end;color:#201d19;font-weight:600;text-underline-offset:3px}
+#next-steps{margin-top:112px}
+#next-steps h2{margin-top:14px}
+.ns-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:40px}
+.ns{background:#fffdf9;border-radius:22px;padding:28px;box-shadow:0 0 0 1px rgb(80 55 25/.10),0 1px 1px rgb(70 45 15/.04),0 24px 48px -34px rgb(70 45 15/.4);display:flex;flex-direction:column}
+.ns .n{font-family:Fraunces,serif;font-weight:900;font-size:40px;line-height:40px;color:#c9bba6;font-variation-settings:"opsz" 144}
+.ns h3{font-family:Fraunces,serif;font-weight:800;font-size:22px;line-height:26px;letter-spacing:-0.02em;margin-top:22px}
+.ns p{color:#5d5348;margin-top:8px}
+.ns .links{margin-top:auto;padding-top:20px;display:flex;flex-wrap:wrap;gap:6px}
+.ns .links a,.ns .links span{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;background:#f3eee6;color:#201d19;font-size:12.5px;font-weight:500;text-decoration:none}
+.ns .links svg{width:14px;height:14px}
+#ty-hero{display:grid;grid-template-columns:1fr 540px;gap:64px;align-items:start;margin-top:48px}
+
+.ty-code{height:auto;min-height:76px;padding:12px 16px;font-size:22px;text-align:center;word-break:break-all;}

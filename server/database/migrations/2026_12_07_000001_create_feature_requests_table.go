@@ -12,7 +12,8 @@ func createFeatureRequestsTable(ctx context.Context) error {
 		table.ForeignID("user_id").Constrained().CascadeOnDelete()
 		table.String("title")
 		table.Text("details")
-		table.String("status").Default("Open")
+		table.String("area")
+		table.String("status").Default("Under review")
 		table.Timestamps()
 	})
 	if err != nil {

@@ -1,0 +1,24 @@
+
+#pricing{padding:112px 0 120px;}
+#included{background:var(--band-2);padding:120px 0;}
+#delivery{background:var(--cream);padding:120px 0;}
+#faq{background:var(--band-2);}
+.checkout{display:flex;align-items:center;gap:6px;margin-top:18px;font-size:12.5px;line-height:17px;color:var(--t-mute);}
+.checkout svg{width:13px;height:13px;}
+.inc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:56px;}
+.inc{background:#fffdf9;border-radius:20px;padding:28px;box-shadow:0 0 0 1px rgb(80 55 25/.10),0 1px 1px rgb(70 45 15/.04);}
+.inc .ic{width:38px;height:38px;border-radius:11px;background:#f5ecdd;display:grid;place-items:center;}
+.inc .ic svg{width:18px;height:18px;color:#5d5348;}
+.inc h3{font-family:Fraunces,serif;font-weight:800;font-size:22px;line-height:26px;letter-spacing:-0.015em;margin-top:20px;color:#201d19;}
+.inc p{font-size:15px;line-height:24px;color:#5d5348;margin-top:8px;}
+.inc .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px;}
+.pill{font-size:12.5px;line-height:17px;font-weight:500;padding:4px 7px;border-radius:6px;background:rgb(110 80 40/.09);color:#5d5348;}
+.inc .sw{display:flex;gap:6px;margin-top:16px;}
+.inc .sw i{width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,var(--t-side) 50%,var(--t-acc) 50%);box-shadow:0 0 0 1px rgb(0 0 0/.06);}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:48px;margin-top:56px;}
+.step{border-top:1.5px solid #201d19;padding-top:22px;}
+.step .num{font-family:Fraunces,serif;font-weight:900;font-size:40px;line-height:40px;color:#8a7a66;}
+.step h3{font-weight:600;font-size:18px;line-height:26px;margin-top:18px;color:#201d19;}
+.step p{font-size:15px;line-height:24px;color:#5d5348;margin-top:8px;}
+.step .code{font-family:"Geist Mono",monospace;font-size:13.5px;letter-spacing:.04em;margin-top:16px;display:inline-block;background:#fffdf9;border-radius:9px;padding:8px 12px;box-shadow:0 0 0 1px rgb(80 55 25/.12);}
+

@@ -2,10 +2,10 @@ package models
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"go.laravel.com/auth"
-	"go.laravel.com/mail"
 )
 
 // Users sign in with a link sent to their email, so they have no password.
@@ -22,6 +22,7 @@ func CurrentUser(ctx context.Context) *User {
 	return auth.User[User](ctx)
 }
 
-func (user User) MailAddress() mail.Address {
-	return mail.Addr(user.Email)
+// Initials are the first letter of the email address, for the account menu.
+func (user User) Initials() string {
+	return strings.ToUpper(user.Email[:1])
 }

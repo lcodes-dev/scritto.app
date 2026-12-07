@@ -1,0 +1,120 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Privacy policy"}}<link rel="stylesheet" href="/css/privacy.css">{{end}}
+
+{{define "content"}}
+<section id="legal-head"><div class="wrap"><div class="inner">
+  <div class="eyebrow">{{icon "shield-check" "micro"}}Legal</div>
+  <h1 class="serif">Privacy <em>policy.</em></h1>
+  <div class="meta"><span>Last updated 7 December 2026</span><i></i><span>About 6 minutes to read</span></div>
+</div></div></section>
+<section id="legal"><div class="wrap">
+  <aside id="legal-toc">
+  <h4>On this page</h4>
+  <ol>
+    <li><a class="on" href="#s-summary">In short</a></li>
+    <li><a href="#s-local">What stays on your computer</a></li>
+    <li><a href="#s-receive">What we receive</a></li>
+    <li><a href="#s-dont">What we don’t do</a></li>
+    <li><a href="#s-cookies">Cookies</a></li>
+    <li><a href="#s-providers">Who helps us</a></li>
+    <li><a href="#s-keep">How long we keep it</a></li>
+    <li><a href="#s-rights">Your rights</a></li>
+    <li><a href="#s-controller">Who we are</a></li>
+    <li><a href="#s-changes">Changes to this policy</a></li>
+  </ol>
+  <p class="toc-help">A question about your data?<a href="mailto:contact@scritto.app">contact@scritto.app</a></p>
+</aside>
+  <article id="legal-body"><span id="s-summary"></span><div id="summary">
+  <h2>Your mail and work never reach us.</h2>
+  <p>Scritto runs on your computer. Your mail, tasks, notes and calendar are stored there and the app talks directly to your providers. We only see what you send us on purpose: your email when you buy or sign in, and the messages you write to support.</p>
+  <ul>
+    <li>{{icon "check" "micro"}}Everything you work on stays on your computer</li>
+    <li>{{icon "check" "micro"}}No analytics or tracking in the app</li>
+    <li>{{icon "check" "micro"}}We never sell or share your data for ads</li>
+    <li>{{icon "check" "micro"}}Only the cookies needed to sign you in</li>
+  </ul>
+</div><section class="lsec" id="s-local">
+  <h2><span>01</span>What stays on your computer</h2>
+  <p>Scritto is a desktop app for Mac and Linux. It connects straight from your computer to your mail server, calendar and issue trackers. None of that traffic passes through a Scritto server, and we have no copy of it.</p>
+  <div class="dl">
+    <div class="r"><dt>{{icon "inbox" "micro"}}Mail archive</dt><dd>Messages, attachments and drafts from every account you add, stored in a local database in your user folder.</dd></div>
+    <div class="r"><dt>{{icon "check-circle" "micro"}}Tasks</dt><dd>Your to-dos, due dates, lists and the mail they were made from.</dd></div>
+    <div class="r"><dt>{{icon "document-text" "micro"}}Notes</dt><dd>Everything you write in Notes, including pasted images and links.</dd></div>
+    <div class="r"><dt>{{icon "calendar" "micro"}}Calendar</dt><dd>Events synced from your calendar accounts, and the ones you create in Scritto.</dd></div>
+    <div class="r"><dt>{{icon "squares-2x2" "micro"}}Issues</dt><dd>Issues and pull requests from GitHub, Jira and Linear, fetched with your own access token.</dd></div>
+    <div class="r"><dt>{{icon "key" "micro"}}Credentials</dt><dd>Passwords and sign-in tokens, kept in your system keychain (macOS Keychain, or the Secret Service on Linux), never in a file of ours.</dd></div>
+  </div>
+  <p>Uninstalling Scritto and deleting its folder removes all of this. If you back up your computer, your backup holds a copy; that is between you and your backup tool.</p>
+</section>
+<section class="lsec" id="s-receive">
+  <h2><span>02</span>What we receive</h2>
+  <p>There are four moments when information reaches us or a service we use. Each one is something you choose to do.</p>
+  <h3>When you buy a licence</h3>
+  <p>Payments are handled by Creem (creem.io), who sells the licence to you as the merchant of record. They collect your name, email, billing country and payment details, and they keep the purchase records and invoices. We receive your email, the licence you bought and the amount, so we can show your licence code. We never see your card number.</p>
+  <h3>When you enter your licence code</h3>
+  <p>Scritto sends the code and your computer's name to scritto.app, which checks it with Creem and lists the computer on your Licences page, so you can deactivate it later.</p>
+  <h3>When you sign in to the website</h3>
+  <p>We use your email to send a one-time sign-in link and to show the licences attached to it. There is no password to store.</p>
+  <h3>When you write to support</h3>
+  <p>We keep your messages, your email, and the computer and Scritto version you tell us about.</p>
+  <h3>When Scritto checks for updates</h3>
+  <p>The app asks GitHub, where new versions are published, if there is one. The request carries no account, licence code or device identifier. GitHub sees your IP address, under its own privacy statement. Once, after you enter your licence, Scritto also downloads its small sorting model from Hugging Face in the same way.</p>
+</section><section class="lsec" id="s-dont">
+  <h2><span>03</span>What we don’t do</h2>
+  <ul class="bul">
+    <li><strong>No analytics in the app.</strong> Scritto has no usage tracking, crash reporters or third-party SDKs that send data anywhere.</li>
+    <li><strong>No selling.</strong> We don’t sell, rent or trade your information to anyone.</li>
+    <li><strong>No ads.</strong> Not in the app, not on the website, and we don’t share your email with ad networks.</li>
+    <li><strong>No reading.</strong> We have no way to read your mail, notes or tasks, and we don’t build one.</li>
+  </ul>
+</section>
+<section class="lsec" id="s-cookies">
+  <h2><span>04</span>Cookies on the website</h2>
+  <p>scritto.app sets a session cookie, which also protects its forms, and a cookie that keeps you signed in after you open a sign-in link. Both are removed when you sign out. Because they are strictly necessary, we don’t ask for consent, and there is no cookie banner.</p>
+  <p>There are no analytics, advertising or social media cookies. Checkout happens on Creem’s page, which sets its own cookies to process the payment; see <a href="https://www.creem.io/privacy">Creem’s privacy policy</a>.</p>
+</section>
+<section class="lsec" id="s-providers">
+  <h2><span>05</span>Who helps us</h2>
+  <p>A few companies process data on our behalf, under data processing agreements and only for the purpose listed.</p>
+  <div class="dl">
+    <div class="r"><dt>Creem</dt><dd>Payments, invoices, VAT and purchase records, as the merchant of record.</dd></div>
+    <div class="r"><dt>Hetzner</dt><dd>The scritto.app website and its licence database.</dd></div>
+    <div class="r"><dt>Amazon Web Services</dt><dd>Sending our emails (Amazon SES): sign-in links and support messages.</dd></div>
+  </div>
+</section>
+<section class="lsec" id="s-keep">
+  <h2><span>06</span>How long we keep it</h2>
+  <ul class="bul">
+    <li>Purchase records and invoices: kept by Creem, as the merchant of record.</li>
+    <li>Your licences and the computers using them: as long as you have them, or until you ask us to delete them.</li>
+    <li>Support conversations: <span class="placeholder">2 years after the last message (to confirm)</span>.</li>
+  </ul>
+</section><section class="lsec" id="s-rights">
+  <h2><span>07</span>Your rights</h2>
+  <p>Under the GDPR you can ask us to:</p>
+  <ul class="bul">
+    <li>see the information we hold about you, and get a copy of it;</li>
+    <li>correct it if it is wrong;</li>
+    <li>delete it;</li>
+    <li>limit or object to how we use it;</li>
+    <li>send it to you or another service in a portable format.</li>
+  </ul>
+  <p>Write to <a href="mailto:contact@scritto.app">contact@scritto.app</a> from the email you bought with. We reply within 30 days, usually within two. You can also complain to the Italian data protection authority, the <a href="https://www.garanteprivacy.it">Garante per la protezione dei dati personali</a>, or the authority where you live.</p>
+  <p>We rely on two legal bases: performing the contract when you buy or sign in, and our legitimate interest in answering support.</p>
+</section>
+<section class="lsec" id="s-controller">
+  <h2><span>08</span>Who we are</h2>
+  <p>The data controller is Lorenzo Cattaneo, sole proprietor, based in Italy.</p>
+  <div class="dl">
+    <div class="r"><dt>{{icon "building-office" "micro"}}Address</dt><dd>Viale Monza 150, 20127 Milano (MI), Italy</dd></div>
+    <div class="r"><dt>{{icon "document-text" "micro"}}VAT number</dt><dd>IT01677710194</dd></div>
+    <div class="r"><dt>{{icon "envelope" "micro"}}Contact</dt><dd><a href="mailto:contact@scritto.app">contact@scritto.app</a></dd></div>
+  </div>
+</section>
+<section class="lsec" id="s-changes">
+  <h2><span>09</span>Changes to this policy</h2>
+  <p>If we change how we handle your data, we update this page and the date at the top. For a meaningful change, we email everyone with a licence at least 30 days before it applies. Earlier versions are available on request.</p>
+</section></article>
+</div></section>
+{{end}}

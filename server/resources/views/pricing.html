@@ -1,0 +1,72 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Pricing"}}<link rel="stylesheet" href="/css/pricing.css">{{end}}
+
+{{define "content"}}
+<section id="pricing" class="th-paper"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "key" "micro"}}Pricing</div>
+    <h2 class="serif">One licence. One price. <em>Yours to keep.</em></h2>
+    <p>Pay once and Scritto is yours on Mac and Linux. No subscription, no tiers, no add-ons. With no server to run, there's nothing to keep charging you for.</p>
+    <p style="font-size:15px;line-height:23px;margin-top:14px">Free to try for 7 days: download it, add your accounts, and buy a licence when you're ready to keep it.</p>
+  </div>
+  <div id="licence-card">
+    <h3>Scritto licence</h3>
+    <div class="price"><b>49 EUR</b><span>one payment</span></div>
+    <ul class="ticks">
+      <li>{{icon "check" "mini"}}No subscription, ever.</li>
+      <li>{{icon "check" "mini"}}Free updates for the version you buy.</li>
+      <li>{{icon "check" "mini"}}One licence code for Mac and Linux.</li>
+      <li>{{icon "check" "mini"}}Every account and integration included.</li>
+      <li>{{icon "check" "mini"}}All six themes.</li>
+    </ul>
+    <div class="acts"><a class="btn lg ink" href="{{route "buy"}}">Buy a licence</a><span class="dl-line">Or try it free on <a href="{{route "download.started" "platform" "mac"}}">Mac</a> or <a href="{{route "download.started" "platform" "linux"}}">Linux</a>.</span></div>
+    <p class="checkout">{{icon "lock-closed" "micro"}}Checkout by Creem. Your code comes by email.</p>
+  </div>
+</div></section>
+<section id="included"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "check-circle" "micro"}}What's included</div>
+    <h2 class="serif">Everything, <em>for one price.</em></h2>
+  </div>
+  <div class="inc-grid">
+  <div class="inc"><div class="ic">{{icon "squares-2x2" "outline"}}</div><h3>The whole app</h3><p>Mail, to-dos, notes, calendar and reminders, all in one place and linked together.</p></div>
+  <div class="inc"><div class="ic">{{icon "computer-desktop" "outline"}}</div><h3>Mac and Linux</h3><p>One licence code unlocks Scritto on either. No Windows version.</p><div class="meta"><span class="pill">Mac</span><span class="pill">Linux</span></div></div>
+  <div class="inc"><div class="ic">{{icon "arrow-path" "outline"}}</div><h3>Free updates</h3><p>Every fix and improvement to the version you buy, at no cost.</p></div>
+  <div class="inc"><div class="ic">{{icon "at-symbol" "outline"}}</div><h3>Every account</h3><p>Add as many as you have. They all land in one archive.</p><div class="meta"><span class="pill">Gmail</span><span class="pill">iCloud</span><span class="pill">Fastmail</span><span class="pill">Outlook</span><span class="pill">IMAP</span></div></div>
+  <div class="inc"><div class="ic">{{icon "link" "outline"}}</div><h3>Every integration</h3><p>Bring in the issues assigned to you and link them to threads, to-dos and notes.</p><div class="meta"><span class="pill">GitHub</span><span class="pill">Jira</span><span class="pill">Linear</span></div></div>
+  <div class="inc"><div class="ic">{{icon "swatch" "outline"}}</div><h3>All six themes</h3><p>Switch in Settings, or let Scritto follow your system.</p><div class="sw"><i class="th-paper"></i><i class="th-night"></i><i class="th-sage"></i><i class="th-harbour"></i><i class="th-clay"></i><i class="th-lilac"></i></div></div>
+</div>
+</div></section>
+<section id="delivery"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "arrow-down-tray" "micro"}}Try, then buy</div>
+    <h2 class="serif">Free to try. <em>A code when you're ready.</em></h2>
+  </div>
+  <div class="steps">
+  <div class="step"><div class="num">1</div><h3>Download and try it</h3><p>Install Scritto on your Mac or Linux computer and add your accounts. It's free for 7 days.</p></div>
+  <div class="step"><div class="num">2</div><h3>Buy a licence</h3><p>Pay 49 EUR once through Creem's checkout. Your licence code comes by email right after.</p></div>
+  <div class="step"><div class="num">3</div><h3>Type in your code</h3><p>Paste it into Scritto. It's activated online once on each computer, then it's yours.</p><span class="code">SCRT-4F7Q-91KD-XM2P</span></div>
+</div>
+</div></section>
+<section id="faq"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "question-mark-circle" "micro"}}Questions</div>
+    <h2 class="serif">Before you <em>buy.</em></h2>
+    <p style="font-size:16px;line-height:25px">Something else on your mind? Write to <a href="mailto:contact@scritto.app" style="color:#2f49b8;text-decoration:none">contact@scritto.app</a>.</p>
+  </div>
+  <div id="faq-list"><div class="qa"><b>What updates do I get?</b><p>Every update to the version you buy is free. Fixes and improvements arrive in the app, and the version stays yours for as long as you want it.</p></div>
+<div class="qa"><b>Can I get a refund?</b><p>Yes. If Scritto isn&#39;t right for you, write to contact@scritto.app within 14 days of buying and you get your money back.</p></div>
+<div class="qa"><b>How many computers can I use it on?</b><p>One licence is for one person, on up to 3 computers at a time, Mac and Linux alike. Moving to a new computer? Deactivate an old one from the Licences page of your account.</p></div>
+<div class="qa"><b>What works offline?</b><p>Browsing and searching everything in your archive. Sending, replying and syncing need a connection. The code is activated online once on each computer; after that, the licence never needs the internet.</p></div>
+<div class="qa"><b>Can I try it before buying?</b><p>Yes. Download Scritto, add your accounts and use it free for 7 days. Buy a licence when you&#39;re ready to keep it.</p></div>
+<div class="qa"><b>Is there a Windows version, or student and team pricing?</b><p>No Windows version: Scritto is made for Mac and Linux. Student and team pricing isn&#39;t offered yet.</p></div></div>
+</div></section>
+<section id="final-cta"><div class="wrap">
+  <div><h2 class="serif">Your whole day, <em>in one place.</em></h2><p>Free for 7 days. 49 EUR once when you're ready to keep it.</p></div>
+  <div class="ctas">
+      <a class="btn pri lg" href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "mini"}}Download for Mac</a>
+      <a class="btn out lg" href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "mini"}}Download for Linux</a>
+    </div>
+</div></section>
+{{end}}

@@ -1,0 +1,39 @@
+
+body{background:var(--cream);}
+#dl-head{background:var(--sage-deep);padding:96px 0 120px;color:var(--cream);}
+#dl-head .eyebrow{color:rgb(245 236 221/.6);justify-content:center;}
+#dl-head h1{font-size:88px;line-height:86px;color:var(--cream);text-align:center;margin-top:18px;}
+#dl-head h1 em{color:#f0c987;}
+#dl-head .lede{font-size:20px;line-height:31px;color:rgb(245 236 221/.74);max-width:620px;margin:26px auto 0;text-align:center;}
+#dl-cards{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:72px;}
+#dl-note{margin-top:28px;text-align:center;color:rgb(245 236 221/.6);font-size:14px;}
+.dcard{background:#fffdf9;color:#201d19;border-radius:28px;padding:40px;box-shadow:0 30px 60px -36px rgb(0 0 0/.5);display:flex;flex-direction:column;}
+.dcard .top{display:flex;align-items:center;gap:14px;}
+.dcard .pic{width:48px;height:48px;border-radius:14px;background:#f5ecdd;display:grid;place-items:center;flex:none;}
+.dcard .pic svg{width:24px;height:24px;color:#123a2b;}
+.dcard h3{font-family:Fraunces,serif;font-weight:900;font-size:40px;line-height:42px;letter-spacing:-0.02em;}
+.dcard .sub{color:#6f685e;font-size:15px;line-height:23px;margin-top:16px;}
+.dcard .main{display:flex;align-items:center;gap:16px;margin-top:28px;}
+.dcard .file{font-size:13.5px;color:#6f685e;}
+.dcard .file b{display:block;color:#201d19;font-weight:600;font-family:"Geist Mono",monospace;font-size:13px;}
+.btn.line{background:transparent;color:#201d19;border:1.5px solid rgb(32 29 25/.18);}
+.btn svg{width:16px;height:16px;}
+.req{margin-top:auto;padding-top:28px;}
+.req h4{font-size:13.5px;font-weight:500;color:#a59d91;padding-top:22px;border-top:1px solid rgb(80 55 25/.12);}
+.req ul{list-style:none;margin-top:12px;display:grid;gap:8px;}
+.req li{display:flex;gap:10px;align-items:center;font-size:14.5px;}
+.req li svg{width:16px;height:16px;color:#2e6b45;flex:none;}
+.pkg{display:flex;align-items:center;gap:14px;padding:16px 0;border-top:1px solid rgb(80 55 25/.12);}
+.sub+.pkg{margin-top:20px;}
+.pkg .fmt{width:92px;font-family:"Geist Mono",monospace;font-weight:500;font-size:13.5px;}
+.pkg .what{flex:1;font-size:13.5px;line-height:19px;color:#6f685e;}
+.pkg .what b{display:block;color:#201d19;font-weight:600;font-size:14.5px;}
+#install{background:var(--band-2);padding:120px 0;}
+#install .wrap{display:grid;grid-template-columns:360px 1fr;gap:72px;}
+#install .qa .code{margin-top:12px;display:flex;align-items:center;gap:10px;background:#f8f2e8;border:1px solid rgb(80 55 25/.12);border-radius:10px;padding:11px 14px;font-family:"Geist Mono",monospace;font-weight:500;font-size:13px;line-height:18px;color:#201d19;max-width:600px;}
+#install .qa .code .pr{color:#a59d91;}
+#install .qa .code svg{margin-left:auto;width:15px;height:15px;color:#a59d91;}
+#footer .copy{display:flex;gap:20px;align-items:center;}
+#footer .copy a{color:rgb(245 236 221/.6);}
+#footer .copy .legal{margin-left:auto;display:flex;gap:20px;}
+

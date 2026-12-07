@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strconv"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -17,22 +18,23 @@ import (
 	"app/tests"
 )
 
-func paidCheckout(buyer models.User) map[string]any {
+func paidCheckout() map[string]any {
 	return map[string]any{
 		"id":       "ch_1",
 		"status":   "completed",
-		"metadata": map[string]string{"user_id": strconv.FormatInt(buyer.ID, 10)},
+		"customer": map[string]any{"id": "cust_1", "email": "Anna@Example.com"},
+		"order":    map[string]any{"amount_paid": 4900, "currency": "EUR"},
 		"license_keys": []map[string]any{
 			{"id": "lk_1", "key": "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY", "status": "inactive", "activation_limit": 3},
 		},
 	}
 }
 
-func createLicence(t *testing.T, client *laraveltest.Client, owner models.User) models.Licence {
+func createLicence(t *testing.T, client *laraveltest.Client, buyerEmail string) models.Licence {
 	limit := int64(3)
 	licence := models.Licence{
-		UserID: owner.ID, CreemLicenceID: "lk_1", LicenceKey: "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY",
-		CreemCheckoutID: "ch_1", ComputerLimit: &limit,
+		BuyerEmail: buyerEmail, CreemLicenceID: "lk_1", LicenceKey: "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY",
+		CreemCheckoutID: "ch_1", CreemCustomerID: "cust_1", AmountPaidInCents: 4900, Currency: "EUR", ComputerLimit: &limit,
 	}
 	if err := model.Create(client.Context(), &licence); err != nil {
 		t.Fatal(err)
@@ -40,39 +42,56 @@ func createLicence(t *testing.T, client *laraveltest.Client, owner models.User) 
 	return licence
 }
 
-func TestBuyingStartsACreemCheckoutForTheUser(t *testing.T) {
+func createComputer(t *testing.T, client *laraveltest.Client, licence models.Licence) models.ActivatedComputer {
+	computer := models.ActivatedComputer{LicenceID: licence.ID, CreemInstanceID: "ins_1", ComputerName: "Anna's MacBook"}
+	if err := model.Create(client.Context(), &computer); err != nil {
+		t.Fatal(err)
+	}
+	return computer
+}
+
+func TestBuyingStartsACreemCheckoutWithoutAnAccount(t *testing.T) {
 	client := tests.New(t)
 	creem := httpclienttest.New(client).
 		Respond("creem.test/v1/checkouts", httpclienttest.JSON(map[string]string{"checkout_url": "https://checkout.creem.test/ch_1"}))
-	buyer := client.Create(factories.User)
 
-	client.ActingAs(&buyer).Get("/buy").AssertRedirect("https://checkout.creem.test/ch_1")
+	client.WithoutRedirects().Get("/buy").AssertRedirect("https://checkout.creem.test/ch_1")
 
 	creem.AssertSent(func(request *httpclienttest.Request) bool {
-		body := request.Data()
 		return request.HasHeader("x-api-key", "creem-test-key") &&
-			body["product_id"] == "prod_scritto" &&
-			body["metadata"].(map[string]any)["user_id"] == strconv.FormatInt(buyer.ID, 10)
+			request.Data()["product_id"] == "prod_scritto" &&
+			strings.HasSuffix(request.Data()["success_url"].(string), "/buy/thank-you")
 	})
 }
 
-func TestComingBackFromCreemShowsTheNewLicence(t *testing.T) {
+func TestComingBackFromCreemShowsTheLicenceCode(t *testing.T) {
 	client := tests.New(t)
-	buyer := client.Create(factories.User)
-	httpclienttest.New(client).Respond("creem.test/v1/checkouts?checkout_id=ch_1", httpclienttest.JSON(paidCheckout(buyer)))
+	httpclienttest.New(client).Respond("creem.test/v1/checkouts?checkout_id=ch_1", httpclienttest.JSON(paidCheckout()))
 
-	client.ActingAs(&buyer).Get("/buy/thank-you?checkout_id=ch_1").
-		AssertRedirect("/account").
-		AssertSee("Thank you for buying Scritto").
+	client.Get("/buy/thank-you?checkout_id=ch_1").AssertOK().
+		AssertSee("Scritto is yours.").
 		AssertSee("ABCDE-FGHIJ-KLMNO-PQRST-UVWXY").
-		AssertSee("0 of 3 computers")
+		AssertSee("49 EUR, one payment")
+	client.AssertDatabaseHas("licences", db.Values{"buyer_email": "anna@example.com", "amount_paid_in_cents": 4900})
+}
+
+func TestAnUnfinishedCheckoutShowsNoCodeYet(t *testing.T) {
+	client := tests.New(t)
+	checkout := paidCheckout()
+	checkout["status"] = "pending"
+	httpclienttest.New(client).Respond("creem.test/v1/checkouts?checkout_id=ch_1", httpclienttest.JSON(checkout))
+
+	client.Get("/buy/thank-you?checkout_id=ch_1").AssertOK().
+		AssertSee("still confirming the payment").
+		AssertDontSee("ABCDE-FGHIJ-KLMNO-PQRST-UVWXY")
+	client.AssertDatabaseEmpty("licences")
 }
 
 func TestCreemsSignedWebhookSavesTheLicenceOnce(t *testing.T) {
 	client := tests.New(t)
-	buyer := client.Create(factories.User)
-	event := []byte(`{"eventType":"checkout.completed","object":{"id":"ch_1","status":"completed","metadata":{"user_id":"` +
-		strconv.FormatInt(buyer.ID, 10) + `"},"license_keys":[{"id":"lk_1","key":"ABCDE-FGHIJ-KLMNO-PQRST-UVWXY","activation_limit":3}]}}`)
+	event := []byte(`{"eventType":"checkout.completed","object":{"id":"ch_1","status":"completed",` +
+		`"customer":{"id":"cust_1","email":"anna@example.com"},"order":{"amount_paid":4900,"currency":"EUR"},` +
+		`"license_keys":[{"id":"lk_1","key":"ABCDE-FGHIJ-KLMNO-PQRST-UVWXY","activation_limit":3}]}}`)
 	signature := hmac.New(sha256.New, []byte("webhook-secret"))
 	signature.Write(event)
 	signed := client.WithHeader("creem-signature", hex.EncodeToString(signature.Sum(nil)))
@@ -81,7 +100,7 @@ func TestCreemsSignedWebhookSavesTheLicenceOnce(t *testing.T) {
 	signed.PostBody("/webhooks/creem", "application/json", event).AssertOK()
 
 	client.AssertDatabaseCount("licences", 1)
-	client.AssertDatabaseHas("licences", db.Values{"user_id": buyer.ID, "licence_key": "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY"})
+	client.AssertDatabaseHas("licences", db.Values{"buyer_email": "anna@example.com", "licence_key": "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY"})
 }
 
 func TestAWebhookWithoutCreemsSignatureIsRefused(t *testing.T) {
@@ -92,18 +111,47 @@ func TestAWebhookWithoutCreemsSignatureIsRefused(t *testing.T) {
 		AssertUnauthorized()
 }
 
-func TestRemovingAComputerDeactivatesItOnCreem(t *testing.T) {
+func TestTheLicencesPageShowsTheLicencesBoughtWithTheEmail(t *testing.T) {
+	client := tests.New(t)
+	anna := client.Create(factories.User)
+	licence := createLicence(t, client, anna.Email)
+	createComputer(t, client, licence)
+
+	client.ActingAs(&anna).Get("/licences").AssertOK().
+		AssertSee("ABCDE-FGHIJ-KLMNO-PQRST-UVWXY").
+		AssertSee("Anna&#39;s MacBook").
+		AssertSee("1 of 3 in use").
+		AssertSee("2 computers free")
+}
+
+func TestTheLicencesPageOffersBuyingWhenTheEmailHasNone(t *testing.T) {
+	client := tests.New(t)
+	anna := client.Create(factories.User)
+	createLicence(t, client, "someone-else@example.com")
+
+	client.ActingAs(&anna).Get("/licences").AssertOK().
+		AssertSee("No licence on this email yet").
+		AssertDontSee("ABCDE-FGHIJ-KLMNO-PQRST-UVWXY")
+}
+
+func TestTheReceiptOpensCreemsCustomerPage(t *testing.T) {
+	client := tests.New(t)
+	httpclienttest.New(client).Respond("creem.test/v1/customers/billing", httpclienttest.JSON(map[string]string{"customer_portal_link": "https://creem.test/portal/cust_1"}))
+	anna := client.Create(factories.User)
+	licence := createLicence(t, client, anna.Email)
+
+	client.ActingAs(&anna).WithoutRedirects().Get("/licences/" + strconv.FormatInt(licence.ID, 10) + "/receipt").
+		AssertRedirect("https://creem.test/portal/cust_1")
+}
+
+func TestDeactivatingAComputerDeactivatesItOnCreem(t *testing.T) {
 	client := tests.New(t)
 	creem := httpclienttest.New(client)
-	owner := client.Create(factories.User)
-	licence := createLicence(t, client, owner)
-	computer := models.ActivatedComputer{LicenceID: licence.ID, CreemInstanceID: "ins_1", ComputerName: "Anna's MacBook"}
-	if err := model.Create(client.Context(), &computer); err != nil {
-		t.Fatal(err)
-	}
+	anna := client.Create(factories.User)
+	computer := createComputer(t, client, createLicence(t, client, anna.Email))
 
-	client.ActingAs(&owner).From("/account").Delete("/computers/" + strconv.FormatInt(computer.ID, 10)).
-		AssertRedirect("/account").
+	client.ActingAs(&anna).From("/licences").Delete("/computers/" + strconv.FormatInt(computer.ID, 10)).
+		AssertRedirect("/licences").
 		AssertSee("Anna&#39;s MacBook no longer uses this licence.")
 
 	client.AssertModelMissing(&computer)
@@ -112,16 +160,11 @@ func TestRemovingAComputerDeactivatesItOnCreem(t *testing.T) {
 	})
 }
 
-func TestPeopleCannotRemoveSomeoneElsesComputer(t *testing.T) {
+func TestPeopleCannotDeactivateSomeoneElsesComputer(t *testing.T) {
 	client := tests.New(t)
 	creem := httpclienttest.New(client)
-	owner := client.Create(factories.User)
 	stranger := client.Create(factories.User)
-	licence := createLicence(t, client, owner)
-	computer := models.ActivatedComputer{LicenceID: licence.ID, CreemInstanceID: "ins_1", ComputerName: "Anna's MacBook"}
-	if err := model.Create(client.Context(), &computer); err != nil {
-		t.Fatal(err)
-	}
+	computer := createComputer(t, client, createLicence(t, client, "anna@example.com"))
 
 	client.ActingAs(&stranger).Delete("/computers/" + strconv.FormatInt(computer.ID, 10)).AssertNotFound()
 

@@ -1,45 +1,654 @@
 {{template "layout" .}}
 
+{{define "head"}}{{head "Scritto: your mail, tasks and notes, all connected"}}{{end}}
+
 {{define "content"}}
-<section class="hero">
-    <h1>Your email, calm and on your own computer.</h1>
-    <p>Scritto is a mail app for Mac and Linux. It keeps all your mail on your computer, works offline, and turns the emails that need you into a short list for today.</p>
-    <div class="buttons">
-        <a class="button primary large" href="{{route "buy"}}">Buy Scritto</a>
-        <a class="button large" href="{{route "download"}}">Download</a>
+<section id="hero">
+  <div class="wrap">
+    <h1 class="serif">Your mail, tasks and notes, <em>all connected.</em></h1>
+    <p class="lede">One place for your day: mail, to-dos, notes, calendar and issues from GitHub, Jira and Linear, each linked to the rest. Every message is kept in an archive on your computer, to browse and search even offline.</p>
+    <div class="ctas">
+      <a class="btn pri lg" href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "mini"}}Download for Mac</a>
+      <a class="btn out lg" href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "mini"}}Download for Linux</a>
     </div>
+    <div id="hero-swatches"><span class="sw th-paper "><i></i>Paper</span>
+<span class="sw th-night "><i></i>Night</span>
+<span class="sw th-sage on"><i></i>Sage</span>
+<span class="sw th-harbour "><i></i>Harbour</span>
+<span class="sw th-clay "><i></i>Clay</span>
+<span class="sw th-lilac "><i></i>Lilac</span></div>
+    <div id="hero-stage">
+<div class="glow" style="left:-220px;top:40px;background:#f0a868"></div><div class="glow" style="left:300px;top:-60px;background:#9fd3ae;opacity:.35"></div><div class="glow" style="left:820px;top:40px;background:#9b7cf0"></div><div class="app fan fan-1 th-paper" aria-hidden="true"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div><div class="app fan fan-2 th-night" aria-hidden="true"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div><div class="app fan fan-3 th-harbour" aria-hidden="true"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div><div class="app fan fan-4 th-lilac" aria-hidden="true"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div>
+<div class="app th-sage" id="hero-app">
+  <aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+  <main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+  <aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside>
+</div>
+</div>
+  </div>
 </section>
+<section id="hub"><div class="wrap">
+  <div class="sec-head">
+    <div><div class="eyebrow">{{icon "link" "micro"}}How it connects</div>
+    <h2 class="serif">One email, <em>and everything it touches.</em></h2></div>
+    <p>Open a thread and see the issue it's about, the to-do you made from it, your notes and the meeting where you'll talk it over. Open any of those and the email is one click away.</p>
+  </div>
+  <div class="hub-win th-paper">
+    <div class="hub-mail">
+      <div class="hub-bar"><i></i><i></i><i></i><span>Inbox</span><em>Work · 3 of 19</em></div>
+      <div class="hub-subj">Checkout fails on Safari after the update</div>
+      <div class="hub-from"><div class="av" style="background:#2f6bff">KR</div><b>Kiara Rossi</b><small>kiara@ebo.it, to you</small><time>Thu 09:42</time></div>
+      <div class="hub-body">
+        <p>Hi Chiara, since Tuesday's release a few customers on Safari can't get past the payment step. It spins and then drops them back to the cart.</p>
+        <p>Could we <mark>get a fix out before Friday</mark>? Happy to <mark>go through it on a call tomorrow</mark> if that helps.</p>
+      </div>
+      <div class="hub-acts"><span class="a-btn pri">{{icon "arrow-uturn-left" "micro"}}Reply</span><span class="a-btn">{{icon "check-circle" "micro"}}To-do</span><span class="a-btn">{{icon "link" "micro"}}Link issue</span><span class="a-btn">{{icon "calendar" "micro"}}Event</span></div>
+      <div style="margin:28px 32px 0;padding-top:18px;border-top:1px solid var(--t-line);display:grid;grid-template-columns:32px 1fr auto;gap:0 12px;align-items:center"><div class="av" style="width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#7048e8;color:#fff;font-size:12px;font-weight:600;grid-row:span 2">CB</div><b style="font-weight:600">You</b><time style="grid-row:1/3;grid-column:3;font-family:'Geist Mono',monospace;font-size:11.5px;color:var(--t-mute)">Thu 10:15</time><span style="color:var(--t-sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Thanks Kiara, we're on it. I've opened an issue and booked us Friday at 11:30.</span></div>
+    </div>
+    <div class="hub-side" id="hub-linked">
+      <h5>{{icon "link" "micro"}}Linked to this thread <span>6</span></h5>
+      <div class="lk"><div class="ic">{{icon "code-bracket" "micro"}}</div><b>Safari: payment iframe blocked by ITP</b><span><code>GitHub</code>#482 · Open</span></div>
+<div class="lk"><div class="ic">{{icon "squares-2x2" "micro"}}</div><b>Fix checkout on Safari before Friday</b><span><code>Linear</code>ENG-219 · In progress</span></div>
+<div class="lk"><div class="ic">{{icon "flag" "micro"}}</div><b>Customer escalation, ebo.it</b><span><code>Jira</code>PAY-88 · To do</span></div>
+<div class="lk"><div class="ic">{{icon "check-circle" "micro"}}</div><b>Reply to Kiara with a fix date</b><span><code>To-do</code>Today</span></div>
+<div class="lk"><div class="ic">{{icon "document-text" "micro"}}</div><b>Safari checkout, what we know</b><span><code>Note</code>Edited 10 min ago</span></div>
+<div class="lk"><div class="ic">{{icon "calendar" "micro"}}</div><b>Call with Kiara</b><span><code>Event</code>Fri 11:30 – 12:00</span></div>
+    </div>
+  </div>
+  <div class="hub-pts">
+    <div><b>Issues come to you</b><p>Bring in what's assigned to you from GitHub, Jira and Linear, next to the mail about it.</p></div>
+    <div><b>Links go both ways</b><p>A to-do knows its thread, a note knows its meeting, and the thread lists them all.</p></div>
+    <div><b>Today in one view</b><p>Mail that needs you, tasks due and the day's events, together each morning.</p></div>
+  </div>
+</div></section>
+<section id="feature-todos" class="th-clay"><div class="wrap frow flip">
+  <div class="ftext">
+    <div class="eyebrow">{{icon "check-circle" "micro"}}Tasks, issues and notes</div>
+    <h3>Plan the day around what came in.</h3>
+    <p>To-dos, issues, reminders and events share one calendar, and each one leads back to the mail behind it.</p>
+    <ul class="ticks">
+      <li>{{icon "check" "mini"}}Turn any message into a to-do, a note or an event.</li>
+      <li>{{icon "check" "mini"}}Bring in issues from GitHub, Jira and Linear.</li>
+      <li>{{icon "check" "mini"}}Open a task and see the thread and notes behind it.</li>
+      <li>{{icon "check" "mini"}}Reply, and the linked to-do ticks itself off.</li>
+    </ul>
+  </div>
+  <div class="win"><div class="bar"><i></i><i></i><i></i></div>
 
-<section class="features" id="features">
-    <div class="card">
-        <h3>Today, not an inbox</h3>
-        <p>Scritto opens on what needs you: replies, to-dos, reminders and new senders to allow, in one calm column.</p>
+<div class="cal3" id="calendar-shot">
+  <div class="cal3-corner"></div>
+  <div class="cal3-day">Tue <b>1</b></div>
+  <div class="cal3-day">Wed <b>2</b></div>
+  <div class="cal3-day today">Thu <b>3</b></div>
+  <div class="cal3-hours">
+    <span style="top:8px">09:00</span><span style="top:42px">10:00</span><span style="top:76px">11:00</span><span style="top:110px">12:00</span><span style="top:144px">13:00</span><span style="top:178px">14:00</span><span style="top:212px">15:00</span><span style="top:246px">16:00</span><span style="top:280px">17:00</span><span style="top:314px">18:00</span><span style="top:348px">19:00</span><span style="top:382px">20:00</span>
+  </div>
+  <div class="cal3-col">
+    <div class="ev" style="top:43px;height:32px"><strong>PR review #482</strong><small>10:00–11:00</small></div>
+    <div class="ev" style="top:179px;height:66px"><strong>ENG-219 Safari checkout</strong><small>14:00–16:00</small></div>
+    <div class="ev green" style="top:349px;height:32px"><strong>Gym</strong><small>19:00–20:00</small></div>
+  </div>
+  <div class="cal3-col">
+    <div class="ev" style="top:9px;height:41px"><strong>Call with accountant</strong><small>09:00–10:15</small></div>
+    <div class="rem" style="top:127px"><em>12:30</em> Reply to Marco</div>
+    <div class="ev" style="top:213px;height:32px"><strong>Call with Kiara</strong><small>15:00–16:00</small></div>
+  </div>
+  <div class="cal3-col today">
+    <div class="ev" style="top:9px;height:32px"><strong>Weekly planning</strong><small>09:00–10:00</small></div>
+    <div class="now" style="top:57px"></div>
+    <div class="rem" style="top:93px"><em>11:30</em> Follow up with Sara</div>
+    <div class="ev green" style="top:128px;height:32px"><strong>Lunch with Giulia</strong><small>12:30–13:30</small></div>
+    <div class="rem" style="top:297px"><em>17:30</em> Book the table</div>
+    <div class="ev green" style="top:349px;height:32px"><strong>Gym</strong><small>19:00–20:00</small></div>
+  </div>
+</div></div>
+</div></section>
+<section id="feature-inbox" class="th-harbour"><div class="wrap frow">
+  <div class="ftext">
+    <div class="eyebrow">{{icon "inbox-stack" "micro"}}Mail</div>
+    <h3>Every account, one archive.</h3>
+    <p>Work, personal and the old job, all downloaded and side by side. Browse and search any message in a click, even with no connection.</p>
+    <div class="chips">
+      <span class="fchip">{{icon "user" "micro"}}Person</span>
+      <span class="fchip">{{icon "paper-clip" "micro"}}Attachment</span>
+      <span class="fchip">{{icon "calendar" "micro"}}Year</span>
+      <span class="fchip">{{icon "at-symbol" "micro"}}Account</span>
     </div>
-    <div class="card">
-        <h3>Your mail stays yours</h3>
-        <p>Every email is kept and searchable on your computer, even offline, and even after the server deletes it.</p>
+    <p style="font-size:14px;line-height:21px;margin-top:20px">Works with Gmail, iCloud, Fastmail, Outlook and any IMAP account.</p>
+  </div>
+  <div class="win">
+<div class="ib" role="img" aria-label="Scritto's Inbox, with mail from three accounts">
+  <div class="ib-side">
+    <div class="ib-dots"><i></i><i></i><i></i></div>
+    <div class="ib-row on">{{icon "inbox" "outline"}}Inbox<span class="c">19</span></div>
+    <div class="ib-row">{{icon "star" "outline"}}Starred</div>
+    <div class="ib-row">{{icon "paper-airplane" "outline"}}Sent</div>
+    <div class="ib-lab">Accounts</div>
+    <div class="ib-row"><span class="ib-acc blue"></span>Work<span class="c">12</span></div>
+    <div class="ib-row"><span class="ib-acc red"></span>Personal<span class="c">5</span></div>
+    <div class="ib-row"><span class="ib-acc green"></span>Old job<span class="c">2</span></div>
+  </div>
+  <div class="ib-main">
+    <div class="ib-bar"><h4>Inbox</h4>
+      <span class="ib-f">{{icon "user-plus" "outline"}}From{{icon "chevron-down" "micro"}}</span>
+      <span class="ib-f">{{icon "paper-clip" "outline"}}</span>
+      <span class="ib-f">{{icon "calendar" "outline"}}Date{{icon "chevron-down" "micro"}}</span>
     </div>
-    <div class="card">
-        <h3>All your accounts</h3>
-        <p>Gmail, iCloud, Fastmail and any IMAP account in one place, with to-dos, a calendar and notes linked to your emails.</p>
+    <div class="ib-sg">People<span>6</span></div>
+    <div class="ib-list">
+      <div class="ib-msg"><div class="ib-av" style="background:#e67700">AF</div><b>Anna Ferri</b><span class="ib-meta">09:41<span class="ib-acc blue"></span></span><div class="ib-sub"><b>Website quote, phase 2</b> · Looks good, can we move the launch to January?</div></div>
+      <div class="ib-msg"><div class="ib-av" style="background:#7048e8">M</div><b>Marco</b><span class="ib-meta">08:12<span class="ib-acc red"></span></span><div class="ib-sub"><b>Saturday climbing?</b> · Weather looks fine for Lecco, 8:30 at the usual place.</div></div>
+      <div class="ib-msg"><div class="ib-av" style="background:#8b8d98">SV</div><b>Studio Verdi</b><span class="ib-meta">Yesterday<span class="ib-acc blue"></span></span><div class="ib-sub"><b>Documenti per F24 dicembre</b> · Mi servono le fatture passive di novembre entro venerdì.</div></div>
+      <div class="ib-msg"><div class="ib-av" style="background:#e67700">GB</div><b>Giulia Bassi</b><span class="ib-meta">Yesterday<span class="ib-acc green"></span></span><div class="ib-sub"><b>Handover notes for Q1</b> · Found your old spreadsheet, is it still the latest?</div></div>
+      <div class="ib-msg"><div class="ib-av" style="background:#7048e8">S</div><b>Sara</b><span class="ib-meta">Yesterday<span class="ib-acc red"></span></span><div class="ib-sub"><b>Dinner Friday</b> · Booked the place in Isola for 8pm, 4 people.</div></div>
+      <div class="ib-msg"><div class="ib-av" style="background:#8b8d98">TR</div><b>Tommaso Rinaldi</b><span class="ib-meta">Thu<span class="ib-acc green"></span></span><div class="ib-sub"><b>Leaving drinks</b> · We are doing it next Thursday, you have to come.</div></div>
     </div>
-    <div class="card">
-        <h3>New senders wait for you</h3>
-        <p>People writing for the first time wait in a short list until you allow them. Block a sender or a whole domain in one click.</p>
+  </div>
+</div></div>
+</div></section>
+<section id="privacy" class="th-night"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow" style="color:#a69e93">{{icon "lock-closed" "micro"}}Local and private</div>
+    <h2 class="serif">No server in between.<br><em>All of it on your desk.</em></h2>
+    <p>Scritto connects from your computer straight to Gmail, iCloud or your own IMAP host, and to GitHub, Jira and Linear. Nothing passes through us, and there's no Scritto account to make.</p>
+    <p>Every message lands in a local archive. Browse and search ten years of mail on a train with no signal, and keep what you've received even if the server deletes it.</p>
+  </div>
+  <div class="flow">
+    <div class="flow-row"><div class="ic">{{icon "server-stack" "outline"}}</div><div><b>Your mail and tools</b><span>Gmail, iCloud, IMAP, GitHub, Jira, Linear</span></div></div>
+    <div class="flow-row"><div class="ic">{{icon "computer-desktop" "outline"}}</div><div><b>Your computer</b><span>Mail archive, tasks, notes, calendar</span></div><span class="tag good" style="white-space:nowrap;flex:none">Readable offline</span></div>
+    <div class="flow-row no"><div class="ic">{{icon "cloud" "outline"}}</div><div><b>Scritto's servers</b><span>We don't have any that touch your data</span></div><span class="tag">None</span></div>
+  </div>
+</div></section>
+<section id="themes"><div class="wrap">
+  <div class="sec-head">
+    <div><div class="eyebrow">{{icon "swatch" "micro"}}Themes</div>
+    <h2 class="serif">Six themes. <em>Make it yours.</em></h2></div>
+    <p>Scritto is where your whole day comes together, so it should look like it belongs to you: warm paper, a quiet night, or a colour that suits you.</p>
+  </div>
+  <div class="tw-grid">
+    <div class="tw paper th-paper"><div class="tw-name"><i></i>Paper<small>Default</small></div><p>Warm off-white, like a good notebook.</p><div class="tw-win"><div class="app th-paper"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
     </div>
-    <div class="card">
-        <h3>Newsletters bundled</h3>
-        <p>A small model on your computer gathers notifications and newsletters into bundles. Nothing is sent anywhere.</p>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div></div></div>
+    <div class="tw night th-night"><div class="tw-name"><i></i>Night<small>Dark</small></div><p>Soft charcoal for late replies.</p><div class="tw-win"><div class="app th-night"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
     </div>
-    <div class="card">
-        <h3>Mac and Linux</h3>
-        <p>A real native app on macOS, and on Linux too, including Arch and Hyprland.</p>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div></div></div>
+    <div class="tw sage th-sage"><div class="tw-name"><i></i>Sage<small>Light</small></div><p>Green and calm, easy on the eyes.</p><div class="tw-win"><div class="app th-sage"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
     </div>
-</section>
-
-<section class="card pricing" id="pricing">
-    <h2>Buy once, keep it</h2>
-    <p>One payment, no subscription. Your licence works on your own computers, and you can move it whenever you like.</p>
-    <a class="button primary large" href="{{route "buy"}}">Buy Scritto</a>
-</section>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div></div></div>
+    <div class="tw harbour th-harbour"><div class="tw-name"><i></i>Harbour<small>Light</small></div><p>Crisp blue, for a tidy morning.</p><div class="tw-win"><div class="app th-harbour"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div></div></div>
+    <div class="tw clay th-clay"><div class="tw-name"><i></i>Clay<small>Light</small></div><p>Terracotta warmth, sunny all day.</p><div class="tw-win"><div class="app th-clay"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div></div></div>
+    <div class="tw lilac th-lilac"><div class="tw-name"><i></i>Lilac<small>Light</small></div><p>A soft violet with a bit of character.</p><div class="tw-win"><div class="app th-lilac"><aside class="a-side">
+    <div class="a-dots"><i></i><i></i><i></i></div>
+    <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
+    <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
+    <div class="a-row">{{icon "inbox" "outline"}}Inbox<span class="n">19</span></div>
+    <div class="a-row">{{icon "check-circle" "outline"}}To-do<span class="n">6</span></div>
+    <div class="a-row">{{icon "calendar" "outline"}}Calendar</div>
+    <div class="a-row">{{icon "document-text" "outline"}}Notes</div>
+    <div class="a-lab">Accounts</div>
+    <div class="a-row"><span class="a-acc" style="background:#2f6bff"></span>chiara@studiorota.it<span class="n">12</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#e5484d"></span>chiara.rota@gmail.com<span class="n">5</span></div>
+    <div class="a-row"><span class="a-acc" style="background:#2b8a3e"></span>c.rota@oldjob.com<span class="n">2</span></div>
+  </aside>
+<main class="a-main">
+    <div class="a-top">Today<span class="a-btn b">{{icon "pencil-square" "micro"}}Compose</span></div>
+    <div class="a-col">
+      <p class="a-hi">Good morning, Chiara</p>
+      <h4 class="a-date">Thursday 3 December</h4>
+      <p class="a-count">17 things need you</p>
+      <div class="a-card">
+        <div class="a-sg">{{icon "user-plus" "micro"}}New senders<span>4</span><em>First time writing to you</em></div>
+        <div class="a-msg"><div class="a-av" style="background:#2b8a3e">EC</div><b>Elena Costa<small>@ebo.it</small></b><p>Hi, I am taking over from Anna in January</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">B</div><b>Booking.com<small>@booking.com</small></b><p>Your reservation in Chamonix is confirmed</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">LN</div><b>Luca Neri<small>@hethaedu.it</small></b><p>Quick question about your website</p><div class="a-acts"><span class="a-btn pri">{{icon "check" "micro"}}Allow</span><span class="a-btn">{{icon "no-symbol" "micro"}}Block</span></div></div>
+        <div class="a-sg">{{icon "arrow-uturn-left" "micro"}}To reply<span>3</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#e67700">AF</div><b>Anna Ferri</b><p>Website quote, phase 2 · can we move the launch?</p><span class="a-time">2 h</span></div>
+        <div class="a-msg"><div class="a-av" style="background:#7048e8">M</div><b>Marco</b><p>Saturday climbing? Lecco at 8:30</p><span class="a-time">4 h</span></div>
+      </div>
+    </div>
+  </main>
+<aside class="a-aside">
+    <h5>{{icon "calendar" "micro"}}Coming up</h5>
+    <div class="a-ev "><time>09:00</time><b>Weekly planning</b><span>Studio, 1 h</span></div>
+    <div class="a-ev rem"><time>11:30</time><b>Follow up with Sara</b><span>Reminder</span></div>
+    <div class="a-ev "><time>12:30</time><b>Lunch with Giulia</b><span>Isola</span></div>
+    <div class="a-ev rem"><time>17:30</time><b>Book the table</b><span>Reminder</span></div>
+    <h5 style="margin-top:22px">{{icon "check-circle" "micro"}}To-do</h5>
+    <div class="a-todo done"><i></i>Send F24 invoices</div>
+    <div class="a-todo"><i></i>Reply to Elena about January</div>
+    <div class="a-todo"><i></i>Renew the domain</div>
+  </aside></div></div></div>
+  </div>
+  <p class="tw-note">{{icon "cog-6-tooth" "outline"}}Switch in Settings, or let Scritto follow your system between light and dark.</p>
+</div></section>
+<section id="pricing" class="th-paper"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "key" "micro"}}Pricing</div>
+    <h2 class="serif">One price. <em>Yours to keep.</em></h2>
+    <p>With no server to run, there's nothing to keep charging you for. Download Scritto, add your accounts and tools, and unlock it with a licence code when you're ready.</p>
+    <p style="font-size:15px;line-height:23px;margin-top:14px">Mail, tasks, notes, calendar, the GitHub, Jira and Linear links, and all six themes come with it.</p>
+  </div>
+  <div id="licence-card">
+    <h3>Scritto licence</h3>
+    <div class="price"><b>49 EUR</b><span>one payment</span></div>
+    <ul class="ticks">
+      <li>{{icon "check" "mini"}}No subscription, ever.</li>
+      <li>{{icon "check" "mini"}}Free updates for the version you buy.</li>
+      <li>{{icon "check" "mini"}}One licence code unlocks the app on Mac and Linux.</li>
+      <li>{{icon "check" "mini"}}Every account and integration, at no extra cost.</li>
+    </ul>
+    <div class="acts"><a class="btn lg ink" href="{{route "buy"}}">Buy licence</a><span class="dl-line">Or download for <a href="{{route "download.started" "platform" "mac"}}">Mac</a> or <a href="{{route "download.started" "platform" "linux"}}">Linux</a> first.</span></div>
+  </div>
+</div></section>
+<section id="faq"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "question-mark-circle" "micro"}}Questions</div>
+    <h2 class="serif">Before you <em>download.</em></h2>
+    <p style="font-size:16px;line-height:25px">Something else on your mind? Write to <a href="mailto:contact@scritto.app" style="color:#2f49b8;text-decoration:none">contact@scritto.app</a>.</p>
+  </div>
+  <div id="faq-list"><div class="qa"><b>Which mail accounts work?</b><p>Gmail, iCloud, Fastmail, Outlook and any IMAP account. Add as many as you have; they all land in one archive.</p></div>
+<div class="qa"><b>What can I do offline?</b><p>Browse and search everything in your archive, and read your to-dos, notes and calendar. Sending, replying and syncing issues happen once you are back online.</p></div>
+<div class="qa"><b>How do GitHub, Jira and Linear connect?</b><p>Scritto signs in to them from your computer and brings in the issues assigned to you. Link one to a thread, a to-do or a note, and it shows up on both sides.</p></div>
+<div class="qa"><b>Does any of my data pass through Scritto?</b><p>No. There is no Scritto server and no Scritto account. Your mail and your work stay between your computer and the services you already use.</p></div>
+<div class="qa"><b>What happens after I buy?</b><p>You see your licence code right away, and you can always find it again by signing in here with the email you bought with. It unlocks Scritto on your Mac and Linux computers, with free updates for the version you bought.</p></div></div>
+</div></section>
+<section id="final-cta"><div class="wrap">
+  <div><h2 class="serif">Your whole day, <em>in one place.</em></h2><p>Free for 7 days. 49 EUR once when you're ready to keep it.</p></div>
+  <div class="ctas">
+      <a class="btn pri lg" href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "mini"}}Download for Mac</a>
+      <a class="btn out lg" href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "mini"}}Download for Linux</a>
+    </div>
+</div></section>
 {{end}}

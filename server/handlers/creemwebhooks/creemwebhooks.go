@@ -25,7 +25,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Abort(http.StatusBadRequest)
 	}
 	if event.EventType == "checkout.completed" {
-		if err := licences.SaveFromPaidCheckout(r, event.Checkout); err != nil {
+		if _, err := licences.SaveFromPaidCheckout(r, event.Checkout); err != nil {
 			return web.Fail(err)
 		}
 	}

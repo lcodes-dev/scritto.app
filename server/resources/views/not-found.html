@@ -1,0 +1,18 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Page not found"}}<link rel="stylesheet" href="/css/not-found.css">{{end}}
+
+{{define "content"}}
+<section id="nf"><div class="wrap">
+  <div>
+    <div class="eyebrow">{{icon "map" "micro"}}Page not found</div>
+    <h1 class="serif">This page isn’t here. <em>The rest of Scritto is.</em></h1>
+    <p class="help">The link may be old, or the address mistyped. Try one of these, or write to <a href="mailto:contact@scritto.app">contact@scritto.app</a> and we'll point you the right way.</p>
+    <div class="code">404 · scritto.app{{.}}</div>
+  </div>
+  <nav id="nf-links"><a href="{{route "home"}}"><span class="ic">{{icon "home" "outline"}}</span><span><b>Home</b><small>Your mail, tasks and notes in one place</small></span>{{icon "arrow-right" "micro" "go"}}</a>
+<a href="{{route "features"}}"><span class="ic">{{icon "squares-2x2" "outline"}}</span><span><b>Features</b><small>What Scritto does, one part at a time</small></span>{{icon "arrow-right" "micro" "go"}}</a>
+<a href="{{route "download"}}"><span class="ic">{{icon "arrow-down-tray" "outline"}}</span><span><b>Download</b><small>For Mac and Linux, free to try</small></span>{{icon "arrow-right" "micro" "go"}}</a>
+<a href="{{route "support"}}"><span class="ic">{{icon "lifebuoy" "outline"}}</span><span><b>Support</b><small>Answers, and a person when you need one</small></span>{{icon "arrow-right" "micro" "go"}}</a></nav>
+</div></section>
+{{end}}

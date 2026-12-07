@@ -1,0 +1,29 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Sign in"}}<link rel="stylesheet" href="/css/sign-in.css">{{end}}
+
+{{define "content"}}
+<main id="signin-page"><div class="inner">
+  <div class="eyebrow">Your Scritto account</div>
+  <h1 class="serif">Sign in, <em>no password.</em></h1>
+  <p class="lede">Enter the email you used to buy Scritto. We'll send a one-time link to it. Your account is where you find your licences, feature requests and support.</p>
+  <section id="signin"><form method="POST" action="{{route "login"}}">{{csrfField}}
+    <label for="email">Email you bought with</label>
+    <div class="field">{{icon "envelope" "mini"}}<input id="email" name="email" type="email" value="{{old "email"}}" placeholder="you@example.com" autocomplete="email" required autofocus></div>
+    {{with error "email"}}<p class="field-error">{{.}}</p>{{end}}
+    <button class="btn pri ink">Email me a sign-in link</button></form>
+    <div class="how">
+      <div>{{icon "clock" "micro"}}The link works once and expires after 15 minutes.</div>
+      <div>{{icon "lock-closed" "micro"}}Open it in this browser to sign in here.</div>
+    </div>
+  </section>
+  <section id="no-app-account" class="note">
+    {{icon "computer-desktop" "mini"}}
+    <div><h2>The app needs no account.</h2><p>Scritto runs on your computer and unlocks with your licence code. You only sign in here, on the website, to see your licences, vote on feature requests or ask for help.</p></div>
+  </section>
+  <section id="no-account-yet" class="note">
+    {{icon "key" "mini"}}
+    <div><h2>Haven't bought Scritto yet?</h2><p>Buying a licence creates your account with the email you use at checkout, and your licence code is sent there. <a href="{{route "buy"}}">Buy Scritto, 49 EUR</a></p></div>
+  </section>
+</div></main>
+{{end}}

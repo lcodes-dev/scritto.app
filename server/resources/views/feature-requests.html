@@ -1,39 +1,36 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Feature requests"}}{{end}}
+{{define "head"}}{{head "Feature requests"}}<link rel="stylesheet" href="/css/feature-requests.css">{{end}}
 
 {{define "content"}}
-<h1>Feature requests</h1>
-<p class="secondary">Ask for what you'd like Scritto to do, and vote for the ideas you want most.</p>
-
-<form method="POST" action="{{route "feature-requests"}}" class="card">
-    {{csrfField}}
-    <label for="title" style="margin-top: 0">Your idea</label>
-    <input id="title" type="text" name="title" value="{{old "title"}}" placeholder="Show unread counts in the Dock">
-    {{with error "title"}}<p class="error">{{.}}</p>{{end}}
-    <label for="details">Details, if you like</label>
-    <textarea id="details" name="details">{{old "details"}}</textarea>
-    {{with error "details"}}<p class="error">{{.}}</p>{{end}}
-    <div class="actions"><button class="button primary">Send idea</button></div>
-</form>
-
-<div class="card">
-    {{range .}}
-    <div class="row">
-        <form method="POST" action="{{route "feature-requests.vote" "featureRequest" .ID}}">
-            {{csrfField}}{{if .VotedByMe}}{{methodField "DELETE"}}{{end}}
-            <button class="button vote{{if .VotedByMe}} voted{{end}}" title="{{if .VotedByMe}}Take back your vote{{else}}Vote{{end}}">
-                <strong>{{.VotesCount}}</strong><span class="small">{{if .VotedByMe}}Voted{{else}}Vote{{end}}</span>
-            </button>
-        </form>
-        <div class="grow">
-            <div><strong>{{.Title}}</strong></div>
-            {{with .Details}}<div class="secondary small">{{.}}</div>{{end}}
-        </div>
-        <span class="tag">{{.Status}}</span>
+<main>
+<section id="acct-head" class="col">
+  <nav class="anav"><a href="{{route "licences"}}">{{icon "key" "micro"}}Licences</a><a class="on" href="{{route "feature-requests"}}">{{icon "light-bulb" "micro"}}Feature requests</a><a href="{{route "support"}}">{{icon "lifebuoy" "micro"}}Support</a></nav>
+  <div class="ph">
+    <div><h1 class="serif">Feature <em>requests.</em></h1><p>What should Scritto bring into your day next? Vote for what you’d use, or ask for something new. We read every one.</p></div>
+    <a class="btn ink" href="{{route "feature-requests.new"}}">{{icon "plus" "micro"}}New request</a>
+  </div>
+</section>
+<section id="toolbar" class="col">
+  <a class="sf{{if .ShowingAll}} on{{end}}" href="?{{if .SortedByNewest}}sort=newest{{end}}">All <span class="c">{{.TotalCount}}</span></a>
+  {{range .StatusFilters}}
+  <a class="sf{{if .Selected}} on{{end}}" href="?status={{.Status}}{{if $.SortedByNewest}}&sort=newest{{end}}"><span class="dot {{.Class}}"></span>{{.Status}} <span class="c">{{.Count}}</span></a>
+  {{end}}
+  <span class="div"></span><a class="sf{{if .ShowingMyVotes}} on{{end}}" href="?mine=1{{if .SortedByNewest}}&sort=newest{{end}}">My votes <span class="c">{{.MyVotesCount}}</span></a>
+  <div class="seg"><a {{if not .SortedByNewest}}class="on" {{end}}href="?{{if .ShowingMyVotes}}mine=1{{else if .SelectedStatus}}status={{.SelectedStatus}}{{end}}">Most votes</a><a {{if .SortedByNewest}}class="on" {{end}}href="?{{if .ShowingMyVotes}}mine=1&{{else if .SelectedStatus}}status={{.SelectedStatus}}&{{end}}sort=newest">Newest</a></div>
+</section>
+<section id="request-list" class="col panel">
+  {{range .Rows}}
+  <div class="req">
+    {{template "vote-button" .}}
+    <div class="body"><h3>{{.Title}}</h3>{{with .Details}}<p>{{.}}</p>{{end}}
+      <div class="meta"><span class="st {{.StatusClass}}">{{.Status}}</span><span>{{.Area}} · Suggested {{.CreatedAt.Format "2 Jan"}}</span>{{if .VotedByMe}}<span class="youv" style="display:inline-flex">{{icon "check" "micro"}}You voted</span>{{end}}</div>
     </div>
-    {{else}}
-    <p class="secondary" style="margin: 0">No ideas yet. Be the first.</p>
-    {{end}}
-</div>
+  </div>
+  {{else}}
+  <p class="empty-list">Nothing here yet. <a href="{{route "feature-requests.new"}}">Suggest the first one.</a></p>
+  {{end}}
+</section>
+</main>
 {{end}}
+

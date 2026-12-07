@@ -6,7 +6,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/httpclienttest"
 
-	"app/database/factories"
 	"app/licencecodes"
 	"app/tests"
 )
@@ -31,11 +30,10 @@ func TestTheAppGetsALicenceCodeForItsKey(t *testing.T) {
 		AssertJSONPath("code", expectedCode)
 }
 
-func TestActivatingABoughtLicenceListsTheComputerInTheAccount(t *testing.T) {
+func TestActivatingABoughtLicenceListsTheComputerOnTheLicencesPage(t *testing.T) {
 	client := tests.New(t)
 	httpclienttest.New(client).Respond("creem.test/v1/licenses/activate", httpclienttest.JSON(activatedLicence("Anna's MacBook")))
-	owner := client.Create(factories.User)
-	licence := createLicence(t, client, owner)
+	licence := createLicence(t, client, "anna@example.com")
 
 	client.PostJSON("/api/activate-licence", map[string]string{"key": "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY", "instance_name": "Anna's MacBook"}).AssertOK()
 
@@ -49,7 +47,7 @@ func TestTheAppIsToldWhyAKeyDoesNotWork(t *testing.T) {
 		expectedText   string
 	}{
 		{httpclienttest.Status(404), 404, "This licence key isn't right. Please copy it again from your email."},
-		{httpclienttest.Status(403), 403, "This licence key is already used on as many computers as it allows. You can free one on scritto.app/account."},
+		{httpclienttest.Status(403), 403, "This licence key is already used on as many computers as it allows. You can free one on scritto.app/licences."},
 		{httpclienttest.FailedConnection(), 502, "The licence couldn't be checked just now. Please try again later."},
 		{httpclienttest.JSON(map[string]any{"id": "lk_1", "status": "disabled"}), 403, "This licence key is no longer active."},
 	}

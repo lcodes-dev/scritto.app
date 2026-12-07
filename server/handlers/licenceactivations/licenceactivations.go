@@ -38,7 +38,7 @@ func Store(r *web.Request) *web.Response {
 	case errors.Is(err, creem.ErrLicenceKeyNotFound):
 		return message(http.StatusNotFound, "This licence key isn't right. Please copy it again from your email.")
 	case errors.Is(err, creem.ErrComputerLimitReached):
-		return message(http.StatusForbidden, "This licence key is already used on as many computers as it allows. You can free one on scritto.app/account.")
+		return message(http.StatusForbidden, "This licence key is already used on as many computers as it allows. You can free one on scritto.app/licences.")
 	case err != nil:
 		return message(http.StatusBadGateway, "The licence couldn't be checked just now. Please try again later.")
 	case licence.Status != "active":

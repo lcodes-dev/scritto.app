@@ -1,31 +1,60 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Download"}}{{end}}
+{{define "head"}}{{head "Download"}}<link rel="stylesheet" href="/css/download.css">{{end}}
 
 {{define "content"}}
-<h1>Download Scritto</h1>
-<p class="secondary">Install Scritto, then type the licence key from the email you got after buying it.</p>
-
-<div class="downloads" style="margin-top: 26px">
-    <div class="card">
-        <h3>Mac</h3>
-        <p class="secondary">macOS 13 or later, Apple silicon and Intel.</p>
-        <ol>
-            <li>Open the downloaded zip.</li>
-            <li>Move Scritto to Applications.</li>
-        </ol>
-        <a class="button primary" href="{{.Mac}}">Download for Mac</a>
-    </div>
-    <div class="card">
-        <h3>Linux</h3>
-        <p class="secondary">x86-64, as an AppImage or a tar.gz. On Arch, install <span class="key">scritto-bin</span> from the AUR.</p>
-        <ol>
-            <li>Make the AppImage executable.</li>
-            <li>Open it, or add it to your launcher.</li>
-        </ol>
-        <a class="button primary" href="{{.Linux}}">Download for Linux</a>
-    </div>
+<section id="dl-head"><div class="wrap">
+  <div class="eyebrow">{{icon "arrow-down-tray" "micro"}}{{with .Version}}Version {{.}}{{else}}Latest version{{end}}</div>
+  <h1 class="serif">Download Scritto. <em>Free to try.</em></h1>
+  <p class="lede">For Mac and Linux. Try it free for 7 days with your own accounts, then buy a licence to keep it.</p>
+  <div id="dl-cards"><div class="dcard" id="mac-card">
+  <div class="top"><span class="pic">{{icon "computer-desktop" "outline"}}</span><h3>Mac</h3></div>
+  <p class="sub">One universal app for Apple silicon and Intel. Open the .zip and drag Scritto into Applications.</p>
+  <div class="main"><a class="btn lg ink" href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "mini"}}Download for Mac</a>{{with .MacDownload}}{{if .FileName}}<div class="file"><b>{{.FileName}}</b>{{.Size}}</div>{{end}}{{end}}</div>
+  <div class="req"><h4>Requirements</h4><ul>
+    <li>{{icon "check" "mini"}}macOS 14 Sonoma or later</li>
+    <li>{{icon "check" "mini"}}Apple silicon or Intel, the same download</li>
+  </ul></div>
 </div>
-
-<p class="secondary" style="margin-top: 26px">No licence yet? <a href="{{route "buy"}}">Buy Scritto</a>.</p>
+<div class="dcard" id="linux-card">
+  <div class="top"><span class="pic">{{icon "command-line" "outline"}}</span><h3>Linux</h3></div>
+  <p class="sub">One AppImage for any distribution. Runs on Wayland and X11.</p>
+  <div class="pkg"><span class="fmt">.AppImage</span><div class="what"><b>Any distribution</b>Nothing to install{{with .LinuxAppImage}}{{if .FileName}} · {{.Size}}{{end}}{{end}}</div><a class="btn line" href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "mini"}}Download</a></div>
+  <div class="req" style="padding-top:8px"><h4>Requirements</h4><ul>
+    <li>{{icon "check" "mini"}}64-bit x86 (x86_64), Wayland or X11</li>
+  </ul></div>
+</div></div>
+  <p id="dl-note">No Scritto account needed. 49 EUR once when you want to keep it.</p>
+</div></section>
+<section id="pricing" class="th-paper"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "key" "micro"}}Licence</div>
+    <h2 class="serif">Try it first. <em>Buy when you're ready.</em></h2>
+    <p>Scritto is free to try for 7 days with your own accounts. When you want to keep it, buy a licence and paste the code into Scritto. That's all: no account, no subscription.</p>
+    <p style="font-size:15px;line-height:23px;margin-top:14px">One code unlocks Scritto on your Mac and Linux computers.</p>
+  </div>
+  <div id="licence-card">
+    <h3>Scritto licence</h3>
+    <div class="price"><b>49 EUR</b><span>one payment</span></div>
+    <ul class="ticks">
+      <li>{{icon "check" "mini"}}No subscription, ever.</li>
+      <li>{{icon "check" "mini"}}Free updates for the version you buy.</li>
+      <li>{{icon "check" "mini"}}One licence code unlocks the app on Mac and Linux.</li>
+      <li>{{icon "check" "mini"}}Every account and integration, at no extra cost.</li>
+    </ul>
+    <div class="acts"><a class="btn lg ink" href="{{route "buy"}}">Buy licence</a><span class="dl-line">Already bought it? <a href="{{route "login"}}">Sign in</a> for your code.</span></div>
+  </div>
+</div></section>
+<section id="install"><div class="wrap">
+  <div class="sec-head">
+    <div class="eyebrow">{{icon "wrench-screwdriver" "micro"}}Installing</div>
+    <h2 class="serif">A minute, <em>then it's yours.</em></h2>
+    <p style="font-size:16px;line-height:25px">Stuck? Write to <a href="mailto:contact@scritto.app" style="color:#2f49b8;text-decoration:none">contact@scritto.app</a>.</p>
+  </div>
+  <div id="install-list">
+    <div class="qa"><b>Mac</b><p>Open the .zip in your Downloads, drag Scritto into Applications, and open it from there.</p></div>
+    <div class="qa"><b>Linux</b><p>Make the AppImage executable, then run it. Nothing else to install.</p><div class="code"><span class="pr">$</span>chmod +x Scritto*.AppImage && ./Scritto*.AppImage</div></div>
+    <div class="qa"><b>Unlocking it</b><p>When you've bought a licence, paste your licence code into Scritto. It stays unlocked, with free updates for the version.</p></div>
+  </div>
+</div></section>
 {{end}}

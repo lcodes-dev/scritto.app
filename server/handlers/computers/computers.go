@@ -17,7 +17,7 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if computer.Licence.UserID != models.CurrentUser(r).ID {
+	if computer.Licence.BuyerEmail != models.CurrentUser(r).Email {
 		return web.Abort(http.StatusNotFound)
 	}
 	if err := services.From(r).Creem.DeactivateComputer(r, computer.Licence.LicenceKey, computer.CreemInstanceID); err != nil {

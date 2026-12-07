@@ -1,0 +1,43 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Thank you"}}<link rel="stylesheet" href="/css/thank-you.css">{{end}}
+
+{{define "content"}}
+<main id="ty-main"><div class="wrap">
+  <section id="ty-hero">
+    <div id="ty-head">
+  <span class="ok">{{icon "check-circle" "micro"}}Payment received</span>
+  <h1 class="serif">Thank you. <em>Scritto is yours.</em></h1>
+  <p class="lede">Here is your licence code. It's yours to keep, with free updates for this version. Sign in with {{.BuyerEmail}} any time to find it under Licences.</p>
+  <div class="ty-mail">{{icon "envelope" "mini"}}<span>Creem, who handled the payment, emailed your receipt to <b>{{.BuyerEmail}}</b>.</span></div>
+</div>
+    <div id="licence-card" class="th-paper">
+  <h3>Your licence code</h3>
+  <p class="lab">One code for Mac and Linux.</p>
+  {{if not .Licences}}<p class="lab">Creem is still confirming the payment. Refresh this page in a moment to see your code.</p>{{end}}
+  {{range .Licences}}
+  <div class="ty-code">{{.LicenceKey}}</div>
+  <div class="ty-copy"><button class="btn lg ink" data-copy="{{.LicenceKey}}">{{icon "document-duplicate" "mini"}}<span>Copy code</span></button><a class="btn lg ghost-ink" href="{{route "download"}}">{{icon "arrow-down-tray" "mini"}}Download Scritto</a></div>
+  {{end}}
+  <div class="ty-enter">
+    <h4>To enter it in Scritto</h4>
+    <ol><li>Open Scritto. It asks for your licence key.</li><li>Paste the code and choose Start.</li></ol>
+  </div>
+  {{if .Licences}}{{with index .Licences 0}}<div class="ty-receipt">
+    <span><b>Paid</b>{{.AmountPaid}}, one payment</span>
+    <span><b>Date</b>{{.CreatedAt.Format "Monday 2 January 2006"}}</span>
+  </div>{{end}}{{end}}
+</div>
+  </section>
+  <section id="next-steps">
+  <div class="eyebrow">{{icon "arrow-right" "micro"}}Next steps</div>
+  <h2 class="serif">A few minutes, <em>and you're set.</em></h2>
+  <div class="ns-grid">
+    <div class="ns"><span class="n">1</span><h3>Download Scritto</h3><p>Pick your system. Already installed? Skip ahead.</p><div class="links"><a href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "micro"}}Mac</a><a href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "micro"}}Linux</a></div></div>
+    <div class="ns"><span class="n">2</span><h3>Type your code</h3><p>Open Scritto, paste the code where it asks for your licence key, and choose Start.</p><div class="links">{{range .Licences}}<span>{{.LicenceKey}}</span>{{end}}</div></div>
+    <div class="ns"><span class="n">3</span><h3>Add your mail accounts</h3><p>Every account lands in one inbox, stored and searchable on your computer.</p><div class="links"><span>Gmail</span><span>iCloud</span><span>Fastmail</span><span>Outlook</span><span>IMAP</span></div></div>
+    <div class="ns"><span class="n">4</span><h3>Connect your tools</h3><p>Link GitHub, Jira or Linear so their issues sit with your to-dos.</p><div class="links"><span>GitHub</span><span>Jira</span><span>Linear</span></div></div>
+  </div>
+</section>
+</div></main>
+{{end}}

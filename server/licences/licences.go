@@ -4,8 +4,7 @@ package licences
 
 import (
 	"context"
-	"fmt"
-	"strconv"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -14,31 +13,33 @@ import (
 	"app/models"
 )
 
-// SaveFromPaidCheckout gives the buyer the checkout's licences. Creem's webhook
-// and the buyer's return to the site both call it, so it saves each licence once.
-func SaveFromPaidCheckout(ctx context.Context, checkout creem.Checkout) error {
+// SaveFromPaidCheckout keeps the checkout's licences under the buyer's email.
+// Creem's webhook and the buyer's return to the site both call it, so it saves
+// each licence once.
+func SaveFromPaidCheckout(ctx context.Context, checkout creem.Checkout) ([]models.Licence, error) {
 	if checkout.Status != "completed" {
-		return nil
+		return nil, nil
 	}
-	buyerUserID, err := strconv.ParseInt(checkout.Metadata["user_id"], 10, 64)
-	if err != nil {
-		return fmt.Errorf("licences: checkout %s has no buyer user id", checkout.ID)
-	}
+	var saved []models.Licence
 	for _, licence := range checkout.LicenceKeys {
-		_, _, err := model.FirstOrCreate[models.Licence](ctx,
+		licence, _, err := model.FirstOrCreate[models.Licence](ctx,
 			db.Values{"creem_licence_id": licence.ID},
 			db.Values{
-				"user_id":           buyerUserID,
-				"licence_key":       licence.Key,
-				"creem_checkout_id": checkout.ID,
-				"computer_limit":    licence.ActivationLimit,
+				"buyer_email":          strings.ToLower(checkout.Customer.Email),
+				"licence_key":          licence.Key,
+				"creem_checkout_id":    checkout.ID,
+				"creem_customer_id":    checkout.Customer.ID,
+				"amount_paid_in_cents": checkout.Order.AmountPaidInCents / int64(len(checkout.LicenceKeys)),
+				"currency":             checkout.Order.Currency,
+				"computer_limit":       licence.ActivationLimit,
 			},
 		)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		saved = append(saved, licence)
 	}
-	return nil
+	return saved, nil
 }
 
 // RememberActivatedComputer lists the computer under the buyer's licence.

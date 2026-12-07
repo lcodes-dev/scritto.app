@@ -9,10 +9,13 @@ import (
 func createLicencesTable(ctx context.Context) error {
 	err := schema.Create(ctx, "licences", func(table *schema.Blueprint) {
 		table.ID()
-		table.ForeignID("user_id").Constrained().CascadeOnDelete()
+		table.String("buyer_email").Index()
 		table.String("creem_licence_id").Unique()
 		table.String("licence_key").Unique()
 		table.String("creem_checkout_id").Index()
+		table.String("creem_customer_id")
+		table.Integer("amount_paid_in_cents")
+		table.String("currency")
 		table.Integer("computer_limit").Nullable()
 		table.Timestamps()
 	})

@@ -3,28 +3,62 @@ package feature_test
 import (
 	"testing"
 
+	"go.laravel.com/httpclienttest"
+
 	"app/tests"
 )
 
-func TestTheHomePageOffersBuyingAndDownloading(t *testing.T) {
-	client := tests.New(t)
-
-	client.Get("/").AssertOK().AssertSee("Buy Scritto").AssertSee("Download").AssertSee("contact@scritto.app")
+var newestRelease = map[string]any{
+	"tag_name": "v1.2.0",
+	"html_url": "https://github.com/lcodes-dev/scritto-releases/releases/tag/v1.2.0",
+	"assets": []map[string]any{
+		{"name": "Scritto-1.2.0-mac.zip", "browser_download_url": "https://github.test/Scritto-1.2.0-mac.zip", "size": 84_000_000},
+		{"name": "Scritto-1.2.0-x86_64.AppImage", "browser_download_url": "https://github.test/Scritto-1.2.0-x86_64.AppImage", "size": 96_000_000},
+	},
 }
 
-func TestTheDownloadPageLinksToTheReleases(t *testing.T) {
+func TestTheMarketingPagesShow(t *testing.T) {
 	client := tests.New(t)
 
-	client.Get("/download").AssertOK().
-		AssertSee("Download for Mac").
-		AssertSee("Download for Linux").
-		AssertSee("https://github.com/lcodes-dev/scritto-releases/releases/latest")
+	client.Get("/").AssertOK().AssertSee("all connected.").AssertSee("Download for Mac")
+	client.Get("/features").AssertOK()
+	client.Get("/pricing").AssertOK().AssertSee("49 EUR")
+	client.Get("/terms").AssertOK().AssertSee("IT01677710194")
+	client.Get("/privacy").AssertOK().AssertSee("Amazon SES")
 }
 
-func TestGuestsAreAskedToLogInBeforeTheirAccount(t *testing.T) {
+func TestTheDownloadPageShowsTheNewestRelease(t *testing.T) {
+	client := tests.New(t)
+	httpclienttest.New(client).Respond("api.github.com/repos/lcodes-dev/scritto-releases/releases/latest", httpclienttest.JSON(newestRelease))
+
+	client.Get("/download").AssertOK().AssertSee("Version 1.2.0").AssertSee("Scritto-1.2.0-mac.zip").AssertSee("84 MB")
+}
+
+func TestStartingADownloadPointsTheBrowserAtTheFile(t *testing.T) {
+	client := tests.New(t)
+	httpclienttest.New(client).Respond("api.github.com/repos/lcodes-dev/scritto-releases/releases/latest", httpclienttest.JSON(newestRelease))
+
+	client.Get("/download/linux").AssertOK().
+		AssertSee("Downloading Scritto for Linux").
+		AssertSee("https://github.test/Scritto-1.2.0-x86_64.AppImage")
+}
+
+func TestWithoutGitHubTheDownloadsPointAtTheReleasesPage(t *testing.T) {
+	client := tests.New(t)
+	httpclienttest.New(client).Respond("api.github.com/repos/lcodes-dev/scritto-releases/releases/latest", httpclienttest.Status(500))
+
+	client.Get("/download/mac").AssertOK().AssertSee("https://github.com/lcodes-dev/scritto-releases/releases/latest")
+}
+
+func TestAnUnknownAddressShowsTheNotFoundPage(t *testing.T) {
 	client := tests.New(t)
 
-	client.WithoutRedirects().Get("/account").AssertRedirect("/login")
-	client.WithoutRedirects().Get("/buy").AssertRedirect("/login")
-	client.WithoutRedirects().Get("/feature-requests").AssertRedirect("/login")
+	client.Get("/licence/renew").AssertNotFound().AssertSee("This page isn’t here.").AssertSee("scritto.app/licence/renew")
+}
+
+func TestGuestsAreAskedToSignInBeforeTheirAccountPages(t *testing.T) {
+	client := tests.New(t)
+
+	client.WithoutRedirects().Get("/licences").AssertRedirect("/sign-in")
+	client.WithoutRedirects().Get("/feature-requests").AssertRedirect("/sign-in")
 }

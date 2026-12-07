@@ -1,0 +1,8 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Sign in to Scritto</h1>
+<p>Open this link to sign in. It works for 15 minutes.</p>
+{{template "mail::button" (dict "Label" "Sign in" "URL" .Link)}}
+<p>If you didn't ask for it, you can ignore this email.</p>
+{{end}}

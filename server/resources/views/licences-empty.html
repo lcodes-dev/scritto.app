@@ -1,0 +1,35 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Your licences"}}<link rel="stylesheet" href="/css/licences-empty.css">{{end}}
+
+{{define "content"}}
+<main class="col">
+  <section id="acct-head">
+    <nav class="acct-nav">
+      <a class="on" href="{{route "licences"}}">{{icon "key" "micro"}}Licences</a>
+      <a href="{{route "feature-requests"}}">{{icon "light-bulb" "micro"}}Feature requests</a>
+      <a href="{{route "support"}}">{{icon "lifebuoy" "micro"}}Support</a>
+    </nav>
+    <h1 class="serif">Your licences</h1>
+    <p>Signed in as {{.Email}}.</p>
+  </section>
+  <section id="empty-licence">
+  <div class="el-main">
+    <div>
+      <div class="el-ic">{{icon "key" "outline"}}</div>
+      <h2>No licence on this email yet</h2>
+      <p>We couldn't find a Scritto licence for <b>{{.Email}}</b>. If you bought one, it may be under another address. Otherwise, you can buy one here.</p>
+    </div>
+    <div class="el-buy">
+      <div class="price"><b>49 EUR</b><span>One payment. No subscription.</span></div>
+      <a class="btn lg ink" href="{{route "buy"}}">Buy licence</a>
+      <p class="fine">Works on up to three computers.</p>
+    </div>
+  </div>
+  <div class="el-opts">
+    <a class="el-opt" href="{{route "login"}}">{{icon "envelope" "outline"}}<div><b>Bought with another email?</b><span>Sign in with the address on your receipt and your licence will be there.</span><em>Sign in with another email{{icon "arrow-right" "micro"}}</em></div></a>
+    <a class="el-opt" href="{{route "support"}}">{{icon "lifebuoy" "outline"}}<div><b>Can't find your receipt?</b><span>Write to us with your name and roughly when you bought it. We'll find it.</span><em>Contact support{{icon "arrow-right" "micro"}}</em></div></a>
+  </div>
+</section>
+</main>
+{{end}}

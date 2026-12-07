@@ -1,20 +1,49 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Support"}}{{end}}
+{{define "head"}}{{head "Support"}}<link rel="stylesheet" href="/css/support.css">{{end}}
 
 {{define "content"}}
-<div class="narrow">
-    <h1>Support</h1>
-    <p class="secondary">Something not working, or a question about your licence? Write to us here or at <a href="mailto:{{.Address}}">{{.Address}}</a>. We answer by email.</p>
-    <form method="POST" action="{{route "support"}}" class="card">
-        {{csrfField}}
-        <label for="email" style="margin-top: 0">Your email address</label>
-        <input id="email" type="email" name="email" value="{{old "email" .Email}}" required>
-        {{with error "email"}}<p class="error">{{.}}</p>{{end}}
-        <label for="message">Message</label>
-        <textarea id="message" name="message" required>{{old "message"}}</textarea>
-        {{with error "message"}}<p class="error">{{.}}</p>{{end}}
-        <div class="actions"><button class="button primary">Send</button></div>
-    </form>
+<main class="sp-col">
+  <section id="sp-head">
+    {{if auth}}<nav class="acct-nav">
+      <a href="{{route "licences"}}">{{icon "key" "micro"}}Licences</a>
+      <a href="{{route "feature-requests"}}">{{icon "light-bulb" "micro"}}Feature requests</a>
+      <a class="on" href="{{route "support"}}">{{icon "lifebuoy" "micro"}}Support</a>
+    </nav>{{end}}
+    <h1 class="serif">How can we <em>help?</em></h1>
+    <p>Write to us about anything that isn't working. Lorenzo, who builds Scritto, reads every message and replies within two working days.</p>
+  </section>
+  <section id="contact" class="sp-sec">
+    <h2>Write to us</h2>
+    <div class="sp-card ct-card">
+  <form class="ct-form" id="contact-form" method="POST" action="{{route "support"}}">{{csrfField}}
+    {{if .SignedInEmail}}<input type="hidden" name="email" value="{{.SignedInEmail}}">{{else}}
+    <div class="fld"><label for="email">Your email</label><input class="inp" id="email" name="email" type="email" value="{{old "email"}}" required>{{with error "email"}}<p class="field-error">{{.}}</p>{{end}}</div>{{end}}
+    <div class="fld"><label for="subject">Subject</label><input class="inp" id="subject" name="subject" value="{{old "subject"}}" required>{{with error "subject"}}<p class="field-error">{{.}}</p>{{end}}</div>
+    <div class="ct-row">
+      <div class="fld"><label for="computer">Computer</label><select class="inp" id="computer" name="computer">{{range .Computers}}<option{{if selected "computer" . ""}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+      <div class="fld"><label for="scritto_version">Scritto version</label><input class="inp" id="scritto_version" name="scritto_version" value="{{old "scritto_version"}}"><span class="hint">In Scritto → About Scritto</span></div>
+    </div>
+    <div class="fld"><label for="message">Message</label><textarea class="inp ta" id="message" name="message" required>{{old "message"}}</textarea>{{with error "message"}}<p class="field-error">{{.}}</p>{{end}}</div>
+    <div class="ct-foot"><p>Sent to contact@scritto.app{{with .SignedInEmail}} from {{.}}{{end}}, so we can reply.</p><button class="btn ink">Send</button></div>
+  </form>
+  <aside class="ct-side">
+    <div><h4>Or write directly</h4><a class="ct-mail" href="mailto:contact@scritto.app">contact@scritto.app</a></div>
+    <div><h4>Who replies</h4><div class="who"><i class="ini">L</i><div><b>Lorenzo</b><span>Builds Scritto and reads every message himself.</span></div></div></div>
+    <p>Scritto is a small team, so there's no ticket queue: your message goes straight to the person who makes the app.</p>
+    <div class="ct-time">{{icon "clock" "micro"}}Replies within two working days</div>
+  </aside>
 </div>
+  </section>
+  <section id="topics" class="sp-sec">
+    <h2>Common topics</h2>
+    <p class="sub">Quick answers to what people write about most.</p>
+<div class="tp-grid">
+  <div class="sp-card tp" id="tp-tools"><span class="tp-ic">{{icon "link" "mini"}}</span><h3>Connecting GitHub, Jira and Linear</h3><p>Scritto signs in to them from your computer and brings in the issues assigned to you. Link one to a thread, a to-do or a note, and it shows up on both sides. Nothing passes through a Scritto server.</p></div>
+  <div class="sp-card tp" id="tp-move"><span class="tp-ic">{{icon "computer-desktop" "mini"}}</span><h3>Moving to a new computer</h3><p>Your archive lives on your computer, not on a server. Install Scritto on the new one, enter your licence code and add your accounts: it downloads what's still on your mail server. Mail the server has since deleted is only on the old computer, so keep it until you've checked.</p></div>
+  <div class="sp-card tp" id="tp-offline"><span class="tp-ic">{{icon "wifi" "mini"}}</span><h3>What works offline</h3><p>Browse and search everything in your archive, and read your to-dos, notes and calendar. Sending, replying and syncing issues need a connection, and happen once you're back online.</p></div>
+  <div class="sp-card tp" id="tp-licence"><span class="tp-ic">{{icon "key" "mini"}}</span><h3>Licence codes</h3><p>Your code is on your <a href="{{route "licences"}}">Licences</a> page. Paste it rather than typing it. It unlocks Scritto on Mac and Linux, with free updates for the version you bought.</p></div>
+</div>
+  </section>
+</main>
 {{end}}

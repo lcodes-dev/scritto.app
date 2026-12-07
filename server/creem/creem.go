@@ -26,11 +26,22 @@ type Client struct {
 }
 
 type Checkout struct {
-	ID          string            `json:"id"`
-	Status      string            `json:"status"`
-	CheckoutURL string            `json:"checkout_url"`
-	Metadata    map[string]string `json:"metadata"`
-	LicenceKeys []Licence         `json:"license_keys"`
+	ID          string    `json:"id"`
+	Status      string    `json:"status"`
+	CheckoutURL string    `json:"checkout_url"`
+	Customer    Customer  `json:"customer"`
+	Order       Order     `json:"order"`
+	LicenceKeys []Licence `json:"license_keys"`
+}
+
+type Customer struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+type Order struct {
+	AmountPaidInCents int64  `json:"amount_paid"`
+	Currency          string `json:"currency"`
 }
 
 type Licence struct {
@@ -55,15 +66,23 @@ func (client *Client) api() *httpclient.Client {
 	return httpclient.BaseURL(client.APIAddress).Header("x-api-key", client.APIKey).AcceptJSON()
 }
 
-// StartCheckout returns Creem's checkout page for one licence. The buyer's
-// user id travels in the metadata so the paid checkout can be given to them.
-func (client *Client) StartCheckout(ctx context.Context, buyerEmail, buyerUserID, returnAddress string) (Checkout, error) {
+// StartCheckout returns Creem's checkout page for one licence. Creem asks the
+// buyer's email there, and the licence belongs to that address.
+func (client *Client) StartCheckout(ctx context.Context, returnAddress string) (Checkout, error) {
 	return client.api().EnsureSuccessful().JSON(map[string]any{
 		"product_id":  client.ProductID,
-		"customer":    map[string]string{"email": buyerEmail},
 		"success_url": returnAddress,
-		"metadata":    map[string]string{"user_id": buyerUserID},
 	}).PostJSON[Checkout](ctx, "/v1/checkouts")
+}
+
+// CustomerPortalAddress is Creem's page with the customer's receipts.
+func (client *Client) CustomerPortalAddress(ctx context.Context, customerID string) (string, error) {
+	portal, err := client.api().EnsureSuccessful().
+		JSON(map[string]string{"customer_id": customerID}).
+		PostJSON[struct {
+		Link string `json:"customer_portal_link"`
+	}](ctx, "/v1/customers/billing")
+	return portal.Link, err
 }
 
 func (client *Client) FindCheckout(ctx context.Context, checkoutID string) (Checkout, error) {

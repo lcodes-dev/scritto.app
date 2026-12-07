@@ -10,10 +10,9 @@ import (
 )
 
 type Services struct {
-	Creem                *creem.Client
-	LicenceSigningKey    string
-	MacDownloadAddress   string
-	LinuxDownloadAddress string
+	Creem              *creem.Client
+	LicenceSigningKey  string
+	ReleasesRepository string
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -24,9 +23,8 @@ func New(env *config.Env, app *laravel.App) Services {
 			ProductID:     env.String("CREEM_PRODUCT_ID", ""),
 			WebhookSecret: env.String("CREEM_WEBHOOK_SECRET", ""),
 		},
-		LicenceSigningKey:    env.String("LICENCE_SIGNING_KEY", ""),
-		MacDownloadAddress:   env.String("MAC_DOWNLOAD_ADDRESS", "https://github.com/lcodes-dev/scritto-releases/releases/latest"),
-		LinuxDownloadAddress: env.String("LINUX_DOWNLOAD_ADDRESS", "https://github.com/lcodes-dev/scritto-releases/releases/latest"),
+		LicenceSigningKey:  env.String("LICENCE_SIGNING_KEY", ""),
+		ReleasesRepository: env.String("RELEASES_REPOSITORY", "lcodes-dev/scritto-releases"),
 	}
 }
 
