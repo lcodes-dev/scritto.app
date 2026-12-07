@@ -91,7 +91,7 @@ pub async fn activate_licence_key(activation_address: &str, key: &str, computer_
 
 /// Returns what the code was made for.
 fn check_code(code: &str) -> Result<String> {
-    let wrong_code = || "This licence code isn't right. Please copy it again from your email.";
+    let wrong_code = || "This licence key isn't right. Please copy it again from your email.";
     let (address, signature) = code.split_once('.').context(wrong_code())?;
     let address = BASE64.decode(address).ok().context(wrong_code())?;
     let signature = BASE64.decode(signature).ok().context(wrong_code())?;

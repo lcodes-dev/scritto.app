@@ -23,7 +23,7 @@ test("Scritto starts only with a right licence, and links to buying one", async 
   const app = await openOnADesktop();
   await app.type("label:Licence key", "not.a-code");
   await app.press("label:Start");
-  await app.waitFor("text:This licence code isn't right. Please copy it again from your email.");
+  await app.waitFor("text:This licence key isn't right. Please copy it again from your email.");
   await app.press("label:Buy a licence");
   expect(app.openedUrls()).toEqual(["https://scritto.app/buy"]);
 });

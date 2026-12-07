@@ -2,6 +2,6 @@
 
 export type LicenceScreen = { isLicensed: boolean, 
 /**
- * The address the licence was bought with.
+ * What the licence was made for: the buyer's address, or the Creem licence key.
  */
 licensedTo: string, buyAddress: string, };
