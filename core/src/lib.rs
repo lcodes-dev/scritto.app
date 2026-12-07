@@ -119,7 +119,9 @@ pub struct Scritto {
     /// Where `scritto-mcp` finds the port and key while the MCP server listens.
     mcp_key_file: Option<PathBuf>,
     mcp_listening_since: Mutex<Option<i64>>,
-    licence_activation_address: String,
+    licence_server: String,
+    /// How the licence server knows this computer; see licence::this_computer.
+    computer: String,
     /// Where the bundle model downloads from; None doesn't use it (tests).
     bundle_model_address: Option<String>,
     /// What the bundle model is doing, for Settings.
@@ -149,6 +151,7 @@ impl Scritto {
         let database_file = profile_folder.join("scritto.sqlite");
         let mut connection_for_changes = database::open_database(&database_file)?;
         database::bring_schema_up_to_date(&mut connection_for_changes)?;
+        let computer = licence::this_computer(&connection_for_changes)?;
         Ok(Scritto {
             vault_folder: profile_folder.join("messages"),
             connection_for_screens: Mutex::new(database::open_database(&database_file)?),
@@ -161,7 +164,8 @@ impl Scritto {
             drafts_to_show: Mutex::default(),
             mcp_key_file: None,
             mcp_listening_since: Mutex::default(),
-            licence_activation_address: licence::ACTIVATION_ADDRESS.to_owned(),
+            licence_server: licence::LICENCE_SERVER.to_owned(),
+            computer,
             bundle_model_address: None,
             bundle_model_status: Mutex::new("Downloads in the background, 135 MB"),
             fixed_time: None,
@@ -696,7 +700,9 @@ impl Scritto {
     }
 
     pub fn read_licence_screen(&self) -> Result<LicenceScreen> {
-        licence::read_licence_screen(&self.screens())
+        let now = self.now().timestamp().as_second();
+        licence::remember_time_seen(&self.changes(), now)?;
+        licence::read_licence_screen(&self.screens(), now, &self.computer)
     }
 
     /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
@@ -705,13 +711,28 @@ impl Scritto {
         let code = if licence::is_licence_code(&typed) {
             typed
         } else {
-            let activation_address = self.licence_activation_address.clone();
+            let licence_server = self.licence_server.clone();
+            let computer = self.computer.clone();
             let computer_name = computer_name();
             NETWORK_RUNTIME
-                .spawn(async move { licence::activate_licence_key(&activation_address, &typed, &computer_name).await })
+                .spawn(async move {
+                    licence::activate_licence_key(&licence_server, &typed, &computer_name, &computer).await
+                })
                 .await??
         };
-        licence::enter_code(&self.changes(), &code)?;
+        licence::enter_code(&self.changes(), &code, &self.computer)?;
+        self.announce_change();
+        Ok(())
+    }
+
+    /// Starts the 7-day trial, or brings back this computer's trial after a reinstall.
+    pub async fn start_trial(&self) -> Result<()> {
+        let licence_server = self.licence_server.clone();
+        let computer = self.computer.clone();
+        let code = NETWORK_RUNTIME
+            .spawn(async move { licence::start_trial(&licence_server, &computer).await })
+            .await??;
+        licence::enter_code(&self.changes(), &code, &self.computer)?;
         self.announce_change();
         Ok(())
     }
@@ -721,9 +742,10 @@ impl Scritto {
         self.bundle_model_address = Some(model_address.to_owned());
     }
 
-    /// For tests: activates licence keys with this server instead of Scritto's.
-    pub fn activate_licences_with(&mut self, activation_address: &str) {
-        self.licence_activation_address = activation_address.to_owned();
+    /// For tests: asks this licence server instead of Scritto's, as this computer.
+    pub fn use_licence_server(&mut self, licence_server: &str, computer: &str) {
+        self.licence_server = licence_server.to_owned();
+        self.computer = computer.to_owned();
     }
 
     pub fn read_settings_screen(&self) -> Result<SettingsScreen> {

@@ -1,6 +1,7 @@
 // Package licenceactivations is what the Scritto app calls once with the
 // licence key from the buyer's email. It activates the key on Creem for that
-// computer and answers with a licence code, which the app then checks offline.
+// computer and answers with a licence code for that computer only, which the
+// app then checks offline.
 package licenceactivations
 
 import (
@@ -19,6 +20,7 @@ import (
 type ActivationRequest struct {
 	Key          string `json:"key"`
 	ComputerName string `json:"instance_name"`
+	Computer     string `json:"computer"`
 }
 
 func Store(r *web.Request) *web.Response {
@@ -48,7 +50,7 @@ func Store(r *web.Request) *web.Response {
 	if err := licences.RememberActivatedComputer(r, licence.ID, instance); err != nil {
 		return web.Fail(err)
 	}
-	code, err := licencecodes.Make(site.LicenceSigningKey, licenceKey)
+	code, err := licencecodes.Make(site.LicenceSigningKey, licencecodes.Grant{For: licenceKey, Computer: strings.TrimSpace(input.Computer)})
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -126,6 +126,9 @@ function CurrentPage() {
       <If when={page() === "settings"}>
         <SettingsPage />
       </If>
+      <If when={page() === "licence"}>
+        <LicencePage />
+      </If>
     </>
   );
 }

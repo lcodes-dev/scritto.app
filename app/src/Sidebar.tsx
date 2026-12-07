@@ -1,5 +1,5 @@
 // The sidebar: search and the one compose button, the pages, the accounts with their unread
-// mail, Settings, and how syncing goes.
+// mail, the trial's days left, Settings, and how syncing goes.
 import { platform, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { SidebarAccount } from "./core-types/SidebarAccount";
@@ -7,6 +7,7 @@ import {
   archivedAccountId,
   filters,
   goToPage,
+  licence,
   openCommandPalette,
   page,
   showArchivedAccount,
@@ -15,6 +16,7 @@ import {
   type Page,
 } from "./store";
 import { writeEmail } from "./Composer";
+import { daysLeftText } from "./pages/LicencePage";
 import { Icon, type IconName } from "./ui/Icon";
 
 function SidebarItem(props: {
@@ -133,6 +135,23 @@ function SyncStatus() {
   );
 }
 
+/** During the trial, the days left; it opens the page to type a licence key. */
+function TrialStatus() {
+  return (
+    <If when={licence().trialDaysLeft}>
+      {(daysLeft) => (
+        <SidebarItem
+          label={`${daysLeftText(daysLeft())} in your trial`}
+          icon="key"
+          count={0}
+          isSelected={page() === "licence"}
+          onPress={() => goToPage("licence")}
+        />
+      )}
+    </If>
+  );
+}
+
 export function Sidebar() {
   const inboxOfEveryAccount = () => page() === "inbox" && !filters().accountId;
   return (
@@ -172,6 +191,7 @@ export function Sidebar() {
       <PageItem label="Add account" icon="add" target="addAccount" />
       <View class="flex-1" />
       <View class="-mx-2.5 mb-2 border-t border-sidebar-border" />
+      <TrialStatus />
       <PageItem label="Connections" icon="plug" target="connections" />
       <PageItem label="Settings" icon="settings" target="settings" />
       <SyncStatus />

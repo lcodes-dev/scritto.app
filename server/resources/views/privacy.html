@@ -49,11 +49,11 @@
 </section>
 <section class="lsec" id="s-receive">
   <h2><span>02</span>What we receive</h2>
-  <p>There are four moments when information reaches us or a service we use. Each one is something you choose to do.</p>
+  <p>There are a few moments when information reaches us or a service we use. Each one is something you choose to do.</p>
   <h3>When you buy a licence</h3>
   <p>Payments are handled by Creem (creem.io), who sells the licence to you as the merchant of record. They collect your name, email, billing country and payment details, and they keep the purchase records and invoices. We receive your email, the licence you bought and the amount, so we can show your licence code. We never see your card number.</p>
-  <h3>When you enter your licence code</h3>
-  <p>Scritto sends the code and your computer's name to scritto.app, which checks it with Creem and lists the computer on your Licences page, so you can deactivate it later.</p>
+  <h3>When you start the trial or enter your licence key</h3>
+  <p>Scritto sends scritto.app an id for your computer: a one-way hash of the id your system gives the hardware, which can't be turned back into it. It lets us give each computer one trial, and tie your licence to the computers it's used on. With a licence key, Scritto also sends the key and your computer's name; we check the key with Creem and list the computer on your Licences page, so you can deactivate it later.</p>
   <h3>When you sign in to the website</h3>
   <p>We use your email to send a one-time sign-in link and to show the licences attached to it. There is no password to store.</p>
   <h3>When you write to support</h3>
@@ -88,7 +88,7 @@
   <ul class="bul">
     <li>Purchase records and invoices: kept by Creem, as the merchant of record.</li>
     <li>Your licences and the computers using them: as long as you have them, or until you ask us to delete them.</li>
-    <li>Support conversations: <span class="placeholder">2 years after the last message (to confirm)</span>.</li>
+    <li>Computer ids from trials: kept, so each computer gets one trial.</li>
   </ul>
 </section><section class="lsec" id="s-rights">
   <h2><span>07</span>Your rights</h2>

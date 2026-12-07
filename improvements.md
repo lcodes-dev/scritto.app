@@ -56,10 +56,15 @@
     database for now: `sqlite3 storage/scritto.sqlite "update feature_requests set status='Planned' where id=3"`.
   - Licences show under the email they were bought with. Licences bought before the site went live activate as
     before but don't show on the Licences page.
-  - To check on the site: the support retention period in Privacy is a placeholder (marked in yellow, "2 years
-    after the last message"); macOS 14 as the oldest Mac on the download pages; 14-day refunds in Terms.
-  - The site says Scritto is free for 7 days, but the app still asks for a licence key on first start. The app
-    needs the 7-day trial before the site goes live.
+  - To check on the site: macOS 14 as the oldest Mac on the download pages; 14-day refunds in Terms.
+  - The 7-day trial: on first start the app asks `scritto.app/api/start-trial` for a trial code tied to the
+    computer (a hash of its hardware id), signed like licence codes and ending after 7 days; the server gives
+    each computer one trial, so reinstalling doesn't restart it. Licence codes from a key are tied to the
+    computer too, so a copied code doesn't open Scritto elsewhere. A computer deactivated on the Licences page
+    keeps its code until Scritto is reinstalled there (the app never calls home after activating).
+  - To try the trial and licences without scritto.app: run the site locally (`cd server && ./app`, with
+    `LICENCE_SIGNING_KEY=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc`, the debug builds' test key) and build
+    the app with `SCRITTO_LICENCE_SERVER=http://localhost:8000`.
   - Left out of the design on purpose: the Checkout and Card declined pages (Creem's hosted checkout does both),
     the .deb and .rpm downloads (releases have the Mac zip and the AppImage), the download progress bar (the
     browser shows it), comment counts and names on feature requests (there are no comments, and emails stay

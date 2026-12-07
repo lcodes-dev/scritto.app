@@ -60,6 +60,7 @@ export type Page =
   | "rules"
   | "blockedSenders"
   | "settings"
+  | "licence"
   | "archivedAccount";
 
 /** What narrows the Inbox down, the page aside (Inbox or Later). */
@@ -250,6 +251,17 @@ export function exportAccountAsMbox(accountId: string) {
 export async function enterLicence(typed: string): Promise<string | null> {
   try {
     await Core.enterLicence(typed);
+    licenceScreen.set(Core.readLicenceScreen() as LicenceScreen);
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+/** Resolves with what went wrong, or null once the trial has started. */
+export async function startTrial(): Promise<string | null> {
+  try {
+    await Core.startTrial();
     licenceScreen.set(Core.readLicenceScreen() as LicenceScreen);
     return null;
   } catch (error) {
@@ -568,6 +580,8 @@ export async function signInInBrowser(
 /** Runs for as long as the app does. */
 export async function keepScreensUpToDate() {
   Notifications.on("press", ({ id }) => openNotification(id));
+  // So the trial's days count down, and it ends, while Scritto stays open.
+  setInterval(() => licenceScreen.set(Core.readLicenceScreen() as LicenceScreen), 60 * 60 * 1000);
   let seenChangeNumber = Core.latestChangeNumber();
   for (;;) {
     seenChangeNumber = await Core.waitUntilSomethingChanges(seenChangeNumber);

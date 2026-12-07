@@ -20,12 +20,14 @@ func activatedLicence(computerName string) map[string]any {
 	}
 }
 
-func TestTheAppGetsALicenceCodeForItsKey(t *testing.T) {
+const testSigningKey = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+
+func TestTheAppGetsALicenceCodeForItsKeyOnThatComputer(t *testing.T) {
 	client := tests.New(t)
 	httpclienttest.New(client).Respond("creem.test/v1/licenses/activate", httpclienttest.JSON(activatedLicence("Anna's MacBook")))
-	expectedCode, _ := licencecodes.Make("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc", "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY")
+	expectedCode, _ := licencecodes.Make(testSigningKey, licencecodes.Grant{For: "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY", Computer: "computer-1"})
 
-	client.PostJSON("/api/activate-licence", map[string]string{"key": " ABCDE-FGHIJ-KLMNO-PQRST-UVWXY ", "instance_name": "Anna's MacBook"}).
+	client.PostJSON("/api/activate-licence", map[string]string{"key": " ABCDE-FGHIJ-KLMNO-PQRST-UVWXY ", "instance_name": "Anna's MacBook", "computer": "computer-1"}).
 		AssertOK().
 		AssertJSONPath("code", expectedCode)
 }

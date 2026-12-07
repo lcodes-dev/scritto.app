@@ -13,16 +13,17 @@ async function openWithDemoMail() {
   const app = await openOnADesktop();
   if (app.shows("label:Licence key")) {
     await app.type("label:Licence key", TEST_LICENCE_CODE);
-    await app.press("label:Start");
+    await app.press("label:Use this key");
   }
   if (app.shows("text:Try with demo mail")) await app.press("text:Try with demo mail");
   return app;
 }
 
-test("Scritto starts only with a right licence, and links to buying one", async () => {
+test("Scritto starts with the free trial or a right licence, and links to buying one", async () => {
   const app = await openOnADesktop();
+  await app.waitFor("label:Start the free trial");
   await app.type("label:Licence key", "not.a-code");
-  await app.press("label:Start");
+  await app.press("label:Use this key");
   await app.waitFor("text:This licence key isn't right. Please copy it again from your email.");
   await app.press("label:Buy a licence");
   expect(app.openedUrls()).toEqual(["https://scritto.app/buy"]);

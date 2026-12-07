@@ -197,6 +197,11 @@ impl Core {
         scritto()?.enter_licence(&typed).await
     }
 
+    /// Starts the 7-day trial with Scritto's licence server; otherwise says what is wrong.
+    pub async fn start_trial() -> Result<()> {
+        scritto()?.start_trial().await
+    }
+
     /// The Settings page: its switches, and where AI apps reach the MCP server.
     pub fn read_settings_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_settings_screen()?)

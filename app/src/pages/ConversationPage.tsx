@@ -60,6 +60,7 @@ const BACK_LABELS: Record<Page, string> = {
   rules: "Rules",
   blockedSenders: "Back",
   settings: "Back",
+  licence: "Back",
   archivedAccount: "Back",
 };
 
