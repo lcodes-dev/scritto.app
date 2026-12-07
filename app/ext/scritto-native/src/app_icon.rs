@@ -1,8 +1,6 @@
 //! The icon in the Dock or the app list, as chosen in Settings. The app is
-//! built with the first one; the others replace it on this computer.
-use anyhow::{Result, bail};
-
-const PAPER: &str = "paper";
+//! built with Paper; the others replace it on this computer.
+use anyhow::Result;
 
 #[cfg(target_os = "macos")]
 const ICON_PICTURES: [(&str, &[u8]); 2] = [
@@ -24,11 +22,10 @@ pub async fn show(app_icon: &str) -> Result<()> {
     use objc2_app_kit::{NSApplication, NSImage};
     use objc2_foundation::NSData;
 
-    let picture = match ICON_PICTURES.iter().find(|(name, _)| *name == app_icon) {
-        Some((_, picture)) => Some(*picture),
-        None if app_icon == PAPER => None,
-        None => bail!("There is no app icon called {app_icon}."),
-    };
+    let picture = ICON_PICTURES
+        .iter()
+        .find(|(name, _)| *name == app_icon)
+        .map(|(_, picture)| *picture);
     run_on_main_thread(move || {
         let main_thread = MainThreadMarker::new().expect("runs on the main thread");
         let image = picture.and_then(|bytes| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(bytes)));
@@ -55,12 +52,8 @@ pub async fn show(app_icon: &str) -> Result<()> {
             std::fs::create_dir_all(replacement.parent().expect("has a folder"))?;
             std::fs::write(&replacement, drawing)?;
         }
-        None if app_icon == PAPER => {
-            if replacement.exists() {
-                std::fs::remove_file(&replacement)?;
-            }
-        }
-        None => bail!("There is no app icon called {app_icon}."),
+        None if replacement.exists() => std::fs::remove_file(&replacement)?,
+        None => {}
     }
     // Icon caches notice a change by the theme folder's modification time.
     if icon_theme_folder.exists() {
