@@ -842,6 +842,17 @@ fn the_chosen_theme_and_appearance_are_kept_and_unknown_ones_refused() {
 }
 
 #[test]
+fn the_chosen_app_icon_is_kept_and_unknown_ones_refused() {
+    let (_profile, scritto) = demo_with_messages(1);
+    assert_eq!(scritto.read_settings_screen().unwrap().app_icon, "paper");
+
+    scritto.choose_app_icon("plum").unwrap();
+    assert!(scritto.choose_app_icon("neon").is_err());
+
+    assert_eq!(scritto.read_settings_screen().unwrap().app_icon, "plum");
+}
+
+#[test]
 fn a_note_about_an_email_shows_on_its_conversation_and_its_todos_go_with_it_until_undone() {
     let (_profile, scritto) = demo_with_messages(50);
     let row = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows.remove(0);

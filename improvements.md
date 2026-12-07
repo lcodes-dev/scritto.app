@@ -61,7 +61,6 @@
   makes Scritto the mail app for `mailto:` links), and `packaging/flatpak` the manifest for Flathub. Both take
   the release archive; set its checksum from `SHA256SUMS` before publishing. Publishing needs your AUR and
   Flathub accounts.
-- **App icon.** `app/assets/icon.png` is a plain envelope placeholder; a designed icon can replace it.
 - **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
   `NSH_VERSION=v0.8.1`).
 
@@ -75,6 +74,11 @@
   Codex asks to approve MCP tools in `exec` mode.
 
 ## To improve later
+
+- **App icon choice.** Settings offers Paper (built in), Plum and Green. On a Mac the Dock shows the chosen icon only
+  while Scritto is open; Finder, Launchpad and the closed app keep Paper, because changing the bundle's icon would
+  break its signature. On Linux the icon is saved in the person's own icon folder, so docks and launchers show it,
+  some only after the next login; the Flatpak can't write there and keeps Paper.
 
 - The MCP server always uses port 47823. If another app holds it, the server doesn't start and the Claude Code and
   Codex page doesn't say so yet. It answers with plain JSON (no event stream), which current MCP clients accept.

@@ -39,6 +39,8 @@ pub const SWITCHES: [(&str, &str, &str); 6] = [
 
 /// The looks the app comes in; the first is the one it starts with.
 pub const THEMES: [&str; 6] = ["paper", "graphite", "adwaita", "sage", "midnight", "coral"];
+/// The app's icons in the Dock or app list; the first is the one it ships with.
+pub const APP_ICONS: [&str; 3] = ["paper", "plum", "green"];
 /// Light or dark: "auto" follows the system.
 pub const APPEARANCES: [&str; 3] = ["auto", "light", "dark"];
 
@@ -64,6 +66,8 @@ pub struct SettingsScreen {
     pub theme: String,
     /// One of `APPEARANCES`.
     pub appearance: String,
+    /// One of `APP_ICONS`.
+    pub app_icon: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -93,6 +97,7 @@ pub fn read_settings_screen(connection: &Connection) -> Result<SettingsScreen> {
         bundle_model_status: String::new(),
         theme: read_text(connection, "theme")?.unwrap_or_else(|| THEMES[0].to_owned()),
         appearance: read_text(connection, "appearance")?.unwrap_or_else(|| APPEARANCES[0].to_owned()),
+        app_icon: read_text(connection, "app_icon")?.unwrap_or_else(|| APP_ICONS[0].to_owned()),
     })
 }
 
@@ -137,6 +142,13 @@ pub fn choose_look(connection: &Connection, theme: &str, appearance: &str) -> Re
     }
     save_text(connection, "theme", theme)?;
     save_text(connection, "appearance", appearance)
+}
+
+pub fn choose_app_icon(connection: &Connection, app_icon: &str) -> Result<()> {
+    if !APP_ICONS.contains(&app_icon) {
+        bail!("There is no app icon called {app_icon}.");
+    }
+    save_text(connection, "app_icon", app_icon)
 }
 
 pub fn read_text(connection: &Connection, name: &str) -> Result<Option<String>> {

@@ -743,6 +743,11 @@ impl Scritto {
         settings::choose_look(&self.changes(), theme, appearance)
     }
 
+    /// The icon the app shows in the Dock or the app list.
+    pub fn choose_app_icon(&self, app_icon: &str) -> Result<()> {
+        settings::choose_app_icon(&self.changes(), app_icon)
+    }
+
     /// The emails AI apps wrote since the last call, for the app to open.
     pub fn take_drafts_to_show(&self) -> Vec<String> {
         std::mem::take(&mut *self.drafts_to_show.lock().unwrap())

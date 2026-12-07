@@ -6,6 +6,8 @@ use nsh_core::JsonValue;
 use nsh_core::prelude::*;
 use scritto_core::Scritto;
 
+mod app_icon;
+
 #[native_module("scritto-native")]
 fn native(registry: &mut Registry) {
     registry.module::<Core>();
@@ -208,6 +210,16 @@ impl Core {
     /// Saves the theme and whether it shows light, dark or "auto".
     pub fn choose_look(theme: String, appearance: String) -> Result<()> {
         scritto()?.choose_look(&theme, &appearance)
+    }
+
+    /// Saves the icon for the Dock or the app list.
+    pub fn choose_app_icon(app_icon: String) -> Result<()> {
+        scritto()?.choose_app_icon(&app_icon)
+    }
+
+    /// Shows the chosen icon in the Dock or the app list.
+    pub async fn show_app_icon(app_icon: String) -> Result<()> {
+        app_icon::show(&app_icon).await
     }
 
     /// The emails AI apps wrote since the last call, to open for the person to check.

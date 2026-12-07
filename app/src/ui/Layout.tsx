@@ -1,12 +1,25 @@
 // The pieces every page is built from, so density, rows and labels match everywhere.
 import type { JSX } from "nsh";
-import { Text, token, View } from "nsh";
+import { Image, Text, token, View } from "nsh";
+import appLogo from "../../assets/app-icons/paper.svg";
 import { Icon, type IconName } from "./Icon";
 
 export const COLUMN_WIDTH = 760;
 
 /** Big titles take the theme's heading font; themes without one keep the system font. */
 export const headingFont = () => ({ fontFamily: token("font-heading") });
+
+/** The app's logo and greeting at the top of the first screens. */
+export function WelcomeHeading() {
+  return (
+    <View class="pt-6">
+      <Image src={appLogo} accessibilityElementsHidden style={{ width: 64, height: 64 }} />
+      <Text role="header" class="pb-1 pt-4 text-[28px] font-semibold text-foreground" style={headingFont()}>
+        Welcome to Scritto
+      </Text>
+    </View>
+  );
+}
 
 /** The bar at the top of a page: its title, and whatever the page puts on the right. */
 export function PageHeader(props: { title: string; children?: JSX.Element }) {

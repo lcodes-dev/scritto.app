@@ -1,10 +1,13 @@
 // Settings: the theme, the accounts, notifications and signatures, and filtering
 // (new senders, rules, blocked senders).
-import { Scroll, Text, View } from "nsh";
+import { Image, Scroll, Text, View } from "nsh";
+import greenIcon from "../../assets/app-icons/green.svg";
+import paperIcon from "../../assets/app-icons/paper.svg";
+import plumIcon from "../../assets/app-icons/plum.svg";
 import { Button as BaseButton, Switch } from "nsh/base";
 import { AccountRow } from "../AccountRow";
 import type { SettingSwitch } from "../core-types/SettingSwitch";
-import { chooseLook, goToPage, settings, sidebar, switchSetting, type Page } from "../store";
+import { chooseAppIcon, chooseLook, goToPage, settings, sidebar, switchSetting, type Page } from "../store";
 import { THEMES, type ThemeChoice } from "../themes";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -35,6 +38,15 @@ export function SettingsPage() {
                 <AppearanceToggle label="Light" appearance="light" />
                 <AppearanceToggle label="Dark" appearance="dark" />
               </View>
+            </View>
+            <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
+              <View class="flex-1 gap-px">
+                <Text class="text-[13.5px] font-medium text-foreground">App icon</Text>
+                <Text class="text-[12.5px] text-muted-foreground">In the Dock or your app list</Text>
+              </View>
+              <Each of={APP_ICONS} key={(appIcon) => appIcon.id}>
+                {(appIcon) => <AppIconChoice appIcon={appIcon()} />}
+              </Each>
             </View>
           </Card>
           <SectionLabel text="Accounts" />
@@ -155,6 +167,25 @@ function ThemeCard(props: { theme: ThemeChoice }) {
         <Text class="text-[13px] font-semibold text-foreground">{props.theme.name}</Text>
         <Text class="text-[11.5px] text-muted-foreground">{props.theme.description}</Text>
       </View>
+    </BaseButton>
+  );
+}
+
+const APP_ICONS = [
+  { id: "paper", name: "Paper", picture: paperIcon },
+  { id: "plum", name: "Plum", picture: plumIcon },
+  { id: "green", name: "Green", picture: greenIcon },
+];
+
+function AppIconChoice(props: { appIcon: (typeof APP_ICONS)[number] }) {
+  return (
+    <BaseButton
+      onPress={() => chooseAppIcon(props.appIcon.id)}
+      selected={settings().appIcon === props.appIcon.id}
+      accessibilityLabel={`${props.appIcon.name} app icon`}
+      class="rounded-[12px] border-2 border-transparent p-0.5 hover:bg-hover selected:border-primary"
+    >
+      <Image src={props.appIcon.picture} accessibilityElementsHidden style={{ width: 40, height: 40 }} />
     </BaseButton>
   );
 }

@@ -27,6 +27,7 @@ modules:
       - install -Dm644 app.scritto.mail.desktop /app/share/applications/app.scritto.mail.desktop
       - install -Dm644 app.scritto.mail.metainfo.xml /app/share/metainfo/app.scritto.mail.metainfo.xml
       - install -Dm644 app.scritto.mail.png /app/share/icons/hicolor/256x256/apps/app.scritto.mail.png
+      - install -Dm644 app.scritto.mail.svg /app/share/icons/hicolor/scalable/apps/app.scritto.mail.svg
     sources:
       - type: archive
         url: https://github.com/lcodes-dev/scritto-releases/releases/download/v0.1.0/Scritto-0.1.0-linux-x86_64.tar.gz
@@ -36,3 +37,5 @@ modules:
       # Opens mailto: links, which the packaged desktop entry can't claim.
       - type: file
         path: ../linux/app.scritto.mail.desktop
+      - type: file
+        path: ../linux/app.scritto.mail.svg
