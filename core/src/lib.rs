@@ -716,7 +716,7 @@ impl Scritto {
         Ok(())
     }
 
-    /// Downloads the bundle model from `model_address` once syncing starts, and sorts mail with it.
+    /// Downloads the bundle model from `model_address` once Scritto is licensed, and sorts mail with it.
     pub fn use_the_bundle_model_from(&mut self, model_address: &str) {
         self.bundle_model_address = Some(model_address.to_owned());
     }
@@ -1069,17 +1069,14 @@ impl Scritto {
         result.map(|_| ())
     }
 
-    /// Downloads the bundle model in the background, then reads the mail the
-    /// headers didn't bundle, as it arrives.
+    /// Downloads the bundle model in the background as soon as Scritto is
+    /// licensed, then reads the mail the headers didn't bundle, as it arrives.
     async fn keep_bundling_with_the_model(self: Arc<Self>) {
         let Some(model_address) = self.bundle_model_address.clone() else {
             return;
         };
         let folder = self.vault_folder.with_file_name("bundle-model");
-        if !bundle_model::is_downloaded(&bundle_model::MODEL_FILES, &folder) {
-            // Not during the first minutes, while the person sets Scritto up.
-            tokio::time::sleep(Duration::from_secs(10 * 60)).await;
-        }
+        self.wait_until_licensed().await;
         self.show_bundle_model_status("Downloading in the background, 135 MB");
         while bundle_model::download_model(&model_address, &bundle_model::MODEL_FILES, &folder)
             .await
@@ -1114,6 +1111,16 @@ impl Scritto {
                 let _ = bundle_model::keep_guess(&self.changes(), &message_id, bundle);
             }
             self.announce_change();
+        }
+    }
+
+    async fn wait_until_licensed(&self) {
+        loop {
+            let seen_change = *self.change_number.borrow();
+            if self.read_licence_screen().is_ok_and(|screen| screen.is_licensed) {
+                return;
+            }
+            self.wait_until_something_changes(seen_change).await;
         }
     }
 

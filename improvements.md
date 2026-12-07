@@ -17,8 +17,8 @@
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
 - **Bundle model on real mail.** Mail the headers don't settle is read by multilingual-e5-small (MIT licence,
   about 100 languages), the 118 MB quantized ONNX from `Xenova/multilingual-e5-small` on Hugging Face plus its
-  17 MB tokenizer, run with `tract` on the CPU (about 15 ms an email). Scritto downloads it 10 minutes after the
-  first start, checks both files' SHA-256, and Settings › Filtering shows its state. It sorted 31 of 31 test
+  17 MB tokenizer, run with `tract` on the CPU (about 15 ms an email). Scritto downloads it as soon as the licence
+  is approved on the first start, checks both files' SHA-256, and Settings › Filtering shows its state. It sorted 31 of 31 test
   emails in 9 languages right; watch it on your own inbox, and tell me what it bundles wrongly. If Hugging Face
   ever changes the files, the SHA-256 check refuses them: host a copy on the releases repository then.
 - **Try Proton Mail Bridge.** Scritto reaches Bridge on 127.0.0.1 ports 1143 (IMAP) and 1025 (SMTP), with STARTTLS

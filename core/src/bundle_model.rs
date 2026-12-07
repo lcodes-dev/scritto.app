@@ -20,7 +20,11 @@ pub struct ModelFile {
     pub sha256: &'static str,
 }
 
-pub const MODEL_ADDRESS: &str = "https://huggingface.co/Xenova/multilingual-e5-small/resolve/main";
+/// Where the model files are downloaded from; a build can point at its own copy.
+pub const MODEL_ADDRESS: &str = match option_env!("SCRITTO_BUNDLE_MODEL_ADDRESS") {
+    Some(address) => address,
+    None => "https://huggingface.co/Xenova/multilingual-e5-small/resolve/main",
+};
 
 pub const MODEL_FILES: [ModelFile; 2] = [
     ModelFile {
@@ -80,10 +84,6 @@ const EXAMPLES: [(Option<&str>, &[&str]); 3] = [
         ],
     ),
 ];
-
-pub fn is_downloaded(files: &[ModelFile], folder: &Path) -> bool {
-    files.iter().all(|file| is_right(file, folder))
-}
 
 fn is_right(file: &ModelFile, folder: &Path) -> bool {
     sha256_of_file(&folder.join(file.name)).ok().as_deref() == Some(file.sha256)

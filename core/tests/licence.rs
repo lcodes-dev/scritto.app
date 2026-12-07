@@ -1,5 +1,7 @@
 use scritto_core::{Scritto, make_licence_code};
 use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
@@ -71,4 +73,25 @@ async fn a_licence_code_works_without_the_activation_server() {
     let code = make_licence_code(&TEST_SEED, "anna@example.com").unwrap();
     scritto.enter_licence(&code).await.unwrap();
     assert_eq!(scritto.read_licence_screen().unwrap().licensed_to, "anna@example.com");
+}
+
+#[tokio::test]
+async fn the_bundle_model_starts_downloading_as_soon_as_scritto_is_licensed() {
+    let profile = tempfile::tempdir().unwrap();
+    let model_server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut scritto = Scritto::open(profile.path()).unwrap();
+    scritto.use_the_bundle_model_from(&format!(
+        "http://127.0.0.1:{}",
+        model_server.local_addr().unwrap().port()
+    ));
+    let scritto = Arc::new(scritto);
+    scritto.start_syncing().unwrap();
+
+    let early_request = tokio::time::timeout(Duration::from_millis(500), model_server.accept()).await;
+    assert!(early_request.is_err(), "nothing is downloaded before the licence");
+
+    let code = make_licence_code(&TEST_SEED, "anna@example.com").unwrap();
+    scritto.enter_licence(&code).await.unwrap();
+    let request = tokio::time::timeout(Duration::from_secs(5), model_server.accept()).await;
+    assert!(request.is_ok(), "the download starts right after the licence");
 }
