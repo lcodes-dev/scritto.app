@@ -98,6 +98,9 @@ test("main screens in light and dark", async () => {
   await app.press("text:Settings");
   await app.wait(300);
   await app.screenshot("screenshots/14-settings.png");
+  await app.scroll("text:Appearance", 700);
+  await app.wait(300);
+  await app.screenshot("screenshots/14-settings-filtering.png");
   await app.press("text:Blocked senders");
   await app.wait(300);
   await app.screenshot("screenshots/15-blocked-senders.png");
