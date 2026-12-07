@@ -1,5 +1,6 @@
-//! What is tied to an email: the to-dos, events and notes made from it, for
-//! the Linked panels of a conversation and a note.
+//! What is tied to an email: the to-dos, events and notes made from it and
+//! the imported issues linked to it, for the Linked panels of a conversation
+//! and a note.
 
 use anyhow::Result;
 use jiff::ZonedDateTime;
@@ -15,42 +16,62 @@ use crate::time_labels::{day_label, local_time, short_time_label};
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LinkedItem {
-    /// "todo", "event" or "note"
+    /// "issue", "todo", "event" or "note"
     pub kind: String,
     pub id: String,
     pub title: String,
-    /// "Today · Reminder 11:30", "Done 11:12", "Thu 3 Dec · 15:00", or a line of the note.
+    /// "GitHub kiko-shop#230", "Today · Reminder 11:30", "Done 11:12", "Thu 3 Dec · 15:00", or a line of the note.
     pub detail: String,
     pub is_done: bool,
     /// A reminder whose time has come.
     pub is_due: bool,
 }
 
-/// The to-dos (open first), events and notes made from any email of the conversation.
+const FROM_THIS_CONVERSATION: &str = "IN (SELECT id FROM messages WHERE conversation_id = ?1)";
+
+/// The issues linked to any email of the conversation, and the to-dos (open
+/// first), events and notes made from one.
 pub fn read_linked_to_conversation(
     connection: &Connection,
     conversation_id: &str,
     now: &ZonedDateTime,
 ) -> Result<Vec<LinkedItem>> {
-    let from_this_conversation = "IN (SELECT id FROM messages WHERE conversation_id = ?1)";
-    let mut linked = read_todos(
+    let mut linked = read_issues(
         connection,
-        &format!("todos.note_id IS NULL AND todos.from_message_id {from_this_conversation}"),
+        &format!("todos.from_message_id {FROM_THIS_CONVERSATION}"),
+        conversation_id,
+    )?;
+    linked.extend(read_todos(
+        connection,
+        &format!(
+            "todos.note_id IS NULL AND todos.connection_id IS NULL AND todos.from_message_id {FROM_THIS_CONVERSATION}"
+        ),
         conversation_id,
         now,
-    )?;
+    )?);
     linked.extend(read_events(
         connection,
-        &format!("events.from_message_id {from_this_conversation}"),
+        &format!("events.from_message_id {FROM_THIS_CONVERSATION}"),
         conversation_id,
         now,
     )?);
     linked.extend(read_notes(
         connection,
-        &format!("notes.message_id {from_this_conversation}"),
+        &format!("notes.message_id {FROM_THIS_CONVERSATION}"),
         conversation_id,
     )?);
     Ok(linked)
+}
+
+/// The open imported issues that could be linked to the conversation: those not linked to it yet.
+pub fn read_issues_to_link(connection: &Connection, conversation_id: &str) -> Result<Vec<LinkedItem>> {
+    read_issues(
+        connection,
+        &format!(
+            "todos.done_at IS NULL AND (todos.from_message_id IS NULL OR todos.from_message_id NOT {FROM_THIS_CONVERSATION})"
+        ),
+        conversation_id,
+    )
 }
 
 pub fn read_events_of_the_notes_email(
@@ -104,6 +125,36 @@ fn read_todos(connection: &Connection, condition: &str, id: &str, now: &ZonedDat
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(todos)
+}
+
+/// Imported to-dos: issues from GitHub, Jira and Linear, and tasks from Todoist.
+fn read_issues(connection: &Connection, condition: &str, id: &str) -> Result<Vec<LinkedItem>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT todos.id, todos.title, connections.service, coalesce(todos.imported_label, ''), todos.done_at IS NOT NULL
+         FROM todos JOIN connections ON connections.id = todos.connection_id
+         WHERE todos.deleted_at IS NULL AND {condition}
+         ORDER BY todos.done_at IS NOT NULL, connections.service, todos.created_at"
+    ))?;
+    let issues = statement
+        .query_map(params![id], |row| {
+            let service: String = row.get(2)?;
+            let label: String = row.get(3)?;
+            let service_name = crate::connections::service(&service).map_or(service.as_str(), |service| service.name);
+            Ok(LinkedItem {
+                kind: "issue".to_owned(),
+                id: row.get(0)?,
+                title: row.get(1)?,
+                detail: if label == service_name {
+                    label
+                } else {
+                    format!("{service_name} {label}")
+                },
+                is_done: row.get(4)?,
+                is_due: false,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(issues)
 }
 
 fn read_events(connection: &Connection, condition: &str, id: &str, now: &ZonedDateTime) -> Result<Vec<LinkedItem>> {

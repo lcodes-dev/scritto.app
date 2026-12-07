@@ -3,7 +3,8 @@ import type { JSX } from "nsh";
 import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { LinkedItem } from "./core-types/LinkedItem";
-import { perform, showEvent, showNote, showTodo } from "./store";
+import { perform, showEvent, showNote, showTodo, unlinkIssueFromEmail } from "./store";
+import { Button } from "./ui/Button";
 import { DoneCheck } from "./ui/DoneCheck";
 import { Icon, type IconName } from "./ui/Icon";
 
@@ -64,12 +65,13 @@ export function LinkedRow(props: {
 }
 
 const GROUPS: { kind: string; title: string; icon: IconName }[] = [
+  { kind: "issue", title: "Issues", icon: "link" },
   { kind: "todo", title: "To-dos", icon: "todo" },
   { kind: "event", title: "Events", icon: "calendar" },
   { kind: "note", title: "Notes", icon: "note" },
 ];
 
-/** The conversation's Linked card: its to-dos (ticked off here), events and notes. */
+/** The conversation's Linked card: its issues and to-dos (both ticked off here), events and notes. */
 export function LinkedPanel(props: { items: LinkedItem[]; footer: JSX.Element }) {
   const itemsOf = (kind: string) => props.items.filter((item) => item.kind === kind);
   return (
@@ -90,8 +92,9 @@ export function LinkedPanel(props: { items: LinkedItem[]; footer: JSX.Element })
 }
 
 function ConversationLinkedRow(props: { item: LinkedItem }) {
+  const isTodoOrIssue = () => props.item.kind === "todo" || props.item.kind === "issue";
   const open = () => {
-    if (props.item.kind === "todo") showTodo(props.item.id);
+    if (isTodoOrIssue()) showTodo(props.item.id);
     if (props.item.kind === "event") showEvent(props.item.id);
     if (props.item.kind === "note") showNote(props.item.id);
   };
@@ -99,7 +102,7 @@ function ConversationLinkedRow(props: { item: LinkedItem }) {
     <LinkedRow
       lead={
         <If
-          when={props.item.kind === "todo"}
+          when={isTodoOrIssue()}
           else={<Icon name={props.item.kind === "event" ? "calendar" : "note"} size={15} color="muted-foreground" />}
         >
           <DoneCheck
@@ -117,6 +120,17 @@ function ConversationLinkedRow(props: { item: LinkedItem }) {
       isDone={props.item.isDone}
       isDue={props.item.isDue}
       detailIsQuote={props.item.kind === "note"}
+      action={
+        <If when={props.item.kind === "issue"}>
+          <Button
+            label={`Unlink ${props.item.title}`}
+            icon="close"
+            look="quiet"
+            hideLabel
+            onPress={() => unlinkIssueFromEmail(props.item.id)}
+          />
+        </If>
+      }
     />
   );
 }

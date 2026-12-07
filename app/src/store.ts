@@ -417,6 +417,14 @@ export function saveTodo(todoId: string, changes: TodoChanges) {
   if (changes.remindAt !== null) askToShowNotifications();
 }
 
+export function linkIssueToEmail(todoId: string, messageId: string) {
+  Core.linkIssueToEmail(todoId, messageId);
+}
+
+export function unlinkIssueFromEmail(todoId: string) {
+  Core.unlinkIssueFromEmail(todoId);
+}
+
 export function addTodoStep(todoId: string, title: string) {
   Core.addTodoStep(todoId, title);
 }

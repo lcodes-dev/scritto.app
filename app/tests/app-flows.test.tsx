@@ -163,6 +163,20 @@ test("a to-do made from an email shows in its Linked panel and opens with the em
   await app.waitFor("text:Email · replying ticks this off");
 });
 
+test("an imported issue is linked to an email, shows on both sides, and is unlinked", async () => {
+  const app = await openWithDemoMail();
+  await app.press("text:PayPal");
+  await app.press("label:Add");
+  await app.press("label:Link an issue, from your connections");
+  await app.type("label:Find an issue", "safari");
+  await app.press("label:Safari: payment page stays blank, GitHub kiko-shop#231");
+  await app.waitFor("text:Issues");
+  await app.press("label:Safari: payment page stays blank, GitHub kiko-shop#231");
+  await app.waitFor("text:Your account is on hold");
+  await app.press("label:Unlink from this email");
+  await app.waitFor("label:Unlink from this email", { state: "gone" });
+});
+
 test("the calendar shows the week's events, opens one, and switches to the month", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+4");
@@ -255,7 +269,7 @@ test("a note about an email is started from the email and links back to it", asy
 test("Connections lists the services to import from, and Jira asks for its site", async () => {
   const app = await openWithDemoMail();
   await app.press("label:Connections");
-  await app.waitFor("text:Open issues assigned to you");
+  await app.waitFor("text:Issues assigned to you that aren't done");
   await app.press("label:Connect Jira");
   await app.waitFor("label:Jira site");
   await app.waitFor("label:Jira token");

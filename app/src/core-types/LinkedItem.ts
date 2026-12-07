@@ -2,11 +2,11 @@
 
 export type LinkedItem = { 
 /**
- * "todo", "event" or "note"
+ * "issue", "todo", "event" or "note"
  */
 kind: string, id: string, title: string, 
 /**
- * "Today · Reminder 11:30", "Done 11:12", "Thu 3 Dec · 15:00", or a line of the note.
+ * "GitHub kiko-shop#230", "Today · Reminder 11:30", "Done 11:12", "Thu 3 Dec · 15:00", or a line of the note.
  */
 detail: string, isDone: boolean, 
 /**

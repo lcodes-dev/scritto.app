@@ -10,9 +10,13 @@ export type ConversationScreen = { conversationId: string, subject: string, acco
  */
 messages: Array<ConversationMessage>, shownMessage: ShownMessage, 
 /**
- * To-dos, events and notes made from this conversation.
+ * Issues linked to this conversation, and to-dos, events and notes made from it.
  */
 linked: Array<LinkedItem>, 
+/**
+ * Open imported issues the person can link to it.
+ */
+issuesToLink: Array<LinkedItem>, 
 /**
  * A reply Claude Code or Codex drafted, shown in the reply box until used.
  */

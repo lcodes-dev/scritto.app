@@ -43,7 +43,19 @@ test("main screens in light and dark", async () => {
   await app.press("label:Add");
   await app.wait(300);
   await app.screenshot("screenshots/06-conversation-add.png");
+  await app.press("label:Link an issue, from your connections");
+  await app.type("label:Find an issue", "safari");
+  await app.wait(300);
+  await app.screenshot("screenshots/06-conversation-link-issue.png");
+  await app.press("label:Safari: payment page stays blank, GitHub kiko-shop#231");
+  await app.wait(500);
+  await app.screenshot("screenshots/06-conversation-linked-issues.png");
   await app.keyboard.press("escape");
+
+  await app.keyboard.press("mod+3");
+  await app.press("text:Safari: payment page stays blank");
+  await app.wait(500);
+  await app.screenshot("screenshots/06-issue-linked-to-email.png");
   await app.keyboard.press("escape");
 
   await app.keyboard.press("mod+1");

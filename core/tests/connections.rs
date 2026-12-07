@@ -2,7 +2,7 @@ mod support;
 
 use std::sync::Arc;
 
-use scritto_core::{NewConnection, Scritto, TodoRow};
+use scritto_core::{InboxFilters, NewConnection, Scritto, TodoRow};
 use support::fake_work_server::{FakeWorkServer, JIRA_USER, TOKEN};
 
 async fn connected_to(service: &str, server: &FakeWorkServer) -> (tempfile::TempDir, Arc<Scritto>) {
@@ -79,6 +79,73 @@ async fn an_item_closed_in_its_app_is_ticked_off_at_the_next_sync() {
     scritto.sync_connection(&connection_id).await.unwrap();
     let titles: Vec<String> = open_todos(&scritto).into_iter().map(|todo| todo.title).collect();
     assert_eq!(titles, ["Write the changelog"]);
+}
+
+#[tokio::test]
+async fn an_issue_linked_to_an_email_shows_on_both_sides_and_closes_with_its_app() {
+    let server = FakeWorkServer::start(vec![("1", "Fix rounding", None), ("2", "Write the changelog", None)]).await;
+    let (_profile, scritto) = connected_to("linear", &server).await;
+    let connection_id = scritto.read_connections_screen().unwrap().connected[0]
+        .connection_id
+        .clone();
+    scritto.add_demo_mailbox(5).unwrap();
+    let inbox = scritto.read_inbox_screen(&InboxFilters::default(), 0, 2).unwrap();
+    let conversation_id = inbox.rows[1].conversation_id.clone();
+    let conversation = scritto
+        .read_conversation_screen(&conversation_id, None)
+        .unwrap()
+        .unwrap();
+    let fix_rounding = conversation
+        .issues_to_link
+        .iter()
+        .find(|issue| issue.title == "Fix rounding")
+        .unwrap()
+        .clone();
+    assert_eq!(fix_rounding.detail, "Linear ENG-1");
+
+    scritto
+        .link_issue_to_email(&fix_rounding.id, &conversation.shown_message.message_id)
+        .unwrap();
+
+    let conversation = scritto
+        .read_conversation_screen(&conversation_id, None)
+        .unwrap()
+        .unwrap();
+    let linked_issues: Vec<&str> = conversation
+        .linked
+        .iter()
+        .filter(|item| item.kind == "issue")
+        .map(|item| item.title.as_str())
+        .collect();
+    assert_eq!(linked_issues, ["Fix rounding"]);
+    assert!(
+        !conversation
+            .issues_to_link
+            .iter()
+            .any(|issue| issue.id == fix_rounding.id)
+    );
+    let detail = scritto.read_todo_detail(&fix_rounding.id).unwrap().unwrap();
+    assert_eq!(detail.source_email.unwrap().conversation_id, conversation_id);
+
+    server.close("1");
+    scritto.sync_connection(&connection_id).await.unwrap();
+    let conversation = scritto
+        .read_conversation_screen(&conversation_id, None)
+        .unwrap()
+        .unwrap();
+    assert!(
+        conversation
+            .linked
+            .iter()
+            .any(|item| item.id == fix_rounding.id && item.is_done)
+    );
+
+    scritto.unlink_issue_from_email(&fix_rounding.id).unwrap();
+    let conversation = scritto
+        .read_conversation_screen(&conversation_id, None)
+        .unwrap()
+        .unwrap();
+    assert!(!conversation.linked.iter().any(|item| item.kind == "issue"));
 }
 
 #[tokio::test]
