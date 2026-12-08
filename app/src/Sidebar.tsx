@@ -6,6 +6,7 @@ import { Menu } from "nsh/desktop";
 import type { SidebarAccount } from "./core-types/SidebarAccount";
 import {
   archivedAccountId,
+  checkForNewMail,
   filters,
   goToPage,
   licence,
@@ -80,6 +81,10 @@ function AccountItem(props: { account: SidebarAccount }) {
         Menu.popup(
           [
             {
+              label: "Check for new mail",
+              onSelect: checkForNewMail,
+            },
+            {
               label: account().isPaused ? "Resume syncing" : "Pause syncing",
               onSelect: () => pauseSyncing(account().accountId, !account().isPaused),
             },
@@ -118,6 +123,22 @@ function AccountItem(props: { account: SidebarAccount }) {
       >
         <Text class="rounded-[5px] bg-sidebar-selected px-1.5 py-px text-[10.5px] font-semibold text-sidebar-muted">Archive</Text>
       </If>
+    </BaseButton>
+  );
+}
+
+/** Asks the servers for new mail now, beside New message. Spins while an account syncs. */
+function CheckMailButton() {
+  const isSyncing = () => sidebar().accounts.some((account) => account.isSyncing);
+  return (
+    <BaseButton
+      onPress={checkForNewMail}
+      accessibilityLabel="Check for new mail"
+      accessibilityHint="Shift-Command-N"
+      tooltip={isSyncing() ? "Checking for new mail…" : "Check for new mail (⇧⌘N)"}
+      class="h-[34px] w-[34px] items-center justify-center rounded-(--radius) border border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover"
+    >
+      <Icon name="sync" color={isSyncing() ? "sidebar-muted" : "sidebar-foreground"} />
     </BaseButton>
   );
 }
@@ -198,6 +219,7 @@ export function Sidebar() {
             {platform.os === "macos" ? "⌘K" : "Ctrl K"}
           </Text>
         </BaseButton>
+        <CheckMailButton />
         <ComposeButton />
       </View>
       <PageItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} countIsStrong />

@@ -99,6 +99,11 @@ impl Core {
     }
 
     /// Pauses syncing the account, or resumes it.
+    /// Asks every account's server for new mail now.
+    pub fn check_for_new_mail() -> Result<()> {
+        scritto()?.check_for_new_mail()
+    }
+
     pub fn pause_syncing(account_id: String, paused: bool) -> Result<()> {
         scritto()?.pause_syncing(&account_id, paused)
     }

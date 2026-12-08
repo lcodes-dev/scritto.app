@@ -422,6 +422,16 @@ impl Scritto {
 
     /// Pauses syncing the account (Scritto stops talking to its server at
     /// once), or resumes it.
+    /// Asks every account's server for new mail now, instead of waiting for
+    /// the next check (or for an account to try again after a problem).
+    pub fn check_for_new_mail(self: &Arc<Self>) -> Result<()> {
+        for account_id in accounts::accounts_to_sync(&self.screens())? {
+            self.start_syncing_account(&account_id);
+        }
+        self.announce_change_by_person();
+        Ok(())
+    }
+
     pub fn pause_syncing(self: &Arc<Self>, account_id: &str, paused: bool) -> Result<()> {
         accounts::pause_syncing(&self.changes(), account_id, paused)?;
         self.announce_change_by_person();

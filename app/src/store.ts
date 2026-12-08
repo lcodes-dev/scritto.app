@@ -306,6 +306,16 @@ export function saveAttachmentsAsZip(messageId: string) {
 }
 
 /** Pauses syncing the account, or resumes it. */
+/** Asks the servers for new mail now; the sidebar shows them syncing. */
+export function checkForNewMail() {
+  try {
+    Core.checkForNewMail();
+    showConfirmation("Checking for new mail…");
+  } catch (error) {
+    showConfirmation(messageOf(error));
+  }
+}
+
 export function pauseSyncing(accountId: string, paused: boolean) {
   try {
     Core.pauseSyncing(accountId, paused);
