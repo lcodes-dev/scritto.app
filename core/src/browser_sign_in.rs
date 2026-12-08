@@ -177,13 +177,17 @@ impl BrowserSignInProvider {
     }
 }
 
-pub async fn start_sign_in(provider: &'static BrowserSignInProvider) -> Result<SignInInProgress> {
+/// `email_address` is suggested on the sign-in page, when signing in again.
+pub async fn start_sign_in(
+    provider: &'static BrowserSignInProvider,
+    email_address: Option<String>,
+) -> Result<SignInInProgress> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let redirect_address = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
     let code_verifier = random_text(64);
     let state = random_text(24);
     let code_challenge = BASE64_URL.encode(Sha256::digest(code_verifier.as_bytes()));
-    let sign_in_page = reqwest::Url::parse_with_params(
+    let mut sign_in_page = reqwest::Url::parse_with_params(
         provider.sign_in_page,
         [
             ("client_id", provider.client_id()?),
@@ -196,8 +200,11 @@ pub async fn start_sign_in(provider: &'static BrowserSignInProvider) -> Result<S
             ("access_type", "offline"),
             ("prompt", "consent"),
         ],
-    )?
-    .to_string();
+    )?;
+    if let Some(email_address) = &email_address {
+        sign_in_page.query_pairs_mut().append_pair("login_hint", email_address);
+    }
+    let sign_in_page = sign_in_page.to_string();
     Ok(SignInInProgress {
         provider,
         sign_in_page,

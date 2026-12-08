@@ -32,6 +32,8 @@ pub struct SidebarAccount {
     pub sync_status: String,
     pub has_sync_problem: bool,
     pub is_archived: bool,
+    /// "browser", "password", or "" when it doesn't sign in (demo mail).
+    pub sign_in: String,
     pub unread_conversations_in_inbox: u32,
 }
 
@@ -83,6 +85,7 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
                 sync_status,
                 has_sync_problem: !sync_problem.is_empty() && !is_archived,
                 is_archived,
+                sign_in: crate::accounts::sign_in_kind(&provider).to_owned(),
                 unread_conversations_in_inbox: 0,
             })
         })?

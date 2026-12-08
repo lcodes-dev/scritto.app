@@ -370,6 +370,40 @@ impl Scritto {
         Ok(())
     }
 
+    /// Deletes the account and its mail from this computer, and forgets its password.
+    pub fn remove_account(&self, account_id: &str) -> Result<()> {
+        let raw_message_files = accounts::remove_account(&mut self.changes(), account_id)?;
+        for file in raw_message_files {
+            let _ = fs::remove_file(self.vault_folder.join(file));
+        }
+        self.secrets.remove(account_id).ok();
+        self.announce_change_by_person();
+        Ok(())
+    }
+
+    /// Checks the new password with the server, keeps it, and syncs the
+    /// account again, also when it was archived.
+    pub async fn sign_in_again_with_password(self: &Arc<Self>, account_id: &str, password: &str) -> Result<()> {
+        let server = accounts::read_mail_server(&self.changes(), account_id)?;
+        let checked_password = password.to_owned();
+        NETWORK_RUNTIME
+            .spawn(async move { check_password(&server, checked_password).await })
+            .await??;
+        self.secrets.save(account_id, password)?;
+        accounts::bring_back_account(&self.changes(), account_id)?;
+        self.announce_change_by_person();
+        self.start_syncing_account(account_id);
+        Ok(())
+    }
+
+    /// Like start_browser_sign_in, for an account already here: its address
+    /// is suggested on the sign-in page, and finish_browser_sign_in gives the
+    /// account the new token.
+    pub async fn start_signing_in_again(&self, account_id: &str) -> Result<String> {
+        let server = accounts::read_mail_server(&self.changes(), account_id)?;
+        self.start_sign_in_with(&server.provider, Some(server.email_address)).await
+    }
+
     /// Writes the account's mail to an mbox file in `folder` and returns the file's path.
     pub fn export_account_as_mbox(&self, account_id: &str, folder: &Path) -> Result<String> {
         let email_address: String = self.screens().query_row(
@@ -873,20 +907,15 @@ impl Scritto {
     /// Checks the password with the server before saving the account.
     pub async fn add_password_account(self: &Arc<Self>, new_account: NewPasswordAccount) -> Result<()> {
         let server = MailServer::for_new_account(&new_account)?;
-        let password = new_account.password.clone();
         let checked_server = server.clone();
+        let password = new_account.password.clone();
         NETWORK_RUNTIME
-            .spawn(async move {
-                if !checked_server.jmap_session_address.is_empty() {
-                    JmapClient::connect(&checked_server.jmap_session_address, &password).await?;
-                    return anyhow::Ok(());
-                }
-                let mut session =
-                    imap_connection::connect_and_sign_in(&checked_server, SignIn::Password(password)).await?;
-                session.logout().await.ok();
-                anyhow::Ok(())
-            })
+            .spawn(async move { check_password(&checked_server, password).await })
             .await??;
+        let known = accounts::find_account(&self.changes(), &server.email_address, &server.provider)?;
+        if let Some(account_id) = known {
+            return self.sign_in_again_with_password(&account_id, &new_account.password).await;
+        }
         let account_id = accounts::insert_account(&self.changes(), &server)?;
         self.secrets.save(&account_id, &new_account.password)?;
         self.announce_change();
@@ -897,11 +926,15 @@ impl Scritto {
     /// Returns the address of the provider's sign-in page ("gmail", "outlook" or
     /// "google-calendar"), to open in the browser.
     pub async fn start_browser_sign_in(&self, provider: &str) -> Result<String> {
+        self.start_sign_in_with(provider, None).await
+    }
+
+    async fn start_sign_in_with(&self, provider: &str, email_address: Option<String>) -> Result<String> {
         let Some(provider) = browser_sign_in::provider_named(provider) else {
             anyhow::bail!("{provider} doesn't sign in in the browser.");
         };
         let sign_in = NETWORK_RUNTIME
-            .spawn(browser_sign_in::start_sign_in(provider))
+            .spawn(browser_sign_in::start_sign_in(provider, email_address))
             .await??;
         let sign_in_page = sign_in.sign_in_page.clone();
         *self.browser_sign_in.lock().unwrap() = Some(sign_in);
@@ -1468,6 +1501,17 @@ impl Scritto {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
+
+/// Signs in to the account's server with the password (or Fastmail API token) and out again.
+async fn check_password(server: &MailServer, password: String) -> Result<()> {
+    if !server.jmap_session_address.is_empty() {
+        JmapClient::connect(&server.jmap_session_address, &password).await?;
+        return Ok(());
+    }
+    let mut session = imap_connection::connect_and_sign_in(server, SignIn::Password(password)).await?;
+    session.logout().await.ok();
+    Ok(())
 }
 
 /// Shown in Creem as the computer the licence is used on.

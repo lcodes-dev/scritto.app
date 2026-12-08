@@ -238,6 +238,42 @@ export function archiveAccount(accountId: string) {
   showConfirmation("Account archived");
 }
 
+/** Deletes the account and all its mail from this computer. */
+export function removeAccount(accountId: string) {
+  try {
+    Core.removeAccount(accountId);
+    showConfirmation("Account removed");
+  } catch (error) {
+    showConfirmation(messageOf(error));
+  }
+}
+
+/** Signs in to Gmail or Outlook again in the browser. Resolves with what went wrong, or null. */
+export async function signInAgainInBrowser(
+  accountId: string,
+  openInBrowser: (address: string) => void,
+): Promise<string | null> {
+  try {
+    openInBrowser((await Core.startSigningInAgain(accountId)) as string);
+    await Core.finishBrowserSignIn();
+    showConfirmation("Signed in again");
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+/** Resolves with what went wrong, or null once the server took the new password. */
+export async function signInAgainWithPassword(accountId: string, password: string): Promise<string | null> {
+  try {
+    await Core.signInAgainWithPassword(accountId, password);
+    showConfirmation("Signed in again");
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
 export function exportAccountAsMbox(accountId: string) {
   try {
     const mboxFile = Core.exportAccountAsMbox(accountId) as string;

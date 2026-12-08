@@ -910,3 +910,24 @@ fn a_note_about_an_email_shows_on_its_conversation_and_its_todos_go_with_it_unti
     assert!(scritto.read_note_detail(&note_id).unwrap().is_some());
     assert!(todo_titles().contains(&"tell Marco".to_owned()));
 }
+
+#[test]
+fn a_removed_account_takes_its_mail_with_it() {
+    let (_profile, scritto) = demo_with_messages(30);
+    let accounts = scritto.read_sidebar_screen().unwrap().accounts;
+    let (removed, kept) = (&accounts[0], &accounts[1]);
+
+    scritto.remove_account(&removed.account_id).unwrap();
+
+    let accounts_after = scritto.read_sidebar_screen().unwrap().accounts;
+    assert_eq!(accounts_after.len(), 1);
+    assert_eq!(accounts_after[0].account_id, kept.account_id);
+    let inbox = scritto.read_inbox_screen(&everything(), 0, 50).unwrap();
+    assert!(inbox.conversation_count > 0);
+    let search = scritto
+        .read_inbox_screen(&InboxFilters { search_text: "dinner".to_owned(), ..everything() }, 0, 50)
+        .unwrap();
+    assert!(!search.rows.is_empty());
+    assert!(search.rows.iter().all(|row| row.account_color == kept.color));
+    assert!(inbox.rows.iter().all(|row| row.account_color == kept.color));
+}

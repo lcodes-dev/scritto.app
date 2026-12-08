@@ -100,6 +100,47 @@ pub fn find_account(connection: &Connection, email_address: &str, provider: &str
         .optional()?)
 }
 
+/// How the person signs in to the account again: "browser" (Gmail,
+/// Outlook), "password" (iCloud, Fastmail, Proton, IMAP), or "" for mail
+/// that never syncs (demo, Thunderbird).
+pub fn sign_in_kind(provider: &str) -> &'static str {
+    match provider {
+        "gmail" | "outlook" => "browser",
+        "icloud" | "fastmail" | "proton" | "imap" => "password",
+        _ => "",
+    }
+}
+
+/// Deletes the account and all its mail from this computer; returns the
+/// vault files of its messages, for the caller to delete once committed.
+pub fn remove_account(connection: &mut Connection, account_id: &str) -> Result<Vec<String>> {
+    let transaction = connection.transaction()?;
+    let raw_message_files = {
+        let mut statement = transaction.prepare("SELECT raw_message_file FROM messages WHERE account_id = ?1")?;
+        statement
+            .query_map(params![account_id], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?
+    };
+    let of_its_messages = "IN (SELECT id FROM messages WHERE account_id = ?1)";
+    transaction.execute(
+        &format!("DELETE FROM message_search WHERE message_id {of_its_messages}"),
+        params![account_id],
+    )?;
+    transaction.execute(
+        &format!("DELETE FROM pending_changes WHERE target {of_its_messages}"),
+        params![account_id],
+    )?;
+    transaction.execute(
+        "DELETE FROM conversation_message_ids WHERE account_id = ?1",
+        params![account_id],
+    )?;
+    // Messages, folders, sender addresses with their drafts and AI permissions go with it.
+    transaction.execute("DELETE FROM accounts WHERE id = ?1", params![account_id])?;
+    transaction.execute("DELETE FROM conversations WHERE account_id = ?1", params![account_id])?;
+    transaction.commit()?;
+    Ok(raw_message_files)
+}
+
 /// After signing in again: the account syncs again, its problem cleared.
 pub fn bring_back_account(connection: &Connection, account_id: &str) -> Result<()> {
     connection.execute(

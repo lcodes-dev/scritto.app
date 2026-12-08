@@ -87,6 +87,22 @@ impl Core {
         scritto()?.start_browser_sign_in(&provider).await
     }
 
+    /// The sign-in page for an account already in Scritto (Gmail, Outlook), to open in the browser.
+    /// finish_browser_sign_in then gives the account the new sign-in.
+    pub async fn start_signing_in_again(account_id: String) -> Result<String> {
+        scritto()?.start_signing_in_again(&account_id).await
+    }
+
+    /// Checks the new password with the server, then syncs the account again, also once archived.
+    pub async fn sign_in_again_with_password(account_id: String, password: String) -> Result<()> {
+        scritto()?.sign_in_again_with_password(&account_id, &password).await
+    }
+
+    /// Deletes the account and its mail from this computer.
+    pub fn remove_account(account_id: String) -> Result<()> {
+        scritto()?.remove_account(&account_id)
+    }
+
     /// Resolves once the person signed in in the browser and the account is added.
     pub async fn finish_browser_sign_in() -> Result<()> {
         scritto()?.finish_browser_sign_in().await
