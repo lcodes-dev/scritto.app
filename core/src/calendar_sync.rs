@@ -45,6 +45,17 @@ pub fn start_address(provider: &str, user_name: &str, typed_address: &str) -> St
     }
 }
 
+/// The calendar account already in Scritto for this provider and user name.
+pub fn find_calendar_account(connection: &Connection, provider: &str, user_name: &str) -> Result<Option<String>> {
+    Ok(connection
+        .query_row(
+            "SELECT id FROM calendar_accounts WHERE provider = ?1 AND user_name = ?2 COLLATE NOCASE",
+            params![provider, user_name],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
 pub fn insert_calendar_account(
     connection: &Connection,
     provider: &str,

@@ -31,6 +31,11 @@ pub struct BrowserSignInProvider {
     client_secret: Option<&'static str>,
     /// Microsoft wants the scopes again when a token is refreshed.
     scopes_on_refresh: bool,
+    /// The scope Scritto can't work without. Google lets people untick it on
+    /// its consent page, and then the mail server refuses the token.
+    needed_scope: &'static str,
+    /// What `needed_scope` lets Scritto do, for the message when it's missing.
+    needed_for: &'static str,
 }
 
 pub const GMAIL: BrowserSignInProvider = BrowserSignInProvider {
@@ -45,6 +50,8 @@ pub const GMAIL: BrowserSignInProvider = BrowserSignInProvider {
     client_id: option_env!("SCRITTO_GOOGLE_CLIENT_ID"),
     client_secret: option_env!("SCRITTO_GOOGLE_CLIENT_SECRET"),
     scopes_on_refresh: false,
+    needed_scope: "https://mail.google.com/",
+    needed_for: "read, compose, send and delete your email",
 };
 
 pub const OUTLOOK: BrowserSignInProvider = BrowserSignInProvider {
@@ -59,12 +66,16 @@ pub const OUTLOOK: BrowserSignInProvider = BrowserSignInProvider {
     client_id: option_env!("SCRITTO_MICROSOFT_CLIENT_ID"),
     client_secret: None,
     scopes_on_refresh: true,
+    needed_scope: "https://outlook.office.com/IMAP.AccessAsUser.All",
+    needed_for: "read and write your mail",
 };
 
 /// For Google calendars only, over CalDAV.
 pub const GOOGLE_CALENDAR: BrowserSignInProvider = BrowserSignInProvider {
     provider: "google-calendar",
     scopes: "https://www.googleapis.com/auth/calendar openid email",
+    needed_scope: "https://www.googleapis.com/auth/calendar",
+    needed_for: "see, edit, share and delete your calendars",
     imap_host: "",
     smtp_host: "",
     ..GMAIL
@@ -101,6 +112,8 @@ struct Tokens {
     access_token: String,
     refresh_token: Option<String>,
     id_token: Option<String>,
+    /// The scopes granted, separated by spaces.
+    scope: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -143,7 +156,24 @@ impl BrowserSignInProvider {
                 refusal_reason(&answer)
             );
         }
-        Ok(response.json().await?)
+        let tokens: Tokens = response.json().await?;
+        self.check_scope(tokens.scope.as_deref())?;
+        Ok(tokens)
+    }
+
+    fn check_scope(&self, granted: Option<&str>) -> Result<()> {
+        let Some(granted) = granted else {
+            return Ok(());
+        };
+        if !granted.split_whitespace().any(|scope| scope == self.needed_scope) {
+            bail!(
+                "{} didn't let Scritto {}. Sign in again and tick that box on {}'s page.",
+                self.name,
+                self.needed_for,
+                self.name
+            );
+        }
+        Ok(())
     }
 }
 
@@ -291,6 +321,14 @@ mod tests {
         let payload = BASE64_URL.encode(r#"{"email":"me@example.com","sub":"1"}"#);
         let identity = identity_in(&format!("header.{payload}.signature")).unwrap();
         assert_eq!(identity.email.as_deref(), Some("me@example.com"));
+    }
+
+    #[test]
+    fn a_sign_in_without_the_mail_scope_is_refused() {
+        let only_email = "openid https://www.googleapis.com/auth/userinfo.email";
+        assert!(GMAIL.check_scope(Some(only_email)).is_err());
+        assert!(GMAIL.check_scope(Some(&format!("{only_email} https://mail.google.com/"))).is_ok());
+        assert!(GMAIL.check_scope(None).is_ok());
     }
 
     #[test]

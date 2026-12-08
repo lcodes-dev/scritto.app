@@ -918,20 +918,36 @@ impl Scritto {
             .spawn(browser_sign_in::finish_sign_in(sign_in))
             .await??;
         if provider.provider == browser_sign_in::GOOGLE_CALENDAR.provider {
-            let server_address = calendar_sync::start_address("google", &account.email_address, "");
-            let account_id = calendar_sync::insert_calendar_account(
-                &self.changes(),
-                "google",
-                &server_address,
-                &account.email_address,
-            )?;
+            let known = calendar_sync::find_calendar_account(&self.changes(), "google", &account.email_address)?;
+            let account_id = match known {
+                Some(account_id) => account_id,
+                None => {
+                    let server_address = calendar_sync::start_address("google", &account.email_address, "");
+                    calendar_sync::insert_calendar_account(
+                        &self.changes(),
+                        "google",
+                        &server_address,
+                        &account.email_address,
+                    )?
+                }
+            };
             self.secrets.save(&account_id, &account.refresh_token)?;
             return self.sync_calendar_account_once(&account_id).await;
         }
-        let server = MailServer::signed_in_in_browser(provider, &account.email_address);
-        let account_id = accounts::insert_account(&self.changes(), &server)?;
+        // Signing in again to an account already here gives it the new token.
+        let known = accounts::find_account(&self.changes(), &account.email_address, provider.provider)?;
+        let account_id = match known {
+            Some(account_id) => {
+                accounts::bring_back_account(&self.changes(), &account_id)?;
+                account_id
+            }
+            None => {
+                let server = MailServer::signed_in_in_browser(provider, &account.email_address);
+                accounts::insert_account(&self.changes(), &server)?
+            }
+        };
         self.secrets.save(&account_id, &account.refresh_token)?;
-        self.announce_change();
+        self.announce_change_by_person();
         self.start_syncing_account(&account_id);
         Ok(())
     }

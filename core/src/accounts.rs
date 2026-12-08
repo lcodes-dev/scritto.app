@@ -1,5 +1,5 @@
 use anyhow::{Result, bail};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use ts_rs::TS;
 use ulid::Ulid;
@@ -87,6 +87,26 @@ impl MailServer {
             jmap_session_address: String::new(),
         }
     }
+}
+
+/// The account already in Scritto for this address and provider, archived or not.
+pub fn find_account(connection: &Connection, email_address: &str, provider: &str) -> Result<Option<String>> {
+    Ok(connection
+        .query_row(
+            "SELECT id FROM accounts WHERE email_address = ?1 COLLATE NOCASE AND provider = ?2",
+            params![email_address, provider],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+/// After signing in again: the account syncs again, its problem cleared.
+pub fn bring_back_account(connection: &Connection, account_id: &str) -> Result<()> {
+    connection.execute(
+        "UPDATE accounts SET archived_at = NULL, sync_problem = '' WHERE id = ?1",
+        params![account_id],
+    )?;
+    Ok(())
 }
 
 pub fn insert_account(connection: &Connection, server: &MailServer) -> Result<String> {
