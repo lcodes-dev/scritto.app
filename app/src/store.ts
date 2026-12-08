@@ -288,7 +288,7 @@ export function archiveAccount(accountId: string) {
 export function openAttachment(messageId: string, index: number) {
   try {
     const path = Core.openAttachment(messageId, index) as string;
-    showConfirmation(`Saved in Downloads: ${path.split("/").pop()}`);
+    showConfirmation(`Opened ${path.split("/").pop()} from Downloads`);
   } catch (error) {
     showConfirmation(messageOf(error));
   }

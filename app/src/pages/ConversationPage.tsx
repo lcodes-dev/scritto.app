@@ -256,7 +256,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
             {open() ? `to ${message().recipients}` : message().preview}
           </Text>
           <If when={!open() && message().attachmentNames.length > 0}>
-            <View class="pt-1.5">
+            <View class="pt-1">
               <AttachmentPills names={message().attachmentNames} messageId={message().messageId} />
             </View>
           </If>
@@ -331,7 +331,7 @@ function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewR
 /** The files attached to an email, easy to spot. */
 function AttachmentChips(props: { names: string[]; messageId: string }) {
   return (
-    <View class="flex-row flex-wrap items-center gap-2">
+    <View class="flex-row flex-wrap items-center gap-1.5">
       <Each of={props.names}>
         {(name, index) => <AttachmentCard name={name()} messageId={props.messageId} index={index()} />}
       </Each>

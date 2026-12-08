@@ -59,26 +59,25 @@ function FileBadge(props: { name: string; size: number }) {
   );
 }
 
-/** An open email's attachment: a card with its badge, name and kind; a
- * press saves it in Downloads and opens it. */
+/** An open email's attachment: a compact chip with its badge, name and
+ * kind; a press saves it in Downloads and opens it. */
 export function AttachmentCard(props: { name: string; messageId: string; index: number }) {
   const extension = () => extensionOf(props.name).toUpperCase();
-  const kind = () => kindOf(props.name);
   return (
     <BaseButton
       onPress={() => openAttachment(props.messageId, props.index)}
       accessibilityLabel={`Open ${props.name}`}
       accessibilityHint="Saves it in Downloads and opens it"
       tooltip="Open (saves it in Downloads)"
-      class="w-[248px] flex-row items-center gap-2.5 rounded-[12px] border border-border bg-background px-2.5 py-2 shadow-sm hover:border-ring hover:bg-hover"
+      class="max-w-[260px] flex-row items-center gap-1.5 overflow-hidden rounded-[8px] border border-border bg-background py-1 pl-1 pr-2 hover:border-ring hover:bg-hover"
     >
-      <FileBadge name={props.name} size={36} />
-      <View class="flex-1 gap-px">
-        <Text class="line-clamp-1 text-[13px] font-medium text-foreground">{props.name}</Text>
-        <Text class="line-clamp-1 text-[11.5px] text-muted-foreground">
-          {extension() && kind().label !== extension() ? `${kind().label} · ${extension()}` : kind().label}
-        </Text>
-      </View>
+      <FileBadge name={props.name} size={20} />
+      <Text class="line-clamp-1 text-[12.5px] font-medium text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>
+        {props.name}
+      </Text>
+      <If when={extension()}>
+        <Text class="text-[11px] text-faint" style={{ flexShrink: 0 }}>{extension()}</Text>
+      </If>
     </BaseButton>
   );
 }
@@ -88,22 +87,22 @@ export function AttachmentPills(props: { names: string[]; messageId: string }) {
   const shown = () => props.names.slice(0, 3);
   const more = () => props.names.length - shown().length;
   return (
-    <View class="flex-row flex-wrap items-center gap-1.5">
+    <View class="flex-row flex-wrap items-center gap-1">
       <Each of={shown()}>
         {(name, index) => (
           <BaseButton
             onPress={() => openAttachment(props.messageId, index())}
             accessibilityLabel={`Open ${name()}`}
             tooltip="Open (saves it in Downloads)"
-            class="max-w-[220px] flex-row items-center gap-1.5 overflow-hidden rounded-full border border-border bg-background py-[3px] pl-[3px] pr-2.5 hover:border-ring"
+            class="max-w-[190px] flex-row items-center gap-1 overflow-hidden rounded-full border border-border bg-background py-[2px] pl-[2px] pr-2 hover:border-ring"
           >
-            <FileBadge name={name()} size={18} />
-            <Text class="line-clamp-1 text-[12px] font-medium text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>{name()}</Text>
+            <FileBadge name={name()} size={15} />
+            <Text class="line-clamp-1 text-[11.5px] font-medium text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>{name()}</Text>
           </BaseButton>
         )}
       </Each>
       <If when={more() > 0}>
-        <Text class="text-[12px] font-medium text-muted-foreground">{`+${more()} more`}</Text>
+        <Text class="text-[11.5px] font-medium text-muted-foreground">{`+${more()}`}</Text>
       </If>
     </View>
   );
