@@ -29,6 +29,7 @@ import {
   EmailTextEditor,
   FormattingButtons,
   AttachDropZone,
+  createDragState,
   belowAsHtml,
   droppedFiles,
   QuotedBelow,
@@ -136,7 +137,7 @@ function ComposerFields(props: { draft: DraftScreen }) {
     Window.get("main")?.focus();
     close();
   };
-  const isDragging = signal(false);
+  const drag = createDragState();
   const close = () => Window.get(windowIdOf(draftId))?.close();
   const send = () => {
     perform({ type: "sendDraft", draftId });
@@ -158,10 +159,10 @@ function ComposerFields(props: { draft: DraftScreen }) {
   return (
     <View
       class="flex-1"
-      onFileDragEnter={() => isDragging.set(true)}
-      onFileDragLeave={() => isDragging.set(false)}
+      onFileDragEnter={drag.enter}
+      onFileDragLeave={drag.leave}
       onFileDrop={async (drop) => {
-        isDragging.set(false);
+        drag.end();
         attachDropped(await droppedFiles(drop));
       }}
     >
@@ -225,6 +226,7 @@ function ComposerFields(props: { draft: DraftScreen }) {
       <Scroll class="flex-1 px-4 py-3">
         <EmailTextEditor
           editor={text}
+          drag={drag}
           label="Message"
           autoFocus={fields().to !== ""}
           onChange={changeText}
@@ -235,11 +237,8 @@ function ComposerFields(props: { draft: DraftScreen }) {
       </Scroll>
       <View class="px-4 pb-2">
         <AttachDropZone
-          isDragging={isDragging()}
-          onFiles={(files) => {
-            isDragging.set(false);
-            attachDropped(files);
-          }}
+          drag={drag}
+          onFiles={attachDropped}
         />
       </View>
       <If when={attachments().length > 0}>

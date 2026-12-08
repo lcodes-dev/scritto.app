@@ -54,6 +54,7 @@ import {
   EmailTextEditor,
   FormattingButtons,
   AttachDropZone,
+  createDragState,
   belowAsHtml,
   droppedFiles,
   QuotedBelow,
@@ -544,7 +545,7 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     addFilesToDraft(id, files);
     attachments.set(readDraftScreen(id)?.attachments ?? []);
   };
-  const isDragging = signal(false);
+  const drag = createDragState();
   /** What the folded part will hold: the draft's, or a preview of the quote before there is a draft. */
   const quotePreview = () => (includesBelow() ? below() || senders.below : "");
   const placeholder = () =>
@@ -553,10 +554,10 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
   return (
     <View
       class="rounded-xl border border-border bg-card shadow-sm"
-      onFileDragEnter={() => isDragging.set(true)}
-      onFileDragLeave={() => isDragging.set(false)}
+      onFileDragEnter={drag.enter}
+      onFileDragLeave={drag.leave}
       onFileDrop={async (drop) => {
-        isDragging.set(false);
+        drag.end();
         attachDropped(await droppedFiles(drop));
       }}
     >
@@ -574,16 +575,13 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
         <FormattingButtons editor={text} onAttach={attach} />
       </View>
       <View class="px-3 pt-2">
-        <EmailTextEditor editor={text} label="Reply" placeholder={placeholder()} onFiles={attachDropped} />
+        <EmailTextEditor editor={text} drag={drag} label="Reply" placeholder={placeholder()} onFiles={attachDropped} />
         <QuotedBelow below={quotePreview()} onRemove={() => includesBelow.set(false)} />
       </View>
       <View class="px-3 pt-1">
         <AttachDropZone
-          isDragging={isDragging()}
-          onFiles={(files) => {
-            isDragging.set(false);
-            attachDropped(files);
-          }}
+          drag={drag}
+          onFiles={attachDropped}
         />
       </View>
       <If when={suggested() && isEmpty() ? suggested() : null}>

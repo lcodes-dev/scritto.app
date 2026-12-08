@@ -83,6 +83,7 @@ export async function pickPictures(): Promise<EmailFile[]> {
  * other files go to `onFiles`, to be attached. */
 export function EmailTextEditor(props: {
   editor: EmailEditor;
+  drag?: ReturnType<typeof createDragState>;
   label: string;
   placeholder?: string;
   autoFocus?: boolean;
@@ -97,7 +98,12 @@ export function EmailTextEditor(props: {
   };
   return (
     <View
-      onFileDrop={async (drop) => take(await droppedFiles(drop))}
+      onFileDragEnter={() => props.drag?.enter()}
+      onFileDragLeave={() => props.drag?.leave()}
+      onFileDrop={async (drop) => {
+        props.drag?.end();
+        take(await droppedFiles(drop));
+      }}
     >
       <RichEditor
         editor={props.editor.session}
@@ -316,17 +322,57 @@ export function DraftAttachmentChips(props: { attachments: DraftAttachment[]; on
   );
 }
 
+/** Whether files are being dragged over an email. Moving between the views
+ * inside it (the drop strip appearing under the pointer among them) sends a
+ * leave and an enter in either order, so it counts the views the files are
+ * over, and only stops once none is left for a moment. */
+export function createDragState() {
+  const isDragging = signal(false);
+  let viewsOver = 0;
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    isDragging,
+    enter: () => {
+      viewsOver += 1;
+      clearTimeout(leaveTimer);
+      if (!isDragging()) isDragging.set(true);
+    },
+    leave: () => {
+      viewsOver = Math.max(0, viewsOver - 1);
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => {
+        if (viewsOver === 0) isDragging.set(false);
+      }, 200);
+    },
+    end: () => {
+      viewsOver = 0;
+      clearTimeout(leaveTimer);
+      isDragging.set(false);
+    },
+  };
+}
+
 /** Where files go to be attached, pictures too: while files are dragged over
  * the email, a strip saying so. */
-export function AttachDropZone(props: { isDragging: boolean; onFiles: (files: EmailFile[]) => void }) {
+export function AttachDropZone(props: {
+  drag: ReturnType<typeof createDragState>;
+  onFiles: (files: EmailFile[]) => void;
+}) {
   const isOver = signal(false);
   return (
-    <If when={props.isDragging}>
+    <If when={props.drag.isDragging()}>
       <View
-        onFileDragEnter={() => isOver.set(true)}
-        onFileDragLeave={() => isOver.set(false)}
+        onFileDragEnter={() => {
+          props.drag.enter();
+          isOver.set(true);
+        }}
+        onFileDragLeave={() => {
+          props.drag.leave();
+          isOver.set(false);
+        }}
         onFileDrop={async (drop) => {
           isOver.set(false);
+          props.drag.end();
           props.onFiles(await droppedFiles(drop));
         }}
         class={`h-14 flex-row items-center justify-center gap-2 rounded-lg border border-dashed ${isOver() ? "border-primary bg-primary-soft" : "border-border bg-background"}`}
