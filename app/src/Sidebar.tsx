@@ -35,14 +35,16 @@ function SidebarItem(props: {
       onPress={props.onPress}
       selected={props.isSelected}
       accessibilityLabel={props.count ? `${props.label}, ${props.count}` : props.label}
-      class="h-8 flex-row items-center gap-2.5 rounded-(--radius) px-2.5 hover:bg-sidebar-hover focus-visible:bg-sidebar-hover selected:bg-sidebar-selected"
+      class="h-8 flex-row items-center gap-2.5 rounded-(--radius) border border-transparent px-2.5 hover:bg-sidebar-hover focus-visible:bg-sidebar-hover selected:border-sidebar-border selected:bg-sidebar-selected"
     >
-      <Icon name={props.icon} color={props.isSelected ? "sidebar-selected-foreground" : "sidebar-muted"} />
+      <Icon name={props.icon} color={props.isSelected ? "primary" : "sidebar-muted"} />
       <Text class={`flex-1 text-[13.5px] ${props.isSelected ? "font-semibold text-sidebar-selected-foreground" : "text-sidebar-foreground"}`}>
         {props.label}
       </Text>
       <If when={props.count > 0}>
-        <Text class={`text-xs ${props.countIsStrong ? "font-semibold text-sidebar-foreground" : "text-sidebar-faint"}`}>
+        <Text
+          class={`text-xs ${props.countIsStrong ? "rounded-[5px] bg-primary px-1.5 font-semibold text-primary-foreground" : "text-sidebar-faint"}`}
+        >
           {String(props.count)}
         </Text>
       </If>

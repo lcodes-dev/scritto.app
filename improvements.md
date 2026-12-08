@@ -45,13 +45,9 @@
     `SCRITTO_LICENCE_PUBLIC_KEY` and the signing key to the site as `LICENCE_SIGNING_KEY`. Keep the signing key
     in a password manager.
   - In AWS SES, verify the scritto.app domain and make an access key that may only send email.
-  - Build with Go 1.27 (`cd server && GOOS=linux GOARCH=amd64 go build -o app .`), copy `app`, `public/` and an
-    empty `storage/` to the Hetzner server, and write `.env` from `.env.example` with `APP_ENV=production`,
-    `APP_DEBUG=false`, `APP_URL=https://scritto.app`, a key from `./app key:generate --show`, the Creem values,
-    `MAIL_MAILER=ses` with the AWS region and key, and `RELEASES_REPOSITORY`. Run `./app migrate --force`, then
-    `./app` under systemd behind a TLS proxy (Caddy is simplest), with `SERVER_HOST`/`SERVER_PORT` set and the
-    proxy trusted in `bootstrap/app.go`. Try it first with `CREEM_API_ADDRESS=https://test-api.creem.io` and
-    Creem's test keys. The redesign changed the tables, so start from an empty database.
+  - Deploy the site on Coolify as `server/README.md` describes (Dockerfile build, a persistent volume for
+    `/app/storage`, the environment variables). Try it first with `CREEM_API_ADDRESS=https://test-api.creem.io`
+    and Creem's test keys. The redesign changed the tables, so start from an empty database.
   - Feature request statuses (Under review, Planned, In progress, Shipped, Not planned) are changed in the
     database for now: `sqlite3 storage/scritto.sqlite "update feature_requests set status='Planned' where id=3"`.
   - Licences show under the email they were bought with. Licences bought before the site went live activate as
@@ -71,6 +67,8 @@
     hidden).
   Codes made by hand (`SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- anna@example.com`)
   still work, without the server.
+  - Search engines: once live, add scritto.app to Google Search Console and Bing Webmaster Tools and submit
+    `https://scritto.app/sitemap.xml`. The social card is `server/public/social-card.png` (1200 × 630).
 - **Releases.** Pushing a tag like `v0.1.0` (the same version as `app/nsh.json`) runs `.github/workflows/release.yml`,
   which builds, signs and publishes on a public repository, since this one is private and the app downloads
   updates from there. To set it up once:
@@ -155,9 +153,6 @@
 - Bundles: the guess is made when a message arrives; mail saved before bundles existed stays in the inbox.
 - Unsubscribing by email sends it from the account the newsletter came to, without Undo. A list that only offers a
   web page opens it in the browser, and Scritto can't tell whether it worked.
-- Themes: titles use the bundled Newsreader and Fraunces fonts; body text stays in the system font in every theme
-  (the prototype used Geist, and Cantarell for Adwaita). Sage's titles use Newsreader in place of Iowan Old Style,
-  which only Macs have.
 - Notes: a passage selected in an email is quoted in the new note, but the email does not keep it highlighted.
   Reading the selection was checked on Linux only; check the Note button with a selection on a Mac.
 - Notes: to-dos from a note's lines have no day until one is set in To-do; notes can't be pinned to a day yet.

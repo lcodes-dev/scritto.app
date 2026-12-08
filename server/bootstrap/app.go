@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/head"
 
 	"app/database/migrations"
 	"app/icons"
@@ -28,6 +29,11 @@ func Options() laravel.Options {
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Web.Append(auth.Session[models.User]{})
+			m.Proxies = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.1"}
+		},
+		Head: head.Config{
+			Defaults: head.Head{SiteName: "Scritto", Type: "website", TwitterCard: "summary_large_image"},
+			Errors:   func(status int) head.Head { return head.Head{Robots: "noindex"} },
 		},
 		Views: resources.Views,
 		ViewFuncs: func(ctx context.Context) template.FuncMap {

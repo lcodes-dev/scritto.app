@@ -3,6 +3,7 @@ package pages
 import (
 	"net/http"
 
+	"go.laravel.com/head"
 	"go.laravel.com/web"
 
 	"app/releases"
@@ -39,6 +40,7 @@ func DownloadStarted(r *web.Request) *web.Response {
 }
 
 func NotFound(r *web.Request) *web.Response {
+	head.Merge(r, head.Head{Robots: "noindex"})
 	return web.View("not-found", r.URL.Path).WithStatus(http.StatusNotFound)
 }
 

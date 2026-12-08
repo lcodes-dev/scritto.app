@@ -32,7 +32,7 @@ export function NewSenderRow(props: { sender: NewSender; isFirst: boolean }) {
           </Text>
         </View>
       </BaseButton>
-      <Button label="Allow" icon="done" onPress={() => perform({ type: "allowSender", senderAddress: senderAddress() })} />
+      <Button label="Allow" icon="done" look="primary" onPress={() => perform({ type: "allowSender", senderAddress: senderAddress() })} />
       <Button
         label="Block"
         icon="block"
