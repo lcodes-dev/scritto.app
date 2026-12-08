@@ -136,6 +136,17 @@ test("a reply typed under the conversation is sent from there", async () => {
   await app.waitFor("text:Sending");
 });
 
+test("pressing the names in an email shows everyone's address, and the rest of the header folds it", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Search all mail", "weekly desk");
+  await app.press("text:The Weekly Desk");
+  await app.press("label:Show the addresses >> nth=0");
+  await app.waitFor("text:The Weekly Desk <letters@weeklydesk.example>");
+  await app.press("label:Hide the addresses");
+  await app.waitFor("text:The Weekly Desk <letters@weeklydesk.example>", { state: "gone" });
+});
+
 // Follows the test that blocks the bank's sender.
 test("a blocked sender is listed under Settings until they are unblocked", async () => {
   const app = await openWithDemoMail();

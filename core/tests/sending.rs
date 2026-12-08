@@ -161,6 +161,11 @@ async fn a_reply_quotes_the_original_and_continues_its_conversation() {
     assert_eq!(conversation.messages.len(), 2);
     assert_eq!(conversation.messages[1].sender_name, "Me");
     assert!(conversation.outgoing.is_empty());
+    let lines = &conversation.shown_message.address_lines;
+    assert_eq!(lines[0].label, "From");
+    assert!(lines[0].people[0].ends_with("<me@example.com>") || lines[0].people[0] == "me@example.com");
+    assert_eq!(lines[1].label, "To");
+    assert_eq!(lines[1].people, ["Anna Ferri <anna@example.com>"]);
 }
 
 #[tokio::test]

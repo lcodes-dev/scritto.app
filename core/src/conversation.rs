@@ -107,6 +107,19 @@ pub struct ShownMessage {
     /// The email says how to leave its list, and the person hasn't yet.
     pub can_unsubscribe: bool,
     pub is_unsubscribed: bool,
+    /// From, Reply-To, To, Cc and Bcc with everyone's name and address, for
+    /// when the person wants to see who exactly it was between.
+    pub address_lines: Vec<AddressLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AddressLine {
+    /// "From", "Reply to", "To", "Cc" or "Bcc"
+    pub label: String,
+    /// "Anna Ferri <anna@example.com>", one for each person
+    pub people: Vec<String>,
 }
 
 struct StoredMessage {
@@ -504,7 +517,37 @@ fn read_shown_message(
         bundle,
         can_unsubscribe: !is_unsubscribed && unsubscribe_way(&parsed).is_some(),
         is_unsubscribed,
+        address_lines: address_lines(&parsed),
     })
+}
+
+fn address_lines(parsed: &Message) -> Vec<AddressLine> {
+    let lists = [
+        ("From", parsed.from()),
+        ("Reply to", parsed.reply_to().filter(|reply_to| Some(*reply_to) != parsed.from())),
+        ("To", parsed.to()),
+        ("Cc", parsed.cc()),
+        ("Bcc", parsed.bcc()),
+    ];
+    lists
+        .into_iter()
+        .filter_map(|(label, list)| {
+            let people: Vec<String> = list?
+                .mailboxes()
+                .filter_map(|person| {
+                    let address = person.address()?;
+                    Some(match person.name().map(str::trim).filter(|name| !name.is_empty()) {
+                        Some(name) => format!("{name} <{address}>"),
+                        None => address.to_owned(),
+                    })
+                })
+                .collect();
+            (!people.is_empty()).then(|| AddressLine {
+                label: label.to_owned(),
+                people,
+            })
+        })
+        .collect()
 }
 
 pub fn sender_domain(sender_address: &str) -> &str {

@@ -4,6 +4,7 @@
 // Forward), then the reply box. The Linked panel sits beside it.
 import { effect, openUrl, Scroll, signal, Text, untracked, View, WebView, type WebViewRef } from "nsh";
 import { Button as BaseButton, Menu } from "nsh/base";
+import type { AddressLine } from "../core-types/AddressLine";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
 import type { DraftAttachment } from "../core-types/DraftAttachment";
@@ -241,12 +242,26 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
   );
 }
 
+/** The emails whose header shows everyone's name and address. */
+const messagesWithAddresses = signal<string[]>([]);
+
 /** One email of the conversation in its own box: folded, its sender and first
- * words; open, all of it with its own Reply and Forward. */
+ * words; open, all of it with its own Reply and Forward. Pressing the names
+ * shows (or hides) everyone's address; the rest of the header folds it. */
 function MessageBox(props: { message: ConversationMessage; onBodyView: (view: WebViewRef) => void }) {
   const message = () => props.message;
   const open = () => (messageIsOpen(message().messageId) ? openMessage(message().messageId) : null);
   const dimmed = () => !matchesFilters(message());
+  const showsAddresses = () => open() !== null && messagesWithAddresses().includes(message().messageId);
+  const toggleAddresses = () => {
+    const id = message().messageId;
+    if (showsAddresses()) {
+      messagesWithAddresses.set(messagesWithAddresses().filter((shown) => shown !== id));
+      return;
+    }
+    if (!messageIsOpen(id)) toggleMessage(id);
+    messagesWithAddresses.set([...messagesWithAddresses(), id]);
+  };
   return (
     <View
       class={`overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm ${dimmed() ? "opacity-40" : ""}`}
@@ -262,12 +277,19 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
             <If when={message().isUnread}>
               <View accessibilityLabel="Unread" class="h-2 w-2 rounded-full bg-primary" />
             </If>
-            <Text class="line-clamp-1 flex-1 text-[13.5px] text-foreground">
-              <Text class="font-semibold">{message().senderName}</Text>
-              <If when={open()}>
-                <Text class="text-muted-foreground">{`  ${message().senderAddress}`}</Text>
-              </If>
-            </Text>
+            <BaseButton
+              onPress={toggleAddresses}
+              accessibilityLabel={showsAddresses() ? "Hide the addresses" : "Show the addresses"}
+              class="shrink flex-row rounded-md px-1 -mx-1 hover:bg-selected"
+            >
+              <Text class="line-clamp-1 text-[13.5px] text-foreground">
+                <Text class="font-semibold">{message().senderName}</Text>
+                <If when={open()}>
+                  <Text class="text-muted-foreground">{`  ${message().senderAddress}`}</Text>
+                </If>
+              </Text>
+            </BaseButton>
+            <View class="flex-1" />
             <If when={open()?.senderIsVerified}>
               <View accessibilityLabel="Verified sender" class="flex-row">
                 <Icon name="verified" size={14} color="primary" />
@@ -278,9 +300,22 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
             </If>
             <Text class="text-[12px] text-faint">{open() ? message().dateLabel : message().timeLabel}</Text>
           </View>
-          <Text class="line-clamp-1 text-[13.5px] text-muted-foreground">
-            {open() ? `to ${message().recipients}` : message().preview}
-          </Text>
+          <If
+            when={open()}
+            else={<Text class="line-clamp-1 text-[13.5px] text-muted-foreground">{message().preview}</Text>}
+          >
+            <If when={!showsAddresses()}>
+              <View class="flex-row">
+                <BaseButton
+                  onPress={toggleAddresses}
+                  accessibilityLabel="Show the addresses"
+                  class="shrink flex-row rounded-md px-1 -mx-1 hover:bg-selected"
+                >
+                  <Text class="line-clamp-1 text-[13.5px] text-muted-foreground">{`to ${message().recipients}`}</Text>
+                </BaseButton>
+              </View>
+            </If>
+          </If>
           <If when={!open() && message().attachmentNames.length > 0}>
             <View class="pt-1">
               <AttachmentPills names={message().attachmentNames} messageId={message().messageId} />
@@ -288,7 +323,31 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
           </If>
         </View>
       </BaseButton>
+      <If when={showsAddresses() ? open() : null}>
+        {(shown) => <AddressLines lines={shown().addressLines} onHide={toggleAddresses} />}
+      </If>
       <If when={open()}>{(shown) => <OpenMessage message={shown()} onBodyView={props.onBodyView} />}</If>
+    </View>
+  );
+}
+
+/** Everyone the email was between, by name and address, to select and copy. */
+function AddressLines(props: { lines: AddressLine[]; onHide: () => void }) {
+  return (
+    <View class="flex-row items-start gap-3 px-5 pb-3" style={{ paddingLeft: 20 + 34 + 12 }}>
+      <View selectable class="flex-1 gap-1 rounded-lg bg-hover px-3 py-2">
+        <Each of={props.lines} key={(line) => line.label}>
+          {(line) => (
+            <View class="flex-row gap-2">
+              <Text class="w-[56px] text-[12.5px] text-faint">
+                {line().label}
+              </Text>
+              <Text class="flex-1 text-[12.5px] text-foreground">{line().people.join(", ")}</Text>
+            </View>
+          )}
+        </Each>
+      </View>
+      <Button label="Hide" look="quiet" onPress={props.onHide} />
     </View>
   );
 }
