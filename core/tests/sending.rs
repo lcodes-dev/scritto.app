@@ -130,18 +130,29 @@ async fn a_reply_quotes_the_original_and_continues_its_conversation() {
     assert_eq!(draft.to, "Anna Ferri <anna@example.com>");
     assert_eq!(draft.subject, "Re: Dinner on Friday");
     assert!(draft.body.contains("Anna Ferri wrote:\n> Hello!"));
+    let search = InboxFilters {
+        search_text: "dinner".to_owned(),
+        ..InboxFilters::default()
+    };
+    let conversation_id = setup.scritto.read_inbox_screen(&search, 0, 1).unwrap().rows[0]
+        .conversation_id
+        .clone();
+    setup.write(&draft_id, &draft.to, &draft.subject, &format!("See you there\n{}", draft.below), 0);
 
-    setup.send(&draft_id).await;
+    setup
+        .scritto
+        .perform_user_action(UserAction::SendDraft {
+            draft_id: draft_id.clone(),
+        })
+        .unwrap();
+    let sending = setup.scritto.read_conversation_screen(&conversation_id, None).unwrap().unwrap();
+    assert_eq!(sending.outgoing.len(), 1);
+    assert_eq!(sending.outgoing[0].preview, "See you there");
+    assert_eq!(sending.outgoing[0].problem, "");
+    setup.scritto.send_outbox_without_waiting().await.unwrap();
 
     let received = setup.smtp_server.received();
     assert!(received[0].data.contains("In-Reply-To: <dinner@example.com>"));
-    let conversation_id = setup
-        .scritto
-        .read_inbox_screen(&InboxFilters::default(), 0, 1)
-        .unwrap()
-        .rows[0]
-        .conversation_id
-        .clone();
     let conversation = setup
         .scritto
         .read_conversation_screen(&conversation_id, None)
@@ -149,6 +160,7 @@ async fn a_reply_quotes_the_original_and_continues_its_conversation() {
         .unwrap();
     assert_eq!(conversation.messages.len(), 2);
     assert_eq!(conversation.messages[1].sender_name, "Me");
+    assert!(conversation.outgoing.is_empty());
 }
 
 #[tokio::test]

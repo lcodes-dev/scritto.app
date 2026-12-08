@@ -37,6 +37,21 @@ pub struct ConversationScreen {
     pub issues_to_link: Vec<LinkedItem>,
     /// A reply Claude Code or Codex drafted, shown in the reply box until used.
     pub suggested_reply: Option<SuggestedReply>,
+    /// Replies whose Send was pressed and that aren't in Sent yet, oldest first:
+    /// still sending, or not sent because of a problem.
+    pub outgoing: Vec<OutgoingReply>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OutgoingReply {
+    pub draft_id: String,
+    pub recipients: String,
+    pub preview: String,
+    pub time_label: String,
+    /// What went wrong; empty while it is still sending.
+    pub problem: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -207,6 +222,7 @@ pub fn read_conversation_screen(
         linked: read_linked_to_conversation(connection, conversation_id, now)?,
         issues_to_link: read_issues_to_link(connection, conversation_id)?,
         suggested_reply: read_suggested_reply(connection, conversation_id)?,
+        outgoing: read_outgoing_replies(connection, conversation_id, now)?,
     }))
 }
 
@@ -227,6 +243,35 @@ fn read_suggested_reply(connection: &Connection, conversation_id: &str) -> Resul
             },
         )
         .optional()?)
+}
+
+fn read_outgoing_replies(
+    connection: &Connection,
+    conversation_id: &str,
+    now: &ZonedDateTime,
+) -> Result<Vec<OutgoingReply>> {
+    let mut statement = connection.prepare(
+        "SELECT id, to_addresses, body, below, updated_at, send_problem FROM drafts
+         WHERE (send_at IS NOT NULL OR send_problem != '')
+           AND replying_to_message_id IN (SELECT id FROM messages WHERE conversation_id = ?1)
+         ORDER BY updated_at",
+    )?;
+    let replies = statement
+        .query_map(params![conversation_id], |row| {
+            let body: String = row.get(2)?;
+            let below: String = row.get(3)?;
+            let written = body.strip_suffix(below.as_str()).unwrap_or(&body);
+            let preview: String = written.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
+            Ok(OutgoingReply {
+                draft_id: row.get(0)?,
+                recipients: row.get(1)?,
+                preview,
+                time_label: short_time_label(row.get(4)?, now),
+                problem: row.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(replies)
 }
 
 /// The names of the files attached to a saved message (not the images shown in it).

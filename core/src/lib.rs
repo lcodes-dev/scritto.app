@@ -81,7 +81,7 @@ pub use calendar::{
 };
 pub use calendar_sync::NewCalendarAccount;
 pub use connections::{ConnectionRow, ConnectionsScreen, NewConnection, ServiceToAdd};
-pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage, SuggestedReply};
+pub use conversation::{ConversationMessage, ConversationScreen, OutgoingReply, ShownMessage, SuggestedReply};
 pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, ReplySenders, SenderChoice};
 pub use events::{EventChanges, EventDetail, EventTodo, NewEvent};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};

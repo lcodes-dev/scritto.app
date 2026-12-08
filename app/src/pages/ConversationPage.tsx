@@ -7,6 +7,7 @@ import { Button as BaseButton, Menu } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
 import type { DraftAttachment } from "../core-types/DraftAttachment";
+import type { OutgoingReply } from "../core-types/OutgoingReply";
 import type { SenderChoice } from "../core-types/SenderChoice";
 import type { ShownMessage } from "../core-types/ShownMessage";
 import {
@@ -213,6 +214,9 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
                 />
               )}
             </Each>
+            <Each of={props.conversation.outgoing} key={(reply) => reply.draftId}>
+              {(reply) => <OutgoingBox reply={reply()} />}
+            </Each>
             <ReplyBox conversation={props.conversation} />
           </View>
         </Scroll>
@@ -285,6 +289,46 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
         </View>
       </BaseButton>
       <If when={open()}>{(shown) => <OpenMessage message={shown()} onBodyView={props.onBodyView} />}</If>
+    </View>
+  );
+}
+
+/** A reply whose Send was pressed, shown in the conversation right away:
+ * sending, or not sent with what went wrong and a way to try again. */
+function OutgoingBox(props: { reply: OutgoingReply }) {
+  const reply = () => props.reply;
+  const failed = () => reply().problem !== "";
+  return (
+    <View
+      accessibilityLabel={failed() ? `Not sent: ${reply().problem}` : "Sending"}
+      class={`overflow-hidden rounded-(--radius-card) border bg-card shadow-sm ${failed() ? "border-destructive" : "border-border"}`}
+    >
+      <View class="flex-row items-start gap-3 px-5 pb-3 pt-3.5">
+        <Avatar name="Me" size={34} />
+        <View class="flex-1 gap-0.5">
+          <View class="flex-row items-center gap-1.5">
+            <Text class="line-clamp-1 flex-1 text-[13.5px] font-semibold text-foreground">Me</Text>
+            <Icon name={failed() ? "warning" : "sync"} size={13} color={failed() ? "destructive" : "faint"} />
+            <Text class={`text-[12px] ${failed() ? "text-destructive" : "text-faint"}`}>
+              {failed() ? "Not sent" : "Sending…"}
+            </Text>
+          </View>
+          <Text class="line-clamp-2 text-[13.5px] text-muted-foreground">{reply().preview || `to ${reply().recipients}`}</Text>
+          <If when={failed()}>
+            <View class="gap-2 pt-1.5">
+              <Text class="text-[12.5px] text-destructive">{reply().problem}</Text>
+              <View class="flex-row gap-2">
+                <Button
+                  label="Try again"
+                  look="confirm"
+                  onPress={() => perform({ type: "sendDraft", draftId: reply().draftId })}
+                />
+                <Button label="Edit" look="quiet" onPress={() => openComposer(reply().draftId)} />
+              </View>
+            </View>
+          </If>
+        </View>
+      </View>
     </View>
   );
 }
