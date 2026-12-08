@@ -31,6 +31,10 @@ pub struct SidebarAccount {
     /// "Up to date, 09:41", or what went wrong the last time.
     pub sync_status: String,
     pub has_sync_problem: bool,
+    /// Scritto is talking to its server right now: getting or sending changes.
+    pub is_syncing: bool,
+    /// The person paused syncing it.
+    pub is_paused: bool,
     pub is_archived: bool,
     /// "browser", "password", or "" when it doesn't sign in (demo mail).
     pub sign_in: String,
@@ -61,7 +65,8 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
     )?;
 
     let mut statement = connection.prepare(
-        "SELECT id, display_name, email_address, color, sync_problem, last_synced_at, provider, archived_at IS NOT NULL
+        "SELECT id, display_name, email_address, color, sync_problem, last_synced_at, provider, archived_at IS NOT NULL,
+                sync_paused
          FROM accounts ORDER BY archived_at IS NOT NULL, created_at, display_name",
     )?;
     let mut accounts = statement
@@ -70,8 +75,10 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
             let last_synced_at: Option<i64> = row.get(5)?;
             let provider: String = row.get(6)?;
             let is_archived: bool = row.get(7)?;
+            let is_paused: bool = row.get(8)?;
             let sync_status = match (sync_problem.is_empty(), last_synced_at) {
                 _ if is_archived => "Archived, kept on this computer".to_owned(),
+                _ if is_paused => "Syncing paused".to_owned(),
                 (false, _) => sync_problem.clone(),
                 _ if provider == "demo" => "Demo mail, not synced".to_owned(),
                 (true, Some(last_synced_at)) => format!("Up to date, {}", short_time_label(last_synced_at, now)),
@@ -83,7 +90,9 @@ pub fn read_sidebar_screen(connection: &Connection, now: &ZonedDateTime) -> Resu
                 email_address: row.get(2)?,
                 color: row.get(3)?,
                 sync_status,
-                has_sync_problem: !sync_problem.is_empty() && !is_archived,
+                has_sync_problem: !sync_problem.is_empty() && !is_archived && !is_paused,
+                is_syncing: false,
+                is_paused,
                 is_archived,
                 sign_in: crate::accounts::sign_in_kind(&provider).to_owned(),
                 unread_conversations_in_inbox: 0,

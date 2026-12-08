@@ -2,6 +2,7 @@
 // mail, the trial's days left, Settings, and how syncing goes.
 import { platform, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { Menu } from "nsh/desktop";
 import type { SidebarAccount } from "./core-types/SidebarAccount";
 import {
   archivedAccountId,
@@ -10,6 +11,7 @@ import {
   licence,
   openCommandPalette,
   page,
+  pauseSyncing,
   showArchivedAccount,
   showInboxOf,
   sidebar,
@@ -60,6 +62,8 @@ function PageItem(props: { label: string; icon: IconName; target: Page; count?: 
   );
 }
 
+/** An account: its inbox on a press; syncing now, paused, or archived at a
+ * glance; a right click pauses or resumes its syncing. */
 function AccountItem(props: { account: SidebarAccount }) {
   const account = () => props.account;
   const isSelected = () =>
@@ -67,23 +71,48 @@ function AccountItem(props: { account: SidebarAccount }) {
       ? page() === "archivedAccount" && archivedAccountId() === account().accountId
       : page() === "inbox" && filters().accountId === account().accountId;
   const open = () => (account().isArchived ? showArchivedAccount(account().accountId) : showInboxOf(account().accountId));
+  const canPause = () => !account().isArchived && account().signIn !== "";
   return (
     <BaseButton
       onPress={open}
+      onContextMenu={(event) => {
+        if (!canPause()) return;
+        Menu.popup(
+          [
+            {
+              label: account().isPaused ? "Resume syncing" : "Pause syncing",
+              onSelect: () => pauseSyncing(account().accountId, !account().isPaused),
+            },
+          ],
+          event.pagePosition,
+        );
+      }}
       selected={isSelected()}
       accessibilityLabel={`${account().emailAddress}, ${account().syncStatus}`}
       tooltip={account().syncStatus}
       class="h-8 flex-row items-center gap-2.5 rounded-(--radius) px-2.5 hover:bg-sidebar-hover selected:bg-sidebar-selected"
     >
-      <View class="mx-1 h-2 w-2 rounded-full" style={{ backgroundColor: account().color }} />
+      <View class="mx-1 h-2 w-2 rounded-full" style={{ backgroundColor: account().color, opacity: account().isPaused ? 0.35 : 1 }} />
       <Text class={`line-clamp-1 flex-1 text-[13.5px] ${isSelected() ? "font-semibold text-sidebar-selected-foreground" : "text-sidebar-foreground"}`}>
         {account().emailAddress}
       </Text>
+      <If when={account().isSyncing}>
+        <View accessibilityLabel="Syncing now" class="flex-row">
+          <Icon name="sync" size={13} color="faint" />
+        </View>
+      </If>
       <If
         when={account().isArchived}
         else={
-          <If when={account().unreadConversationsInInbox > 0}>
-            <Text class="text-xs text-sidebar-faint">{String(account().unreadConversationsInInbox)}</Text>
+          <If
+            when={account().isPaused}
+            else={
+              <If when={account().unreadConversationsInInbox > 0}>
+                <Text class="text-xs text-sidebar-faint">{String(account().unreadConversationsInInbox)}</Text>
+              </If>
+            }
+          >
+            <Text class="rounded-[5px] bg-sidebar-selected px-1.5 py-px text-[10.5px] font-semibold text-sidebar-muted">Paused</Text>
           </If>
         }
       >

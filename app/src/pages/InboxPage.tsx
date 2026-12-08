@@ -124,9 +124,12 @@ function ArchiveNote(props: { accountId: string }) {
   );
 }
 
-/** A row of a day's card: the first and last rows round the card's corners. */
+/** A row of a day's card: the first and last rows round the card's corners.
+ * Unread mail has a dot and dark bold text; read mail is quieter. */
 function InboxRowButton(props: { row: InboxRow; isFirst: boolean; isLast: boolean }) {
-  const weight = () => (props.row.isUnread ? "font-semibold" : "font-normal");
+  const unread = () => props.row.isUnread;
+  // One account shown (or only one added): its colour says nothing.
+  const showsAccountColour = () => !filters().accountId && sidebar().accounts.length > 1;
   const cardEdges = () =>
     [
       props.isFirst ? "rounded-t-[14px] border-t" : "border-t",
@@ -135,24 +138,33 @@ function InboxRowButton(props: { row: InboxRow; isFirst: boolean; isLast: boolea
   return (
     <BaseButton
       onPress={() => showConversation(props.row.conversationId)}
-      accessibilityLabel={`${props.row.isUnread ? "Unread. " : ""}${props.row.senderNames}, ${props.row.subject}, ${props.row.timeLabel}`}
-      class={`flex-row items-center gap-2.5 border-x border-border bg-card px-4 py-[7px] hover:bg-hover focus-visible:bg-selected ${cardEdges()}`}
+      accessibilityLabel={`${unread() ? "Unread. " : ""}${props.row.senderNames}, ${props.row.subject}, ${props.row.timeLabel}`}
+      class={`flex-row items-center gap-2.5 border-x border-border bg-card py-[7px] pl-2 pr-4 hover:bg-hover focus-visible:bg-selected ${cardEdges()}`}
     >
+      <View class="w-2 items-center">
+        <If when={unread()}>
+          <View class="h-2 w-2 rounded-full bg-primary" />
+        </If>
+      </View>
       <Avatar name={props.row.senderNames} />
       <View class="flex-1 gap-px">
         <View class="flex-row items-center gap-1.5">
-          <Text class={`line-clamp-1 flex-1 text-[13.5px] text-foreground ${weight()}`}>
+          <Text
+            class={`line-clamp-1 flex-1 text-[13.5px] ${unread() ? "font-bold text-foreground" : "font-normal text-muted-foreground"}`}
+          >
             {props.row.senderNames}
             <Text class="font-normal text-faint">{props.row.messageCount > 1 ? `  ${props.row.messageCount}` : ""}</Text>
           </Text>
           <If when={props.row.hasAttachments}>
             <Icon name="attachment" size={13} color="faint" />
           </If>
-          <Text class="text-xs text-faint">{props.row.timeLabel}</Text>
-          <View class="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: props.row.accountColor }} />
+          <Text class={`text-xs ${unread() ? "font-semibold text-primary" : "text-faint"}`}>{props.row.timeLabel}</Text>
+          <If when={showsAccountColour()}>
+            <View class="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: props.row.accountColor }} />
+          </If>
         </View>
-        <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">
-          <Text class={`text-foreground ${weight()}`}>{props.row.subject}</Text>
+        <Text class="line-clamp-1 text-[12.5px] text-faint">
+          <Text class={unread() ? "font-semibold text-foreground" : "text-muted-foreground"}>{props.row.subject}</Text>
           {` · ${props.row.preview}`}
         </Text>
       </View>

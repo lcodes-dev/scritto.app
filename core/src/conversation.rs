@@ -55,10 +55,16 @@ pub struct SuggestedReply {
 pub struct ConversationMessage {
     pub message_id: String,
     pub sender_name: String,
+    pub sender_address: String,
+    pub recipients: String,
+    /// The sender's and the recipients' addresses, lowercase, for the person filter.
+    pub addresses: Vec<String>,
     pub preview: String,
     pub time_label: String,
+    pub date_label: String,
     pub is_unread: bool,
     pub is_shown: bool,
+    pub attachment_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -94,12 +100,44 @@ struct StoredMessage {
     sender_address: String,
     recipients: String,
     subject: String,
+    recipient_addresses: String,
     preview: String,
     received_at: i64,
     is_unread: bool,
     mailbox: String,
+    has_attachments: bool,
     has_remote_images: bool,
     raw_message_file: String,
+}
+
+const SELECT_STORED_MESSAGES: &str =
+    "SELECT messages.id, sender_name, sender_address, recipients, subject, preview, received_at, is_read,
+            mailbox, has_remote_images, raw_message_file, accounts.email_address, recipient_addresses,
+            has_attachments
+     FROM messages JOIN accounts ON accounts.id = messages.account_id";
+
+fn stored_message(row: &rusqlite::Row) -> rusqlite::Result<StoredMessage> {
+    let sender_address: String = row.get(2)?;
+    let user_address: String = row.get(11)?;
+    Ok(StoredMessage {
+        message_id: row.get(0)?,
+        sender_name: if sender_address == user_address {
+            "Me".to_owned()
+        } else {
+            row.get(1)?
+        },
+        sender_address,
+        recipients: row.get(3)?,
+        subject: row.get(4)?,
+        preview: row.get(5)?,
+        received_at: row.get(6)?,
+        is_unread: !row.get::<_, bool>(7)?,
+        mailbox: row.get(8)?,
+        has_remote_images: row.get(9)?,
+        raw_message_file: row.get(10)?,
+        recipient_addresses: row.get(12)?,
+        has_attachments: row.get(13)?,
+    })
 }
 
 /// Shows `shown_message_id`, or the newest message when it's not given.
@@ -112,34 +150,10 @@ pub fn read_conversation_screen(
     now: &ZonedDateTime,
 ) -> Result<Option<ConversationScreen>> {
     let mut statement = connection.prepare(
-        "SELECT messages.id, sender_name, sender_address, recipients, subject, preview, received_at, is_read,
-                mailbox, has_remote_images, raw_message_file, accounts.email_address
-         FROM messages JOIN accounts ON accounts.id = messages.account_id
-         WHERE conversation_id = ?1
-         ORDER BY received_at",
+        &format!("{SELECT_STORED_MESSAGES} WHERE conversation_id = ?1 ORDER BY received_at"),
     )?;
     let mut stored_messages = statement
-        .query_map(params![conversation_id], |row| {
-            let sender_address: String = row.get(2)?;
-            let user_address: String = row.get(11)?;
-            Ok(StoredMessage {
-                message_id: row.get(0)?,
-                sender_name: if sender_address == user_address {
-                    "Me".to_owned()
-                } else {
-                    row.get(1)?
-                },
-                sender_address,
-                recipients: row.get(3)?,
-                subject: row.get(4)?,
-                preview: row.get(5)?,
-                received_at: row.get(6)?,
-                is_unread: !row.get::<_, bool>(7)?,
-                mailbox: row.get(8)?,
-                has_remote_images: row.get(9)?,
-                raw_message_file: row.get(10)?,
-            })
-        })?
+        .query_map(params![conversation_id], stored_message)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     if stored_messages.iter().any(|message| message.mailbox != "trash") {
         stored_messages.retain(|message| message.mailbox != "trash");
@@ -163,10 +177,21 @@ pub fn read_conversation_screen(
         .map(|message| ConversationMessage {
             message_id: message.message_id.clone(),
             sender_name: message.sender_name.clone(),
+            sender_address: message.sender_address.clone(),
+            recipients: message.recipients.clone(),
+            addresses: std::iter::once(message.sender_address.to_lowercase())
+                .chain(message.recipient_addresses.split_whitespace().map(str::to_owned))
+                .collect(),
             preview: message.preview.clone(),
             time_label: short_time_label(message.received_at, now),
+            date_label: full_time_label(message.received_at, now),
             is_unread: message.is_unread,
             is_shown: message.message_id == shown.message_id,
+            attachment_names: if message.has_attachments {
+                attachment_names_of(vault_folder, &message.raw_message_file)
+            } else {
+                Vec::new()
+            },
         })
         .collect();
 
@@ -202,6 +227,44 @@ fn read_suggested_reply(connection: &Connection, conversation_id: &str) -> Resul
             },
         )
         .optional()?)
+}
+
+/// The names of the files attached to a saved message (not the images shown in it).
+fn attachment_names_of(vault_folder: &Path, raw_message_file: &str) -> Vec<String> {
+    let Ok(raw_message) = read_saved_message(vault_folder, raw_message_file) else {
+        return Vec::new();
+    };
+    MessageParser::default()
+        .parse(&raw_message)
+        .map(|parsed| attachment_names(&parsed))
+        .unwrap_or_default()
+}
+
+fn attachment_names(parsed: &Message) -> Vec<String> {
+    parsed
+        .attachments()
+        .filter(|attachment| attachment.content_id().is_none())
+        .map(|attachment| attachment.attachment_name().unwrap_or("attachment").to_owned())
+        .collect()
+}
+
+/// One message of a conversation as it shows open, whichever it is.
+pub fn read_message(
+    connection: &Connection,
+    vault_folder: &Path,
+    message_id: &str,
+    now: &ZonedDateTime,
+) -> Result<Option<ShownMessage>> {
+    let stored = connection
+        .query_row(
+            &format!("{SELECT_STORED_MESSAGES} WHERE messages.id = ?1"),
+            params![message_id],
+            stored_message,
+        )
+        .optional()?;
+    stored
+        .map(|stored| read_shown_message(connection, vault_folder, &stored, now))
+        .transpose()
 }
 
 fn read_shown_message(
@@ -269,11 +332,7 @@ fn read_shown_message(
         recipients: shown.recipients.clone(),
         date_label: full_time_label(shown.received_at, now),
         body_html: safe_body_html(&parsed),
-        attachment_names: parsed
-            .attachments()
-            .filter(|attachment| attachment.content_id().is_none())
-            .map(|attachment| attachment.attachment_name().unwrap_or("attachment").to_owned())
-            .collect(),
+        attachment_names: attachment_names(&parsed),
         has_remote_images: shown.has_remote_images,
         always_load_images_from_sender,
         phishing_hints,

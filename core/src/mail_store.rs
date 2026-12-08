@@ -153,20 +153,30 @@ fn join_conversation(
         .filter(|id| !id.is_empty())
         .collect();
 
-    let mut conversation_id = None;
+    // A reply can name messages that so far sat in different conversations
+    // (they arrived before the mail linking them): they all become one.
+    let mut found: Vec<String> = Vec::new();
     for id in &related_ids {
-        conversation_id = connection
+        let conversation_id = connection
             .query_row(
                 "SELECT conversation_id FROM conversation_message_ids WHERE account_id = ?1 AND message_id_header = ?2",
                 params![account_id, id],
                 |row| row.get::<_, String>(0),
             )
             .optional()?;
-        if conversation_id.is_some() {
-            break;
+        if let Some(conversation_id) = conversation_id
+            && !found.contains(&conversation_id)
+        {
+            found.push(conversation_id);
         }
     }
-    let conversation_id = conversation_id.unwrap_or_else(|| Ulid::generate().to_string());
+    let conversation_id = match found.first() {
+        Some(first) => first.clone(),
+        None => Ulid::generate().to_string(),
+    };
+    for other in found.iter().skip(1) {
+        merge_conversation(connection, other, &conversation_id)?;
+    }
 
     for id in related_ids {
         connection.execute(
@@ -176,6 +186,37 @@ fn join_conversation(
         )?;
     }
     Ok(conversation_id)
+}
+
+/// Moves everything of conversation `from` into `into`.
+fn merge_conversation(connection: &Connection, from: &str, into: &str) -> Result<()> {
+    connection.execute(
+        "UPDATE conversation_message_ids SET conversation_id = ?2 WHERE conversation_id = ?1",
+        params![from, into],
+    )?;
+    connection.execute(
+        "UPDATE messages SET conversation_id = ?2 WHERE conversation_id = ?1",
+        params![from, into],
+    )?;
+    connection.execute(
+        "UPDATE ai_activity SET conversation_id = ?2 WHERE conversation_id = ?1",
+        params![from, into],
+    )?;
+    Ok(())
+}
+
+/// Joins conversations saved apart that belong together, for mail saved before
+/// conversations could merge.
+pub fn join_split_conversations(connection: &Connection) -> Result<()> {
+    let messages: Vec<(String, String, String)> = connection
+        .prepare("SELECT account_id, message_id_header, replied_to_message_ids FROM messages ORDER BY received_at")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (account_id, message_id_header, replied_to) in messages {
+        let replied_to: Vec<String> = replied_to.split_whitespace().map(str::to_owned).collect();
+        join_conversation(connection, &account_id, &message_id_header, &replied_to)?;
+    }
+    Ok(())
 }
 
 fn first_name_and_address(addresses: Option<AddressList>) -> (String, String) {
@@ -277,6 +318,43 @@ mod tests {
         assert_eq!(reply, original);
         assert_eq!(other_reply, original);
         assert_ne!(unrelated, original);
+    }
+
+    #[test]
+    fn a_reply_naming_two_conversations_joins_them_into_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut connection = open_database(&folder.path().join("test.sqlite")).unwrap();
+        bring_schema_up_to_date(&mut connection).unwrap();
+        connection
+            .execute(
+                "INSERT INTO accounts (id, email_address, display_name, provider, color, created_at)
+                 VALUES ('account', 'me@example.com', 'Me', 'imap', '#000', 0)",
+                [],
+            )
+            .unwrap();
+
+        // The first mail and a later reply to a message not downloaded yet
+        // start apart; the missing middle message names both.
+        let first = conversation_of(&connection, folder.path(), &email("first@x", None));
+        let late_reply = conversation_of(&connection, folder.path(), &email("third@x", Some("second@x")));
+        assert_ne!(first, late_reply);
+        let middle = format!(
+            "From: a@example.com\r\nSubject: Plans\r\nMessage-ID: <second@x>\r\nIn-Reply-To: <first@x>\r\nReferences: <first@x>\r\n\r\nHi\r\n"
+        );
+        let joined = conversation_of(&connection, folder.path(), middle.as_bytes());
+
+        let distinct: i64 = connection
+            .query_row("SELECT count(DISTINCT conversation_id) FROM messages", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(distinct, 1);
+        let (conversations, messages_in_it): (i64, i64) = connection
+            .query_row(
+                "SELECT (SELECT count(*) FROM conversations), message_count FROM conversations WHERE id = ?1",
+                [&joined],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((conversations, messages_in_it), (1, 3));
     }
 
     #[test]

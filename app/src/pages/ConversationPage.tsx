@@ -1,25 +1,32 @@
 // One conversation, drawn over the list it was opened from. Back (or Esc)
-// returns. Its messages are one card, oldest first: the shown one open, the
-// others folded; the reply box sits under it, and the Linked panel beside it.
+// returns. One scroll holds it all: the subject, each email in its own box
+// (oldest first, opening and folding on its own, with its own Reply and
+// Forward), then the reply box. The Linked panel sits beside it.
 import { openUrl, Scroll, signal, Text, View, WebView, type WebViewRef } from "nsh";
 import { Button as BaseButton, Input, Menu } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
+import type { ShownMessage } from "../core-types/ShownMessage";
 import {
+  bodyHtmlOf,
   closeConversation,
   discardDraft,
-  imagesAreLoaded,
-  loadImages,
+  filters,
+  imagesAreLoadedIn,
+  loadImagesIn,
+  messageIsOpen,
+  openAllMessages,
+  openMessage,
   page,
   perform,
   performAndClose,
   readDraftScreen,
   saveDraft,
-  showMessageInConversation,
-  shownBodyHtml,
+  sidebar,
   startDraft,
   type Page,
   startNote,
+  toggleMessage,
 } from "../store";
 import { BundleBar } from "../BundleBar";
 import { writeEmail } from "../Composer";
@@ -32,18 +39,35 @@ import { Icon } from "../ui/Icon";
 import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
-// No scripts, no network: images and styles only from the email itself
-// (remote images are put in by the core once the person allows them).
+/** The size of every email's text, open or folded. */
+const TEXT_SIZE = 13.5;
+
+// No scripts of its own, no network: images and styles only from the email
+// itself (remote images are put in by the core once the person allows them).
+// The page is as tall as the email, so the conversation scrolls as one.
 function pageForEmailBody(bodyHtml: string) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <style>
   :root { color-scheme: light dark; }
-  html, body { margin: 0; background: transparent; }
-  body { padding: 4px 0 32px; font: 14px/1.6 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  #scritto-email { display: flow-root; padding: 2px 0 6px; font: ${TEXT_SIZE}px/1.6 -apple-system, system-ui, sans-serif; overflow-wrap: anywhere; }
+  /* Every email in one font and size, as Spark and Outlook show them; its
+     colours, bold, links and headings stay as the sender made them. */
+  #scritto-email :is(p, div, span, font, td, th, li, dd, dt, blockquote, a, b, i, u, em, strong, small, center, pre, code) {
+    font-family: inherit !important; font-size: inherit !important; line-height: inherit !important;
+  }
+  #scritto-email :is(h1, h2, h3, h4, h5, h6) { font-family: inherit !important; line-height: 1.3 !important; }
+  #scritto-email h1 { font-size: 1.45em !important; }
+  #scritto-email h2 { font-size: 1.3em !important; }
+  #scritto-email :is(h3, h4, h5, h6) { font-size: 1.1em !important; }
+  #scritto-email :is(pre, code) { font-family: ui-monospace, Menlo, monospace !important; }
+  #scritto-email blockquote { margin: 6px 0 6px 2px; padding-left: 12px; border-left: 2px solid rgba(128,128,128,.35); color: #777; }
+  #scritto-email p { margin: 0 0 0.7em; }
   img { max-width: 100%; height: auto; }
+  table { max-width: 100%; }
   a { color: #2f6bff; }
-</style></head><body>${bodyHtml}</body></html>`;
+</style></head><body><div id="scritto-email">${bodyHtml}</div></body></html>`;
 }
 
 const BACK_LABELS: Record<Page, string> = {
@@ -65,21 +89,31 @@ const BACK_LABELS: Record<Page, string> = {
 };
 
 const LINKED_PANEL_WIDTH = 290;
+/** A little wider than the lists, for reading. */
+const READING_WIDTH = COLUMN_WIDTH + 80;
+
+/** Whether the email matches the filters the list was narrowed by; the others show greyed. */
+function matchesFilters(message: ConversationMessage) {
+  const chosen = filters();
+  if (chosen.onlyWithAttachments && message.attachmentNames.length === 0) return false;
+  if (chosen.onlyUnread && !message.isUnread) return false;
+  if (chosen.person && !message.addresses.includes(chosen.person.toLowerCase())) return false;
+  return true;
+}
 
 export function ConversationPage(props: { conversation: ConversationScreen }) {
   const conversationId = () => props.conversation.conversationId;
   const shown = () => props.conversation.shownMessage;
-  const shownIndex = () => props.conversation.messages.findIndex((message) => message.isShown);
-  const messagesBefore = () => props.conversation.messages.slice(0, shownIndex());
-  const messagesAfter = () => props.conversation.messages.slice(shownIndex() + 1);
   const hasLinked = () => props.conversation.linked.length > 0;
-  let bodyView: WebViewRef | undefined;
+  const allOpen = () => props.conversation.messages.every((message) => messageIsOpen(message.messageId));
+  const bodyViews: Record<string, WebViewRef> = {};
   const noteAboutEmail = async () => {
-    startNote(shown().messageId, await selectedTextIn(bodyView));
+    startNote(shown().messageId, await selectedTextIn(bodyViews[shown().messageId]));
   };
+  const showsSeveralAccounts = () => sidebar().accounts.length > 1;
   return (
-    <View class="absolute inset-0 bg-card">
-      <View class="h-[50px] flex-row items-center gap-0.5 border-b border-border px-4">
+    <View class="absolute inset-0 bg-background">
+      <View class="h-[50px] flex-row items-center gap-0.5 border-b border-border bg-card px-4">
         <Button
           label={BACK_LABELS[page()]}
           icon="back"
@@ -120,92 +154,120 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
         <MoreMenu conversation={props.conversation} />
       </View>
 
-      <View
-        class="w-full flex-1 flex-row gap-5 self-center px-6 pb-5 pt-5"
-        style={{ maxWidth: COLUMN_WIDTH + 48 + (hasLinked() ? LINKED_PANEL_WIDTH : 0) }}
-      >
-        <View class="flex-1 gap-2.5">
-          <View class="gap-1.5">
-            <View class="flex-row items-center gap-1.5">
-              <View class="h-[7px] w-[7px] rounded-full" style={{ backgroundColor: props.conversation.accountColor }} />
-              <Text class="text-xs text-muted-foreground">{props.conversation.accountName}</Text>
+      <View class="flex-1 flex-row">
+        <Scroll class="flex-1">
+          <View class="w-full gap-3 self-center px-8 pb-10 pt-6" style={{ maxWidth: READING_WIDTH + 64 }}>
+            <View class="gap-1.5 pb-1">
+              <If when={showsSeveralAccounts()}>
+                <View class="flex-row items-center gap-1.5">
+                  <View class="h-[7px] w-[7px] rounded-full" style={{ backgroundColor: props.conversation.accountColor }} />
+                  <Text class="text-xs text-muted-foreground">{props.conversation.accountName}</Text>
+                </View>
+              </If>
+              <View class="flex-row items-end gap-3">
+                <Text role="header" class="flex-1 text-[24px] font-semibold text-foreground" style={headingFont()}>
+                  {props.conversation.subject}
+                </Text>
+                <If when={props.conversation.messages.length > 1}>
+                  <Button
+                    label={allOpen() ? "Fold all" : "Open all"}
+                    look="quiet"
+                    hint={`${props.conversation.messages.length} emails`}
+                    onPress={() => openAllMessages(!allOpen())}
+                  />
+                </If>
+              </View>
             </View>
-            <Text role="header" class="text-[26px] font-semibold text-foreground" style={headingFont()}>
-              {props.conversation.subject}
-            </Text>
-          </View>
-          <View class="flex-1 overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm">
-            <If when={messagesBefore().length > 0}>
-              <Scroll class="max-h-[168px] flex-none">
-                <Each of={messagesBefore()} key={(message) => message.messageId}>
-                  {(message) => <FoldedMessage message={message()} />}
-                </Each>
-              </Scroll>
+            <If when={shown().bundle || shown().canUnsubscribe || shown().isUnsubscribed}>
+              <BundleBar conversation={props.conversation} />
             </If>
-            <ShownMessageHeader conversation={props.conversation} />
-            <View class="flex-1 px-4 pl-[58px]">
-              <WebView
-                ref={(view) => (bodyView = view)}
-                html={pageForEmailBody(shownBodyHtml())}
-                javaScriptEnabled={false}
-                incognito
-                allowNavigation={[]}
-                onError={(error) => {
-                  // A click on a link is a refused navigation: the link opens in the browser instead.
-                  const { code, url } = error as { code?: string; url?: string };
-                  if (code === "ERR_ACCESS_DENIED" && url?.match(/^(https?|mailto):/)) openUrl(url);
-                }}
-                class="flex-1"
-              />
-            </View>
-            <Each of={messagesAfter()} key={(message) => message.messageId}>
-              {(message) => <FoldedMessage message={message()} />}
+            <Each of={props.conversation.messages} key={(message) => message.messageId}>
+              {(message) => (
+                <MessageBox
+                  message={message()}
+                  onBodyView={(view) => (bodyViews[message().messageId] = view)}
+                />
+              )}
             </Each>
+            <ReplyBox conversation={props.conversation} />
           </View>
-          <ReplyBox conversation={props.conversation} />
-        </View>
+        </Scroll>
         <If when={hasLinked()}>
-          <LinkedPanel
-            items={props.conversation.linked}
-            footer={
-              <AddFromEmailPopover
-                messageId={shown().messageId}
-                subject={props.conversation.subject}
-                onNote={noteAboutEmail}
-                issuesToLink={props.conversation.issuesToLink}
-                label="Add or link"
-              />
-            }
-          />
+          <View class="pr-6 pt-6" style={{ width: LINKED_PANEL_WIDTH + 24 }}>
+            <LinkedPanel
+              items={props.conversation.linked}
+              footer={
+                <AddFromEmailPopover
+                  messageId={shown().messageId}
+                  subject={props.conversation.subject}
+                  onNote={noteAboutEmail}
+                  issuesToLink={props.conversation.issuesToLink}
+                  label="Add or link"
+                />
+              }
+            />
+          </View>
         </If>
       </View>
     </View>
   );
 }
 
-/** Who wrote the shown message, and what to know before reading it. */
-function ShownMessageHeader(props: { conversation: ConversationScreen }) {
-  const shown = () => props.conversation.shownMessage;
+/** One email of the conversation in its own box: folded, its sender and first
+ * words; open, all of it with its own Reply and Forward. */
+function MessageBox(props: { message: ConversationMessage; onBodyView: (view: WebViewRef) => void }) {
+  const message = () => props.message;
+  const open = () => (messageIsOpen(message().messageId) ? openMessage(message().messageId) : null);
+  const dimmed = () => !matchesFilters(message());
   return (
-    <View class="gap-2.5 px-4 pb-2 pt-3">
-      <View class="flex-row items-center gap-2.5">
-        <Avatar name={shown().senderName} size={32} logo={shown().brandLogo} />
-        <View class="flex-1 gap-px">
-          <View class="flex-row items-center gap-1">
-            <Text class="line-clamp-1 text-[13.5px] text-foreground">
-              <Text class="font-semibold">{shown().senderName}</Text>
-              <Text class="text-muted-foreground">{`  ${shown().senderAddress}`}</Text>
+    <View
+      class={`overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm ${dimmed() ? "opacity-40" : ""}`}
+    >
+      <BaseButton
+        onPress={() => toggleMessage(message().messageId)}
+        accessibilityLabel={`${message().isUnread ? "Unread. " : ""}${message().senderName}, ${message().timeLabel}${open() ? ", open" : ""}`}
+        class="flex-row items-start gap-3 px-5 pb-3 pt-3.5 hover:bg-hover"
+      >
+        <Avatar name={message().senderName} size={34} logo={open()?.brandLogo} />
+        <View class="flex-1 gap-0.5">
+          <View class="flex-row items-center gap-1.5">
+            <If when={message().isUnread}>
+              <View accessibilityLabel="Unread" class="h-2 w-2 rounded-full bg-primary" />
+            </If>
+            <Text class="line-clamp-1 flex-1 text-[13.5px] text-foreground">
+              <Text class="font-semibold">{message().senderName}</Text>
+              <If when={open()}>
+                <Text class="text-muted-foreground">{`  ${message().senderAddress}`}</Text>
+              </If>
             </Text>
-            <If when={shown().senderIsVerified}>
+            <If when={open()?.senderIsVerified}>
               <View accessibilityLabel="Verified sender" class="flex-row">
                 <Icon name="verified" size={14} color="primary" />
               </View>
             </If>
+            <If when={!open() && message().attachmentNames.length > 0}>
+              <View class="flex-row items-center gap-1 rounded-full bg-selected px-2 py-0.5">
+                <Icon name="attachment" size={12} />
+                <Text class="text-[11.5px] font-medium text-foreground">{String(message().attachmentNames.length)}</Text>
+              </View>
+            </If>
+            <Text class="text-[12px] text-faint">{open() ? message().dateLabel : message().timeLabel}</Text>
           </View>
-          <Text class="line-clamp-1 text-xs text-muted-foreground">{`to ${shown().recipients}`}</Text>
+          <Text class="line-clamp-1 text-[13.5px] text-muted-foreground">
+            {open() ? `to ${message().recipients}` : message().preview}
+          </Text>
         </View>
-        <Text class="text-xs text-faint">{shown().dateLabel}</Text>
-      </View>
+      </BaseButton>
+      <If when={open()}>{(shown) => <OpenMessage message={shown()} onBodyView={props.onBodyView} />}</If>
+    </View>
+  );
+}
+
+/** The open email: warnings, attachments, the body, and what to do with it. */
+function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewRef) => void }) {
+  const shown = () => props.message;
+  return (
+    <View class="gap-3 px-5 pb-3.5 pl-[66px]">
       <If when={shown().phishingHints.length > 0}>
         <View role="alert" class="gap-1 rounded-(--radius) border border-warn/40 bg-warn-soft px-3 py-2">
           <View class="flex-row items-center gap-2">
@@ -218,53 +280,132 @@ function ShownMessageHeader(props: { conversation: ConversationScreen }) {
         </View>
       </If>
       <If when={shown().attachmentNames.length > 0}>
-        <View class="flex-row flex-wrap gap-1.5">
-          <Each of={shown().attachmentNames}>
-            {(name) => (
-              <View class="flex-row items-center gap-2 rounded-[10px] border border-border bg-background px-3 py-1.5">
-                <Icon name="attachment" size={14} />
-                <Text class="text-[13px] text-foreground">{name()}</Text>
-              </View>
-            )}
-          </Each>
-        </View>
+        <AttachmentChips names={shown().attachmentNames} />
       </If>
-      <If when={shown().bundle || shown().canUnsubscribe || shown().isUnsubscribed}>
-        <BundleBar conversation={props.conversation} />
-      </If>
-      <If when={shown().hasRemoteImages && !imagesAreLoaded()}>
+      <If when={shown().hasRemoteImages && !imagesAreLoadedIn(shown().messageId)}>
         <View class="flex-row items-center gap-2 rounded-(--radius) bg-background px-3 py-1.5">
           <Icon name="image" size={15} />
           <Text class="flex-1 text-[12.5px] text-muted-foreground">Images from other websites are hidden.</Text>
-          <Button label="Load images" onPress={loadImages} />
+          <Button label="Load images" onPress={() => loadImagesIn(shown().messageId)} />
           <Button
             label="Always for this sender"
             look="quiet"
-            onPress={() => perform({ type: "alwaysLoadImagesFromSender", senderAddress: shown().senderAddress })}
+            onPress={() => {
+              perform({ type: "alwaysLoadImagesFromSender", senderAddress: shown().senderAddress });
+              loadImagesIn(shown().messageId);
+            }}
           />
         </View>
       </If>
+      <EmailBody html={pageForEmailBody(bodyHtmlOf(shown()))} onView={props.onBodyView} />
+      <View class="flex-row items-center gap-1 border-t border-border pt-2.5">
+        <Button
+          label="Reply to this email"
+          shortLabel="Reply"
+          icon="reply"
+          look="quiet"
+          onPress={() => writeEmail({ type: "reply", messageId: shown().messageId, toEveryone: false })}
+        />
+        <Button
+          label="Reply to everyone on this email"
+          shortLabel="Reply all"
+          look="quiet"
+          onPress={() => writeEmail({ type: "reply", messageId: shown().messageId, toEveryone: true })}
+        />
+        <Button
+          label="Forward this email"
+          shortLabel="Forward"
+          icon="forward"
+          look="quiet"
+          onPress={() => writeEmail({ type: "forward", messageId: shown().messageId })}
+        />
+      </View>
     </View>
   );
 }
 
-/** A message of the conversation other than the shown one: pressing it shows it. */
-function FoldedMessage(props: { message: ConversationMessage }) {
+/** The files attached to an email, easy to spot. */
+function AttachmentChips(props: { names: string[] }) {
   return (
-    <BaseButton
-      onPress={() => showMessageInConversation(props.message.messageId)}
-      accessibilityLabel={`${props.message.senderName}, ${props.message.timeLabel}`}
-      class="flex-row items-center gap-2.5 border-b border-border px-4 py-3 hover:bg-hover"
+    <View class="flex-row flex-wrap gap-2">
+      <Each of={props.names}>
+        {(name) => (
+          <View class="flex-row items-center gap-2 rounded-[10px] border border-border bg-selected px-3 py-2">
+            <Icon name="attachment" size={15} />
+            <Text class="text-[13px] font-medium text-foreground">{name()}</Text>
+          </View>
+        )}
+      </Each>
+    </View>
+  );
+}
+
+/** Tells Scritto how tall the email is, now and whenever that changes. */
+const REPORT_HEIGHT = `(() => {
+  const email = document.getElementById("scritto-email");
+  if (!email || !window.nsh) return;
+  const report = () => window.nsh.postMessage(String(Math.ceil(email.getBoundingClientRect().bottom)));
+  new ResizeObserver(report).observe(email);
+  report();
+})();`;
+
+/** The email's own page, as tall as the email: it does not scroll by itself. */
+function EmailBody(props: { html: string; onView: (view: WebViewRef) => void }) {
+  const height = signal(48);
+  let view: WebViewRef | undefined;
+  let width = 0;
+  const measure = async () => {
+    try {
+      const answer = await view?.evaluate(
+        "Math.ceil(document.getElementById('scritto-email').getBoundingClientRect().bottom)",
+        { timeout: 2000 },
+      );
+      const value = answer?.value;
+      if (typeof value === "number" && value > 0 && Math.abs(value - height()) > 1) height.set(value);
+    } catch {
+      // The page went away or can't be read: it keeps the height it has.
+    }
+  };
+  return (
+    <View
+      onLayout={({ bounds }) => {
+        if (Math.abs(bounds.size.width - width) > 1) {
+          width = bounds.size.width;
+          measure();
+        }
+      }}
     >
-      <Avatar name={props.message.senderName} size={32} />
-      <View class="flex-1 gap-px">
-        <Text class={`line-clamp-1 text-[13.5px] text-foreground ${props.message.isUnread ? "font-semibold" : "font-medium"}`}>
-          {props.message.senderName}
-        </Text>
-        <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">{props.message.preview}</Text>
-      </View>
-      <Text class="text-xs text-faint">{props.message.timeLabel}</Text>
-    </BaseButton>
+      <WebView
+        ref={(ref) => {
+          view = ref;
+          props.onView(ref);
+        }}
+        html={props.html}
+        // Only Scritto's own measuring runs: the page's policy refuses every
+        // script of the email, and the core took them out already.
+        javaScriptEnabled
+        injectedJavaScript={REPORT_HEIGHT}
+        onMessage={({ data }) => {
+          const value = Number(data);
+          if (value > 0 && Math.abs(value - height()) > 1) height.set(value);
+        }}
+        scrollable={false}
+        incognito
+        allowNavigation={[]}
+        onLoad={() => {
+          measure();
+          // Fonts and images can still change its height just after.
+          setTimeout(measure, 300);
+          setTimeout(measure, 1200);
+        }}
+        onError={(error) => {
+          // A click on a link is a refused navigation: the link opens in the browser instead.
+          const { code, url } = error as { code?: string; url?: string };
+          if (code === "ERR_ACCESS_DENIED" && url?.match(/^(https?|mailto):/)) openUrl(url);
+        }}
+        style={{ height: height() }}
+      />
+    </View>
   );
 }
 
@@ -299,7 +440,7 @@ function ReplyBox(props: { conversation: ConversationScreen }) {
         multiline
         placeholder={placeholder()}
         accessibilityLabel="Reply"
-        class="min-h-[64px] text-[14px] text-foreground placeholder:text-faint"
+        class="min-h-[64px] text-[13.5px] text-foreground placeholder:text-faint"
       />
       <If when={suggested() && !typed() ? suggested() : null}>
         {(suggestion) => (

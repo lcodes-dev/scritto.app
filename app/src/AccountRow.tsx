@@ -8,6 +8,7 @@ import type { SidebarAccount } from "./core-types/SidebarAccount";
 import {
   archiveAccount,
   exportAccountAsMbox,
+  pauseSyncing,
   removeAccount,
   showArchivedAccount,
   signInAgainInBrowser,
@@ -35,6 +36,9 @@ export function AccountRow(props: { account: SidebarAccount }) {
       <If when={account().hasSyncProblem && account().signIn !== ""}>
         <Button label="Sign in again" onPress={() => openDialog.set("signIn")} />
       </If>
+      <If when={account().isPaused}>
+        <Button label="Resume syncing" shortLabel="Resume" onPress={() => pauseSyncing(account().accountId, false)} />
+      </If>
       <Menu
         popupClass={`${MENU_POPUP_CLASS} min-w-[220px]`}
         offset={4}
@@ -43,6 +47,12 @@ export function AccountRow(props: { account: SidebarAccount }) {
       >
         <If when={account().signIn !== ""}>
           <TextMenuItem label="Sign in again…" onSelect={() => openDialog.set("signIn")} />
+        </If>
+        <If when={!account().isArchived && account().signIn !== ""}>
+          <TextMenuItem
+            label={account().isPaused ? "Resume syncing" : "Pause syncing"}
+            onSelect={() => pauseSyncing(account().accountId, !account().isPaused)}
+          />
         </If>
         <If
           when={account().isArchived}

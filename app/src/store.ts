@@ -13,6 +13,7 @@ import type { CalendarView } from "./core-types/CalendarView";
 import type { ClaudeCodeAndCodexScreen } from "./core-types/ClaudeCodeAndCodexScreen";
 import type { ConnectionsScreen } from "./core-types/ConnectionsScreen";
 import type { ConversationScreen } from "./core-types/ConversationScreen";
+import type { ShownMessage } from "./core-types/ShownMessage";
 import type { DraftChanges } from "./core-types/DraftChanges";
 import type { DraftScreen } from "./core-types/DraftScreen";
 import type { DueNotification } from "./core-types/DueNotification";
@@ -79,7 +80,12 @@ const sidebarScreen = signal(readSidebarScreen());
 const todayScreen = signal(readTodayScreen());
 const inboxScreen = signal(readInboxScreen(0, INBOX_ROWS_PER_READ));
 const openConversation = signal<ConversationScreen | null>(null);
-const bodyWithImages = signal<{ messageId: string; html: string } | null>(null);
+/** The conversation's emails shown open, each on its own. */
+const openMessageIds = signal<string[]>([]);
+/** Each open email as read once, by its id. */
+const readMessages = signal<Record<string, ShownMessage>>({});
+/** Bodies with the images from other websites put in, by the email's id. */
+const bodiesWithImages = signal<Record<string, string>>({});
 const latestConfirmation = signal<ActionResult | null>(null);
 const senderAddressesScreen = signal(readSenderAddressesScreen());
 const rulesScreen = signal(Core.readRulesScreen() as RulesScreen);
@@ -127,15 +133,43 @@ export const shownNote = () => shownNoteDetail();
 export const connections = () => connectionsScreen();
 export const claudeCodeAndCodex = () => claudeCodeAndCodexScreen();
 
-/** The shown email's HTML, with its remote images once they are loaded. */
-export function shownBodyHtml() {
-  const shown = openConversation()?.shownMessage;
-  const loaded = bodyWithImages();
-  if (!shown) return "";
-  return loaded?.messageId === shown.messageId ? loaded.html : shown.bodyHtml;
+/** An open email of the conversation, once read. */
+export const openMessage = (messageId: string) => readMessages()[messageId] ?? null;
+export const messageIsOpen = (messageId: string) => openMessageIds().includes(messageId);
+
+/** The email's HTML, with its remote images once they are loaded. */
+export function bodyHtmlOf(message: ShownMessage) {
+  return bodiesWithImages()[message.messageId] ?? message.bodyHtml;
 }
 
-export const imagesAreLoaded = () => bodyWithImages()?.messageId === openConversation()?.shownMessage.messageId;
+export const imagesAreLoadedIn = (messageId: string) => messageId in bodiesWithImages();
+
+/** Opens an email of the conversation, or folds it again; the others stay as they are. */
+export function toggleMessage(messageId: string) {
+  if (messageIsOpen(messageId)) {
+    openMessageIds.set(openMessageIds().filter((id) => id !== messageId));
+  } else {
+    readMessage(messageId);
+    openMessageIds.set([...openMessageIds(), messageId]);
+  }
+}
+
+/** Opens every email of the conversation, or folds all but the newest. */
+export function openAllMessages(open: boolean) {
+  const shown = openConversation();
+  if (!shown) return;
+  const ids = open ? shown.messages.map((message) => message.messageId) : [shown.shownMessage.messageId];
+  ids.forEach(readMessage);
+  openMessageIds.set(ids);
+}
+
+function readMessage(messageId: string) {
+  if (readMessages()[messageId]) return;
+  const message = Core.readMessage(messageId) as ShownMessage | null;
+  if (!message) return;
+  readMessages.set({ ...readMessages(), [messageId]: message });
+  if (message.hasRemoteImages && message.alwaysLoadImagesFromSender) loadImagesIn(messageId);
+}
 
 export function goToPage(page: Page) {
   closeConversation();
@@ -196,25 +230,36 @@ export function loadMoreInboxRows() {
   inboxScreen.set({ ...more, firstRowNumber: 0, rows: [...loaded.rows, ...more.rows] });
 }
 
+/** Opens the conversation with its newest email and the unread ones open. */
 export function showConversation(conversationId: string) {
-  setConversation(readConversationScreen(conversationId, null));
+  const screen = readConversationScreen(conversationId, null);
+  readMessages.set({});
+  bodiesWithImages.set({});
+  openMessageIds.set([]);
+  setConversation(screen);
+  if (screen) {
+    const toOpen = screen.messages
+      .filter((message) => message.isUnread || message.messageId === screen.shownMessage.messageId)
+      .map((message) => message.messageId);
+    toOpen.forEach(readMessage);
+    openMessageIds.set(toOpen);
+  }
   perform({ type: "openConversation", conversationId });
-}
-
-export function showMessageInConversation(messageId: string) {
-  const shown = openConversation();
-  if (shown) setConversation(readConversationScreen(shown.conversationId, messageId));
 }
 
 export function closeConversation() {
   openConversation.set(null);
 }
 
-export async function loadImages() {
-  const shown = openConversation()?.shownMessage;
-  if (!shown) return;
-  const html = (await Core.readMessageBodyWithImages(shown.messageId)) as string;
-  bodyWithImages.set({ messageId: shown.messageId, html });
+/** Esc: closes the conversation, else leaves the bundle shown. */
+export function goBack() {
+  if (openConversation()) closeConversation();
+  else if (currentPage() === "inbox" && chosenFilters().bundle) showBundle(null);
+}
+
+export async function loadImagesIn(messageId: string) {
+  const html = (await Core.readMessageBodyWithImages(messageId)) as string;
+  bodiesWithImages.set({ ...bodiesWithImages(), [messageId]: html });
 }
 
 /** The one way to change anything. */
@@ -239,6 +284,16 @@ export function archiveAccount(accountId: string) {
 }
 
 /** Deletes the account and all its mail from this computer. */
+/** Pauses syncing the account, or resumes it. */
+export function pauseSyncing(accountId: string, paused: boolean) {
+  try {
+    Core.pauseSyncing(accountId, paused);
+    showConfirmation(paused ? "Syncing paused" : "Syncing again");
+  } catch (error) {
+    showConfirmation(messageOf(error));
+  }
+}
+
 export function removeAccount(accountId: string) {
   try {
     Core.removeAccount(accountId);
@@ -640,8 +695,6 @@ function accountsAdded() {
 
 function setConversation(screen: ConversationScreen | null) {
   openConversation.set(screen);
-  const shown = screen?.shownMessage;
-  if (shown?.hasRemoteImages && shown.alwaysLoadImagesFromSender && !imagesAreLoaded()) loadImages();
 }
 
 export function searchNotes(search: string) {
@@ -757,7 +810,13 @@ function readScreensOnDisplay() {
     if (event) shownEventDetail.set(readEventDetail(event.eventId));
   }
   const shown = openConversation();
-  if (shown) setConversation(readConversationScreen(shown.conversationId, shown.shownMessage.messageId));
+  if (shown) {
+    const screen = readConversationScreen(shown.conversationId, null);
+    setConversation(screen);
+    // A new email in the open conversation shows open.
+    const newest = screen?.shownMessage.messageId;
+    if (newest && newest !== shown.shownMessage.messageId && !messageIsOpen(newest)) toggleMessage(newest);
+  }
 }
 
 function messageOf(error: unknown) {

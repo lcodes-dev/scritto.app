@@ -114,6 +114,8 @@ pub struct Scritto {
     browser_sign_in: Mutex<Option<SignInInProgress>>,
     /// The accounts with a sync loop, once syncing started.
     syncing_accounts: Mutex<Option<HashSet<String>>>,
+    /// Accounts in the middle of a sync pass, for the sidebar.
+    syncing_now: Mutex<HashSet<String>>,
     /// Emails an AI app wrote through the MCP server, for the app to open.
     drafts_to_show: Mutex<Vec<String>>,
     /// Where `scritto-mcp` finds the port and key while the MCP server listens.
@@ -161,6 +163,7 @@ impl Scritto {
             user_change_number: watch::Sender::new(0),
             browser_sign_in: Mutex::new(None),
             syncing_accounts: Mutex::new(None),
+            syncing_now: Mutex::default(),
             drafts_to_show: Mutex::default(),
             mcp_key_file: None,
             mcp_listening_since: Mutex::default(),
@@ -186,7 +189,17 @@ impl Scritto {
     }
 
     pub fn read_sidebar_screen(&self) -> Result<SidebarScreen> {
-        sidebar::read_sidebar_screen(&self.screens(), &self.now())
+        let mut screen = sidebar::read_sidebar_screen(&self.screens(), &self.now())?;
+        let syncing_now = self.syncing_now.lock().unwrap();
+        for account in &mut screen.accounts {
+            if syncing_now.contains(&account.account_id) && !account.is_paused {
+                account.is_syncing = true;
+                if !account.has_sync_problem {
+                    account.sync_status = "Syncing now…".to_owned();
+                }
+            }
+        }
+        Ok(screen)
     }
 
     pub fn read_today_screen(&self) -> Result<TodayScreen> {
@@ -232,6 +245,17 @@ impl Scritto {
             self.look_up_brand_logo_once(conversation::sender_domain(&screen.shown_message.sender_address))?;
         }
         Ok(screen)
+    }
+
+    /// One message of a conversation as it shows open.
+    pub fn read_message(self: &Arc<Self>, message_id: &str) -> Result<Option<ShownMessage>> {
+        let message = conversation::read_message(&self.screens(), &self.vault_folder, message_id, &self.now())?;
+        if let Some(message) = &message
+            && message.sender_is_verified
+        {
+            self.look_up_brand_logo_once(conversation::sender_domain(&message.sender_address))?;
+        }
+        Ok(message)
     }
 
     /// Runs in the background; the screen is read again once the logo arrives.
@@ -367,6 +391,17 @@ impl Scritto {
         accounts::archive_account(&self.changes(), account_id)?;
         self.secrets.remove(account_id).ok();
         self.announce_change_by_person();
+        Ok(())
+    }
+
+    /// Pauses syncing the account (Scritto stops talking to its server at
+    /// once), or resumes it.
+    pub fn pause_syncing(self: &Arc<Self>, account_id: &str, paused: bool) -> Result<()> {
+        accounts::pause_syncing(&self.changes(), account_id, paused)?;
+        self.announce_change_by_person();
+        if !paused {
+            self.start_syncing_account(account_id);
+        }
         Ok(())
     }
 
@@ -1338,7 +1373,11 @@ impl Scritto {
                 return;
             }
             let mut has_synced = false;
-            let result = self.sync_until_disconnected(&account_id, &mut has_synced).await;
+            let result = tokio::select! {
+                result = self.sync_until_disconnected(&account_id, &mut has_synced) => result,
+                // Paused, archived or removed: stop talking to the server now.
+                _ = self.wait_until_not_synced(&account_id) => continue,
+            };
             if has_synced {
                 wait_after_problem = Duration::from_secs(30);
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -1368,7 +1407,9 @@ impl Scritto {
         let can_idle = session.capabilities().await?.has_str("IDLE");
         loop {
             let seen_user_change = *self.user_change_number.borrow();
+            let syncing = self.syncing_now(account_id);
             mail_sync::sync_account(self, account_id, &mut session, &abilities).await?;
+            drop(syncing);
             accounts::record_sync_result(&self.changes(), account_id, None)?;
             *has_synced = true;
             self.announce_change();
@@ -1401,7 +1442,9 @@ impl Scritto {
     ) -> Result<()> {
         loop {
             let seen_user_change = *self.user_change_number.borrow();
+            let syncing = self.syncing_now(account_id);
             jmap_sync::sync_account(self, account_id, client).await?;
+            drop(syncing);
             accounts::record_sync_result(&self.changes(), account_id, None)?;
             *has_synced = true;
             self.announce_change();
@@ -1448,6 +1491,28 @@ impl Scritto {
             self.secrets.save(account_id, new_refresh_token)?;
         }
         Ok(fresh.access_token)
+    }
+
+    /// Returns once the person paused, archived or removed the account.
+    async fn wait_until_not_synced(&self, account_id: &str) {
+        loop {
+            let seen_user_change = *self.user_change_number.borrow();
+            let still_syncs = accounts::accounts_to_sync(&self.screens()).is_ok_and(|ids| ids.iter().any(|id| id == account_id));
+            if !still_syncs {
+                return;
+            }
+            self.wait_for_user_change(seen_user_change).await;
+        }
+    }
+
+    /// Marks the account as syncing until the returned guard goes away.
+    fn syncing_now(&self, account_id: &str) -> SyncingNow<'_> {
+        self.syncing_now.lock().unwrap().insert(account_id.to_owned());
+        self.announce_change();
+        SyncingNow {
+            scritto: self,
+            account_id: account_id.to_owned(),
+        }
     }
 
     async fn wait_for_user_change(&self, seen_user_change: u32) {
@@ -1522,4 +1587,17 @@ fn computer_name() -> String {
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| format!("{} computer", std::env::consts::OS))
+}
+
+/// While it lives, the sidebar shows its account as syncing.
+struct SyncingNow<'a> {
+    scritto: &'a Scritto,
+    account_id: String,
+}
+
+impl Drop for SyncingNow<'_> {
+    fn drop(&mut self) {
+        self.scritto.syncing_now.lock().unwrap().remove(&self.account_id);
+        self.scritto.announce_change();
+    }
 }

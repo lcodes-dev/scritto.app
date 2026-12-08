@@ -98,6 +98,11 @@ impl Core {
         scritto()?.sign_in_again_with_password(&account_id, &password).await
     }
 
+    /// Pauses syncing the account, or resumes it.
+    pub fn pause_syncing(account_id: String, paused: bool) -> Result<()> {
+        scritto()?.pause_syncing(&account_id, paused)
+    }
+
     /// Deletes the account and its mail from this computer.
     pub fn remove_account(account_id: String) -> Result<()> {
         scritto()?.remove_account(&account_id)
@@ -137,6 +142,11 @@ impl Core {
     /// One conversation showing `shown_message_id` (or its newest message), or null once it's gone.
     pub fn read_conversation_screen(conversation_id: String, shown_message_id: Option<String>) -> Result<JsonValue> {
         to_json(scritto()?.read_conversation_screen(&conversation_id, shown_message_id.as_deref())?)
+    }
+
+    /// One message of a conversation as it shows open, or null once it is gone.
+    pub fn read_message(message_id: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_message(&message_id)?)
     }
 
     /// The email's HTML with the images from other websites put in.

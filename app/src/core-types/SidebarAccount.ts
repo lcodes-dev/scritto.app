@@ -4,7 +4,15 @@ export type SidebarAccount = { accountId: string, name: string, emailAddress: st
 /**
  * "Up to date, 09:41", or what went wrong the last time.
  */
-syncStatus: string, hasSyncProblem: boolean, isArchived: boolean, 
+syncStatus: string, hasSyncProblem: boolean, 
+/**
+ * Scritto is talking to its server right now: getting or sending changes.
+ */
+isSyncing: boolean, 
+/**
+ * The person paused syncing it.
+ */
+isPaused: boolean, isArchived: boolean, 
 /**
  * "browser", "password", or "" when it doesn't sign in (demo mail).
  */

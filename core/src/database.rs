@@ -17,7 +17,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0011_invitations.sql"),
     include_str!("../migrations/0012_claude_code_and_codex.sql"),
     include_str!("../migrations/0013_bundle_model.sql"),
+    include_str!("../migrations/0014_merge_conversations.sql"),
+    include_str!("../migrations/0015_pause_syncing.sql"),
 ];
+
+/// The migration that made conversations merge: mail saved before it may sit in
+/// several conversations that belong together.
+const CONVERSATIONS_MERGE_FROM: usize = 14;
 
 pub fn open_database(database_file: &Path) -> Result<Connection> {
     let connection = Connection::open(database_file).with_context(|| format!("opening {}", database_file.display()))?;
@@ -35,6 +41,9 @@ pub fn bring_schema_up_to_date(connection: &mut Connection) -> Result<()> {
         transaction
             .execute_batch(migration)
             .with_context(|| format!("applying migration {}", index + 1))?;
+    }
+    if applied > 0 && (applied as usize) < CONVERSATIONS_MERGE_FROM {
+        crate::mail_store::join_split_conversations(&transaction).context("joining split conversations")?;
     }
     transaction.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
     transaction.commit()?;

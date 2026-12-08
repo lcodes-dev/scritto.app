@@ -24,7 +24,7 @@ import { TodayPage } from "./src/pages/TodayPage";
 import { TodoPage } from "./src/pages/TodoPage";
 import { Sidebar } from "./src/Sidebar";
 import {
-  closeConversation,
+  goBack,
   conversation,
   draftsToShow,
   goToPage,
@@ -47,7 +47,7 @@ keymap.bind("mod+4", () => goToPage("calendar"));
 keymap.bind("mod+5", () => goToPage("notes"));
 keymap.bind("mod+6", () => goToPage("later"));
 keymap.bind("mod+k", openCommandPalette);
-keymap.bind("escape", closeConversation);
+keymap.bind("escape", goBack);
 keymap.bind("mod+z", undoLastAction);
 keymap.bind("mod+n", () => writeEmail({ type: "new" }));
 keymap.bind("c", () => writeEmail({ type: "new" }));

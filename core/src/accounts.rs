@@ -219,11 +219,23 @@ pub const NOT_IN_AN_ARCHIVED_ACCOUNT: &str =
 
 pub fn accounts_to_sync(connection: &Connection) -> Result<Vec<String>> {
     let mut statement = connection
-        .prepare("SELECT id FROM accounts WHERE provider != 'demo' AND archived_at IS NULL ORDER BY created_at")?;
+        .prepare(
+            "SELECT id FROM accounts WHERE provider != 'demo' AND archived_at IS NULL AND sync_paused = 0
+             ORDER BY created_at",
+        )?;
     let account_ids = statement
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     Ok(account_ids)
+}
+
+/// Pauses syncing the account, or resumes it.
+pub fn pause_syncing(connection: &Connection, account_id: &str, paused: bool) -> Result<()> {
+    connection.execute(
+        "UPDATE accounts SET sync_paused = ?2 WHERE id = ?1",
+        rusqlite::params![account_id, paused],
+    )?;
+    Ok(())
 }
 
 pub fn record_sync_result(connection: &Connection, account_id: &str, problem: Option<&str>) -> Result<()> {
