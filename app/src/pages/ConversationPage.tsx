@@ -266,22 +266,26 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
     <View
       class={`overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm ${dimmed() ? "opacity-40" : ""}`}
     >
-      <BaseButton
-        onPress={() => toggleMessage(message().messageId)}
-        accessibilityLabel={`${message().isUnread ? "Unread. " : ""}${message().senderName}, ${message().timeLabel}${open() ? ", open" : ""}`}
-        class="flex-row items-start gap-3 px-5 pb-3 pt-3.5 hover:bg-hover"
-      >
-        <Avatar name={message().senderName} size={34} logo={open()?.brandLogo} />
-        <View class="flex-1 gap-0.5">
-          <View class="flex-row items-center gap-1.5">
-            <If when={message().isUnread}>
-              <View accessibilityLabel="Unread" class="h-2 w-2 rounded-full bg-primary" />
-            </If>
+      {/* The names and the rest of the header are side by side, not one inside
+          the other, so pressing the names doesn't also fold the email. */}
+      <View class="flex-row items-stretch">
+        <BaseButton
+          onPress={() => toggleMessage(message().messageId)}
+          accessibilityLabel={`${message().isUnread ? "Unread. " : ""}${message().senderName}, ${message().timeLabel}${open() ? ", open" : ""}`}
+          class="pb-3 pl-5 pr-3 pt-3.5"
+        >
+          <Avatar name={message().senderName} size={34} logo={open()?.brandLogo} />
+        </BaseButton>
+        <View class="min-w-0 flex-1 pt-3.5">
+          <View class="flex-row items-stretch">
             <BaseButton
               onPress={toggleAddresses}
               accessibilityLabel={showsAddresses() ? "Hide the addresses" : "Show the addresses"}
-              class="shrink flex-row rounded-md px-1 -mx-1 hover:bg-selected"
+              class="-mx-1 min-w-0 shrink flex-row items-center gap-1.5 overflow-hidden rounded-md px-1 hover:bg-hover"
             >
+              <If when={message().isUnread}>
+                <View accessibilityLabel="Unread" class="h-2 w-2 rounded-full bg-primary" />
+              </If>
               <Text class="line-clamp-1 text-[13.5px] text-foreground">
                 <Text class="font-semibold">{message().senderName}</Text>
                 <If when={open()}>
@@ -289,40 +293,57 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
                 </If>
               </Text>
             </BaseButton>
-            <View class="flex-1" />
-            <If when={open()?.senderIsVerified}>
-              <View accessibilityLabel="Verified sender" class="flex-row">
-                <Icon name="verified" size={14} color="primary" />
-              </View>
-            </If>
-            <If when={message().attachmentNames.length > 0}>
-              <Icon name="attachment" size={13} color="faint" />
-            </If>
-            <Text class="text-[12px] text-faint">{open() ? message().dateLabel : message().timeLabel}</Text>
+            <BaseButton
+              onPress={() => toggleMessage(message().messageId)}
+              accessibilityLabel={open() ? "Fold" : "Open"}
+              class="flex-1 flex-row items-center justify-end gap-1.5 pl-3 pr-5"
+            >
+              <If when={open()?.senderIsVerified}>
+                <View accessibilityLabel="Verified sender" class="flex-row">
+                  <Icon name="verified" size={14} color="primary" />
+                </View>
+              </If>
+              <If when={message().attachmentNames.length > 0}>
+                <Icon name="attachment" size={13} color="faint" />
+              </If>
+              <Text class="text-[12px] text-faint">{open() ? message().dateLabel : message().timeLabel}</Text>
+            </BaseButton>
           </View>
           <If
             when={open()}
-            else={<Text class="line-clamp-1 text-[13.5px] text-muted-foreground">{message().preview}</Text>}
+            else={
+              <BaseButton
+                onPress={() => toggleMessage(message().messageId)}
+                class="gap-1 pb-3 pr-5 pt-0.5"
+              >
+                <Text class="line-clamp-1 text-[13.5px] text-muted-foreground">{message().preview}</Text>
+                <If when={message().attachmentNames.length > 0}>
+                  <View class="pt-1">
+                    <AttachmentPills names={message().attachmentNames} messageId={message().messageId} />
+                  </View>
+                </If>
+              </BaseButton>
+            }
           >
-            <If when={!showsAddresses()}>
-              <View class="flex-row">
+            <View class="flex-row items-stretch">
+              <If when={!showsAddresses()}>
                 <BaseButton
                   onPress={toggleAddresses}
                   accessibilityLabel="Show the addresses"
-                  class="shrink flex-row rounded-md px-1 -mx-1 hover:bg-selected"
+                  class="-mx-1 mb-3 mt-0.5 min-w-0 shrink flex-row overflow-hidden rounded-md px-1 hover:bg-hover"
                 >
                   <Text class="line-clamp-1 text-[13.5px] text-muted-foreground">{`to ${message().recipients}`}</Text>
                 </BaseButton>
-              </View>
-            </If>
-          </If>
-          <If when={!open() && message().attachmentNames.length > 0}>
-            <View class="pt-1">
-              <AttachmentPills names={message().attachmentNames} messageId={message().messageId} />
+              </If>
+              <BaseButton
+                onPress={() => toggleMessage(message().messageId)}
+                accessibilityLabel="Fold"
+                class="min-h-[12px] flex-1"
+              />
             </View>
           </If>
         </View>
-      </BaseButton>
+      </View>
       <If when={showsAddresses() ? open() : null}>
         {(shown) => <AddressLines lines={shown().addressLines} onHide={toggleAddresses} />}
       </If>
