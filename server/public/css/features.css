@@ -83,9 +83,9 @@
 .cmd.on{background:var(--t-card);box-shadow:0 0 0 1px var(--t-line);}
 .pal-list{padding-bottom:8px;}
 .offl{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:36px;padding-top:28px;border-top:1px solid rgb(255 240 220/.1);max-width:620px;}
-.offl h5{font-size:13.5px;font-weight:600;color:#f1ece5;display:flex;align-items:center;gap:7px;}
-.offl h5 svg{width:15px;height:15px;color:#f0a868;}
-.offl h5.need svg{color:#6f685f;}
+.offl h3{margin:1.67em 0;font-size:13.5px;font-weight:600;color:#f1ece5;display:flex;align-items:center;gap:7px;}
+.offl h3 svg{width:15px;height:15px;color:#f0a868;}
+.offl h3.need svg{color:#6f685f;}
 .offl ul{list-style:none;margin-top:10px;display:grid;gap:6px;color:#a69e93;font-size:14px;}
 #section-index svg{width:15px;height:15px;color:#9fc7a9;}
 

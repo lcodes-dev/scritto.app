@@ -1,6 +1,6 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Features"}}<link rel="stylesheet" href="/css/features.css">{{end}}
+{{define "head"}}{{head "Features: mail linked to to-dos, notes and calendar"}}<link rel="stylesheet" href="/css/features.css">{{end}}
 
 {{define "content"}}
 <section id="fhero"><div class="wrap">
@@ -27,7 +27,7 @@
     <h2 class="serif">One email, <em>and everything it touches.</em></h2></div>
     <p>Open a thread and see the issue it's about, the to-do you made from it, your notes and the meeting where you'll talk it over. Open any of those and the email is one click away.</p>
   </div>
-  <div class="hub-win th-paper">
+  <div class="hub-win th-paper" role="img" aria-label="An email in Scritto, with its linked to-do, event, note and issue beside it">
     <div class="hub-mail">
       <div class="hub-bar"><i></i><i></i><i></i><span>Inbox</span><em>Work · 3 of 19</em></div>
       <div class="hub-subj">Checkout fails on Safari after the update</div>
@@ -240,7 +240,7 @@
       <h3>Notes that know <em>what they're about.</em></h3>
       <p>Write down what you agreed on a call, or keep what matters from a long thread. A note stays linked to its mail, its meeting and its issue.</p>
     </div>
-    <div class="mini note">
+    <div class="mini note" aria-hidden="true">
       <h4>Safari checkout, what we know</h4>
       <p>Started after Tuesday's release. Only Safari 17. Kiara needs a date before Friday; call booked for 11:30.</p>
       <div class="lk"><div class="ic">{{icon "envelope" "micro"}}</div><b>Checkout fails on Safari after the update</b><span><code>Mail</code>Kiara Rossi · Thu 09:42</span></div>
@@ -318,8 +318,8 @@
     <p>Scritto connects from your computer straight to Gmail, iCloud or your own IMAP host, and to GitHub, Jira and Linear. Nothing passes through us, and there's no Scritto account to make.</p>
     <p>Every message lands in a local archive. Browse and search ten years of mail on a train with no signal, and keep what you've received even if the server deletes it.</p>
     <div class="offl">
-  <div><h5>{{icon "wifi" "micro"}}Works offline</h5><ul><li>Browse the mail archive</li><li>Search every account</li><li>Read tasks, notes and calendar</li></ul></div>
-  <div><h5 class="need">{{icon "signal" "micro"}}Needs a connection</h5><ul><li>Sending new mail</li><li>Replying</li><li>Syncing issues and accounts</li></ul></div>
+  <div><h3>{{icon "wifi" "micro"}}Works offline</h3><ul><li>Browse the mail archive</li><li>Search every account</li><li>Read tasks, notes and calendar</li></ul></div>
+  <div><h3 class="need">{{icon "signal" "micro"}}Needs a connection</h3><ul><li>Sending new mail</li><li>Replying</li><li>Syncing issues and accounts</li></ul></div>
 </div>
   </div>
   <div class="flow">

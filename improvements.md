@@ -71,6 +71,11 @@
     hidden).
   Codes made by hand (`SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- anna@example.com`)
   still work, without the server.
+  - Search engines: canonical links, social previews, the sitemap and robots.txt take their addresses from
+    `APP_URL`, so it must be `https://scritto.app`. In Caddy, add `encode zstd gzip` (the home page is 150 KB of
+    HTML, 15 KB compressed) and `header /fonts/* Cache-Control "public, max-age=31536000"`. Once live, add
+    scritto.app to Google Search Console and Bing Webmaster Tools and submit `https://scritto.app/sitemap.xml`.
+    The social card is `server/public/social-card.png` (1200 × 630).
 - **Releases.** Pushing a tag like `v0.1.0` (the same version as `app/nsh.json`) runs `.github/workflows/release.yml`,
   which builds, signs and publishes on a public repository, since this one is private and the app downloads
   updates from there. To set it up once:

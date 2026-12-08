@@ -1,6 +1,6 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Scritto: your mail, tasks and notes, all connected"}}{{end}}
+{{define "head"}}{{head "Scritto: email, to-dos, notes and calendar for Mac and Linux"}}{{end}}
 
 {{define "content"}}
 <section id="hero">
@@ -179,7 +179,7 @@
     <div class="a-todo"><i></i>Reply to Elena about January</div>
     <div class="a-todo"><i></i>Renew the domain</div>
   </aside></div>
-<div class="app th-sage" id="hero-app">
+<div class="app th-sage" id="hero-app" role="img" aria-label="Scritto's Today page, with what needs you, what's coming up and your to-dos">
   <aside class="a-side">
     <div class="a-dots"><i></i><i></i><i></i></div>
     <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
@@ -231,7 +231,7 @@
     <h2 class="serif">One email, <em>and everything it touches.</em></h2></div>
     <p>Open a thread and see the issue it's about, the to-do you made from it, your notes and the meeting where you'll talk it over. Open any of those and the email is one click away.</p>
   </div>
-  <div class="hub-win th-paper">
+  <div class="hub-win th-paper" role="img" aria-label="An email in Scritto, with its linked to-do, event, note and issue beside it">
     <div class="hub-mail">
       <div class="hub-bar"><i></i><i></i><i></i><span>Inbox</span><em>Work · 3 of 19</em></div>
       <div class="hub-subj">Checkout fails on Safari after the update</div>
@@ -364,7 +364,7 @@
     <p>Scritto is where your whole day comes together, so it should look like it belongs to you: warm paper, a quiet night, or a colour that suits you.</p>
   </div>
   <div class="tw-grid">
-    <div class="tw paper th-paper"><div class="tw-name"><i></i>Paper<small>Default</small></div><p>Warm off-white, like a good notebook.</p><div class="tw-win"><div class="app th-paper"><aside class="a-side">
+    <div class="tw paper th-paper"><div class="tw-name"><i></i>Paper<small>Default</small></div><p>Warm off-white, like a good notebook.</p><div class="tw-win" aria-hidden="true"><div class="app th-paper"><aside class="a-side">
     <div class="a-dots"><i></i><i></i><i></i></div>
     <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
     <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
@@ -405,7 +405,7 @@
     <div class="a-todo"><i></i>Reply to Elena about January</div>
     <div class="a-todo"><i></i>Renew the domain</div>
   </aside></div></div></div>
-    <div class="tw night th-night"><div class="tw-name"><i></i>Night<small>Dark</small></div><p>Soft charcoal for late replies.</p><div class="tw-win"><div class="app th-night"><aside class="a-side">
+    <div class="tw night th-night"><div class="tw-name"><i></i>Night<small>Dark</small></div><p>Soft charcoal for late replies.</p><div class="tw-win" aria-hidden="true"><div class="app th-night"><aside class="a-side">
     <div class="a-dots"><i></i><i></i><i></i></div>
     <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
     <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
@@ -446,7 +446,7 @@
     <div class="a-todo"><i></i>Reply to Elena about January</div>
     <div class="a-todo"><i></i>Renew the domain</div>
   </aside></div></div></div>
-    <div class="tw sage th-sage"><div class="tw-name"><i></i>Sage<small>Light</small></div><p>Green and calm, easy on the eyes.</p><div class="tw-win"><div class="app th-sage"><aside class="a-side">
+    <div class="tw sage th-sage"><div class="tw-name"><i></i>Sage<small>Light</small></div><p>Green and calm, easy on the eyes.</p><div class="tw-win" aria-hidden="true"><div class="app th-sage"><aside class="a-side">
     <div class="a-dots"><i></i><i></i><i></i></div>
     <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
     <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
@@ -487,7 +487,7 @@
     <div class="a-todo"><i></i>Reply to Elena about January</div>
     <div class="a-todo"><i></i>Renew the domain</div>
   </aside></div></div></div>
-    <div class="tw harbour th-harbour"><div class="tw-name"><i></i>Harbour<small>Light</small></div><p>Crisp blue, for a tidy morning.</p><div class="tw-win"><div class="app th-harbour"><aside class="a-side">
+    <div class="tw harbour th-harbour"><div class="tw-name"><i></i>Harbour<small>Light</small></div><p>Crisp blue, for a tidy morning.</p><div class="tw-win" aria-hidden="true"><div class="app th-harbour"><aside class="a-side">
     <div class="a-dots"><i></i><i></i><i></i></div>
     <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
     <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
@@ -528,7 +528,7 @@
     <div class="a-todo"><i></i>Reply to Elena about January</div>
     <div class="a-todo"><i></i>Renew the domain</div>
   </aside></div></div></div>
-    <div class="tw clay th-clay"><div class="tw-name"><i></i>Clay<small>Light</small></div><p>Terracotta warmth, sunny all day.</p><div class="tw-win"><div class="app th-clay"><aside class="a-side">
+    <div class="tw clay th-clay"><div class="tw-name"><i></i>Clay<small>Light</small></div><p>Terracotta warmth, sunny all day.</p><div class="tw-win" aria-hidden="true"><div class="app th-clay"><aside class="a-side">
     <div class="a-dots"><i></i><i></i><i></i></div>
     <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
     <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>
@@ -569,7 +569,7 @@
     <div class="a-todo"><i></i>Reply to Elena about January</div>
     <div class="a-todo"><i></i>Renew the domain</div>
   </aside></div></div></div>
-    <div class="tw lilac th-lilac"><div class="tw-name"><i></i>Lilac<small>Light</small></div><p>A soft violet with a bit of character.</p><div class="tw-win"><div class="app th-lilac"><aside class="a-side">
+    <div class="tw lilac th-lilac"><div class="tw-name"><i></i>Lilac<small>Light</small></div><p>A soft violet with a bit of character.</p><div class="tw-win" aria-hidden="true"><div class="app th-lilac"><aside class="a-side">
     <div class="a-dots"><i></i><i></i><i></i></div>
     <div class="a-search">{{icon "magnifying-glass" "micro"}}Search<kbd>⌘K</kbd></div>
     <div class="a-row on">{{icon "sun" "outline"}}Today<span class="n hot">17</span></div>

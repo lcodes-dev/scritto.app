@@ -28,7 +28,7 @@ body{background:var(--cream);}
 .ct-foot p{color:#a59d91;font-size:12.5px;line-height:17px;}
 .ct-foot .btn{margin-left:auto;height:44px;padding:0 22px;font-size:14.5px;}
 .ct-side{background:var(--band-2);padding:36px 28px;display:flex;flex-direction:column;gap:28px;}
-.ct-side h4{font-size:13px;font-weight:500;color:#8a7a66;margin-bottom:8px;}
+.ct-side h3{margin:1.33em 0;font-size:13px;font-weight:500;color:#8a7a66;margin-bottom:8px;}
 .ct-mail{font-family:Fraunces,serif;font-weight:700;font-size:21px;line-height:26px;letter-spacing:-0.01em;color:var(--ink);text-decoration:none;}
 .ct-side p{color:#5d5348;font-size:14px;line-height:21px;}
 .who{display:flex;gap:12px;align-items:center;}

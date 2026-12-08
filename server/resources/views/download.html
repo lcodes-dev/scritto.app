@@ -1,6 +1,6 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Download"}}<link rel="stylesheet" href="/css/download.css">{{end}}
+{{define "head"}}{{head "Download for Mac and Linux"}}<link rel="stylesheet" href="/css/download.css">{{end}}
 
 {{define "content"}}
 <section id="dl-head"><div class="wrap">
@@ -8,19 +8,19 @@
   <h1 class="serif">Download Scritto. <em>Free to try.</em></h1>
   <p class="lede">For Mac and Linux. Try it free for 7 days with your own accounts, then buy a licence to keep it.</p>
   <div id="dl-cards"><div class="dcard" id="mac-card">
-  <div class="top"><span class="pic">{{icon "computer-desktop" "outline"}}</span><h3>Mac</h3></div>
+  <div class="top"><span class="pic">{{icon "computer-desktop" "outline"}}</span><h2>Mac</h2></div>
   <p class="sub">One universal app for Apple silicon and Intel. Open the .zip and drag Scritto into Applications.</p>
   <div class="main"><a class="btn lg ink" href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "mini"}}Download for Mac</a>{{with .MacDownload}}{{if .FileName}}<div class="file"><b>{{.FileName}}</b>{{.Size}}</div>{{end}}{{end}}</div>
-  <div class="req"><h4>Requirements</h4><ul>
+  <div class="req"><h3>Requirements</h3><ul>
     <li>{{icon "check" "mini"}}macOS 14 Sonoma or later</li>
     <li>{{icon "check" "mini"}}Apple silicon or Intel, the same download</li>
   </ul></div>
 </div>
 <div class="dcard" id="linux-card">
-  <div class="top"><span class="pic">{{icon "command-line" "outline"}}</span><h3>Linux</h3></div>
+  <div class="top"><span class="pic">{{icon "command-line" "outline"}}</span><h2>Linux</h2></div>
   <p class="sub">One AppImage for any distribution. Runs on Wayland and X11.</p>
   <div class="pkg"><span class="fmt">.AppImage</span><div class="what"><b>Any distribution</b>Nothing to install{{with .LinuxAppImage}}{{if .FileName}} · {{.Size}}{{end}}{{end}}</div><a class="btn line" href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "mini"}}Download</a></div>
-  <div class="req" style="padding-top:8px"><h4>Requirements</h4><ul>
+  <div class="req" style="padding-top:8px"><h3>Requirements</h3><ul>
     <li>{{icon "check" "mini"}}64-bit x86 (x86_64), Wayland or X11</li>
   </ul></div>
 </div></div>
