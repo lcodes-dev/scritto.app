@@ -286,7 +286,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
               <If when={message().isUnread}>
                 <View accessibilityLabel="Unread" class="h-2 w-2 rounded-full bg-primary" />
               </If>
-              <Text class="line-clamp-1 text-[13.5px] text-foreground">
+              <Text class="line-clamp-1 min-w-0 shrink text-[13.5px] text-foreground">
                 <Text class="font-semibold">{message().senderName}</Text>
                 <If when={open()}>
                   <Text class="text-muted-foreground">{`  ${message().senderAddress}`}</Text>
@@ -332,7 +332,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
                   accessibilityLabel="Show the addresses"
                   class="-mx-1 mb-3 mt-0.5 min-w-0 shrink flex-row overflow-hidden rounded-md px-1 hover:bg-hover"
                 >
-                  <Text class="line-clamp-1 text-[13.5px] text-muted-foreground">{`to ${message().recipients}`}</Text>
+                  <Text class="line-clamp-1 min-w-0 shrink text-[13.5px] text-muted-foreground">{`to ${message().recipients}`}</Text>
                 </BaseButton>
               </If>
               <BaseButton
