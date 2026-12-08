@@ -40,6 +40,7 @@ func PublicPage(site, path, description string) head.Head {
 	return head.Head{
 		Description: description,
 		Canonical:   head.CanonicalURL(site + path),
+		Meta:        map[string]string{"og:url": site + path},
 		Images: []head.Image{{
 			URL:    site + "/social-card.png",
 			Alt:    "Scritto: your mail, tasks and notes, all connected.",

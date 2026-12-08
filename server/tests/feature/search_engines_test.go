@@ -28,7 +28,9 @@ func TestEveryMarketingPageHasItsOwnTitleDescriptionAndAddress(t *testing.T) {
 	client.Get("/pricing?utm_source=newsletter").AssertOK().
 		AssertTitle("Pricing: 49 EUR once, no subscription · Scritto").
 		AssertMeta("description", "Scritto costs 49 EUR once, with no subscription. One licence for Mac and Linux, every account and integration included. Try it free for 7 days.").
-		AssertLink("canonical", "https://scritto.app/pricing")
+		AssertLink("canonical", "https://scritto.app/pricing").
+		AssertMeta("og:url", "https://scritto.app/pricing").
+		AssertMeta("twitter:image", "https://scritto.app/social-card.png")
 	client.Get("/features").AssertOK().AssertLink("canonical", "https://scritto.app/features")
 	client.Get("/download").AssertOK().AssertLink("canonical", "https://scritto.app/download")
 }
