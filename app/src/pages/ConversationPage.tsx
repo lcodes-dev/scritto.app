@@ -288,9 +288,6 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
               </If>
               <Text class="line-clamp-1 min-w-0 shrink text-[13.5px] text-foreground">
                 <Text class="font-semibold">{message().senderName}</Text>
-                <If when={open()}>
-                  <Text class="text-muted-foreground">{`  ${message().senderAddress}`}</Text>
-                </If>
               </Text>
             </BaseButton>
             <BaseButton
