@@ -1,4 +1,4 @@
-// The app's buttons. Plain and bordered by default; blue only for a final confirm.
+// The app's buttons. Plain and bordered by default; in the theme's accent only for a final confirm.
 import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
@@ -23,8 +23,8 @@ const LOOKS: Record<ButtonLook, { box: string; label: string }> = {
     label: "text-destructive",
   },
   confirm: {
-    box: "bg-confirm hover:opacity-90 active:opacity-80",
-    label: "text-confirm-foreground",
+    box: "bg-primary hover:opacity-90 active:opacity-80",
+    label: "text-primary-foreground",
   },
 };
 
@@ -33,7 +33,7 @@ const ICON_COLORS = {
   quiet: "muted-foreground",
   soft: "primary-soft-foreground",
   danger: "destructive",
-  confirm: "confirm-foreground",
+  confirm: "primary-foreground",
 } as const;
 
 export function Button(props: {

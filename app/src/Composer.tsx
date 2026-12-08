@@ -1,7 +1,7 @@
 // Writing an email, in a window of its own. Everything typed is saved to the
 // draft at once; Send puts it in the outbox, where Undo can still take it back.
 import type { JSX } from "nsh";
-import { signal, Text, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input, Menu } from "nsh/base";
 import { Window } from "nsh/desktop";
 import type { DraftChanges } from "./core-types/DraftChanges";
@@ -16,9 +16,11 @@ import {
   readDraftScreen,
   removeAttachment,
   saveDraft,
+  saveDraftHtml,
   startDraft,
 } from "./store";
 import { Button, PopupTrigger } from "./ui/Button";
+import { createEmailEditor, EmailTextEditor, FormattingButtons } from "./ui/EmailEditor";
 import { Icon } from "./ui/Icon";
 import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
 
@@ -85,10 +87,20 @@ function ComposerFields(props: { draft: DraftScreen }) {
     fields.set({ ...fields(), ...changes });
     saveDraft(draftId, fields());
   };
+  const text = createEmailEditor(props.draft.body);
+  const changeText = () => {
+    change({ body: text.session.getText() });
+    saveDraftHtml(draftId, text.session.getHTML());
+  };
   const chooseSender = (senderAddressId: string) => {
     change({ senderAddressId });
     // The core swaps the signature: show the body with the new one.
-    fields.set({ ...fields(), body: readDraftScreen(draftId)?.body ?? fields().body });
+    const body = readDraftScreen(draftId)?.body ?? fields().body;
+    if (body !== fields().body) {
+      fields.set({ ...fields(), body });
+      text.session.setContent(body);
+      saveDraftHtml(draftId, text.session.getHTML());
+    }
   };
   const close = () => Window.get(windowIdOf(draftId))?.close();
   const send = () => {
@@ -156,15 +168,15 @@ function ComposerFields(props: { draft: DraftScreen }) {
           class="h-8 flex-1 text-[13.5px] font-semibold text-foreground"
         />
       </FieldRow>
-      <Input
-        value={fields().body}
-        onChange={({ value }) => change({ body: value })}
-        multiline
-        autoFocus={fields().to !== ""}
-        ref={(input) => input.setSelection(0)}
-        accessibilityLabel="Message"
-        class="flex-1 px-4 py-3 text-[14px] leading-6 text-foreground"
-      />
+      <Scroll class="flex-1 px-4 py-3">
+        <EmailTextEditor
+          editor={text}
+          label="Message"
+          autoFocus={fields().to !== ""}
+          onChange={changeText}
+          class="min-h-[380px]"
+        />
+      </Scroll>
       <If when={attachments().length > 0}>
         <View class="flex-row flex-wrap gap-1.5 px-4 pb-2">
           <Each of={attachments()} key={(attachment) => attachment.attachmentId}>
@@ -188,6 +200,9 @@ function ComposerFields(props: { draft: DraftScreen }) {
           </Each>
         </View>
       </If>
+      <View class="flex-row items-center border-t border-border px-3 py-1">
+        <FormattingButtons editor={text} />
+      </View>
       <View class="h-[52px] flex-row items-center gap-1.5 border-t border-border px-4">
         <Button label="Send" look="confirm" onPress={send} hint="Undo is possible for a few seconds" />
         <Button label="Attach" icon="attachment" look="quiet" onPress={attach} />

@@ -3,7 +3,7 @@
 // (oldest first, opening and folding on its own, with its own Reply and
 // Forward), then the reply box. The Linked panel sits beside it.
 import { openUrl, Scroll, signal, Text, View, WebView, type WebViewRef } from "nsh";
-import { Button as BaseButton, command, createRichEditor, Menu, RichEditor, type RichCommand, StarterKit } from "nsh/base";
+import { Button as BaseButton, Menu } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
 import type { DraftAttachment } from "../core-types/DraftAttachment";
@@ -43,7 +43,8 @@ import { AddFromEmailPopover } from "../PlanPopovers";
 import { AttachmentCard, AttachmentPills, FileBadge } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
 import { Button, PopupTrigger, ToolbarDivider } from "../ui/Button";
-import { Icon, type IconName } from "../ui/Icon";
+import { createEmailEditor, EditorButton, EmailTextEditor, escapeHtml, FormattingButtons } from "../ui/EmailEditor";
+import { Icon } from "../ui/Icon";
 import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
@@ -438,22 +439,9 @@ function ReplyBox(props: { conversation: ConversationScreen }) {
  * from, the text with its styling, and files. The draft is only made once
  * there is something to keep (a file, or sending). */
 function QuickReply(props: { conversation: ConversationScreen; messageId: string }) {
-  const editor = createRichEditor({ extensions: [StarterKit] });
-  // Goes up with every change, so the buttons show what is on at the caret.
-  const revision = signal(0);
-  editor.on("transaction", () => revision.set(revision() + 1));
-  const isEmpty = () => {
-    revision();
-    return editor.isEmpty;
-  };
-  const isOn = (name: string) => {
-    revision();
-    return editor.isActive(name, null);
-  };
-  const run = (toRun: RichCommand) => {
-    editor.run(toRun);
-    editor.focus();
-  };
+  const text = createEmailEditor();
+  const editor = text.session;
+  const isEmpty = text.isEmpty;
 
   const senders = readReplySenders(props.messageId);
   const senderId = signal(senders.senderAddressId);
@@ -522,27 +510,10 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
           onChoose={(id) => senderId.set(id)}
         />
         <View class="flex-1" />
-        <ReplyToolButton label="Open in a window" icon="popOut" onPress={openInWindow} />
+        <EditorButton label="Open in a window" icon="popOut" onPress={openInWindow} />
       </View>
       <View class="px-3 pt-2">
-        <RichEditor
-          editor={editor}
-          accessibilityLabel="Reply"
-          placeholder={placeholder()}
-          class="min-h-[72px]"
-          classes={{
-            caret: "bg-primary",
-            placeholder: "text-faint",
-            nodes: {
-              paragraph: "py-0.5 text-[13.5px] leading-[21px] text-foreground",
-              bulletList: "pl-5",
-              orderedList: "pl-5",
-              blockquote: "my-1 border-l-[3px] border-border pl-3",
-            },
-            marks: { bold: "font-semibold", italic: "italic", underline: "underline", strike: "line-through" },
-            listMarker: "text-muted-foreground",
-          }}
-        />
+        <EmailTextEditor editor={text} label="Reply" placeholder={placeholder()} />
       </View>
       <If when={suggested() && isEmpty() ? suggested() : null}>
         {(suggestion) => (
@@ -580,16 +551,9 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
         </View>
       </If>
       <View class="flex-row items-center gap-0.5 px-2 pb-2 pt-1">
-        <ReplyToolButton label="Bold (⌘B)" text="B" textClass="font-bold" isOn={isOn("bold")} onPress={() => run(command("toggleBold"))} />
-        <ReplyToolButton label="Italic (⌘I)" text="I" textClass="italic" isOn={isOn("italic")} onPress={() => run(command("toggleItalic"))} />
-        <ReplyToolButton label="Underline (⌘U)" text="U" textClass="underline" isOn={isOn("underline")} onPress={() => run(command("toggleUnderline"))} />
-        <ReplyToolButton label="Strikethrough" text="S" textClass="line-through" isOn={isOn("strike")} onPress={() => run(command("toggleStrike"))} />
+        <FormattingButtons editor={text} />
         <View class="mx-1 h-4 w-px bg-border" />
-        <ReplyToolButton label="Bullets" icon="list" isOn={isOn("bulletList")} onPress={() => run(command("toggleBulletList"))} />
-        <ReplyToolButton label="Numbered list" icon="listNumbered" isOn={isOn("orderedList")} onPress={() => run(command("toggleOrderedList"))} />
-        <ReplyToolButton label="Quote" icon="quote" isOn={isOn("blockquote")} onPress={() => run(command("toggleBlockquote"))} />
-        <View class="mx-1 h-4 w-px bg-border" />
-        <ReplyToolButton label="Attach files" icon="attachment" onPress={attach} />
+        <EditorButton label="Attach files" icon="attachment" onPress={attach} />
         <View class="flex-1" />
         <Button label="Send" look="confirm" onPress={send} hint="Undo is possible for a few seconds" />
       </View>
@@ -622,34 +586,6 @@ function SenderPicker(props: { label: string; choices: SenderChoice[]; onChoose:
       </Menu>
     </If>
   );
-}
-
-function ReplyToolButton(props: {
-  label: string;
-  text?: string;
-  icon?: IconName;
-  textClass?: string;
-  isOn?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <BaseButton
-      onPress={props.onPress}
-      selected={props.isOn ?? false}
-      accessibilityLabel={props.label}
-      tooltip={props.label}
-      class="h-7 min-w-7 items-center justify-center rounded-md px-1.5 hover:bg-hover selected:bg-selected"
-    >
-      <If when={props.icon}>{(icon) => <Icon name={icon()} size={15} color="muted-foreground" />}</If>
-      <If when={props.text}>
-        {(text) => <Text class={`text-[13px] text-muted-foreground ${props.textClass ?? ""}`}>{text()}</Text>}
-      </If>
-    </BaseButton>
-  );
-}
-
-function escapeHtml(text: string) {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 /** What is used less: reply to everyone, forward, unread and trash. */
