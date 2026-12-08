@@ -38,7 +38,7 @@ pub const SWITCHES: [(&str, &str, &str); 6] = [
 ];
 
 /// The looks the app comes in; the first is the one it starts with.
-pub const THEMES: [&str; 6] = ["paper", "graphite", "adwaita", "sage", "midnight", "coral"];
+pub const THEMES: [&str; 6] = ["paper", "night", "sage", "harbour", "clay", "lilac"];
 /// The app's icons in the Dock or app list; the first is the one it ships with.
 pub const APP_ICONS: [&str; 3] = ["paper", "plum", "green"];
 /// Light or dark: "auto" follows the system.
@@ -95,7 +95,9 @@ pub fn read_settings_screen(connection: &Connection) -> Result<SettingsScreen> {
         blocked_senders: blocked_senders(connection)?,
         rule_count: connection.query_row("SELECT count(*) FROM rules", [], |row| row.get(0))?,
         bundle_model_status: String::new(),
-        theme: read_text(connection, "theme")?.unwrap_or_else(|| THEMES[0].to_owned()),
+        theme: read_text(connection, "theme")?
+            .filter(|theme| THEMES.contains(&theme.as_str()))
+            .unwrap_or_else(|| THEMES[0].to_owned()),
         appearance: read_text(connection, "appearance")?.unwrap_or_else(|| APPEARANCES[0].to_owned()),
         app_icon: read_text(connection, "app_icon")?.unwrap_or_else(|| APP_ICONS[0].to_owned()),
     })
