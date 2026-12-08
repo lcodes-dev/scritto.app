@@ -21,6 +21,7 @@ import {
   perform,
   performAndClose,
   readDraftScreen,
+  saveAttachmentsAsZip,
   saveDraft,
   sidebar,
   startDraft,
@@ -256,7 +257,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
           </Text>
           <If when={!open() && message().attachmentNames.length > 0}>
             <View class="pt-1.5">
-              <AttachmentPills names={message().attachmentNames} />
+              <AttachmentPills names={message().attachmentNames} messageId={message().messageId} />
             </View>
           </If>
         </View>
@@ -283,7 +284,7 @@ function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewR
         </View>
       </If>
       <If when={shown().attachmentNames.length > 0}>
-        <AttachmentChips names={shown().attachmentNames} />
+        <AttachmentChips names={shown().attachmentNames} messageId={shown().messageId} />
       </If>
       <If when={shown().hasRemoteImages && !imagesAreLoadedIn(shown().messageId)}>
         <View class="flex-row items-center gap-2 rounded-(--radius) bg-background px-3 py-1.5">
@@ -328,10 +329,21 @@ function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewR
 }
 
 /** The files attached to an email, easy to spot. */
-function AttachmentChips(props: { names: string[] }) {
+function AttachmentChips(props: { names: string[]; messageId: string }) {
   return (
-    <View class="flex-row flex-wrap gap-2">
-      <Each of={props.names}>{(name) => <AttachmentCard name={name()} />}</Each>
+    <View class="flex-row flex-wrap items-center gap-2">
+      <Each of={props.names}>
+        {(name, index) => <AttachmentCard name={name()} messageId={props.messageId} index={index()} />}
+      </Each>
+      <If when={props.names.length > 1}>
+        <Button
+          label="Download all as a zip file"
+          shortLabel="Download all"
+          look="quiet"
+          hint="Saves them in one zip file in Downloads"
+          onPress={() => saveAttachmentsAsZip(props.messageId)}
+        />
+      </If>
     </View>
   );
 }

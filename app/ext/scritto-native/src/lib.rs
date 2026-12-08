@@ -195,6 +195,16 @@ impl Core {
     }
 
     /// Writes the account's mail to an mbox file in Downloads and returns its path.
+    /// Saves the email's attachment in Downloads and opens it; returns where it went.
+    pub fn open_attachment(message_id: String, index: u32) -> Result<String> {
+        scritto()?.open_attachment(&message_id, index as usize, &downloads_folder()?)
+    }
+
+    /// Saves all the email's attachments in one zip file in Downloads; returns where it went.
+    pub fn save_attachments_as_zip(message_id: String) -> Result<String> {
+        scritto()?.save_attachments_as_zip(&message_id, &downloads_folder()?)
+    }
+
     pub fn export_account_as_mbox(account_id: String) -> Result<String> {
         let home_folder = std::path::PathBuf::from(std::env::var("HOME")?);
         let downloads_folder = home_folder.join("Downloads");
@@ -506,4 +516,11 @@ impl Core {
     pub async fn wait_until_something_changes(seen_change_number: u32) -> Result<u32> {
         Ok(scritto()?.wait_until_something_changes(seen_change_number).await)
     }
+}
+
+/// Downloads, or the home folder where there is none.
+fn downloads_folder() -> Result<std::path::PathBuf> {
+    let home_folder = std::path::PathBuf::from(std::env::var("HOME")?);
+    let downloads_folder = home_folder.join("Downloads");
+    Ok(if downloads_folder.is_dir() { downloads_folder } else { home_folder })
 }

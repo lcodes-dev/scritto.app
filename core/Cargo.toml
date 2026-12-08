@@ -34,6 +34,7 @@ tract-onnx = "0.23"
 ts-rs = "12"
 ulid = "3"
 url = "2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 insta = { version = "1", features = ["yaml", "redactions"] }

@@ -247,6 +247,22 @@ impl Scritto {
         Ok(screen)
     }
 
+    /// Saves an attachment of the message in `folder` and opens it with the
+    /// app the computer opens such files with; returns where it was saved.
+    pub fn open_attachment(&self, message_id: &str, index: usize, folder: &Path) -> Result<String> {
+        let path = conversation::save_attachment(&self.screens(), &self.vault_folder, message_id, index, folder)?;
+        open_with_default_app(&path)?;
+        Ok(path.display().to_string())
+    }
+
+    /// Saves all the message's attachments in one zip file in `folder` and
+    /// shows it in the file manager; returns where it was saved.
+    pub fn save_attachments_as_zip(&self, message_id: &str, folder: &Path) -> Result<String> {
+        let path = conversation::save_attachments_as_zip(&self.screens(), &self.vault_folder, message_id, folder)?;
+        show_in_file_manager(&path)?;
+        Ok(path.display().to_string())
+    }
+
     /// One message of a conversation as it shows open.
     pub fn read_message(self: &Arc<Self>, message_id: &str) -> Result<Option<ShownMessage>> {
         let message = conversation::read_message(&self.screens(), &self.vault_folder, message_id, &self.now())?;
@@ -1600,4 +1616,33 @@ impl Drop for SyncingNow<'_> {
         self.scritto.syncing_now.lock().unwrap().remove(&self.account_id);
         self.scritto.announce_change();
     }
+}
+
+/// Opens the file as a double click in the file manager would.
+fn open_with_default_app(path: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/C", "start", ""]);
+        command
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(path).spawn()?;
+    Ok(())
+}
+
+/// Shows the file selected in the file manager (Finder), or its folder.
+fn show_in_file_manager(path: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open").arg("-R").arg(path).spawn()?;
+    #[cfg(target_os = "windows")]
+    std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn()?;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    std::process::Command::new("xdg-open")
+        .arg(path.parent().unwrap_or(path))
+        .spawn()?;
+    Ok(())
 }

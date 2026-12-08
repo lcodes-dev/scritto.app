@@ -284,6 +284,26 @@ export function archiveAccount(accountId: string) {
 }
 
 /** Deletes the account and all its mail from this computer. */
+/** Saves the email's attachment in Downloads and opens it in its app. */
+export function openAttachment(messageId: string, index: number) {
+  try {
+    const path = Core.openAttachment(messageId, index) as string;
+    showConfirmation(`Saved in Downloads: ${path.split("/").pop()}`);
+  } catch (error) {
+    showConfirmation(messageOf(error));
+  }
+}
+
+/** Saves all the email's attachments in one zip file in Downloads. */
+export function saveAttachmentsAsZip(messageId: string) {
+  try {
+    const path = Core.saveAttachmentsAsZip(messageId) as string;
+    showConfirmation(`Saved in Downloads: ${path.split("/").pop()}`);
+  } catch (error) {
+    showConfirmation(messageOf(error));
+  }
+}
+
 /** Pauses syncing the account, or resumes it. */
 export function pauseSyncing(accountId: string, paused: boolean) {
   try {

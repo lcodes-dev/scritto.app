@@ -248,6 +248,122 @@ fn attachment_names(parsed: &Message) -> Vec<String> {
         .collect()
 }
 
+/// Saves the message's `index`th attachment (as `attachment_names` lists them)
+/// in `folder`, under a name no other file there has, and returns its path.
+pub fn save_attachment(
+    connection: &Connection,
+    vault_folder: &Path,
+    message_id: &str,
+    index: usize,
+    folder: &Path,
+) -> Result<std::path::PathBuf> {
+    let raw_message = read_raw_message(connection, vault_folder, message_id)?;
+    let Some(parsed) = MessageParser::default().parse(&raw_message) else {
+        bail!("the saved message could not be parsed");
+    };
+    let Some(attachment) = parsed
+        .attachments()
+        .filter(|attachment| attachment.content_id().is_none())
+        .nth(index)
+    else {
+        bail!("This email has no such attachment.");
+    };
+    let name = safe_file_name(attachment.attachment_name().unwrap_or("attachment"));
+    let path = free_path(folder, &name);
+    fs::write(&path, attachment.decoded()).with_context(|| format!("saving {}", path.display()))?;
+    Ok(path)
+}
+
+/// Saves every attachment of the message in one zip file in `folder`, named
+/// after the email's subject, and returns its path.
+pub fn save_attachments_as_zip(
+    connection: &Connection,
+    vault_folder: &Path,
+    message_id: &str,
+    folder: &Path,
+) -> Result<std::path::PathBuf> {
+    use std::io::Write;
+
+    let raw_message = read_raw_message(connection, vault_folder, message_id)?;
+    let Some(parsed) = MessageParser::default().parse(&raw_message) else {
+        bail!("the saved message could not be parsed");
+    };
+    let attachments: Vec<_> = parsed
+        .attachments()
+        .filter(|attachment| attachment.content_id().is_none())
+        .collect();
+    if attachments.is_empty() {
+        bail!("This email has no attachments.");
+    }
+    let subject = safe_file_name(without_reply_prefixes(parsed.subject().unwrap_or("Attachments")));
+    let path = free_path(folder, &format!("{subject}.zip"));
+    let mut zip = zip::ZipWriter::new(fs::File::create(&path).with_context(|| format!("saving {}", path.display()))?);
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut names_used: Vec<String> = Vec::new();
+    for attachment in attachments {
+        let mut name = safe_file_name(attachment.attachment_name().unwrap_or("attachment"));
+        let original = name.clone();
+        let mut number = 2;
+        while names_used.contains(&name) {
+            name = match original.rsplit_once('.') {
+                Some((stem, extension)) if !stem.is_empty() => format!("{stem} ({number}).{extension}"),
+                _ => format!("{original} ({number})"),
+            };
+            number += 1;
+        }
+        zip.start_file(name.as_str(), options)?;
+        zip.write_all(&attachment.decoded())?;
+        names_used.push(name);
+    }
+    zip.finish()?;
+    Ok(path)
+}
+
+/// "preventivi" for "R: Re: preventivi".
+fn without_reply_prefixes(subject: &str) -> &str {
+    let mut rest = subject.trim();
+    loop {
+        let Some((prefix, after)) = rest.split_once(':') else {
+            return rest;
+        };
+        let prefix = prefix.trim().to_lowercase();
+        if !["re", "r", "fw", "fwd", "i", "aw", "wg", "tr", "rif", "sv", "vs"].contains(&prefix.as_str()) {
+            return rest;
+        }
+        rest = after.trim();
+    }
+}
+
+/// The name without folders or characters file systems refuse.
+fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|character| match character {
+            '/' | '\\' | ':' => '-',
+            character if character.is_control() => ' ',
+            character => character,
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches('.').trim().to_owned();
+    if cleaned.is_empty() { "attachment".to_owned() } else { cleaned }
+}
+
+/// `folder/name`, or `folder/name (2).ext` and so on when that is taken.
+fn free_path(folder: &Path, name: &str) -> std::path::PathBuf {
+    let path = folder.join(name);
+    if !path.exists() {
+        return path;
+    }
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    (2..)
+        .map(|number| folder.join(format!("{stem} ({number}){extension}")))
+        .find(|path| !path.exists())
+        .unwrap()
+}
+
 /// One message of a conversation as it shows open, whichever it is.
 pub fn read_message(
     connection: &Connection,
@@ -392,4 +508,44 @@ fn safe_body_html(parsed: &Message) -> String {
         html = html.replace(&format!("\"cid:{content_id}\""), &format!("\"{image}\""));
     }
     html
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_attachment_is_saved_beside_others_of_the_same_name() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("report.pdf"), b"old").unwrap();
+        assert_eq!(free_path(folder.path(), "report.pdf"), folder.path().join("report (2).pdf"));
+        assert_eq!(safe_file_name("../a/b:c.pdf"), "-a-b-c.pdf");
+        assert_eq!(without_reply_prefixes("R: Re: preventivi"), "preventivi");
+        assert_eq!(without_reply_prefixes("Agenda: lunedì"), "Agenda: lunedì");
+    }
+
+    #[test]
+    fn all_attachments_go_in_one_zip_named_after_the_subject() {
+        let folder = tempfile::tempdir().unwrap();
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE messages (id TEXT, raw_message_file TEXT);
+                 INSERT INTO messages VALUES ('m', 'm.eml');",
+            )
+            .unwrap();
+        let email = "From: a@example.com\r\nSubject: Quotes\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHi\r\n\
+--b\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nPDF1\r\n\
+--b\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nPDF2\r\n--b--\r\n";
+        fs::write(folder.path().join("m.eml"), email).unwrap();
+
+        let zip_path = save_attachments_as_zip(&connection, folder.path(), "m", folder.path()).unwrap();
+
+        assert_eq!(zip_path, folder.path().join("Quotes.zip"));
+        let archive = zip::ZipArchive::new(fs::File::open(zip_path).unwrap()).unwrap();
+        let mut names: Vec<_> = archive.file_names().map(|name| name.unwrap().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["a (2).pdf", "a.pdf"]);
+    }
 }

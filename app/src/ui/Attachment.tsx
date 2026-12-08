@@ -1,6 +1,8 @@
 // A file attached to an email, with its kind at a glance: a coloured badge
 // with an icon (PDF red, documents blue, spreadsheets green, ...).
 import { Text, token, View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
+import { openAttachment } from "../store";
 import { Icon, type IconName } from "./Icon";
 
 /** `color`: a colour, or "primary" for the theme's own. */
@@ -57,14 +59,18 @@ function FileBadge(props: { name: string; size: number }) {
   );
 }
 
-/** An open email's attachment: a card with its badge, name and kind. */
-export function AttachmentCard(props: { name: string }) {
+/** An open email's attachment: a card with its badge, name and kind; a
+ * press saves it in Downloads and opens it. */
+export function AttachmentCard(props: { name: string; messageId: string; index: number }) {
   const extension = () => extensionOf(props.name).toUpperCase();
   const kind = () => kindOf(props.name);
   return (
-    <View
-      accessibilityLabel={`Attachment: ${props.name}`}
-      class="w-[232px] flex-row items-center gap-2.5 rounded-[12px] border border-border bg-background px-2.5 py-2 shadow-sm"
+    <BaseButton
+      onPress={() => openAttachment(props.messageId, props.index)}
+      accessibilityLabel={`Open ${props.name}`}
+      accessibilityHint="Saves it in Downloads and opens it"
+      tooltip="Open (saves it in Downloads)"
+      class="w-[248px] flex-row items-center gap-2.5 rounded-[12px] border border-border bg-background px-2.5 py-2 shadow-sm hover:border-ring hover:bg-hover"
     >
       <FileBadge name={props.name} size={36} />
       <View class="flex-1 gap-px">
@@ -73,25 +79,27 @@ export function AttachmentCard(props: { name: string }) {
           {extension() && kind().label !== extension() ? `${kind().label} · ${extension()}` : kind().label}
         </Text>
       </View>
-    </View>
+    </BaseButton>
   );
 }
 
 /** A folded email's attachments: small pills, the first three and how many more. */
-export function AttachmentPills(props: { names: string[] }) {
+export function AttachmentPills(props: { names: string[]; messageId: string }) {
   const shown = () => props.names.slice(0, 3);
   const more = () => props.names.length - shown().length;
   return (
     <View class="flex-row flex-wrap items-center gap-1.5">
       <Each of={shown()}>
-        {(name) => (
-          <View
-            accessibilityLabel={`Attachment: ${name()}`}
-            class="max-w-[220px] flex-row items-center gap-1.5 overflow-hidden rounded-full border border-border bg-background py-[3px] pl-[3px] pr-2.5"
+        {(name, index) => (
+          <BaseButton
+            onPress={() => openAttachment(props.messageId, index())}
+            accessibilityLabel={`Open ${name()}`}
+            tooltip="Open (saves it in Downloads)"
+            class="max-w-[220px] flex-row items-center gap-1.5 overflow-hidden rounded-full border border-border bg-background py-[3px] pl-[3px] pr-2.5 hover:border-ring"
           >
             <FileBadge name={name()} size={18} />
             <Text class="line-clamp-1 text-[12px] font-medium text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>{name()}</Text>
-          </View>
+          </BaseButton>
         )}
       </Each>
       <If when={more() > 0}>
