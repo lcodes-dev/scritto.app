@@ -90,7 +90,7 @@ async fn claude_code_does_only_what_each_account_allows_and_never_sends() {
     let home = tempfile::tempdir().unwrap();
     let mut scritto = Scritto::open(&home.path().join("profile")).unwrap();
     scritto.pretend_the_time_is("2026-12-03T10:15:00[Europe/Rome]".parse().unwrap());
-    scritto.keep_mcp_key_file_at(home.path().join(".config/scritto/mcp.json"));
+    scritto.keep_mcp_key_file_at(key_file(home.path()));
     scritto.add_demo_mailbox(30).unwrap();
     let scritto = Arc::new(scritto);
     scritto.switch_setting("mcp", true).unwrap();
@@ -173,7 +173,7 @@ async fn claude_code_does_only_what_each_account_allows_and_never_sends() {
     scritto.disconnect_ai_apps().unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(reqwest::Client::new().post(ADDRESS).send().await.is_err());
-    assert!(!home.path().join(".config/scritto/mcp.json").exists());
+    assert!(!key_file(home.path()).exists());
     let refused = claude_code.ask("tools/list", json!({}));
     assert!(
         refused["error"]["message"]
@@ -182,4 +182,13 @@ async fn claude_code_does_only_what_each_account_allows_and_never_sends() {
             .starts_with("Scritto isn't open")
     );
     assert!(scritto.read_claude_code_and_codex_screen().unwrap().apps[0].detail == "Not set up yet");
+}
+
+/// Where `scritto-mcp` looks for the key with this home folder.
+fn key_file(home: &Path) -> std::path::PathBuf {
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/Scritto/mcp.json")
+    } else {
+        home.join(".config/scritto/mcp.json")
+    }
 }

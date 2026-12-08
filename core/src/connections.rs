@@ -341,6 +341,11 @@ pub async fn fetch_open_items(
                 .header("Authorization", token)
                 .json(&json!({ "query": query }));
             let answer = answer_of(request, "Linear").await?;
+            // GraphQL says what went wrong in the answer; without this check every
+            // imported issue would look closed and be ticked off.
+            if let Some(error) = answer["errors"][0]["message"].as_str() {
+                bail!("Linear refused the request: {error}");
+            }
             Ok(list(&answer["data"]["viewer"]["assignedIssues"]["nodes"])
                 .iter()
                 .map(|issue| ImportedItem {
@@ -420,11 +425,31 @@ async fn answer_of(request: RequestBuilder, service_name: &str) -> Result<Value>
         .send()
         .await
         .with_context(|| format!("{service_name} can't be reached."))?;
-    match response.status().as_u16() {
-        200..=299 => Ok(response.json().await?),
-        401 | 403 => bail!("{service_name} refused the token. Make a new one and connect again."),
-        status => bail!("{service_name} answered with an error ({status})."),
+    let status = response.status().as_u16();
+    if (200..=299).contains(&status) {
+        return Ok(response.json().await?);
     }
+    let answer: Value = response.json().await.unwrap_or_default();
+    if status == 401 || status == 403 || is_refused_key(&answer) {
+        bail!("{service_name} refused the token. Make a new one and connect again.");
+    }
+    match error_message(&answer) {
+        Some(message) => bail!("{service_name} answered with an error ({status}): {message}"),
+        None => bail!("{service_name} answered with an error ({status})."),
+    }
+}
+
+/// Linear answers a wrong API key with 400 and an authentication error.
+fn is_refused_key(answer: &Value) -> bool {
+    answer["errors"][0]["extensions"]["code"] == "AUTHENTICATION_ERROR"
+}
+
+/// What the service says went wrong: GitHub's message, Jira's errorMessages, Linear's errors.
+fn error_message(answer: &Value) -> Option<&str> {
+    answer["message"]
+        .as_str()
+        .or(answer["errorMessages"][0].as_str())
+        .or(answer["errors"][0]["message"].as_str())
 }
 
 fn list(value: &Value) -> &[Value] {

@@ -143,7 +143,7 @@ fn mailbox_of_folder(name: &str, attributes: &[NameAttribute]) -> Option<(&'stat
     match last_part.as_str() {
         "sent" | "sent messages" | "sent items" | "sent mail" => Some(("sent", false)),
         "trash" | "deleted messages" | "deleted items" | "bin" => Some(("trash", false)),
-        "junk" | "spam" | "junk e-mail" => Some(("spam", false)),
+        "junk" | "spam" | "junk e-mail" | "junk email" => Some(("spam", false)),
         "archive" | "archives" => Some(("archive", false)),
         _ => None,
     }
@@ -620,6 +620,7 @@ mod tests {
         );
         assert_eq!(mailbox_of_folder("Deleted Messages", &[]), Some(("trash", false)));
         assert_eq!(mailbox_of_folder("INBOX.Sent Items", &[]), Some(("sent", false)));
+        assert_eq!(mailbox_of_folder("Junk Email", &[]), Some(("spam", false)));
         assert_eq!(mailbox_of_folder("Receipts", &[]), None);
     }
 }

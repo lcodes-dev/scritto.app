@@ -29,6 +29,8 @@ pub struct BrowserSignInProvider {
     client_id: Option<&'static str>,
     /// Google wants one even from desktop apps, where it can't be kept secret.
     client_secret: Option<&'static str>,
+    /// Microsoft wants the scopes again when a token is refreshed.
+    scopes_on_refresh: bool,
 }
 
 pub const GMAIL: BrowserSignInProvider = BrowserSignInProvider {
@@ -42,6 +44,7 @@ pub const GMAIL: BrowserSignInProvider = BrowserSignInProvider {
     scopes: "https://mail.google.com/ openid email",
     client_id: option_env!("SCRITTO_GOOGLE_CLIENT_ID"),
     client_secret: option_env!("SCRITTO_GOOGLE_CLIENT_SECRET"),
+    scopes_on_refresh: false,
 };
 
 pub const OUTLOOK: BrowserSignInProvider = BrowserSignInProvider {
@@ -55,6 +58,7 @@ pub const OUTLOOK: BrowserSignInProvider = BrowserSignInProvider {
     scopes: "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email",
     client_id: option_env!("SCRITTO_MICROSOFT_CLIENT_ID"),
     client_secret: None,
+    scopes_on_refresh: true,
 };
 
 /// For Google calendars only, over CalDAV.
@@ -84,6 +88,12 @@ pub struct SignInInProgress {
 pub struct SignedInAccount {
     pub email_address: String,
     pub refresh_token: String,
+}
+
+pub struct FreshToken {
+    pub access_token: String,
+    /// Microsoft hands out a new refresh token each time; it replaces the old one.
+    pub new_refresh_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -119,16 +129,21 @@ impl BrowserSignInProvider {
     async fn request_tokens(&self, request: &[(&str, &str)]) -> Result<Tokens> {
         let mut form = self.client_parameters()?;
         form.extend_from_slice(request);
-        let tokens = reqwest::Client::new()
+        let response = reqwest::Client::new()
             .post(self.token_address)
             .form(&form)
             .send()
-            .await?
-            .error_for_status()
-            .with_context(|| format!("{} didn't accept the sign-in. Please sign in again.", self.name))?
-            .json()
-            .await?;
-        Ok(tokens)
+            .await
+            .with_context(|| format!("{} can't be reached.", self.name))?;
+        if !response.status().is_success() {
+            let answer: serde_json::Value = response.json().await.unwrap_or_default();
+            bail!(
+                "{} didn't accept the sign-in ({}). Please sign in again.",
+                self.name,
+                refusal_reason(&answer)
+            );
+        }
+        Ok(response.json().await?)
     }
 }
 
@@ -189,11 +204,26 @@ pub async fn finish_sign_in(sign_in: SignInInProgress) -> Result<SignedInAccount
     })
 }
 
-pub async fn fresh_access_token(provider: &BrowserSignInProvider, refresh_token: &str) -> Result<String> {
-    let tokens = provider
-        .request_tokens(&[("refresh_token", refresh_token), ("grant_type", "refresh_token")])
-        .await?;
-    Ok(tokens.access_token)
+pub async fn fresh_access_token(provider: &BrowserSignInProvider, refresh_token: &str) -> Result<FreshToken> {
+    let mut request = vec![("refresh_token", refresh_token), ("grant_type", "refresh_token")];
+    if provider.scopes_on_refresh {
+        request.push(("scope", provider.scopes));
+    }
+    let tokens = provider.request_tokens(&request).await?;
+    Ok(FreshToken {
+        access_token: tokens.access_token,
+        new_refresh_token: tokens.refresh_token.filter(|new| new != refresh_token),
+    })
+}
+
+/// Google and Microsoft say why in `error_description`, or else in `error`.
+fn refusal_reason(answer: &serde_json::Value) -> String {
+    let reason = answer["error_description"]
+        .as_str()
+        .or(answer["error"].as_str())
+        .unwrap_or("no reason given");
+    // Microsoft adds trace and correlation ids on further lines.
+    reason.lines().next().unwrap_or(reason).trim().to_owned()
 }
 
 /// The identity token came straight from the provider over TLS, so its
@@ -261,6 +291,16 @@ mod tests {
         let payload = BASE64_URL.encode(r#"{"email":"me@example.com","sub":"1"}"#);
         let identity = identity_in(&format!("header.{payload}.signature")).unwrap();
         assert_eq!(identity.email.as_deref(), Some("me@example.com"));
+    }
+
+    #[test]
+    fn a_refusal_says_why_in_one_line() {
+        let microsoft = serde_json::json!({
+            "error": "invalid_grant",
+            "error_description": "AADSTS70000: The grant expired.\r\nTrace ID: 1\r\nCorrelation ID: 2"
+        });
+        assert_eq!(refusal_reason(&microsoft), "AADSTS70000: The grant expired.");
+        assert_eq!(refusal_reason(&serde_json::json!({ "error": "invalid_client" })), "invalid_client");
     }
 
     #[test]

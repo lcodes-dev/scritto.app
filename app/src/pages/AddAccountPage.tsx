@@ -25,7 +25,8 @@ const PROVIDERS: { provider: Provider; name: string; detail: string }[] = [
 const PASSWORD_HINTS: Record<Provider, string> = {
   gmail: "",
   outlook: "",
-  icloud: "Make an app-specific password at account.apple.com, under Sign-In and Security.",
+  icloud:
+    "Type your iCloud Mail address (…@icloud.com or @me.com). Make an app-specific password at account.apple.com, under Sign-In and Security.",
   fastmail:
     "Make an API token in Fastmail under Settings, Privacy & Security, API tokens. Give it access to mail and to sending email.",
   proton:

@@ -845,10 +845,12 @@ impl Scritto {
         let allows_it = ai_apps::account_allows(&connection, &account_id, AiPermission::Read)?
             && ai_apps::account_allows(&connection, &account_id, AiPermission::Draft)?;
         let app = ai_apps::app_used_last(&connection)?;
-        if let (true, Some(app)) = (allows_it, app)
-            && let Some(mut command) = ai_apps::reply_draft_command(&app, &conversation_id)
-        {
-            std::thread::spawn(move || command.status());
+        if let (true, Some(app)) = (allows_it, app) {
+            std::thread::spawn(move || {
+                if let Some(mut command) = ai_apps::reply_draft_command(&app, &conversation_id) {
+                    let _ = command.status();
+                }
+            });
         }
         Ok(())
     }
@@ -1085,14 +1087,15 @@ impl Scritto {
     /// The outcome is kept on the account, where the Calendar page shows it.
     async fn sync_calendar_account(&self, account_id: &str) -> Result<()> {
         let (provider, _, user_name) = calendar_sync::read_calendar_account(&self.changes(), account_id)?;
-        let secret = self.secrets.read(account_id)?;
         let sign_in = if provider == "google" {
-            let token = browser_sign_in::fresh_access_token(&browser_sign_in::GOOGLE_CALENDAR, &secret).await?;
+            let token = self
+                .fresh_access_token(&browser_sign_in::GOOGLE_CALENDAR, account_id)
+                .await?;
             CalendarSignIn::AccessToken(token)
         } else {
             CalendarSignIn::Password {
                 user_name,
-                password: secret,
+                password: self.secrets.read(account_id)?,
             }
         };
         let time_zone = self.now().time_zone().clone();
@@ -1272,10 +1275,27 @@ impl Scritto {
         Ok(())
     }
 
+    /// A connection that synced and then dropped (servers close idle ones,
+    /// and Gmail and Outlook ones when the access token runs out) is opened
+    /// again right away; a problem is shown only when that doesn't work.
     async fn keep_account_in_sync(self: Arc<Self>, account_id: String) {
         let mut wait_after_problem = Duration::from_secs(30);
         loop {
-            let problem = match self.sync_until_disconnected(&account_id).await {
+            let still_syncs = accounts::accounts_to_sync(&self.screens()).is_ok_and(|ids| ids.contains(&account_id));
+            if !still_syncs {
+                if let Some(syncing_accounts) = self.syncing_accounts.lock().unwrap().as_mut() {
+                    syncing_accounts.remove(&account_id);
+                }
+                return;
+            }
+            let mut has_synced = false;
+            let result = self.sync_until_disconnected(&account_id, &mut has_synced).await;
+            if has_synced {
+                wait_after_problem = Duration::from_secs(30);
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+            let problem = match result {
                 Ok(()) => "The server closed the connection.".to_owned(),
                 Err(error) => error.to_string(),
             };
@@ -1290,9 +1310,9 @@ impl Scritto {
         }
     }
 
-    async fn sync_until_disconnected(&self, account_id: &str) -> Result<()> {
+    async fn sync_until_disconnected(&self, account_id: &str, has_synced: &mut bool) -> Result<()> {
         if let Some(client) = self.connect_to_jmap_server(account_id).await? {
-            return self.sync_jmap_account_until_it_fails(account_id, &client).await;
+            return self.sync_jmap_account_until_it_fails(account_id, &client, has_synced).await;
         }
         let mut session = self.sign_in_to_server(account_id).await?;
         let abilities = mail_sync::read_server_abilities(&mut session).await?;
@@ -1301,6 +1321,7 @@ impl Scritto {
             let seen_user_change = *self.user_change_number.borrow();
             mail_sync::sync_account(self, account_id, &mut session, &abilities).await?;
             accounts::record_sync_result(&self.changes(), account_id, None)?;
+            *has_synced = true;
             self.announce_change();
 
             if can_idle {
@@ -1323,11 +1344,17 @@ impl Scritto {
     }
 
     /// JMAP servers are asked for news every minute, and soon after the person changed something.
-    async fn sync_jmap_account_until_it_fails(&self, account_id: &str, client: &JmapClient) -> Result<()> {
+    async fn sync_jmap_account_until_it_fails(
+        &self,
+        account_id: &str,
+        client: &JmapClient,
+        has_synced: &mut bool,
+    ) -> Result<()> {
         loop {
             let seen_user_change = *self.user_change_number.borrow();
             jmap_sync::sync_account(self, account_id, client).await?;
             accounts::record_sync_result(&self.changes(), account_id, None)?;
+            *has_synced = true;
             self.announce_change();
             tokio::select! {
                 _ = tokio::time::sleep(SYNC_JMAP_ACCOUNTS_EVERY) => {}
@@ -1354,11 +1381,24 @@ impl Scritto {
 
     /// The password, or a fresh access token for accounts that signed in in the browser.
     async fn sign_in_for(&self, account_id: &str, provider: &str) -> Result<SignIn> {
-        let secret = self.secrets.read(account_id)?;
         Ok(match browser_sign_in::provider_named(provider) {
-            Some(provider) => SignIn::AccessToken(browser_sign_in::fresh_access_token(provider, &secret).await?),
-            None => SignIn::Password(secret),
+            Some(provider) => SignIn::AccessToken(self.fresh_access_token(provider, account_id).await?),
+            None => SignIn::Password(self.secrets.read(account_id)?),
         })
+    }
+
+    /// Keeps the new refresh token when the provider hands one out.
+    async fn fresh_access_token(
+        &self,
+        provider: &browser_sign_in::BrowserSignInProvider,
+        account_id: &str,
+    ) -> Result<String> {
+        let refresh_token = self.secrets.read(account_id)?;
+        let fresh = browser_sign_in::fresh_access_token(provider, &refresh_token).await?;
+        if let Some(new_refresh_token) = &fresh.new_refresh_token {
+            self.secrets.save(account_id, new_refresh_token)?;
+        }
+        Ok(fresh.access_token)
     }
 
     async fn wait_for_user_change(&self, seen_user_change: u32) {

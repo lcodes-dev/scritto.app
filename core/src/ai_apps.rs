@@ -2,8 +2,10 @@
 //! account's mail, which of them connected, and what they made, which the
 //! person can review or undo for 30 days. They never send mail.
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use anyhow::Result;
 use jiff::ZonedDateTime;
@@ -323,6 +325,7 @@ pub fn app_used_last(connection: &Connection) -> Result<Option<String>> {
 }
 
 /// Runs Claude Code or Codex once, without a window, to draft the reply through Scritto's tools.
+/// It looks for the app with the person's shell PATH, so call it off the main thread.
 pub fn reply_draft_command(app_name: &str, conversation_id: &str) -> Option<Command> {
     let prompt = format!(
         "A to-do made from an email in Scritto is done, so the person may want to reply. \
@@ -331,9 +334,10 @@ pub fn reply_draft_command(app_name: &str, conversation_id: &str) -> Option<Comm
          and tone of the conversation, and say what was done if the to-dos or notes show it. \
          Do nothing else."
     );
+    let path = shell_path();
     let mut command = match app_name {
         "Claude Code" => {
-            let mut command = Command::new("claude");
+            let mut command = Command::new(find_program("claude", path)?);
             command.args([
                 "-p",
                 &prompt,
@@ -343,18 +347,85 @@ pub fn reply_draft_command(app_name: &str, conversation_id: &str) -> Option<Comm
             command
         }
         "Codex" => {
-            let mut command = Command::new("codex");
-            command.args(["exec", "--ephemeral", "--skip-git-repo-check", &prompt]);
+            let mut command = Command::new(find_program("codex", path)?);
+            command.args(["exec", "--ephemeral", "--skip-git-repo-check"]);
+            // Without a person to ask, Codex would cancel the calls to Scritto's tools.
+            for tool in ["read_conversation", "read_note", "write_reply"] {
+                command.args(["-c", &format!("mcp_servers.scritto.tools.{tool}.approval_mode=\"approve\"")]);
+            }
+            command.arg(&prompt);
             command
         }
         _ => return None,
     };
     command
+        .env("PATH", path)
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     Some(command)
+}
+
+/// An app opened from the Dock or Finder gets a short PATH without the folders
+/// `claude` and `codex` are installed in (~/.local/bin, /opt/homebrew/bin...),
+/// so they are looked for with the PATH the person's own shell sets up, then
+/// in the usual folders.
+fn shell_path() -> &'static OsString {
+    static PATH: OnceLock<OsString> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let usual_folders = [
+            home.join(".local/bin"),
+            home.join(".claude/local"),
+            home.join(".npm-global/bin"),
+            home.join(".bun/bin"),
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+        ];
+        let shell_folders = login_shell_path()
+            .into_iter()
+            .chain(std::env::var_os("PATH"))
+            .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>());
+        let mut folders: Vec<PathBuf> = Vec::new();
+        for folder in shell_folders.chain(usual_folders) {
+            if !folder.as_os_str().is_empty() && !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        }
+        std::env::join_paths(folders).unwrap_or_default()
+    })
+}
+
+/// The PATH an interactive login shell has, where people set it up.
+fn login_shell_path() -> Option<OsString> {
+    const MARK: &str = "__scritto_path__";
+    let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
+    let output = Command::new(shell)
+        .args(["-ilc", &format!("printf '\\n{MARK}%s\\n' \"$PATH\"")])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let output = String::from_utf8_lossy(&output.stdout);
+    let path = output.lines().find_map(|line| line.strip_prefix(MARK))?;
+    (!path.is_empty()).then(|| path.into())
+}
+
+fn find_program(name: &str, path: &OsString) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .map(|folder| folder.join(name))
+        .find(|program| is_executable(program))
+}
+
+fn is_executable(program: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        program.metadata().is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    program.is_file()
 }
 
 pub struct MadeByAnApp<'a> {
