@@ -108,6 +108,22 @@ test("a reply opened in its own window, and undoing its Send brings the window b
   await app.waitFor("label:Message", { state: "gone" });
 });
 
+test("a quick reply moves to its own window and back with what was written", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Search all mail", "weekly desk");
+  await app.press("text:The Weekly Desk");
+  await app.type("label:Reply", "Thanks for this issue!");
+  await app.press("label:Open in a window");
+  await app.waitFor("label:Message");
+  await app.waitFor("text:Thanks for this issue!");
+  await app.press("label:Back to quick reply");
+  await app.waitFor("label:Message", { state: "gone" });
+  await app.waitFor("text:Thanks for this issue!");
+  await app.press("label:Send");
+  await app.waitFor("text:Sending");
+});
+
 test("a reply typed under the conversation is sent from there", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");

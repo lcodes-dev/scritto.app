@@ -488,11 +488,44 @@ export function saveDraftHtml(draftId: string, html: string) {
 
 /** Lets the person pick files and adds them to the draft. */
 export async function attachFiles(draftId: string) {
+  const files = [];
   for (const picked of await Picker.pickFiles({ multiple: true })) {
     if (!picked.file) continue;
-    const content = new Uint8Array(await picked.file.arrayBuffer());
-    Core.addAttachmentToDraft(draftId, picked.name, picked.type, content);
+    files.push({ name: picked.name, type: picked.type, data: new Uint8Array(await picked.file.arrayBuffer()) });
   }
+  addFilesToDraft(draftId, files);
+}
+
+/** Adds files (picked, dropped or pasted) to the draft as attachments. */
+export function addFilesToDraft(draftId: string, files: { name: string; type: string; data: Uint8Array }[]) {
+  for (const file of files) {
+    Core.addAttachmentToDraft(draftId, file.name, file.type || "application/octet-stream", file.data);
+  }
+}
+
+/** A reply moved from its window back under its conversation: the draft, the
+ * text written so far (as the editor's JSON) and the quote and signature below it. */
+export type DockedReply = { draftId: string; doc: unknown; below: string };
+const dockedReplies = signal<Record<string, DockedReply>>({});
+
+/** Puts the reply back in its conversation's quick reply, and shows the conversation. */
+export function dockReply(conversationId: string, reply: DockedReply) {
+  dockedReplies.set({ ...dockedReplies(), [conversationId]: reply });
+  showConversation(conversationId);
+}
+
+/** The reply moved back to this conversation, if one waits for it (reactive). */
+export function dockedReplyFor(conversationId: string) {
+  return dockedReplies()[conversationId] ?? null;
+}
+
+/** The reply moved back to this conversation, once. */
+export function takeDockedReply(conversationId: string) {
+  const reply = dockedReplies()[conversationId];
+  if (!reply) return null;
+  const { [conversationId]: _, ...others } = dockedReplies();
+  dockedReplies.set(others);
+  return reply;
 }
 
 export function removeAttachment(attachmentId: string) {

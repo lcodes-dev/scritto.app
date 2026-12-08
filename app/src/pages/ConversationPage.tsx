@@ -2,7 +2,7 @@
 // returns. One scroll holds it all: the subject, each email in its own box
 // (oldest first, opening and folding on its own, with its own Reply and
 // Forward), then the reply box. The Linked panel sits beside it.
-import { openUrl, Scroll, signal, Text, View, WebView, type WebViewRef } from "nsh";
+import { effect, openUrl, Scroll, signal, Text, untracked, View, WebView, type WebViewRef } from "nsh";
 import { Button as BaseButton, Menu } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
@@ -24,6 +24,9 @@ import {
   performAndClose,
   readDraftScreen,
   readReplySenders,
+  addFilesToDraft,
+  dockedReplyFor,
+  takeDockedReply,
   removeAttachment,
   saveAttachmentsAsZip,
   saveDraft,
@@ -40,10 +43,18 @@ import { openComposer, writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
 import { LinkedPanel } from "../LinkedPanel";
 import { AddFromEmailPopover } from "../PlanPopovers";
-import { AttachmentCard, AttachmentPills, FileBadge } from "../ui/Attachment";
+import { AttachmentCard, AttachmentPills } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
 import { Button, PopupTrigger, ToolbarDivider } from "../ui/Button";
-import { createEmailEditor, EditorButton, EmailTextEditor, escapeHtml, FormattingButtons } from "../ui/EmailEditor";
+import {
+  createEmailEditor,
+  DraftAttachmentChips,
+  EditorButton,
+  type EmailFile,
+  EmailTextEditor,
+  FormattingButtons,
+  textAsHtml,
+} from "../ui/EmailEditor";
 import { Icon } from "../ui/Icon";
 import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
@@ -436,8 +447,9 @@ function ReplyBox(props: { conversation: ConversationScreen }) {
 }
 
 /** Replies to one email without leaving the conversation: who it goes out
- * from, the text with its styling, and files. The draft is only made once
- * there is something to keep (a file, or sending). */
+ * from, the text with its styling and pictures, and files. The draft is only
+ * made once there is something to keep (a file, or sending). A reply moved
+ * here from its window carries on where it was. */
 function QuickReply(props: { conversation: ConversationScreen; messageId: string }) {
   const text = createEmailEditor();
   const editor = text.session;
@@ -449,7 +461,31 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     senders.senderChoices.find((choice) => choice.senderAddressId === senderId())?.label ?? props.conversation.accountName;
   const attachments = signal<DraftAttachment[]>([]);
   let draftId: string | null = null;
-  const theDraft = () => (draftId ??= startDraft({ type: "reply", messageId: props.messageId, toEveryone: false }));
+  /** The signature and quote below what is written: the new draft's whole body. */
+  let below = "";
+  const theDraft = () => {
+    if (draftId === null) {
+      draftId = startDraft({ type: "reply", messageId: props.messageId, toEveryone: false });
+      below = readDraftScreen(draftId)?.body ?? "";
+    }
+    return draftId;
+  };
+
+  effect(() => {
+    const docked = dockedReplyFor(props.conversation.conversationId);
+    if (!docked) return;
+    untracked(() => {
+      takeDockedReply(props.conversation.conversationId);
+      const draft = readDraftScreen(docked.draftId);
+      if (!draft) return;
+      draftId = docked.draftId;
+      below = docked.below;
+      senderId.set(draft.senderAddressId);
+      attachments.set(draft.attachments);
+      editor.setContent(docked.doc as never, "json");
+      editor.focus();
+    });
+  });
 
   const shown = () => props.conversation.shownMessage;
   const suggested = () => props.conversation.suggestedReply;
@@ -457,17 +493,21 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     editor.setContent(suggested()?.text ?? "");
     editor.focus();
   };
-  /** Puts the text and the sender in the draft; the quote and signature stay below. */
+  /** Puts the text, its styled version and the sender in the draft, the
+   * signature (for the chosen sender) and quote below them. */
   const writeDraft = () => {
     const id = theDraft();
     const draft = readDraftScreen(id);
     if (!draft) return null;
-    const text = editor.getText();
-    saveDraft(id, { ...draft, senderAddressId: senderId(), body: `${text}\n${draft.body}` });
-    return { id, text };
+    const written = editor.getText();
+    saveDraft(id, { ...draft, senderAddressId: senderId(), body: `${written}\n${below}` });
+    below = (readDraftScreen(id)?.body ?? "").slice(written.length + 1);
+    saveDraftHtml(id, `${editor.getHTML()}${textAsHtml(below)}`);
+    return id;
   };
   const clear = () => {
     draftId = null;
+    below = "";
     attachments.set([]);
     editor.setContent("");
   };
@@ -475,11 +515,9 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     if (isEmpty() && attachments().length === 0) return;
     const suggestion = suggested();
     if (suggestion) discardDraft(suggestion.draftId);
-    const written = writeDraft();
-    if (!written) return;
-    const below = (readDraftScreen(written.id)?.body ?? "").slice(written.text.length + 1);
-    saveDraftHtml(written.id, `${editor.getHTML()}<div style="white-space:pre-wrap">${escapeHtml(below)}</div>`);
-    perform({ type: "sendDraft", draftId: written.id });
+    const id = writeDraft();
+    if (!id) return;
+    perform({ type: "sendDraft", draftId: id });
     clear();
   };
   const openInWindow = () => {
@@ -487,9 +525,9 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
       writeEmail({ type: "reply", messageId: props.messageId, toEveryone: false });
       return;
     }
-    const written = writeDraft();
-    if (!written) return;
-    openComposer(written.id);
+    const id = writeDraft();
+    if (!id) return;
+    openComposer(id, below);
     clear();
   };
   const attach = async () => {
@@ -497,11 +535,26 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     await attachFiles(id);
     attachments.set(readDraftScreen(id)?.attachments ?? []);
   };
+  const attachDropped = (files: EmailFile[]) => {
+    const id = theDraft();
+    addFilesToDraft(id, files);
+    attachments.set(readDraftScreen(id)?.attachments ?? []);
+  };
   const placeholder = () =>
     suggested()?.text ?? (shown().senderName === "Me" ? "Write a reply…" : `Reply to ${shown().senderName}…`);
 
   return (
-    <View class="rounded-xl border border-border bg-card shadow-sm">
+    <View
+      class="rounded-xl border border-border bg-card shadow-sm"
+      onFileDrop={async (drop) => {
+        const files = await Promise.all(
+          drop.files
+            .filter((file) => file.file !== null)
+            .map(async (file) => ({ name: file.name, type: file.type, data: new Uint8Array(await file.file!.arrayBuffer()) })),
+        );
+        attachDropped(files);
+      }}
+    >
       <View class="flex-row items-center gap-2 border-b border-border px-3 py-2">
         <Text class="text-[12.5px] text-muted-foreground">From</Text>
         <SenderPicker
@@ -512,8 +565,11 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
         <View class="flex-1" />
         <EditorButton label="Open in a window" icon="popOut" onPress={openInWindow} />
       </View>
+      <View class="border-b border-border px-2 py-1">
+        <FormattingButtons editor={text} onAttach={attach} />
+      </View>
       <View class="px-3 pt-2">
-        <EmailTextEditor editor={text} label="Reply" placeholder={placeholder()} />
+        <EmailTextEditor editor={text} label="Reply" placeholder={placeholder()} onFiles={attachDropped} />
       </View>
       <If when={suggested() && isEmpty() ? suggested() : null}>
         {(suggestion) => (
@@ -524,37 +580,16 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
           </View>
         )}
       </If>
-      <If when={attachments().length > 0}>
-        <View class="flex-row flex-wrap gap-1.5 px-3 pb-1 pt-1">
-          <Each of={attachments()} key={(attachment) => attachment.attachmentId}>
-            {(attachment) => (
-              <View class="h-7 flex-row items-center gap-1.5 rounded-md border border-border bg-background pl-2 pr-0.5" style={{ flexShrink: 1, minWidth: 0 }}>
-                <FileBadge name={attachment().fileName} size={18} />
-                <Text class="text-[12.5px] text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>
-                  {attachment().fileName}
-                </Text>
-                <Text class="text-[11.5px] text-faint">{attachment().sizeLabel}</Text>
-                <BaseButton
-                  onPress={() => {
-                    removeAttachment(attachment().attachmentId);
-                    attachments.set(attachments().filter((other) => other.attachmentId !== attachment().attachmentId));
-                  }}
-                  accessibilityLabel={`Remove ${attachment().fileName}`}
-                  tooltip="Remove"
-                  class="rounded p-1 hover:bg-hover"
-                >
-                  <Icon name="close" size={12} />
-                </BaseButton>
-              </View>
-            )}
-          </Each>
+      <View class="flex-row items-end gap-2 px-3 pb-2 pt-1">
+        <View class="flex-1" style={{ minWidth: 0 }}>
+          <DraftAttachmentChips
+            attachments={attachments()}
+            onRemove={(attachment) => {
+              removeAttachment(attachment.attachmentId);
+              attachments.set(attachments().filter((other) => other.attachmentId !== attachment.attachmentId));
+            }}
+          />
         </View>
-      </If>
-      <View class="flex-row items-center gap-0.5 px-2 pb-2 pt-1">
-        <FormattingButtons editor={text} />
-        <View class="mx-1 h-4 w-px bg-border" />
-        <EditorButton label="Attach files" icon="attachment" onPress={attach} />
-        <View class="flex-1" />
         <Button label="Send" look="confirm" onPress={send} hint="Undo is possible for a few seconds" />
       </View>
     </View>

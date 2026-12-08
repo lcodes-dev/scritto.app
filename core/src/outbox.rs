@@ -154,8 +154,7 @@ pub fn build_email(
         .query_map(params![draft_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<rusqlite::Result<Vec<(String, String, Vec<u8>)>>>()?;
     // A styled reply goes out as both, so every app shows one of them.
-    let styled = (!draft.body_html.is_empty())
-        .then(|| MultiPart::alternative_plain_html(draft.body.clone(), draft.body_html.clone()));
+    let styled = (!draft.body_html.is_empty()).then(|| styled_body(&draft.body, &draft.body_html, domain));
     let email = if attachments.is_empty() {
         match styled {
             Some(styled) => email.multipart(styled)?,
@@ -179,6 +178,55 @@ pub fn build_email(
         email,
         follow_up_after_days: draft.follow_up_after_days,
     })
+}
+
+/// The plain text and the HTML side by side. Pictures put in the text (as
+/// `data:` URIs, which many apps refuse to show) go along as inline parts the
+/// HTML names by Content-ID.
+fn styled_body(text: &str, html: &str, domain: &str) -> MultiPart {
+    let (html, pictures) = pictures_as_parts(html, domain);
+    let plain = SinglePart::plain(text.to_owned());
+    if pictures.is_empty() {
+        return MultiPart::alternative().singlepart(plain).singlepart(SinglePart::html(html));
+    }
+    let mut related = MultiPart::related().singlepart(SinglePart::html(html));
+    for (content_id, content_type, bytes) in pictures {
+        let content_type =
+            ContentType::parse(&content_type).unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());
+        related = related.singlepart(Attachment::new_inline(content_id).body(bytes, content_type));
+    }
+    MultiPart::alternative().singlepart(plain).multipart(related)
+}
+
+/// The HTML with each `src="data:image/...;base64,..."` turned into a `cid:`
+/// link, and the pictures it took out: their Content-ID, type and bytes.
+fn pictures_as_parts(html: &str, domain: &str) -> (String, Vec<(String, String, Vec<u8>)>) {
+    use base64::Engine;
+    const START: &str = "src=\"data:";
+    let mut pictures = Vec::new();
+    let mut result = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find(START) {
+        let after = &rest[start + START.len()..];
+        let Some(end) = after.find('"') else { break };
+        let uri = &after[..end];
+        let picture = uri.split_once(";base64,").and_then(|(content_type, data)| {
+            let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()?;
+            Some((content_type.to_owned(), bytes))
+        });
+        match picture {
+            Some((content_type, bytes)) if content_type.starts_with("image/") => {
+                let content_id = format!("{}@{domain}", Ulid::generate().to_string().to_lowercase());
+                result.push_str(&rest[..start]);
+                result.push_str(&format!("src=\"cid:{content_id}\""));
+                pictures.push((content_id, content_type, bytes));
+            }
+            _ => result.push_str(&rest[..start + START.len() + end + 1]),
+        }
+        rest = &after[end + 1..];
+    }
+    result.push_str(rest);
+    (result, pictures)
 }
 
 /// "Anna <anna@example.com>, marco@example.net" as separate people.

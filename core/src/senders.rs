@@ -90,7 +90,7 @@ pub fn read_new_senders(connection: &Connection, now: &ZonedDateTime) -> Result<
                 sender_address: row.get(0)?,
                 sender_name: row.get(1)?,
                 conversation_id: row.get(2)?,
-                subject: row.get(3)?,
+                subject: crate::subject::shown_subject(&row.get::<_, String>(3)?),
                 preview: row.get(4)?,
                 time_label: short_time_label(row.get(5)?, now),
                 tag: String::new(),

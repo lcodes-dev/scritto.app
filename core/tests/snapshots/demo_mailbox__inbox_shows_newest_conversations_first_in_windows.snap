@@ -25,7 +25,7 @@ expression: "first_window.rows[..4]"
 - conversationId: "[conversation id]"
   senderNames: "Me, Anna"
   messageCount: 2
-  subject: "Re: Website quote, phase 2"
+  subject: "Website quote, phase 2"
   preview: "Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it? Anna"
   timeLabel: "07:15"
   daySectionLabel: Today

@@ -505,7 +505,7 @@ pub fn read_source_email(
                     conversation_id: row.get(0)?,
                     message_id: message_id.to_owned(),
                     sender_name: row.get(1)?,
-                    subject: row.get(2)?,
+                    subject: crate::subject::shown_subject(&row.get::<_, String>(2)?),
                     time_label: short_time_label(row.get(3)?, now),
                     preview: row.get(4)?,
                 })

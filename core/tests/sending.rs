@@ -173,7 +173,10 @@ async fn a_quick_reply_goes_from_the_address_it_was_sent_to_with_its_styling() {
         .unwrap();
     setup
         .scritto
-        .save_draft_html(&draft_id, "<p>See you <strong>there</strong></p>")
+        .save_draft_html(
+            &draft_id,
+            "<p>See you <strong>there</strong></p><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"map.png\">",
+        )
         .unwrap();
     setup.send(&draft_id).await;
 
@@ -181,6 +184,10 @@ async fn a_quick_reply_goes_from_the_address_it_was_sent_to_with_its_styling() {
     assert!(received[0].data.contains("multipart/alternative"));
     assert!(received[0].data.contains("text/plain"));
     assert!(received[0].data.contains("<strong>there</strong>"));
+    // The picture goes as an inline part, not as a data: URI.
+    assert!(received[0].data.contains("multipart/related"));
+    assert!(received[0].data.contains("src=3D\"cid:") || received[0].data.contains("src=\"cid:"));
+    assert!(!received[0].data.contains("data:image/png"));
 }
 
 #[tokio::test]

@@ -17,10 +17,20 @@ import {
   removeAttachment,
   saveDraft,
   saveDraftHtml,
+  addFilesToDraft,
+  dockReply,
   startDraft,
 } from "./store";
 import { Button, PopupTrigger } from "./ui/Button";
-import { createEmailEditor, EmailTextEditor, FormattingButtons } from "./ui/EmailEditor";
+import {
+  createEmailEditor,
+  DraftAttachmentChips,
+  type EmailFile,
+  EmailTextEditor,
+  FormattingButtons,
+  withBelow,
+  withoutBelow,
+} from "./ui/EmailEditor";
 import { Icon } from "./ui/Icon";
 import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
 
@@ -31,8 +41,13 @@ const FOLLOW_UP_CHOICES = [
 ];
 
 export function writeEmail(newDraft: NewDraft) {
-  openComposer(startDraft(newDraft));
+  const draftId = startDraft(newDraft);
+  // A reply starts with only its signature and quote, which can go back below a quick reply.
+  openComposer(draftId, newDraft.type === "reply" ? readDraftScreen(draftId)?.body : undefined);
 }
+
+/** The signature and quote below what is written in each reply open in a window. */
+const replyBelows = new Map<string, string>();
 
 /** Links come from other apps, so only mailto: links are taken, and only once Scritto is set up. */
 export function writeEmailFromLink(link: string) {
@@ -40,7 +55,8 @@ export function writeEmailFromLink(link: string) {
   writeEmail({ type: "mailto", link });
 }
 
-export function openComposer(draftId: string) {
+export function openComposer(draftId: string, below?: string) {
+  if (below !== undefined) replyBelows.set(draftId, below);
   Window.open(() => <Composer draftId={draftId} />, {
     id: windowIdOf(draftId),
     title: "New email",
@@ -87,20 +103,42 @@ function ComposerFields(props: { draft: DraftScreen }) {
     fields.set({ ...fields(), ...changes });
     saveDraft(draftId, fields());
   };
-  const text = createEmailEditor(props.draft.body);
+  const text = props.draft.bodyHtml
+    ? createEmailEditor(props.draft.bodyHtml, "html")
+    : createEmailEditor(props.draft.body);
+  let below = replyBelows.get(draftId) ?? null;
   const changeText = () => {
     change({ body: text.session.getText() });
     saveDraftHtml(draftId, text.session.getHTML());
   };
   const chooseSender = (senderAddressId: string) => {
+    const bodyBefore = fields().body;
     change({ senderAddressId });
-    // The core swaps the signature: show the body with the new one.
-    const body = readDraftScreen(draftId)?.body ?? fields().body;
-    if (body !== fields().body) {
-      fields.set({ ...fields(), body });
+    // The core swaps the signature: show the body with the new one, keeping
+    // the styling of what was written above it.
+    const body = readDraftScreen(draftId)?.body ?? bodyBefore;
+    if (body === bodyBefore) return;
+    fields.set({ ...fields(), body });
+    const written = below === null ? null : withoutBelow(text.session, below);
+    if (written && below !== null) {
+      below = body.slice(bodyBefore.length - below.length);
+      text.session.setContent(withBelow(written, below), "json");
+    } else {
       text.session.setContent(body);
-      saveDraftHtml(draftId, text.session.getHTML());
     }
+    replyBelows.set(draftId, below ?? "");
+    saveDraftHtml(draftId, text.session.getHTML());
+  };
+  /** Moves the reply back under its conversation, without its signature and quote. */
+  const backToQuickReply = () => {
+    const written = below === null ? null : withoutBelow(text.session, below);
+    dockReply(props.draft.replyingToConversationId, {
+      draftId,
+      doc: written ?? text.session.getJSON(),
+      below: written ? (below ?? "") : "",
+    });
+    Window.get("main")?.focus();
+    close();
   };
   const close = () => Window.get(windowIdOf(draftId))?.close();
   const send = () => {
@@ -109,6 +147,10 @@ function ComposerFields(props: { draft: DraftScreen }) {
   };
   const attach = async () => {
     await attachFiles(draftId);
+    attachments.set(readDraftScreen(draftId)?.attachments ?? []);
+  };
+  const attachDropped = (files: EmailFile[]) => {
+    addFilesToDraft(draftId, files);
     attachments.set(readDraftScreen(draftId)?.attachments ?? []);
   };
   const senderLabel = () =>
@@ -168,44 +210,36 @@ function ComposerFields(props: { draft: DraftScreen }) {
           class="h-8 flex-1 text-[13.5px] font-semibold text-foreground"
         />
       </FieldRow>
+      <View class="flex-row items-center border-b border-border px-3 py-1">
+        <FormattingButtons editor={text} onAttach={attach} />
+        <View class="flex-1" />
+        <If when={props.draft.replyingToConversationId}>
+          <Button label="Back to quick reply" icon="back" look="quiet" onPress={backToQuickReply} />
+        </If>
+      </View>
       <Scroll class="flex-1 px-4 py-3">
         <EmailTextEditor
           editor={text}
           label="Message"
           autoFocus={fields().to !== ""}
           onChange={changeText}
+          onFiles={attachDropped}
           class="min-h-[380px]"
         />
       </Scroll>
       <If when={attachments().length > 0}>
-        <View class="flex-row flex-wrap gap-1.5 px-4 pb-2">
-          <Each of={attachments()} key={(attachment) => attachment.attachmentId}>
-            {(attachment) => (
-              <View class="flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-background py-1 pl-2.5 pr-1">
-                <Icon name="attachment" size={13} />
-                <Text class="text-[12.5px] text-foreground">{attachment().fileName}</Text>
-                <Text class="text-xs text-faint">{attachment().sizeLabel}</Text>
-                <BaseButton
-                  onPress={() => {
-                    removeAttachment(attachment().attachmentId);
-                    attachments.set(attachments().filter((other) => other.attachmentId !== attachment().attachmentId));
-                  }}
-                  accessibilityLabel={`Remove ${attachment().fileName}`}
-                  class="rounded p-0.5 hover:bg-hover"
-                >
-                  <Icon name="close" size={12} />
-                </BaseButton>
-              </View>
-            )}
-          </Each>
+        <View class="px-4 pb-2">
+          <DraftAttachmentChips
+            attachments={attachments()}
+            onRemove={(attachment) => {
+              removeAttachment(attachment.attachmentId);
+              attachments.set(attachments().filter((other) => other.attachmentId !== attachment.attachmentId));
+            }}
+          />
         </View>
       </If>
-      <View class="flex-row items-center border-t border-border px-3 py-1">
-        <FormattingButtons editor={text} />
-      </View>
       <View class="h-[52px] flex-row items-center gap-1.5 border-t border-border px-4">
         <Button label="Send" look="confirm" onPress={send} hint="Undo is possible for a few seconds" />
-        <Button label="Attach" icon="attachment" look="quiet" onPress={attach} />
         <Menu
           popupClass={`${MENU_POPUP_CLASS} min-w-[300px]`}
           placement="top"

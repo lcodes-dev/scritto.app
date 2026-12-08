@@ -297,7 +297,7 @@ fn read_no_reply_yet(connection: &Connection, now: &ZonedDateTime) -> Result<Vec
                 message_id: row.get(0)?,
                 conversation_id: row.get(1)?,
                 recipients: row.get(2)?,
-                subject: row.get(3)?,
+                subject: crate::subject::shown_subject(&row.get::<_, String>(3)?),
                 time_label: short_time_label(row.get(4)?, now),
             })
         })?

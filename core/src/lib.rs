@@ -12,6 +12,7 @@ mod conversation;
 mod database;
 mod demo_mailbox;
 mod drafts;
+mod subject;
 mod events;
 mod html_mail;
 mod icalendar;

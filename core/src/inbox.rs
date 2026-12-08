@@ -199,7 +199,7 @@ pub fn read_inbox_screen(
                 conversation_id: row.get(0)?,
                 sender_names: row.get(1)?,
                 message_count: row.get(2)?,
-                subject: row.get(3)?,
+                subject: crate::subject::shown_subject(&row.get::<_, String>(3)?),
                 preview: row.get(4)?,
                 time_label,
                 day_section_label: match filters.view {

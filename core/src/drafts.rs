@@ -48,6 +48,10 @@ pub struct DraftScreen {
     pub bcc: String,
     pub subject: String,
     pub body: String,
+    /// The styled version of the body, or empty for plain text.
+    pub body_html: String,
+    /// The conversation of the email it answers, or empty.
+    pub replying_to_conversation_id: String,
     pub attachments: Vec<DraftAttachment>,
     /// Remind the person when nobody replied after this many days; 0 never.
     pub follow_up_after_days: u32,
@@ -185,7 +189,7 @@ fn start_reply(
             sender_address_id: sender_address_the_original_went_to(connection, message_id)?,
             to: address_list(&people_in(original.reply_to().or(original.from()))),
             cc: address_list(&cc),
-            subject: with_prefix("Re:", original.subject().unwrap_or_default()),
+            subject: crate::subject::reply_subject(original.subject().unwrap_or_default()),
             text: String::new(),
             quote: quoted_reply(&original, now),
             replying_to_message_id: Some(message_id.to_owned()),
@@ -208,7 +212,7 @@ fn start_forward(
             sender_address_id: sender_address_the_original_went_to(connection, message_id)?,
             to: String::new(),
             cc: String::new(),
-            subject: with_prefix("Fwd:", original.subject().unwrap_or_default()),
+            subject: crate::subject::forward_subject(original.subject().unwrap_or_default()),
             text: String::new(),
             quote: forwarded_message(&original, now),
             replying_to_message_id: None,
@@ -275,7 +279,8 @@ pub fn read_draft_screen(connection: &Connection, draft_id: &str) -> Result<Opti
     let draft = connection
         .query_row(
             "SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body,
-                    follow_up_after_days, send_problem
+                    follow_up_after_days, send_problem, body_html,
+                    coalesce((SELECT conversation_id FROM messages WHERE messages.id = replying_to_message_id), '')
              FROM drafts WHERE id = ?1",
             params![draft_id],
             |row| {
@@ -288,6 +293,8 @@ pub fn read_draft_screen(connection: &Connection, draft_id: &str) -> Result<Opti
                     bcc: row.get(3)?,
                     subject: row.get(4)?,
                     body: row.get(5)?,
+                    body_html: row.get(8)?,
+                    replying_to_conversation_id: row.get(9)?,
                     attachments: Vec::new(),
                     follow_up_after_days: row.get(6)?,
                     send_problem: row.get(7)?,
@@ -380,14 +387,6 @@ fn body_with_signature(text: &str, signature: &str, quote: &str) -> String {
     }
     body.push_str(quote);
     body
-}
-
-fn with_prefix(prefix: &str, subject: &str) -> String {
-    if subject.to_lowercase().starts_with(&prefix.to_lowercase()) {
-        subject.to_owned()
-    } else {
-        format!("{prefix} {subject}")
-    }
 }
 
 fn quoted_reply(original: &Message, now: &ZonedDateTime) -> String {

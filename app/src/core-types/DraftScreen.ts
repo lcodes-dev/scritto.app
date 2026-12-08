@@ -6,7 +6,15 @@ export type DraftScreen = { draftId: string, senderAddressId: string, senderChoi
 /**
  * "Anna Ferri <anna@example.com>, marco@example.net"
  */
-to: string, cc: string, bcc: string, subject: string, body: string, attachments: Array<DraftAttachment>, 
+to: string, cc: string, bcc: string, subject: string, body: string, 
+/**
+ * The styled version of the body, or empty for plain text.
+ */
+bodyHtml: string, 
+/**
+ * The conversation of the email it answers, or empty.
+ */
+replyingToConversationId: string, attachments: Array<DraftAttachment>, 
 /**
  * Remind the person when nobody replied after this many days; 0 never.
  */

@@ -84,7 +84,7 @@ effect(showChosenLook);
 showChosenAppIcon();
 
 // An email an AI app wrote opens for the person to check and send.
-effect(() => draftsToShow().forEach(openComposer));
+effect(() => draftsToShow().forEach((draftId) => openComposer(draftId)));
 
 keepScreensUpToDate();
 // Asks only when there is a new version, as Mac apps do; development runs never update.

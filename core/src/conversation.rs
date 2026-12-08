@@ -128,7 +128,7 @@ fn stored_message(row: &rusqlite::Row) -> rusqlite::Result<StoredMessage> {
         },
         sender_address,
         recipients: row.get(3)?,
-        subject: row.get(4)?,
+        subject: crate::subject::shown_subject(&row.get::<_, String>(4)?),
         preview: row.get(5)?,
         received_at: row.get(6)?,
         is_unread: !row.get::<_, bool>(7)?,
@@ -311,7 +311,7 @@ pub fn save_attachments_as_zip(
     if attachments.is_empty() {
         bail!("This email has no attachments.");
     }
-    let subject = safe_file_name(without_reply_prefixes(parsed.subject().unwrap_or("Attachments")));
+    let subject = safe_file_name(crate::subject::base_subject(parsed.subject().unwrap_or("Attachments")));
     let path = free_path(folder, &format!("{subject}.zip"));
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).with_context(|| format!("saving {}", path.display()))?);
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -336,20 +336,6 @@ pub fn save_attachments_as_zip(
 }
 
 /// "preventivi" for "R: Re: preventivi".
-fn without_reply_prefixes(subject: &str) -> &str {
-    let mut rest = subject.trim();
-    loop {
-        let Some((prefix, after)) = rest.split_once(':') else {
-            return rest;
-        };
-        let prefix = prefix.trim().to_lowercase();
-        if !["re", "r", "fw", "fwd", "i", "aw", "wg", "tr", "rif", "sv", "vs"].contains(&prefix.as_str()) {
-            return rest;
-        }
-        rest = after.trim();
-    }
-}
-
 /// The name without folders or characters file systems refuse.
 fn safe_file_name(name: &str) -> String {
     let cleaned: String = name
@@ -539,8 +525,6 @@ mod tests {
         assert_eq!(same_file_in(folder.path(), "report.pdf", b"new"), Some(folder.path().join("report (2).pdf")));
         assert_eq!(same_file_in(folder.path(), "report.pdf", b"other"), None);
         assert_eq!(safe_file_name("../a/b:c.pdf"), "-a-b-c.pdf");
-        assert_eq!(without_reply_prefixes("R: Re: preventivi"), "preventivi");
-        assert_eq!(without_reply_prefixes("Agenda: lunedì"), "Agenda: lunedì");
     }
 
     #[test]
