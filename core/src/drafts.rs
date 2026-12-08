@@ -50,6 +50,9 @@ pub struct DraftScreen {
     pub body: String,
     /// The styled version of the body, or empty for plain text.
     pub body_html: String,
+    /// A reply's signature and quote, at the end of its body after a line
+    /// break; empty for other emails.
+    pub below: String,
     /// The conversation of the email it answers, or empty.
     pub replying_to_conversation_id: String,
     pub attachments: Vec<DraftAttachment>,
@@ -252,18 +255,26 @@ struct DraftToInsert {
 fn insert_draft(connection: &Connection, draft: &DraftToInsert) -> Result<String> {
     let draft_id = Ulid::generate().to_string();
     let signature = read_sender_address(connection, &draft.sender_address_id)?.signature;
+    let body = body_with_signature(&draft.text, &signature, &draft.quote);
+    // A reply's body is what is written, a line break, then its signature and quote.
+    let below = if draft.replying_to_message_id.is_some() {
+        body_with_signature("", &signature, &draft.quote)[1..].to_owned()
+    } else {
+        String::new()
+    };
     connection.execute(
         "INSERT INTO drafts (id, sender_address_id, to_addresses, cc_addresses, subject, body,
-                             replying_to_message_id, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, unixepoch())",
+                             replying_to_message_id, below, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, unixepoch())",
         params![
             draft_id,
             draft.sender_address_id,
             draft.to,
             draft.cc,
             draft.subject,
-            body_with_signature(&draft.text, &signature, &draft.quote),
-            draft.replying_to_message_id
+            body,
+            draft.replying_to_message_id,
+            below
         ],
     )?;
     Ok(draft_id)
@@ -280,7 +291,8 @@ pub fn read_draft_screen(connection: &Connection, draft_id: &str) -> Result<Opti
         .query_row(
             "SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body,
                     follow_up_after_days, send_problem, body_html,
-                    coalesce((SELECT conversation_id FROM messages WHERE messages.id = replying_to_message_id), '')
+                    coalesce((SELECT conversation_id FROM messages WHERE messages.id = replying_to_message_id), ''),
+                    below
              FROM drafts WHERE id = ?1",
             params![draft_id],
             |row| {
@@ -295,6 +307,7 @@ pub fn read_draft_screen(connection: &Connection, draft_id: &str) -> Result<Opti
                     body: row.get(5)?,
                     body_html: row.get(8)?,
                     replying_to_conversation_id: row.get(9)?,
+                    below: row.get(10)?,
                     attachments: Vec::new(),
                     follow_up_after_days: row.get(6)?,
                     send_problem: row.get(7)?,
@@ -335,6 +348,10 @@ pub fn save_draft(connection: &Connection, draft_id: &str, changes: &DraftChange
         let signature_after = read_sender_address(connection, &changes.sender_address_id)?.signature;
         if !signature_before.is_empty() {
             body = body.replacen(&signature_before, &signature_after, 1);
+            connection.execute(
+                "UPDATE drafts SET below = replace(below, ?2, ?3) WHERE id = ?1",
+                params![draft_id, signature_before, signature_after],
+            )?;
         }
     }
     connection.execute(
@@ -479,11 +496,26 @@ fn sender_choices(connection: &Connection) -> Result<Vec<SenderChoice>> {
 pub struct ReplySenders {
     pub sender_address_id: String,
     pub sender_choices: Vec<SenderChoice>,
+    /// The signature and quote a reply would have below its text.
+    pub below: String,
 }
 
-pub fn read_reply_senders(connection: &Connection, message_id: &str) -> Result<ReplySenders> {
+pub fn read_reply_senders(
+    connection: &Connection,
+    vault_folder: &Path,
+    message_id: &str,
+    now: &ZonedDateTime,
+) -> Result<ReplySenders> {
+    let sender_address_id = sender_address_the_original_went_to(connection, message_id)?;
+    let signature = read_sender_address(connection, &sender_address_id)?.signature;
+    // Shown before the reply is started, so an email that can't be read quotes nothing.
+    let original_raw = read_raw_message(connection, vault_folder, message_id).unwrap_or_default();
+    let quote = parse_original(&original_raw)
+        .map(|original| quoted_reply(&original, now))
+        .unwrap_or_default();
     Ok(ReplySenders {
-        sender_address_id: sender_address_the_original_went_to(connection, message_id)?,
+        below: body_with_signature("", &signature, &quote)[1..].to_owned(),
+        sender_address_id,
         sender_choices: sender_choices(connection)?,
     })
 }

@@ -28,8 +28,11 @@ import {
   type EmailFile,
   EmailTextEditor,
   FormattingButtons,
-  withBelow,
-  withoutBelow,
+  AttachDropZone,
+  belowAsHtml,
+  droppedFiles,
+  QuotedBelow,
+  writtenPart,
 } from "./ui/EmailEditor";
 import { Icon } from "./ui/Icon";
 import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
@@ -41,13 +44,8 @@ const FOLLOW_UP_CHOICES = [
 ];
 
 export function writeEmail(newDraft: NewDraft) {
-  const draftId = startDraft(newDraft);
-  // A reply starts with only its signature and quote, which can go back below a quick reply.
-  openComposer(draftId, newDraft.type === "reply" ? readDraftScreen(draftId)?.body : undefined);
+  openComposer(startDraft(newDraft));
 }
-
-/** The signature and quote below what is written in each reply open in a window. */
-const replyBelows = new Map<string, string>();
 
 /** Links come from other apps, so only mailto: links are taken, and only once Scritto is set up. */
 export function writeEmailFromLink(link: string) {
@@ -55,8 +53,7 @@ export function writeEmailFromLink(link: string) {
   writeEmail({ type: "mailto", link });
 }
 
-export function openComposer(draftId: string, below?: string) {
-  if (below !== undefined) replyBelows.set(draftId, below);
+export function openComposer(draftId: string) {
   Window.open(() => <Composer draftId={draftId} />, {
     id: windowIdOf(draftId),
     title: "New email",
@@ -103,43 +100,43 @@ function ComposerFields(props: { draft: DraftScreen }) {
     fields.set({ ...fields(), ...changes });
     saveDraft(draftId, fields());
   };
-  const text = props.draft.bodyHtml
-    ? createEmailEditor(props.draft.bodyHtml, "html")
-    : createEmailEditor(props.draft.body);
-  let below = replyBelows.get(draftId) ?? null;
+  // A reply's signature and quote stay out of the text, folded below it.
+  const below = signal(props.draft.below);
+  const belowHtml = belowAsHtml(props.draft.below);
+  const text =
+    props.draft.bodyHtml && props.draft.bodyHtml.endsWith(belowHtml)
+      ? createEmailEditor(props.draft.bodyHtml.slice(0, props.draft.bodyHtml.length - belowHtml.length), "html")
+      : createEmailEditor(writtenPart(props.draft));
+  const withBelow = (written: string) => (below() ? `${written}\n${below()}` : written);
   const changeText = () => {
-    change({ body: text.session.getText() });
-    saveDraftHtml(draftId, text.session.getHTML());
+    change({ body: withBelow(text.session.getText()) });
+    saveDraftHtml(draftId, `${text.session.getHTML()}${belowAsHtml(below())}`);
   };
   const chooseSender = (senderAddressId: string) => {
     const bodyBefore = fields().body;
     change({ senderAddressId });
-    // The core swaps the signature: show the body with the new one, keeping
-    // the styling of what was written above it.
-    const body = readDraftScreen(draftId)?.body ?? bodyBefore;
-    if (body === bodyBefore) return;
-    fields.set({ ...fields(), body });
-    const written = below === null ? null : withoutBelow(text.session, below);
-    if (written && below !== null) {
-      below = body.slice(bodyBefore.length - below.length);
-      text.session.setContent(withBelow(written, below), "json");
+    // The core swaps the signature, in the text or in a reply's folded part.
+    const draft = readDraftScreen(draftId);
+    if (!draft || draft.body === bodyBefore) return;
+    fields.set({ ...fields(), body: draft.body });
+    if (below()) {
+      below.set(draft.below);
     } else {
-      text.session.setContent(body);
+      text.session.setContent(draft.body);
     }
-    replyBelows.set(draftId, below ?? "");
-    saveDraftHtml(draftId, text.session.getHTML());
+    saveDraftHtml(draftId, `${text.session.getHTML()}${belowAsHtml(below())}`);
   };
-  /** Moves the reply back under its conversation, without its signature and quote. */
+  const leaveOutBelow = () => {
+    below.set("");
+    changeText();
+  };
+  /** Moves the reply back under its conversation. */
   const backToQuickReply = () => {
-    const written = below === null ? null : withoutBelow(text.session, below);
-    dockReply(props.draft.replyingToConversationId, {
-      draftId,
-      doc: written ?? text.session.getJSON(),
-      below: written ? (below ?? "") : "",
-    });
+    dockReply(props.draft.replyingToConversationId, { draftId, doc: text.session.getJSON() });
     Window.get("main")?.focus();
     close();
   };
+  const isDragging = signal(false);
   const close = () => Window.get(windowIdOf(draftId))?.close();
   const send = () => {
     perform({ type: "sendDraft", draftId });
@@ -159,7 +156,15 @@ function ComposerFields(props: { draft: DraftScreen }) {
     FOLLOW_UP_CHOICES.find((choice) => choice.days === fields().followUpAfterDays)?.label ?? "";
 
   return (
-    <View class="flex-1">
+    <View
+      class="flex-1"
+      onFileDragEnter={() => isDragging.set(true)}
+      onFileDragLeave={() => isDragging.set(false)}
+      onFileDrop={async (drop) => {
+        isDragging.set(false);
+        attachDropped(await droppedFiles(drop));
+      }}
+    >
       <If when={props.draft.sendProblem}>
         {(problem) => (
           <View role="alert" class="flex-row items-center gap-2 bg-warn-soft px-4 py-2">
@@ -224,9 +229,19 @@ function ComposerFields(props: { draft: DraftScreen }) {
           autoFocus={fields().to !== ""}
           onChange={changeText}
           onFiles={attachDropped}
-          class="min-h-[380px]"
+          class="min-h-[300px]"
         />
+        <QuotedBelow below={below()} onRemove={leaveOutBelow} />
       </Scroll>
+      <View class="px-4 pb-2">
+        <AttachDropZone
+          isDragging={isDragging()}
+          onFiles={(files) => {
+            isDragging.set(false);
+            attachDropped(files);
+          }}
+        />
+      </View>
       <If when={attachments().length > 0}>
         <View class="px-4 pb-2">
           <DraftAttachmentChips

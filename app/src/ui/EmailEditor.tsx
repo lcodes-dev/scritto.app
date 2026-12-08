@@ -15,6 +15,7 @@ import {
 import type { DraftAttachment } from "../core-types/DraftAttachment";
 import { FileBadge } from "./Attachment";
 import { Icon, type IconName } from "./Icon";
+import { Core } from "scritto-native";
 
 /** A file to put in an email: its name, MIME type and bytes. */
 export type EmailFile = { name: string; type: string; data: Uint8Array };
@@ -96,14 +97,7 @@ export function EmailTextEditor(props: {
   };
   return (
     <View
-      onFileDrop={async (drop) => {
-        const files = await Promise.all(
-          drop.files
-            .filter((file) => file.file !== null)
-            .map(async (file) => ({ name: file.name, type: file.type, data: new Uint8Array(await file.file!.arrayBuffer()) })),
-        );
-        take(files);
-      }}
+      onFileDrop={async (drop) => take(await droppedFiles(drop))}
     >
       <RichEditor
         editor={props.editor.session}
@@ -204,32 +198,92 @@ function base64Of(bytes: Uint8Array) {
   return parts.join("");
 }
 
-type DocNode = { type: string; text?: string; content?: DocNode[] };
+/** What was written in a draft: its body without a reply's signature and quote. */
+export function writtenPart(draft: { body: string; below: string }) {
+  const tail = `\n${draft.below}`;
+  return draft.below && draft.body.endsWith(tail) ? draft.body.slice(0, -tail.length) : draft.body;
+}
 
-/** The editor's document without `below` (the quote and signature, a
- * paragraph a line) at its end, or null when the end no longer is `below`. */
-export function withoutBelow(session: RichEditorSession, below: string): DocNode | null {
-  const doc = session.getJSON() as DocNode;
-  const nodes = doc.content ?? [];
+/** A reply's signature and quote as HTML: quoted lines ("> ") in a blockquote
+ * as mail apps draw them, the rest a paragraph a line. */
+export function belowAsHtml(below: string): string {
+  if (!below) return "";
   const lines = below.split("\n");
-  if (nodes.length < lines.length) return null;
-  const tail = nodes.slice(nodes.length - lines.length);
-  const tailIsBelow = tail.every((node, index) => node.type === "paragraph" && textOf(node) === lines[index]);
-  if (!tailIsBelow) return null;
-  const kept = nodes.slice(0, nodes.length - lines.length);
-  return { ...doc, content: kept.length > 0 ? kept : [{ type: "paragraph" }] };
+  let html = "";
+  for (let index = 0; index < lines.length; ) {
+    if (lines[index].startsWith(">")) {
+      const quoted: string[] = [];
+      while (index < lines.length && lines[index].startsWith(">")) {
+        quoted.push(lines[index].replace(/^> ?/, ""));
+        index += 1;
+      }
+      html += `<blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${belowAsHtml(quoted.join("\n"))}</blockquote>`;
+    } else {
+      html += lines[index] ? `<p>${escapeHtml(lines[index])}</p>` : "<br>";
+      index += 1;
+    }
+  }
+  return html;
 }
 
-/** `doc` with `below` after it, a paragraph a line. */
-export function withBelow(doc: DocNode, below: string): DocNode {
-  const paragraphs = below
-    .split("\n")
-    .map((line): DocNode => (line ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" }));
-  return { ...doc, content: [...(doc.content ?? []), ...paragraphs] };
+/** A reply's signature and quote, folded behind "•••" as Gmail does: they are
+ * sent below the text, and can be shown or left out. */
+export function QuotedBelow(props: { below: string; onRemove: () => void }) {
+  const isOpen = signal(false);
+  return (
+    <If when={props.below.trim()}>
+      <View class="gap-1.5">
+        <View class="flex-row items-center gap-1.5">
+          <BaseButton
+            onPress={() => isOpen.set(!isOpen())}
+            accessibilityLabel={isOpen() ? "Hide the signature and quoted text" : "Show the signature and quoted text"}
+            tooltip={isOpen() ? "Hide the signature and quoted text" : "Show the signature and quoted text"}
+            class="h-5 items-center justify-center rounded-md bg-hover px-2 hover:bg-selected"
+          >
+            <Text class="text-[12px] font-bold leading-[12px] text-muted-foreground">•••</Text>
+          </BaseButton>
+          <If when={isOpen()}>
+            <BaseButton onPress={props.onRemove} class="rounded-md px-1.5 py-0.5 hover:bg-hover">
+              <Text class="text-[12px] text-muted-foreground">Don’t include</Text>
+            </BaseButton>
+          </If>
+        </View>
+        <If when={isOpen()}>
+          <Text class="text-[13px] leading-[20px] text-muted-foreground">{props.below.replace(/^\n+/, "")}</Text>
+        </If>
+      </View>
+    </If>
+  );
 }
 
-function textOf(node: DocNode): string {
-  return node.text ?? (node.content ?? []).map(textOf).join("");
+/** The files dropped from the file manager (`file:` URLs on the desktops, the
+ * files themselves on the web), read. */
+export async function droppedFiles(drop: {
+  uris: string[];
+  mimeTypes: string[];
+  files: { file: File | null; name: string; type: string }[];
+}): Promise<EmailFile[]> {
+  const fromWeb = await Promise.all(
+    drop.files
+      .filter((file) => file.file !== null)
+      .map(async (file) => ({ name: file.name, type: file.type, data: new Uint8Array(await file.file!.arrayBuffer()) })),
+  );
+  const fromDesktop: EmailFile[] = [];
+  drop.uris.forEach((uri, index) => {
+    try {
+      const name = decodeURIComponent(uri.split("/").pop() ?? "file");
+      fromDesktop.push({ name, type: drop.mimeTypes[index] || typeOf(name), data: Core.readDroppedFile(uri) });
+    } catch {
+      // A folder, or a file that can't be read: left out.
+    }
+  });
+  return [...fromWeb, ...fromDesktop];
+}
+
+function typeOf(name: string) {
+  const extension = name.split(".").pop()?.toLowerCase() ?? "";
+  const types: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf" };
+  return types[extension] ?? "application/octet-stream";
 }
 
 /** The files attached to an email being written, each with a button to take it off. */
@@ -259,5 +313,29 @@ export function DraftAttachmentChips(props: { attachments: DraftAttachment[]; on
         )}
       </Each>
     </View>
+  );
+}
+
+/** Where files go to be attached, pictures too: while files are dragged over
+ * the email, a strip saying so. */
+export function AttachDropZone(props: { isDragging: boolean; onFiles: (files: EmailFile[]) => void }) {
+  const isOver = signal(false);
+  return (
+    <If when={props.isDragging}>
+      <View
+        onFileDragEnter={() => isOver.set(true)}
+        onFileDragLeave={() => isOver.set(false)}
+        onFileDrop={async (drop) => {
+          isOver.set(false);
+          props.onFiles(await droppedFiles(drop));
+        }}
+        class={`h-14 flex-row items-center justify-center gap-2 rounded-lg border border-dashed ${isOver() ? "border-primary bg-primary-soft" : "border-border bg-background"}`}
+      >
+        <Icon name="attachment" size={15} color={isOver() ? "primary" : "muted-foreground"} />
+        <Text class={`text-[12.5px] ${isOver() ? "text-primary" : "text-muted-foreground"}`}>
+          Drop here to attach. Drop pictures on the text to put them in it.
+        </Text>
+      </View>
+    </If>
   );
 }

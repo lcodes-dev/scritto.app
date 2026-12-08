@@ -117,9 +117,11 @@ test("a quick reply moves to its own window and back with what was written", asy
   await app.press("label:Open in a window");
   await app.waitFor("label:Message");
   await app.waitFor("text:Thanks for this issue!");
+  await app.waitFor("label:Show the signature and quoted text");
   await app.press("label:Back to quick reply");
   await app.waitFor("label:Message", { state: "gone" });
   await app.waitFor("text:Thanks for this issue!");
+  await app.waitFor("label:Show the signature and quoted text");
   await app.press("label:Send");
   await app.waitFor("text:Sending");
 });

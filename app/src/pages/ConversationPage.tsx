@@ -53,7 +53,10 @@ import {
   type EmailFile,
   EmailTextEditor,
   FormattingButtons,
-  textAsHtml,
+  AttachDropZone,
+  belowAsHtml,
+  droppedFiles,
+  QuotedBelow,
 } from "../ui/EmailEditor";
 import { Icon } from "../ui/Icon";
 import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
@@ -461,14 +464,13 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     senders.senderChoices.find((choice) => choice.senderAddressId === senderId())?.label ?? props.conversation.accountName;
   const attachments = signal<DraftAttachment[]>([]);
   let draftId: string | null = null;
-  /** The signature and quote below what is written: the new draft's whole body. */
-  let below = "";
-  const theDraft = () => {
-    if (draftId === null) {
-      draftId = startDraft({ type: "reply", messageId: props.messageId, toEveryone: false });
-      below = readDraftScreen(draftId)?.body ?? "";
-    }
-    return draftId;
+  /** Whether the reply's signature and quote go below what is written. */
+  const includesBelow = signal(true);
+  const theDraft = () => (draftId ??= startDraft({ type: "reply", messageId: props.messageId, toEveryone: false }));
+  /** The signature and quote: the draft's, or what one will have. */
+  const below = () => {
+    if (!includesBelow()) return "";
+    return draftId === null ? "" : (readDraftScreen(draftId)?.below ?? "");
   };
 
   effect(() => {
@@ -479,7 +481,7 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
       const draft = readDraftScreen(docked.draftId);
       if (!draft) return;
       draftId = docked.draftId;
-      below = docked.below;
+      includesBelow.set(draft.body.endsWith(`\n${draft.below}`));
       senderId.set(draft.senderAddressId);
       attachments.set(draft.attachments);
       editor.setContent(docked.doc as never, "json");
@@ -500,14 +502,16 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     const draft = readDraftScreen(id);
     if (!draft) return null;
     const written = editor.getText();
-    saveDraft(id, { ...draft, senderAddressId: senderId(), body: `${written}\n${below}` });
-    below = (readDraftScreen(id)?.body ?? "").slice(written.length + 1);
-    saveDraftHtml(id, `${editor.getHTML()}${textAsHtml(below)}`);
+    const below = includesBelow() ? draft.below : "";
+    saveDraft(id, { ...draft, senderAddressId: senderId(), body: below ? `${written}\n${below}` : written });
+    // The core swaps the signature when the sender changed.
+    const belowNow = includesBelow() ? (readDraftScreen(id)?.below ?? "") : "";
+    saveDraftHtml(id, `${editor.getHTML()}${belowAsHtml(belowNow)}`);
     return id;
   };
   const clear = () => {
     draftId = null;
-    below = "";
+    includesBelow.set(true);
     attachments.set([]);
     editor.setContent("");
   };
@@ -527,7 +531,7 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     }
     const id = writeDraft();
     if (!id) return;
-    openComposer(id, below);
+    openComposer(id);
     clear();
   };
   const attach = async () => {
@@ -540,19 +544,20 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     addFilesToDraft(id, files);
     attachments.set(readDraftScreen(id)?.attachments ?? []);
   };
+  const isDragging = signal(false);
+  /** What the folded part will hold: the draft's, or a preview of the quote before there is a draft. */
+  const quotePreview = () => (includesBelow() ? below() || senders.below : "");
   const placeholder = () =>
     suggested()?.text ?? (shown().senderName === "Me" ? "Write a reply…" : `Reply to ${shown().senderName}…`);
 
   return (
     <View
       class="rounded-xl border border-border bg-card shadow-sm"
+      onFileDragEnter={() => isDragging.set(true)}
+      onFileDragLeave={() => isDragging.set(false)}
       onFileDrop={async (drop) => {
-        const files = await Promise.all(
-          drop.files
-            .filter((file) => file.file !== null)
-            .map(async (file) => ({ name: file.name, type: file.type, data: new Uint8Array(await file.file!.arrayBuffer()) })),
-        );
-        attachDropped(files);
+        isDragging.set(false);
+        attachDropped(await droppedFiles(drop));
       }}
     >
       <View class="flex-row items-center gap-2 border-b border-border px-3 py-2">
@@ -570,6 +575,16 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
       </View>
       <View class="px-3 pt-2">
         <EmailTextEditor editor={text} label="Reply" placeholder={placeholder()} onFiles={attachDropped} />
+        <QuotedBelow below={quotePreview()} onRemove={() => includesBelow.set(false)} />
+      </View>
+      <View class="px-3 pt-1">
+        <AttachDropZone
+          isDragging={isDragging()}
+          onFiles={(files) => {
+            isDragging.set(false);
+            attachDropped(files);
+          }}
+        />
       </View>
       <If when={suggested() && isEmpty() ? suggested() : null}>
         {(suggestion) => (

@@ -390,7 +390,7 @@ impl Scritto {
 
     /// Who a quick reply to the message would go out from, and the other choices.
     pub fn read_reply_senders(&self, message_id: &str) -> Result<ReplySenders> {
-        drafts::read_reply_senders(&self.screens(), message_id)
+        drafts::read_reply_senders(&self.screens(), &self.vault_folder, message_id, &self.now())
     }
 
     /// The styled version of the draft, sent along with its plain text.
@@ -406,6 +406,15 @@ impl Scritto {
         content: &[u8],
     ) -> Result<()> {
         drafts::add_attachment(&self.changes(), draft_id, file_name, content_type, content)
+    }
+
+    /// The bytes of a file dropped from the file manager, by its `file:` URL.
+    pub fn read_dropped_file(&self, uri: &str) -> Result<Vec<u8>> {
+        let path = url::Url::parse(uri)
+            .ok()
+            .and_then(|url| url.to_file_path().ok())
+            .ok_or_else(|| anyhow::anyhow!("This isn't a file on this computer."))?;
+        Ok(std::fs::read(path)?)
     }
 
     pub fn remove_attachment_from_draft(&self, attachment_id: &str) -> Result<()> {

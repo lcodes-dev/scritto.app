@@ -12,6 +12,11 @@ to: string, cc: string, bcc: string, subject: string, body: string,
  */
 bodyHtml: string, 
 /**
+ * A reply's signature and quote, at the end of its body after a line
+ * break; empty for other emails.
+ */
+below: string, 
+/**
  * The conversation of the email it answers, or empty.
  */
 replyingToConversationId: string, attachments: Array<DraftAttachment>, 

@@ -503,9 +503,9 @@ export function addFilesToDraft(draftId: string, files: { name: string; type: st
   }
 }
 
-/** A reply moved from its window back under its conversation: the draft, the
- * text written so far (as the editor's JSON) and the quote and signature below it. */
-export type DockedReply = { draftId: string; doc: unknown; below: string };
+/** A reply moved from its window back under its conversation: the draft and
+ * the text written so far, as the editor's JSON. */
+export type DockedReply = { draftId: string; doc: unknown };
 const dockedReplies = signal<Record<string, DockedReply>>({});
 
 /** Puts the reply back in its conversation's quick reply, and shows the conversation. */

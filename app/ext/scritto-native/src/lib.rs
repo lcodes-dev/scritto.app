@@ -194,6 +194,11 @@ impl Core {
         scritto()?.add_attachment_to_draft(&draft_id, &file_name, &content_type, &content)
     }
 
+    /// The bytes of a file dropped from the file manager, by its `file:` URL.
+    pub fn read_dropped_file(uri: String) -> Result<Vec<u8>> {
+        scritto()?.read_dropped_file(&uri)
+    }
+
     /// Takes a file off the draft.
     pub fn remove_attachment_from_draft(attachment_id: String) -> Result<()> {
         scritto()?.remove_attachment_from_draft(&attachment_id)

@@ -5,4 +5,8 @@ import type { SenderChoice } from "./SenderChoice";
  * Who a quick reply to the message goes out from, before there is a draft:
  * the address the message was sent to, and the others to pick from.
  */
-export type ReplySenders = { senderAddressId: string, senderChoices: Array<SenderChoice>, };
+export type ReplySenders = { senderAddressId: string, senderChoices: Array<SenderChoice>, 
+/**
+ * The signature and quote a reply would have below its text.
+ */
+below: string, };
