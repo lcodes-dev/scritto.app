@@ -72,6 +72,7 @@ pub async fn sync_account(
     save_server_folders(&scritto.changes(), account_id, &folders)?;
     send_pending_changes(scritto, account_id, session, abilities).await?;
 
+    let new_mail_requests = scritto.new_mail_requests();
     let mut changed_folders = Vec::new();
     for folder in folders {
         if let Some(changed_folder) = note_messages_that_left(scritto, account_id, session, abilities, folder).await? {
@@ -79,7 +80,14 @@ pub async fn sync_account(
         }
     }
     for changed_folder in changed_folders {
-        save_new_messages_and_read_states(scritto, account_id, session, abilities, changed_folder).await?;
+        let finished =
+            save_new_messages_and_read_states(scritto, account_id, session, abilities, changed_folder, new_mail_requests)
+                .await?;
+        if !finished {
+            // The person asked for new mail: start again from the inbox, and
+            // carry on with this folder after it.
+            break;
+        }
     }
     Ok(())
 }
@@ -428,7 +436,8 @@ async fn save_new_messages_and_read_states(
     session: &mut ImapSession,
     abilities: &ServerAbilities,
     changed: ChangedFolder,
-) -> Result<()> {
+    new_mail_requests: u32,
+) -> Result<bool> {
     let folder = &changed.folder;
     if abilities.can_report_changes {
         session.select_condstore(&folder.name).await?;
@@ -453,6 +462,10 @@ async fn save_new_messages_and_read_states(
             save_downloaded_messages(scritto, account_id, folder, &messages)?;
             scritto.announce_change();
         }
+        // The folder's state is not saved, so the next pass fetches the rest.
+        if folder.mailbox != "inbox" && scritto.new_mail_requests() != new_mail_requests {
+            return Ok(false);
+        }
     }
 
     if changed.server_state.message_count > 0 {
@@ -471,7 +484,7 @@ async fn save_new_messages_and_read_states(
 
     save_folder_state(&scritto.changes(), account_id, &folder.name, changed.server_state)?;
     scritto.announce_change();
-    Ok(())
+    Ok(true)
 }
 
 async fn fetch(session: &mut ImapSession, uids: &[u32], query: &str) -> Result<Vec<Fetch>> {

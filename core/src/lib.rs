@@ -49,6 +49,7 @@ mod user_actions;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -116,6 +117,9 @@ pub struct Scritto {
     syncing_accounts: Mutex<Option<HashSet<String>>>,
     /// Accounts in the middle of a sync pass, for the sidebar.
     syncing_now: Mutex<HashSet<String>>,
+    /// Goes up each time the person asks for new mail, so a long sync of a
+    /// big folder stops for a moment and fetches the inbox first.
+    new_mail_requests: AtomicU32,
     /// Emails an AI app wrote through the MCP server, for the app to open.
     drafts_to_show: Mutex<Vec<String>>,
     /// Where `scritto-mcp` finds the port and key while the MCP server listens.
@@ -164,6 +168,7 @@ impl Scritto {
             browser_sign_in: Mutex::new(None),
             syncing_accounts: Mutex::new(None),
             syncing_now: Mutex::default(),
+            new_mail_requests: AtomicU32::new(0),
             drafts_to_show: Mutex::default(),
             mcp_key_file: None,
             mcp_listening_since: Mutex::default(),
@@ -428,6 +433,7 @@ impl Scritto {
         for account_id in accounts::accounts_to_sync(&self.screens())? {
             self.start_syncing_account(&account_id);
         }
+        self.new_mail_requests.fetch_add(1, Ordering::Relaxed);
         self.announce_change_by_person();
         Ok(())
     }
@@ -1579,6 +1585,11 @@ impl Scritto {
 
     pub(crate) fn now(&self) -> ZonedDateTime {
         self.fixed_time.clone().unwrap_or_else(ZonedDateTime::now)
+    }
+
+    /// How many times the person asked for new mail, to compare with later.
+    pub(crate) fn new_mail_requests(&self) -> u32 {
+        self.new_mail_requests.load(Ordering::Relaxed)
     }
 
     pub(crate) fn announce_change(&self) {
