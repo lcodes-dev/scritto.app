@@ -41,7 +41,7 @@ export function kindOf(name: string): FileKind {
   return KINDS.find((entry) => entry.extensions.includes(extension))?.kind ?? OTHER_FILE;
 }
 
-function FileBadge(props: { name: string; size: number }) {
+export function FileBadge(props: { name: string; size: number }) {
   const kind = () => kindOf(props.name);
   return (
     <View

@@ -66,6 +66,7 @@ struct DraftToSend {
     bcc: String,
     subject: String,
     body: String,
+    body_html: String,
     replying_to_message_id: Option<String>,
     follow_up_after_days: i64,
 }
@@ -78,7 +79,7 @@ pub fn build_email(
 ) -> Result<EmailToSend> {
     let draft = connection.query_row(
         "SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body,
-                replying_to_message_id, follow_up_after_days
+                replying_to_message_id, follow_up_after_days, body_html
          FROM drafts WHERE id = ?1",
         params![draft_id],
         |row| {
@@ -91,6 +92,7 @@ pub fn build_email(
                 body: row.get(5)?,
                 replying_to_message_id: row.get(6)?,
                 follow_up_after_days: row.get(7)?,
+                body_html: row.get(8)?,
             })
         },
     )?;
@@ -146,16 +148,24 @@ pub fn build_email(
         }
     }
 
-    let text = SinglePart::plain(draft.body);
     let mut statement = connection
         .prepare("SELECT file_name, content_type, content FROM draft_attachments WHERE draft_id = ?1 ORDER BY id")?;
     let attachments = statement
         .query_map(params![draft_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<rusqlite::Result<Vec<(String, String, Vec<u8>)>>>()?;
+    // A styled reply goes out as both, so every app shows one of them.
+    let styled = (!draft.body_html.is_empty())
+        .then(|| MultiPart::alternative_plain_html(draft.body.clone(), draft.body_html.clone()));
     let email = if attachments.is_empty() {
-        email.singlepart(text)?
+        match styled {
+            Some(styled) => email.multipart(styled)?,
+            None => email.singlepart(SinglePart::plain(draft.body))?,
+        }
     } else {
-        let mut parts = MultiPart::mixed().singlepart(text);
+        let mut parts = match styled {
+            Some(styled) => MultiPart::mixed().multipart(styled),
+            None => MultiPart::mixed().singlepart(SinglePart::plain(draft.body)),
+        };
         for (file_name, content_type, content) in attachments {
             let content_type = ContentType::parse(&content_type)
                 .unwrap_or_else(|_| ContentType::parse("application/octet-stream").unwrap());

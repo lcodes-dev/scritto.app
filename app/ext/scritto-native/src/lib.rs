@@ -169,6 +169,16 @@ impl Core {
         scritto()?.save_draft(&draft_id, &serde_json::from_value(changes)?)
     }
 
+    /// Who a quick reply to the message would go out from, and the other choices.
+    pub fn read_reply_senders(message_id: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_reply_senders(&message_id)?)
+    }
+
+    /// The styled version of the draft, sent along with its plain text.
+    pub fn save_draft_html(draft_id: String, html: String) -> Result<()> {
+        scritto()?.save_draft_html(&draft_id, &html)
+    }
+
     /// Adds a file the person picked to the draft.
     pub fn add_attachment_to_draft(
         draft_id: String,

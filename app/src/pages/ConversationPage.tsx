@@ -3,9 +3,11 @@
 // (oldest first, opening and folding on its own, with its own Reply and
 // Forward), then the reply box. The Linked panel sits beside it.
 import { openUrl, Scroll, signal, Text, View, WebView, type WebViewRef } from "nsh";
-import { Button as BaseButton, Input, Menu } from "nsh/base";
+import { Button as BaseButton, command, createRichEditor, Menu, RichEditor, type RichCommand, StarterKit } from "nsh/base";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
+import type { DraftAttachment } from "../core-types/DraftAttachment";
+import type { SenderChoice } from "../core-types/SenderChoice";
 import type { ShownMessage } from "../core-types/ShownMessage";
 import {
   bodyHtmlOf,
@@ -21,8 +23,12 @@ import {
   perform,
   performAndClose,
   readDraftScreen,
+  readReplySenders,
+  removeAttachment,
   saveAttachmentsAsZip,
   saveDraft,
+  saveDraftHtml,
+  attachFiles,
   sidebar,
   startDraft,
   type Page,
@@ -30,14 +36,14 @@ import {
   toggleMessage,
 } from "../store";
 import { BundleBar } from "../BundleBar";
-import { writeEmail } from "../Composer";
+import { openComposer, writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
 import { LinkedPanel } from "../LinkedPanel";
 import { AddFromEmailPopover } from "../PlanPopovers";
-import { AttachmentCard, AttachmentPills } from "../ui/Attachment";
+import { AttachmentCard, AttachmentPills, FileBadge } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
 import { Button, PopupTrigger, ToolbarDivider } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
@@ -420,57 +426,230 @@ function EmailBody(props: { html: string; onView: (view: WebViewRef) => void }) 
 /** Reply right here; Send puts it in the outbox like the composer's Send, with Undo.
  * A reply Claude Code or Codex drafted shows in grey until Tab or Use takes it. */
 function ReplyBox(props: { conversation: ConversationScreen }) {
-  const typed = signal("");
+  // A fresh box for each email it answers.
+  return (
+    <Each of={[props.conversation.shownMessage.messageId]} key={(messageId) => messageId}>
+      {(messageId) => <QuickReply conversation={props.conversation} messageId={messageId()} />}
+    </Each>
+  );
+}
+
+/** Replies to one email without leaving the conversation: who it goes out
+ * from, the text with its styling, and files. The draft is only made once
+ * there is something to keep (a file, or sending). */
+function QuickReply(props: { conversation: ConversationScreen; messageId: string }) {
+  const editor = createRichEditor({ extensions: [StarterKit] });
+  // Goes up with every change, so the buttons show what is on at the caret.
+  const revision = signal(0);
+  editor.on("transaction", () => revision.set(revision() + 1));
+  const isEmpty = () => {
+    revision();
+    return editor.isEmpty;
+  };
+  const isOn = (name: string) => {
+    revision();
+    return editor.isActive(name, null);
+  };
+  const run = (toRun: RichCommand) => {
+    editor.run(toRun);
+    editor.focus();
+  };
+
+  const senders = readReplySenders(props.messageId);
+  const senderId = signal(senders.senderAddressId);
+  const senderLabel = () =>
+    senders.senderChoices.find((choice) => choice.senderAddressId === senderId())?.label ?? props.conversation.accountName;
+  const attachments = signal<DraftAttachment[]>([]);
+  let draftId: string | null = null;
+  const theDraft = () => (draftId ??= startDraft({ type: "reply", messageId: props.messageId, toEveryone: false }));
+
   const shown = () => props.conversation.shownMessage;
   const suggested = () => props.conversation.suggestedReply;
-  const useSuggestedReply = () => typed.set(suggested()?.text ?? "");
+  const useSuggestedReply = () => {
+    editor.setContent(suggested()?.text ?? "");
+    editor.focus();
+  };
+  /** Puts the text and the sender in the draft; the quote and signature stay below. */
+  const writeDraft = () => {
+    const id = theDraft();
+    const draft = readDraftScreen(id);
+    if (!draft) return null;
+    const text = editor.getText();
+    saveDraft(id, { ...draft, senderAddressId: senderId(), body: `${text}\n${draft.body}` });
+    return { id, text };
+  };
+  const clear = () => {
+    draftId = null;
+    attachments.set([]);
+    editor.setContent("");
+  };
   const send = () => {
-    if (!typed().trim()) return;
+    if (isEmpty() && attachments().length === 0) return;
     const suggestion = suggested();
     if (suggestion) discardDraft(suggestion.draftId);
-    const draftId = startDraft({ type: "reply", messageId: shown().messageId, toEveryone: false });
-    const draft = readDraftScreen(draftId);
-    if (!draft) return;
-    saveDraft(draftId, { ...draft, body: `${typed()}\n${draft.body}` });
-    perform({ type: "sendDraft", draftId });
-    typed.set("");
+    const written = writeDraft();
+    if (!written) return;
+    const below = (readDraftScreen(written.id)?.body ?? "").slice(written.text.length + 1);
+    saveDraftHtml(written.id, `${editor.getHTML()}<div style="white-space:pre-wrap">${escapeHtml(below)}</div>`);
+    perform({ type: "sendDraft", draftId: written.id });
+    clear();
+  };
+  const openInWindow = () => {
+    if (isEmpty() && attachments().length === 0 && draftId === null) {
+      writeEmail({ type: "reply", messageId: props.messageId, toEveryone: false });
+      return;
+    }
+    const written = writeDraft();
+    if (!written) return;
+    openComposer(written.id);
+    clear();
+  };
+  const attach = async () => {
+    const id = theDraft();
+    await attachFiles(id);
+    attachments.set(readDraftScreen(id)?.attachments ?? []);
   };
   const placeholder = () =>
     suggested()?.text ?? (shown().senderName === "Me" ? "Write a reply…" : `Reply to ${shown().senderName}…`);
+
   return (
-    <View class="gap-1.5 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm">
-      <Input
-        value={typed()}
-        onChange={({ value }) => typed.set(value)}
-        onKeyDown={(key) => {
-          if (key.key === "Tab" && !typed() && suggested()) useSuggestedReply();
-        }}
-        multiline
-        placeholder={placeholder()}
-        accessibilityLabel="Reply"
-        class="min-h-[64px] text-[13.5px] text-foreground placeholder:text-faint"
-      />
-      <If when={suggested() && !typed() ? suggested() : null}>
+    <View class="rounded-xl border border-border bg-card shadow-sm">
+      <View class="flex-row items-center gap-2 border-b border-border px-3 py-2">
+        <Text class="text-[12.5px] text-muted-foreground">From</Text>
+        <SenderPicker
+          label={senderLabel()}
+          choices={senders.senderChoices}
+          onChoose={(id) => senderId.set(id)}
+        />
+        <View class="flex-1" />
+        <ReplyToolButton label="Open in a window" icon="popOut" onPress={openInWindow} />
+      </View>
+      <View class="px-3 pt-2">
+        <RichEditor
+          editor={editor}
+          accessibilityLabel="Reply"
+          placeholder={placeholder()}
+          class="min-h-[72px]"
+          classes={{
+            caret: "bg-primary",
+            placeholder: "text-faint",
+            nodes: {
+              paragraph: "py-0.5 text-[13.5px] leading-[21px] text-foreground",
+              bulletList: "pl-5",
+              orderedList: "pl-5",
+              blockquote: "my-1 border-l-[3px] border-border pl-3",
+            },
+            marks: { bold: "font-semibold", italic: "italic", underline: "underline", strike: "line-through" },
+            listMarker: "text-muted-foreground",
+          }}
+        />
+      </View>
+      <If when={suggested() && isEmpty() ? suggested() : null}>
         {(suggestion) => (
-          <View class="flex-row items-center gap-1.5">
-            <Text class="flex-1 text-[12.5px] text-muted-foreground">{`Draft from ${suggestion().suggestedBy}, Tab to use`}</Text>
+          <View class="flex-row items-center gap-1.5 px-3 pb-1">
+            <Text class="flex-1 text-[12.5px] text-muted-foreground">{`Draft from ${suggestion().suggestedBy}`}</Text>
             <Button label="Use the draft" shortLabel="Use" look="quiet" onPress={useSuggestedReply} />
             <Button label="Drop the draft" shortLabel="Drop" look="quiet" onPress={() => discardDraft(suggestion().draftId)} />
           </View>
         )}
       </If>
-      <View class="flex-row items-center gap-1.5">
-        <Text class="flex-1 text-[12.5px] text-muted-foreground">{`from ${props.conversation.accountName}`}</Text>
-        <Button
-          label="Open in a window"
-          look="quiet"
-          hint="Reply with the full composer (R)"
-          onPress={() => writeEmail({ type: "reply", messageId: shown().messageId, toEveryone: false })}
-        />
-        <Button label="Send" look="confirm" onPress={send} />
+      <If when={attachments().length > 0}>
+        <View class="flex-row flex-wrap gap-1.5 px-3 pb-1 pt-1">
+          <Each of={attachments()} key={(attachment) => attachment.attachmentId}>
+            {(attachment) => (
+              <View class="h-7 flex-row items-center gap-1.5 rounded-md border border-border bg-background pl-2 pr-0.5" style={{ flexShrink: 1, minWidth: 0 }}>
+                <FileBadge name={attachment().fileName} size={18} />
+                <Text class="text-[12.5px] text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>
+                  {attachment().fileName}
+                </Text>
+                <Text class="text-[11.5px] text-faint">{attachment().sizeLabel}</Text>
+                <BaseButton
+                  onPress={() => {
+                    removeAttachment(attachment().attachmentId);
+                    attachments.set(attachments().filter((other) => other.attachmentId !== attachment().attachmentId));
+                  }}
+                  accessibilityLabel={`Remove ${attachment().fileName}`}
+                  tooltip="Remove"
+                  class="rounded p-1 hover:bg-hover"
+                >
+                  <Icon name="close" size={12} />
+                </BaseButton>
+              </View>
+            )}
+          </Each>
+        </View>
+      </If>
+      <View class="flex-row items-center gap-0.5 px-2 pb-2 pt-1">
+        <ReplyToolButton label="Bold (⌘B)" text="B" textClass="font-bold" isOn={isOn("bold")} onPress={() => run(command("toggleBold"))} />
+        <ReplyToolButton label="Italic (⌘I)" text="I" textClass="italic" isOn={isOn("italic")} onPress={() => run(command("toggleItalic"))} />
+        <ReplyToolButton label="Underline (⌘U)" text="U" textClass="underline" isOn={isOn("underline")} onPress={() => run(command("toggleUnderline"))} />
+        <ReplyToolButton label="Strikethrough" text="S" textClass="line-through" isOn={isOn("strike")} onPress={() => run(command("toggleStrike"))} />
+        <View class="mx-1 h-4 w-px bg-border" />
+        <ReplyToolButton label="Bullets" icon="list" isOn={isOn("bulletList")} onPress={() => run(command("toggleBulletList"))} />
+        <ReplyToolButton label="Numbered list" icon="listNumbered" isOn={isOn("orderedList")} onPress={() => run(command("toggleOrderedList"))} />
+        <ReplyToolButton label="Quote" icon="quote" isOn={isOn("blockquote")} onPress={() => run(command("toggleBlockquote"))} />
+        <View class="mx-1 h-4 w-px bg-border" />
+        <ReplyToolButton label="Attach files" icon="attachment" onPress={attach} />
+        <View class="flex-1" />
+        <Button label="Send" look="confirm" onPress={send} hint="Undo is possible for a few seconds" />
       </View>
     </View>
   );
+}
+
+/** The address a reply goes out from, drawn as a field so it reads as a choice. */
+function SenderPicker(props: { label: string; choices: SenderChoice[]; onChoose: (senderAddressId: string) => void }) {
+  const field = (
+    <View
+      accessibilityLabel={`From ${props.label}`}
+      class="h-7 flex-row items-center gap-1.5 rounded-md border border-border bg-background px-2 hover:bg-hover"
+      style={{ flexShrink: 1, minWidth: 0 }}
+    >
+      <Text class="text-[12.5px] font-medium text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>
+        {props.label}
+      </Text>
+      <If when={props.choices.length > 1}>
+        <Icon name="chevronDown" size={13} color="muted-foreground" />
+      </If>
+    </View>
+  );
+  return (
+    <If when={props.choices.length > 1} else={field}>
+      <Menu popupClass={`${MENU_POPUP_CLASS} min-w-[280px]`} offset={4} trigger={field}>
+        <Each of={props.choices} key={(choice) => choice.senderAddressId}>
+          {(choice) => <TextMenuItem label={choice().label} onSelect={() => props.onChoose(choice().senderAddressId)} />}
+        </Each>
+      </Menu>
+    </If>
+  );
+}
+
+function ReplyToolButton(props: {
+  label: string;
+  text?: string;
+  icon?: IconName;
+  textClass?: string;
+  isOn?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      selected={props.isOn ?? false}
+      accessibilityLabel={props.label}
+      tooltip={props.label}
+      class="h-7 min-w-7 items-center justify-center rounded-md px-1.5 hover:bg-hover selected:bg-selected"
+    >
+      <If when={props.icon}>{(icon) => <Icon name={icon()} size={15} color="muted-foreground" />}</If>
+      <If when={props.text}>
+        {(text) => <Text class={`text-[13px] text-muted-foreground ${props.textClass ?? ""}`}>{text()}</Text>}
+      </If>
+    </BaseButton>
+  );
+}
+
+function escapeHtml(text: string) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 /** What is used less: reply to everyone, forward, unread and trash. */

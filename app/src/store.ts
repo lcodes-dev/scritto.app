@@ -27,6 +27,7 @@ import type { LicenceScreen } from "./core-types/LicenceScreen";
 import type { NewCalendarAccount } from "./core-types/NewCalendarAccount";
 import type { NewConnection } from "./core-types/NewConnection";
 import type { NewDraft } from "./core-types/NewDraft";
+import type { ReplySenders } from "./core-types/ReplySenders";
 import type { NewEvent } from "./core-types/NewEvent";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
 import type { NewTodo } from "./core-types/NewTodo";
@@ -463,6 +464,16 @@ export function readDraftScreen(draftId: string) {
 
 export function saveDraft(draftId: string, changes: DraftChanges) {
   Core.saveDraft(draftId, changes);
+}
+
+/** Who a quick reply to the message would go out from, and the other choices. */
+export function readReplySenders(messageId: string) {
+  return Core.readReplySenders(messageId) as ReplySenders;
+}
+
+/** The styled version of the draft, sent along with its plain text. */
+export function saveDraftHtml(draftId: string, html: string) {
+  Core.saveDraftHtml(draftId, html);
 }
 
 /** Lets the person pick files and adds them to the draft. */

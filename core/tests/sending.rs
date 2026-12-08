@@ -152,6 +152,38 @@ async fn a_reply_quotes_the_original_and_continues_its_conversation() {
 }
 
 #[tokio::test]
+async fn a_quick_reply_goes_from_the_address_it_was_sent_to_with_its_styling() {
+    let setup = signed_in_with(PASSWORD).await;
+    setup
+        .mail_server
+        .deliver("INBOX", "dinner@example.com", "Dinner on Friday");
+    setup.scritto.sync_account_once(&setup.account_id).await.unwrap();
+    let original_id = setup.first_message_id_of("dinner");
+
+    let senders = setup.scritto.read_reply_senders(&original_id).unwrap();
+    assert_eq!(senders.sender_address_id, setup.account_id);
+    assert!(!senders.sender_choices.is_empty());
+
+    let draft_id = setup
+        .scritto
+        .start_draft(&NewDraft::Reply {
+            message_id: original_id,
+            to_everyone: false,
+        })
+        .unwrap();
+    setup
+        .scritto
+        .save_draft_html(&draft_id, "<p>See you <strong>there</strong></p>")
+        .unwrap();
+    setup.send(&draft_id).await;
+
+    let received = setup.smtp_server.received();
+    assert!(received[0].data.contains("multipart/alternative"));
+    assert!(received[0].data.contains("text/plain"));
+    assert!(received[0].data.contains("<strong>there</strong>"));
+}
+
+#[tokio::test]
 async fn undo_takes_an_email_out_of_the_outbox_before_it_leaves() {
     let setup = signed_in_with(PASSWORD).await;
     let draft_id = setup.scritto.start_draft(&NewDraft::New).unwrap();

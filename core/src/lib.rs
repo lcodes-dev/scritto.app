@@ -80,7 +80,7 @@ pub use calendar::{
 pub use calendar_sync::NewCalendarAccount;
 pub use connections::{ConnectionRow, ConnectionsScreen, NewConnection, ServiceToAdd};
 pub use conversation::{ConversationMessage, ConversationScreen, ShownMessage, SuggestedReply};
-pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, SenderChoice};
+pub use drafts::{DraftAttachment, DraftChanges, DraftScreen, NewDraft, ReplySenders, SenderChoice};
 pub use events::{EventChanges, EventDetail, EventTodo, NewEvent};
 pub use inbox::{FilterChoices, FilterPerson, InboxFilters, InboxRow, InboxScreen, InboxView};
 pub use later_times::LaterChoice;
@@ -380,6 +380,16 @@ impl Scritto {
 
     pub fn save_draft(&self, draft_id: &str, changes: &DraftChanges) -> Result<()> {
         drafts::save_draft(&self.changes(), draft_id, changes)
+    }
+
+    /// Who a quick reply to the message would go out from, and the other choices.
+    pub fn read_reply_senders(&self, message_id: &str) -> Result<ReplySenders> {
+        drafts::read_reply_senders(&self.screens(), message_id)
+    }
+
+    /// The styled version of the draft, sent along with its plain text.
+    pub fn save_draft_html(&self, draft_id: &str, html: &str) -> Result<()> {
+        drafts::save_draft_html(&self.changes(), draft_id, html)
     }
 
     pub fn add_attachment_to_draft(

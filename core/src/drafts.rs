@@ -299,24 +299,7 @@ pub fn read_draft_screen(connection: &Connection, draft_id: &str) -> Result<Opti
         return Ok(None);
     };
 
-    let mut statement = connection.prepare(
-        "SELECT id, display_name, email_address FROM sender_addresses
-         ORDER BY (SELECT created_at FROM accounts WHERE accounts.id = account_id), id != account_id, email_address",
-    )?;
-    draft.sender_choices = statement
-        .query_map([], |row| {
-            let display_name: String = row.get(1)?;
-            let email_address: String = row.get(2)?;
-            Ok(SenderChoice {
-                sender_address_id: row.get(0)?,
-                label: if display_name.is_empty() {
-                    email_address
-                } else {
-                    format!("{display_name} <{email_address}>")
-                },
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    draft.sender_choices = sender_choices(connection)?;
 
     let mut statement = connection
         .prepare("SELECT id, file_name, length(content) FROM draft_attachments WHERE draft_id = ?1 ORDER BY id")?;
@@ -464,6 +447,55 @@ fn my_addresses(connection: &Connection) -> Result<Vec<String>> {
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     Ok(addresses)
+}
+
+/// Every address the person can send from, each account's own first.
+fn sender_choices(connection: &Connection) -> Result<Vec<SenderChoice>> {
+    let mut statement = connection.prepare(
+        "SELECT id, display_name, email_address FROM sender_addresses
+         ORDER BY (SELECT created_at FROM accounts WHERE accounts.id = account_id), id != account_id, email_address",
+    )?;
+    let choices = statement
+        .query_map([], |row| {
+            let display_name: String = row.get(1)?;
+            let email_address: String = row.get(2)?;
+            Ok(SenderChoice {
+                sender_address_id: row.get(0)?,
+                label: if display_name.is_empty() {
+                    email_address
+                } else {
+                    format!("{display_name} <{email_address}>")
+                },
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(choices)
+}
+
+/// Who a quick reply to the message goes out from, before there is a draft:
+/// the address the message was sent to, and the others to pick from.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ReplySenders {
+    pub sender_address_id: String,
+    pub sender_choices: Vec<SenderChoice>,
+}
+
+pub fn read_reply_senders(connection: &Connection, message_id: &str) -> Result<ReplySenders> {
+    Ok(ReplySenders {
+        sender_address_id: sender_address_the_original_went_to(connection, message_id)?,
+        sender_choices: sender_choices(connection)?,
+    })
+}
+
+/// The styled version of the draft, sent along with its plain text.
+pub fn save_draft_html(connection: &Connection, draft_id: &str, html: &str) -> Result<()> {
+    connection.execute(
+        "UPDATE drafts SET body_html = ?2, updated_at = unixepoch() WHERE id = ?1",
+        params![draft_id, html],
+    )?;
+    Ok(())
 }
 
 fn sender_address_the_original_went_to(connection: &Connection, message_id: &str) -> Result<String> {
