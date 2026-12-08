@@ -4,6 +4,7 @@
 // welcome page.
 import { effect, keymap, mount, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
+import { TitleBar } from "nsh/base";
 import { promptForUpdate } from "nsh/updater";
 import { CommandPalette } from "./src/CommandPalette";
 import { openComposer, undoLastAction, writeEmail, writeEmailFromLink } from "./src/Composer";
@@ -133,7 +134,29 @@ function CurrentPage() {
   );
 }
 
+/** The window's top bar, in the theme's colours: the sidebar's over the
+ * sidebar (with the window's buttons), the page header's over the page. */
+function AppTitleBar() {
+  const showsSidebar = () => licence().isLicensed && hasAccounts();
+  return (
+    <TitleBar class={showsSidebar() ? "bg-sidebar max-[640px]:bg-card" : "bg-background"}>
+      <If when={showsSidebar()}>
+        <View class="absolute bottom-0 left-[236px] right-0 top-0 border-l border-sidebar-border bg-card max-[640px]:left-0 max-[640px]:border-l-0" />
+      </If>
+    </TitleBar>
+  );
+}
+
 function App() {
+  return (
+    <View class="flex-1">
+      <AppTitleBar />
+      <AppContent />
+    </View>
+  );
+}
+
+function AppContent() {
   return (
     <If
       when={licence().isLicensed}
@@ -165,7 +188,7 @@ function MailApp() {
 }
 
 mount(() => (
-  <Window id="main" title="Scritto" defaultSize={{ width: 1100, height: 760 }} minSize={{ width: 480, height: 480 }}>
+  <Window id="main" title="Scritto" titleBar={{ style: "hidden" }} defaultSize={{ width: 1100, height: 760 }} minSize={{ width: 480, height: 480 }}>
     <App />
   </Window>
 ));

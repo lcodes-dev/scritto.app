@@ -1,8 +1,9 @@
 // A file attached to an email, with its kind at a glance: a coloured badge
 // with an icon (PDF red, documents blue, spreadsheets green, ...).
-import { Text, View } from "nsh";
+import { Text, token, View } from "nsh";
 import { Icon, type IconName } from "./Icon";
 
+/** `color`: a colour, or "primary" for the theme's own. */
 type FileKind = { icon: IconName; color: string; label: string };
 
 const KINDS: { extensions: string[]; kind: FileKind }[] = [
@@ -12,7 +13,7 @@ const KINDS: { extensions: string[]; kind: FileKind }[] = [
   { extensions: ["ppt", "pptx", "odp", "key"], kind: { icon: "fileSlides", color: "#F76B15", label: "Presentation" } },
   {
     extensions: ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "bmp", "tif", "tiff", "svg"],
-    kind: { icon: "fileImage", color: "#8E4EC6", label: "Image" },
+    kind: { icon: "fileImage", color: "primary", label: "Image" },
   },
   { extensions: ["zip", "rar", "7z", "tar", "gz", "tgz"], kind: { icon: "fileArchive", color: "#A18072", label: "Archive" } },
   { extensions: ["mp3", "m4a", "wav", "aac", "ogg", "flac"], kind: { icon: "fileAudio", color: "#D6409F", label: "Audio" } },
@@ -42,8 +43,14 @@ function FileBadge(props: { name: string; size: number }) {
   const kind = () => kindOf(props.name);
   return (
     <View
-      class="items-center justify-center"
-      style={{ width: props.size, height: props.size, borderRadius: props.size * 0.26, backgroundColor: kind().color }}
+      class="shrink-0 items-center justify-center"
+      style={{
+        flexShrink: 0,
+        width: props.size,
+        height: props.size,
+        borderRadius: props.size * 0.26,
+        backgroundColor: kind().color === "primary" ? token("primary") : kind().color,
+      }}
     >
       <Icon name={kind().icon} size={Math.round(props.size * 0.58)} color="primary-foreground" />
     </View>
@@ -80,10 +87,10 @@ export function AttachmentPills(props: { names: string[] }) {
         {(name) => (
           <View
             accessibilityLabel={`Attachment: ${name()}`}
-            class="max-w-[220px] flex-row items-center gap-1.5 rounded-full border border-border bg-background py-[3px] pl-[3px] pr-2.5"
+            class="max-w-[220px] flex-row items-center gap-1.5 overflow-hidden rounded-full border border-border bg-background py-[3px] pl-[3px] pr-2.5"
           >
             <FileBadge name={name()} size={18} />
-            <Text class="line-clamp-1 text-[12px] font-medium text-foreground">{name()}</Text>
+            <Text class="line-clamp-1 text-[12px] font-medium text-foreground" style={{ flexShrink: 1, minWidth: 0 }}>{name()}</Text>
           </View>
         )}
       </Each>
