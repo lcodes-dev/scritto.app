@@ -33,6 +33,7 @@ import { writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
 import { LinkedPanel } from "../LinkedPanel";
 import { AddFromEmailPopover } from "../PlanPopovers";
+import { AttachmentCard, AttachmentPills } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
 import { Button, PopupTrigger, ToolbarDivider } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -245,17 +246,19 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
                 <Icon name="verified" size={14} color="primary" />
               </View>
             </If>
-            <If when={!open() && message().attachmentNames.length > 0}>
-              <View class="flex-row items-center gap-1 rounded-full bg-selected px-2 py-0.5">
-                <Icon name="attachment" size={12} />
-                <Text class="text-[11.5px] font-medium text-foreground">{String(message().attachmentNames.length)}</Text>
-              </View>
+            <If when={message().attachmentNames.length > 0}>
+              <Icon name="attachment" size={13} color="faint" />
             </If>
             <Text class="text-[12px] text-faint">{open() ? message().dateLabel : message().timeLabel}</Text>
           </View>
           <Text class="line-clamp-1 text-[13.5px] text-muted-foreground">
             {open() ? `to ${message().recipients}` : message().preview}
           </Text>
+          <If when={!open() && message().attachmentNames.length > 0}>
+            <View class="pt-1.5">
+              <AttachmentPills names={message().attachmentNames} />
+            </View>
+          </If>
         </View>
       </BaseButton>
       <If when={open()}>{(shown) => <OpenMessage message={shown()} onBodyView={props.onBodyView} />}</If>
@@ -328,14 +331,7 @@ function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewR
 function AttachmentChips(props: { names: string[] }) {
   return (
     <View class="flex-row flex-wrap gap-2">
-      <Each of={props.names}>
-        {(name) => (
-          <View class="flex-row items-center gap-2 rounded-[10px] border border-border bg-selected px-3 py-2">
-            <Icon name="attachment" size={15} />
-            <Text class="text-[13px] font-medium text-foreground">{name()}</Text>
-          </View>
-        )}
-      </Each>
+      <Each of={props.names}>{(name) => <AttachmentCard name={name()} />}</Each>
     </View>
   );
 }
