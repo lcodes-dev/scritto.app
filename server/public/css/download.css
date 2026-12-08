@@ -11,7 +11,7 @@ body{background:var(--cream);}
 .dcard .top{display:flex;align-items:center;gap:14px;}
 .dcard .pic{width:48px;height:48px;border-radius:14px;background:#f5ecdd;display:grid;place-items:center;flex:none;}
 .dcard .pic svg{width:24px;height:24px;color:#123a2b;}
-.dcard h3{font-family:Fraunces,serif;font-weight:900;font-size:40px;line-height:42px;letter-spacing:-0.02em;}
+.dcard h2{margin:1em 0;font-family:Fraunces,serif;font-weight:900;font-size:40px;line-height:42px;letter-spacing:-0.02em;}
 .dcard .sub{color:#6f685e;font-size:15px;line-height:23px;margin-top:16px;}
 .dcard .main{display:flex;align-items:center;gap:16px;margin-top:28px;}
 .dcard .file{font-size:13.5px;color:#6f685e;}
@@ -19,7 +19,7 @@ body{background:var(--cream);}
 .btn.line{background:transparent;color:#201d19;border:1.5px solid rgb(32 29 25/.18);}
 .btn svg{width:16px;height:16px;}
 .req{margin-top:auto;padding-top:28px;}
-.req h4{font-size:13.5px;font-weight:500;color:#a59d91;padding-top:22px;border-top:1px solid rgb(80 55 25/.12);}
+.req h3{margin:1.33em 0;font-size:13.5px;font-weight:500;color:#a59d91;padding-top:22px;border-top:1px solid rgb(80 55 25/.12);}
 .req ul{list-style:none;margin-top:12px;display:grid;gap:8px;}
 .req li{display:flex;gap:10px;align-items:center;font-size:14.5px;}
 .req li svg{width:16px;height:16px;color:#2e6b45;flex:none;}
