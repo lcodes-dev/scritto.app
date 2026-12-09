@@ -146,7 +146,7 @@ test("pressing the names in an email shows everyone's address, and the rest of t
   await app.press("text:The Weekly Desk");
   await app.press("label:Show the addresses >> nth=0");
   await app.waitFor("text:The Weekly Desk <letters@weeklydesk.example>");
-  await app.press("label:Hide the addresses");
+  await app.press("label:Hide the addresses >> nth=0");
   await app.waitFor("text:The Weekly Desk <letters@weeklydesk.example>", { state: "gone" });
 });
 
@@ -183,7 +183,7 @@ test("a typed to-do gets its day and list, and ticking it off can be undone", as
   await app.waitFor("text:Undone: done");
 });
 
-test("a to-do made from an email shows under its subject, ticks off there, and opens linked to the email", async () => {
+test("a to-do made from an email shows under its subject, ticks off there, opens linked to the email, and goes back to it", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
   await app.type("label:Filter by words", "weekly desk");
@@ -196,6 +196,8 @@ test("a to-do made from an email shows under its subject, ticks off there, and o
   await app.press("label:Issue 112: working offline, on purpose, done");
   await app.press("label:Issue 112: working offline, on purpose, Tomorrow");
   await app.waitFor("label:Mail The Weekly Desk");
+  await app.press("label:Back to Issue 112: working offline, on purpose");
+  await app.waitFor("label:Reply to The Weekly Desk…");
 });
 
 test("an imported issue is linked to an email, shows on both sides, and is unlinked", async () => {

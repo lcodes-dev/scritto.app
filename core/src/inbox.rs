@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::brand_logos::LOGO_OF_VERIFIED_SENDER;
 use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, bundle_name, read_bundle_cards};
 use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, from_a_new_sender, read_new_senders};
@@ -76,6 +77,8 @@ pub struct InboxRow {
     pub is_unread: bool,
     pub has_attachments: bool,
     pub account_color: String,
+    /// The brand logo of a verified sender.
+    pub sender_logo: Option<String>,
 }
 
 /// Lists conversations, newest first. A conversation shows up when any of its
@@ -201,7 +204,8 @@ pub fn read_inbox_screen(
     let mut statement = connection.prepare(&format!(
         "SELECT conversations.id, newest.sender_name, message_count, newest.subject, newest.preview,
                 conversations.shown_at, unread_count, conversations.has_attachments,
-                (SELECT color FROM accounts WHERE accounts.id = conversations.account_id), conversations.later_until
+                (SELECT color FROM accounts WHERE accounts.id = conversations.account_id), conversations.later_until,
+                {LOGO_OF_VERIFIED_SENDER}
          {from_and_where}
          ORDER BY {order}
          LIMIT {row_count} OFFSET {first_row_number}"
@@ -229,6 +233,7 @@ pub fn read_inbox_screen(
                 is_unread: row.get::<_, u32>(6)? > 0,
                 has_attachments: row.get(7)?,
                 account_color: row.get(8)?,
+                sender_logo: row.get(10)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

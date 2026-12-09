@@ -132,13 +132,8 @@ pub fn mcp_key_file_location() -> Option<PathBuf> {
     Some(config_folder.join("scritto/mcp.json"))
 }
 
-/// `scritto-mcp` is installed next to the app.
 fn setup_command(tool: &str) -> String {
-    let bridge = std::env::current_exe()
-        .ok()
-        .and_then(|app| Some(app.parent()?.join("scritto-mcp")))
-        .map(|bridge| bridge.display().to_string())
-        .unwrap_or_else(|| "scritto-mcp".to_owned());
+    let bridge = crate::ai_app_setup::mcp_bridge_path();
     let bridge = if bridge.contains(' ') {
         format!("\"{bridge}\"")
     } else {

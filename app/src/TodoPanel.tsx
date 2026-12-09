@@ -14,6 +14,7 @@ import {
   blockTime,
   closeTodo,
   draftReplyWithAiApp,
+  openLinked,
   perform,
   removeTodoStep,
   saveTodo,
@@ -162,7 +163,7 @@ function TodoLinks(props: { todo: TodoDetail }) {
   return (
     <>
       <If when={props.todo.note}>
-        {(note) => <LinkLine icon="note" kind="From note" title={note().title} onOpen={() => showNote(note().noteId)} />}
+        {(note) => <LinkLine icon="note" kind="From note" title={note().title} onOpen={() => openLinked(() => showNote(note().noteId))} />}
       </If>
       <If when={props.todo.sourceEmail}>
         {(email) => (
@@ -171,13 +172,13 @@ function TodoLinks(props: { todo: TodoDetail }) {
             kind="Mail"
             title={email().senderName}
             detail={`${email().subject} · ${email().timeLabel}`}
-            onOpen={() => showConversation(email().conversationId)}
+            onOpen={() => openLinked(() => showConversation(email().conversationId))}
             onUnlink={props.todo.imported ? () => unlinkIssueFromEmail(props.todo.todoId) : undefined}
           />
         )}
       </If>
       <If when={props.todo.blockedTime}>
-        {(event) => <LinkLine icon="calendar" kind="Event" title={event().label} onOpen={() => showEvent(event().eventId)} />}
+        {(event) => <LinkLine icon="calendar" kind="Event" title={event().label} onOpen={() => openLinked(() => showEvent(event().eventId))} />}
       </If>
       <If when={props.todo.imported}>
         {(imported) => (

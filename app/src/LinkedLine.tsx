@@ -2,7 +2,7 @@
 import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { LinkedItem } from "./core-types/LinkedItem";
-import { perform, showEvent, showNote, showTodo, unlinkIssueFromEmail } from "./store";
+import { openLinked, perform, showEvent, showNote, showTodo, unlinkIssueFromEmail } from "./store";
 import { DoneCheck } from "./ui/DoneCheck";
 import { Icon, type IconName } from "./ui/Icon";
 
@@ -11,11 +11,12 @@ const KIND_ICONS: Record<string, IconName> = { issue: "link", todo: "todo", even
 /** What is tied to a conversation, on one quiet line under its subject: a press opens it,
  * a to-do's box ticks it off, and an issue's × unlinks it. */
 export function LinkedLine(props: { items: LinkedItem[] }) {
-  const open = (item: LinkedItem) => {
-    if (item.kind === "todo" || item.kind === "issue") showTodo(item.id);
-    if (item.kind === "event") showEvent(item.id);
-    if (item.kind === "note") showNote(item.id);
-  };
+  const open = (item: LinkedItem) =>
+    openLinked(() => {
+      if (item.kind === "todo" || item.kind === "issue") showTodo(item.id);
+      if (item.kind === "event") showEvent(item.id);
+      if (item.kind === "note") showNote(item.id);
+    });
   return (
     <View class="flex-row flex-wrap items-center gap-x-1 gap-y-0.5">
       <Each of={props.items} key={(item) => `${item.kind} ${item.id}`}>

@@ -30,6 +30,32 @@ pub fn read_brand_logo(connection: &Connection, domain: &str) -> Result<BrandLog
     })
 }
 
+/// The logo of the sender's domain as a list shows it: only for an email that passed DMARC.
+pub const LOGO_OF_VERIFIED_SENDER: &str = "(SELECT logo_data_address FROM brand_logos
+      WHERE newest.sender_is_verified AND brand_logos.domain = substr(newest.sender_address, instr(newest.sender_address, '@') + 1))";
+
+/// An email passed DMARC when the receiving server says so.
+pub fn sender_passed_dmarc(parsed: &mail_parser::Message) -> bool {
+    parsed
+        .headers()
+        .get("Authentication-Results")
+        .is_some_and(|header| String::from_utf8_lossy(header.raw_value()).to_lowercase().contains("dmarc=pass"))
+}
+
+/// Domains of verified senders in the inbox whose logo was never looked up, a few at a time.
+pub fn read_domains_to_look_up(connection: &Connection) -> Result<Vec<String>> {
+    let mut statement = connection.prepare(
+        "SELECT DISTINCT substr(sender_address, instr(sender_address, '@') + 1) AS domain FROM messages
+         WHERE sender_is_verified AND mailbox = 'inbox'
+           AND domain NOT IN (SELECT domain FROM brand_logos)
+         LIMIT 10",
+    )?;
+    let domains = statement
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    Ok(domains)
+}
+
 pub fn save_brand_logo(connection: &Connection, domain: &str, logo: Option<&str>) -> Result<()> {
     connection.execute(
         "INSERT OR REPLACE INTO brand_logos (domain, logo_data_address) VALUES (?1, ?2)",

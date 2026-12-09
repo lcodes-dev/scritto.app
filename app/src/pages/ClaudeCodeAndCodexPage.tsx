@@ -8,6 +8,8 @@ import type { ActivityRow } from "../core-types/ActivityRow";
 import type { AiAppRow } from "../core-types/AiAppRow";
 import type { AiPermission } from "../core-types/AiPermission";
 import {
+  addToClaudeApp,
+  addToCodex,
   claudeCodeAndCodex,
   disconnectAiApps,
   reviewAiActivity,
@@ -59,6 +61,13 @@ export function ClaudeCodeAndCodexPage() {
             <Each of={screen().apps} key={(app) => app.name}>
               {(app) => <AppRow app={app()} />}
             </Each>
+            <DesktopAppRow
+              name="Claude app"
+              detail="The desktop app, on its own settings"
+              buttonLabel="Add to the Claude app"
+              addedNote="Added. Quit and reopen the Claude app, then ask it: “Draft a reply to Marco about the Q4 budget”"
+              add={addToClaudeApp}
+            />
           </Card>
 
           <SectionLabel text="What they can do" />
@@ -140,7 +149,8 @@ export function ClaudeCodeAndCodexPage() {
   );
 }
 
-/** Claude Code or Codex: when it was last used, and the command that sets it up. */
+/** Claude Code or Codex: when it was last used, and the command that sets it up. Codex's app, CLI and
+ * IDE extension share one setup, so Codex can also be added with one press. */
 function AppRow(props: { app: AiAppRow }) {
   const app = () => props.app;
   const showsCommand = signal(false);
@@ -151,7 +161,7 @@ function AppRow(props: { app: AiAppRow }) {
           <Icon name="terminal" size={14} />
         </View>
         <View class="flex-1 gap-px">
-          <Text class="text-[13.5px] font-medium text-foreground">{app().name}</Text>
+          <Text class="text-[13.5px] font-medium text-foreground">{app().name === "Codex" ? "Codex app, CLI and IDE" : app().name}</Text>
           <Text class="text-[12.5px] text-muted-foreground">{app().detail}</Text>
         </View>
         <Button
@@ -161,12 +171,17 @@ function AppRow(props: { app: AiAppRow }) {
           icon="chevronDown"
           onPress={() => showsCommand.set(!showsCommand())}
         />
+        <If when={app().name === "Codex"}>
+          <AddButton label="Add to Codex" add={addToCodex} addedNote="Added. Reopen Codex to use it." />
+        </If>
       </View>
       <If when={showsCommand()}>
         <View class="ml-10 gap-1.5">
           <View class="flex-row items-center gap-2 rounded-(--radius) border border-border bg-hover py-1 pl-3 pr-1">
-            <Text class="flex-1 font-mono text-[12.5px] text-foreground">{`$ ${app().setupCommand}`}</Text>
-            <Button label="Copy" onPress={() => Clipboard.writeText(app().setupCommand)} />
+            <View selectable class="flex-1">
+              <Text class="font-mono text-[12.5px] text-foreground">{`$ ${app().setupCommand}`}</Text>
+            </View>
+            <CopyButton text={app().setupCommand} />
           </View>
           <Text class="text-[12.5px] text-muted-foreground">
             Run it in any terminal, then ask: “Draft a reply to Marco about the Q4 budget”
@@ -174,6 +189,57 @@ function AppRow(props: { app: AiAppRow }) {
         </View>
       </If>
     </View>
+  );
+}
+
+/** A desktop app Scritto adds itself to with one press. */
+function DesktopAppRow(props: { name: string; detail: string; buttonLabel: string; addedNote: string; add: () => Promise<string | null> }) {
+  return (
+    <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
+      <View class="h-7 w-7 items-center justify-center rounded-[8px] border border-border">
+        <Icon name="sparkle" size={14} />
+      </View>
+      <View class="flex-1 gap-px">
+        <Text class="text-[13.5px] font-medium text-foreground">{props.name}</Text>
+        <Text class="text-[12.5px] text-muted-foreground">{props.detail}</Text>
+      </View>
+      <AddButton label={props.buttonLabel} add={props.add} addedNote={props.addedNote} />
+    </View>
+  );
+}
+
+/** Adds Scritto to an app's settings, then says what to do next, or what went wrong. */
+function AddButton(props: { label: string; add: () => Promise<string | null>; addedNote: string }) {
+  const outcome = signal<string | null>(null);
+  return (
+    <View class="items-end gap-1">
+      <Button
+        label={props.label}
+        onPress={async () => {
+          const problem = await props.add();
+          outcome.set(problem ?? props.addedNote);
+        }}
+      />
+      <If when={outcome()}>
+        {(text) => <Text class="max-w-[300px] text-right text-[12px] text-muted-foreground">{text()}</Text>}
+      </If>
+    </View>
+  );
+}
+
+/** Copies the text, and says whether it worked. */
+function CopyButton(props: { text: string }) {
+  const result = signal<"copied" | "failed" | null>(null);
+  return (
+    <Button
+      label={result() === "copied" ? "Copied" : result() === "failed" ? "Couldn't copy" : "Copy"}
+      icon={result() === "copied" ? "done" : undefined}
+      onPress={async () => {
+        const written = await Clipboard.writeText(props.text).catch(() => "failed" as const);
+        result.set(written === "failed" ? "failed" : "copied");
+        setTimeout(() => result.set(null), 2000);
+      }}
+    />
   );
 }
 

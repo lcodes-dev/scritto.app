@@ -1,9 +1,10 @@
 // The pieces every page is built from, so density, rows and labels match everywhere.
 import type { JSX } from "nsh";
 import { Image, Text, token, View } from "nsh";
-import { TitleBar } from "nsh/base";
+import { Button as BaseButton, TitleBar } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import appLogo from "../../assets/app-icons/paper.svg";
+import { goBackToPreviousPlace, previousPlace } from "../store";
 import { Icon, type IconName } from "./Icon";
 
 export const COLUMN_WIDTH = 760;
@@ -43,6 +44,24 @@ function WelcomePromise(props: { icon: IconName; text: string }) {
   );
 }
 
+/** After opening a linked item: an arrow back to where it was opened from. */
+export function BackToPreviousPlace() {
+  return (
+    <If when={previousPlace()}>
+      {(place) => (
+        <BaseButton
+          onPress={goBackToPreviousPlace}
+          accessibilityLabel={`Back to ${place().name}`}
+          tooltip={`Back to ${place().name}`}
+          class="-ml-1.5 mr-1 h-8 w-8 items-center justify-center rounded-(--radius) hover:bg-hover"
+        >
+          <Icon name="back" size={17} color="foreground" />
+        </BaseButton>
+      )}
+    </If>
+  );
+}
+
 /** The narrow centered column of the first screens. */
 export function WelcomeColumn(props: { children?: JSX.Element }) {
   return <View class="w-full max-w-[548px] self-center px-6 pb-12">{props.children}</View>;
@@ -53,6 +72,7 @@ export function WelcomeColumn(props: { children?: JSX.Element }) {
 export function PageHeader(props: { title: string; subtitle?: JSX.Element; children?: JSX.Element }) {
   return (
     <TitleBar class="h-[56px] items-center gap-1.5 border-b border-border" style={pageHeaderPadding(20)}>
+      <BackToPreviousPlace />
       <Text role="header" class="mr-2 line-clamp-1 text-[20px] font-semibold text-foreground" style={headingFont()}>
         {props.title}
       </Text>

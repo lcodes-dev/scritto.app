@@ -190,7 +190,7 @@ function MailItem(props: { row: TodayRow; mainAction: "reply" | "read" }) {
   const conversationId = () => props.row.conversationId;
   return (
     <UpNextItem
-      lead={<Avatar name={props.row.title} />}
+      lead={<Avatar name={props.row.title} logo={props.row.senderLogo} />}
       title={props.row.title}
       detail={props.row.detail}
       timeLabel={props.row.timeLabel}

@@ -189,7 +189,7 @@ function InboxRowButton(props: { row: InboxRow; isFirst: boolean; isLast: boolea
           <View class="h-2 w-2 rounded-full bg-primary" />
         </If>
       </View>
-      <Avatar name={props.row.senderNames} />
+      <Avatar name={props.row.senderNames} logo={props.row.senderLogo} />
       <View class="flex-1 gap-px">
         <View class="flex-row items-center gap-1.5">
           <Text

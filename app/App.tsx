@@ -178,7 +178,7 @@ function MailApp() {
       }>
       <View class="flex-1 flex-row bg-background">
         <Sidebar />
-        <View class="flex-1">
+        <View selectable class="flex-1">
           <CurrentPage />
           <If when={conversation()}>{(shown) => <ConversationPage conversation={shown()} />}</If>
           <ConfirmationToast />

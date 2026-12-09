@@ -2,13 +2,13 @@
 import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { SourceEmail } from "../core-types/SourceEmail";
-import { showConversation } from "../store";
+import { openLinked, showConversation } from "../store";
 import { Avatar } from "./Avatar";
 
 export function SourceEmailCard(props: { email: SourceEmail }) {
   return (
     <BaseButton
-      onPress={() => showConversation(props.email.conversationId)}
+      onPress={() => openLinked(() => showConversation(props.email.conversationId))}
       accessibilityLabel={`Email from ${props.email.senderName}: ${props.email.subject}`}
       accessibilityHint="Opens the email"
       class="flex-row gap-2.5 rounded-lg border border-border bg-background p-2.5 hover:bg-hover"
