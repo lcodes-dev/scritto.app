@@ -18,7 +18,7 @@ export function NotesPage() {
       </PageHeader>
       <View class="flex-1 flex-row">
         <Scroll class="flex-1">
-          <View class="w-full max-w-[640px] gap-0.5 self-center px-5 pb-10 pt-4">
+          <View class="w-full max-w-[660px] gap-0.5 self-center px-6 pb-10 pt-6">
             <View class={`mb-2 h-11 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3.5 ${CARD_SHADOW}`}>
               <Icon name="search" size={16} color="faint" />
               <Input
@@ -32,9 +32,9 @@ export function NotesPage() {
             <Each of={notes().groups} key={(group) => group.title}>
               {(group) => (
                 <View>
-                  <View role="header" class="flex-row items-center gap-2 px-2 pb-1 pt-4">
-                    <Text class="text-xs font-semibold text-faint">{group().title}</Text>
-                    <Text class="text-xs text-faint">{String(group().rows.length)}</Text>
+                  <View role="header" class="flex-row items-center gap-2 px-1.5 pb-2 pt-5">
+                    <Text class="text-[13.5px] font-semibold text-foreground">{group().title}</Text>
+                    <Text class="text-[13px] text-faint">{String(group().rows.length)}</Text>
                   </View>
                   <Each of={group().rows} key={(row) => row.noteId}>
                     {(row) => <NoteRowView row={row()} />}

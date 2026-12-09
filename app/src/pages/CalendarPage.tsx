@@ -59,11 +59,12 @@ export function CalendarPage() {
         <Button
           label="Event"
           icon="add"
+          look="primary"
           onPress={() => addEvent({ title: "New event", day: calendarView().day || calendar().today, starts: "09:00", fromMessageId: null })}
         />
       </PageHeader>
       <View class="flex-1 flex-row">
-        <Scroll class="w-[248px] border-r border-border bg-background max-[900px]:hidden">
+        <Scroll class="w-[248px] border-r border-border bg-page max-[900px]:hidden">
           <View class="gap-1 p-3">
             <SmallMonth />
             <View class="flex-row items-center pr-1">
