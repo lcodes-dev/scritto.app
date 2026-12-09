@@ -1,6 +1,6 @@
 // The sidebar: the app's name, search and the one compose button, the pages, the accounts
 // with their unread mail, the trial's days left, Settings, and how syncing goes.
-import { Image, platform, Text, View } from "nsh";
+import { platform, Text, View } from "nsh";
 import { Button as BaseButton, TitleBar } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import type { SidebarAccount } from "./core-types/SidebarAccount";
@@ -20,9 +20,7 @@ import {
 } from "./store";
 import { writeEmail } from "./Composer";
 import { daysLeftText } from "./pages/LicencePage";
-import appLogo from "../assets/app-icons/paper.svg";
 import { Icon, type IconName } from "./ui/Icon";
-import { headingFont } from "./ui/Layout";
 
 function SidebarItem(props: {
   label: string;
@@ -206,12 +204,7 @@ export function Sidebar() {
   const inboxOfEveryAccount = () => page() === "inbox" && !filters().accountId;
   return (
     <View class="w-[236px] gap-px border-r border-sidebar-border bg-sidebar px-2.5 pb-3 max-[640px]:hidden">
-      <TitleBar class="-mx-2.5 mb-2 h-[56px] items-center gap-2 px-4">
-        <Image src={appLogo} accessibilityElementsHidden style={{ width: 20, height: 20 }} />
-        <Text class="text-[17px] font-semibold text-sidebar-foreground" style={headingFont()}>
-          Scritto
-        </Text>
-      </TitleBar>
+      <TitleBar class="-mx-2.5 mb-2 h-[56px]" />
       <View class="mb-2.5 flex-row gap-1.5">
         <BaseButton
           onPress={openCommandPalette}
