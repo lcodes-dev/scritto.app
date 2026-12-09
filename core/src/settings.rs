@@ -37,8 +37,8 @@ pub const SWITCHES: [(&str, &str, &str); 8] = [
     ("calendar_reminders", "Reminders", "Shown in the calendar at their time"),
     (
         "meeting_notes_on_join",
-        "Always for calls I join",
-        "Join starts the call's notes, without asking",
+        "Take notes for every call I join",
+        "Join opens a note for the call, without asking first",
     ),
     (
         "find_meetings_in_mail",

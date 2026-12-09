@@ -1,5 +1,5 @@
-// Settings: the theme, the accounts, notifications and signatures, and filtering
-// (new senders, rules, blocked senders).
+// Settings: accounts, connections, Claude Code and Codex, mail, new senders,
+// and last the look.
 import { Image, Scroll, Text, View } from "nsh";
 import greenIcon from "../../assets/app-icons/green.svg";
 import paperIcon from "../../assets/app-icons/paper.svg";
@@ -7,7 +7,17 @@ import plumIcon from "../../assets/app-icons/plum.svg";
 import { Button as BaseButton, Switch } from "nsh/base";
 import { AccountRow } from "../AccountRow";
 import type { SettingSwitch } from "../core-types/SettingSwitch";
-import { chooseAppIcon, chooseLook, goToPage, settings, sidebar, switchSetting, type Page } from "../store";
+import {
+  chooseAppIcon,
+  chooseLook,
+  claudeCodeAndCodex,
+  connections,
+  goToPage,
+  settings,
+  sidebar,
+  switchSetting,
+  type Page,
+} from "../store";
 import { THEMES, type ThemeChoice } from "../themes";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -20,7 +30,73 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       <Scroll class="flex-1">
         <PageColumn>
-          <Text class="px-1 pb-1 text-[13.5px] text-muted-foreground">Everything here lives on this computer.</Text>
+          <Text class="px-1 pb-1 text-[13.5px] leading-[1.5] text-muted-foreground">
+            Mail, to-dos, calendar and notes all live on this computer. Nothing here needs an internet connection.
+          </Text>
+          <SectionLabel text="Accounts" />
+          <Card>
+            <Each of={sidebar().accounts} key={(account) => account.accountId}>
+              {(account) => <AccountRow account={account()} />}
+            </Each>
+            <View class="border-t border-border px-4 py-2.5 first:border-t-0">
+              <View class="flex-row">
+                <Button label="Add account" icon="add" onPress={() => goToPage("addAccount")} />
+              </View>
+            </View>
+          </Card>
+          <SectionLabel text="Connections" right="Imports become to-dos" />
+          <Card>
+            <Each of={connections().connected} key={(connection) => connection.connectionId}>
+              {(connection) => (
+                <PageRow
+                  name={connection().name}
+                  detail={connection().syncProblem || connection().detail}
+                  summary={connection().syncProblem ? "Needs a look" : "Connected"}
+                  target="connections"
+                />
+              )}
+            </Each>
+            <PageRow
+              name={connections().connected.length ? "Add a connection" : "GitHub, Jira, Linear and Todoist"}
+              detail="Bring in issues and tasks assigned to you"
+              target="connections"
+            />
+          </Card>
+          <SectionLabel text="Claude Code and Codex" />
+          <Card>
+            <PageRow
+              name="Draft replies with your coding agent"
+              detail={aiAppsSummary()}
+              summary={claudeCodeAndCodex().isOn ? "On" : "Off"}
+              target="claudeCodeAndCodex"
+            />
+            <SwitchRow choice={switchNamed("find_meetings_in_mail")} />
+            <SwitchRow choice={switchNamed("meeting_notes_on_join")} />
+            <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
+              <View class="flex-1 gap-px">
+                <Text class="text-[13.5px] font-medium text-foreground">Newsletters and notifications</Text>
+                <Text class="text-[12.5px] text-muted-foreground">
+                  Sorted into bundles by a small model that runs on this computer, in most languages
+                </Text>
+              </View>
+              <Text class="text-[12.5px] text-muted-foreground">{settings().bundleModelStatus}</Text>
+            </View>
+          </Card>
+          <SectionLabel text="Mail" />
+          <Card>
+            <SwitchRow choice={switchNamed("notifications")} />
+            <PageRow
+              name="Sender addresses and signatures"
+              detail="The addresses you write from, each with its own signature"
+              target="senderAddresses"
+            />
+            <PageRow name="Rules" summary={countLabel(settings().ruleCount, "rule", "rules")} target="rules" />
+          </Card>
+          <SectionLabel text="New senders" />
+          <Card>
+            <SwitchRow choice={switchNamed("hold_new_senders")} />
+            <PageRow name="Blocked" summary={blockedSummary()} target="blockedSenders" />
+          </Card>
           <SectionLabel text="Appearance" />
           <Card>
             <View class="flex-row flex-wrap gap-2.5 p-3.5">
@@ -31,12 +107,12 @@ export function SettingsPage() {
             <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
               <View class="flex-1 gap-px">
                 <Text class="text-[13.5px] font-medium text-foreground">Light or dark</Text>
-                <Text class="text-[12.5px] text-muted-foreground">Auto follows your system</Text>
+                <Text class="text-[12.5px] text-muted-foreground">Match system follows your computer</Text>
               </View>
-              <View class="flex-row rounded-(--radius) border border-border bg-card p-0.5">
-                <AppearanceToggle label="Auto" appearance="auto" />
+              <View class="flex-row rounded-(--radius) bg-muted p-0.5">
                 <AppearanceToggle label="Light" appearance="light" />
                 <AppearanceToggle label="Dark" appearance="dark" />
+                <AppearanceToggle label="Match system" appearance="auto" />
               </View>
             </View>
             <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
@@ -49,53 +125,17 @@ export function SettingsPage() {
               </Each>
             </View>
           </Card>
-          <SectionLabel text="Accounts" />
-          <Card>
-            <Each of={sidebar().accounts} key={(account) => account.accountId}>
-              {(account) => <AccountRow account={account()} />}
-            </Each>
-            <View class="border-t border-border px-4 py-2.5 first:border-t-0">
-              <View class="flex-row">
-                <Button label="Add account" icon="add" onPress={() => goToPage("addAccount")} />
-              </View>
-            </View>
-          </Card>
-          <SectionLabel text="Connections" />
-          <Card>
-            <PageRow
-              name="Connections"
-              detail="Issues from GitHub, Jira, Linear and Todoist as to-dos; Claude Code and Codex"
-              target="connections"
-            />
-          </Card>
-          <SectionLabel text="General" />
-          <Card>
-            <SwitchRow choice={switchNamed("notifications")} />
-            <PageRow
-              name="Sender addresses and signatures"
-              detail="The addresses you write from, each with its own signature"
-              target="senderAddresses"
-            />
-          </Card>
-          <SectionLabel text="Filtering" />
-          <Card>
-            <SwitchRow choice={switchNamed("hold_new_senders")} />
-            <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5">
-              <View class="flex-1 gap-px">
-                <Text class="text-[13.5px] font-medium text-foreground">Newsletters and notifications</Text>
-                <Text class="text-[12.5px] text-muted-foreground">
-                  Sorted into bundles by a small model that runs on this computer, in most languages
-                </Text>
-              </View>
-              <Text class="text-[12.5px] text-muted-foreground">{settings().bundleModelStatus}</Text>
-            </View>
-            <PageRow name="Rules" summary={countLabel(settings().ruleCount, "rule", "rules")} target="rules" />
-            <PageRow name="Blocked senders" summary={blockedSummary()} target="blockedSenders" />
-          </Card>
         </PageColumn>
       </Scroll>
     </View>
   );
+}
+
+/** "Claude Code: last used 11:26 · Codex: not set up yet" */
+function aiAppsSummary() {
+  return claudeCodeAndCodex()
+    .apps.map((app) => `${app.name}: ${app.detail.charAt(0).toLowerCase()}${app.detail.slice(1)}`)
+    .join(" · ");
 }
 
 function SwitchRow(props: { choice: SettingSwitch }) {
@@ -205,7 +245,7 @@ function AppearanceToggle(props: { label: string; appearance: string }) {
       onPress={() => chooseLook(settings().theme, props.appearance)}
       selected={isChosen()}
       accessibilityLabel={`${props.label} appearance`}
-      class="h-6 justify-center rounded-md px-2.5 hover:bg-hover selected:bg-selected"
+      class="h-6 justify-center rounded-md px-2.5 hover:bg-hover selected:bg-card selected:shadow-sm"
     >
       <Text class={`text-[12.5px] text-foreground ${isChosen() ? "font-semibold" : ""}`}>{props.label}</Text>
     </BaseButton>

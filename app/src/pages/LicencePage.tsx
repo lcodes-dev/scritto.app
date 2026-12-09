@@ -1,11 +1,11 @@
 // Before anything else: the 7-day trial, or the licence key from buying on
 // Creem (activated once for this computer). Also opened from the sidebar
 // during the trial, to type the key.
-import { openUrl, Scroll, signal, Text, View } from "nsh";
+import { type JSX, openUrl, Scroll, signal, Text, View } from "nsh";
 import { enterLicence, licence, startTrial } from "../store";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { headingFont, PageColumn, PageHeader, SectionLabel, WelcomeHeading } from "../ui/Layout";
+import { headingFont, PageColumn, PageHeader, SectionLabel, WelcomeColumn, WelcomeHeading } from "../ui/Layout";
 
 export function LicencePage() {
   const code = signal("");
@@ -23,15 +23,13 @@ export function LicencePage() {
       <If when={licence().trialDaysLeft !== null}>
         <PageHeader title="Licence" />
       </If>
-      <PageColumn>
+      <Column isWelcome={isFirstStart()}>
         <If when={isFirstStart()}>
-          <WelcomeHeading />
-        </If>
-        <If when={isFirstStart()}>
-          <Text class="pb-4 text-[15px] text-muted-foreground">
-            Try everything free for 7 days. No account and no card: your mail stays on this computer.
-          </Text>
-          <View class="flex-row">
+          <WelcomeHeading
+            title="Welcome to Scritto"
+            intro="Try everything free for 7 days. No account and no card: your mail stays on this computer."
+          />
+          <View class="flex-row pb-2">
             <Button
               label={isWaiting() ? "Starting…" : "Start the free trial"}
               look="confirm"
@@ -76,8 +74,16 @@ export function LicencePage() {
             onPress={() => whileWaiting(() => enterLicence(code()))}
           />
         </View>
-      </PageColumn>
+      </Column>
     </Scroll>
+  );
+}
+
+function Column(props: { isWelcome: boolean; children?: JSX.Element }) {
+  return (
+    <If when={props.isWelcome} else={<PageColumn>{props.children}</PageColumn>}>
+      <WelcomeColumn>{props.children}</WelcomeColumn>
+    </If>
   );
 }
 

@@ -905,8 +905,10 @@ function readScreensOnDisplay() {
     const note = shownNoteDetail();
     if (note) shownNoteDetail.set(Core.readNoteDetail(note.noteId) as NoteDetail | null);
   }
-  if (currentPage() === "connections") connectionsScreen.set(Core.readConnectionsScreen() as ConnectionsScreen);
-  if (currentPage() === "connections" || currentPage() === "claudeCodeAndCodex") {
+  if (currentPage() === "connections" || currentPage() === "settings") {
+    connectionsScreen.set(Core.readConnectionsScreen() as ConnectionsScreen);
+  }
+  if (["connections", "claudeCodeAndCodex", "settings"].includes(currentPage())) {
     claudeCodeAndCodexScreen.set(readClaudeCodeAndCodexScreen());
   }
   if (currentPage() === "calendar") {

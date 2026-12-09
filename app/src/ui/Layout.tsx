@@ -11,16 +11,41 @@ export const COLUMN_WIDTH = 760;
 /** Big titles take the theme's heading font; themes without one keep the system font. */
 export const headingFont = () => ({ fontFamily: token("font-heading") });
 
-/** The app's logo and greeting at the top of the first screens. */
-export function WelcomeHeading() {
+/** The first screens: the brand, a big greeting, what it says under it, and what Scritto promises. */
+export function WelcomeHeading(props: { title: string; intro: string }) {
   return (
-    <View class="pt-6">
-      <Image src={appLogo} accessibilityElementsHidden style={{ width: 64, height: 64 }} />
-      <Text role="header" class="pb-1 pt-4 text-[28px] font-semibold text-foreground" style={headingFont()}>
-        Welcome to Scritto
+    <View class="gap-4 pb-4 pt-10">
+      <View class="flex-row items-center gap-2">
+        <Image src={appLogo} accessibilityElementsHidden style={{ width: 24, height: 24 }} />
+        <Text class="text-[19px] font-semibold text-foreground" style={headingFont()}>
+          Scritto
+        </Text>
+      </View>
+      <Text role="header" class="pt-4 text-[44px] font-semibold leading-[1.1] text-foreground" style={headingFont()}>
+        {props.title}
       </Text>
+      <Text class="max-w-[470px] text-[15px] leading-[1.5] text-muted-foreground">{props.intro}</Text>
+      <View class="flex-row gap-5">
+        <WelcomePromise icon="key" text="Stays on this computer" />
+        <WelcomePromise icon="sync" text="Works offline" />
+        <WelcomePromise icon="verified" text="No account with us" />
+      </View>
     </View>
   );
+}
+
+function WelcomePromise(props: { icon: IconName; text: string }) {
+  return (
+    <View class="flex-row items-center gap-1.5">
+      <Icon name={props.icon} size={13} color="ok" />
+      <Text class="text-[12.5px] font-medium text-ok">{props.text}</Text>
+    </View>
+  );
+}
+
+/** The narrow centered column of the first screens. */
+export function WelcomeColumn(props: { children?: JSX.Element }) {
+  return <View class="w-full max-w-[548px] self-center px-6 pb-12">{props.children}</View>;
 }
 
 /** The bar at the top of a page, which is also the window's title bar: its title in the heading
@@ -56,12 +81,15 @@ export function PageColumn(props: { children?: JSX.Element }) {
 }
 
 /** The small grey label above a group of rows. */
-export function SectionLabel(props: { text: string; count?: number }) {
+export function SectionLabel(props: { text: string; count?: number; right?: string }) {
   return (
-    <View role="header" class="flex-row items-center gap-2 px-1 pb-2.5 pt-6">
-      <Text class="text-[14.5px] font-semibold text-foreground">{props.text}</Text>
+    <View role="header" class="flex-row items-center gap-2 px-1 pb-2 pt-6">
+      <Text class="text-[13px] font-medium text-muted-foreground">{props.text}</Text>
       <If when={props.count !== undefined}>
         <Text class="text-xs text-faint">{String(props.count)}</Text>
+      </If>
+      <If when={props.right}>
+        <Text class="flex-1 text-right text-[12.5px] text-faint">{props.right!}</Text>
       </If>
     </View>
   );
