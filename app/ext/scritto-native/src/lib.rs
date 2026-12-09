@@ -489,6 +489,16 @@ impl Core {
         scritto()?.remove_connection(&connection_id)
     }
 
+    /// Adds Scritto to the Claude app's MCP servers; the app picks it up once reopened.
+    pub fn add_to_claude_app() -> Result<()> {
+        scritto()?.add_to_claude_app()
+    }
+
+    /// Adds Scritto to Codex's MCP servers, which its app, CLI and IDE extension share.
+    pub fn add_to_codex() -> Result<()> {
+        scritto()?.add_to_codex()
+    }
+
     /// Its setup, what each account allows and what Claude Code and Codex made.
     pub fn read_claude_code_and_codex_screen() -> Result<JsonValue> {
         to_json(scritto()?.read_claude_code_and_codex_screen()?)
