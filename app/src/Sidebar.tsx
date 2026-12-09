@@ -21,6 +21,7 @@ import {
 import { writeEmail } from "./Composer";
 import { daysLeftText } from "./pages/LicencePage";
 import { Icon, type IconName } from "./ui/Icon";
+import { CARD_SHADOW, CONTROL_SHADOW, headingFont } from "./ui/Layout";
 
 function SidebarItem(props: {
   label: string;
@@ -35,7 +36,7 @@ function SidebarItem(props: {
       onPress={props.onPress}
       selected={props.isSelected}
       accessibilityLabel={props.count ? `${props.label}, ${props.count}` : props.label}
-      class="h-8 flex-row items-center gap-2.5 rounded-(--radius) border border-transparent px-2.5 hover:bg-sidebar-hover focus-visible:bg-sidebar-hover selected:border-sidebar-border selected:bg-sidebar-selected"
+      class={`h-[33px] flex-row items-center gap-2.5 rounded-[9px] border border-transparent px-2.5 hover:bg-sidebar-hover focus-visible:bg-sidebar-hover selected:border-sidebar-border selected:bg-sidebar-selected ${props.isSelected ? CARD_SHADOW : ""}`}
     >
       <Icon name={props.icon} color={props.isSelected ? "primary" : "sidebar-muted"} />
       <Text class={`flex-1 text-[13.5px] ${props.isSelected ? "font-semibold text-sidebar-selected-foreground" : "text-sidebar-foreground"}`}>
@@ -43,7 +44,7 @@ function SidebarItem(props: {
       </Text>
       <If when={props.count > 0}>
         <Text
-          class={`text-xs ${props.countIsStrong ? "rounded-[5px] bg-primary px-1.5 font-semibold text-primary-foreground" : "text-sidebar-faint"}`}
+          class={`min-w-[22px] text-right text-xs ${props.countIsStrong ? "font-semibold text-sidebar-foreground" : "text-sidebar-faint"}`}
         >
           {String(props.count)}
         </Text>
@@ -97,7 +98,7 @@ function AccountItem(props: { account: SidebarAccount }) {
       selected={isSelected()}
       accessibilityLabel={`${account().emailAddress}, ${account().syncStatus}`}
       tooltip={account().syncStatus}
-      class="h-8 flex-row items-center gap-2.5 rounded-(--radius) px-2.5 hover:bg-sidebar-hover selected:bg-sidebar-selected"
+      class={`h-[33px] flex-row items-center gap-2.5 rounded-[9px] px-2.5 hover:bg-sidebar-hover selected:bg-sidebar-selected ${isSelected() ? CARD_SHADOW : ""}`}
     >
       <View class="mx-1 h-2 w-2 rounded-full" style={{ backgroundColor: account().color, opacity: account().isPaused ? 0.35 : 1 }} />
       <Text class={`line-clamp-1 flex-1 text-[13.5px] ${isSelected() ? "font-semibold text-sidebar-selected-foreground" : "text-sidebar-foreground"}`}>
@@ -115,7 +116,7 @@ function AccountItem(props: { account: SidebarAccount }) {
             when={account().isPaused}
             else={
               <If when={account().unreadConversationsInInbox > 0}>
-                <Text class="text-xs text-sidebar-faint">{String(account().unreadConversationsInInbox)}</Text>
+                <Text class="min-w-[22px] text-right text-xs text-sidebar-faint">{String(account().unreadConversationsInInbox)}</Text>
               </If>
             }
           >
@@ -138,7 +139,7 @@ function CheckMailButton() {
       accessibilityLabel="Check for new mail"
       accessibilityHint="Shift-Command-N"
       tooltip={isSyncing() ? "Checking for new mail…" : "Check for new mail (⇧⌘N)"}
-      class="h-[34px] w-[34px] items-center justify-center rounded-(--radius) border border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover"
+      class={`h-[34px] w-[34px] items-center justify-center rounded-[9px] border border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover ${CONTROL_SHADOW}`}
     >
       <Icon name="sync" color={isSyncing() ? "sidebar-muted" : "sidebar-foreground"} />
     </BaseButton>
@@ -153,7 +154,7 @@ function ComposeButton() {
       accessibilityLabel="New message"
       accessibilityHint="C"
       tooltip="New message (C)"
-      class="h-[34px] w-[34px] items-center justify-center rounded-(--radius) border border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover"
+      class={`h-[34px] w-[34px] items-center justify-center rounded-[9px] border border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover ${CONTROL_SHADOW}`}
     >
       <Icon name="write" color="sidebar-foreground" />
     </BaseButton>
@@ -207,17 +208,20 @@ function TrialStatus() {
 export function Sidebar() {
   const inboxOfEveryAccount = () => page() === "inbox" && !filters().accountId;
   return (
-    <View class="w-[236px] gap-px border-r border-sidebar-border bg-sidebar px-2.5 py-3 max-[640px]:hidden">
+    <View class="w-[236px] gap-px border-r border-sidebar-border bg-sidebar px-2.5 pb-3 max-[640px]:hidden">
+      <Text accessibilityElementsHidden class="px-2 pb-3 text-[19px] font-semibold text-sidebar-foreground" style={headingFont()}>
+        Scritto
+      </Text>
       <View class="mb-2.5 flex-row gap-1.5">
         <BaseButton
           onPress={openCommandPalette}
           accessibilityLabel="Search and commands"
           accessibilityHint="Ctrl or ⌘ K"
-          class="h-[34px] flex-1 flex-row items-center gap-2 rounded-[9px] border border-sidebar-border bg-sidebar-control px-2.5 hover:bg-sidebar-hover"
+          class={`h-[34px] flex-1 flex-row items-center gap-2 rounded-[9px] border border-sidebar-border bg-sidebar-control px-2.5 hover:bg-sidebar-hover ${CONTROL_SHADOW}`}
         >
           <Icon name="search" color="sidebar-muted" />
           <Text class="flex-1 text-[13.5px] text-sidebar-muted">Search</Text>
-          <Text class="rounded-[5px] border border-sidebar-border px-1.5 text-[11px] font-medium text-sidebar-muted">
+          <Text class="rounded-[5px] border border-sidebar-border bg-sidebar px-1.5 font-mono text-[11px] font-medium text-sidebar-muted">
             {platform.os === "macos" ? "⌘K" : "Ctrl K"}
           </Text>
         </BaseButton>
@@ -235,7 +239,7 @@ export function Sidebar() {
       <PageItem label="To-do" icon="todo" target="todo" />
       <PageItem label="Calendar" icon="calendar" target="calendar" />
       <PageItem label="Notes" icon="note" target="notes" />
-      <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-semibold text-sidebar-faint">
+      <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-sidebar-faint">
         Accounts
       </Text>
       <Each of={sidebar().accounts} key={(account) => account.accountId}>

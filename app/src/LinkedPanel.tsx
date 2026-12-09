@@ -7,10 +7,11 @@ import { perform, showEvent, showNote, showTodo, unlinkIssueFromEmail } from "./
 import { Button } from "./ui/Button";
 import { DoneCheck } from "./ui/DoneCheck";
 import { Icon, type IconName } from "./ui/Icon";
+import { CARD_SHADOW } from "./ui/Layout";
 
 export function LinkedCard(props: { count: number; children: JSX.Element; footer?: JSX.Element }) {
   return (
-    <View class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm">
+    <View class={`overflow-hidden rounded-(--radius-card) border border-border bg-card ${CARD_SHADOW}`}>
       <View class="flex-row items-center px-3.5 py-3">
         <Text role="header" class="flex-1 text-[13.5px] font-semibold text-foreground">Linked</Text>
         <Text class="text-xs text-faint">{String(props.count)}</Text>

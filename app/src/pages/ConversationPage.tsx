@@ -62,7 +62,7 @@ import {
   QuotedBelow,
 } from "../ui/EmailEditor";
 import { Icon } from "../ui/Icon";
-import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
+import { CARD_SHADOW, COLUMN_WIDTH, headingFont } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
 /** The size of every email's text, open or folded. */
@@ -138,8 +138,8 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
   };
   const showsSeveralAccounts = () => sidebar().accounts.length > 1;
   return (
-    <View class="absolute inset-0 bg-background">
-      <View class="h-[50px] flex-row items-center gap-0.5 border-b border-border bg-card px-4">
+    <View class="absolute inset-0 bg-page">
+      <View class="h-14 flex-row items-center gap-0.5 border-b border-border bg-page px-5">
         <Button
           label={BACK_LABELS[page()]}
           icon="back"
@@ -264,7 +264,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
   };
   return (
     <View
-      class={`overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm ${dimmed() ? "opacity-40" : ""}`}
+      class={`overflow-hidden rounded-(--radius-card) border border-border bg-card ${CARD_SHADOW} ${dimmed() ? "opacity-40" : ""}`}
     >
       {/* The names and the rest of the header are side by side, not one inside
           the other, so pressing the names doesn't also fold the email. */}
@@ -378,7 +378,7 @@ function OutgoingBox(props: { reply: OutgoingReply }) {
   return (
     <View
       accessibilityLabel={failed() ? `Not sent: ${reply().problem}` : "Sending"}
-      class={`overflow-hidden rounded-(--radius-card) border bg-card shadow-sm ${failed() ? "border-destructive" : "border-border"}`}
+      class={`overflow-hidden rounded-(--radius-card) border bg-card ${CARD_SHADOW} ${failed() ? "border-destructive" : "border-border"}`}
     >
       <View class="flex-row items-start gap-3 px-5 pb-3 pt-3.5">
         <Avatar name="Me" size={34} />
@@ -674,7 +674,7 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
 
   return (
     <View
-      class="rounded-xl border border-border bg-card shadow-sm"
+      class={`rounded-xl border border-border bg-card ${CARD_SHADOW}`}
       onFileDragEnter={drag.enter}
       onFileDragLeave={drag.leave}
       onFileDrop={async (drop) => {

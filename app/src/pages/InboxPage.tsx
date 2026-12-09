@@ -20,7 +20,7 @@ import { Avatar } from "../ui/Avatar";
 import { BundleRow } from "../ui/BundleRow";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
-import { Card, COLUMN_WIDTH, PageHeader, SectionLabel } from "../ui/Layout";
+import { Card, CARD_SHADOW, COLUMN_WIDTH, PageHeader, SectionLabel } from "../ui/Layout";
 
 const COLUMN_STYLE = { maxWidth: COLUMN_WIDTH + 48 };
 
@@ -102,7 +102,7 @@ export function InboxPage() {
 /** What an archived account is, above its mail. */
 function ArchiveNote(props: { accountId: string }) {
   return (
-    <View class="mt-4 flex-row gap-3 rounded-(--radius-card) border border-border bg-card px-3.5 py-3 shadow-sm">
+    <View class={`mt-4 flex-row gap-3 rounded-(--radius-card) border border-border bg-card px-3.5 py-3 ${CARD_SHADOW}`}>
       <View class="h-8 w-8 items-center justify-center rounded-[9px] bg-selected">
         <Icon name="archive" size={17} />
       </View>

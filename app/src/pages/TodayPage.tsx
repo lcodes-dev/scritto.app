@@ -10,12 +10,12 @@ import type { PlanRow } from "../core-types/PlanRow";
 import type { TodayRow } from "../core-types/TodayRow";
 import { LaterPopover } from "../LaterPopover";
 import { NewSenderRow } from "../NewSenderRow";
-import { addInvitationToCalendar, goToPage, perform, showBundle, showConversation, showEvent, showTodo, today } from "../store";
+import { addInvitationToCalendar, goToPage, perform, showBundle, showConversation, showEvent, showTodo, sidebar, today } from "../store";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { DoneCheck } from "../ui/DoneCheck";
 import { Icon, type IconName } from "../ui/Icon";
-import { Card, CardGroupLabel, headingFont, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
+import { Card, CardGroupLabel, CardHeader, headingFont, PageHeader } from "../ui/Layout";
 
 const nothingNeedsYou = () => today().summary === "Nothing needs you right now";
 
@@ -26,131 +26,131 @@ export function TodayPage() {
     <View class="flex-1">
       <PageHeader title="Today" />
       <Scroll class="flex-1">
-        <PageColumn>
-          <View class="pb-3 pt-2">
+        <View class="w-full self-center px-6 pb-10 pt-6" style={{ maxWidth: 1120 }}>
+          <View class="pb-5 pt-2">
             <Text class="pb-1 text-[14.5px] text-muted-foreground">{today().greeting}</Text>
-            <Text role="header" class="text-[30px] font-semibold text-foreground" style={headingFont()}>
+            <Text role="header" class="text-[44px] font-semibold leading-[46px] text-foreground" style={headingFont()}>
               {today().dateTitle}
             </Text>
-            <Text class="pt-1 text-[15px] text-muted-foreground">{today().summary}</Text>
+            <Text class="pt-2 text-[15px] text-muted-foreground">{today().summary}</Text>
           </View>
-          <SectionLabel text="Needs you" />
-          <Card>
-            <If when={today().notSent.length > 0}>
-              <CardGroupLabel text="Not sent" count={today().notSent.length} icon="warning" />
-              <Each of={today().notSent} key={(email) => email.draftId}>
-                {(email, index) => (
-                  <TodayItem
-                    isFirstOfGroup={index() === 0}
-                    lead={<Kind icon="warning" look="bg-destructive/10" color="destructive" />}
-                    title={email().subject}
-                    detail={email().sendProblem}
-                    detailIsProblem
-                    onOpen={() => openComposer(email().draftId)}
-                    actions={<Button label="Open" onPress={() => openComposer(email().draftId)} />}
-                  />
-                )}
-              </Each>
-            </If>
-            <If when={today().newSenders.length > 0}>
-              <CardGroupLabel
-                text="New senders"
-                count={today().newSenders.length}
-                icon="people"
-                note="First time writing to you"
-              />
-              <Each of={today().newSenders} key={(sender) => sender.senderAddress}>
-                {(sender, index) => <NewSenderRow sender={sender()} isFirst={index() === 0} />}
-              </Each>
-            </If>
-            <Each of={today().needsYou} key={(section) => section.title}>
-              {(section) => (
-                <>
-                  <CardGroupLabel
-                    text={section().title}
-                    count={section().rows.length}
-                    icon={SECTION_ICONS[section().title] ?? "mail"}
-                  />
-                  <Each of={section().rows} key={(row) => row.conversationId}>
-                    {(row, index) => <MailItem row={row()} isFirstOfGroup={index() === 0} />}
+          <View class="flex-row flex-wrap items-start gap-4">
+            <View class="min-w-[420px] flex-[1.75]">
+              <Card>
+                <CardHeader title="Needs you" count={sidebar().thingsNeedingYou} />
+                <If when={today().notSent.length > 0}>
+                  <CardGroupLabel text="Not sent" count={today().notSent.length} icon="warning" />
+                  <Each of={today().notSent} key={(email) => email.draftId}>
+                    {(email, index) => (
+                      <TodayItem
+                        isFirstOfGroup={index() === 0}
+                        lead={<Kind icon="warning" look="bg-destructive/10" color="destructive" />}
+                        title={email().subject}
+                        detail={email().sendProblem}
+                        detailIsProblem
+                        onOpen={() => openComposer(email().draftId)}
+                        actions={<Button label="Open" onPress={() => openComposer(email().draftId)} />}
+                      />
+                    )}
                   </Each>
-                </>
-              )}
-            </Each>
-            <If when={today().noReplyYet.length > 0}>
-              <CardGroupLabel text="No reply yet" count={today().noReplyYet.length} icon="reply" />
-              <Each of={today().noReplyYet} key={(sent) => sent.messageId}>
-                {(sent, index) => (
-                  <TodayItem
-                    isFirstOfGroup={index() === 0}
-                    lead={<Avatar name={sent().recipients} />}
-                    title={sent().subject}
-                    detail={`To ${sent().recipients}`}
-                    timeLabel={sent().timeLabel}
-                    onOpen={() => showConversation(sent().conversationId)}
-                    actions={
-                      <>
-                        <Button label="Follow up" icon="reply" look="soft" onPress={() => followUp(sent().messageId)} />
-                        <Button
-                          label="Done"
-                          icon="done"
-                          hint="No more reminders for this email"
-                          onPress={() => perform({ type: "stopFollowingUp", messageId: sent().messageId })}
-                        />
-                      </>
-                    }
+                </If>
+                <If when={today().newSenders.length > 0}>
+                  <CardGroupLabel
+                    text="New senders"
+                    count={today().newSenders.length}
+                    icon="people"
+                    note="First time writing to you"
                   />
-                )}
-              </Each>
-            </If>
-            <If when={today().todosAndReminders.length > 0}>
-              <CardGroupLabel text="To-do and reminders" count={today().todosAndReminders.length} icon="todo" />
-              <Each of={today().todosAndReminders} key={(plan) => plan.id}>
-                {(plan, index) => <PlanItem plan={plan()} isFirstOfGroup={index() === 0} />}
-              </Each>
-            </If>
-            <If when={nothingNeedsYou()}>
-              <Text class="p-6 text-center text-muted-foreground">All done. Enjoy the quiet.</Text>
-            </If>
-          </Card>
-          <If when={today().bundles.length > 0}>
-            <SectionLabel text="Bundles" />
-            <View class="flex-row flex-wrap gap-3">
-              <Each of={today().bundles} key={(card) => card.bundle}>
-                {(card) => <BundleTile card={card()} />}
-              </Each>
+                  <Each of={today().newSenders} key={(sender) => sender.senderAddress}>
+                    {(sender, index) => <NewSenderRow sender={sender()} isFirst={index() === 0} />}
+                  </Each>
+                </If>
+                <Each of={today().needsYou} key={(section) => section.title}>
+                  {(section) => (
+                    <>
+                      <CardGroupLabel
+                        text={section().title}
+                        count={section().rows.length}
+                        icon={SECTION_ICONS[section().title] ?? "mail"}
+                      />
+                      <Each of={section().rows} key={(row) => row.conversationId}>
+                        {(row, index) => <MailItem row={row()} isFirstOfGroup={index() === 0} />}
+                      </Each>
+                    </>
+                  )}
+                </Each>
+                <If when={today().noReplyYet.length > 0}>
+                  <CardGroupLabel text="No reply yet" count={today().noReplyYet.length} icon="reply" />
+                  <Each of={today().noReplyYet} key={(sent) => sent.messageId}>
+                    {(sent, index) => (
+                      <TodayItem
+                        isFirstOfGroup={index() === 0}
+                        lead={<Avatar name={sent().recipients} />}
+                        title={sent().subject}
+                        detail={`To ${sent().recipients}`}
+                        timeLabel={sent().timeLabel}
+                        onOpen={() => showConversation(sent().conversationId)}
+                        actions={
+                          <>
+                            <Button label="Follow up" icon="reply" look="soft" onPress={() => followUp(sent().messageId)} />
+                            <Button
+                              label="Done"
+                              icon="done"
+                              hint="No more reminders for this email"
+                              onPress={() => perform({ type: "stopFollowingUp", messageId: sent().messageId })}
+                            />
+                          </>
+                        }
+                      />
+                    )}
+                  </Each>
+                </If>
+                <If when={today().todosAndReminders.length > 0}>
+                  <CardGroupLabel text="To-do and reminders" count={today().todosAndReminders.length} icon="todo" />
+                  <Each of={today().todosAndReminders} key={(plan) => plan.id}>
+                    {(plan, index) => <PlanItem plan={plan()} isFirstOfGroup={index() === 0} />}
+                  </Each>
+                </If>
+                <If when={nothingNeedsYou()}>
+                  <Text class="p-6 text-center text-muted-foreground">All done. Enjoy the quiet.</Text>
+                </If>
+              </Card>
             </View>
-          </If>
-          <SectionLabel text="Coming up" />
-          <Card>
-            <Each
-              of={today().comingUp}
-              key={(event) => `${event.eventId} ${event.invitationId} ${event.dayHeading} ${event.timeLabel}`}
-            >
-              {(event, index) => (
-                <>
-                  <If when={index() === 0 || today().comingUp[index() - 1]?.dayHeading !== event().dayHeading}>
-                    <Text role="header" class="border-t border-border px-4 pb-1 pt-3 text-xs text-muted-foreground first:border-t-0">
-                      {event().dayHeading}
-                    </Text>
-                  </If>
-                  <ComingUpItem event={event()} />
-                </>
-              )}
-            </Each>
-            <BaseButton
-              onPress={() => goToPage("calendar")}
-              accessibilityLabel="Open the calendar"
-              class="flex-row items-center gap-3 border-t border-border px-4 py-2 hover:bg-hover"
-            >
-              <View class="w-[52px]" />
-              <Text class="flex-1 pl-[15px] text-[12.5px] text-muted-foreground">
-                {today().comingUp.length > 0 ? "Open calendar" : "Nothing in the next two weeks. Open calendar"}
-              </Text>
-              <Icon name="arrow" size={15} color="faint" />
-            </BaseButton>
-          </Card>
-        </PageColumn>
+            <View class="min-w-[280px] flex-1 gap-4">
+              <Card>
+                <CardHeader title="Coming up">
+                  <Button label="Open the calendar" shortLabel="Calendar" look="quiet" onPress={() => goToPage("calendar")} />
+                </CardHeader>
+                <Each
+                  of={today().comingUp}
+                  key={(event) => `${event.eventId} ${event.invitationId} ${event.dayHeading} ${event.timeLabel}`}
+                >
+                  {(event, index) => (
+                    <>
+                      <If when={index() === 0 || today().comingUp[index() - 1]?.dayHeading !== event().dayHeading}>
+                        <Text role="header" class="border-t border-border px-4 pb-1 pt-3 text-xs text-muted-foreground">
+                          {event().dayHeading}
+                        </Text>
+                      </If>
+                      <ComingUpItem event={event()} />
+                    </>
+                  )}
+                </Each>
+                <If when={today().comingUp.length === 0}>
+                  <Text class="px-4 py-4 text-[12.5px] text-muted-foreground">Nothing in the next two weeks.</Text>
+                </If>
+              </Card>
+              <If when={today().bundles.length > 0}>
+                <Card>
+                  <CardHeader title="Bundles" />
+                  <Each of={today().bundles} key={(card) => card.bundle}>
+                    {(card) => <BundleItem card={card()} />}
+                  </Each>
+                </Card>
+              </If>
+            </View>
+          </View>
+        </View>
       </Scroll>
     </View>
   );
@@ -277,13 +277,13 @@ function PlanItem(props: { plan: PlanRow; isFirstOfGroup: boolean }) {
 function ComingUpItem(props: { event: ComingUpEvent }) {
   const invitationId = () => props.event.invitationId;
   return (
-    <View class="flex-row items-center gap-3 border-t border-border px-4 py-2.5 hover:bg-hover">
+    <View class="flex-row items-center gap-3 px-4 py-2 hover:bg-hover">
       <BaseButton
         onPress={() => (invitationId() ? undefined : showEvent(props.event.eventId))}
         accessibilityLabel={`${props.event.title}, ${props.event.dayHeading} ${props.event.timeLabel}`}
         class="flex-1 flex-row items-center gap-3"
       >
-        <Text class="w-[52px] text-right font-mono text-[13px] text-muted-foreground">{props.event.timeLabel}</Text>
+        <Text class="line-clamp-1 w-[56px] font-mono text-[12.5px] text-muted-foreground">{props.event.timeLabel}</Text>
         <View
           class={`w-[3px] self-stretch rounded-full ${invitationId() ? "border-l-[3px] border-dotted bg-transparent" : ""}`}
           style={invitationId() ? { borderColor: props.event.colour } : { backgroundColor: props.event.colour }}
@@ -307,26 +307,31 @@ function ComingUpItem(props: { event: ComingUpEvent }) {
   );
 }
 
-/** A bundle as a card of its own: how many, from whom, and Open or Clear. */
-function BundleTile(props: { card: BundleCard }) {
+/** A bundle as a row of the Bundles card: how many, from whom; Open, or Clear on hover. */
+function BundleItem(props: { card: BundleCard }) {
   const card = () => props.card;
   const countLabel = () => `${card().conversationCount} ${card().name.toLowerCase()}`;
   return (
-    <View class="min-w-[240px] flex-1 flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card px-3.5 py-[11px] shadow-sm">
-      <View class="h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-primary-soft">
-        <Icon name={card().bundle === "notifications" ? "bell" : "newsletter"} color="primary-soft-foreground" />
+    <View class={`group flex-row items-center gap-3 px-4 py-2.5 hover:bg-hover border-t border-border`}>
+      <BaseButton
+        onPress={() => showBundle(card().bundle)}
+        accessibilityLabel={`Open ${card().name}, ${countLabel()} from ${card().senders}`}
+        class="flex-1 flex-row items-center gap-3"
+      >
+        <Icon name={card().bundle === "notifications" ? "bell" : "newsletter"} size={15} color="faint" />
+        <View class="flex-1 gap-px">
+          <Text class="text-[13.5px] font-medium text-foreground">{countLabel()}</Text>
+          <Text class="line-clamp-1 text-xs text-muted-foreground">{card().senders}</Text>
+        </View>
+      </BaseButton>
+      <View class="opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+        <Button
+          label="Clear"
+          look="quiet"
+          hint={`Archive every ${card().name.toLowerCase()} email in the inbox`}
+          onPress={() => perform({ type: "archiveBundle", bundle: card().bundle })}
+        />
       </View>
-      <View class="flex-1 gap-px">
-        <Text class="text-[14.5px] font-semibold text-foreground">{countLabel()}</Text>
-        <Text class="line-clamp-1 text-xs text-muted-foreground">{card().senders}</Text>
-      </View>
-      <Button label={`Open ${card().name}`} shortLabel="Open" onPress={() => showBundle(card().bundle)} />
-      <Button
-        label="Clear"
-        look="quiet"
-        hint={`Archive every ${card().name.toLowerCase()} email in the inbox`}
-        onPress={() => perform({ type: "archiveBundle", bundle: card().bundle })}
-      />
     </View>
   );
 }

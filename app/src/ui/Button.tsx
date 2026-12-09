@@ -8,7 +8,7 @@ type ButtonLook = "bordered" | "quiet" | "soft" | "primary" | "danger" | "confir
 
 const LOOKS: Record<ButtonLook, { box: string; label: string }> = {
   bordered: {
-    box: "border border-border bg-card hover:bg-hover active:bg-selected",
+    box: "border border-border bg-card shadow-[0_1px_1px_0_rgb(70_45_15/0.04)] hover:bg-hover active:bg-selected dark:shadow-none",
     label: "text-foreground",
   },
   quiet: {

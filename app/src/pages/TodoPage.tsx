@@ -20,7 +20,7 @@ import { TodoPanel } from "../TodoPanel";
 import { PopupTrigger } from "../ui/Button";
 import { DoneCheck } from "../ui/DoneCheck";
 import { Icon } from "../ui/Icon";
-import { PageHeader } from "../ui/Layout";
+import { Card, CARD_SHADOW, PageHeader } from "../ui/Layout";
 
 export function TodoPage() {
   const showsDone = signal(false);
@@ -39,15 +39,17 @@ export function TodoPage() {
       </PageHeader>
       <View class="flex-1 flex-row">
         <Scroll class="flex-1">
-          <View class="w-full max-w-[640px] gap-0.5 self-center px-5 pb-10 pt-4">
+          <View class="w-full max-w-[660px] self-center px-6 pb-10 pt-6">
             <AddTodoField />
             <Each of={todos().groups} key={(group) => group.title}>
               {(group) => (
                 <View>
                   <GroupLabel text={group().title} count={group().rows.length} isOverdue={group().isOverdue} />
-                  <Each of={group().rows} key={(row) => row.todoId}>
-                    {(row) => <TodoRowView row={row()} groupTitle={group().title} />}
-                  </Each>
+                  <Card>
+                    <Each of={group().rows} key={(row) => row.todoId}>
+                      {(row, index) => <TodoRowView row={row()} groupTitle={group().title} isFirst={index() === 0} />}
+                    </Each>
+                  </Card>
                 </View>
               )}
             </Each>
@@ -58,15 +60,17 @@ export function TodoPage() {
               <BaseButton
                 onPress={() => showsDone.set(!showsDone())}
                 accessibilityLabel={showsDone() ? "Hide done to-dos" : "Show done to-dos"}
-                class="mt-3 flex-row items-center gap-1.5 rounded-md px-2 py-1 hover:bg-hover"
+                class="mb-2 mt-5 flex-row items-center gap-1.5 self-start rounded-md px-1.5 py-1 hover:bg-hover"
               >
                 <Icon name={showsDone() ? "chevronDown" : "next"} size={13} color="faint" />
-                <Text class="text-xs font-semibold text-faint">{`Done  ${todos().done.length}`}</Text>
+                <Text class="text-[13.5px] font-semibold text-muted-foreground">{`Done  ${todos().done.length}`}</Text>
               </BaseButton>
               <If when={showsDone()}>
-                <Each of={todos().done} key={(row) => row.todoId}>
-                  {(row) => <TodoRowView row={row()} groupTitle="Done" />}
-                </Each>
+                <Card>
+                  <Each of={todos().done} key={(row) => row.todoId}>
+                    {(row, index) => <TodoRowView row={row()} groupTitle="Done" isFirst={index() === 0} />}
+                  </Each>
+                </Card>
               </If>
             </If>
           </View>
@@ -175,7 +179,7 @@ function AddTodoField() {
     showTodo(todoId);
   };
   return (
-    <View class="mb-2 h-10 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3">
+    <View class={`mb-1 h-11 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3.5 ${CARD_SHADOW}`}>
       <Icon name="add" size={16} color="faint" />
       <Input
         value={typed()}
@@ -206,15 +210,15 @@ function PreviewChip(props: { icon: "calendar" | "list"; label: string }) {
 
 function GroupLabel(props: { text: string; count: number; isOverdue: boolean }) {
   return (
-    <View role="header" class="flex-row items-center gap-2 px-2 pb-1 pt-4">
-      <Text class={`text-xs font-semibold ${props.isOverdue ? "text-destructive" : "text-faint"}`}>{props.text}</Text>
-      <Text class="text-xs text-faint">{String(props.count)}</Text>
+    <View role="header" class="flex-row items-center gap-2 px-1.5 pb-2 pt-5">
+      <Text class={`text-[13.5px] font-semibold ${props.isOverdue ? "text-destructive" : "text-foreground"}`}>{props.text}</Text>
+      <Text class="text-[13px] text-faint">{String(props.count)}</Text>
     </View>
   );
 }
 
 /** One line under the title: when (unless the group says it), and where it came from. */
-function TodoRowView(props: { row: TodoRow; groupTitle: string }) {
+function TodoRowView(props: { row: TodoRow; groupTitle: string; isFirst: boolean }) {
   const row = () => props.row;
   const sourceLine = () =>
     [
@@ -229,8 +233,11 @@ function TodoRowView(props: { row: TodoRow; groupTitle: string }) {
   const selected = () => shownTodo()?.todoId === row().todoId;
   return (
     <View
-      class={`flex-row items-start gap-2.5 rounded-lg border px-2 py-2 ${selected() ? "border-border bg-card shadow-sm" : "border-transparent hover:bg-hover"}`}
+      class={`flex-row items-start gap-3 py-2.5 pl-3.5 pr-4 ${props.isFirst ? "" : "border-t border-border"} ${selected() ? "bg-selected" : "hover:bg-hover"}`}
     >
+      <If when={selected()}>
+        <View class="absolute bottom-0 left-0 top-0 w-[2px] bg-primary" />
+      </If>
       <View class="pt-0.5">
         <DoneCheck
           isDone={row().isDone}
@@ -243,7 +250,7 @@ function TodoRowView(props: { row: TodoRow; groupTitle: string }) {
       </View>
       <BaseButton onPress={() => showTodo(row().todoId)} accessibilityLabel={row().title} class="flex-1 gap-0.5">
         <Text
-          class={`text-[14px] ${row().isDone ? "text-faint line-through" : "text-foreground"}`}
+          class={`text-[13.5px] ${row().isDone ? "text-faint line-through" : "text-foreground"}`}
         >
           {row().title}
         </Text>

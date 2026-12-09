@@ -9,7 +9,7 @@ import { addConnection, claudeCodeAndCodex, connections, goToPage, removeConnect
 import { Button, PopupTrigger } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
-import { Card, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
+import { Card, CARD_SHADOW, PageColumn, PageHeader, SectionLabel } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
 const SERVICE_COLOURS: Record<string, string> = {
@@ -139,7 +139,7 @@ function ServiceToConnect(props: { service: ServiceToAdd }) {
     isChecking.set(false);
   }
   return (
-    <View class="min-w-[300px] flex-1 overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm">
+    <View class={`min-w-[300px] flex-1 overflow-hidden rounded-(--radius-card) border border-border bg-card ${CARD_SHADOW}`}>
       <View class="flex-row items-center gap-3 px-4 py-3">
         <ServiceTile service={service().service} name={service().name} />
         <View class="flex-1 gap-px">

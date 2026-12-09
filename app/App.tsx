@@ -141,9 +141,9 @@ function CurrentPage() {
 function AppTitleBar() {
   const showsSidebar = () => licence().isLicensed && hasAccounts();
   return (
-    <TitleBar class={showsSidebar() ? "bg-sidebar max-[640px]:bg-card" : "bg-background"}>
+    <TitleBar class={showsSidebar() ? "bg-sidebar max-[640px]:bg-page" : "bg-background"}>
       <If when={showsSidebar()}>
-        <View class="absolute bottom-0 left-[236px] right-0 top-0 border-l border-sidebar-border bg-card max-[640px]:left-0 max-[640px]:border-l-0" />
+        <View class="absolute bottom-0 left-[236px] right-0 top-0 border-l border-sidebar-border bg-page max-[640px]:left-0 max-[640px]:border-l-0" />
       </If>
     </TitleBar>
   );
@@ -176,7 +176,7 @@ function AppContent() {
 function MailApp() {
   return (
     <If when={hasAccounts()} else={<View class="flex-1 bg-background"><AddAccountPage isWelcome /></View>}>
-      <View class="flex-1 flex-row bg-background">
+      <View class="flex-1 flex-row bg-page">
         <Sidebar />
         <View class="flex-1">
           <CurrentPage />
