@@ -278,6 +278,13 @@ export function showArchivedAccount(accountId: string) {
   goToPage("archivedAccount");
 }
 
+/** All the mail of an account, or of every account, by year: what was
+ * archived from the inbox too. */
+export function showAllMail(accountId: string | null) {
+  shownArchivedAccountId.set(accountId);
+  goToPage("archivedAccount");
+}
+
 export const archivedAccountId = () => shownArchivedAccountId();
 
 /** Stops syncing the account and forgets its password; its mail stays, read-only. */

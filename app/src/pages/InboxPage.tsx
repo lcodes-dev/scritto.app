@@ -12,6 +12,7 @@ import {
   inbox,
   loadMoreInboxRows,
   page,
+  showAllMail,
   showBundle,
   showConversation,
   sidebar,
@@ -29,9 +30,23 @@ export function InboxPage() {
   const startsSection = (row: InboxRow, index: number) => rows()[index - 1]?.daySectionLabel !== row.daySectionLabel;
   const endsSection = (row: InboxRow, index: number) => rows()[index + 1]?.daySectionLabel !== row.daySectionLabel;
   const title = () => {
+    if (page() === "archivedAccount") {
+      const account = sidebar().accounts.find((shown) => shown.accountId === archivedAccountId());
+      return account && !account.isArchived ? `All mail · ${account.emailAddress}` : inbox().title;
+    }
     const account = sidebar().accounts.find((shown) => shown.accountId === filters().accountId);
     return page() === "inbox" && account && !filters().bundle ? account.emailAddress : inbox().title;
   };
+  const archivedAccount = () =>
+    page() === "archivedAccount"
+      ? sidebar().accounts.find((shown) => shown.accountId === archivedAccountId() && shown.isArchived)?.accountId
+      : undefined;
+  /** The end of the inbox is reached: archived mail is in All mail. */
+  const showsAllMailLink = () =>
+    page() === "inbox" &&
+    !filters().bundle &&
+    filters().searchText === "" &&
+    inbox().firstRowNumber + rows().length >= inbox().conversationCount;
   return (
     <View class="flex-1">
       <PageHeader title={title()}>
@@ -51,7 +66,7 @@ export function InboxPage() {
         contentClass="pb-10 pt-2"
         header={
           <View class="w-full self-center px-6" style={COLUMN_STYLE}>
-            <If when={page() === "archivedAccount" ? archivedAccountId() : null}>
+            <If when={archivedAccount()}>
               {(accountId) => <ArchiveNote accountId={accountId()} />}
             </If>
             <If when={inbox().newSenders.length > 0}>
@@ -61,6 +76,12 @@ export function InboxPage() {
         }
         footer={
           <View class="w-full self-center px-6" style={COLUMN_STYLE}>
+            <If when={showsAllMailLink()}>
+              <View class="flex-row items-center justify-center gap-3 pt-6">
+                <Text class="text-[13px] text-muted-foreground">That's all of your inbox. What you archived is in All mail.</Text>
+                <Button label="All mail" icon="archive" onPress={() => showAllMail(filters().accountId ?? null)} />
+              </View>
+            </If>
             <If when={inbox().bundles.length > 0}>
               <View class="h-4" />
               <Card>

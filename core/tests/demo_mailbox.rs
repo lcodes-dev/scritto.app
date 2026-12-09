@@ -792,6 +792,30 @@ async fn unsubscribing_by_email_sends_one_and_remembers_the_sender() {
 }
 
 #[test]
+fn all_mail_keeps_what_was_archived_from_the_inbox() {
+    let (_profile, scritto) = demo_with_messages(5);
+    let all_mail = InboxFilters {
+        view: InboxView::ArchivedAccount,
+        ..InboxFilters::default()
+    };
+    let before = scritto.read_inbox_screen(&all_mail, 0, 50).unwrap();
+    let newest_id = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0]
+        .conversation_id
+        .clone();
+
+    scritto
+        .perform_user_action(UserAction::ArchiveConversation {
+            conversation_id: newest_id.clone(),
+        })
+        .unwrap();
+
+    let after = scritto.read_inbox_screen(&all_mail, 0, 50).unwrap();
+    assert_eq!(after.title, "All mail");
+    assert_eq!(after.conversation_count, before.conversation_count);
+    assert!(after.rows.iter().any(|row| row.conversation_id == newest_id));
+}
+
+#[test]
 fn an_archived_account_leaves_the_inbox_and_its_mail_exports_as_mbox() {
     let (profile, scritto) = demo_with_messages(10);
     let inbox_before = scritto

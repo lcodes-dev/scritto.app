@@ -13,6 +13,7 @@ import {
   openCommandPalette,
   page,
   pauseSyncing,
+  showAllMail,
   showArchivedAccount,
   showInboxOf,
   sidebar,
@@ -82,6 +83,10 @@ function AccountItem(props: { account: SidebarAccount }) {
         if (!canPause()) return;
         Menu.popup(
           [
+            {
+              label: "All mail",
+              onSelect: () => showAllMail(account().accountId),
+            },
             {
               label: "Check for new mail",
               onSelect: checkForNewMail,

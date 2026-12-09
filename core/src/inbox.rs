@@ -2,7 +2,7 @@ use anyhow::Result;
 use jiff::civil::Date;
 use jiff::{ToSpan, ZonedDateTime};
 use rusqlite::types::Value;
-use rusqlite::{Connection, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -20,7 +20,9 @@ pub enum InboxView {
     Inbox,
     /// Conversations put off until later, soonest first.
     Later,
-    /// All the mail of the archived account in `account_id`, newest first, by year.
+    /// All the mail (but the trash and spam) of the account in `account_id`,
+    /// or of every account, newest first, by year: also what was archived
+    /// and what an archived account kept.
     ArchivedAccount,
 }
 
@@ -133,12 +135,20 @@ pub fn read_inbox_screen(
             ("Later".to_owned(), "conversations.later_until")
         }
         (None, InboxView::ArchivedAccount) => {
-            let account_name = connection.query_row(
-                "SELECT display_name FROM accounts WHERE id = ?1",
-                params![filters.account_id],
-                |row| row.get::<_, String>(0),
-            )?;
-            (account_name, "conversations.newest_received_at DESC")
+            add_condition(
+                "EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id
+                             AND mailbox NOT IN ('trash', 'spam'))",
+                vec![],
+            );
+            let archived_account_name = connection
+                .query_row(
+                    "SELECT display_name FROM accounts WHERE id = ?1 AND archived_at IS NOT NULL",
+                    params![filters.account_id],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?;
+            let title = archived_account_name.unwrap_or_else(|| "All mail".to_owned());
+            (title, "conversations.newest_received_at DESC")
         }
     };
     if let Some(account_id) = &filters.account_id {

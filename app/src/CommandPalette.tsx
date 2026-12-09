@@ -24,6 +24,7 @@ import {
   laterChoices,
   performAndClose,
   putConversationOff,
+  showAllMail,
   showInboxOf,
 } from "./store";
 import { undoLastAction, writeEmail } from "./Composer";
@@ -123,6 +124,7 @@ function paletteCommands(): PaletteCommand[] {
   const commands: PaletteCommand[] = [
     { id: "today", label: "Go to Today", group: "Go to", shortcut: "mod+1", run: () => goToPage("today") },
     { id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: "mod+2", run: () => showInboxOf(null) },
+    { id: "allMail", label: "Go to All mail", group: "Go to", run: () => showAllMail(null) },
     { id: "todo", label: "Go to To-do", group: "Go to", shortcut: "mod+3", run: () => goToPage("todo") },
     { id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: "mod+4", run: () => goToPage("calendar") },
     { id: "notes", label: "Go to Notes", group: "Go to", shortcut: "mod+5", run: () => goToPage("notes") },
