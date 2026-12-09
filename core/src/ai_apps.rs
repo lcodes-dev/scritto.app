@@ -97,6 +97,12 @@ pub enum AiPermission {
 }
 
 impl AiPermission {
+    /// What an account allows before the person chose: reading and drafting,
+    /// so connecting Claude Code or Codex is enough for Draft reply.
+    fn allowed_at_first(self) -> bool {
+        !matches!(self, AiPermission::Plan)
+    }
+
     fn column(self) -> &'static str {
         match self {
             AiPermission::Read => "can_read",
@@ -199,7 +205,7 @@ fn read_app_row(connection: &Connection, name: &str, tool: &str, now: &ZonedDate
 fn read_account_permissions(connection: &Connection) -> Result<Vec<AccountPermissions>> {
     let mut statement = connection.prepare(
         "SELECT accounts.id, accounts.email_address, accounts.color, accounts.archived_at IS NOT NULL,
-                coalesce(can_read, 0), coalesce(can_draft, 0), coalesce(can_plan, 0)
+                coalesce(can_read, 1), coalesce(can_draft, 1), coalesce(can_plan, 0)
          FROM accounts LEFT JOIN ai_permissions ON ai_permissions.account_id = accounts.id
          ORDER BY accounts.created_at",
     )?;
@@ -237,10 +243,11 @@ pub fn set_permission(
     };
     for account_id in account_ids {
         connection.execute(
-            &format!(
-                "INSERT INTO ai_permissions (account_id, {column}) VALUES (?1, ?2)
-                 ON CONFLICT (account_id) DO UPDATE SET {column} = ?2"
-            ),
+            "INSERT OR IGNORE INTO ai_permissions (account_id, can_read, can_draft, can_plan) VALUES (?1, 1, 1, 0)",
+            params![account_id],
+        )?;
+        connection.execute(
+            &format!("UPDATE ai_permissions SET {column} = ?2 WHERE account_id = ?1"),
             params![account_id, is_allowed],
         )?;
     }
@@ -257,7 +264,7 @@ pub fn set_same_for_every_account(connection: &Connection, is_on: bool) -> Resul
     if is_on {
         connection.execute(
             "INSERT INTO ai_permissions (account_id, can_read, can_draft, can_plan)
-             SELECT accounts.id, coalesce(first.can_read, 0), coalesce(first.can_draft, 0), coalesce(first.can_plan, 0)
+             SELECT accounts.id, coalesce(first.can_read, 1), coalesce(first.can_draft, 1), coalesce(first.can_plan, 0)
              FROM accounts LEFT JOIN (
                  SELECT ai_permissions.* FROM accounts JOIN ai_permissions ON ai_permissions.account_id = accounts.id
                  ORDER BY accounts.created_at LIMIT 1
@@ -282,15 +289,16 @@ pub fn account_allows(connection: &Connection, account_id: &str, permission: AiP
             |row| row.get(0),
         )
         .optional()?;
-    Ok(allowed.unwrap_or(false))
+    Ok(allowed.unwrap_or(permission.allowed_at_first()))
 }
 
 /// The accounts that allow it, oldest first.
 pub fn accounts_that_allow(connection: &Connection, permission: AiPermission) -> Result<Vec<String>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT accounts.id FROM accounts JOIN ai_permissions ON ai_permissions.account_id = accounts.id
-         WHERE ai_permissions.{} ORDER BY accounts.created_at",
-        permission.column()
+        "SELECT accounts.id FROM accounts LEFT JOIN ai_permissions ON ai_permissions.account_id = accounts.id
+         WHERE coalesce(ai_permissions.{}, {}) ORDER BY accounts.created_at",
+        permission.column(),
+        permission.allowed_at_first() as u8
     ))?;
     let account_ids = statement
         .query_map([], |row| row.get(0))?
@@ -366,7 +374,7 @@ pub fn reply_draft_command(app_name: &str, conversation_id: &str) -> Option<Comm
 /// `claude` and `codex` are installed in (~/.local/bin, /opt/homebrew/bin...),
 /// so they are looked for with the PATH the person's own shell sets up, then
 /// in the usual folders.
-fn shell_path() -> &'static OsString {
+pub(crate) fn shell_path() -> &'static OsString {
     static PATH: OnceLock<OsString> = OnceLock::new();
     PATH.get_or_init(|| {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
@@ -407,7 +415,7 @@ fn login_shell_path() -> Option<OsString> {
     (!path.is_empty()).then(|| path.into())
 }
 
-fn find_program(name: &str, path: &OsString) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str, path: &OsString) -> Option<PathBuf> {
     std::env::split_paths(path)
         .map(|folder| folder.join(name))
         .find(|program| is_executable(program))

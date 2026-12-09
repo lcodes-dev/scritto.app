@@ -79,9 +79,13 @@ async fn wait_until_listening() {
 }
 
 fn every_account_allows(scritto: &Scritto, permission: AiPermission) {
+    every_account_sets(scritto, permission, true);
+}
+
+fn every_account_sets(scritto: &Scritto, permission: AiPermission, is_allowed: bool) {
     let screen = scritto.read_claude_code_and_codex_screen().unwrap();
     scritto
-        .set_ai_permission(&screen.accounts[0].account_id, permission, true)
+        .set_ai_permission(&screen.accounts[0].account_id, permission, is_allowed)
         .unwrap();
 }
 
@@ -112,6 +116,13 @@ async fn claude_code_does_only_what_each_account_allows_and_never_sends() {
         claude_code.ask("initialize", initialize)["result"]["serverInfo"]["name"],
         "Scritto"
     );
+    // Reading and drafting are allowed until the person says otherwise.
+    assert_eq!(
+        claude_code.tool_names(),
+        ["search_mail", "read_conversation", "write_reply", "write_email"]
+    );
+    every_account_sets(&scritto, AiPermission::Read, false);
+    every_account_sets(&scritto, AiPermission::Draft, false);
     assert!(claude_code.tool_names().is_empty());
 
     every_account_allows(&scritto, AiPermission::Read);

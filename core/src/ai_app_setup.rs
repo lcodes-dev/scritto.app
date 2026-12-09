@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
@@ -20,16 +21,35 @@ fn home_folder() -> Result<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from).ok_or_else(|| anyhow!("Couldn't find your home folder."))
 }
 
-fn claude_app_config_location() -> Result<PathBuf> {
+/// The Claude app keeps its settings by edition (Claude, Claude-Personal, ...):
+/// every edition with a settings file, or the usual one when there is none.
+fn claude_app_config_locations() -> Result<Vec<PathBuf>> {
     let home = home_folder()?;
-    Ok(if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/Claude/claude_desktop_config.json")
+    let settings_folder = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support")
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".config"))
-            .join("Claude/claude_desktop_config.json")
-    })
+    };
+    let mut locations: Vec<PathBuf> = fs::read_dir(&settings_folder)
+        .map(|folders| {
+            folders
+                .flatten()
+                .filter(|folder| {
+                    let name = folder.file_name().to_string_lossy().into_owned();
+                    name == "Claude" || name.starts_with("Claude-")
+                })
+                .map(|folder| folder.path().join("claude_desktop_config.json"))
+                .filter(|location| location.is_file())
+                .collect()
+        })
+        .unwrap_or_default();
+    if locations.is_empty() {
+        locations.push(settings_folder.join("Claude/claude_desktop_config.json"));
+    }
+    locations.sort();
+    Ok(locations)
 }
 
 fn codex_config_location() -> Result<PathBuf> {
@@ -40,15 +60,55 @@ fn codex_config_location() -> Result<PathBuf> {
     Ok(codex_folder.join("config.toml"))
 }
 
+/// Connects Claude Code and Codex when they are installed, so the person
+/// doesn't have to: Claude Code with `claude mcp add` for every folder, Codex
+/// in its config. One already pointing at this Scritto is left as it is.
+/// Runs programs and reads the login shell's PATH, so call it off the main thread.
+pub fn connect_installed_clis() {
+    let path = crate::ai_apps::shell_path();
+    let bridge = mcp_bridge_path();
+    if let Some(claude) = crate::ai_apps::find_program("claude", path) {
+        let run = |arguments: &[&str]| {
+            Command::new(&claude)
+                .args(arguments)
+                .env("PATH", path)
+                .current_dir(std::env::temp_dir())
+                .stdin(Stdio::null())
+                .output()
+                .ok()
+        };
+        let current = run(&["mcp", "get", "scritto"]);
+        let is_connected = current
+            .as_ref()
+            .is_some_and(|output| output.status.success() && String::from_utf8_lossy(&output.stdout).contains(&bridge));
+        if !is_connected {
+            if current.is_some_and(|output| output.status.success()) {
+                run(&["mcp", "remove", "--scope", "user", "scritto"]);
+            }
+            run(&["mcp", "add", "--scope", "user", "scritto", "--", &bridge]);
+        }
+    }
+    let codex_is_connected = codex_config_location()
+        .ok()
+        .and_then(|location| fs::read_to_string(location).ok())
+        .is_some_and(|config| config.contains("[mcp_servers.scritto]") && config.contains(&bridge));
+    if !codex_is_connected && crate::ai_apps::find_program("codex", path).is_some() {
+        let _ = add_to_codex();
+    }
+}
+
 /// Puts Scritto among the Claude app's MCP servers, keeping the others.
 pub fn add_to_claude_app() -> Result<()> {
-    let location = claude_app_config_location()?;
-    let existing = fs::read_to_string(&location).unwrap_or_default();
-    let config = with_scritto_in_claude_app_config(&existing, &mcp_bridge_path())?;
-    if let Some(folder) = location.parent() {
-        fs::create_dir_all(folder)?;
+    let bridge = mcp_bridge_path();
+    for location in claude_app_config_locations()? {
+        let existing = fs::read_to_string(&location).unwrap_or_default();
+        let config = with_scritto_in_claude_app_config(&existing, &bridge)?;
+        if let Some(folder) = location.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(&location, config).with_context(|| format!("Couldn't write {}", location.display()))?;
     }
-    fs::write(&location, config).with_context(|| format!("Couldn't write {}", location.display()))
+    Ok(())
 }
 
 /// Puts Scritto among Codex's MCP servers, in place of an earlier entry for it.

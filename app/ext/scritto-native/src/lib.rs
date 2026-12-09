@@ -43,6 +43,7 @@ impl Core {
                 if let Some(key_file) = scritto_core::mcp_key_file_location() {
                     scritto.keep_mcp_key_file_at(key_file);
                 }
+                scritto.connect_installed_claude_code_and_codex();
                 scritto.use_the_bundle_model_from(scritto_core::BUNDLE_MODEL_ADDRESS);
                 scritto
             }

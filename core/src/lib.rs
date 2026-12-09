@@ -128,6 +128,8 @@ pub struct Scritto {
     drafts_to_show: Mutex<Vec<String>>,
     /// Where `scritto-mcp` finds the port and key while the MCP server listens.
     mcp_key_file: Option<PathBuf>,
+    /// Connect the installed Claude Code and Codex while the MCP server is on.
+    connects_installed_apps: bool,
     mcp_listening_since: Mutex<Option<i64>>,
     licence_server: String,
     /// How the licence server knows this computer; see licence::this_computer.
@@ -175,6 +177,7 @@ impl Scritto {
             new_mail_requests: AtomicU32::new(0),
             drafts_to_show: Mutex::default(),
             mcp_key_file: None,
+            connects_installed_apps: false,
             mcp_listening_since: Mutex::default(),
             licence_server: licence::LICENCE_SERVER.to_owned(),
             computer,
@@ -956,6 +959,12 @@ impl Scritto {
         self.mcp_key_file = Some(file);
     }
 
+    /// For the app the person uses: whenever the MCP server is on, Claude Code
+    /// and Codex, where installed, are connected to it without a terminal.
+    pub fn connect_installed_claude_code_and_codex(&mut self) {
+        self.connects_installed_apps = true;
+    }
+
     /// Adds Scritto to the Claude app's MCP servers; the app picks it up once reopened.
     pub fn add_to_claude_app(&self) -> Result<()> {
         ai_app_setup::add_to_claude_app()
@@ -1005,7 +1014,8 @@ impl Scritto {
     }
 
     /// Asks the app used last (Claude Code or Codex) to draft the reply in the background, when the
-    /// person presses Draft reply. Gives the app's name, or None when no app may draft for this account.
+    /// person presses Draft reply. Gives the app's name, or None when no app may draft for this account
+    /// or neither is installed. Finding them reads the login shell's PATH once.
     pub fn draft_reply_with_ai_app(&self, conversation_id: &str) -> Result<Option<String>> {
         let connection = self.screens();
         if !settings::is_on(&connection, "mcp")? {
@@ -1018,16 +1028,25 @@ impl Scritto {
         )?;
         let allows_it = ai_apps::account_allows(&connection, &account_id, AiPermission::Read)?
             && ai_apps::account_allows(&connection, &account_id, AiPermission::Draft)?;
-        let Some(app) = ai_apps::app_used_last(&connection)?.filter(|_| allows_it) else {
+        if !allows_it {
+            return Ok(None);
+        }
+        // The app used last first, then the other: whichever is installed drafts it.
+        let used_last = ai_apps::app_used_last(&connection)?.filter(|app| app == "Codex");
+        let apps = match used_last {
+            Some(_) => ["Codex", "Claude Code"],
+            None => ["Claude Code", "Codex"],
+        };
+        let Some((app_name, mut command)) = apps
+            .into_iter()
+            .find_map(|app_name| Some((app_name, ai_apps::reply_draft_command(app_name, conversation_id)?)))
+        else {
             return Ok(None);
         };
-        let (app_name, conversation_id) = (app.clone(), conversation_id.to_owned());
         std::thread::spawn(move || {
-            if let Some(mut command) = ai_apps::reply_draft_command(&app_name, &conversation_id) {
-                let _ = command.status();
-            }
+            let _ = command.status();
         });
-        Ok(Some(app))
+        Ok(Some(app_name.to_owned()))
     }
 
     pub(crate) fn show_draft_to_the_person(&self, draft_id: &str) {
@@ -1365,6 +1384,9 @@ impl Scritto {
             {
                 *self.mcp_listening_since.lock().unwrap() = Some(self.now().timestamp().as_second());
                 self.write_mcp_key_file();
+                if self.connects_installed_apps {
+                    tokio::task::spawn_blocking(ai_app_setup::connect_installed_clis);
+                }
                 tokio::select! {
                     _ = mcp_server::serve(Arc::clone(&self), listener) => {}
                     _ = self.wait_until_mcp_server_is_switched_off() => {}
