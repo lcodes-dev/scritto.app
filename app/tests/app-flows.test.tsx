@@ -29,20 +29,20 @@ test("Scritto starts with the free trial or a right licence, and links to buying
   expect(app.openedUrls()).toEqual(["https://scritto.app/buy"]);
 });
 
-test("Today lists new mail to read and new senders, and a conversation opens over it and closes with Esc", async () => {
+test("Today lists what needs you and new senders, and a conversation opens over it and closes with Esc", async () => {
   const app = await openWithDemoMail();
-  await app.waitFor("text:To read");
+  await app.waitFor("text:Up next");
   await app.waitFor("text:New senders");
-  await app.press("text:PayPal");
-  await app.waitFor("label:Reply");
+  await app.press("text:Anna Ferri >> nth=0");
+  await app.waitFor("label:Reply to Anna Ferri…");
   await app.keyboard.press("escape");
-  await app.waitFor("label:Reply", { state: "gone" });
+  await app.waitFor("label:Reply to Anna Ferri…", { state: "gone" });
 });
 
 test("searching the inbox, then archiving a conversation and undoing it", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
-  await app.type("label:Search all mail", "weekly desk");
+  await app.type("label:Filter by words", "weekly desk");
   await app.waitFor("text:Search");
   await app.press("text:The Weekly Desk");
   await app.press("label:Done");
@@ -53,6 +53,7 @@ test("searching the inbox, then archiving a conversation and undoing it", async 
 
 test("adding an account shows what went wrong when the server can't be reached", async () => {
   const app = await openWithDemoMail();
+  await app.press("text:Settings");
   await app.press("text:Add account");
   await app.press("text:Other mail account");
   await app.type("label:Email address", "me@example.com");
@@ -60,14 +61,14 @@ test("adding an account shows what went wrong when the server can't be reached",
   await app.type("label:IMAP server", "127.0.0.1");
   await app.type("label:IMAP port", "1");
   await app.type("label:SMTP server", "127.0.0.1");
-  await app.press("label:Add account >> nth=1");
+  await app.press("label:Add account");
   await app.waitFor("text:Couldn't reach 127.0.0.1.");
 });
 
 test("a typed time puts a conversation off, and Later lists it until it is brought back", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
-  await app.type("label:Search all mail", "weekly desk");
+  await app.type("label:Filter by words", "weekly desk");
   await app.press("text:The Weekly Desk");
   await app.press("label:Later");
   await app.type("label:Type when it comes back", "tomorrow 8am");
@@ -81,13 +82,12 @@ test("a typed time puts a conversation off, and Later lists it until it is broug
 
 test("an email pretending to be a bank warns, and its sender can be blocked from the command palette", async () => {
   const app = await openWithDemoMail();
-  await app.keyboard.press("mod+1");
-  await app.waitFor("text:New senders");
+  await app.keyboard.press("mod+2");
+  await app.type("label:Filter by words", "account on hold");
   await app.press("text:PayPal");
   await app.waitFor("text:This email may not be from who it says");
   await app.keyboard.press("mod+k");
-  await app.type("label:Commands", "block");
-  await app.keyboard.press("enter");
+  await app.press("text:Block service@paypal-accounts.example");
   await app.waitFor("text:Blocked");
   await app.waitFor("text:PayPal", { state: "gone" });
 });
@@ -95,8 +95,9 @@ test("an email pretending to be a bank warns, and its sender can be blocked from
 test("a reply opened in its own window, and undoing its Send brings the window back", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
-  await app.type("label:Search all mail", "weekly desk");
+  await app.type("label:Filter by words", "weekly desk");
   await app.press("text:The Weekly Desk");
+  await app.press("label:Reply to The Weekly Desk…");
   await app.press("label:Open in a window");
   await app.waitFor("label:Message");
   await app.type("label:Message", "Thanks for this issue!");
@@ -111,8 +112,9 @@ test("a reply opened in its own window, and undoing its Send brings the window b
 test("a quick reply moves to its own window and back with what was written", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
-  await app.type("label:Search all mail", "weekly desk");
+  await app.type("label:Filter by words", "weekly desk");
   await app.press("text:The Weekly Desk");
+  await app.press("label:Reply to The Weekly Desk…");
   await app.type("label:Reply", "Thanks for this issue!");
   await app.press("label:Open in a window");
   await app.waitFor("label:Message");
@@ -129,8 +131,9 @@ test("a quick reply moves to its own window and back with what was written", asy
 test("a reply typed under the conversation is sent from there", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
-  await app.type("label:Search all mail", "weekly desk");
+  await app.type("label:Filter by words", "weekly desk");
   await app.press("text:The Weekly Desk");
+  await app.press("label:Reply to The Weekly Desk…");
   await app.type("label:Reply", "Thanks for this issue!");
   await app.press("label:Send");
   await app.waitFor("text:Sending");
@@ -139,7 +142,7 @@ test("a reply typed under the conversation is sent from there", async () => {
 test("pressing the names in an email shows everyone's address, and the rest of the header folds it", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
-  await app.type("label:Search all mail", "weekly desk");
+  await app.type("label:Filter by words", "weekly desk");
   await app.press("text:The Weekly Desk");
   await app.press("label:Show the addresses >> nth=0");
   await app.waitFor("text:The Weekly Desk <letters@weeklydesk.example>");
@@ -151,7 +154,7 @@ test("pressing the names in an email shows everyone's address, and the rest of t
 test("a blocked sender is listed under Settings until they are unblocked", async () => {
   const app = await openWithDemoMail();
   await app.press("text:Settings");
-  await app.press("text:Blocked senders");
+  await app.press("text:Blocked");
   await app.waitFor("text:One sender");
   await app.press("label:Unblock");
   await app.waitFor("text:Nobody blocked.");
@@ -180,28 +183,29 @@ test("a typed to-do gets its day and list, and ticking it off can be undone", as
   await app.waitFor("text:Undone: done");
 });
 
-test("a to-do made from an email shows in its Linked panel and opens with the email beside it", async () => {
+test("a to-do made from an email shows under its subject and opens linked to the email", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
-  await app.type("label:Search all mail", "weekly desk");
+  await app.type("label:Filter by words", "weekly desk");
   await app.press("text:The Weekly Desk");
   await app.press("label:Add");
   await app.press("label:To-do, with a day");
   await app.press("text:Tomorrow");
   await app.press("label:Issue 112: working offline, on purpose, Tomorrow");
-  await app.waitFor("text:Email · replying ticks this off");
+  await app.waitFor("label:Mail The Weekly Desk");
 });
 
 test("an imported issue is linked to an email, shows on both sides, and is unlinked", async () => {
   const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Filter by words", "account on hold");
   await app.press("text:PayPal");
   await app.press("label:Add");
   await app.press("label:Link an issue, from your connections");
   await app.type("label:Find an issue", "safari");
   await app.press("label:Safari: payment page stays blank, GitHub kiko-shop#231");
-  await app.waitFor("text:Issues");
   await app.press("label:Safari: payment page stays blank, GitHub kiko-shop#231");
-  await app.waitFor("text:Your account is on hold");
+  await app.waitFor("label:Mail PayPal");
   await app.press("label:Unlink from this email");
   await app.waitFor("label:Unlink from this email", { state: "gone" });
 });
@@ -214,6 +218,7 @@ test("the calendar shows the week's events, opens one, and switches to the month
   await app.press("label:Close");
   await app.press("label:Month view");
   await app.waitFor("text:Call with Kiko");
+  await app.press("label:Calendars");
   await app.press("label:Add a calendar");
   await app.waitFor("text:Google Calendar");
 });
@@ -241,10 +246,10 @@ test("a rule reads like a sentence and runs on the inbox when added", async () =
   await app.waitFor("text:Archive it");
 });
 
-test("Claude Code and Codex are switched on from Connections, with what each account allows", async () => {
+test("Claude Code and Codex are switched on from Settings, with what each account allows", async () => {
   const app = await openWithDemoMail();
-  await app.press("text:Connections");
-  await app.press("label:Claude Code and Codex, off");
+  await app.press("text:Settings");
+  await app.press("label:Draft replies with your coding agent, Off");
   await app.press("label:On this computer");
   await app.waitFor("text:● Running");
   expect(app.accessibility("label:Drafts for lorenzo@example.com")?.checked).toBe("false");
@@ -283,21 +288,24 @@ test("a checklist item typed in a note shows up in To-do, linked to the note", a
   await app.wait(800);
   await app.press("label:To-do");
   await app.press("text:Book the terrace");
-  await app.waitFor("label:Launch party");
+  await app.waitFor("label:From note Launch party");
 });
 
 test("a note about an email is started from the email and links back to it", async () => {
   const app = await openWithDemoMail();
+  await app.keyboard.press("mod+2");
+  await app.type("label:Filter by words", "account on hold");
   await app.press("text:PayPal");
   await app.press("label:Add");
   await app.press("label:Note, quotes what you selected");
-  await app.waitFor("label:Your account is on hold, PayPal");
+  await app.waitFor("label:Your account is on hold");
   await app.waitFor("label:Delete");
 });
 
 test("Connections lists the services to import from, and Jira asks for its site", async () => {
   const app = await openWithDemoMail();
-  await app.press("label:Connections");
+  await app.press("text:Settings");
+  await app.press("text:Add a connection");
   await app.waitFor("text:Issues assigned to you that aren't done");
   await app.press("label:Connect Jira");
   await app.waitFor("label:Jira site");

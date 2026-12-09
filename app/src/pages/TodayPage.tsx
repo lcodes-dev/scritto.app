@@ -349,7 +349,8 @@ function BundleItem(props: { card: BundleCard }) {
     <View class="group flex-row items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0 hover:bg-hover">
       <BaseButton
         onPress={() => showBundle(card().bundle)}
-        accessibilityLabel={`${card().conversationCount} ${card().name.toLowerCase()}, from ${card().senders}`}
+        accessibilityLabel={`Open ${card().name}`}
+        accessibilityHint={`${card().conversationCount} from ${card().senders}`}
         class="flex-1 flex-row items-center gap-3"
       >
         <Icon name={card().bundle === "notifications" ? "bell" : "newsletter"} size={15} color="muted-foreground" />

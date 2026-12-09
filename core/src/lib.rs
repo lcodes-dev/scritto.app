@@ -78,7 +78,7 @@ pub use bundle_model::MODEL_ADDRESS as BUNDLE_MODEL_ADDRESS;
 pub use bundles::BundleCard;
 pub use calendar::{
     CalendarAccountRow, CalendarChoice, CalendarDay, CalendarScreen, CalendarView, ComingUpEvent, DayReminder, DayTodo,
-    MiniDay, MiniMonth, ShownEvent,
+    ShownEvent,
 };
 pub use calendar_sync::NewCalendarAccount;
 pub use connections::{ConnectionRow, ConnectionsScreen, NewConnection, ServiceToAdd};

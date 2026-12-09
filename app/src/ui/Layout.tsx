@@ -114,16 +114,3 @@ export function TitledCard(props: { title: string; count?: number; right?: JSX.E
   );
 }
 
-/** A heading inside a card, above its own group of rows. */
-export function CardGroupLabel(props: { text: string; count: number; icon: IconName; note?: string }) {
-  return (
-    <View role="header" class="flex-row items-center gap-[7px] border-t border-border px-4 pb-1.5 pt-3.5 first:border-t-0">
-      <Icon name={props.icon} size={15} color="faint" />
-      <Text class="text-[12.5px] font-semibold text-muted-foreground">{props.text}</Text>
-      <Text class="flex-1 text-[12.5px] text-faint">{String(props.count)}</Text>
-      <If when={props.note}>
-        <Text class="text-xs text-muted-foreground">{props.note!}</Text>
-      </If>
-    </View>
-  );
-}

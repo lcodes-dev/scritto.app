@@ -38,7 +38,6 @@ pub struct CalendarScreen {
     pub next_day: String,
     pub today: String,
     pub days: Vec<CalendarDay>,
-    pub mini_month: MiniMonth,
     pub calendars: Vec<CalendarChoice>,
     pub calendar_accounts: Vec<CalendarAccountRow>,
     /// What the View menu switches on.
@@ -126,28 +125,6 @@ pub struct DayReminder {
     pub time_label: String,
     pub minute: u32,
     pub conversation_id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct MiniMonth {
-    /// "December 2026"
-    pub title: String,
-    /// Empty places before the 1st, as weeks start on Monday.
-    pub leading_blanks: u32,
-    pub days: Vec<MiniDay>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct MiniDay {
-    pub day: String,
-    pub number_label: String,
-    pub is_today: bool,
-    pub is_in_view: bool,
-    pub has_events: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -336,7 +313,6 @@ pub fn read_calendar_screen(
         previous_day: previous_day.to_string(),
         next_day: next_day.to_string(),
         today: today.to_string(),
-        mini_month: read_mini_month(connection, chosen_day, first_day, last_day, now)?,
         days,
         calendars: read_calendar_choices(connection)?,
         calendar_accounts: read_calendar_accounts(connection)?,
@@ -575,45 +551,6 @@ fn read_open_reminders(connection: &Connection) -> Result<Vec<(i64, String, Stri
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(reminders)
-}
-
-fn read_mini_month(
-    connection: &Connection,
-    chosen_day: Date,
-    first_day_in_view: Date,
-    last_day_in_view: Date,
-    now: &ZonedDateTime,
-) -> Result<MiniMonth> {
-    let first_of_month = chosen_day.first_of_month();
-    let zone = now.time_zone();
-    let from = day_start(first_of_month, zone);
-    let until = day_start(first_of_month.last_of_month().checked_add(1.day())?, zone);
-    let occurrences = read_occurrences(connection, from, until, now)?;
-    let days = (1..=first_of_month.days_in_month())
-        .filter_map(|number| first_of_month.with().day(number).build().ok())
-        .map(|day| {
-            let start = day_start(day, zone);
-            let end = start + 86_400;
-            MiniDay {
-                day: day.to_string(),
-                number_label: day.day().to_string(),
-                is_today: day == now.date(),
-                is_in_view: day >= first_day_in_view && day <= last_day_in_view,
-                has_events: occurrences.iter().any(|occurrence| {
-                    if occurrence.is_all_day {
-                        all_day_date(occurrence.starts_at) <= day && day < all_day_date(occurrence.ends_at)
-                    } else {
-                        occurrence.starts_at < end && occurrence.ends_at > start
-                    }
-                }),
-            }
-        })
-        .collect();
-    Ok(MiniMonth {
-        title: first_of_month.strftime("%B %Y").to_string(),
-        leading_blanks: first_of_month.weekday().to_monday_zero_offset() as u32,
-        days,
-    })
 }
 
 pub fn read_calendar_choices(connection: &Connection) -> Result<Vec<CalendarChoice>> {

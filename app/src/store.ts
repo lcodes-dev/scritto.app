@@ -804,10 +804,6 @@ export function showNote(noteId: string) {
   shownNoteDetail.set(Core.readNoteDetail(noteId) as NoteDetail | null);
 }
 
-export function closeNote() {
-  shownNoteDetail.set(null);
-}
-
 /** Starts a note, about an email and quoting a passage of it when given them, and shows it. */
 export function startNote(fromMessageId: string | null, passage: string) {
   showNote(Core.startNote(fromMessageId, passage) as string);
