@@ -92,6 +92,19 @@ test("an email pretending to be a bank warns, and its sender can be blocked from
   await app.waitFor("text:PayPal", { state: "gone" });
 });
 
+test("a to-do typed in the command palette is added for the day and time it names", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+k");
+  for (const key of "call home tomorrow at 10") {
+    await app.keyboard.press(key === " " ? "space" : key);
+  }
+  await app.waitFor("text:Tomorrow, 10:00");
+  await app.keyboard.press("enter");
+  await app.waitFor("label:Search or add", { state: "gone" });
+  await app.keyboard.press("mod+3");
+  await app.waitFor("text:call home");
+}, 60000);
+
 test("a reply opened in its own window, and undoing its Send brings the window back", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");

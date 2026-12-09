@@ -1,7 +1,7 @@
 // ⌘K / Ctrl+K: quick capture and search. Typed words become a to-do, event or
 // note ("call Anna tomorrow 10"), and find mail, to-dos and notes; the app's
 // commands show below them. The commands for the open conversation come first.
-import { keymap, signal, Text, View } from "nsh";
+import { computed, keymap, signal, Text, View } from "nsh";
 import { Button as Pressable, Command, type CommandItem, Dialog } from "nsh/base";
 import { promptForUpdate } from "nsh/updater";
 import type { QuickCapture } from "./core-types/QuickCapture";
@@ -41,11 +41,24 @@ const CAPTURE_KINDS: { kind: CaptureKind; label: string; icon: IconName }[] = [
   { kind: "note", label: "Note", icon: "note" },
 ];
 
+const SEARCH_AFTER_A_PAUSE_OF_MILLISECONDS = 200;
+
 const typed = signal("");
+const typedWhenTypingPaused = signal("");
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+function rememberTyped(query: string) {
+  typed.set(query);
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => typedWhenTypingPaused.set(query), SEARCH_AFTER_A_PAUSE_OF_MILLISECONDS);
+}
+
 const captureKind = signal<CaptureKind>("todo");
 
 function closePalette() {
+  clearTimeout(searchTimer);
   typed.set("");
+  typedWhenTypingPaused.set("");
   captureKind.set("todo");
   closeCommandPalette();
 }
@@ -70,14 +83,14 @@ function addCapture(capture: QuickCapture): () => void {
 }
 
 function addTypedAndClose(thenOpen: boolean) {
-  const capture = quickCapture();
-  if (!capture?.title) return;
+  if (!typed().trim()) return;
+  const capture = readQuickCapture(typed());
+  if (!capture.title) return;
   const open = addCapture(capture);
   closePalette();
   if (thenOpen) open();
 }
 
-const quickCapture = () => (typed().trim() ? readQuickCapture(typed()) : null);
 
 function capturedFinds(capture: QuickCapture): PaletteCommand[] {
   return [
@@ -248,8 +261,8 @@ function paletteCommands(): PaletteCommand[] {
 }
 
 export function CommandPalette() {
-  const capture = () => quickCapture();
-  const items = (): PaletteCommand[] => {
+  const capture = computed(() => (typedWhenTypingPaused().trim() ? readQuickCapture(typedWhenTypingPaused()) : null));
+  const items = computed((): PaletteCommand[] => {
     const shown = capture();
     if (!shown) return paletteCommands();
     const captureItem: PaletteCommand[] = shown.title
@@ -259,7 +272,7 @@ export function CommandPalette() {
       .filter((command) => matchesTyped(command, typed()))
       .map((command) => ({ ...command, group: "Commands" }));
     return [...captureItem, ...capturedFinds(shown), ...commands];
-  };
+  });
   return (
     <Dialog
       open={commandPaletteIsOpen()}
@@ -274,7 +287,7 @@ export function CommandPalette() {
         <Command
           items={items()}
           filterable={false}
-          onQueryChange={({ query }) => typed.set(query)}
+          onQueryChange={({ query }) => rememberTyped(query)}
           autoFocus
           placeholder="Search, or type a to-do like “call Anna tomorrow 10”"
           accessibilityLabel="Found and commands"

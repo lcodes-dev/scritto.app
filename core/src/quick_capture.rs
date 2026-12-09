@@ -178,6 +178,7 @@ fn busy_label(connection: &Connection, starts_at: i64, now: &ZonedDateTime) -> R
 }
 
 /// The names in what was typed ("call Anna" finds Anna), or all of it when it names nobody.
+/// A single letter searches nothing: it matches most of a mailbox.
 fn words_to_search_for(title: &str) -> String {
     let words: Vec<&str> = title.split_whitespace().collect();
     let names: Vec<&str> = words
@@ -186,7 +187,8 @@ fn words_to_search_for(title: &str) -> String {
         .copied()
         .filter(|word| word.chars().next().is_some_and(char::is_uppercase))
         .collect();
-    if names.is_empty() { words.join(" ") } else { names.join(" ") }
+    let search = if names.is_empty() { words.join(" ") } else { names.join(" ") };
+    if search.chars().count() < 2 { String::new() } else { search }
 }
 
 fn read_open_todos_titled(connection: &Connection, search: &str, today: Date) -> Result<Vec<FoundTodo>> {
@@ -229,5 +231,6 @@ mod tests {
         assert_eq!(words_to_search_for("call Anna"), "Anna");
         assert_eq!(words_to_search_for("Anna"), "Anna");
         assert_eq!(words_to_search_for("call anna"), "call anna");
+        assert_eq!(words_to_search_for("c"), "");
     }
 }
