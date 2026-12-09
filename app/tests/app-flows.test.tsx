@@ -183,7 +183,7 @@ test("a typed to-do gets its day and list, and ticking it off can be undone", as
   await app.waitFor("text:Undone: done");
 });
 
-test("a to-do made from an email shows under its subject and opens linked to the email", async () => {
+test("a to-do made from an email shows under its subject, ticks off there, and opens linked to the email", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");
   await app.type("label:Filter by words", "weekly desk");
@@ -191,6 +191,9 @@ test("a to-do made from an email shows under its subject and opens linked to the
   await app.press("label:Add");
   await app.press("label:To-do, with a day");
   await app.press("text:Tomorrow");
+  await app.press("label:Issue 112: working offline, on purpose");
+  await app.waitFor("label:Issue 112: working offline, on purpose, done");
+  await app.press("label:Issue 112: working offline, on purpose, done");
   await app.press("label:Issue 112: working offline, on purpose, Tomorrow");
   await app.waitFor("label:Mail The Weekly Desk");
 });
