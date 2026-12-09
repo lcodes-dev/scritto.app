@@ -1,4 +1,5 @@
 mod accounts;
+mod ai_app_setup;
 mod ai_apps;
 mod brand_logos;
 mod browser_sign_in;
@@ -210,7 +211,8 @@ impl Scritto {
         Ok(screen)
     }
 
-    pub fn read_today_screen(&self) -> Result<TodayScreen> {
+    pub fn read_today_screen(self: &Arc<Self>) -> Result<TodayScreen> {
+        self.look_up_missing_brand_logos()?;
         today::read_today_screen(&self.screens(), &self.now())
     }
 
@@ -250,7 +252,7 @@ impl Scritto {
         if let Some(screen) = &screen
             && screen.shown_message.sender_is_verified
         {
-            self.look_up_brand_logo_once(conversation::sender_domain(&screen.shown_message.sender_address))?;
+            self.remember_verified_sender(&screen.shown_message.message_id, &screen.shown_message.sender_address)?;
         }
         Ok(screen)
     }
@@ -277,9 +279,26 @@ impl Scritto {
         if let Some(message) = &message
             && message.sender_is_verified
         {
-            self.look_up_brand_logo_once(conversation::sender_domain(&message.sender_address))?;
+            self.remember_verified_sender(&message.message_id, &message.sender_address)?;
         }
         Ok(message)
+    }
+
+    /// Mail saved before Scritto kept who passed DMARC learns it once opened, so lists show its logo too.
+    fn remember_verified_sender(self: &Arc<Self>, message_id: &str, sender_address: &str) -> Result<()> {
+        self.changes().execute(
+            "UPDATE messages SET sender_is_verified = 1 WHERE id = ?1 AND NOT sender_is_verified",
+            rusqlite::params![message_id],
+        )?;
+        self.look_up_brand_logo_once(conversation::sender_domain(sender_address))
+    }
+
+    fn look_up_missing_brand_logos(self: &Arc<Self>) -> Result<()> {
+        let domains = brand_logos::read_domains_to_look_up(&self.screens())?;
+        for domain in domains {
+            self.look_up_brand_logo_once(&domain)?;
+        }
+        Ok(())
     }
 
     /// Runs in the background; the screen is read again once the logo arrives.
@@ -935,6 +954,16 @@ impl Scritto {
     /// Only the profile the person uses writes it, so `scritto-mcp` reaches that one.
     pub fn keep_mcp_key_file_at(&mut self, file: PathBuf) {
         self.mcp_key_file = Some(file);
+    }
+
+    /// Adds Scritto to the Claude app's MCP servers; the app picks it up once reopened.
+    pub fn add_to_claude_app(&self) -> Result<()> {
+        ai_app_setup::add_to_claude_app()
+    }
+
+    /// Adds Scritto to Codex's MCP servers, which its app, CLI and IDE extension share.
+    pub fn add_to_codex(&self) -> Result<()> {
+        ai_app_setup::add_to_codex()
     }
 
     pub fn read_claude_code_and_codex_screen(&self) -> Result<ClaudeCodeAndCodexScreen> {

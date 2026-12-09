@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::brand_logos::{BrandLogo, read_brand_logo};
+use crate::brand_logos::{BrandLogo, read_brand_logo, sender_passed_dmarc};
 use crate::bundles::BUNDLE_OF_NEWEST;
 use crate::html_mail::{make_html_safe_to_show, plain_text_as_html};
 use crate::linked::{LinkedItem, read_issues_to_link, read_linked_to_conversation};
@@ -491,9 +491,7 @@ fn read_shown_message(
         .headers()
         .get("Authentication-Results")
         .map(|header| String::from_utf8_lossy(header.raw_value()).into_owned());
-    let sender_is_verified = authentication_results
-        .as_deref()
-        .is_some_and(|results| results.to_lowercase().contains("dmarc=pass"));
+    let sender_is_verified = sender_passed_dmarc(&parsed);
     let brand_logo = match read_brand_logo(connection, sender_domain(&shown.sender_address))? {
         BrandLogo::Known(logo) if sender_is_verified => logo,
         _ => None,

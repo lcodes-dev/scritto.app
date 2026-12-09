@@ -254,15 +254,99 @@ export function closeConversation() {
   openConversation.set(null);
 }
 
+/** Where the person was before opening a linked to-do, event, note or email, to go back to. */
+type Place = {
+  page: Page;
+  conversationId: string | null;
+  todoId: string | null;
+  eventId: string | null;
+  noteId: string | null;
+  name: string;
+};
+const placesBefore = signal<{ before: Place; opened: Place }[]>([]);
+
+const PAGE_NAMES: Partial<Record<Page, string>> = {
+  today: "Today",
+  inbox: "Inbox",
+  todo: "To-do",
+  calendar: "Calendar",
+  notes: "Notes",
+  later: "Later",
+  newSenders: "New senders",
+};
+
+const shortened = (name: string) => (name.length > 40 ? `${name.slice(0, 39)}…` : name);
+
+function currentPlace(): Place {
+  const shownConversation = openConversation();
+  const todo = currentPage() === "todo" ? shownTodoDetail() : null;
+  const event = currentPage() === "calendar" ? shownEventDetail() : null;
+  const note = currentPage() === "notes" ? shownNoteDetail() : null;
+  return {
+    page: currentPage(),
+    conversationId: shownConversation?.conversationId ?? null,
+    todoId: todo?.todoId ?? null,
+    eventId: event?.eventId ?? null,
+    noteId: note?.noteId ?? null,
+    name: shortened(shownConversation?.subject ?? todo?.title ?? event?.title ?? note?.title ?? PAGE_NAMES[currentPage()] ?? "the last page"),
+  };
+}
+
+/** Opens something linked to what is shown, remembering where to come back to. */
+export function openLinked(open: () => void) {
+  const before = currentPlace();
+  open();
+  placesBefore.set([...placesBefore(), { before, opened: currentPlace() }]);
+}
+
+const isSamePlace = (one: Place, other: Place) =>
+  one.page === other.page &&
+  one.conversationId === other.conversationId &&
+  one.todoId === other.todoId &&
+  one.eventId === other.eventId &&
+  one.noteId === other.noteId;
+
+/** Where the back arrow goes: the place a linked item was opened from, while that item is still what shows. */
+export const previousPlace = () => {
+  const last = placesBefore().at(-1);
+  return last && isSamePlace(last.opened, currentPlace()) ? last.before : null;
+};
+
+export function goBackToPreviousPlace() {
+  const place = previousPlace();
+  if (!place) return;
+  placesBefore.set(placesBefore().slice(0, -1));
+  goToPage(place.page);
+  if (place.todoId) showTodo(place.todoId);
+  if (place.eventId) showEvent(place.eventId);
+  if (place.noteId) showNote(place.noteId);
+  if (place.conversationId) showConversation(place.conversationId);
+}
+
+
 /** Esc: closes the conversation, else leaves the bundle shown. */
 export function goBack() {
   if (openConversation()) closeConversation();
   else if (currentPage() === "inbox" && chosenFilters().bundle) showBundle(null);
 }
 
+/** Emails whose images are on their way, and those whose images couldn't be fetched. */
+const imagesBeingLoaded = signal<string[]>([]);
+const imagesThatFailed = signal<string[]>([]);
+export const imagesAreLoadingIn = (messageId: string) => imagesBeingLoaded().includes(messageId);
+export const imagesFailedIn = (messageId: string) => imagesThatFailed().includes(messageId);
+
 export async function loadImagesIn(messageId: string) {
-  const html = (await Core.readMessageBodyWithImages(messageId)) as string;
-  bodiesWithImages.set({ ...bodiesWithImages(), [messageId]: html });
+  if (imagesAreLoadingIn(messageId)) return;
+  imagesBeingLoaded.set([...imagesBeingLoaded(), messageId]);
+  imagesThatFailed.set(imagesThatFailed().filter((id) => id !== messageId));
+  try {
+    const html = (await Core.readMessageBodyWithImages(messageId)) as string;
+    bodiesWithImages.set({ ...bodiesWithImages(), [messageId]: html });
+  } catch {
+    imagesThatFailed.set([...imagesThatFailed(), messageId]);
+  }
+  imagesBeingLoaded.set(imagesBeingLoaded().filter((id) => id !== messageId));
 }
 
 /** The one way to change anything. */
@@ -839,6 +923,26 @@ export async function syncConnection(connectionId: string) {
 
 export function removeConnection(connectionId: string) {
   Core.removeConnection(connectionId);
+}
+
+/** Adds Scritto to the Claude app's MCP servers; says what went wrong, if anything. */
+export async function addToClaudeApp(): Promise<string | null> {
+  try {
+    Core.addToClaudeApp();
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+/** Adds Scritto to Codex's MCP servers (its app, CLI and IDE extension); says what went wrong, if anything. */
+export async function addToCodex(): Promise<string | null> {
+  try {
+    Core.addToCodex();
+    return null;
+  } catch (error) {
+    return messageOf(error);
+  }
 }
 
 export function setAiPermission(accountId: string, permission: AiPermission, isAllowed: boolean) {

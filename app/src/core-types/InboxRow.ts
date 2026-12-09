@@ -4,4 +4,8 @@ export type InboxRow = { conversationId: string,
 /**
  * "Anna", or "Anna, Me" when several people wrote.
  */
-senderNames: string, messageCount: number, subject: string, preview: string, timeLabel: string, daySectionLabel: string, isUnread: boolean, hasAttachments: boolean, accountColor: string, };
+senderNames: string, messageCount: number, subject: string, preview: string, timeLabel: string, daySectionLabel: string, isUnread: boolean, hasAttachments: boolean, accountColor: string, 
+/**
+ * The brand logo of a verified sender.
+ */
+senderLogo: string | null, };

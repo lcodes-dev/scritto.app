@@ -12,7 +12,7 @@ import {
   StarterKit,
 } from "nsh/base";
 import type { NoteDetail } from "./core-types/NoteDetail";
-import { perform, saveNote, showConversation, showEvent } from "./store";
+import { openLinked, perform, saveNote, showConversation, showEvent } from "./store";
 import { Button } from "./ui/Button";
 import { Icon, type IconName } from "./ui/Icon";
 import { headingFont } from "./ui/Layout";
@@ -71,7 +71,7 @@ export function NoteEditor(props: { note: NoteDetail }) {
         <View class="flex-row flex-wrap items-center gap-x-1">
           <Each of={note().events} key={(event) => event.id}>
             {(event) => (
-              <LinkedPart icon="calendar" title={`${event().title} ${event().detail}`} onOpen={() => showEvent(event().id)} />
+              <LinkedPart icon="calendar" title={`${event().title} ${event().detail}`} onOpen={() => openLinked(() => showEvent(event().id))} />
             )}
           </Each>
           <If when={note().email}>
@@ -79,7 +79,7 @@ export function NoteEditor(props: { note: NoteDetail }) {
               <LinkedPart
                 icon="mail"
                 title={email().subject}
-                onOpen={() => showConversation(email().conversationId)}
+                onOpen={() => openLinked(() => showConversation(email().conversationId))}
               />
             )}
           </If>

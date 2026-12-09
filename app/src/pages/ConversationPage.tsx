@@ -4,7 +4,6 @@
 // Forward), then the reply box. The Linked panel sits beside it.
 import { effect, openUrl, Scroll, signal, Text, untracked, View, WebView, type WebViewRef } from "nsh";
 import { Button as BaseButton, Menu, TitleBar } from "nsh/base";
-import type { AddressLine } from "../core-types/AddressLine";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
 import type { DraftAttachment } from "../core-types/DraftAttachment";
@@ -17,11 +16,15 @@ import {
   bodyHtmlOf,
   ignoreInvitation,
   closeConversation,
+  goBackToPreviousPlace,
+  previousPlace,
   discardDraft,
   draftReplyWithAiApp,
   replyBeingDrafted,
   filters,
   imagesAreLoadedIn,
+  imagesAreLoadingIn,
+  imagesFailedIn,
   loadImagesIn,
   messageIsOpen,
   openAllMessages,
@@ -121,7 +124,7 @@ const BACK_LABELS: Record<Page, string> = {
 };
 
 /** A little wider than the lists, for reading. */
-const READING_WIDTH = COLUMN_WIDTH + 80;
+const READING_WIDTH = COLUMN_WIDTH + 160;
 
 /** The words the Inbox was filtered by, which are marked in the emails that have them. */
 const searchWords = () =>
@@ -167,13 +170,14 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
   return (
     <View class="absolute inset-0 bg-background">
       <TitleBar class="h-[56px] items-center gap-0.5 border-b border-border" style={pageHeaderPadding(16)}>
-        <Button
-          label={BACK_LABELS[page()]}
-          icon="back"
-          look="quiet"
-          hint="Back to the list (Esc)"
-          onPress={closeConversation}
-        />
+        <If
+          when={previousPlace()}
+          else={
+            <Button label={BACK_LABELS[page()]} icon="back" look="quiet" hint="Back to the list (Esc)" onPress={closeConversation} />
+          }
+        >
+          {(place) => <Button label={`Back to ${place().name}`} icon="back" look="quiet" onPress={goBackToPreviousPlace} />}
+        </If>
         <ToolbarDivider />
         <If when={props.conversation.isInInbox}>
           <Button
@@ -288,13 +292,16 @@ const messagesWithAddresses = signal<string[]>([]);
 
 /** One email of the conversation in its own box: folded, its sender and first
  * words; open, all of it with its own Reply and Forward. Pressing the names
- * shows (or hides) everyone's address; the rest of the header folds it. */
+ * shows everyone's address in their place (or hides it); the rest of the header folds it. */
 function MessageBox(props: { message: ConversationMessage; onBodyView: (view: WebViewRef) => void }) {
   const message = () => props.message;
   const open = () => (messageIsOpen(message().messageId) ? openMessage(message().messageId) : null);
   const dimmed = () => !matchesFilters(message());
   const isSearchMatch = () => searchWords().length > 0 && !dimmed();
   const showsAddresses = () => open() !== null && messagesWithAddresses().includes(message().messageId);
+  const addressLines = () => open()?.addressLines ?? [];
+  const sender = () => addressLines().find((line) => line.label === "From")?.people.join(", ") ?? message().senderName;
+  const otherLines = () => addressLines().filter((line) => line.label !== "From");
   const toggleAddresses = () => {
     const id = message().messageId;
     if (showsAddresses()) {
@@ -329,7 +336,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
                 <View accessibilityLabel="Unread" class="h-2 w-2 rounded-full bg-primary" />
               </If>
               <Text class="line-clamp-1 min-w-0 shrink text-[13.5px] text-foreground">
-                <Text class="font-semibold">{message().senderName}</Text>
+                <Text class="font-semibold">{showsAddresses() ? sender() : message().senderName}</Text>
               </Text>
             </BaseButton>
             <BaseButton
@@ -365,15 +372,22 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
             }
           >
             <View class="flex-row items-stretch">
-              <If when={!showsAddresses()}>
-                <BaseButton
-                  onPress={toggleAddresses}
-                  accessibilityLabel="Show the addresses"
-                  class="-mx-1 mb-3 mt-0.5 min-w-0 shrink flex-row overflow-hidden rounded-md px-1 hover:bg-hover"
+              <BaseButton
+                onPress={toggleAddresses}
+                accessibilityLabel={showsAddresses() ? "Hide the addresses" : "Show the addresses"}
+                class="-mx-1 mb-3 mt-0.5 min-w-0 shrink gap-0.5 overflow-hidden rounded-md px-1 hover:bg-hover"
+              >
+                <If
+                  when={showsAddresses()}
+                  else={<Text class="line-clamp-1 min-w-0 shrink text-[13.5px] text-muted-foreground">{`to ${message().recipients}`}</Text>}
                 >
-                  <Text class="line-clamp-1 min-w-0 shrink text-[13.5px] text-muted-foreground">{`to ${message().recipients}`}</Text>
-                </BaseButton>
-              </If>
+                  <Each of={otherLines()} key={(line) => line.label}>
+                    {(line) => (
+                      <Text class="text-[13px] text-muted-foreground">{`${line().label.toLowerCase()} ${line().people.join(", ")}`}</Text>
+                    )}
+                  </Each>
+                </If>
+              </BaseButton>
               <BaseButton
                 onPress={() => toggleMessage(message().messageId)}
                 accessibilityLabel="Fold"
@@ -383,31 +397,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
           </If>
         </View>
       </View>
-      <If when={showsAddresses() ? open() : null}>
-        {(shown) => <AddressLines lines={shown().addressLines} onHide={toggleAddresses} />}
-      </If>
       <If when={open()}>{(shown) => <OpenMessage message={shown()} onBodyView={props.onBodyView} />}</If>
-    </View>
-  );
-}
-
-/** Everyone the email was between, by name and address, to select and copy. */
-function AddressLines(props: { lines: AddressLine[]; onHide: () => void }) {
-  return (
-    <View class="flex-row items-start gap-3 px-5 pb-3" style={{ paddingLeft: 20 + 34 + 12 }}>
-      <View selectable class="flex-1 gap-1 rounded-lg bg-hover px-3 py-2">
-        <Each of={props.lines} key={(line) => line.label}>
-          {(line) => (
-            <View class="flex-row gap-2">
-              <Text class="w-[56px] text-[12.5px] text-faint">
-                {line().label}
-              </Text>
-              <Text class="flex-1 text-[12.5px] text-foreground">{line().people.join(", ")}</Text>
-            </View>
-          )}
-        </Each>
-      </View>
-      <Button label="Hide" look="quiet" onPress={props.onHide} />
     </View>
   );
 }
@@ -453,10 +443,44 @@ function OutgoingBox(props: { reply: OutgoingReply }) {
 }
 
 /** The open email: warnings, attachments, the body, and what to do with it. */
+/** Images from other websites wait until asked for, as they can tell the sender the email was read. */
+function RemoteImagesBar(props: { message: ShownMessage }) {
+  const messageId = () => props.message.messageId;
+  return (
+    <View class="flex-row items-center gap-2.5 rounded-(--radius) border border-border bg-background px-3 py-2">
+      <If when={imagesAreLoadingIn(messageId())} else={<Icon name="image" size={15} color="muted-foreground" />}>
+        <Icon name="sync" size={15} color="primary" />
+      </If>
+      <Text class={`flex-1 text-[12.5px] ${imagesFailedIn(messageId()) ? "text-destructive" : "text-muted-foreground"}`}>
+        {imagesAreLoadingIn(messageId())
+          ? "Loading images…"
+          : imagesFailedIn(messageId())
+            ? "Couldn't load the images. Check the connection and try again."
+            : "Images are hidden, so the sender can't tell you opened this."}
+      </Text>
+      <If when={!imagesAreLoadingIn(messageId())}>
+        <Button
+          label={imagesFailedIn(messageId()) ? "Try again" : "Load images"}
+          icon="image"
+          onPress={() => loadImagesIn(messageId())}
+        />
+        <Button
+          label={`Always for ${props.message.senderName}`}
+          look="quiet"
+          onPress={() => {
+            perform({ type: "alwaysLoadImagesFromSender", senderAddress: props.message.senderAddress });
+            loadImagesIn(messageId());
+          }}
+        />
+      </If>
+    </View>
+  );
+}
+
 function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewRef) => void }) {
   const shown = () => props.message;
   return (
-    <View class="gap-3 px-5 pb-3.5 pl-[66px]">
+    <View class="gap-3 px-5 pb-3.5">
       <If when={shown().phishingHints.length > 0}>
         <View role="alert" class="gap-1 rounded-(--radius) border border-warn/40 bg-warn-soft px-3 py-2">
           <View class="flex-row items-center gap-2">
@@ -472,19 +496,7 @@ function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewR
         <AttachmentChips names={shown().attachmentNames} messageId={shown().messageId} />
       </If>
       <If when={shown().hasRemoteImages && !imagesAreLoadedIn(shown().messageId)}>
-        <View class="flex-row items-center gap-2 rounded-(--radius) bg-background px-3 py-1.5">
-          <Icon name="image" size={15} />
-          <Text class="flex-1 text-[12.5px] text-muted-foreground">Images from other websites are hidden.</Text>
-          <Button label="Load images" onPress={() => loadImagesIn(shown().messageId)} />
-          <Button
-            label="Always for this sender"
-            look="quiet"
-            onPress={() => {
-              perform({ type: "alwaysLoadImagesFromSender", senderAddress: shown().senderAddress });
-              loadImagesIn(shown().messageId);
-            }}
-          />
-        </View>
+        <RemoteImagesBar message={shown()} />
       </If>
       <EmailBody html={pageForEmailBody(withSearchWordsMarked(bodyHtmlOf(shown())))} onView={props.onBodyView} />
       <If when={shown().meeting}>{(meeting) => <MeetingCard meeting={meeting()} />}</If>

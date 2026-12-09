@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::brand_logos::LOGO_OF_VERIFIED_SENDER;
 use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, read_bundle_cards};
 use crate::calendar::{ComingUpEvent, read_coming_up};
@@ -93,6 +94,8 @@ pub struct TodayRow {
     pub title: String,
     pub detail: String,
     pub time_label: String,
+    /// The brand logo of a verified sender.
+    pub sender_logo: Option<String>,
 }
 
 const MOST_ROWS_PER_SECTION: u32 = 20;
@@ -328,7 +331,7 @@ fn read_rows(
     now: &ZonedDateTime,
 ) -> Result<Vec<TodayRow>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT conversations.id, newest.sender_name, {detail}, conversations.shown_at
+        "SELECT conversations.id, newest.sender_name, {detail}, conversations.shown_at, {LOGO_OF_VERIFIED_SENDER}
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
          WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND {NOT_FROM_A_BLOCKED_SENDER}
            AND {NOT_IN_AN_ARCHIVED_ACCOUNT} AND {condition}
@@ -343,6 +346,7 @@ fn read_rows(
                     title: row.get(1)?,
                     detail: row.get(2)?,
                     time_label: short_time_label(row.get(3)?, now),
+                    sender_logo: row.get(4)?,
                 })
             },
         )?
