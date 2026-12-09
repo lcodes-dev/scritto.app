@@ -1,0 +1,1295 @@
+{
+  "board": {
+    "id": "01m947p39aggr6sqwcpsd80z46",
+    "name": "Scritto copy",
+    "team": "Personal",
+    "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46",
+    "style": {
+      "id": "board",
+      "name": "Auto style"
+    },
+    "has_design_guide": true
+  },
+  "stacks": [
+    {
+      "id": "01m94aywyva4xcafxw6s1vv681",
+      "name": "Today, visual directions",
+      "x": 15360,
+      "y": 16485,
+      "width": 1280,
+      "height": 1056,
+      "frames": [
+        "frame:0xu5swwxkx",
+        "frame:lm5fsatz32",
+        "frame:e89nbcjv8d"
+      ],
+      "top": "frame:lm5fsatz32"
+    }
+  ],
+  "board_notes": [],
+  "rows_y": [
+    11249,
+    12359,
+    14387,
+    16485,
+    18583
+  ],
+  "frames": [
+    {
+      "number": 1,
+      "file": "01-today",
+      "id": "01m94bbfy1jes2dx6k3497bre6",
+      "reference": "frame:z90pntaobh",
+      "title": "Today",
+      "x": 9280,
+      "y": 11249,
+      "row": 1,
+      "width": 1280,
+      "height": 880,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947x69fv554dqe57t03rr9e",
+          "reference": "frame:g4g0lzbdju",
+          "title": "Today"
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m94bbfy1jes2dx6k3497bre6",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m94bbfy8hprhmvjhftfzna52",
+          "number": 1,
+          "label": "Duplicated from Today",
+          "saved_at": "2026-12-06T00:16:40.392Z",
+          "current": false
+        },
+        {
+          "id": "01m94bdxcbxbwj4v3n20em38f8",
+          "number": 2,
+          "label": "Agreed on all of these. Fix them all.",
+          "saved_at": "2026-12-06T00:17:59.691Z",
+          "current": false
+        },
+        {
+          "id": "01m94bv4rp72vz6z6331mjehkp",
+          "number": 3,
+          "label": "Changed Align the content with the header",
+          "saved_at": "2026-12-06T00:25:13.238Z",
+          "current": false
+        },
+        {
+          "id": "01m94by30f5f3h1j89y411hkcb",
+          "number": 4,
+          "label": "Changed Remove the repeated counts",
+          "saved_at": "2026-12-06T00:26:49.743Z",
+          "current": false
+        },
+        {
+          "id": "01m94bzx47z8q4qctcf0e7ckke",
+          "number": 5,
+          "label": "Changed Quiet the AI draft label",
+          "saved_at": "2026-12-06T00:27:49.255Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Give me 5 high level criticisms of this design."
+        },
+        {
+          "from": "designer",
+          "text": "1. **The queue has no sense of urgency.** All 12 rows look alike and are the same size. \"Overdue since Tuesday\" sits in the fifth row, below a climbing invite, and two rows marked \"Fri\" sit among today's work. For fast daily use, I'd make a clear break between \"Now\" (overdue, due today, drafts ready) and \"Later today\". Then you know where to stop.\n\n2. **The Kiko story is split across four places.** Anna's reply, the follow-up with Kiko, \"Confirm the January launch date\" and the 15:00 call are all one topic. Right now they're spread across rows 1, 2 and 6 and the agenda. The link lines point at each other, but you still read the same story three times. I'd make Anna's thread one row that carries the follow-up and the to-do as quiet lines. That cuts the list and matches the rule that a link is one line.\n\n3. **The top takes too much space for a screen meant to be tight.** The header says \"Today\", then a 44px date headline, then a count line. With the new senders line, that's about 230px before the first row, which is roughly a quarter of the screen. I'd reduce the greeting and date to one line, or put the count in the header, so Up next starts much higher.\n\n4. **The action column is repetitive.** \"Done Done Done Reply Done…\" runs down the right edge. Even in grey it reads as a column of buttons and adds noise to a calm list. The keys bar already covers E and Tab. I'd show the action only on the selected row and on hover, and let the time column carry the right edge. The selected row already shows a good model: its one blue button is enough.\n\n5. **The right column is unbalanced and underused.** The agenda ends halfway down, leaving an empty beige block beside the queue. New senders and the bundles each sit on separate full-width lines. I'd put the agenda, new senders and bundles together in one side column. Then the queue is the only thing in the main column and the page is evenly filled."
+        },
+        {
+          "from": "person",
+          "text": "Agreed on all of these. Fix them all."
+        },
+        {
+          "from": "designer",
+          "text": "I made all five changes:\n\n1. **Urgency:** Up next now has two groups. Now holds 5 rows, with the overdue Q3 report second; Later holds the other 6, including the Friday issues.\n2. **Kiko story:** Anna's row now has one quiet line linking the January launch date to-do and the 15:00 call, so the queue is down to 11.\n3. **Top of the page:** the greeting and date are one line in the header.\n4. **Actions:** only the selected row shows its button.\n5. **Right column:** the agenda, new senders and bundles are stacked in one column.\n\nThe frame is now 1280×880.\n\nOne thing to check: the follow-up row is now \"Kiko accounts · Phase 1 invoice 2026-14\", a thread I made up. Anna replied 2 hours ago, so a \"no answer in 3 days\" follow-up on her thread no longer made sense."
+        },
+        {
+          "from": "person",
+          "text": "Give me 5 different takes on the Up next queue."
+        },
+        {
+          "from": "designer",
+          "text": "Five takes are being designed in one stack under Today. Click the stack to open them all.\n\n- **Single-line queue:** the simplest take, with every row on one line. It keeps Now and Later and fits much more on screen.\n- **Grouped by action:** To reply, To follow up and To do, with a key to send all the ready drafts in a group at once.\n- **Focus card on top:** Anna's message and her full draft sit large at the top with Send, and the rest of the queue is a quiet list below.\n- **Queue along the day:** items are placed around today's events, such as what to clear before the 15:00 call with Kiko.\n- **Grouped by person:** Kiko, Studio Verdi, Friends and Engineering, with the most urgent group first."
+        },
+        {
+          "from": "person",
+          "text": "First work out what you're looking at.\r\n\r\nA screen of the app: accounting for the nature and conventions of what type of app this is, what would a really good designer with great taste, design sense and restraint immediately notice? Also point out specific things in terms of: Typography, Copy, Dated patterns, and Layout.\r\n\r\nA frame that lays things out to look at instead (a component kit, a style guide, states or directions side by side): review what it shows, never how the frame itself is arranged. For a component kit, that's the components themselves: how consistent they are with each other, the states and sizes they're missing, and how well they'd hold up across the app's screens, in terms of: Typography, Copy, Dated patterns, and each component's own layout."
+        },
+        {
+          "from": "designer",
+          "text": "This is the home screen of a desktop mail and task app you use many times a day. It should be quick to scan, rely on the keyboard, and stay quiet. The structure is right: one queue on the left and context on the right. What still gets in the way is mostly small noise.\n\n**Layout**\n- **The content doesn't line up with the header.** \"Thursday 3 December\" starts 20px from the sidebar. The cards start about 55px in, because the column is centred inside a wider area. That leaves a dead band on the left and a ragged left edge. I'd start the column at the header's left edge, or centre the header text over the column too.\n- **The New senders avatars are cut off.** \"EC\" and \"B\" are clipped where the circles overlap, so the stack reads as broken. I'd either use one avatar plus the names, or give each initial room by using a single initial per circle.\n\n**Copy**\n- **The time column mixes four meanings.** It shows how old a message is (\"3 h\", \"1 day\", \"Yesterday\"), when something is due (\"Today\", \"Fri\", \"17:00\"), a status (\"Due\"), and a repeat of the overdue line (\"Tue\"). You can't read down it. I'd make it always mean when to deal with the item: \"Now\", \"17:00\", \"Today\", \"Fri\". Message age can sit in the subject line, as it already does for Anna.\n- **Counts appear three or four times.** \"11\" shows in the sidebar, the header (\"11 things need you\") and next to Up next, along with Now 5 / Later 6, Agenda 4 and Bundles 8. \"Bundles 8\" adds up notifications and newsletters, which are different things. I'd keep the header sentence and the group counts, and drop the count next to Up next and the totals on Agenda and Bundles.\n\n**Dated patterns**\n- **The AI draft label is too loud.** A sparkle icon with \"Draft ready\" in blue appears four times and is the most colourful text in the queue. The sparkle is now a stock AI cliché, and drafts are meant to be ready and waiting quietly. I'd drop the icon and use \"Draft:\" in secondary colour before the quoted text. Blue can stay only on the selected row next to Tab.\n\n**Typography**\n- **Geist Mono is used on words.** It suits clock times, but \"Yesterday\", \"Today\" and \"3 h\" in mono come out spaced and look mechanical. With the time column reduced to times and short day words, I'd set words in Geist with tabular numbers and keep mono only for clock times, as in the agenda.\n\n**Bundles**\n- **Bundles doesn't say what to do.** The rows aren't marked as clickable, and there's no Open. In a list where every other row has one action, this one has none. I'd make each bundle row open its bundle, with a quiet chevron or a selected-style Open, like the other rows."
+        },
+        {
+          "from": "paraframe",
+          "text": "Changed Align the content with the header, off to the side: The column was centred in the main area, so the cards started about 55px in from the date."
+        },
+        {
+          "from": "paraframe",
+          "text": "Changed Remove the repeated counts, off to the side: Up next, Agenda and Bundles no longer show totals, so the header sentence gives the overall count and the Now and Later groups split it."
+        },
+        {
+          "from": "paraframe",
+          "text": "Changed Quiet the AI draft label, off to the side: The queue showed drafts that don't exist yet, because drafts are only written on request."
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "file": "02-today",
+      "id": "01m947x69fv554dqe57t03rr9e",
+      "reference": "frame:g4g0lzbdju",
+      "title": "Today",
+      "x": 9280,
+      "y": 12359,
+      "row": 2,
+      "width": 1280,
+      "height": 1056,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39hz9trgk9em8ep0s61",
+          "reference": "frame:1yc35pq2gh",
+          "title": "Today",
+          "deleted": true
+        }
+      },
+      "related": [
+        {
+          "id": "01m94aywyw353fbg1q2y110e00",
+          "reference": "frame:0xu5swwxkx",
+          "title": "Today, editorial serif direction",
+          "width": 1280,
+          "height": 1440,
+          "relation": "a copy of this frame"
+        },
+        {
+          "id": "01m94ayyx6mcpp2n5pt5tvqa9q",
+          "reference": "frame:lm5fsatz32",
+          "title": "Today, crisp dense direction",
+          "width": 1280,
+          "height": 1056,
+          "relation": "a copy of this frame"
+        },
+        {
+          "id": "01m94az0vqk5r1qg8yf8hw7m2j",
+          "reference": "frame:e89nbcjv8d",
+          "title": "Today, soft colorful direction",
+          "width": 1280,
+          "height": 1210,
+          "relation": "a copy of this frame"
+        },
+        {
+          "id": "01m94bbfy1jes2dx6k3497bre6",
+          "reference": "frame:z90pntaobh",
+          "title": "Today",
+          "width": 1280,
+          "height": 880,
+          "relation": "a copy of this frame"
+        }
+      ],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x69fv554dqe57t03rr9e",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x69jdm50qpwgh2qkg9yh",
+          "number": 1,
+          "label": "Duplicated from Today",
+          "saved_at": "2026-12-05T23:16:26.034Z",
+          "current": false
+        },
+        {
+          "id": "01m9481w50ae149bz8ecdedq3v",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:18:59.488Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only app on his computer for mail, to-dos, calendar (meetings found in mail automatically) and notes, with Jira, GitHub and Linear issues brought in as to-dos. It reviews new senders, reminds him to follow up and writes reply drafts with on-device AI when a to-do is done or a reply is due. Shared rules for every screen: one main action per row (Reply, Done, Later), the rest on keys; AI drafts are already written and wait to be used (Tab); a link between mail, to-do, event and note is one quiet line, never a panel of boxes; imported issues are ordinary to-dos with a small source mark. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav. The story: Thursday 3 December 2026; Anna Ferri (Kiko, website quote phase 2, wants the launch in January), Marco (climbing Saturday), Sara (dinner Friday), Studio Verdi (F24 invoices), call with Kiko at 15:00, GitHub PR #231, Linear ENG-418, Jira OPS-77.\n\nThis screen: redesign Today as one calm queue that fits much more tightly. Greeting and date. A short line for new senders ('4 new senders · Review') in place of the full rows. Then one 'Up next' list mixing replies (with a draft ready), follow-ups that are due (no answer from Kiko in 3 days), to-dos and imported issues, each with one action. A compact agenda for today beside it or below it, including a meeting found in mail with an Add action. Bundles of notifications and newsletters shown as a single quiet line."
+        },
+        {
+          "from": "designer",
+          "text": "I redesigned Today as one queue called Up next. It holds the 12 items with replies, the Kiko follow-up, to-dos and issues together, and each row has one action. The selected row's Reply is the strongest button, and Tab uses its draft. Above it, new senders take one line; the agenda sits beside it, with the 17:30 meeting found in mail and its Add button; notifications and newsletters take one quiet line below. The frame is now 1280×1056 so the screen fits tighter."
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "file": "03-inbox",
+      "id": "01m947x69nk7r4ws6zss8x56pk",
+      "reference": "frame:czsces770m",
+      "title": "Inbox",
+      "x": 10720,
+      "y": 12359,
+      "row": 2,
+      "width": 1280,
+      "height": 800,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39krv9me47s9qxqsz97",
+          "reference": "frame:4fba0fd200",
+          "title": "Inbox",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x69nk7r4ws6zss8x56pk",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x69qzjsyq1xe63858qkq",
+          "number": 1,
+          "label": "Duplicated from Inbox",
+          "saved_at": "2026-12-05T23:16:26.039Z",
+          "current": false
+        },
+        {
+          "id": "01m9480w9a6m45ry97dns9tcr0",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:18:26.858Z",
+          "current": false
+        },
+        {
+          "id": "01m948zbe0s0gtcjw2hb42qqx0",
+          "number": 3,
+          "label": "search bar seems duplicate but we want to be able to filter by any number of peo...",
+          "saved_at": "2026-12-05T23:35:05.408Z",
+          "current": false
+        },
+        {
+          "id": "01m94a3a5we4maf4kdvs4srdrg",
+          "number": 4,
+          "label": "drafting a reply should be only on demand with a button, never fully automatical...",
+          "saved_at": "2026-12-05T23:54:43.772Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only app on his computer for mail, to-dos, calendar (meetings found in mail automatically) and notes, with Jira, GitHub and Linear issues brought in as to-dos. It reviews new senders, reminds him to follow up and writes reply drafts with on-device AI. Shared rules: one main action per row (Reply, Done, Later), the rest on keys; AI drafts wait ready (Tab); links between mail, to-do, event and note are one quiet line; imported issues are ordinary to-dos with a source mark. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav. The story: Thursday 3 December 2026; Anna Ferri (Kiko, website quote phase 2), Marco (climbing Saturday), Sara (dinner Friday), Studio Verdi (F24 invoices), call with Kiko at 15:00.\n\nThis screen: a simpler Inbox. Only people's mail in the main list, each row marked quietly where it matters (draft ready, waiting on them, meeting found). New senders become one line that opens Review. Notifications and newsletters are a single bundle line at the bottom. The header holds only the title and search; filters appear when you search."
+        },
+        {
+          "from": "designer",
+          "text": "I've simplified the Inbox. The main list now holds only five mails from people. Each row carries one quiet mark: \"Draft ready\", a meeting it found, or \"Waiting on Sara\". Only the selected row shows a Reply button, and everything else is a keyboard shortcut. New senders are a single line with Review, and notifications and newsletters are a single line at the bottom. The header is just the title and search. I also updated this frame's sidebar to the shared one."
+        },
+        {
+          "from": "person",
+          "text": "search bar seems duplicate but we want to be able to filter by any number of people, date, having attachments plus text search"
+        },
+        {
+          "from": "designer",
+          "text": "The header field is now a \"Filter inbox\" box, so it no longer repeats ⌘K, which searches everything. Beside it are People (pick as many as you like), Date and Attachment, and the box filters by text too, so they all work together."
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "file": "04-conversation-reply-on-demand",
+      "id": "01m947x69rt5v6jwr5raasd5e7",
+      "reference": "frame:zg9otmh5rg",
+      "title": "Conversation, reply on demand",
+      "x": 12160,
+      "y": 12359,
+      "row": 2,
+      "width": 1280,
+      "height": 800,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39y0fxx26w8qzjsanba",
+          "reference": "frame:5l8fnnbo6t",
+          "title": "Conversation, the hub",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x69rt5v6jwr5raasd5e7",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x69swjsh95bvdv4b1584",
+          "number": 1,
+          "label": "Duplicated from Conversation, the hub",
+          "saved_at": "2026-12-05T23:16:26.041Z",
+          "current": false
+        },
+        {
+          "id": "01m947zq1t4ydyk6hr1vj6kddk",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:17:48.730Z",
+          "current": false
+        },
+        {
+          "id": "01m94931705w0tvasjzczrgydt",
+          "number": 3,
+          "label": "search bar seems duplicate but we want to be able to filter by any number of peo...",
+          "saved_at": "2026-12-05T23:37:06.016Z",
+          "current": false
+        },
+        {
+          "id": "01m9497jc5gh399dx9shtzp4dr",
+          "number": 4,
+          "label": "make sure filtering is consistent in style and format",
+          "saved_at": "2026-12-05T23:39:34.661Z",
+          "current": false
+        },
+        {
+          "id": "01m94991fb4k99pf59er8n9a15",
+          "number": 5,
+          "label": "the follow up should be configurable in time, not only 3 days",
+          "saved_at": "2026-12-05T23:40:22.891Z",
+          "current": false
+        },
+        {
+          "id": "01m94a3a5xn6213zryramkzth3",
+          "number": 6,
+          "label": "drafting a reply should be only on demand with a button, never fully automatical...",
+          "saved_at": "2026-12-05T23:54:43.773Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only app for mail, to-dos, calendar (meetings found in mail automatically) and notes, with Jira, GitHub and Linear issues as to-dos, plus reply drafts written with on-device AI. Shared rules: one main action (Reply, Done, Later); AI drafts wait ready (Tab); links between mail, to-do, event and note are one quiet line, never panels of boxes. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: simplify this conversation. Remove the side panel of linked items. Put what's linked as one quiet line under the subject (2 to-dos · Call with Kiko today 15:00 · note). The reply draft, written from the finished to-do and the call note, is ready at the bottom with Send, Edit and a 'Follow up if no reply in 3 days' toggle. A detected date in the mail ('call Tuesday at 10?') gets an inline 'Add to calendar' chip. A slim toolbar: Done, Later, To-do."
+        },
+        {
+          "from": "designer",
+          "text": "I removed the linked-items panel, so the conversation is now one column. What's linked to the email (2 to-dos, Call with Kiko today 15:00, a note) sits in one quiet line under the subject, and Anna's \"call Tuesday at 10?\" now has an Add to calendar chip next to it.\n\nThe reply draft waits at the bottom with Send, Edit and the follow-up toggle. It was written from the finished to-do and the call note. The toolbar is now just Done, Later and To-do. The sidebar matches the shared rules, but the other new frames still have the old one."
+        },
+        {
+          "from": "person",
+          "text": "search bar seems duplicate but we want to be able to filter by any number of people, date, having attachments plus text search. Also we should have with filters in the conversation the results of search pop with rest grayed out"
+        },
+        {
+          "from": "designer",
+          "text": "I merged the separate search box and the From, attachment and Date chips into one field. It takes any number of people, a date, Attachment and plain text (Anna Ferri, Kiko Sato, Since 1 Nov, Attachment, \"January\").\n\nIn the conversation, the two messages that match get a gold edge with the word highlighted, and you can step between them from the toolbar. The non-matching message, the linked line and the draft are greyed out. The Inbox list frame still has the old search bar."
+        },
+        {
+          "from": "person",
+          "text": "the follow up should be configurable in time, not only 3 days"
+        },
+        {
+          "from": "designer",
+          "text": "You can now pick the follow-up time. \"3 days\" in the toggle line is a small dropdown, meant to offer Tomorrow, 2 days, 3 days, 1 week, 2 weeks or a specific date. Only the closed dropdown is drawn so far, not the open menu.\n\nThe draft still looks faded because this frame shows search filters on, which grey out everything that doesn't match."
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "file": "05-review-new-senders",
+      "id": "01m947x69tggg0gs310rgbeaww",
+      "reference": "frame:epg5sz6fna",
+      "title": "Review new senders",
+      "x": 13600,
+      "y": 12359,
+      "row": 2,
+      "width": 1280,
+      "height": 800,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39krv9me47s9qxqsz97",
+          "reference": "frame:4fba0fd200",
+          "title": "Inbox",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x69tggg0gs310rgbeaww",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x69whmvxsxs7ad50asg0",
+          "number": 1,
+          "label": "Duplicated from Inbox",
+          "saved_at": "2026-12-05T23:16:26.044Z",
+          "current": false
+        },
+        {
+          "id": "01m9480450yad87xx1qtdg7sga",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:18:02.144Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app with on-device AI. It holds mail from first-time senders for review. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: a focused screen for reviewing new senders quickly, one sender at a time, with keys (A allow, B block, ⌘Z undo). Show who they are, their first mail and an on-device hint (Same company as Anna Ferri / Looks like marketing). Show a small count of what's left (Elena Costa from kiko.it, Booking.com, Luca Neri from freshleads.io, Mega Deals)."
+        },
+        {
+          "from": "designer",
+          "text": "I've rebuilt Review new senders so you go through one sender at a time. Elena Costa is up first, with the on-device hint that she works at the same company as Anna Ferri, then her first mail and the Block (B), Allow (A) and Undo (⌘Z) keys. The progress bar shows 1 of 4, and Booking.com, Luca Neri and Mega Deals wait in a short Up next list."
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "file": "06-to-do",
+      "id": "01m947x69xkvvgb7fc9gc1hksm",
+      "reference": "frame:13zqgbk4xq",
+      "title": "To-do",
+      "x": 9280,
+      "y": 14387,
+      "row": 3,
+      "width": 1280,
+      "height": 900,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39y0fxx26w8qzjsanbc",
+          "reference": "frame:lqe1wxzvbf",
+          "title": "Follow-ups, one concept",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x69xkvvgb7fc9gc1hksm",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x69zagzvv532hwqts4cz",
+          "number": 1,
+          "label": "Duplicated from Follow-ups, one concept",
+          "saved_at": "2026-12-05T23:16:26.047Z",
+          "current": false
+        },
+        {
+          "id": "01m948110kmaydyn8fycs6tbfh",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:18:31.699Z",
+          "current": false
+        },
+        {
+          "id": "01m9489v6f7qvdajrpt5b5ths3",
+          "number": 3,
+          "label": "if a to-do comes from a note the note should appear as linked. If a mail is link...",
+          "saved_at": "2026-12-05T23:23:20.655Z",
+          "current": false
+        },
+        {
+          "id": "01m94a3a5xn6213zryramkzth4",
+          "number": 4,
+          "label": "drafting a reply should be only on demand with a button, never fully automatical...",
+          "saved_at": "2026-12-05T23:54:43.773Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app. Jira, GitHub and Linear issues come in as to-dos, and on-device AI drafts the reply when a to-do that came from a mail is done. Shared rules: one main action per row; AI drafts wait ready (Tab); links are one quiet line; imported issues are ordinary to-dos with a small source mark. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9 (active), Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: one To-do list where follow-ups are just to-dos that wait on someone ('Waiting on Kiko · 3 days'). Add a quick-add field at the top. Group the list by when (Today, Tomorrow, Later, Waiting). Include imported issues from GitHub (PR #231), Linear (ENG-418) and Jira (OPS-77). The selected to-do, just ticked off, shows its ready reply draft to Anna in a calm detail pane with Send and Edit."
+        },
+        {
+          "from": "designer",
+          "text": "I've rebuilt To-do as a single list grouped into Today, Tomorrow, Later and Waiting, with a quick-add field at the top. GitHub, Linear and Jira issues sit in the list as ordinary to-dos, each with a small source mark. Anna's to-do is ticked off, and the pane on the right shows the reply drafted to her, ready to Send or Edit.\n\nThe sidebar here now matches the shared spec. The other frames on the board still have the old sidebar with Follow-ups and Connections."
+        },
+        {
+          "from": "person",
+          "text": "if a to-do comes from a note the note should appear as linked. If a mail is linked it should appear"
+        },
+        {
+          "from": "designer",
+          "text": "To-dos now show the note they came from and any linked mail, each with its own icon. In the list they sit together on the line under the title. In the detail pane each gets a quiet line of its own, so Anna's to-do shows \"From note Launch plan, January\" and her mail."
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "file": "07-calendar-week",
+      "id": "01m947x69zagzvv532hwqts4d2",
+      "reference": "frame:ng0zd63omd",
+      "title": "Calendar, week",
+      "x": 10720,
+      "y": 14387,
+      "row": 3,
+      "width": 1280,
+      "height": 1189,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39rhty6r7260yj69kda",
+          "reference": "frame:36upg8mgap",
+          "title": "Calendar, week",
+          "deleted": true
+        }
+      },
+      "related": [
+        {
+          "id": "01m948emeabtnayk6vzy5kgtpy",
+          "reference": "frame:1cllxd2iue",
+          "title": "Calendar, calendars menu",
+          "width": 1280,
+          "height": 1189,
+          "relation": "made in this frame's conversation"
+        }
+      ],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x69zagzvv532hwqts4d2",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x6a1f37tdpz75dtr5dp1",
+          "number": 1,
+          "label": "Duplicated from Calendar, week",
+          "saved_at": "2026-12-05T23:16:26.049Z",
+          "current": false
+        },
+        {
+          "id": "01m94826zv3b2ezseds3bchfgx",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:19:10.587Z",
+          "current": false
+        },
+        {
+          "id": "01m948np5zfq3wvm50q3rbdten",
+          "number": 3,
+          "label": "```For Calendar, still to do: the call gets a Join button. Pressing it brings up...",
+          "saved_at": "2026-12-05T23:29:48.735Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app that finds meetings in mail automatically and brings in Jira, GitHub and Linear dates. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar (active), Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: a cleaner week view of 30 Nov – 6 Dec 2026. Event titles must be readable, not cut off. Meetings found in mail show as dashed suggestions you add with one click (Dinner in Isola from Sara, Climbing in Lecco from Marco). Due to-dos show as a slim line per day. Move the calendar list out of the way so the week gets the room."
+        },
+        {
+          "from": "designer",
+          "text": "I've redesigned the week view of 30 Nov – 6 Dec 2026. The calendar list is now a Calendars menu in the header, so the week has the full width. Event titles are no longer cut off. Each day has one Due line for its to-dos. Jira, GitHub and Linear dates sit in the all-day row. Sara's dinner and Marco's climbing trip are dashed suggestions you add with one click."
+        },
+        {
+          "from": "person",
+          "text": "let's add the missing step on how to add other calendars and filter which ones are visible, we may want to add custom calendars"
+        },
+        {
+          "from": "designer",
+          "text": "I added \"Calendar, calendars menu\" as a new frame next to the week view. It shows the Calendars menu open:\n\n- **Show and hide:** a tick on each calendar, grouped as From your mail, From your tools and On this computer. Hovering a row gives \"Only this\" to show just that one.\n- **Custom calendars:** you name and colour one right in the menu (\"Climbing\" is shown being made), and it's kept on this computer.\n- **Add from:** Mail, Jira, GitHub, Linear or an .ics file."
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "file": "08-calendar-calendars-menu",
+      "id": "01m948emeabtnayk6vzy5kgtpy",
+      "reference": "frame:1cllxd2iue",
+      "title": "Calendar, calendars menu",
+      "x": 12160,
+      "y": 14387,
+      "row": 3,
+      "width": 1280,
+      "height": 1189,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "generated",
+        "from_frame": {
+          "id": "01m947x69zagzvv532hwqts4d2",
+          "reference": "frame:ng0zd63omd",
+          "title": "Calendar, week"
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m948emeabtnayk6vzy5kgtpy",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m948emecvseakfm4mnpf6csz",
+          "number": 1,
+          "label": "Created",
+          "saved_at": "2026-12-05T23:25:57.580Z",
+          "current": false
+        },
+        {
+          "id": "01m948g3smsamp58szd0pjaah0",
+          "number": 2,
+          "label": "let's add the missing step on how to add other calendars and filter which ones a...",
+          "saved_at": "2026-12-05T23:26:46.068Z",
+          "current": true
+        }
+      ],
+      "conversation": []
+    },
+    {
+      "number": 9,
+      "file": "09-notes",
+      "id": "01m947x6a2p5vwaq1ardkesd12",
+      "reference": "frame:99z4tiftcb",
+      "title": "Notes",
+      "x": 13600,
+      "y": 14387,
+      "row": 3,
+      "width": 1280,
+      "height": 972,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39scyy9jb8g8xg13033",
+          "reference": "frame:pv1wj5cle2",
+          "title": "Notes",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x6a2p5vwaq1ardkesd12",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x6a6gjgs2cw7ensgm35y",
+          "number": 1,
+          "label": "Duplicated from Notes",
+          "saved_at": "2026-12-05T23:16:26.054Z",
+          "current": false
+        },
+        {
+          "id": "01m9480m7541jjwmdt8p8n5gmt",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:18:18.597Z",
+          "current": false
+        },
+        {
+          "id": "01m948cwd40yt0z3hsxvap2kny",
+          "number": 3,
+          "label": "let's iterate on how the note is linked to an email and how the to-dos are added...",
+          "saved_at": "2026-12-05T23:25:00.196Z",
+          "current": false
+        },
+        {
+          "id": "01m948ezwp2ap8ymxefb7gxkxh",
+          "number": 4,
+          "label": "also let's focus on notes from a meeting and the automation that asks to create ...",
+          "saved_at": "2026-12-05T23:26:09.302Z",
+          "current": false
+        },
+        {
+          "id": "01m94a3a5xn6213zryramkzth5",
+          "number": 5,
+          "label": "drafting a reply should be only on demand with a button, never fully automatical...",
+          "saved_at": "2026-12-05T23:54:43.773Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app with on-device AI. Shared rules: links between mail, to-do, event and note are one quiet line, never panels of boxes. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes (active); Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: simplify Notes. A meeting note (Call with Kiko, today 15:00) written as a clean page, with its links on one line under the title and no Linked panel. Checkboxes in the note are to-dos already. When the call ends, a quiet strip offers to draft the follow-up mail to Anna from the note."
+        },
+        {
+          "from": "designer",
+          "text": "I've rebuilt Notes. The Kiko call is now a clean page, and its event, Anna's mail and its to-dos sit on one quiet line under the title. The note's checkboxes are the to-dos, with when each is due. A light strip above the page offers to draft the follow-up mail to Anna now that the call has ended."
+        },
+        {
+          "from": "person",
+          "text": "let's iterate on how the note is linked to an email and how the to-dos are added/deleted/edited and how their due date is set"
+        },
+        {
+          "from": "designer",
+          "text": "I've updated the note page to show these in one state:\n\n- **Mail link:** Anna's mail is still one link on the line under the title. Hovering it shows a × to unlink it, and a quiet \"+ Link\" at the end of the line adds a mail, event or note.\n- **Adding and deleting to-dos:** you type to-dos straight into the note, and each one is in To-do as well. Return adds the next one, and Backspace on an empty line removes it. Hovering a to-do shows a delete icon.\n- **Due dates:** \"Ask Paolo about the test window\" is hovered with its date menu open. It lists plain times like This evening and Tomorrow, and you can also type one, like \"fri 10\". The new to-do at the bottom shows the other way: typing \"fri\" in its text sets the date on its own, shown in a dashed chip.\n\nThe picker you'd use from \"+ Link\" isn't drawn yet."
+        },
+        {
+          "from": "person",
+          "text": "also let's focus on notes from a meeting and the automation that asks to create a note for the meeting when joining a meeting from the calendar or a mail, which may impact other frames too"
+        },
+        {
+          "from": "designer",
+          "text": "I only got halfway: Notes is updated, but I couldn't add the join prompt to Calendar, week because that frame is being changed in its own chat right now.\n\n**In Notes:** the Kiko call now reads as a meeting note. The line under the title shows who was on the call. The agenda is marked as coming from the invite and Anna's mail. The footer says the note was started when you joined from Calendar. Meeting notes also get a small calendar mark in the notes list.\n\n**For Calendar, still to do:** the call gets a Join button. Pressing it brings up a small \"Take notes for this call?\" card with Not now and Start note, plus a switch for \"Always for calls I join\". The note it opens is already linked to the event and the mail.\n\nOnce that chat finishes, the button below adds it. I haven't designed joining from a mail yet."
+        },
+        {
+          "from": "person",
+          "text": "```For Calendar, still to do: the call gets a Join button. Pressing it brings up a small \"Take notes for this call?\" card with Not now and Start note, plus a switch for \"Always for calls I join\". The note it opens is already linked to the event and the mail.``` was this done? if not do it"
+        },
+        {
+          "from": "designer",
+          "text": "No, it wasn't. Calendar, week was locked earlier, so I've added it now. It's 14:58 on Thursday, and the Kiko call has a Join button. Beside it, a card asks \"Take notes for this call?\" with Not now and Start note, and a switch for \"Always for calls I join\"."
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "file": "10-quick-capture",
+      "id": "01m947x6a7sx26edx2j7b5g093",
+      "reference": "frame:yhobte26x0",
+      "title": "Quick capture",
+      "x": 15040,
+      "y": 14387,
+      "row": 3,
+      "width": 1280,
+      "height": 800,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39qghq1t62gx911hftm",
+          "reference": "frame:l628q210ct",
+          "title": "Command palette",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x6a7sx26edx2j7b5g093",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x6a9xf7vxj534bbwhxgx",
+          "number": 1,
+          "label": "Duplicated from Command palette",
+          "saved_at": "2026-12-05T23:16:26.057Z",
+          "current": false
+        },
+        {
+          "id": "01m94811v2456qfyx5zh5vte2b",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:18:32.546Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app with on-device AI. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: ⌘K as a single place to search and capture everything, open over Today. Typing 'call Anna tomorrow 10' turns into a to-do, an event or a note right away, with the parsed date shown and actions on keys. Below that, matches across mail, to-dos and notes."
+        },
+        {
+          "from": "designer",
+          "text": "I've redesigned Quick capture as one ⌘K panel open over Today, and made the frame 1280x800. Typing \"call Anna tomorrow 10\" becomes the to-do \"Call Anna\" for Friday 4 December at 10:00, with Anna Ferri linked to it. Tab switches it to an event or a note, ↵ adds it, and ⌘↵ adds and opens it. Below, matches from mail, to-dos and notes are grouped by type. The sidebar matches your brief."
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "file": "11-settings",
+      "id": "01m947x6aatdfmvq3b81ch6d3y",
+      "reference": "frame:yf1lp8i04u",
+      "title": "Settings",
+      "x": 9280,
+      "y": 16485,
+      "row": 4,
+      "width": 1280,
+      "height": 1378,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39v3m54mm8q2k88ahwf",
+          "reference": "frame:el6gh1trv0",
+          "title": "Settings",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x6aatdfmvq3b81ch6d3y",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x6abdxncyhese4p3dagy",
+          "number": 1,
+          "label": "Duplicated from Settings",
+          "saved_at": "2026-12-05T23:16:26.059Z",
+          "current": false
+        },
+        {
+          "id": "01m948029fm7ph2tcy970pnjnb",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:18:00.239Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app with on-device AI that imports from Jira, GitHub and Linear. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom (active); footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: one simple Settings page that absorbs Connections. Sections: Accounts; Connections (Linear, GitHub connected; Jira to connect); On-device AI (reply drafts, follow-up reminders after N days, meeting detection, model stored locally, nothing uploaded); New senders; Appearance as a compact choice. Fewer, clearer options."
+        },
+        {
+          "from": "designer",
+          "text": "Lorenzo, Settings is now one calm page with five sections: Accounts, then Connections (Linear and GitHub connected, Jira waiting to connect), then On-device AI with its three switches and a follow-up delay, then New senders, then a three-option Theme switch. The sidebar now has the new nav, and the Connections item is gone from it."
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "file": "12-welcome",
+      "id": "01m947x6aczymwnfmwbb83a8zf",
+      "reference": "frame:0xcfz14e6g",
+      "title": "Welcome",
+      "x": 10720,
+      "y": 16485,
+      "row": 4,
+      "width": 1280,
+      "height": 800,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39gbe12dmgvnw2a5jyn",
+          "reference": "frame:l4zgf62fea",
+          "title": "Add your mail",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947x6aczymwnfmwbb83a8zf",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947x6ad0bmx9m5vt3sym210",
+          "number": 1,
+          "label": "Duplicated from Add your mail",
+          "saved_at": "2026-12-05T23:16:26.061Z",
+          "current": false
+        },
+        {
+          "id": "01m947zq7ynh093f1zamdc24vg",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:17:48.926Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app; everything stays on the computer and the AI runs on-device.\n\nThis screen: one welcoming first-run screen to add mail. Fix the broken, overlapping provider list (Gmail, Outlook, iCloud, Fastmail, Other IMAP). Say plainly that mail stays on this computer and works offline. Offer a 'Try with demo mail' option and a small line for entering a licence later."
+        },
+        {
+          "from": "designer",
+          "text": "I rebuilt Welcome as a single first-run screen. The five providers now sit in one tidy card, with nothing overlapping. A plain promise above them says your mail stays on this computer, works offline and the AI runs on-device. Below them are \"Try with demo mail\" and a short line for entering a licence later."
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "file": "13-calendar-meeting-found-in-mail",
+      "id": "01m947xfvhdn2m9065r52mrcmv",
+      "reference": "frame:9cxa2kclpv",
+      "title": "Calendar, meeting found in mail",
+      "x": 12160,
+      "y": 16485,
+      "row": 4,
+      "width": 1280,
+      "height": 800,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39y0fxx26w8qzjsanba",
+          "reference": "frame:5l8fnnbo6t",
+          "title": "Conversation, the hub",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947xfvhdn2m9065r52mrcmv",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947xfvk397ban5xsaqqv64t",
+          "number": 1,
+          "label": "Duplicated from Conversation, the hub",
+          "saved_at": "2026-12-05T23:16:35.827Z",
+          "current": false
+        },
+        {
+          "id": "01m947zyh4kjt9hw9vv0qdywsj",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast...",
+          "saved_at": "2026-12-05T23:17:56.388Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto: simplify the flows and UX for fast daily use. Scritto is an offline-only mail, to-do, calendar and notes app that finds meetings in mail on-device. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: a conversation from Marco ('Climbing in Lecco Saturday, 8:30 at the usual place?') where the meeting found in the mail is shown as one small inline card (Sat 5 Dec · 08:30–13:00 · Lecco, free in your calendar) with Add and a one-tap reply 'Sounds good, see you there' drafted on-device. Remove the linked side panel."
+        },
+        {
+          "from": "designer",
+          "text": "I've changed the screen to Marco's climbing mail and removed the linked side panel. The meeting appears as one small card inside his message: Sat 5 Dec · 08:30–13:00 · Lecco, free in your calendar. It has Add and the one-tap reply \"Sounds good, see you there\", drafted on this computer. The sidebar now matches the other screens."
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "file": "14-today-dark",
+      "id": "01m947xfvmf8xt21qx8b9fynpa",
+      "reference": "frame:majaa3lmgi",
+      "title": "Today, dark",
+      "x": 13600,
+      "y": 16485,
+      "row": 4,
+      "width": 1280,
+      "height": 1440,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39krv9me47s9qxqsz95",
+          "reference": "frame:wdz6qs0y7o",
+          "title": "Today, dark",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947xfvmf8xt21qx8b9fynpa",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947xfvn2h9vgwwskacw3qq8",
+          "number": 1,
+          "label": "Duplicated from Today, dark",
+          "saved_at": "2026-12-05T23:16:35.829Z",
+          "current": false
+        },
+        {
+          "id": "01m9481mjq4zks27yx6yyyp7pm",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto for fast daily use. A sibling desig...",
+          "saved_at": "2026-12-05T23:18:51.735Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto for fast daily use. A sibling designer is redesigning Today in light mode right now as frame:g4g0lzbdju, with the same direction: Today as one calm queue. That means a greeting and date, a short '4 new senders · Review' line in place of the full rows, and one 'Up next' list mixing replies with drafts ready, due follow-ups, to-dos and imported GitHub, Linear and Jira issues, each with one action (Reply, Done, Later). It has a compact agenda for today including a meeting found in mail with Add, and bundles as one quiet line. The sidebar is the same on every screen: window dots, Scritto brand, Search ⌘K and a compose button; Today 12, Inbox 5, To-do 9, Calendar, Notes; Accounts lorenzo@gmail.com (red) and hello@studio.it (blue); Settings at the bottom; footer 'On this computer · works offline'. No Connections or Follow-ups in the nav.\n\nThis screen: that same redesigned Today, in the dark theme."
+        },
+        {
+          "from": "designer",
+          "text": "I've rebuilt the dark Today as one calm queue: a four-new-senders line, 12 Up next items with one action each, a compact agenda where the meeting found in mail has an Add button, and set-aside items as a single line. I shortened the frame to 1440px tall, because 1898 left the bottom empty."
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "file": "15-today-editorial-serif-direction",
+      "id": "01m94aywyw353fbg1q2y110e00",
+      "reference": "frame:0xu5swwxkx",
+      "title": "Today, editorial serif direction",
+      "x": 15360,
+      "y": 16485,
+      "row": 4,
+      "width": 1280,
+      "height": 1440,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947x69fv554dqe57t03rr9e",
+          "reference": "frame:g4g0lzbdju",
+          "title": "Today"
+        }
+      },
+      "related": [],
+      "stack": {
+        "id": "01m94aywyva4xcafxw6s1vv681",
+        "name": "Today, visual directions",
+        "position": 1,
+        "is_top": false
+      },
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m94aywyw353fbg1q2y110e00",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m94az24cp71yk22mknheztzf",
+          "number": 1,
+          "label": "Duplicated from Today",
+          "saved_at": "2026-12-06T00:09:53.036Z",
+          "current": false
+        },
+        {
+          "id": "01m94b0mf16zss5zy4qxrd7jxe",
+          "number": 2,
+          "label": "Restyle this Today screen in a clearly different visual direction, keeping its c...",
+          "saved_at": "2026-12-06T00:10:44.577Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Restyle this Today screen in a clearly different visual direction, keeping its content and layout exactly as they are. The person wants to compare visual directions side by side (typography, color, density, surfaces). This one's idea: editorial and literary, like a well-set magazine. A serif leads the typography, paper-like surfaces with hairline rules instead of card shadows, a calm, airy density with generous spacing, and a restrained ink-and-paper palette with one quiet accent."
+        },
+        {
+          "from": "designer",
+          "text": "I restyled the copy in the editorial direction: Newsreader serif headings and row titles, plain paper instead of cards, black rules over each column and fine lines between rows. The one accent is a deep red, used for the Reply button, drafts and the time marker. The content and layout are unchanged. The extra spacing made the frame taller, now 1280×1440."
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "file": "16-today-crisp-dense-direction",
+      "id": "01m94ayyx6mcpp2n5pt5tvqa9q",
+      "reference": "frame:lm5fsatz32",
+      "title": "Today, crisp dense direction",
+      "x": 15360,
+      "y": 16485,
+      "row": 4,
+      "width": 1280,
+      "height": 1056,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947x69fv554dqe57t03rr9e",
+          "reference": "frame:g4g0lzbdju",
+          "title": "Today"
+        }
+      },
+      "related": [],
+      "stack": {
+        "id": "01m94aywyva4xcafxw6s1vv681",
+        "name": "Today, visual directions",
+        "position": 2,
+        "is_top": true
+      },
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m94ayyx6mcpp2n5pt5tvqa9q",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m94az24ewnsn9yp3h71gxpj3",
+          "number": 1,
+          "label": "Duplicated from Today",
+          "saved_at": "2026-12-06T00:09:53.038Z",
+          "current": false
+        },
+        {
+          "id": "01m94b0cah2v8y9ynq48pdtrr2",
+          "number": 2,
+          "label": "Restyle this Today screen in a clearly different visual direction, keeping its c...",
+          "saved_at": "2026-12-06T00:10:36.241Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Restyle this Today screen in a clearly different visual direction, keeping its content and layout exactly as they are. The person wants to compare visual directions side by side (typography, color, density, surfaces). This one's idea: crisp, compact and tool-like, for power users. A tight grotesk or mono-accented type system, cool neutral surfaces, a denser layout with smaller rows and sharper corners, flat bordered panels, and a single vivid accent color for focus and counts."
+        },
+        {
+          "from": "designer",
+          "text": "I've restyled this copy in the crisp, dense direction, with the same content and layout as the original. It uses the Inter Tight typeface, with a monospace face (JetBrains Mono) for times, counts and labels. Surfaces are cool grey, flat and bordered, with corners of 4–6px. Rows are about 20% shorter, and one vivid orange marks the selected row, counts, the \"now\" line, Add and the primary Reply. It stays at 1280×1056 like the original, so there's empty space under the shorter content."
+        }
+      ]
+    },
+    {
+      "number": 17,
+      "file": "17-today-soft-colorful-direction",
+      "id": "01m94az0vqk5r1qg8yf8hw7m2j",
+      "reference": "frame:e89nbcjv8d",
+      "title": "Today, soft colorful direction",
+      "x": 15360,
+      "y": 16485,
+      "row": 4,
+      "width": 1280,
+      "height": 1210,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947x69fv554dqe57t03rr9e",
+          "reference": "frame:g4g0lzbdju",
+          "title": "Today"
+        }
+      },
+      "related": [],
+      "stack": {
+        "id": "01m94aywyva4xcafxw6s1vv681",
+        "name": "Today, visual directions",
+        "position": 3,
+        "is_top": false
+      },
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m94az0vqk5r1qg8yf8hw7m2j",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m94az24gd776pmhzdnsqxa0p",
+          "number": 1,
+          "label": "Duplicated from Today",
+          "saved_at": "2026-12-06T00:09:53.040Z",
+          "current": false
+        },
+        {
+          "id": "01m94b11q0ee12rz319gzdvtys",
+          "number": 2,
+          "label": "Restyle this Today screen in a clearly different visual direction, keeping its c...",
+          "saved_at": "2026-12-06T00:10:58.144Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Restyle this Today screen in a clearly different visual direction, keeping its content and layout exactly as they are. The person wants to compare visual directions side by side (typography, color, density, surfaces). This one's idea: soft, warm and expressive. A rounded, friendly typeface, a richer color palette with tinted surfaces and gentle gradients, large radii and floating layered cards with soft depth, and a relaxed, comfortable density."
+        },
+        {
+          "from": "designer",
+          "text": "I restyled this copy in a soft, warm direction: the rounded Nunito typeface, a peach-to-lilac gradient behind everything, tinted floating cards with large rounded corners, and rose pill buttons with more room per row. The content and layout haven't changed. The roomier rows made the screen taller, so the frame is now 1280×1210."
+        }
+      ]
+    },
+    {
+      "number": 18,
+      "file": "18-today-narrow-window",
+      "id": "01m947xfvpby9hxm70yf28hf2f",
+      "reference": "frame:6rrbijykb1",
+      "title": "Today, narrow window",
+      "x": 9280,
+      "y": 18583,
+      "row": 5,
+      "width": 390,
+      "height": 1240,
+      "status": "ready",
+      "style": {
+        "id": "board",
+        "name": "Auto style"
+      },
+      "origin": {
+        "kind": "duplicate",
+        "from_frame": {
+          "id": "01m947p39jhxp7eczb6ap90pjg",
+          "reference": "frame:2b4ho67xo6",
+          "title": "Today, narrow window",
+          "deleted": true
+        }
+      },
+      "related": [],
+      "stack": null,
+      "link": "https://paraframe.app/boards/01m947p39aggr6sqwcpsd80z46?frame=01m947xfvpby9hxm70yf28hf2f",
+      "notes": [],
+      "versions": [
+        {
+          "id": "01m947xfvq9bxhhp8abrj98684",
+          "number": 1,
+          "label": "Duplicated from Today, narrow window",
+          "saved_at": "2026-12-05T23:16:35.831Z",
+          "current": false
+        },
+        {
+          "id": "01m9481mf3hjd0525tvmx3403r",
+          "number": 2,
+          "label": "Lorenzo asked for a full redesign of Scritto for fast daily use. Today becomes o...",
+          "saved_at": "2026-12-05T23:18:51.619Z",
+          "current": true
+        }
+      ],
+      "conversation": [
+        {
+          "from": "person",
+          "text": "Lorenzo asked for a full redesign of Scritto for fast daily use. Today becomes one calm queue: a greeting and date, a short '4 new senders · Review' line, and one 'Up next' list mixing replies with drafts ready, due follow-ups, to-dos and imported GitHub, Linear and Jira issues, each with one action (Reply, Done, Later). It has a compact agenda for today with a meeting found in mail (Add) and bundles as one quiet line. Nav: Today, Inbox, To-do, Calendar, Notes, Settings; no Connections or Follow-ups.\n\nThis screen: that redesigned Today in a narrow 390px window, simplified for it."
+        },
+        {
+          "from": "designer",
+          "text": "I've rebuilt the narrow Today as one calm queue. At the top are the greeting and date, then a one-line \"4 new senders\" with Review. Below that is a single Up next list mixing replies, drafts ready, follow-ups, to-dos and GitHub, Linear and Jira issues, each with one action (Reply, Done or Later). Under it sits today's agenda, where the coffee with Elena Costa that was found in mail has an Add button, and bundles are one quiet line at the bottom.\n\nThe desktop Today frame still has the old layout, so this one doesn't match it yet."
+        }
+      ]
+    }
+  ]
+}

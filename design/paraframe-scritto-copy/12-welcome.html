@@ -1,0 +1,72 @@
+<style>
+@font-face { font-family: Geist; font-style: normal; font-weight: 400; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/320720dea18b96358327f57b97a243cd7a4016dd03b783de6123f729ac98f2a1.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/01817351be3edfc1714fe6d60ddea6a22a169a5ebd033b50c7f9495e5d9c386a.woff2") format("woff2"); }
+:root { --ink:#201d19; --sec:#6f685e; --mute:#a59d91; --line:rgb(80 55 25 / .102); --card:#fffdf9; --sunk:#f8f5f0; --acc:#3d5bd6; --note:#8b5fbf;
+  --sh:0 1px 1px 0 rgb(70 45 15 / .039), 0 8px 24px -14px rgb(70 45 15 / .22); --shc:0 1px 1px 0 rgb(70 45 15 / .039); }
+* { box-sizing:border-box; }
+body { margin:0; height:100vh; overflow:hidden; color:var(--ink); font:13.5px/20px Geist, Inter, sans-serif; letter-spacing:-0.04px; -webkit-font-smoothing:antialiased;
+  background-color:#ebe4da; background-image:radial-gradient(900px 520px at 8% -8%, #f6dcc4, transparent 62%), radial-gradient(800px 600px at 100% 105%, #d6e3d4, transparent 60%), radial-gradient(700px 500px at 70% 0%, #e9e1f3, transparent 60%); }
+#welcome { height:100vh; display:flex; flex-direction:column; align-items:center; position:relative; }
+.dots { position:absolute; top:16px; left:18px; display:flex; gap:8px; }
+.dots i { width:12px; height:12px; border-radius:50%; background:rgb(110 80 40 / .16); }
+.col { width:500px; padding-top:72px; }
+.brand { display:flex; align-items:center; gap:8px; font:600 18px/1 Newsreader, Georgia, serif; letter-spacing:-0.01em; margin-bottom:28px; }
+.brand i { width:22px; height:22px; border-radius:7px; background:linear-gradient(140deg,var(--acc),var(--note)); display:grid; place-items:center; color:#fff; font:italic 600 14px/1 Newsreader, serif; }
+h1 { font:600 44px/46px Newsreader, Georgia, serif; letter-spacing:-0.02em; margin:0 0 10px; }
+.sub { font-size:15px; line-height:22px; color:var(--sec); margin:0; }
+#privacy-points { display:flex; gap:18px; margin:16px 0 26px; color:#2e573d; font-size:12.5px; line-height:17px; font-weight:500; }
+#privacy-points span { display:inline-flex; align-items:center; gap:6px; }
+#privacy-points svg { width:14px; height:14px; }
+.lbl { font-size:12.5px; font-weight:500; color:var(--sec); margin:0 2px 8px; }
+#provider-list .card { background:var(--card); border:1px solid var(--line); border-radius:16px; box-shadow:var(--sh); overflow:hidden; }
+.prov { display:flex; align-items:center; gap:12px; height:56px; padding:0 14px 0 14px; border-top:1px solid var(--line); }
+.prov:first-child { border-top:0; }
+.prov.hover { background:rgb(110 80 40 / .05); }
+.av { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:#fff; font-size:12.5px; font-weight:600; box-shadow:inset 0 0 0 1px rgb(0 0 0 / .059); flex:none; }
+.av.ghost { background:var(--sunk); color:var(--sec); box-shadow:inset 0 0 0 1px var(--line); }
+.av.ghost svg { width:15px; height:15px; }
+.prov .t { flex:1; min-width:0; }
+.prov b { display:block; font-weight:500; }
+.prov small { display:block; color:var(--sec); font-size:12.5px; line-height:17px; }
+.prov .go { width:15px; height:15px; color:var(--mute); }
+#demo-row { display:flex; align-items:center; gap:12px; margin-top:12px; padding:11px 11px 11px 14px; border-radius:16px; border:1px dashed rgb(80 55 25 / .22); background:rgb(255 253 249 / .4); }
+#demo-row .t { flex:1; }
+#demo-row b { display:block; font-weight:500; }
+#demo-row small { display:block; color:var(--sec); font-size:12.5px; line-height:17px; }
+.b { display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 13px; border-radius:9px; background:var(--card); border:1px solid var(--line); box-shadow:var(--shc); font:500 13.5px/1 Geist, sans-serif; color:var(--ink); white-space:nowrap; }
+.b svg { width:15px; height:15px; color:var(--sec); }
+#licence-line { margin:18px 2px 0; font-size:12.5px; line-height:17px; color:var(--sec); }
+#licence-line a { color:#2f49b8; text-decoration:none; font-weight:500; }
+</style>
+<div id="welcome">
+  <div class="dots"><i></i><i></i><i></i></div>
+  <div class="col">
+    <div class="brand"><i>s</i>Scritto</div>
+    <h1 id="welcome-title">Welcome to Scritto</h1>
+    <p class="sub">Add your mail to begin. It's downloaded to this computer and never leaves it, so you can read, search and write with no connection.</p>
+    <div id="privacy-points">
+  <span><icon name="computer-desktop" variant="micro"></icon>Stays on this computer</span>
+  <span><icon name="signal-slash" variant="micro"></icon>Works offline</span>
+  <span><icon name="cpu-chip" variant="micro"></icon>AI runs on-device</span>
+</div>
+    <section id="provider-list">
+  <div class="lbl">Where's your mail?</div>
+  <div class="card">
+    <div class="prov "><span class="av" style="background:#e5484d">G</span><div class="t"><b>Gmail</b><small>Sign in with Google in your browser</small></div><icon class="go" name="chevron-right" variant="micro"></icon></div>
+    <div class="prov hover"><span class="av" style="background:#2f6bff">O</span><div class="t"><b>Outlook</b><small>Sign in with Microsoft in your browser</small></div><icon class="go" name="chevron-right" variant="micro"></icon></div>
+    <div class="prov "><span class="av" style="background:#8b8d98">i</span><div class="t"><b>iCloud</b><small>Uses an app-specific password</small></div><icon class="go" name="chevron-right" variant="micro"></icon></div>
+    <div class="prov "><span class="av" style="background:#7048e8">F</span><div class="t"><b>Fastmail</b><small>Uses an app password</small></div><icon class="go" name="chevron-right" variant="micro"></icon></div>
+    <div class="prov"><span class="av ghost"><icon name="at-symbol" variant="micro"></icon></span><div class="t"><b>Other mail account</b><small>Any provider with IMAP and SMTP</small></div><icon class="go" name="chevron-right" variant="micro"></icon></div>
+  </div>
+</section>
+    <div id="demo-row">
+  <span class="av ghost"><icon name="sparkles" variant="micro"></icon></span>
+  <div class="t"><b>Just looking around?</b><small>Made-up mail you can remove anytime</small></div>
+  <button class="b"><icon name="play" variant="micro"></icon>Try with demo mail</button>
+</div>
+    <p id="licence-line">Have a licence key? <a href="#">Enter it now</a> or add it later in Settings.</p>
+  </div>
+</div>

@@ -1,0 +1,134 @@
+<style>
+@font-face { font-family: Geist; font-style: normal; font-weight: 400 600; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/320720dea18b96358327f57b97a243cd7a4016dd03b783de6123f729ac98f2a1.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: italic; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/fe65f59a337809f2045ab68da309d4d8b26a1eb637de4dc366a96b557f46ecac.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/01817351be3edfc1714fe6d60ddea6a22a169a5ebd033b50c7f9495e5d9c386a.woff2") format("woff2"); }
+:root { color-scheme: dark; --page:#0c0b0a; --panel:#141311; --card:#1f1d1a; --sunk:#161513; --sbg:rgb(25 23 21 / .86); --ink:#f1ece5; --mute:#a69e93; --faint:#6f685f; --line:rgb(255 240 220 / .078); --hov:rgb(255 240 220 / .045); --act:rgb(255 240 220 / .09); --acc:#6f8cf0; --accs:#1d2238; --acct:#aebcf6; --ok:#62b386; --oks:#16271d; --warn:#e2a64d; --warns:#2d2314; --bad:#ef7a6f; --note:#b996e6; --notes:#261e30; --sh:0 1px 1px rgb(0 0 0 / .25), 0 8px 24px -14px rgb(0 0 0 / .6); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 13.5px/20px Geist, Inter, sans-serif; letter-spacing: -0.04px; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; letter-spacing: inherit; }
+svg.i { width: 15px; height: 15px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#app { display: grid; grid-template-columns: 236px 1fr; height: 100vh; }
+.sb { background: var(--sbg); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 12px 10px; gap: 1px; }
+.lights { display: flex; gap: 8px; padding: 4px 6px 14px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .3); }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 8px 12px; font: 600 18px/1 Newsreader, Georgia, serif; letter-spacing: -0.01em; }
+.brand i { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(140deg, var(--acc), var(--note)); display: grid; place-items: center; color: #fff; font: italic 500 14px/1 Newsreader, serif; }
+.srow { display: flex; gap: 6px; margin-bottom: 10px; }
+.sk, .cbtn { height: 34px; border-radius: 9px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 1px rgb(0 0 0 / .2); display: flex; align-items: center; }
+.sk { flex: 1; gap: 8px; padding: 0 6px 0 10px; color: var(--mute); }
+.cbtn { width: 34px; justify-content: center; flex: 0 0 auto; }
+kbd { margin-left: auto; font: 500 11px "Geist Mono", monospace; color: var(--mute); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; background: var(--sunk); }
+.nv { display: flex; align-items: center; gap: 10px; height: 33px; padding: 0 10px; border-radius: 9px; color: rgb(241 236 229 / .82); white-space: nowrap; width: 100%; text-align: left; }
+.nv svg.i { color: var(--faint); }
+.nv.on { background: var(--card); box-shadow: var(--sh); color: var(--ink); font-weight: 600; }
+.nv.on svg.i { color: var(--acc); }
+.nv .n { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.nv .n.hot { color: var(--ink); font-weight: 600; }
+.nv .l { overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; margin: 0 4px; }
+.sh { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; color: var(--faint); padding: 18px 10px 6px; }
+.sbf { padding: 10px; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--mute); }
+.sbf .dot { background: var(--ok); box-shadow: 0 0 0 3px var(--oks); margin: 0 2px; }
+.mn { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.hd { height: 56px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--line); }
+.hd h2 { font: 600 20px/22px Newsreader, Georgia, serif; margin: 0; flex: 1; }
+.scroll { flex: 1; overflow: auto; }
+.home { max-width: 720px; margin: 0 auto; padding: 40px 0 48px; }
+.hero { margin-bottom: 24px; }
+.kick { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 600; margin-bottom: 10px; }
+.hero h1 { font: 600 44px/46px Newsreader, Georgia, serif; letter-spacing: -0.018em; margin: 0 0 8px; }
+.hero p { margin: 0; color: var(--mute); font-size: 15px; }
+.lbl { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; font-weight: 600; color: var(--faint); margin: 28px 6px 9px; display: flex; align-items: center; gap: 8px; }
+.ns { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 14px; border-radius: 12px; background: var(--sunk); border: 1px solid var(--line); color: var(--mute); }
+.ns .stack { display: flex; }
+.ns .stack .av { width: 22px; height: 22px; font-size: 9.5px; margin-left: -6px; box-shadow: 0 0 0 2px var(--sunk); }
+.ns .stack .av:first-child { margin-left: 0; }
+.ns b { color: var(--ink); font-weight: 500; }
+.ns .sp { flex: 1; }
+.av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 11px; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); }
+.b { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500; white-space: nowrap; background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 1px rgb(0 0 0 / .2); color: var(--ink); }
+.b.pri { background: var(--accs); color: var(--acct); border-color: transparent; box-shadow: none; font-weight: 600; }
+.b.g { background: none; border-color: transparent; box-shadow: none; color: var(--mute); }
+.b svg.i { width: 14px; height: 14px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row .bd { flex: 1; min-width: 0; }
+.row .t { display: flex; align-items: center; gap: 8px; }
+.row .t b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .s { font-size: 12.5px; line-height: 17px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .w { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--faint); white-space: nowrap; min-width: 44px; text-align: right; }
+.row .w.late { color: var(--bad); font-family: Geist, sans-serif; font-size: 12px; }
+.row .act { width: 72px; display: flex; justify-content: flex-end; }
+.row.hov { background: var(--hov); }
+.row.hov .act { width: auto; gap: 4px; }
+.kind { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto; }
+.kind.todo { background: var(--oks); color: var(--ok); }
+.kind.rem { background: var(--warns); color: var(--warn); }
+.kind.fu { background: var(--accs); color: var(--acct); }
+.gly { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto; color: #fff; font: 700 13px/1 Geist, sans-serif; box-shadow: inset 0 -1px 0 rgb(0 0 0 / .2); }
+.tg { font-size: 11px; font-weight: 500; line-height: 16px; padding: 1px 6px; border-radius: 5px; background: var(--act); color: var(--mute); white-space: nowrap; flex: 0 0 auto; }
+.tg.draft { background: var(--notes); color: var(--note); }
+.ev { display: grid; grid-template-columns: 48px 3px 1fr auto; gap: 12px; align-items: center; padding: 9px 12px 9px 16px; border-top: 1px solid var(--line); }
+.ev:first-child { border-top: 0; }
+.ev .tm { font: 500 12.5px "Geist Mono", monospace; color: var(--mute); text-align: right; }
+.ev .bar { align-self: stretch; border-radius: 3px; background: var(--acc); min-height: 32px; }
+.ev.past { opacity: .5; }
+.ev.sug .bar { background: repeating-linear-gradient(to bottom, var(--acc) 0 4px, transparent 4px 7px); }
+.ev b { font-weight: 500; display: block; }
+.ev .s { font-size: 12.5px; line-height: 17px; color: var(--mute); }
+.ev .now { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--acct); }
+.bl { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 0 6px; color: var(--mute); font-size: 12.5px; }
+.bl svg.i { color: var(--faint); }
+.bl a { color: var(--acct); text-decoration: none; margin-left: auto; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); }
+</style>
+<div id="app">
+<aside class="sb" id="sidebar">
+ <div class="lights"><i></i><i></i><i></i></div>
+ <div class="brand"><i>s</i>Scritto</div>
+ <div class="srow"><button class="sk"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Search<kbd>⌘K</kbd></button><button class="cbtn" aria-label="New message"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button></div>
+ <button class="nv on"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="l">Today</span><span class="n hot">12</span></button>
+ <button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg><span class="l">Inbox</span><span class="n">5</span></button>
+ <button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span class="l">To-do</span><span class="n">9</span></button>
+ <button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4"/></svg><span class="l">Calendar</span></button>
+ <button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg><span class="l">Notes</span></button>
+ <div class="sh">Accounts</div>
+ <button class="nv"><span class="dot" style="background:#e5484d"></span><span class="l">lorenzo@gmail.com</span><span class="n">3</span></button>
+ <button class="nv"><span class="dot" style="background:#2f6bff"></span><span class="l">hello@studio.it</span><span class="n">2</span></button>
+ <div style="flex:1"></div>
+ <button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg><span class="l">Settings</span></button>
+ <div class="sbf"><span class="dot"></span>On this computer · works offline</div>
+</aside>
+<main class="mn">
+ <div class="hd" id="header"><h2>Today</h2></div>
+ <div class="scroll"><div class="home">
+  <div class="hero" id="greeting"><span class="kick">Good morning, Lorenzo</span><h1>Thursday 3 December</h1><p>12 things need you, and 3 meetings</p></div>
+  <div class="ns" id="new-senders"><span class="stack"><span class="av" style="background:#e5484d">L</span><span class="av" style="background:#2b8a3e">E</span><span class="av" style="background:#e67700">B</span><span class="av" style="background:#8b8d98">M</span></span><span><b>4 new senders</b> · Elena Costa, Booking.com and 2 more</span><span class="sp"></span><button class="b">Review</button></div>
+  <div class="lbl">Up next</div>
+  <section class="card" id="up-next">
+   <div class="row hov"><span class="av" style="background:#e67700">AF</span><div class="bd"><div class="t"><b>Anna Ferri</b><span class="tg draft">Draft ready</span></div><div class="s">Website quote, phase 2 · “Happy to move the launch to 12 January…”</div></div><div class="act"><button class="b g">Later</button><button class="b pri"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v4"/></svg>Reply</button></div></div>
+   <div class="row"><span class="av" style="background:#7048e8">M</span><div class="bd"><div class="t"><b>Marco</b></div><div class="s">Saturday climbing? Arco if the weather holds</div></div><span class="w">3 h</span><div class="act"><button class="b">Reply</button></div></div>
+   <div class="row"><span class="av" style="background:#7048e8">SV</span><div class="bd"><div class="t"><b>Studio Verdi</b></div><div class="s">Documenti per F24 dicembre</div></div><span class="w">1 day</span><div class="act"><button class="b">Reply</button></div></div>
+   <div class="row"><span class="kind fu"><svg class="i" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg></span><div class="bd"><div class="t"><b>Kiko hasn’t replied</b><span class="tg">Follow-up</span></div><div class="s">Q3 report and invoice · sent Monday to Paolo Rinaldi</div></div><span class="w">11:30</span><div class="act"><button class="b">Reply</button></div></div>
+   <div class="row"><span class="kind todo"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg></span><div class="bd"><div class="t"><b>Send Q3 report to Kiko</b></div><div class="s">To-do</div></div><span class="w late">Overdue</span><div class="act"><button class="b">Done</button></div></div>
+   <div class="row"><span class="gly" style="background:#3a3f47">G</span><div class="bd"><div class="t"><b>Review PR #231: B2B price list API</b></div><div class="s">GitHub · studio/kiko-store · requested by Davide</div></div><span class="w">Today</span><div class="act"><button class="b">Done</button></div></div>
+   <div class="row"><span class="gly" style="background:#5e6ad2">L</span><div class="bd"><div class="t"><b>Checkout copy for the Italian store</b></div><div class="s">Linear · STU-142 · In progress</div></div><span class="w">Today</span><div class="act"><button class="b">Done</button></div></div>
+   <div class="row"><span class="gly" style="background:#2f6bff">J</span><div class="bd"><div class="t"><b>Fix image crops on product pages</b></div><div class="s">Jira · KIKO-88 · High</div></div><span class="w">Fri</span><div class="act"><button class="b">Later</button></div></div>
+   <div class="row"><span class="av" style="background:#2b8a3e">S</span><div class="bd"><div class="t"><b>Sara</b><span class="tg draft">Draft ready</span></div><div class="s">Dinner Friday · “Perfect, I’ll book Trattoria Masuelli for 20:30”</div></div><span class="w">Yesterday</span><div class="act"><button class="b">Reply</button></div></div>
+   <div class="row"><span class="kind todo"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg></span><div class="bd"><div class="t"><b>Confirm the new launch date to Anna in writing</b></div><div class="s">To-do · from Anna Ferri</div></div><span class="w">Today</span><div class="act"><button class="b">Done</button></div></div>
+   <div class="row"><span class="kind todo"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg></span><div class="bd"><div class="t"><b>Renew domain studio.it</b></div><div class="s">To-do · expires 5 December</div></div><span class="w">Today</span><div class="act"><button class="b">Done</button></div></div>
+   <div class="row"><span class="kind rem"><svg class="i" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9M10 20.5a2 2 0 0 0 4 0"/></svg></span><div class="bd"><div class="t"><b>Book the Lisbon hotel</b></div><div class="s">Reminder · from Sara</div></div><span class="w">17:00</span><div class="act"><button class="b">Done</button></div></div>
+  </section>
+  <div class="lbl">Agenda</div>
+  <section class="card" id="agenda">
+   <div class="ev past"><span class="tm">09:30</span><span class="bar"></span><div><b>Standup with Kiko</b><div class="s">Google Meet · 15 min</div></div><span></span></div>
+   <div class="ev"><span class="tm">11:00</span><span class="bar"></span><div><b>Call with Anna Ferri</b><div class="s">Website quote, phase 2 · Meet</div></div><span class="now">In 1 hour</span></div>
+   <div class="ev sug"><span class="tm">15:00</span><span class="bar"></span><div><b>Design review with Paolo Rinaldi</b><div class="s">Found in mail · “Does Thursday at 15:00 work?”</div></div><button class="b"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
+   <div class="ev"><span class="tm">19:30</span><span class="bar" style="background:#62b386"></span><div><b>Climbing gym with Marco</b><div class="s">Rockspot Milano · personal</div></div><span></span></div>
+  </section>
+  <div class="bl" id="bundles"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h12"/></svg><span>Set aside: 3 notifications · 6 newsletters · 2 receipts</span><a href="#">Open</a></div>
+ </div></div>
+</main>
+</div>

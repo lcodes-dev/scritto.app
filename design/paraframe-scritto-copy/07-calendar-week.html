@@ -1,0 +1,186 @@
+<style>
+@font-face { font-family: Geist; font-style: normal; font-weight: 400; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/320720dea18b96358327f57b97a243cd7a4016dd03b783de6123f729ac98f2a1.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: italic; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/fe65f59a337809f2045ab68da309d4d8b26a1eb637de4dc366a96b557f46ecac.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/01817351be3edfc1714fe6d60ddea6a22a169a5ebd033b50c7f9495e5d9c386a.woff2") format("woff2"); }
+:root { --ink:#201d19; --dim:#6f685e; --mute:#a59d91; --line:rgb(80 55 25 / .102); --card:#fffdf9; --sunk:#f8f5f0; --page:#ebe4da; --acc:#3d5bd6; --hov:rgb(110 80 40 / .05); --act:rgb(110 80 40 / .09); --sh1:0 1px 1px 0 rgb(70 45 15 / .039); --sh:0 1px 1px 0 rgb(70 45 15 / .039), 0 8px 24px -14px rgb(70 45 15 / .22); }
+* { box-sizing: border-box; }
+#kiko-event { box-shadow: 0 0 0 2px rgb(61 91 214 / .25); }
+#kiko-event .join { position: absolute; right: 5px; bottom: 4px; height: 20px; padding: 0 8px; border-radius: 7px; background: #3d5bd6; color: #fff; font-size: 12px; font-weight: 500; }
+#note-offer { position: absolute; left: calc(100% + 8px); top: 452px; width: 344px; z-index: 6; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 1px rgb(70 45 15 / .04), 0 16px 36px -12px rgb(70 45 15 / .3); padding: 12px 12px 10px 14px; font-size: 13px; line-height: 19px; color: var(--ink); }
+#note-offer .oh { display: flex; align-items: center; gap: 7px; }
+#note-offer .oh svg.i { width: 15px; height: 15px; color: var(--dim); }
+#note-offer .oh b { font-weight: 600; font-size: 13.5px; }
+#note-offer p { margin: 4px 0 10px; font-size: 12.5px; line-height: 17px; color: var(--dim); }
+#note-offer .ft { display: flex; align-items: center; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+#note-offer .alw { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dim); margin-right: auto; white-space: nowrap; }
+#note-offer .tg { width: 26px; height: 15px; border-radius: 99px; background: rgb(110 80 40 / .16); position: relative; flex: 0 0 auto; }
+#note-offer .tg::after { content: ""; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 1px rgb(0 0 0 / .15); }
+#note-offer .bt { height: 26px; padding: 0 9px; border-radius: 7px; font-size: 12px; font-weight: 500; color: var(--dim); white-space: nowrap; }
+#note-offer .bt.pri { background: #3d5bd6; color: #fff; }
+body { margin: 0; font: 13.5px/20px Geist, Inter, sans-serif; letter-spacing: -0.04px; color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; letter-spacing: inherit; }
+svg.i { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.win { display: grid; grid-template-columns: 236px 1fr; height: 100vh; }
+.sb { background: rgb(243 238 230 / .859); border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 1px; }
+.mn { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--card); }
+.hd { height: 56px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--line); background: #f8f5f0; }
+.hd h2 { font: 600 20px/22px Newsreader, Georgia, serif; letter-spacing: -0.2px; margin: 0; }
+.sp { flex: 1; }
+.lights { display: flex; gap: 8px; padding: 4px 6px 14px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .2); }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 8px 12px; font: 600 18px/1 Newsreader, Georgia, serif; letter-spacing: -0.18px; }
+.brand i { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(140deg, #3d5bd6, #8b5fbf); display: grid; place-items: center; color: #fff; font: italic 500 14px/1 Newsreader, serif; }
+.srow { display: flex; gap: 6px; margin-bottom: 10px; }
+.sk { flex: 1; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; border-radius: 9px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--sh1); color: var(--dim); }
+.kbd { margin-left: auto; font: 500 11px/16px "Geist Mono", monospace; color: var(--dim); background: var(--sunk); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+.cbtn { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); box-shadow: var(--sh1); }
+.nv { display: flex; align-items: center; gap: 10px; height: 33px; padding: 0 10px; border-radius: 9px; color: rgb(32 29 25 / .82); text-align: left; width: 100%; }
+.nv svg.i { color: var(--mute); }
+.nv.on { background: var(--card); box-shadow: var(--sh); color: var(--ink); font-weight: 500; }
+.nv.on svg.i { color: var(--acc); }
+.nv .n { margin-left: auto; font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.nv .n.hot { color: var(--ink); font-weight: 600; }
+.nv .dot { width: 8px; height: 8px; border-radius: 50%; margin: 0 4px; flex: 0 0 auto; }
+.sh { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); padding: 18px 10px 6px; }
+.sbf { display: flex; align-items: center; gap: 8px; padding: 10px; font-size: 12px; color: var(--dim); }
+.sbf .dot { width: 8px; height: 8px; border-radius: 50%; background: #3a865a; box-shadow: 0 0 0 3px #e5f1e9; }
+.b { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 9px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--sh1); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.b svg.i { width: 14px; height: 14px; color: var(--dim); }
+.ib { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--dim); }
+.nav { display: flex; align-items: center; gap: 2px; margin-right: 6px; }
+.seg { display: flex; padding: 2px; gap: 2px; background: rgb(110 80 40 / .07); border-radius: 9px; margin-right: 6px; }
+.seg button { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; color: var(--dim); }
+.seg button.on { background: var(--card); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgb(70 45 15 / .1); }
+.cdots { display: inline-flex; }
+.cdots i { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--card); margin-left: -2px; }
+.cdots i:first-child { margin-left: 0; }
+.b.pri { background: var(--ink); color: #fffdf9; border-color: var(--ink); }
+.b.pri svg.i { color: #fffdf9; }
+#week { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: 56px repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.row > div + div { border-left: 1px solid var(--line); }
+.gl { font-size: 11px; color: var(--mute); text-align: right; padding: 0 8px 0 0; align-self: center; }
+.wd { display: flex; align-items: baseline; gap: 6px; padding: 12px 10px 10px; font-size: 12.5px; color: var(--dim); }
+.wd b { font-size: 20px; line-height: 22px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.wd.past b, .wd.past { color: var(--mute); }
+.wd.tdy { color: var(--acc); font-weight: 500; }
+.wd.tdy b { background: var(--acc); color: #fff; border-radius: 7px; padding: 0 6px; }
+.adc { padding: 4px; display: flex; flex-direction: column; gap: 3px; min-height: 30px; }
+.dl { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 500; background: color-mix(in srgb, var(--c) 12%, var(--card)); color: color-mix(in srgb, var(--c) 72%, var(--ink)); white-space: nowrap; }
+.dl .src { font: 600 9.5px/1 Geist, sans-serif; letter-spacing: .02em; opacity: .7; margin-left: auto; }
+.due { padding: 0 6px; display: flex; align-items: center; height: 28px; }
+.tl { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.tl i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--mute); flex: 0 0 auto; }
+.tl::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.tl b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tl.over i { border-color: #cf4a40; } .tl.over b { color: #cf4a40; }
+.tl.past { opacity: .55; }
+#grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 56px repeat(7, minmax(0, 1fr)); position: relative; overflow: hidden; }
+.hrs { position: relative; }
+.hrs span { position: absolute; right: 8px; transform: translateY(-50%); font: 500 10.5px "Geist Mono", monospace; color: var(--mute); }
+.dc { position: relative; border-left: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 60px); }
+.dc.tdy { background-color: rgb(61 91 214 / .03); }
+.ev { position: absolute; left: 4px; right: 5px; border-radius: 7px; padding: 5px 8px 5px 9px; background: color-mix(in srgb, var(--c) 13%, var(--card)); border-left: 3px solid var(--c); color: color-mix(in srgb, var(--c) 52%, var(--ink)); display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+.ev b { font-size: 12.5px; line-height: 16px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ev b { flex: 0 0 auto; }
+.ev small, .sg small { font-size: 11.5px; line-height: 15px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; }
+.tl span { display: inline-flex; gap: 4px; }
+.ev.past { opacity: .6; }
+.ev.one { flex-direction: row; align-items: baseline; gap: 6px; padding-top: 3px; }
+.ev.one b { white-space: nowrap; }
+.sg { position: absolute; left: 4px; right: 5px; border-radius: 8px; padding: 7px 8px 8px 9px; border: 1.5px dashed rgb(61 91 214 / .45); background: repeating-linear-gradient(135deg, rgb(61 91 214 / .035) 0 6px, transparent 6px 12px), var(--card); display: flex; flex-direction: column; gap: 2px; }
+.sg .from { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 14px; color: #2f49b8; font-weight: 500; }
+.sg .from svg.i { width: 12px; height: 12px; }
+.sg b { font-size: 12.5px; line-height: 16px; font-weight: 600; }
+.sg small { font-size: 11.5px; line-height: 15px; color: var(--dim); }
+.sg .acts { margin-top: auto; display: flex; gap: 4px; }
+.sg .add { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 7px; background: var(--ink); color: #fffdf9; font-size: 12px; font-weight: 500; }
+.sg .add svg.i { width: 12px; height: 12px; }
+.sg .no { height: 24px; padding: 0 8px; border-radius: 7px; font-size: 12px; color: var(--dim); }
+.now { position: absolute; left: -1px; right: 0; border-top: 2px solid #cf4a40; z-index: 3; }
+.now::before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #cf4a40; }
+.now span { position: absolute; left: -54px; top: -9px; font: 500 10.5px "Geist Mono", monospace; color: #cf4a40; background: var(--card); padding: 0 3px; }
+</style>
+<div class="win">
+<aside class="sb" id="sidebar"><div class="lights"><i></i><i></i><i></i></div>
+<div class="brand"><i>s</i>Scritto</div>
+<div class="srow"><button class="sk"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Search<span class="kbd">⌘K</span></button><button class="cbtn" aria-label="New message"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button></div>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today<span class="n hot">12</span></button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>Inbox<span class="n">5</span></button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg>To-do<span class="n">9</span></button>
+<button class="nv on"><svg class="i" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4"/></svg>Calendar</button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg>Notes</button>
+<div class="sh">Accounts</div>
+<button class="nv"><span class="dot" style="background:#e5484d"></span>lorenzo@gmail.com</button>
+<button class="nv"><span class="dot" style="background:#2f6bff"></span>hello@studio.it</button>
+<div style="margin-top:auto"></div>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>Settings</button>
+<div class="sbf"><span class="dot"></span>On this computer · works offline</div></aside>
+<main class="mn">
+<header class="hd" id="cal-header"><h2>30 Nov – 6 Dec 2026</h2><span class="sp"></span><div class="nav"><button class="b">Today</button><button class="ib" aria-label="Previous week"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button class="ib" aria-label="Next week"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+<div class="seg"><button class="on">Week</button><button>Month</button></div>
+<button class="b" id="calendars-menu"><span class="cdots"><i style="background:#3d5bd6"></i><i style="background:#3a865a"></i><i style="background:#8b5fbf"></i><i style="background:#5e6ad2"></i></span>Calendars<svg class="i" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M7 10l5 5 5-5"/></svg></button>
+<button class="b pri"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Event</button></header>
+<section id="week"><div class="row" id="day-heads"><div></div>
+<div class="wd past">Mon <b>30</b></div><div class="wd past">Tue <b>1</b></div><div class="wd past">Wed <b>2</b></div><div class="wd tdy">Thu <b>3</b></div><div class="wd">Fri <b>4</b></div><div class="wd">Sat <b>5</b></div><div class="wd">Sun <b>6</b></div></div>
+<div class="row" id="dates-row"><div class="gl">all day</div>
+<div class="adc"></div><div class="adc"></div>
+<div class="adc"><span class="dl" style="--c:#3a3f47">v2.4 milestone<span class="src">GITHUB</span></span></div>
+<div class="adc"><span class="dl" style="--c:#2684ff">SCR-218 due<span class="src">JIRA</span></span></div>
+<div class="adc"><span class="dl" style="--c:#5e6ad2">Cycle 24 ends<span class="src">LINEAR</span></span></div>
+<div class="adc"></div><div class="adc"></div></div>
+<div class="row" id="due-row"><div class="gl">due</div>
+<div class="due"></div>
+<div class="due"><span class="tl over"><i></i><span><b>1</b>overdue</span></span></div>
+<div class="due"></div>
+<div class="due"><span class="tl"><i></i><span><b>6</b>to-dos</span></span></div>
+<div class="due"><span class="tl"><i></i><span><b>4</b>to-dos</span></span></div>
+<div class="due"></div>
+<div class="due"><span class="tl"><i></i><span><b>1</b>to-do</span></span></div></div><div id="grid">
+<div class="hrs"><span style="top:60px">08:00</span>
+<span style="top:120px">09:00</span>
+<span style="top:180px">10:00</span>
+<span style="top:240px">11:00</span>
+<span style="top:300px">12:00</span>
+<span style="top:360px">13:00</span>
+<span style="top:420px">14:00</span>
+<span style="top:480px">15:00</span>
+<span style="top:540px">16:00</span>
+<span style="top:600px">17:00</span>
+<span style="top:660px">18:00</span>
+<span style="top:720px">19:00</span>
+<span style="top:780px">20:00</span>
+<span style="top:840px">21:00</span>
+<span style="top:900px">22:00</span></div>
+<div class="dc" id="day-mon">
+<div class="ev past" style="top:180px;height:59px;--c:#3d5bd6"><b>Design review with Kiko</b><small>10:00–11:00</small></div>
+<div class="ev past" style="top:720px;height:59px;--c:#3a865a"><b>Gym</b><small>19:00–20:00</small></div>
+</div>
+<div class="dc" id="day-tue">
+<div class="ev past" style="top:420px;height:149px;--c:#3d5bd6"><b>Focus: B2B area</b><small>14:00–16:30</small></div>
+</div>
+<div class="dc" id="day-wed">
+<div class="ev past" style="top:120px;height:59px;--c:#3d5bd6"><b>Call with the accountant</b><small>09:00–10:00</small></div>
+</div>
+<div class="dc tdy" id="day-thu">
+<div class="ev past" style="top:330px;height:59px;--c:#3a865a"><b>Lunch with Marco</b><small>12:30–13:30</small><small>Pescaria</small></div>
+<div class="ev" id="kiko-event" style="top:480px;height:44px;--c:#3d5bd6"><b>Call with Kiko</b><small>15:00–15:45</small><button class="join">Join</button></div>
+<div id="note-offer"><div class="oh"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg><b>Take notes for this call?</b></div><p>Starts a note with the agenda from the invite and Anna’s mail, linked to both.</p><div class="ft"><label class="alw"><i class="tg"></i>Always for calls I join</label><button class="bt">Not now</button><button class="bt pri">Start note</button></div></div>
+<div class="ev" style="top:720px;height:59px;--c:#3a865a"><b>Gym</b><small>19:00–20:00</small><small>Virgin Active</small></div>
+<div class="now" style="top:478px"><span>14:58</span></div>
+</div>
+<div class="dc" id="day-fri">
+<div class="ev" style="top:120px;height:44px;--c:#3d5bd6"><b>Weekly planning</b><small>09:00–09:45</small></div>
+<div class="sg" id="suggest-dinner" style="top:810px;height:119px"><span class="from"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6"/></svg>From Sara</span><b>Dinner in Isola</b><small>20:30–22:30</small><small>Ratanà, Isola</small><div class="acts"><button class="add"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button><button class="no">Ignore</button></div></div>
+</div>
+<div class="dc" id="day-sat"><div class="sg" id="suggest-climbing" style="top:120px;height:239px"><span class="from"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6"/></svg>From Marco</span><b>Climbing in Lecco</b><small>09:00–13:00</small><small>Corna di Medale</small><small style="margin-top:4px;white-space:normal">“Leaving Milan at 7:30, I’ll drive.”</small><div class="acts"><button class="add"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button><button class="no">Ignore</button></div></div></div>
+<div class="dc" id="day-sun">
+<div class="ev" style="top:330px;height:119px;--c:#8b5fbf"><b>Lunch with parents</b><small>12:30–14:30</small><small>Monza</small></div>
+</div>
+</div></section>
+</main>
+</div>

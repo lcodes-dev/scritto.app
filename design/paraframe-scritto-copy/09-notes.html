@@ -1,0 +1,176 @@
+<style>
+@font-face { font-family: Geist; font-style: normal; font-weight: 400; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/320720dea18b96358327f57b97a243cd7a4016dd03b783de6123f729ac98f2a1.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: italic; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/fe65f59a337809f2045ab68da309d4d8b26a1eb637de4dc366a96b557f46ecac.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/01817351be3edfc1714fe6d60ddea6a22a169a5ebd033b50c7f9495e5d9c386a.woff2") format("woff2"); }
+:root{--ink:#201d19;--sec:#6f685e;--mute:#a59d91;--line:rgb(80 55 25/.102);--page:#ebe4da;--sunk:#f8f5f0;--card:#fffdf9;--hov:rgb(110 80 40/.05);--acc:#3d5bd6;--link:#2f49b8;--good:#2e573d;--goods:#e5f1e9;--warn:#9a5b00;--sh:0 1px 1px 0 rgb(70 45 15/.039),0 8px 24px -14px rgb(70 45 15/.22);--fh:Newsreader,Georgia,serif}
+*{box-sizing:border-box}
+body{margin:0;font:13.5px/20px Geist,Inter,sans-serif;letter-spacing:-.04px;color:var(--ink);background:var(--page)}
+svg.i{width:15px;height:15px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.win{display:grid;grid-template-columns:236px 1fr;height:100vh;overflow:hidden}
+.sb{background:rgb(243 238 230/.859);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 10px;gap:1px}
+.lights{display:flex;gap:8px;padding:4px 6px 14px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgb(0 0 0/.2)}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.brand{display:flex;align-items:center;gap:8px;padding:0 8px 12px;font:600 18px/1 var(--fh);letter-spacing:-.01em}
+.brand i{width:22px;height:22px;border-radius:7px;background:linear-gradient(140deg,#3d5bd6,#8b5fbf);display:grid;place-items:center;color:#fff;font:italic 500 14px/1 var(--fh)}
+.ctl{background:var(--card);border:1px solid var(--line);border-radius:9px;box-shadow:0 1px 1px 0 rgb(70 45 15/.039)}
+.sk{display:flex;align-items:center;gap:8px;flex:1;height:34px;padding:0 6px 0 10px;color:var(--sec)}
+.sk svg{color:var(--mute)}
+kbd{margin-left:auto;font:500 11px "Geist Mono",monospace;color:var(--sec);background:var(--sunk);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+.cbtn{width:34px;height:34px;display:grid;place-items:center}
+.nv{display:flex;align-items:center;gap:10px;height:33px;padding:0 10px;border-radius:9px;color:rgb(32 29 25/.82);white-space:nowrap}
+.nv svg.i{color:var(--mute)}
+.nv .n{margin-left:auto;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.nv .n.hot{color:var(--ink);font-weight:600}
+.nv.on{background:var(--card);box-shadow:var(--sh);color:var(--ink);font-weight:600}
+.nv.on svg.i{color:var(--acc)}
+.dot{width:8px;height:8px;border-radius:50%;margin:0 4px;flex:0 0 auto}
+.shd{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:18px 10px 6px}
+.sbf{display:flex;align-items:center;gap:8px;padding:10px;font-size:12px;color:var(--sec)}
+.sbf .dot{margin:0;background:#3a865a;box-shadow:0 0 0 3px var(--goods)}
+.mn{display:flex;flex-direction:column;min-height:0;background:var(--sunk)}
+.hd{height:56px;flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:0 16px 0 20px;border-bottom:1px solid var(--line)}
+.hd h2{font:600 20px/22px var(--fh);letter-spacing:-.012em;margin:0}
+.hd .sp{flex:1}
+.b{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;font-weight:500}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr}
+#notes-list{border-right:1px solid var(--line);overflow:auto;padding:12px 10px 24px}
+.lsrch{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;color:var(--mute);margin:0 0 6px}
+.gl{font-size:12px;font-weight:600;color:var(--mute);padding:14px 10px 4px}
+.nr{display:block;padding:9px 10px;border-radius:9px}
+.nr.on{background:var(--card);box-shadow:var(--sh)}
+.nr .t{display:flex;gap:8px;font-weight:500}
+.nr .t span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nr .t time{font-weight:400;font-size:12px;color:var(--mute)}
+.nr p{margin:1px 0 0;font-size:12.5px;line-height:17px;color:var(--sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#note-page{overflow:auto;background:var(--page);padding:28px 32px 120px;position:relative}
+.paper{max-width:680px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);padding:40px 56px 40px}
+.paper h1{font:600 34px/40px var(--fh);letter-spacing:-.02em;margin:0}
+.links{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:10px 0 28px;font-size:12.5px;line-height:17px;color:var(--sec)}
+.links a{display:inline-flex;align-items:center;gap:5px;color:var(--sec)}
+.links a.ml{color:var(--link)}
+.links svg.i{width:13px;height:13px;color:var(--mute)}
+.links a.ml svg.i{color:var(--link)}
+.links .sep{color:var(--mute)}
+.paper h3{font-size:13.5px;font-weight:600;margin:24px 0 6px}
+.paper ul{margin:0;padding-left:20px;list-style:disc}
+.paper li{margin:3px 0}
+.paper li::marker{color:var(--mute)}
+.paper p{margin:0 0 8px}
+.qt{margin:10px 0 4px;padding:2px 0 2px 14px;border-left:2px solid var(--line);color:var(--sec);font:italic 500 16px/24px var(--fh)}
+.qt small{display:block;font:12px/17px Geist,sans-serif;color:var(--mute);margin-top:3px;font-style:normal}
+.cks{list-style:none;padding:0 !important}
+.cks li{display:flex;align-items:flex-start;gap:10px;margin:0;padding:5px 0}
+.cks .bx{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--mute);margin-top:2px;flex:0 0 auto;display:grid;place-items:center}
+.cks li.dn .bx{background:var(--good);border-color:var(--good);color:#fff}
+.cks .bx svg{width:11px;height:11px;stroke-width:2.6}
+.cks li span{flex:1}
+.cks li.dn span{color:var(--mute);text-decoration:line-through}
+.cks time{font-size:12px;line-height:20px;color:var(--mute);font-variant-numeric:tabular-nums}
+#call-ended{max-width:680px;margin:0 auto 12px;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;background:rgb(255 253 249/.55);border:1px solid var(--line);border-radius:12px;font-size:13px}
+#call-ended .ic{color:var(--sec)}
+#call-ended .tx{flex:1;color:var(--sec)}
+#call-ended .tx b{font-weight:500;color:var(--ink)}
+.b.sm{height:28px;padding:0 10px;font-size:12.5px;border-radius:8px}
+.b.pri{background:var(--acc);color:#fff;border-radius:8px}
+.b.gh{color:var(--sec)}
+.links a.ml{padding:1px 4px 1px 3px;margin:-1px -1px;border-radius:5px}
+.links a.ml.hv{background:rgb(47 73 184/.07)}
+.links a.ml .x{width:12px;height:12px;color:var(--link);opacity:.6;margin-left:2px}
+.links .add{color:var(--mute);display:inline-flex;align-items:center;gap:4px}
+.cks li{position:relative;padding:4px 6px;margin:0 -6px;border-radius:7px}
+.cks li.hv{background:var(--hov)}
+.dt{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;border-radius:6px;font-size:12px;color:var(--sec);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dt svg.i{width:12px;height:12px;color:var(--mute)}
+.dt.on{background:var(--card);border:1px solid var(--line);box-shadow:0 1px 1px rgb(70 45 15/.04);color:var(--ink)}
+.dt.soon{color:var(--warn)}
+.dt.ghost{color:var(--link);border:1px dashed rgb(47 73 184/.3);background:rgb(61 91 214/.05)}
+.dt.ghost svg.i{color:var(--link)}
+.ra{display:flex;align-items:center;gap:2px;margin-top:-1px}
+.ib{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--mute)}
+.ib svg.i{width:13px;height:13px}
+.cks li.typing span{color:var(--ink)}
+.cks mark{background:rgb(61 91 214/.1);color:var(--link);border-radius:3px;padding:0 2px}
+.caret{display:inline-block;width:1.5px;height:16px;background:var(--acc);vertical-align:-3px;margin-left:1px}
+.hint{margin:6px 0 0 26px;font-size:12px;color:var(--mute)}
+.hint kbd{margin:0 2px;font:500 12px/1 Geist,sans-serif;padding:2px 5px}
+#date-menu{position:absolute;right:28px;bottom:32px;z-index:5;width:244px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 1px rgb(70 45 15/.04),0 14px 34px -12px rgb(70 45 15/.28);padding:6px;font-size:13px}
+#date-menu .in{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:8px;background:var(--sunk);border:1px solid var(--line);color:var(--ink);margin-bottom:4px}
+#date-menu .in svg.i{width:13px;height:13px;color:var(--mute)}
+#date-menu .in em{font-style:normal;color:var(--mute);margin-left:auto;font-size:11.5px}
+#date-menu .o{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:7px;color:var(--ink)}
+#date-menu .o.hl{background:var(--hov)}
+#date-menu .o small{margin-left:auto;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+#date-menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+#date-menu .o.q{color:var(--sec)}
+.links .who{color:var(--sec)}
+.paper h3 .src{font-weight:400;font-size:12px;color:var(--mute);margin-left:6px}
+.nr .t .mt{width:13px;height:13px;color:var(--mute);margin-top:3px}
+.saved b{font-weight:500;color:var(--sec)}
+.saved{margin-top:32px;font-size:12px;color:var(--mute)}
+</style>
+<div class="win">
+<aside class="sb" id="sidebar">
+<div class="lights"><i></i><i></i><i></i></div>
+<div class="brand"><i>s</i>Scritto</div>
+<div style="display:flex;gap:6px;margin-bottom:10px"><button class="sk ctl"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Search<kbd>⌘K</kbd></button><button class="cbtn ctl" aria-label="New message"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button></div>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today<span class="n hot">12</span></button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>Inbox<span class="n">5</span></button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg>To-do<span class="n">9</span></button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4"/></svg>Calendar</button>
+<button class="nv on"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg>Notes</button>
+<div class="shd">Accounts</div>
+<button class="nv"><span class="dot" style="background:#e5484d"></span>lorenzo@gmail.com</button>
+<button class="nv"><span class="dot" style="background:#2f6bff"></span>hello@studio.it</button>
+<div style="margin-top:auto"></div>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>Settings</button>
+<div class="sbf"><span class="dot"></span>On this computer · works offline</div>
+</aside>
+<main class="mn">
+<div class="hd" id="header"><h2>Notes</h2><span class="sp"></span><button class="b ctl"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Note</button></div>
+<div class="body">
+<section id="notes-list"><div class="lsrch ctl"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Search notes</div>
+<div class="gl">Today</div>
+<a class="nr on"><div class="t"><span>Call with Kiko</span><svg class="i mt" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4"/></svg><time>15:00</time></div><p>Launch date: Anna wants January</p></a>
+<div class="gl">This week</div>
+<a class="nr"><div class="t"><span>Weekly planning</span><time>Thu</time></div><p>Kiko phase 2 quote is done</p></a>
+<a class="nr"><div class="t"><span>Lisbon in May</span><time>Tue</time></div><p>Flights from Bergamo, 9 May</p></a>
+<div class="gl">Earlier</div>
+<a class="nr"><div class="t"><span>What the accountant needs</span><time>24 Nov</time></div><p>By the 5th: supplier invoices from Hetzner, Figma</p></a>
+<a class="nr"><div class="t"><span>Climbing gear</span><time>20 Nov</time></div><p>Rope is 9 years old, replace with a 70 m 9.5</p></a>
+<a class="nr"><div class="t"><span>Studio Verdi kickoff</span><time>12 Nov</time></div><p>Three pages, one form, launch before Easter</p></a></section>
+<section id="note-page"><div id="call-ended"><svg class="i ic" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg><span class="tx"><b>The call ended.</b> Draft the follow-up to Anna from this note?</span><button class="b sm gh">Not now</button><button class="b sm pri">Draft reply</button></div><article class="paper" id="note">
+<h1>Call with Kiko</h1>
+<div class="links" id="note-links"><a><svg class="i" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4"/></svg>Today 15:00–15:40 <span class="who">with Kiko, Anna</span></a><span class="sep">·</span><a class="ml hv" title="Open the mail · × unlinks it"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg>Website quote, phase 2<svg class="i x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></a><span class="sep">·</span><a><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg>3 open to-dos</a><span class="add" title="Link a mail, event or note" aria-label="Link"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Connect an email</span></div>
+<h3>Agenda<span class="src">from the invite and Anna’s mail</span></h3>
+<ul><li>Launch date: Anna wants January</li><li>B2B price lists per customer, imported from their ERP as CSV</li><li>Invoices generated from orders?</li></ul>
+<div class="qt">“Can we move the launch to January? Our warehouse closes for inventory in December.”<small>Anna, Website quote, phase 2</small></div>
+<h3>Decisions</h3>
+<ul><li>Launch moves to Tuesday 12 January, after two weeks of testing</li><li>Price lists come in phase 3; invoices stay manual for now</li></ul>
+<h3>To do</h3>
+<ul class="cks" id="note-todos">
+<li class="dn"><i class="bx"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></i><span>Agree on 12 January with Kiko</span></li>
+<li class="hv"><i class="bx"></i><span>Ask Paolo about the test window</span><div class="ra"><button class="dt on soon"><svg class="i" viewBox="0 0 24 24"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>Today 17:00</button><button class="ib" aria-label="Delete"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg></button></div>
+<div id="date-menu">
+<div class="in"><svg class="i" viewBox="0 0 24 24"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>Today 17:00<em>or type “fri 10”</em></div>
+<div class="o hl">This evening<small>18:00</small></div>
+<div class="o">Tomorrow<small>Mon 09:00</small></div>
+<div class="o">Later this week<small>Thu 09:00</small></div>
+<div class="o">Next week<small>Mon 14 Dec</small></div>
+<div class="o q">Pick a date…</div>
+<hr>
+<div class="o q">No date</div>
+</div></li>
+<li><i class="bx"></i><span>Send Anna the revised timeline</span><span class="dt" style="flex:0 0 auto">Tomorrow</span></li>
+<li class="typing"><i class="bx"></i><span>Book the staging server for Paolo <mark>fri</mark><i class="caret"></i></span><span class="dt ghost" style="flex:0 0 auto"><svg class="i" viewBox="0 0 24 24"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>Fri 11 Dec</span></li>
+</ul>
+<div class="hint">In To-do too. <kbd>↵</kbd> adds one, <kbd>⌫</kbd> on an empty line removes it, a day in the text sets the date.</div>
+<div class="saved">Started when you <b>joined from Calendar</b> at 14:59 · saved on this computer · edited 15:41</div>
+</article></section>
+</div>
+</main>
+</div>

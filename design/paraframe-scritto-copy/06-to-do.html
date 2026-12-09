@@ -1,0 +1,165 @@
+<style>
+@font-face { font-family: Geist; font-style: normal; font-weight: 400; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/320720dea18b96358327f57b97a243cd7a4016dd03b783de6123f729ac98f2a1.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/01817351be3edfc1714fe6d60ddea6a22a169a5ebd033b50c7f9495e5d9c386a.woff2") format("woff2"); }
+:root{--ink:#201d19;--sec:#6f685e;--mute:#a59d91;--line:rgb(80 55 25 / .102);--page:#ebe4da;--card:#fffdf9;--sunk:#f8f5f0;--acc:#3d5bd6;--link:#2f49b8;--good:#2e573d;--goods:#e5f1e9;--warn:#9a5b00;--fh:Newsreader,Georgia,serif;
+--sh:0 1px 1px 0 rgb(70 45 15 / .039),0 8px 24px -14px rgb(70 45 15 / .22);--shc:0 1px 1px 0 rgb(70 45 15 / .039)}
+*{box-sizing:border-box;margin:0}
+body{font:400 13.5px/20px Geist,Inter,sans-serif;letter-spacing:-.04px;color:var(--ink);background:var(--page)}
+button,input{font:inherit;color:inherit;letter-spacing:inherit;border:0;background:none;padding:0}
+svg.i{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.win{display:grid;grid-template-columns:236px 1fr;height:100vh}
+.sb{background:rgb(243 238 230 / .859);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:1px;padding:12px 10px}
+.lights{display:flex;gap:8px;padding:4px 6px 14px}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgb(0 0 0/.2)}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.brand{display:flex;align-items:center;gap:8px;padding:0 8px 12px;font:600 18px/1 var(--fh);letter-spacing:-.01em}
+.brand i{width:22px;height:22px;border-radius:7px;background:linear-gradient(140deg,#3d5bd6,#7048e8);display:grid;place-items:center;color:#fff;font:italic 600 14px/1 var(--fh)}
+.sbtop{display:flex;gap:6px;margin-bottom:10px}
+.sk,.cbtn{height:34px;border-radius:9px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shc);display:flex;align-items:center}
+.sk{flex:1;gap:8px;padding:0 6px 0 10px;color:var(--mute)}.cbtn{width:34px;justify-content:center;flex:none}
+kbd{font:500 11px "Geist Mono",monospace;color:var(--mute);border:1px solid var(--line);border-radius:5px;padding:1px 5px;background:var(--sunk);margin-left:auto}
+.nv{display:flex;align-items:center;gap:10px;width:100%;height:33px;padding:0 10px;border-radius:9px;color:color-mix(in srgb,var(--ink) 82%,transparent);white-space:nowrap}
+.nv svg.i{color:var(--mute)}.nv.on{background:var(--card);box-shadow:var(--sh);color:var(--ink);font-weight:600}.nv.on svg.i{color:var(--acc)}
+.nv .n{margin-left:auto;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}.nv .n.hot{color:var(--ink);font-weight:600}
+.sh{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:18px 10px 6px}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;margin:0 4px}
+.sbsep{margin:auto -10px 8px;border-top:1px solid var(--line)}
+.sbf{padding:10px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mute)}.sbf .dot{margin:0;background:#2b8a3e;box-shadow:0 0 0 3px #e5f1e9}
+.mn{display:flex;flex-direction:column;min-width:0;min-height:0}
+.hd{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line)}
+.hd h1{font:600 20px/22px var(--fh);letter-spacing:-.01em;margin-right:auto}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:1fr 380px}
+#todo-list{overflow:auto;padding:24px 28px 40px}
+.col{max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.hbtn{height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:9px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shc);font-size:12.5px;font-weight:500;color:var(--sec)}
+.hbtn svg.i{width:14px;height:14px;color:var(--mute)}
+#quick-add{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px 0 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);margin-bottom:8px}
+#quick-add .plus{width:18px;height:18px;border-radius:50%;border:1.5px dashed var(--mute);display:grid;place-items:center;color:var(--mute)}
+#quick-add .ph{flex:1;color:var(--mute)}
+#quick-add .hint{font-size:12px;color:var(--mute);display:flex;gap:6px;align-items:center}
+#quick-add kbd{margin:0}
+.grp{display:flex;flex-direction:column}
+.gh{display:flex;align-items:baseline;gap:6px;padding:8px 6px 8px;font-weight:600}
+.gh .c{color:var(--mute);font-weight:500}
+.gh .d{margin-left:auto;font-size:12.5px;font-weight:400;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;border-top:1px solid var(--line);position:relative}
+.row:first-child{border-top:0}
+.ck{width:18px;height:18px;border-radius:50%;border:1.5px solid #cfc7bb;flex:none;display:grid;place-items:center}
+.row .tx{flex:1;min-width:0}
+.row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:17px;color:var(--sec);margin-top:1px;white-space:nowrap}
+.meta .sep{color:var(--mute)}
+.ml{display:inline-flex;align-items:center;gap:4px;color:var(--link)}
+.ml svg.i{width:13px;height:13px}
+.src{display:inline-flex;align-items:center;gap:5px;color:var(--sec)}
+.src b{width:14px;height:14px;border-radius:4px;display:grid;place-items:center;font:600 9px/1 Geist,sans-serif;color:#fff}
+.src code{font:500 11.5px "Geist Mono",monospace;color:var(--ink)}
+.when{font:500 12px "Geist Mono",monospace;color:var(--sec);white-space:nowrap}
+.when.w{font:400 12.5px Geist,sans-serif;color:var(--mute)}
+.when.now{color:var(--warn)}
+.wait{display:inline-flex;align-items:center;gap:5px;color:var(--warn)}
+.wait svg.i{width:13px;height:13px}
+.b{height:28px;padding:0 11px;border-radius:8px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shc);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.b.pri{background:var(--ink);color:#fffdf9;border-color:var(--ink)}
+.row.sel{background:#f6f1ea}
+.row.sel::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--acc)}
+.row.done .ck{background:var(--good);border-color:var(--good);color:#fff}
+.row.done .t{color:var(--sec);text-decoration:line-through;text-decoration-color:var(--mute)}
+.ready{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--good);background:var(--goods);border-radius:5px;padding:2px 4px 2px 7px}
+.ready kbd{margin:0;background:#fffdf9;font-size:10.5px;padding:0 4px}
+#todo-detail{border-left:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;min-height:0}
+.dtop{display:flex;align-items:center;gap:8px;padding:16px 22px 0;font-size:12.5px;color:var(--good)}
+.dtop .okc{width:16px;height:16px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center}
+.dtop .undo{margin-left:auto;color:var(--sec);font-weight:500}
+.dbody{padding:14px 22px 22px;display:flex;flex-direction:column;gap:14px;overflow:auto;flex:1}
+.dbody h2{font:600 22px/27px var(--fh);letter-spacing:-.01em}
+.link{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--sec);margin-top:-6px}
+.link svg.i{width:13px;height:13px;color:var(--mute)}
+.link a{color:var(--link);text-decoration:none}
+.links{display:flex;flex-direction:column;gap:4px;margin-top:-6px}
+.links .link{margin:0;white-space:nowrap;overflow:hidden}
+.steps{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--sec)}
+.steps div{display:flex;align-items:center;gap:8px;text-decoration:line-through;text-decoration-color:var(--mute)}
+.steps .ck{width:14px;height:14px;background:var(--goods);border:0;color:var(--good)}
+.dl{font-size:12px;font-weight:600;color:var(--sec);display:flex;align-items:center;gap:6px;margin-top:4px}
+.dl .ai{font-weight:500;color:var(--mute);margin-left:auto}
+#reply-draft{background:var(--sunk);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#reply-draft .to{padding:10px 14px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--sec);display:flex;gap:6px;align-items:center}
+#reply-draft .to .av{width:20px;height:20px;border-radius:50%;background:#e67700;color:#fff;font-size:9.5px;font-weight:600;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgb(0 0 0/.059)}
+#reply-draft .to b{color:var(--ink);font-weight:500}
+#reply-draft p{padding:12px 14px 0}
+#reply-draft p:last-child{padding-bottom:14px}
+.acts{display:flex;align-items:center;gap:8px}
+.acts .b{height:32px;padding:0 14px;font-size:13px}
+.acts .hint{margin-left:auto;font-size:12px;color:var(--mute);display:flex;gap:5px;align-items:center}
+.acts .hint kbd{margin:0}
+</style>
+<div class="win">
+<aside class="sb" id="sidebar">
+<div class="lights"><i></i><i></i><i></i></div>
+<div class="brand"><i>s</i>Scritto</div>
+<div class="sbtop"><button class="sk"><svg class="i" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>Search<kbd>⌘K</kbd></button><button class="cbtn" aria-label="New message"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg></button></div>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today<span class="n hot">12</span></button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>Inbox<span class="n">5</span></button>
+<button class="nv on"><svg class="i" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM8.5 12.5l2.5 2.5 4.5-5"/></svg>To-do<span class="n">9</span></button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4"/></svg>Calendar</button>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg>Notes</button>
+<div class="sh">Accounts</div>
+<button class="nv"><span class="dot" style="background:#e5484d"></span>lorenzo@gmail.com<span class="n">3</span></button>
+<button class="nv"><span class="dot" style="background:#2f6bff"></span>hello@studio.it<span class="n">2</span></button>
+<div class="sbsep"></div>
+<button class="nv"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>Settings</button>
+<div class="sbf"><span class="dot"></span>On this computer · works offline</div>
+</aside>
+<main class="mn">
+<header class="hd" id="header"><h1>To-do</h1><button class="hbtn"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l4.5 4.5L19 7"/></svg>Done 14</button></header>
+<div class="body">
+<section id="todo-list"><div class="col">
+<div id="quick-add"><span class="plus"><svg class="i" viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M12 5v14M5 12h14"/></svg></span><span class="ph">Add a to-do… “Call Paolo tomorrow 10:00”</span><span class="hint">Wait on someone with <kbd>@</kbd></span></div>
+<div class="grp" id="group-today"><div class="gh">Today<span class="c">3</span><span class="d">Sunday 6 December</span></div><div class="card">
+<div class="row done sel"><span class="ck"><svg class="i" viewBox="0 0 24 24" style="width:11px;height:11px;stroke-width:2.6"><path d="M5 12l4.5 4.5L19 7"/></svg></span><div class="tx"><div class="t">Answer Anna about moving the launch to January</div><div class="meta"><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Anna Ferri</span><span class="sep">·</span><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg>Launch plan, January</span></div></div><button class="b dr"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Draft reply<kbd>D</kbd></button></div>
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Review PR #231: B2B price list API</div><div class="meta"><span class="src"><b style="background:#201d19">G</b><code>PR #231</code></span><span class="sep">·</span>studio/shop</div></div><span class="when now">17:00</span></div>
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Ask Paolo about the test window</div><div class="meta"><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Paolo Rinaldi</span><span class="sep">·</span>Test window for January</div></div><span class="when">18:30</span></div>
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Send November invoices to Studio Verdi</div><div class="meta"><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Studio Verdi</span><span class="sep">·</span>Documenti per F24 dicembre</div></div><span class="when w">Anytime</span></div>
+</div></div>
+<div class="grp" id="group-tomorrow"><div class="gh">Tomorrow<span class="c">2</span></div><div class="card">
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Fix VAT rounding at checkout</div><div class="meta"><span class="src"><b style="background:#7048e8">L</b><code>ENG-418</code></span><span class="sep">·</span>Checkout</div></div><span class="when">09:00</span></div>
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Prepare the B2B estimate</div><div class="meta"><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Anna Ferri</span><span class="sep">·</span><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg>B2B area</span><span class="sep">·</span>1 of 3 steps</div></div><span class="when w">Anytime</span></div>
+</div></div>
+<div class="grp" id="group-later"><div class="gh">Later<span class="c">2</span></div><div class="card">
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Rotate the staging certificates</div><div class="meta"><span class="src"><b style="background:#2f6bff">J</b><code>OPS-77</code></span><span class="sep">·</span>Ops</div></div><span class="when w" style="color:var(--sec)">Wed 9 Dec</span></div>
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Renew domain studio.it</div><div class="meta"><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Aruba</span><span class="sep">·</span>Domain expiring</div></div><span class="when w" style="color:var(--sec)">Fri 11 Dec</span></div>
+</div></div>
+<div class="grp" id="group-waiting"><div class="gh">Waiting<span class="c">2</span><span class="d">Comes back when they reply</span></div><div class="card">
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Q3 report, final numbers</div><div class="meta"><span class="wait"><svg class="i" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg>Waiting on Kiko · 3 days</span></div></div><button class="b dr"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Draft follow-up</button></div>
+<div class="row"><span class="ck"></span><div class="tx"><div class="t">Lisbon dates for May</div><div class="meta"><span class="wait" style="color:var(--sec)"><svg class="i" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg>Waiting on Sara · 1 day</span><span class="sep">·</span><span class="ml"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg>Lisbon in May</span></div></div></div>
+</div></div>
+</div></section>
+<aside id="todo-detail">
+<div class="dtop"><span class="okc"><svg class="i" viewBox="0 0 24 24" style="width:10px;height:10px;stroke-width:3"><path d="M5 12l4.5 4.5L19 7"/></svg></span>Done just now<button class="undo">Undo</button></div>
+<div class="dbody">
+<h2>Answer Anna about moving the launch to January</h2>
+<div class="links" id="todo-links">
+<div class="link"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></svg>From note <a>Launch plan, January</a></div>
+<div class="link"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg>Mail <a>Anna Ferri</a> · Website quote, phase 2 · 09:41</div>
+</div>
+<div class="steps"><div><span class="ck"><svg class="i" viewBox="0 0 24 24" style="width:9px;height:9px;stroke-width:3"><path d="M5 12l4.5 4.5L19 7"/></svg></span>Ask Paolo about the test window</div><div><span class="ck"><svg class="i" viewBox="0 0 24 24" style="width:9px;height:9px;stroke-width:3"><path d="M5 12l4.5 4.5L19 7"/></svg></span>Propose 12 January</div></div>
+<style>
+#reply-offer {background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;margin-top:4px}
+#reply-offer .q {display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:20px}
+#reply-offer .q .av {width:24px;height:24px;border-radius:50%;background:#e67700;color:#fff;font-size:10px;font-weight:600;display:grid;place-items:center;flex:none;box-shadow:inset 0 0 0 1px rgb(0 0 0/.059)}
+#reply-offer .q .s {color:var(--sec);font-size:12.5px;line-height:17px;margin-top:2px}
+#reply-offer .uses {font-size:12px;line-height:17px;color:var(--mute);padding-top:10px;border-top:1px solid var(--line)}
+#reply-offer .uses b {font-weight:500;color:var(--sec)}
+#reply-offer .acts {padding-left:34px}
+#reply-offer .acts .b {height:30px;padding:0 11px;font-size:12.5px}
+#reply-offer .b.dr kbd {margin:0}
+</style>
+<div id="reply-offer"><div class="q"><span class="av">AF</span><div><div>Let Anna know it's done?</div><div class="s">She asked about moving the launch to January · Website quote, phase 2</div></div></div><div class="acts"><button class="b pri">Reply</button><button class="b dr"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Draft reply<kbd>D</kbd></button></div><div class="uses">A draft would use the two steps you ticked and the note <b>Launch plan, January</b>, drafted on this computer.</div></div>
+</div>
+</aside>
+</div>
+</main>
+</div>

@@ -1,0 +1,217 @@
+<style>
+@font-face { font-family: Geist; font-style: normal; font-weight: 400; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/320720dea18b96358327f57b97a243cd7a4016dd03b783de6123f729ac98f2a1.woff2") format("woff2"); }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/01817351be3edfc1714fe6d60ddea6a22a169a5ebd033b50c7f9495e5d9c386a.woff2") format("woff2"); }
+:root{--ink:#201d19;--sec:#6f685e;--mute:#a59d91;--line:rgb(80 55 25 / .102);--card:#fffdf9;--sunk:#f8f5f0;--page:#ebe4da;--hov:rgb(110 80 40 / .05);--act:rgb(110 80 40 / .09);--sh:0 1px 1px 0 rgb(70 45 15 / .039),0 8px 24px -14px rgb(70 45 15 / .22);--sh1:0 1px 1px 0 rgb(70 45 15 / .039);--link:#2f49b8}
+*{box-sizing:border-box}
+body{margin:0;font:400 13.5px/20px Geist,Inter,sans-serif;letter-spacing:-.04px;color:var(--ink);background:var(--page);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;letter-spacing:inherit;border:0;background:none;padding:0;cursor:pointer}
+icon,svg{flex:0 0 auto}
+.app{display:grid;grid-template-columns:236px 1fr;height:100vh}
+/* sidebar */
+.sb{background:rgb(243 238 230 / .859);border-right:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:1px}
+.lights{display:flex;gap:8px;padding:4px 6px 14px}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57;box-shadow:inset 0 0 0 .5px rgb(0 0 0 / .2)}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.brand{font:600 18px/1 Newsreader,Georgia,serif;letter-spacing:-.01em;padding:0 8px 14px}
+.sbtop{display:flex;gap:6px;margin-bottom:10px}
+.ctl{height:34px;border-radius:9px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh1);display:flex;align-items:center;gap:8px;color:var(--sec)}
+.sk{flex:1;padding:0 6px 0 10px}.sk kbd{margin-left:auto}
+.cbtn{width:34px;justify-content:center;color:var(--ink)}
+.ctl svg{width:15px;height:15px}
+kbd{font:500 11px/16px "Geist Mono",monospace;color:var(--sec);background:var(--sunk);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.nv{display:flex;align-items:center;gap:10px;height:33px;padding:0 10px;border-radius:9px;color:rgb(32 29 25 / .82);white-space:nowrap}
+.nv svg{width:15px;height:15px;color:var(--mute)}
+.nv.on{background:var(--card);box-shadow:var(--sh);color:var(--ink);font-weight:500}.nv.on svg{color:var(--ink)}
+.nv .n{margin-left:auto;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}.nv .n.hot{color:var(--ink);font-weight:600}
+.nv .l{overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;margin:0 3.5px}
+.sh{font-size:12px;font-weight:500;color:var(--mute);padding:18px 10px 6px}
+.sbb{margin-top:auto;border-top:1px solid var(--line);margin-left:-10px;margin-right:-10px;padding:8px 10px 0}
+.sbf{display:flex;align-items:center;gap:8px;padding:8px 10px 2px;font-size:12px;color:var(--sec)}.sbf .dot{margin:0;background:#3a865a;box-shadow:0 0 0 3px #e5f1e9}
+/* main */
+.mn{display:flex;flex-direction:column;min-width:0;min-height:0}
+.hd{height:56px;flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:0 20px;border-bottom:1px solid var(--line);background:rgb(235 228 218 / .86)}
+.hd h2{font:600 20px/22px Newsreader,Georgia,serif;letter-spacing:-.012em;margin:0}
+.hd .sp{flex:1}
+.scroll{flex:1;overflow:auto}
+.home{max-width:1000px;margin:0 auto;padding:22px 32px 32px}
+.hero{margin-bottom:18px}
+.hero .kick{display:block;font-size:15px;line-height:20px;color:var(--sec);margin-bottom:6px}
+.hero h1{font:600 44px/46px Newsreader,Georgia,serif;letter-spacing:-.018em;margin:0 0 6px}
+.hero p{margin:0;color:var(--sec);font-size:15px;line-height:22px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+/* new senders line */
+#new-senders-line{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px 0 12px;margin-bottom:12px;border:1px solid var(--line);border-radius:12px;background:rgb(255 253 249 / .6)}
+.stack{display:flex}.stack .av{width:22px;height:22px;font-size:9.5px;margin-left:-6px;box-shadow:0 0 0 2px #fbf8f3}.stack .av:first-child{margin-left:0}
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:11px;flex:0 0 auto;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .059)}
+#new-senders-line b{font-weight:500}
+#new-senders-line .who{color:var(--sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.b{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:9px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh1);font-size:12.5px;font-weight:500;white-space:nowrap}
+.b svg{width:14px;height:14px;color:var(--sec)}
+.b.pri{background:#edf0fb;color:#2f49b8;border-color:transparent;box-shadow:none;font-weight:600}.b.pri svg{color:#2f49b8}
+/* up next */
+.ch{display:flex;align-items:center;gap:8px;padding:12px 16px 8px}
+.ch h3{margin:0;font-size:15px;line-height:22px;font-weight:600}
+.ch .c{color:var(--mute);font-weight:500;font-size:12.5px}
+.ch .sp{flex:1}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto 84px;gap:12px;align-items:center;padding:7px 12px 7px 16px;border-top:1px solid var(--line);min-height:52px}
+.row.on{background:rgb(110 80 40 / .045);box-shadow:inset 2px 0 0 var(--ink)}
+.row .t1{display:flex;gap:6px;align-items:baseline;min-width:0;white-space:nowrap}
+.row .t1 b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.row .t1 .s{color:var(--sec);overflow:hidden;text-overflow:ellipsis}
+.row .t2{display:flex;gap:6px;align-items:center;font-size:12.5px;line-height:17px;color:var(--sec);white-space:nowrap;min-width:0;margin-top:1px}
+.row .t2 .q{overflow:hidden;text-overflow:ellipsis}
+.row .t2 svg{width:13px;height:13px;color:var(--mute)}
+.row .t2 kbd{font-size:10.5px;line-height:15px}
+.draft{display:inline-flex;align-items:center;gap:4px;color:#2f49b8;font-weight:500}.draft svg{color:#2f49b8 !important}
+.due{color:#9a5b00;font-weight:500}.late{color:#cf4a40;font-weight:500}
+.row .w{font:500 12px/16px "Geist Mono",monospace;color:var(--mute);text-align:right;white-space:nowrap}
+.row .act{display:flex;justify-content:flex-end}.row .act .b{width:84px;justify-content:center}
+.row:not(.on) .act .b{background:none;border-color:transparent;box-shadow:none;color:var(--sec)}
+.row.on .w{display:none}.row.on{grid-template-columns:28px minmax(0,1fr) 84px}
+.tck{width:28px;height:28px;display:grid;place-items:center}.tck::before{content:"";width:17px;height:17px;border-radius:50%;border:1.5px solid var(--mute);box-sizing:border-box}
+.src{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:4px;color:#fff;font:600 9px/1 Geist,sans-serif;flex:0 0 auto;align-self:center}
+.fu{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#faefdc;color:#9a5b00}.fu svg{width:15px;height:15px}
+.keys{display:flex;gap:14px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--sec);background:var(--sunk);border-radius:0 0 16px 16px}
+/* agenda */
+#agenda{padding-bottom:6px}
+.ev{display:grid;grid-template-columns:42px 3px minmax(0,1fr);gap:10px;align-items:stretch;padding:7px 16px}
+.ev .tm{font:500 12px/17px "Geist Mono",monospace;color:var(--sec);text-align:right;padding-top:1px}
+.ev .bar{border-radius:3px;background:#2f6bff}
+.ev b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev small{display:block;font-size:12.5px;line-height:17px;color:var(--sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev.past{opacity:.5}
+.ev.found .bar{background:repeating-linear-gradient(to bottom,#2f6bff 0 4px,transparent 4px 7px)}
+.ev.found .fr{display:flex;align-items:center;gap:8px;margin-top:6px}
+.now{display:flex;align-items:center;gap:6px;padding:2px 16px 2px 58px;font:500 11px/14px "Geist Mono",monospace;color:#cf4a40}.now::after{content:"";flex:1;height:1px;background:#cf4a40;opacity:.5}
+.dsep{font-size:12.5px;color:var(--sec);padding:10px 16px 2px;border-top:1px solid var(--line);margin-top:6px}
+/* bundles */
+#bundles-line{display:flex;align-items:center;gap:10px;padding:12px 4px 0 14px;font-size:12.5px;color:var(--sec)}
+#bundles-line svg{width:15px;height:15px;color:var(--mute)}
+#bundles-line b{font-weight:500;color:var(--ink)}
+#bundles-line .sp{flex:1}
+.keys span{display:inline-flex;gap:5px;align-items:center}
+.b.g{background:none;border-color:transparent;box-shadow:none;color:var(--sec)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh)}
+</style>
+<style id="crisp">
+@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+:root{--ink:#0d0f12;--sec:#585e68;--mute:#8d929b;--line:#e2e4e8;--card:#ffffff;--sunk:#f6f7f9;--page:#eff1f4;--hov:#f3f4f6;--act:#e9ebef;--sh:none;--sh1:none;--acc:#ff5a1f;--accs:#fff1eb;--mono:"JetBrains Mono",ui-monospace,monospace}
+body{font:400 13px/18px "Inter Tight",Inter,sans-serif;letter-spacing:0;background:var(--page)}
+kbd{font:500 10.5px/15px var(--mono);border-radius:3px;background:#fff;border-color:#d7dadf;border-bottom-width:2px;padding:0 4px;color:var(--sec)}
+/* sidebar */
+.sb{background:#f7f8fa;padding:10px 8px}
+.lights{padding:2px 4px 12px}
+.brand{font:700 14px/1 "Inter Tight",sans-serif;letter-spacing:-.01em;padding:0 6px 12px;display:flex;align-items:center;gap:6px}
+.brand::before{content:"";width:8px;height:8px;background:var(--acc);border-radius:1px}
+.ctl{height:30px;border-radius:5px}
+.nv{height:28px;border-radius:4px;font-size:13px;color:#2a2e35;gap:9px;padding:0 8px}
+.nv svg{width:14px;height:14px;color:var(--mute)}
+.nv.on{background:var(--act);box-shadow:none;font-weight:600}.nv.on svg{color:var(--acc)}
+.nv .n{font:500 11px/1 var(--mono)}
+.nv .n.hot{color:#fff;background:var(--acc);padding:3px 5px;border-radius:3px;font-weight:600}
+.sh{font:600 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:16px 8px 6px}
+.stack .av{width:18px !important;height:18px !important;font-size:7.5px !important;margin-left:-4px;border-radius:3px}
+.sbf{font:500 11.5px/14px "Inter Tight",sans-serif;white-space:nowrap;color:var(--mute);padding:8px 8px 2px}.sbf .dot{background:#16a34a;box-shadow:0 0 0 3px #dcfce7}
+/* header + hero */
+.hd{height:44px;background:#fff;padding:0 16px}
+.hd h2{font:600 14px/1 "Inter Tight",sans-serif;letter-spacing:0}
+.home{padding:18px 24px 24px;max-width:1000px}
+.hero{margin-bottom:14px;display:grid;grid-template-columns:auto 1fr;column-gap:14px;align-items:baseline}
+.hero .kick{grid-column:1/-1;font:500 10.5px/14px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin-bottom:4px}
+.hero h1{font:700 28px/32px "Inter Tight",sans-serif;letter-spacing:-.025em;margin:0}
+.hero p{font:500 12px/16px var(--mono);color:var(--sec)}
+/* surfaces */
+.card{border-radius:6px;border-color:var(--line);box-shadow:none}
+.cols{grid-template-columns:minmax(0,1fr) 290px;gap:12px}
+#new-senders-line{height:36px;border-radius:6px;background:#fff;margin-bottom:12px;padding:0 4px 0 10px;border-color:var(--line)}
+#new-senders-line b{font-weight:600}
+.stack .av{width:18px;height:18px;font-size:8px;box-shadow:0 0 0 2px #fff}
+.av{width:24px;height:24px;font-size:10px;border-radius:4px;box-shadow:none}
+.b{height:24px;border-radius:4px;padding:0 8px;font-size:12px;box-shadow:none;border-color:#d7dadf}
+.b.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}.b.pri svg{color:#fff}
+/* rows */
+.ch{padding:8px 12px;border-bottom:1px solid var(--line);background:var(--sunk);border-radius:6px 6px 0 0}
+.ch h3{font:600 11px/16px var(--mono);text-transform:uppercase;letter-spacing:.07em}
+.ch .c{font:600 11px/1 var(--mono);color:var(--acc)}
+.ch .b.g{height:22px;font-size:11.5px}
+.row{min-height:42px;padding:5px 10px 5px 12px;gap:10px;grid-template-columns:24px minmax(0,1fr) auto 68px}
+.row.on{grid-template-columns:24px minmax(0,1fr) 68px;background:var(--accs);box-shadow:inset 2px 0 0 var(--acc)}
+.ch + .row{border-top:0}
+.row .t1 b{font-weight:600}
+.row .t2{font-size:12px;line-height:16px;margin-top:0}
+.row .w{font:500 11px/14px var(--mono)}
+.row .act .b{width:68px}
+.row:not(.on) .act .b{color:var(--sec);font-weight:500}
+.draft{color:var(--ink);font-weight:600}.draft svg{color:var(--acc) !important}
+.due{color:#b45309}.late{color:#dc2626}
+.tck{width:24px;height:24px}.tck::before{width:14px;height:14px;border-radius:3px;border-color:#b5bac2}
+.fu{width:24px;height:24px;border-radius:4px;background:#fef3c7;color:#b45309}.fu svg{width:13px;height:13px}
+.src{width:14px;height:14px;border-radius:2px;font:600 8.5px/1 var(--mono)}
+.keys{padding:7px 12px;font:500 11px/14px var(--mono);border-radius:0 0 6px 6px;gap:12px}
+/* agenda */
+.ev{grid-template-columns:38px 2px minmax(0,1fr);padding:5px 12px;gap:8px}
+.ev .tm{font:500 11px/16px var(--mono)}
+.ev .bar{border-radius:0}
+.ev small{font-size:12px;line-height:16px}
+.ev.found{background:var(--accs);margin:2px 0}
+.ev.found .bar{background:repeating-linear-gradient(to bottom,var(--acc) 0 3px,transparent 3px 6px)}
+.ev.found .b.pri{height:22px !important}
+.now{font:600 10.5px/14px var(--mono);color:var(--acc);padding-left:50px}.now::after{background:var(--acc);opacity:1}
+.dsep{font:600 10px/14px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mute);padding:8px 12px 2px}
+#bundles-line{font-size:12px;padding:10px 4px 0 10px}
+#bundles-line b{font-weight:600}
+</style>
+<div class="app">
+<aside class="sb" id="sidebar">
+<div class="lights"><i></i><i></i><i></i></div>
+<div class="brand">Scritto</div>
+<div class="sbtop"><button class="ctl sk"><icon name="magnifying-glass"></icon>Search<kbd>⌘K</kbd></button><button class="ctl cbtn" aria-label="New message"><icon name="pencil-square"></icon></button></div>
+<button class="nv on"><icon name="sun"></icon><span class="l">Today</span><span class="n hot">12</span></button>
+<button class="nv"><icon name="inbox"></icon><span class="l">Inbox</span><span class="n">5</span></button>
+<button class="nv"><icon name="check-circle"></icon><span class="l">To-do</span><span class="n">9</span></button>
+<button class="nv"><icon name="calendar"></icon><span class="l">Calendar</span></button>
+<button class="nv"><icon name="document-text"></icon><span class="l">Notes</span></button>
+<div class="sh">Accounts</div>
+<button class="nv"><span class="dot" style="background:#e5484d"></span><span class="l">lorenzo@gmail.com</span><span class="n">3</span></button>
+<button class="nv"><span class="dot" style="background:#2f6bff"></span><span class="l">hello@studio.it</span><span class="n">2</span></button>
+<div class="sbb"><button class="nv" style="width:100%"><icon name="cog-6-tooth"></icon><span class="l">Settings</span></button>
+<div class="sbf"><span class="dot"></span>On this computer · works offline</div></div>
+</aside>
+<main class="mn">
+<div class="hd" id="header"><h2>Today</h2><span class="sp"></span></div>
+<div class="scroll"><div class="home">
+<div class="hero" id="greeting"><span class="kick">Good morning, Lorenzo</span><h1>Thursday 3 December</h1><p>12 things need you · 4 drafts ready</p></div>
+<div id="new-senders-line"><span class="stack"><span class="av" style="background:#2b8a3e">EC</span><span class="av" style="background:#e67700">B</span><span class="av" style="background:#7048e8">LN</span></span><b>4 new senders</b><span class="who">Elena Costa from Kiko, Booking.com, Luca Neri and 1 more</span><button class="b">Review</button></div>
+<div class="cols">
+<div><section class="card" id="up-next">
+<div class="ch"><h3>Up next</h3><span class="c">12</span><span class="sp"></span><button class="b g"><icon name="adjustments-horizontal" variant="micro"></icon>All accounts</button></div>
+<div class="row on"><span class="av" style="background:#e67700">AF</span><div><div class="t1"><b>Anna Ferri</b><span class="s">Website quote, phase 2 · 2 h</span></div><div class="t2"><span class="draft"><icon name="sparkles" variant="micro"></icon>Draft ready</span><span class="q">“Hi Anna, January works if we fix the scope by 15 December…”</span><kbd>Tab</kbd></div></div><div class="act"><button class="b pri">Reply</button></div></div>
+<div class="row"><span class="fu"><icon name="arrow-uturn-right"></icon></span><div><div class="t1"><b>Follow up with Kiko</b><span class="s">Phase 2 timeline</span></div><div class="t2"><span class="due">No answer in 3 days</span><span>·</span><span class="draft"><icon name="sparkles" variant="micro"></icon>Nudge drafted</span></div></div><span class="w">Due</span><div class="act"><button class="b">Send</button></div></div>
+<div class="row"><span class="av" style="background:#7048e8">M</span><div><div class="t1"><b>Marco</b><span class="s">Saturday climbing?</span></div><div class="t2"><span class="draft"><icon name="sparkles" variant="micro"></icon>Draft ready</span><span class="q">“I’m in. Arco at 9:00? I’ll bring the second rope.”</span></div></div><span class="w">3 h</span><div class="act"><button class="b">Reply</button></div></div>
+<div class="row"><span class="av" style="background:#8b8d98">SV</span><div><div class="t1"><b>Studio Verdi</b><span class="s">Documenti per F24 dicembre</span></div><div class="t2"><span class="draft"><icon name="sparkles" variant="micro"></icon>Draft ready</span><span class="q">“Buongiorno, in allegato le fatture di novembre…”</span></div></div><span class="w">1 day</span><div class="act"><button class="b">Reply</button></div></div>
+<div class="row"><span class="tck"></span><div><div class="t1"><b>Send Q3 report to Kiko</b></div><div class="t2"><span class="late">Overdue since Tuesday</span><span>·</span><icon name="link" variant="micro"></icon><span class="q">Anna Ferri · Re: Q3 numbers</span></div></div><span class="w"></span><div class="act"><button class="b">Done</button></div></div>
+<div class="row"><span class="tck"></span><div><div class="t1"><b>Confirm the January launch date to Anna</b></div><div class="t2"><icon name="link" variant="micro"></icon><span class="q">Website quote, phase 2 · Call with Kiko 15:00</span></div></div><span class="w">Today</span><div class="act"><button class="b">Done</button></div></div>
+<div class="row"><span class="tck"></span><div><div class="t1"><b>Review PR #231: B2B price list API</b></div><div class="t2"><span class="src" style="background:#3a3f47">G</span><span class="q">GitHub #231 · kiko/shop-api · 2 comments</span></div></div><span class="w">Today</span><div class="act"><button class="b">Done</button></div></div>
+<div class="row"><span class="tck"></span><div><div class="t1"><b>Checkout fails on saved cards</b></div><div class="t2"><span class="src" style="background:#5e6ad2">L</span><span class="q">Linear ENG-418 · High priority</span></div></div><span class="w">Fri</span><div class="act"><button class="b">Done</button></div></div>
+<div class="row"><span class="tck"></span><div><div class="t1"><b>Rotate staging certificates</b></div><div class="t2"><span class="src" style="background:#2f6bff">J</span><span class="q">Jira OPS-77 · Ops sprint 48</span></div></div><span class="w">Fri</span><div class="act"><button class="b">Done</button></div></div>
+<div class="row"><span class="av" style="background:#2b8a3e">S</span><div><div class="t1"><b>Sara</b><span class="s">Dinner Friday</span></div><div class="t2"><span class="q">“Da Gino at 20:30? I booked for four, Paolo is coming too.”</span></div></div><span class="w">Yesterday</span><div class="act"><button class="b">Read</button></div></div>
+<div class="row"><span class="tck"></span><div><div class="t1"><b>Book the Lisbon hotel</b></div><div class="t2"><icon name="link" variant="micro"></icon><span class="q">Sara · Lisbon in February</span></div></div><span class="w">17:00</span><div class="act"><button class="b">Done</button></div></div>
+<div class="row"><span class="tck"></span><div><div class="t1"><b>Renew domain studio.it</b></div><div class="t2"><span class="q">Expires 10 December</span></div></div><span class="w">Today</span><div class="act"><button class="b">Done</button></div></div>
+<div class="keys"><span><kbd>J</kbd><kbd>K</kbd>Move</span><span><kbd>Tab</kbd>Use draft</span><span><kbd>E</kbd>Done</span><span><kbd>L</kbd>Later</span><span><kbd>↵</kbd>Open</span></div>
+</section><div id="bundles-line"><icon name="inbox-stack"></icon><span><b>3 notifications</b> GitHub, Stripe, Google</span><span>·</span><span><b>5 newsletters</b> Substack, Domus, The Verge</span><span class="sp"></span><button class="b g">Open</button></div></div>
+<aside class="card" id="agenda">
+<div class="ch"><h3>Agenda</h3><span class="c">4</span><span class="sp"></span><button class="b g" style="padding:0 6px">Week<icon name="chevron-right" variant="micro"></icon></button></div>
+<div class="ev past"><span class="tm">09:30</span><span class="bar"></span><div><b>Phase 2 estimate</b><small>Focus · 1 h 30</small></div></div>
+<div class="now">11:12</div>
+<div class="ev"><span class="tm">13:00</span><span class="bar" style="background:#e5484d"></span><div><b>Lunch with Paolo</b><small>Osteria Brera</small></div></div>
+<div class="ev"><span class="tm">15:00</span><span class="bar"></span><div><b>Call with Kiko</b><small>Anna Ferri, Elena Costa · Meet</small></div></div>
+<div class="ev found"><span class="tm">17:30</span><span class="bar"></span><div><b>F24 check-in, Studio Verdi</b><small>Found in mail · 20 min call</small><div class="fr"><button class="b pri" style="height:26px">Add</button><button class="b g" style="height:26px;padding:0 6px">Ignore</button></div></div></div>
+<div class="dsep">Tomorrow</div>
+<div class="ev"><span class="tm">20:30</span><span class="bar" style="background:#e5484d"></span><div><b>Dinner with Sara</b><small>Da Gino</small></div></div>
+</aside>
+</div>
+</div></div>
+</main>
+</div>
