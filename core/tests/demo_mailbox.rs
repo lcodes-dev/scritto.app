@@ -430,7 +430,7 @@ fn the_person_filter_leaves_conversations_with_that_person() {
     let with_anna = scritto
         .read_inbox_screen(
             &InboxFilters {
-                person: Some(anna.email_address),
+                people: vec![anna.email_address],
                 ..InboxFilters::default()
             },
             0,

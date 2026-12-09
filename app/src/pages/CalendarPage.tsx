@@ -1,28 +1,45 @@
-// Calendar: a week of hours or a month of days, with the calendars, a small
-// month on the left and the picked event on the right.
-import { Scroll, signal, Text, View } from "nsh";
-import { Button as BaseButton, Checkbox, Menu, MenuItem } from "nsh/base";
+// Calendar: a week of hours or a month of days over the whole width, the calendars
+// to show in a menu, meetings found in mail to add, and Join with an offer to take
+// notes for the call. The picked event opens on the right.
+import { openUrl, Scroll, signal, Text, View } from "nsh";
+import { Button as BaseButton, Checkbox, Popover, Switch } from "nsh/base";
 import { AddCalendarDialog } from "../AddCalendarDialog";
 import type { CalendarChoice } from "../core-types/CalendarChoice";
 import type { CalendarDay } from "../core-types/CalendarDay";
+import type { FoundMeeting } from "../core-types/FoundMeeting";
 import type { ShownEvent } from "../core-types/ShownEvent";
 import { EventPanel } from "../EventPanel";
 import {
   addEvent,
+  addInvitationToCalendar,
   calendar,
   calendarView,
   changeCalendarView,
   goToPage,
+  ignoreInvitation,
+  settings,
   showCalendar,
   showEvent,
   showTodo,
   shownEvent,
+  startMeetingNote,
   switchCalendarSetting,
+  switchSetting,
 } from "../store";
-import { Button, PopupTrigger } from "../ui/Button";
+import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { PageHeader } from "../ui/Layout";
 import { MENU_POPUP_CLASS } from "../ui/TextMenuItem";
+
+/** The call just joined, while Scritto asks whether to take notes for it. */
+const joinedEvent = signal<ShownEvent | null>(null);
+
+function join(event: ShownEvent) {
+  openUrl(event.joinAddress!);
+  const alwaysTakesNotes = settings().switches.find((choice) => choice.setting === "meeting_notes_on_join")?.isOn;
+  if (alwaysTakesNotes) startMeetingNote(event.eventId);
+  else joinedEvent.set(event);
+}
 
 const HOUR_HEIGHT = 48;
 const MINUTE_HEIGHT = HOUR_HEIGHT / 60;
@@ -55,70 +72,130 @@ export function CalendarPage() {
           <ViewToggle label="Week" isChosen={isWeek()} onPress={() => changeCalendarView({ ...calendarView(), kind: "week" })} />
           <ViewToggle label="Month" isChosen={!isWeek()} onPress={() => changeCalendarView({ ...calendarView(), kind: "month" })} />
         </View>
-        <ViewMenu />
+        <CalendarsMenu onAddCalendar={() => isAddingCalendar.set(true)} />
         <Button
           label="Event"
           icon="add"
+          look="primary"
           onPress={() => addEvent({ title: "New event", day: calendarView().day || calendar().today, starts: "09:00", fromMessageId: null })}
         />
       </PageHeader>
-      <View class="flex-1 flex-row">
-        <Scroll class="w-[248px] border-r border-border bg-background max-[900px]:hidden">
-          <View class="gap-1 p-3">
-            <SmallMonth />
-            <View class="flex-row items-center pr-1">
-              <RailLabel text="Calendars" />
-              <View class="flex-1" />
-              <Button label="Add a calendar" shortLabel="Add" icon="add" onPress={() => isAddingCalendar.set(true)} />
-            </View>
-            <Each of={calendar().calendars} key={(choice) => choice.calendarId}>
-              {(choice) => <CalendarToggle choice={choice()} />}
-            </Each>
-            <Each of={calendar().calendarAccounts.filter((account) => account.syncProblem)} key={(account) => account.calendarAccountId}>
-              {(account) => <Text class="px-1 text-[11.5px] text-destructive">{`${account().userName}: ${account().syncProblem}`}</Text>}
+      <View class="flex-1 bg-card">
+        <If when={isWeek()} else={<MonthGrid />}>
+          <WeekGrid />
+        </If>
+        <Each of={calendar().calendarAccounts.filter((account) => account.syncProblem)} key={(account) => account.calendarAccountId}>
+          {(account) => (
+            <Text class="border-t border-border px-4 py-1.5 text-[11.5px] text-destructive">{`${account().userName}: ${account().syncProblem}`}</Text>
+          )}
+        </Each>
+        <If when={joinedEvent()}>{(event) => <TakeNotesCard event={event()} />}</If>
+        <If when={shownEvent()}>
+          <View class="absolute bottom-2.5 right-2.5 top-2.5 w-[360px] max-w-[94%] rounded-(--radius-card) border border-border bg-card shadow-xl">
+            {/* Keyed by the event, so its fields start over when another one is picked. */}
+            <Each of={[shownEvent()!]} key={(event) => event.eventId}>
+              {(event) => <EventPanel event={event()} />}
             </Each>
           </View>
-        </Scroll>
-        <View class="flex-1 bg-card">
-          <If when={isWeek()} else={<MonthGrid />}>
-            <WeekGrid />
-          </If>
-          <If when={shownEvent()}>
-            <View class="absolute bottom-2.5 right-2.5 top-2.5 w-[360px] max-w-[94%] rounded-(--radius-card) border border-border bg-card shadow-xl">
-              {/* Keyed by the event, so its fields start over when another one is picked. */}
-              <Each of={[shownEvent()!]} key={(event) => event.eventId}>
-                {(event) => <EventPanel event={event()} />}
-              </Each>
-            </View>
-          </If>
-        </View>
+        </If>
       </View>
       <AddCalendarDialog isOpen={isAddingCalendar()} onClose={() => isAddingCalendar.set(false)} />
     </View>
   );
 }
 
-const todosLabel = (count: number) => (count === 1 ? "1 to-do" : `${count} to-dos`);
-
-/** What else the calendar shows besides events. */
-function ViewMenu() {
+/** After Join: start the call's notes, linked to it and its email, or not now. */
+function TakeNotesCard(props: { event: ShownEvent }) {
+  const alwaysTakesNotes = () => settings().switches.find((choice) => choice.setting === "meeting_notes_on_join")?.isOn ?? false;
   return (
-    <Menu
-      popupClass={`${MENU_POPUP_CLASS} min-w-[220px]`}
-      offset={4}
-      align="end"
-      trigger={<PopupTrigger label="View" icon="chevronDown" />}
-    >
-      <ViewMenuItem label="To-dos with a date" setting="calendar_todos" isOn={calendar().showsTodos} />
-      <ViewMenuItem label="Reminders" setting="calendar_reminders" isOn={calendar().showsReminders} />
-    </Menu>
+    <View class="absolute bottom-5 right-5 w-[340px] gap-2.5 rounded-(--radius-card) border border-border bg-card p-4 shadow-xl">
+      <View class="flex-row items-center gap-2">
+        <Icon name="note" size={15} color="foreground" />
+        <Text class="text-[14px] font-semibold text-foreground">Take notes for this call?</Text>
+      </View>
+      <Text class="text-[12.5px] text-muted-foreground">
+        Starts a note with the agenda from the invite, linked to the call and its email.
+      </Text>
+      <View class="flex-row items-center gap-2 border-t border-border pt-2.5">
+        <Switch
+          checked={alwaysTakesNotes()}
+          onChange={({ checked }) => switchSetting("meeting_notes_on_join", checked)}
+          accessibilityLabel="Always for calls I join"
+          trackClass="h-4 w-7 justify-center rounded-full bg-border px-0.5 checked:bg-primary"
+          thumbClass="h-3 w-3 rounded-full bg-white shadow-sm checked:translate-x-3"
+        />
+        <Text class="flex-1 text-xs text-muted-foreground">Always for calls I join</Text>
+        <Button label="Not now" look="quiet" onPress={() => joinedEvent.set(null)} />
+        <Button
+          label="Start note"
+          look="primary"
+          onPress={() => {
+            joinedEvent.set(null);
+            startMeetingNote(props.event.eventId);
+          }}
+        />
+      </View>
+    </View>
   );
 }
 
+/** Which calendars show, what else the calendar shows, and adding a calendar. */
+function CalendarsMenu(props: { onAddCalendar: () => void }) {
+  const isOpen = signal(false);
+  return (
+    <Popover
+      open={isOpen()}
+      onOpenChange={({ open }) => isOpen.set(open)}
+      align="end"
+      offset={6}
+      popupClass={`${MENU_POPUP_CLASS} w-[280px] gap-0.5`}
+      trigger={
+        <View accessibilityLabel="Calendars" class="h-7 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2.5 hover:bg-hover">
+          <View class="flex-row">
+            <Each of={calendar().calendars.filter((choice) => choice.isShown).slice(0, 4)} key={(choice) => choice.calendarId}>
+              {(choice, index) => (
+                <View
+                  class={`h-2.5 w-2.5 rounded-full border border-card ${index() > 0 ? "-ml-1" : ""}`}
+                  style={{ backgroundColor: choice().colour }}
+                />
+              )}
+            </Each>
+          </View>
+          <Text class="text-[13px] font-medium text-foreground">Calendars</Text>
+          <Icon name="chevronDown" size={13} />
+        </View>
+      }
+    >
+      <Each of={calendar().calendars} key={(choice) => choice.calendarId}>
+        {(choice) => <CalendarToggle choice={choice()} />}
+      </Each>
+      <View class="my-1 h-px bg-border" />
+      <ViewMenuItem label="To-dos with a date" setting="calendar_todos" isOn={calendar().showsTodos} />
+      <ViewMenuItem label="Reminders" setting="calendar_reminders" isOn={calendar().showsReminders} />
+      <View class="my-1 h-px bg-border" />
+      <BaseButton
+        onPress={() => {
+          isOpen.set(false);
+          props.onAddCalendar();
+        }}
+        accessibilityLabel="Add a calendar"
+        class="h-8 flex-row items-center gap-2 rounded-md px-2 hover:bg-hover"
+      >
+        <Icon name="add" size={14} />
+        <Text class="text-[13px] text-foreground">Add a calendar…</Text>
+      </BaseButton>
+    </Popover>
+  );
+}
+
+const todosLabel = (count: number) => (count === 1 ? "1 to-do" : `${count} to-dos`);
+
 function ViewMenuItem(props: { label: string; setting: string; isOn: boolean }) {
   return (
-    <MenuItem
-      onSelect={() => switchCalendarSetting(props.setting, !props.isOn)}
+    <BaseButton
+      onPress={() => switchCalendarSetting(props.setting, !props.isOn)}
+      selected={props.isOn}
+      accessibilityLabel={props.label}
       class="h-8 flex-row items-center gap-2 rounded-md px-2 hover:bg-hover focus:bg-hover"
     >
       <View class="w-4">
@@ -127,7 +204,7 @@ function ViewMenuItem(props: { label: string; setting: string; isOn: boolean }) 
         </If>
       </View>
       <Text class="text-[13px] text-foreground">{props.label}</Text>
-    </MenuItem>
+    </BaseButton>
   );
 }
 
@@ -141,49 +218,6 @@ function ViewToggle(props: { label: string; isChosen: boolean; onPress: () => vo
     >
       <Text class={`text-[12.5px] text-foreground ${props.isChosen ? "font-semibold" : ""}`}>{props.label}</Text>
     </BaseButton>
-  );
-}
-
-function RailLabel(props: { text: string }) {
-  return (
-    <Text role="header" class="px-1 pb-1 pt-4 text-xs font-semibold text-faint">
-      {props.text}
-    </Text>
-  );
-}
-
-const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
-
-function SmallMonth() {
-  const month = () => calendar().miniMonth;
-  return (
-    <View class="gap-1">
-      <Text class="px-1 text-[13px] font-semibold text-foreground">{month().title}</Text>
-      <View class="flex-row flex-wrap">
-        <Each of={WEEKDAY_LETTERS.map((letter, index) => ({ letter, index }))} key={(entry) => entry.index}>
-          {(entry) => <Text class="w-[14.28%] text-center text-[11px] text-faint">{entry().letter}</Text>}
-        </Each>
-        <Each of={Array.from({ length: month().leadingBlanks }, (_, index) => index)} key={(index) => index}>
-          {() => <View class="h-7 w-[14.28%]" />}
-        </Each>
-        <Each of={month().days} key={(day) => day.day}>
-          {(day) => (
-            <BaseButton
-              onPress={() => changeCalendarView({ ...calendarView(), day: day().day })}
-              accessibilityLabel={day().day}
-              class={`h-7 w-[14.28%] items-center justify-center rounded-md hover:bg-hover ${day().isInView ? "bg-selected" : ""}`}
-            >
-              <Text
-                class={`text-[11.5px] ${day().isToday ? "font-bold text-primary" : "text-foreground"}`}
-              >
-                {day().numberLabel}
-              </Text>
-              <View class={`h-1 w-1 rounded-full ${day().hasEvents ? "bg-faint" : ""}`} />
-            </BaseButton>
-          )}
-        </Each>
-      </View>
-    </View>
   );
 }
 
@@ -298,6 +332,9 @@ function DayColumn(props: { day: CalendarDay }) {
       <Each of={props.day.timedEvents} key={(event) => event.eventId}>
         {(event) => <TimedEvent event={event()} />}
       </Each>
+      <Each of={props.day.foundInMail} key={(meeting) => meeting.invitationId}>
+        {(meeting) => <FoundMeetingBlock meeting={meeting()} />}
+      </Each>
       <Each of={props.day.reminders} key={(reminder) => reminder.todoId}>
         {(reminder) => (
           <BaseButton
@@ -351,11 +388,52 @@ function TimedEvent(props: { event: ShownEvent }) {
         </If>
       </View>
       <If when={height() > 30}>
-        <Text class="line-clamp-1 text-[10.5px] text-muted-foreground">
-          {event().location ? `${event().timeLabel} · ${event().location}` : event().timeLabel}
-        </Text>
+        <View class="flex-row items-center gap-1">
+          <Text class="line-clamp-1 flex-1 text-[10.5px] text-muted-foreground">
+            {event().location ? `${event().timeLabel} · ${event().location}` : event().timeLabel}
+          </Text>
+          <If when={event().isStarting && event().joinAddress}>
+            <BaseButton
+              onPress={() => join(event())}
+              accessibilityLabel={`Join ${event().title}`}
+              class="rounded-[5px] bg-primary px-1.5 py-px hover:opacity-90"
+            >
+              <Text class="text-[10.5px] font-semibold text-primary-foreground">Join</Text>
+            </BaseButton>
+          </If>
+        </View>
       </If>
     </BaseButton>
+  );
+}
+
+/** A meeting an email invites to, drawn dashed where it would go: Add or Ignore. */
+function FoundMeetingBlock(props: { meeting: FoundMeeting }) {
+  const height = () => Math.max((props.meeting.bottomMinute - props.meeting.topMinute) * MINUTE_HEIGHT - 2, 52);
+  return (
+    <View
+      class="absolute left-0.5 right-0.5 gap-0.5 overflow-hidden rounded-md border border-dashed border-primary/60 bg-card px-1.5 py-1"
+      style={{ top: props.meeting.topMinute * MINUTE_HEIGHT + 1, height: height() }}
+    >
+      <View class="flex-row items-center gap-1">
+        <Icon name="mail" size={10} color="primary" />
+        <Text class="line-clamp-1 flex-1 text-[10.5px] text-primary">{`From ${props.meeting.senderName}`}</Text>
+      </View>
+      <Text class="line-clamp-1 text-[11.5px] font-semibold text-foreground">{props.meeting.title}</Text>
+      <Text class="line-clamp-1 text-[10.5px] text-muted-foreground">
+        {props.meeting.location ? `${props.meeting.timeLabel} · ${props.meeting.location}` : props.meeting.timeLabel}
+      </Text>
+      <View class="flex-1" />
+      <View class="flex-row flex-wrap gap-1">
+        <Button
+          label={`Add ${props.meeting.title} to the calendar`}
+          shortLabel="Add"
+          look="primary"
+          onPress={() => addInvitationToCalendar(props.meeting.invitationId)}
+        />
+        <Button label="Ignore" look="quiet" onPress={() => ignoreInvitation(props.meeting.invitationId)} />
+      </View>
+    </View>
   );
 }
 

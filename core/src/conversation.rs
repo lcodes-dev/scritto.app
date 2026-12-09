@@ -110,6 +110,20 @@ pub struct ShownMessage {
     /// From, Reply-To, To, Cc and Bcc with everyone's name and address, for
     /// when the person wants to see who exactly it was between.
     pub address_lines: Vec<AddressLine>,
+    /// A meeting the email invites to, shown as a small card inside it.
+    pub meeting: Option<MeetingInEmail>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MeetingInEmail {
+    pub invitation_id: String,
+    pub title: String,
+    /// "Sat 5 Dec · 08:30–13:00"
+    pub when_label: String,
+    pub location: String,
+    pub is_in_calendar: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -518,7 +532,48 @@ fn read_shown_message(
         can_unsubscribe: !is_unsubscribed && unsubscribe_way(&parsed).is_some(),
         is_unsubscribed,
         address_lines: address_lines(&parsed),
+        meeting: read_meeting_in_email(connection, &shown.message_id, now)?,
     })
+}
+
+fn read_meeting_in_email(connection: &Connection, message_id: &str, now: &ZonedDateTime) -> Result<Option<MeetingInEmail>> {
+    if !crate::settings::is_on(connection, "find_meetings_in_mail")? {
+        return Ok(None);
+    }
+    let meeting = connection
+        .query_row(
+            &format!(
+                "SELECT id, title, starts_at, ends_at, is_all_day, location, NOT ({}) FROM invitations
+                 WHERE message_id = ?1 ORDER BY starts_at LIMIT 1",
+                crate::invitations::NOT_IN_A_CALENDAR_YET
+            ),
+            params![message_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, bool>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, bool>(6)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(meeting.map(|(invitation_id, title, starts_at, ends_at, is_all_day, location, is_in_calendar)| {
+        let starts = crate::time_labels::local_time(starts_at, now);
+        let when_label = if is_all_day {
+            starts.strftime("%a %-d %b · all day").to_string()
+        } else {
+            format!(
+                "{}–{}",
+                starts.strftime("%a %-d %b · %H:%M"),
+                crate::time_labels::local_time(ends_at, now).strftime("%H:%M")
+            )
+        };
+        MeetingInEmail { invitation_id, title, when_label, location, is_in_calendar }
+    }))
 }
 
 fn address_lines(parsed: &Message) -> Vec<AddressLine> {

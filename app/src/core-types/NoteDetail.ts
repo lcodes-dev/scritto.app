@@ -10,4 +10,8 @@ document: string, email: SourceEmail | null,
 /**
  * Events made from the email the note is about.
  */
-events: Array<LinkedItem>, changedLabel: string, };
+events: Array<LinkedItem>, 
+/**
+ * The call it was started for is over: time to draft the follow-up.
+ */
+callHasEnded: boolean, changedLabel: string, };

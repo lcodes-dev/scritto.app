@@ -21,6 +21,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0015_pause_syncing.sql"),
     include_str!("../migrations/0016_html_drafts.sql"),
     include_str!("../migrations/0017_reply_below.sql"),
+    include_str!("../migrations/0018_meeting_notes.sql"),
 ];
 
 /// The migration that made conversations merge: mail saved before it may sit in

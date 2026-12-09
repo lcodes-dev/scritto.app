@@ -167,7 +167,7 @@ pub fn read_today_screen(connection: &Connection, now: &ZonedDateTime) -> Result
         summary: String::new(),
         not_sent: read_not_sent_emails(connection)?,
         needs_you,
-        no_reply_yet: read_no_reply_yet(connection, now)?,
+        no_reply_yet: read_no_reply_yet(connection, now.timestamp().as_second(), now)?,
         new_senders,
         todos_and_reminders: read_todos_and_reminders(connection, now)?,
         coming_up: read_coming_up(connection, now, 8)?,
@@ -280,7 +280,8 @@ fn read_not_sent_emails(connection: &Connection) -> Result<Vec<NotSentEmail>> {
 }
 
 /// A reply is any later message in the conversation from someone else.
-fn read_no_reply_yet(connection: &Connection, now: &ZonedDateTime) -> Result<Vec<NoReplyYet>> {
+/// Sent emails nobody replied to, that asked for a reminder due before `due_before`.
+pub(crate) fn read_no_reply_yet(connection: &Connection, due_before: i64, now: &ZonedDateTime) -> Result<Vec<NoReplyYet>> {
     let mut statement = connection.prepare(
         "SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, sent.received_at
          FROM follow_ups JOIN messages AS sent ON sent.id = follow_ups.message_id
@@ -292,7 +293,7 @@ fn read_no_reply_yet(connection: &Connection, now: &ZonedDateTime) -> Result<Vec
          ORDER BY follow_ups.due_at",
     )?;
     let no_reply_yet = statement
-        .query_map(params![now.timestamp().as_second()], |row| {
+        .query_map(params![due_before], |row| {
             Ok(NoReplyYet {
                 message_id: row.get(0)?,
                 conversation_id: row.get(1)?,

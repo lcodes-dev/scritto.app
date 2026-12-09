@@ -1,7 +1,10 @@
-// To-do: one column of to-dos by when they are due, with the picked one's
-// details beside it. Typing "Call Anna tomorrow #work" sets the day and list.
+// To-do: to-dos by when they are due, each group in its own card, then the sent emails
+// waiting for a reply; the picked to-do's details beside them. Typing "Call Anna
+// tomorrow #work" sets the day and list.
 import { Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input, Popover } from "nsh/base";
+import { writeEmail } from "../Composer";
+import type { NoReplyYet } from "../core-types/NoReplyYet";
 import type { TodoList } from "../core-types/TodoList";
 import type { TodoRow } from "../core-types/TodoRow";
 import {
@@ -10,6 +13,7 @@ import {
   chooseTodoList,
   perform,
   removeTodoList,
+  showConversation,
   showTodo,
   shownTodo,
   todoListId,
@@ -17,10 +21,10 @@ import {
   typedTodo,
 } from "../store";
 import { TodoPanel } from "../TodoPanel";
-import { PopupTrigger } from "../ui/Button";
+import { Button, PopupTrigger } from "../ui/Button";
 import { DoneCheck } from "../ui/DoneCheck";
-import { Icon } from "../ui/Icon";
-import { PageHeader } from "../ui/Layout";
+import { Icon, type IconName } from "../ui/Icon";
+import { Card, PageHeader } from "../ui/Layout";
 
 export function TodoPage() {
   const showsDone = signal(false);
@@ -36,38 +40,49 @@ export function TodoPage() {
           </View>
         </If>
         <ListsPopover />
+        <If when={todos().done.length > 0}>
+          <Button
+            label={showsDone() ? "Hide done to-dos" : "Show done to-dos"}
+            shortLabel={`Done ${todos().done.length}`}
+            icon="done"
+            onPress={() => showsDone.set(!showsDone())}
+          />
+        </If>
       </PageHeader>
       <View class="flex-1 flex-row">
         <Scroll class="flex-1">
-          <View class="w-full max-w-[640px] gap-0.5 self-center px-5 pb-10 pt-4">
+          <View class="w-full max-w-[664px] self-center px-7 pb-10 pt-6">
             <AddTodoField />
             <Each of={todos().groups} key={(group) => group.title}>
               {(group) => (
-                <View>
+                <>
                   <GroupLabel text={group().title} count={group().rows.length} isOverdue={group().isOverdue} />
-                  <Each of={group().rows} key={(row) => row.todoId}>
-                    {(row) => <TodoRowView row={row()} groupTitle={group().title} />}
-                  </Each>
-                </View>
+                  <Card>
+                    <Each of={group().rows} key={(row) => row.todoId}>
+                      {(row) => <TodoRowView row={row()} groupTitle={group().title} />}
+                    </Each>
+                  </Card>
+                </>
               )}
             </Each>
-            <If when={todos().groups.length === 0}>
+            <If when={todos().waiting.length > 0}>
+              <GroupLabel text="Waiting" count={todos().waiting.length} isOverdue={false} note="Comes back when they reply" />
+              <Card>
+                <Each of={todos().waiting} key={(sent) => sent.messageId}>
+                  {(sent) => <WaitingRow sent={sent()} />}
+                </Each>
+              </Card>
+            </If>
+            <If when={todos().groups.length === 0 && todos().waiting.length === 0}>
               <Text class="py-10 text-center text-[13px] text-muted-foreground">Nothing open here. All clear.</Text>
             </If>
-            <If when={todos().done.length > 0}>
-              <BaseButton
-                onPress={() => showsDone.set(!showsDone())}
-                accessibilityLabel={showsDone() ? "Hide done to-dos" : "Show done to-dos"}
-                class="mt-3 flex-row items-center gap-1.5 rounded-md px-2 py-1 hover:bg-hover"
-              >
-                <Icon name={showsDone() ? "chevronDown" : "next"} size={13} color="faint" />
-                <Text class="text-xs font-semibold text-faint">{`Done  ${todos().done.length}`}</Text>
-              </BaseButton>
-              <If when={showsDone()}>
+            <If when={showsDone() && todos().done.length > 0}>
+              <GroupLabel text="Done" count={todos().done.length} isOverdue={false} />
+              <Card>
                 <Each of={todos().done} key={(row) => row.todoId}>
                   {(row) => <TodoRowView row={row()} groupTitle="Done" />}
                 </Each>
-              </If>
+              </Card>
             </If>
           </View>
         </Scroll>
@@ -87,6 +102,30 @@ export function TodoPage() {
           </If>
         </View>
       </View>
+    </View>
+  );
+}
+
+/** A sent email nobody answered yet: it leaves on its own when they reply. */
+function WaitingRow(props: { sent: NoReplyYet }) {
+  return (
+    <View class="flex-row items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0 hover:bg-hover">
+      <View class="w-[18px] items-center">
+        <Icon name="later" size={15} color="warn" />
+      </View>
+      <BaseButton
+        onPress={() => showConversation(props.sent.conversationId)}
+        accessibilityLabel={`${props.sent.subject}, waiting on ${props.sent.recipients}`}
+        class="flex-1 gap-0.5"
+      >
+        <Text class="line-clamp-1 text-[13.5px] text-foreground">{props.sent.subject}</Text>
+        <Text class="line-clamp-1 text-xs text-warn">{`Waiting on ${props.sent.recipients} · sent ${props.sent.timeLabel}`}</Text>
+      </BaseButton>
+      <Button
+        label="Follow up"
+        icon="reply"
+        onPress={() => writeEmail({ type: "reply", messageId: props.sent.messageId, toEveryone: false })}
+      />
     </View>
   );
 }
@@ -175,7 +214,7 @@ function AddTodoField() {
     showTodo(todoId);
   };
   return (
-    <View class="mb-2 h-10 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3">
+    <View class="h-11 flex-row items-center gap-2.5 rounded-(--radius-card) border border-border bg-card px-4 shadow-sm">
       <Icon name="add" size={16} color="faint" />
       <Input
         value={typed()}
@@ -204,53 +243,61 @@ function PreviewChip(props: { icon: "calendar" | "list"; label: string }) {
   );
 }
 
-function GroupLabel(props: { text: string; count: number; isOverdue: boolean }) {
+function GroupLabel(props: { text: string; count: number; isOverdue: boolean; note?: string }) {
   return (
-    <View role="header" class="flex-row items-center gap-2 px-2 pb-1 pt-4">
-      <Text class={`text-xs font-semibold ${props.isOverdue ? "text-destructive" : "text-faint"}`}>{props.text}</Text>
-      <Text class="text-xs text-faint">{String(props.count)}</Text>
+    <View role="header" class="flex-row items-center gap-2 px-1 pb-2 pt-6">
+      <Text class={`text-[14px] font-semibold ${props.isOverdue ? "text-destructive" : "text-foreground"}`}>{props.text}</Text>
+      <Text class="flex-1 text-[13px] text-faint">{String(props.count)}</Text>
+      <If when={props.note}>
+        <Text class="text-xs text-faint">{props.note!}</Text>
+      </If>
     </View>
   );
 }
 
-/** One line under the title: when (unless the group says it), and where it came from. */
+/** Under the title, where it came from: its email, its note or the issue it was imported from;
+ * its time or day (unless the group says it) on the right. */
 function TodoRowView(props: { row: TodoRow; groupTitle: string }) {
   const row = () => props.row;
-  const sourceLine = () =>
-    [
-      props.groupTitle === row().dueLabel ? "" : row().dueLabel,
-      row().remindLabel,
-      row().fromSender ? `from ${row().fromSender}` : "",
-      row().note ? `from the note ${row().note!.title}` : "",
-      row().imported ? `${row().imported!.serviceName} ${row().imported!.label}` : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  const whenLabel = () => [props.groupTitle === row().dueLabel ? "" : row().dueLabel, row().remindLabel].filter(Boolean).join(" · ");
   const selected = () => shownTodo()?.todoId === row().todoId;
+  const hasSource = () => Boolean(row().fromSender || row().note || row().imported);
   return (
     <View
-      class={`flex-row items-start gap-2.5 rounded-lg border px-2 py-2 ${selected() ? "border-border bg-card shadow-sm" : "border-transparent hover:bg-hover"}`}
+      class={`flex-row items-center gap-3 border-b border-border py-2.5 pl-4 pr-4 last:border-b-0 ${selected() ? "bg-selected" : "hover:bg-hover"}`}
     >
-      <View class="pt-0.5">
-        <DoneCheck
-          isDone={row().isDone}
-          colour={row().colour}
-          label={row().title}
-          onChange={(isDone) =>
-            perform(isDone ? { type: "markTodoDone", todoId: row().todoId } : { type: "markTodoNotDone", todoId: row().todoId })
-          }
-        />
-      </View>
+      <DoneCheck
+        isDone={row().isDone}
+        colour={row().colour}
+        label={row().title}
+        onChange={(isDone) =>
+          perform(isDone ? { type: "markTodoDone", todoId: row().todoId } : { type: "markTodoNotDone", todoId: row().todoId })
+        }
+      />
       <BaseButton onPress={() => showTodo(row().todoId)} accessibilityLabel={row().title} class="flex-1 gap-0.5">
-        <Text
-          class={`text-[14px] ${row().isDone ? "text-faint line-through" : "text-foreground"}`}
-        >
-          {row().title}
-        </Text>
-        <If when={sourceLine()}>
-          <Text class={`text-xs ${row().isOverdue ? "text-destructive" : "text-muted-foreground"}`}>{sourceLine()}</Text>
+        <Text class={`text-[13.5px] ${row().isDone ? "text-faint line-through" : "text-foreground"}`}>{row().title}</Text>
+        <If when={hasSource()}>
+          <View class="flex-row flex-wrap items-center gap-x-2">
+            <If when={row().imported}>
+              {(imported) => <SourcePart icon="link" text={`${imported().serviceName} ${imported().label}`} />}
+            </If>
+            <If when={row().fromSender}>{(sender) => <SourcePart icon="mail" text={sender()} isLink />}</If>
+            <If when={row().note}>{(note) => <SourcePart icon="note" text={note().title} isLink />}</If>
+          </View>
         </If>
       </BaseButton>
+      <If when={whenLabel()}>
+        <Text class={`font-mono text-xs ${row().isOverdue ? "text-destructive" : "text-muted-foreground"}`}>{whenLabel()}</Text>
+      </If>
+    </View>
+  );
+}
+
+function SourcePart(props: { icon: IconName; text: string; isLink?: boolean }) {
+  return (
+    <View class="flex-row items-center gap-1">
+      <Icon name={props.icon} size={12} color={props.isLink ? "primary" : "faint"} />
+      <Text class={`text-xs ${props.isLink ? "text-primary" : "text-muted-foreground"}`}>{props.text}</Text>
     </View>
   );
 }

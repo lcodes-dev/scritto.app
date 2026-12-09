@@ -8,11 +8,14 @@ import type { AddressLine } from "../core-types/AddressLine";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
 import type { DraftAttachment } from "../core-types/DraftAttachment";
+import type { MeetingInEmail } from "../core-types/MeetingInEmail";
 import type { OutgoingReply } from "../core-types/OutgoingReply";
 import type { SenderChoice } from "../core-types/SenderChoice";
 import type { ShownMessage } from "../core-types/ShownMessage";
 import {
+  addInvitationToCalendar,
   bodyHtmlOf,
+  ignoreInvitation,
   closeConversation,
   discardDraft,
   draftReplyWithAiApp,
@@ -45,7 +48,7 @@ import {
 import { BundleBar } from "../BundleBar";
 import { FOLLOW_UP_CHOICES, openComposer, writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
-import { LinkedLine } from "../LinkedPanel";
+import { LinkedLine } from "../LinkedLine";
 import { AddFromEmailPopover } from "../PlanPopovers";
 import { AttachmentCard, AttachmentPills } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
@@ -120,12 +123,34 @@ const BACK_LABELS: Record<Page, string> = {
 /** A little wider than the lists, for reading. */
 const READING_WIDTH = COLUMN_WIDTH + 80;
 
+/** The words the Inbox was filtered by, which are marked in the emails that have them. */
+const searchWords = () =>
+  (filters().searchText ?? "")
+    .split(/\s+/)
+    .filter((word) => word.length > 1)
+    .map((word) => word.toLowerCase());
+
+function hasSearchWords(message: ConversationMessage) {
+  const text = `${message.preview} ${openMessage(message.messageId)?.bodyHtml ?? ""}`.toLowerCase();
+  return searchWords().every((word) => text.includes(word));
+}
+
+/** Marks the searched words in the email's text, leaving its tags alone. */
+function withSearchWordsMarked(bodyHtml: string) {
+  if (searchWords().length === 0) return bodyHtml;
+  const escaped = searchWords().map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const wordPattern = new RegExp(`(${escaped.join("|")})`, "gi");
+  return bodyHtml.replace(/>([^<]+)/g, (_, text: string) => `>${text.replace(wordPattern, '<mark style="background:#f6dfa0;color:inherit;border-radius:3px">$1</mark>')}`);
+}
+
 /** Whether the email matches the filters the list was narrowed by; the others show greyed. */
 function matchesFilters(message: ConversationMessage) {
   const chosen = filters();
+  if (searchWords().length > 0 && !hasSearchWords(message)) return false;
   if (chosen.onlyWithAttachments && message.attachmentNames.length === 0) return false;
   if (chosen.onlyUnread && !message.isUnread) return false;
-  if (chosen.person && !message.addresses.includes(chosen.person.toLowerCase())) return false;
+  const people = chosen.people ?? [];
+  if (people.length > 0 && !people.some((person) => message.addresses.includes(person.toLowerCase()))) return false;
   return true;
 }
 
@@ -179,6 +204,11 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
           label="Add"
         />
         <View class="flex-1" />
+        <If when={searchWords().length > 0 || (filters().people ?? []).length > 0 || filters().onlyWithAttachments}>
+          <Text class="px-2 text-[12.5px] text-muted-foreground">
+            {`${props.conversation.messages.filter(matchesFilters).length} of ${props.conversation.messages.length} messages match`}
+          </Text>
+        </If>
         <MoreMenu conversation={props.conversation} />
       </TitleBar>
 
@@ -231,6 +261,28 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
   );
 }
 
+/** A meeting the email invites to, found on this computer: Add puts it in the calendar. */
+function MeetingCard(props: { meeting: MeetingInEmail }) {
+  return (
+    <View class="flex-row items-center gap-3 self-start rounded-(--radius) border border-border bg-background py-2 pl-3 pr-2">
+      <Icon name="calendar" size={15} color="primary" />
+      <View class="gap-px">
+        <Text class="text-[13px] font-medium text-foreground">{props.meeting.title}</Text>
+        <Text class="text-xs text-muted-foreground">
+          {[props.meeting.whenLabel, props.meeting.location].filter(Boolean).join(" · ")}
+        </Text>
+      </View>
+      <If
+        when={!props.meeting.isInCalendar}
+        else={<Text class="px-2 text-xs text-ok">In your calendar</Text>}
+      >
+        <Button label="Add to calendar" shortLabel="Add" icon="add" look="primary" onPress={() => addInvitationToCalendar(props.meeting.invitationId)} />
+        <Button label="Ignore" look="quiet" onPress={() => ignoreInvitation(props.meeting.invitationId)} />
+      </If>
+    </View>
+  );
+}
+
 /** The emails whose header shows everyone's name and address. */
 const messagesWithAddresses = signal<string[]>([]);
 
@@ -241,6 +293,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
   const message = () => props.message;
   const open = () => (messageIsOpen(message().messageId) ? openMessage(message().messageId) : null);
   const dimmed = () => !matchesFilters(message());
+  const isSearchMatch = () => searchWords().length > 0 && !dimmed();
   const showsAddresses = () => open() !== null && messagesWithAddresses().includes(message().messageId);
   const toggleAddresses = () => {
     const id = message().messageId;
@@ -253,7 +306,7 @@ function MessageBox(props: { message: ConversationMessage; onBodyView: (view: We
   };
   return (
     <View
-      class={`overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm ${dimmed() ? "opacity-40" : ""}`}
+      class={`overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm ${dimmed() ? "opacity-40" : ""} ${isSearchMatch() ? "border-l-[3px] border-l-warn" : ""}`}
     >
       {/* The names and the rest of the header are side by side, not one inside
           the other, so pressing the names doesn't also fold the email. */}
@@ -433,7 +486,8 @@ function OpenMessage(props: { message: ShownMessage; onBodyView: (view: WebViewR
           />
         </View>
       </If>
-      <EmailBody html={pageForEmailBody(bodyHtmlOf(shown()))} onView={props.onBodyView} />
+      <EmailBody html={pageForEmailBody(withSearchWordsMarked(bodyHtmlOf(shown())))} onView={props.onBodyView} />
+      <If when={shown().meeting}>{(meeting) => <MeetingCard meeting={meeting()} />}</If>
       <View class="flex-row items-center gap-1 border-t border-border pt-2.5">
         <Button
           label="Reply to this email"
@@ -699,7 +753,7 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
             </BaseButton>
             <Button
               label={isBeingDrafted() ? `${replyBeingDrafted()!.appName} is drafting…` : "Draft reply"}
-              icon="write"
+              icon="sparkle"
               hint="Claude Code or Codex writes a draft for you to check"
               onPress={() => draftReplyWithAiApp(props.conversation.conversationId)}
             />

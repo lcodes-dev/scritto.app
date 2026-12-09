@@ -1,7 +1,9 @@
-// One to-do, top to bottom: title, chips (when, list, Block time), notes,
-// steps, and the Linked card with the email it came from. Every change is saved at once.
+// One to-do, top to bottom: title, chips (when, list, Block time), notes, steps, a quiet
+// line for each thing it is tied to, and once done, an offer to tell the email's sender.
+// Every change is saved at once.
 import { openUrl, signal, Text, View } from "nsh";
 import { Button as BaseButton, Calendar, Input, Popover } from "nsh/base";
+import type { SourceEmail } from "./core-types/SourceEmail";
 import type { TodoChanges } from "./core-types/TodoChanges";
 import type { TodoDetail } from "./core-types/TodoDetail";
 import type { TodoStep } from "./core-types/TodoStep";
@@ -11,6 +13,7 @@ import {
   addTodoStep,
   blockTime,
   closeTodo,
+  draftReplyWithAiApp,
   perform,
   removeTodoStep,
   saveTodo,
@@ -26,11 +29,10 @@ import { Button } from "./ui/Button";
 import { CALENDAR_CLASSES, CalendarItem } from "./ui/CalendarItem";
 import { ChipButton, ChipTrigger } from "./ui/Chip";
 import { DoneCheck } from "./ui/DoneCheck";
-import { Icon } from "./ui/Icon";
+import { Icon, type IconName } from "./ui/Icon";
 import { POPOVER_CLASS, PopoverDivider, PopoverRow } from "./ui/PopoverRow";
 import { Avatar } from "./ui/Avatar";
 import { headingFont } from "./ui/Layout";
-import { LinkedCard, LinkedGroup, LinkedRow } from "./LinkedPanel";
 
 export function TodoPanel(props: { todo: TodoDetail }) {
   const todoId = props.todo.todoId;
@@ -95,9 +97,12 @@ export function TodoPanel(props: { todo: TodoDetail }) {
         <Steps todo={todo()} />
       </View>
       <If when={linkedCount() > 0}>
-        <View class="ml-8">
-          <TodoLinkedCard todo={todo()} count={linkedCount()} />
+        <View class="ml-8 gap-1">
+          <TodoLinks todo={todo()} />
         </View>
+      </If>
+      <If when={todo().isDone && !todo().imported ? todo().sourceEmail : null}>
+        {(email) => <LetThemKnow email={email()} />}
       </If>
       <View class="flex-1" />
       <View class="flex-row items-center border-t border-border pt-2.5">
@@ -152,72 +157,100 @@ function WhenChip(props: { todo: TodoDetail; onChange: (changes: Partial<TodoCha
   );
 }
 
-/** The email it came from (reply from here), its event and its note or imported item. */
-function TodoLinkedCard(props: { todo: TodoDetail; count: number }) {
+/** Where it came from and what it is tied to, a quiet line each: a press opens it. */
+function TodoLinks(props: { todo: TodoDetail }) {
   return (
-    <LinkedCard count={props.count}>
+    <>
+      <If when={props.todo.note}>
+        {(note) => <LinkLine icon="note" kind="From note" title={note().title} onOpen={() => showNote(note().noteId)} />}
+      </If>
       <If when={props.todo.sourceEmail}>
         {(email) => (
-          <LinkedGroup title={props.todo.imported ? "Email" : "Email · replying ticks this off"} icon="mail">
-            <LinkedRow
-              lead={<Avatar name={email().senderName} size={18} />}
-              title={email().subject}
-              detail={`${email().senderName} · ${email().timeLabel}\n${email().preview}`}
-              onOpen={() => showConversation(email().conversationId)}
-              action={
-                <View class="flex-row gap-1">
-                  <Button
-                    label="Reply"
-                    icon="reply"
-                    onPress={() => writeEmail({ type: "reply", messageId: email().messageId, toEveryone: false })}
-                  />
-                  <If when={props.todo.imported}>
-                    <Button
-                      label="Unlink from this email"
-                      icon="close"
-                      look="quiet"
-                      hideLabel
-                      onPress={() => unlinkIssueFromEmail(props.todo.todoId)}
-                    />
-                  </If>
-                </View>
-              }
-            />
-          </LinkedGroup>
+          <LinkLine
+            icon="mail"
+            kind="Mail"
+            title={email().senderName}
+            detail={`${email().subject} · ${email().timeLabel}`}
+            onOpen={() => showConversation(email().conversationId)}
+            onUnlink={props.todo.imported ? () => unlinkIssueFromEmail(props.todo.todoId) : undefined}
+          />
         )}
       </If>
       <If when={props.todo.blockedTime}>
-        {(event) => (
-          <LinkedGroup title="Event" icon="calendar">
-            <LinkedRow
-              lead={<Icon name="calendar" size={15} />}
-              title={props.todo.title}
-              detail={event().label}
-              onOpen={() => showEvent(event().eventId)}
-            />
-          </LinkedGroup>
-        )}
-      </If>
-      <If when={props.todo.note}>
-        {(note) => (
-          <LinkedGroup title="Note" icon="note">
-            <LinkedRow lead={<Icon name="note" size={15} />} title={note().title} detail="" onOpen={() => showNote(note().noteId)} />
-          </LinkedGroup>
-        )}
+        {(event) => <LinkLine icon="calendar" kind="Event" title={event().label} onOpen={() => showEvent(event().eventId)} />}
       </If>
       <If when={props.todo.imported}>
         {(imported) => (
-          <LinkedGroup title={imported().serviceName} icon="arrow">
-            <LinkedRow
-              lead={<Icon name="arrow" size={15} />}
-              title={`Open ${imported().label} in ${imported().serviceName}`}
-              detail=""
-              onOpen={() => openUrl(imported().address)}
-            />
-          </LinkedGroup>
+          <LinkLine
+            icon="link"
+            kind={imported().serviceName}
+            title={imported().label}
+            onOpen={() => openUrl(imported().address)}
+          />
         )}
       </If>
-    </LinkedCard>
+    </>
+  );
+}
+
+function LinkLine(props: {
+  icon: IconName;
+  kind: string;
+  title: string;
+  detail?: string;
+  onOpen: () => void;
+  onUnlink?: () => void;
+}) {
+  return (
+    <View class="group flex-row items-center gap-2">
+      <Icon name={props.icon} size={13} color="faint" />
+      <Text class="text-[12.5px] text-muted-foreground">{props.kind}</Text>
+      <BaseButton onPress={props.onOpen} accessibilityLabel={`${props.kind} ${props.title}`} class="min-w-0 shrink flex-row gap-1.5">
+        <Text class="text-[12.5px] text-primary">{props.title}</Text>
+        <If when={props.detail}>
+          <Text class="line-clamp-1 shrink text-[12.5px] text-muted-foreground">{`· ${props.detail}`}</Text>
+        </If>
+      </BaseButton>
+      <If when={props.onUnlink}>
+        {(unlink) => (
+          <View class="opacity-0 group-hover:opacity-100">
+            <Button label="Unlink from this email" icon="close" look="quiet" hideLabel onPress={unlink()} />
+          </View>
+        )}
+      </If>
+    </View>
+  );
+}
+
+/** Once a to-do made from an email is done: reply to say so, or have a reply drafted. */
+function LetThemKnow(props: { email: SourceEmail }) {
+  const firstName = () => props.email.senderName.split(" ")[0];
+  return (
+    <View class="ml-8 gap-2.5 rounded-(--radius-card) border border-border bg-background p-3.5">
+      <View class="flex-row gap-2.5">
+        <Avatar name={props.email.senderName} size={26} />
+        <View class="flex-1 gap-0.5">
+          <Text class="text-[13.5px] font-medium text-foreground">{`Let ${firstName()} know it's done?`}</Text>
+          <Text class="text-[12.5px] text-muted-foreground">{`${props.email.subject} · ${props.email.timeLabel}`}</Text>
+        </View>
+      </View>
+      <View class="ml-9 flex-row gap-1.5">
+        <Button
+          label="Reply"
+          look="primary"
+          onPress={() => writeEmail({ type: "reply", messageId: props.email.messageId, toEveryone: false })}
+        />
+        <Button
+          label="Draft reply"
+          icon="sparkle"
+          hint="Claude Code or Codex writes a draft for you to check"
+          onPress={() => {
+            showConversation(props.email.conversationId);
+            draftReplyWithAiApp(props.email.conversationId);
+          }}
+        />
+      </View>
+    </View>
   );
 }
 

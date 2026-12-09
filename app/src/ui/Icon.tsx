@@ -4,6 +4,9 @@ import { Image, token } from "nsh";
 const ICON_PATHS = {
   today: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   inbox: "M3 13h5l2 3h4l2-3h5M5.5 5h13l2.5 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z",
+  filter: "M4 5h16l-6 7.5V19l-4-2v-4.5z",
+  sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z",
+  join: "M15 10l5-3v10l-5-3M3 7h12v10H3z",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   back: "M15 6l-6 6 6 6",
   done: "M20 6L9 17l-5-5",

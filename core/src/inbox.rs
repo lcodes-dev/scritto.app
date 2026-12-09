@@ -35,8 +35,8 @@ pub struct InboxFilters {
     pub only_unread: bool,
     pub only_with_attachments: bool,
     pub account_id: Option<String>,
-    /// Conversations with mail from or to this address.
-    pub person: Option<String>,
+    /// Conversations with mail from or to any of these addresses.
+    pub people: Vec<String>,
     pub year: Option<i16>,
     /// 1 to 12, with `year`.
     pub month: Option<i8>,
@@ -144,12 +144,21 @@ pub fn read_inbox_screen(
     if let Some(account_id) = &filters.account_id {
         add_condition("conversations.account_id = ?", vec![Value::Text(account_id.clone())]);
     }
-    if let Some(person) = &filters.person {
-        let person = person.to_lowercase();
+    if !filters.people.is_empty() {
+        let mut matches_someone = Vec::new();
+        let mut values = Vec::new();
+        for person in &filters.people {
+            let person = person.to_lowercase();
+            matches_someone.push("sender_address = ? OR instr(recipient_addresses, ?)");
+            values.push(Value::Text(person.clone()));
+            values.push(Value::Text(format!(" {person} ")));
+        }
         add_condition(
-            "conversations.id IN (SELECT conversation_id FROM messages
-                                  WHERE sender_address = ? OR instr(recipient_addresses, ?))",
-            vec![Value::Text(person.clone()), Value::Text(format!(" {person} "))],
+            &format!(
+                "conversations.id IN (SELECT conversation_id FROM messages WHERE {})",
+                matches_someone.join(" OR ")
+            ),
+            values,
         );
     }
     if let Some((start, end)) = date_range(filters.year, filters.month, now) {

@@ -59,6 +59,8 @@ pub struct NoteDetail {
     pub email: Option<SourceEmail>,
     /// Events made from the email the note is about.
     pub events: Vec<LinkedItem>,
+    /// The call it was started for is over: time to draft the follow-up.
+    pub call_has_ended: bool,
     pub changed_label: String,
 }
 
@@ -158,6 +160,12 @@ pub fn read_note_detail(connection: &Connection, note_id: &str, now: &ZonedDateT
             None => None,
         },
         events: read_events_of_the_notes_email(connection, note_id, now)?,
+        call_has_ended: connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM notes JOIN events ON events.id = notes.event_id
+                            WHERE notes.id = ?1 AND events.ends_at <= ?2)",
+            params![note_id, now.timestamp().as_second()],
+            |row| row.get(0),
+        )?,
         changed_label: short_time_label(updated_at, now),
     }))
 }
@@ -199,6 +207,42 @@ pub fn start_note(
     }
     blocks.push(text_block("paragraph", Value::Null, ""));
     insert_note(connection, from_message_id, blocks, now)
+}
+
+/// Notes for a call, linked to its event and the email it came from: its title, then its
+/// agenda from the invite's notes, then a checklist to fill in. An earlier note for it is reused.
+pub fn start_meeting_note(connection: &Connection, event_id: &str, now: &ZonedDateTime) -> Result<String> {
+    let earlier_note: Option<String> = connection
+        .query_row(
+            "SELECT id FROM notes WHERE event_id = ?1 AND deleted_at IS NULL",
+            params![event_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(note_id) = earlier_note {
+        return Ok(note_id);
+    }
+    let (title, invite_notes, from_message_id): (String, String, Option<String>) = connection.query_row(
+        "SELECT title, notes, from_message_id FROM events WHERE id = ?1",
+        params![event_id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    let mut blocks = vec![text_block("heading", json!({ "level": 1 }), title.trim())];
+    let agenda: Vec<&str> = invite_notes.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    if !agenda.is_empty() {
+        blocks.push(text_block("heading", json!({ "level": 2 }), "Agenda"));
+        for line in agenda {
+            blocks.push(text_block("paragraph", Value::Null, line));
+        }
+    }
+    blocks.push(text_block("heading", json!({ "level": 2 }), "To do"));
+    blocks.push(json!({
+        "type": "taskList",
+        "content": [{ "type": "taskItem", "attrs": { "checked": false }, "content": [text_block("paragraph", Value::Null, "")] }]
+    }));
+    let note_id = insert_note(connection, from_message_id.as_deref(), blocks, now)?;
+    connection.execute("UPDATE notes SET event_id = ?2 WHERE id = ?1", params![note_id, event_id])?;
+    Ok(note_id)
 }
 
 /// A note an AI app wrote: its title, then one paragraph per line of `text`.

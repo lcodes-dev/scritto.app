@@ -573,6 +573,13 @@ impl Scritto {
         Ok(note_id)
     }
 
+    /// Starts (or opens again) the notes for a call, from Calendar's "Take notes for this call?".
+    pub fn start_meeting_note(&self, event_id: &str) -> Result<String> {
+        let note_id = notes::start_meeting_note(&self.changes(), event_id, &self.now())?;
+        self.announce_change();
+        Ok(note_id)
+    }
+
     /// Keeps the editor's document; its to-do lines become to-dos.
     pub fn save_note(&self, note_id: &str, document: &str) -> Result<()> {
         notes::save_note(&self.changes(), note_id, document, &self.now())?;
@@ -730,6 +737,13 @@ impl Scritto {
         let event_id = invitations::add_invitation_to_calendar(&self.changes(), invitation_id)?;
         self.announce_change_by_person();
         Ok(event_id)
+    }
+
+    /// Ignore on a meeting found in mail: it is no longer offered.
+    pub fn ignore_invitation(&self, invitation_id: &str) -> Result<()> {
+        invitations::ignore_invitation(&self.changes(), invitation_id)?;
+        self.announce_change_by_person();
+        Ok(())
     }
 
     pub fn read_calendar_screen(&self, view: &CalendarView) -> Result<CalendarScreen> {

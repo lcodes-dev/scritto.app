@@ -8,7 +8,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 /// Switches as (setting name, name shown, what it allows).
-pub const SWITCHES: [(&str, &str, &str); 6] = [
+pub const SWITCHES: [(&str, &str, &str); 8] = [
     (
         "notifications",
         "Notifications",
@@ -35,6 +35,16 @@ pub const SWITCHES: [(&str, &str, &str); 6] = [
         "Shown in the calendar on their day",
     ),
     ("calendar_reminders", "Reminders", "Shown in the calendar at their time"),
+    (
+        "meeting_notes_on_join",
+        "Always for calls I join",
+        "Join starts the call's notes, without asking",
+    ),
+    (
+        "find_meetings_in_mail",
+        "Find meetings in mail",
+        "Invitations in emails show in Calendar and on Today, to add with one press",
+    ),
 ];
 
 /// The looks the app comes in; the first is the one it starts with.
@@ -45,7 +55,8 @@ pub const APP_ICONS: [&str; 3] = ["paper", "plum", "green"];
 pub const APPEARANCES: [&str; 3] = ["auto", "light", "dark"];
 
 /// On until the person switches them off; every other switch starts off.
-const ON_AT_FIRST: [&str; 4] = [
+const ON_AT_FIRST: [&str; 5] = [
+    "find_meetings_in_mail",
     "notifications",
     "hold_new_senders",
     "calendar_todos",

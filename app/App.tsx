@@ -16,7 +16,7 @@ import { ConnectionsPage } from "./src/pages/ConnectionsPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
 import { LicencePage } from "./src/pages/LicencePage";
-import { NewSendersPage } from "./src/pages/NewSendersPage";
+import { allowFirstNewSender, blockFirstNewSender, NewSendersPage } from "./src/pages/NewSendersPage";
 import { NotesPage } from "./src/pages/NotesPage";
 import { RulesPage } from "./src/pages/RulesPage";
 import { BlockedSendersPage } from "./src/pages/BlockedSendersPage";
@@ -70,6 +70,10 @@ keymap.bind("r", () => {
 keymap.bind("a", () => {
   const shown = conversation();
   if (shown) writeEmail({ type: "reply", messageId: shown.shownMessage.messageId, toEveryone: true });
+  else if (page() === "newSenders") allowFirstNewSender();
+});
+keymap.bind("b", () => {
+  if (!conversation() && page() === "newSenders") blockFirstNewSender();
 });
 keymap.bind("f", () => {
   const shown = conversation();

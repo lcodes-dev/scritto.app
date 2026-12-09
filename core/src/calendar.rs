@@ -63,6 +63,8 @@ pub struct CalendarDay {
     pub timed_events: Vec<ShownEvent>,
     pub todos: Vec<DayTodo>,
     pub reminders: Vec<DayReminder>,
+    /// Timed meetings emails invite to, not in a calendar yet.
+    pub found_in_mail: Vec<FoundMeeting>,
     /// Minutes since midnight now, on today only: where the red line goes.
     pub now_minute: Option<u32>,
 }
@@ -85,6 +87,25 @@ pub struct ShownEvent {
     pub lane_count: u32,
     pub is_from_email: bool,
     pub repeats: bool,
+    /// The video call's address, found in its place or notes.
+    pub join_address: Option<String>,
+    /// Starts within 15 minutes or is on now: the time to show Join.
+    pub is_starting: bool,
+}
+
+/// A meeting an email invites to, not in a calendar yet: Add puts it there, Ignore hides it.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FoundMeeting {
+    pub invitation_id: String,
+    pub title: String,
+    /// "20:30–22:30"
+    pub time_label: String,
+    pub location: String,
+    pub sender_name: String,
+    pub top_minute: u32,
+    pub bottom_minute: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -182,6 +203,7 @@ pub struct Occurrence {
     pub repeats: bool,
     pub is_from_email: bool,
     pub alert_minutes_before: Option<i64>,
+    pub notes: String,
 }
 
 pub fn read_calendar_screen(
@@ -236,6 +258,7 @@ pub fn read_calendar_screen(
     } else {
         Vec::new()
     };
+    let invitations = read_timed_invitations(connection, from, until)?;
 
     let mut days = Vec::new();
     let mut day = first_day;
@@ -285,6 +308,23 @@ pub fn read_calendar_screen(
                     })
                 })
                 .collect(),
+            found_in_mail: invitations
+                .iter()
+                .filter(|invitation| invitation.starts_at < end && invitation.ends_at > start)
+                .map(|invitation| FoundMeeting {
+                    invitation_id: invitation.invitation_id.clone(),
+                    title: invitation.title.clone(),
+                    time_label: format!(
+                        "{}–{}",
+                        local_time(invitation.starts_at, now).strftime("%H:%M"),
+                        local_time(invitation.ends_at, now).strftime("%H:%M")
+                    ),
+                    location: invitation.location.clone(),
+                    sender_name: invitation.sender_name.clone(),
+                    top_minute: ((invitation.starts_at.max(start) - start) / 60) as u32,
+                    bottom_minute: ((invitation.ends_at.min(end) - start) / 60) as u32,
+                })
+                .collect(),
             now_minute: (day == today).then(|| (now.hour() as u32) * 60 + now.minute() as u32),
             day: day_text,
         });
@@ -303,6 +343,42 @@ pub fn read_calendar_screen(
         shows_todos,
         shows_reminders,
     })
+}
+
+struct TimedInvitation {
+    invitation_id: String,
+    title: String,
+    starts_at: i64,
+    ends_at: i64,
+    location: String,
+    sender_name: String,
+}
+
+fn read_timed_invitations(connection: &Connection, from: i64, until: i64) -> Result<Vec<TimedInvitation>> {
+    if !settings::is_on(connection, "find_meetings_in_mail")? {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection.prepare(&format!(
+        "SELECT invitations.id, invitations.title, invitations.starts_at, invitations.ends_at,
+                invitations.location, messages.sender_name
+         FROM invitations JOIN messages ON messages.id = invitations.message_id
+         WHERE NOT invitations.is_all_day AND invitations.starts_at < ?2 AND invitations.ends_at > ?1
+           AND {NOT_IN_A_CALENDAR_YET}
+         ORDER BY invitations.starts_at"
+    ))?;
+    let invitations = statement
+        .query_map(params![from, until], |row| {
+            Ok(TimedInvitation {
+                invitation_id: row.get(0)?,
+                title: row.get(1)?,
+                starts_at: row.get(2)?,
+                ends_at: row.get(3)?,
+                location: row.get(4)?,
+                sender_name: row.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(invitations)
 }
 
 fn monday_of(day: Date) -> Date {
@@ -337,7 +413,20 @@ fn shown_event(occurrence: &Occurrence, top_minute: u32, bottom_minute: u32, now
         lane_count: 1,
         is_from_email: occurrence.is_from_email,
         repeats: occurrence.repeats,
+        join_address: join_address(&format!("{} {}", occurrence.location, occurrence.notes)),
+        is_starting: !occurrence.is_all_day
+            && now.timestamp().as_second() >= occurrence.starts_at - 15 * 60
+            && now.timestamp().as_second() < occurrence.ends_at,
     }
+}
+
+/// The first web address in the text that looks like a video call.
+pub fn join_address(text: &str) -> Option<String> {
+    const CALL_HOSTS: [&str; 6] = ["meet.google.com", "zoom.us", "teams.microsoft.com", "whereby.com", "meet.jit.si", "facetime.apple.com"];
+    text.split_whitespace()
+        .map(|word| word.trim_matches(|character: char| "<>()[]\"',;".contains(character)))
+        .find(|word| word.starts_with("https://") && CALL_HOSTS.iter().any(|host| word.contains(host)))
+        .map(str::to_owned)
 }
 
 /// Events that overlap share the day's width: each gets the first free column
@@ -391,7 +480,7 @@ pub fn read_occurrences(
     let mut statement = connection.prepare(
         "SELECT events.id, events.title, events.location, calendars.colour, events.starts_at, events.ends_at,
                 events.is_all_day, events.time_zone, events.repeat_rule, events.skipped_starts,
-                events.from_message_id IS NOT NULL, events.alert_minutes_before
+                events.from_message_id IS NOT NULL, events.alert_minutes_before, events.notes
          FROM events JOIN calendars ON calendars.id = events.calendar_id
          WHERE calendars.is_shown AND events.deleted_at IS NULL AND events.starts_at < ?2
            AND (events.ends_at > ?1 OR events.repeat_rule != '' AND coalesce(events.repeats_until, ?1) >= ?1
@@ -412,6 +501,7 @@ pub fn read_occurrences(
                 repeats: false,
                 is_from_email: row.get(10)?,
                 alert_minutes_before: row.get(11)?,
+                notes: row.get(12)?,
             },
             row.get::<_, String>(7)?,
             row.get::<_, String>(8)?,
@@ -609,14 +699,15 @@ pub fn read_coming_up(connection: &Connection, now: &ZonedDateTime, most: usize)
         coming_up.last_mut().unwrap().1.event_id = occurrence.event_id;
     }
 
+    let finds_meetings = settings::is_on(connection, "find_meetings_in_mail")?;
     let mut statement = connection.prepare(&format!(
         "SELECT invitations.id, invitations.title, invitations.starts_at, invitations.ends_at, invitations.is_all_day,
                 invitations.location, messages.sender_name
          FROM invitations JOIN messages ON messages.id = invitations.message_id
-         WHERE invitations.starts_at < ?2 AND invitations.ends_at >= ?1 AND {NOT_IN_A_CALENDAR_YET}
+         WHERE ?3 AND invitations.starts_at < ?2 AND invitations.ends_at >= ?1 AND {NOT_IN_A_CALENDAR_YET}
          ORDER BY invitations.starts_at"
     ))?;
-    let invitations = statement.query_map(params![today_start, until], |row| {
+    let invitations = statement.query_map(params![today_start, until, finds_meetings], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,

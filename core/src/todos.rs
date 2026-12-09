@@ -23,6 +23,8 @@ pub struct TodoScreen {
     /// Open to-dos by when they are due: Overdue, Today, Tomorrow, This week, Later, No date.
     pub groups: Vec<TodoGroup>,
     pub done: Vec<TodoRow>,
+    /// Sent emails waiting for a reply, with a reminder to follow up.
+    pub waiting: Vec<crate::today::NoReplyYet>,
     pub day_choices: Vec<DayChoice>,
     pub colours: Vec<String>,
 }
@@ -268,6 +270,7 @@ pub fn read_todo_screen(connection: &Connection, list_id: Option<&str>, now: &Zo
         open_count,
         groups,
         done: done.into_iter().map(|(row, _)| row).collect(),
+        waiting: crate::today::read_no_reply_yet(connection, i64::MAX, now)?,
         day_choices: day_choices(today),
         colours: COLOURS.iter().map(|colour| colour.to_string()).collect(),
     })

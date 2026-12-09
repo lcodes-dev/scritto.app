@@ -1,11 +1,12 @@
 // Notes: the list, newest first, in a narrow column, with the picked note open
 // as a page beside it. A note's checklist items and "TODO:" lines are to-dos, listed
 // under it, and a note about an email links back to it.
-import { Scroll, Text, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import type { NoteRow } from "../core-types/NoteRow";
+import type { SourceEmail } from "../core-types/SourceEmail";
 import { NoteEditor } from "../NoteEditor";
-import { notes, noteSearch, searchNotes, showNote, shownNote, startNote } from "../store";
+import { draftReplyWithAiApp, notes, noteSearch, searchNotes, showConversation, showNote, shownNote, startNote } from "../store";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { PageHeader } from "../ui/Layout";
@@ -53,7 +54,10 @@ export function NotesPage() {
           <Each of={shownNote() ? [shownNote()!] : []} key={(note) => note.noteId}>
             {(note) => (
               <Scroll class="flex-1">
-                <View class="w-full max-w-[740px] self-center px-8 pb-10 pt-7">
+                <View class="w-full max-w-[740px] gap-3 self-center px-8 pb-10 pt-7">
+                  <If when={note().callHasEnded && !followUpsPutOff().includes(note().noteId) ? note().email : null}>
+                    {(email) => <DraftFollowUpStrip noteId={note().noteId} email={email()} />}
+                  </If>
                   <View class="rounded-(--radius-card) border border-border bg-card shadow-sm">
                     <NoteEditor note={note()} />
                   </View>
@@ -72,6 +76,31 @@ export function NotesPage() {
           </If>
         </View>
       </View>
+    </View>
+  );
+}
+
+/** Notes whose "Draft the follow-up" offer was put off with Not now. */
+const followUpsPutOff = signal<string[]>([]);
+
+/** Once the call a note was taken in is over: draft the follow-up to the email it came from. */
+function DraftFollowUpStrip(props: { noteId: string; email: SourceEmail }) {
+  return (
+    <View class="flex-row items-center gap-2.5 rounded-(--radius-card) border border-border bg-card px-4 py-2.5 shadow-sm">
+      <Icon name="sparkle" size={15} />
+      <Text class="flex-1 text-[13px] text-muted-foreground">
+        <Text class="font-semibold text-foreground">The call ended.</Text>
+        {` Draft the follow-up to ${props.email.senderName.split(" ")[0]} from this note?`}
+      </Text>
+      <Button label="Not now" look="quiet" onPress={() => followUpsPutOff.set([...followUpsPutOff(), props.noteId])} />
+      <Button
+        label="Draft reply"
+        look="primary"
+        onPress={() => {
+          showConversation(props.email.conversationId);
+          draftReplyWithAiApp(props.email.conversationId);
+        }}
+      />
     </View>
   );
 }

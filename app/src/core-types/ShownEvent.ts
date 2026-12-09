@@ -12,4 +12,12 @@ topMinute: number, bottomMinute: number,
 /**
  * Overlapping events sit side by side: this one's column, of `lane_count`.
  */
-lane: number, laneCount: number, isFromEmail: boolean, repeats: boolean, };
+lane: number, laneCount: number, isFromEmail: boolean, repeats: boolean, 
+/**
+ * The video call's address, found in its place or notes.
+ */
+joinAddress: string | null, 
+/**
+ * Starts within 15 minutes or is on now: the time to show Join.
+ */
+isStarting: boolean, };

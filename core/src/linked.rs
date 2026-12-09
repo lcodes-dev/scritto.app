@@ -81,7 +81,8 @@ pub fn read_events_of_the_notes_email(
 ) -> Result<Vec<LinkedItem>> {
     read_events(
         connection,
-        "events.from_message_id = (SELECT message_id FROM notes WHERE id = ?1)",
+        "(events.from_message_id = (SELECT message_id FROM notes WHERE id = ?1)
+          OR events.id = (SELECT event_id FROM notes WHERE id = ?1))",
         note_id,
         now,
     )

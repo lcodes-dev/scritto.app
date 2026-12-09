@@ -628,6 +628,15 @@ export function addInvitationToCalendar(invitationId: string) {
   Core.addInvitationToCalendar(invitationId);
 }
 
+export function ignoreInvitation(invitationId: string) {
+  Core.ignoreInvitation(invitationId);
+}
+
+/** Starts (or opens again) the notes for a call, and shows them. */
+export function startMeetingNote(eventId: string) {
+  showNote(Core.startMeetingNote(eventId) as string);
+}
+
 export function switchCalendarSetting(setting: string, isOn: boolean) {
   Core.switchSetting(setting, isOn);
   calendarScreen.set(readCalendarScreen());

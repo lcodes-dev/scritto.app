@@ -1,5 +1,5 @@
-// The search box and the chips in the Inbox header that narrow the list down:
-// one person, with attachments, a year and a month.
+// The filter box and the chips in the Inbox header that narrow the list down together:
+// words, any number of people, a year and a month, and only mail with attachments.
 import { signal, Text, View } from "nsh";
 import { Button as BaseButton, Input, Popover } from "nsh/base";
 import { changeFilters, clearFilters, filterChoices, filters } from "./store";
@@ -22,37 +22,45 @@ const MONTH_NAMES = [
 const POPUP_LOOK = "min-w-[200px] max-h-[360px] rounded-xl border border-border bg-card p-1.5 shadow-lg";
 const PERSON_ROW_LOOK = "h-8 flex-row items-center gap-2 rounded-md px-2 hover:bg-hover focus:bg-hover";
 
+/** The names of the people chosen, by address, for the People chip. */
+const chosenPeopleNames = signal<Record<string, string>>({});
+
 export function FilterChips() {
   const anyFilterIsOn = () => {
     const chosen = filters();
-    return Boolean(chosen.onlyWithAttachments || chosen.person || chosen.year || chosen.searchText);
+    return Boolean(chosen.onlyWithAttachments || chosen.people?.length || chosen.year || chosen.searchText);
   };
   return (
     <>
-      <View class="h-[30px] max-w-[420px] flex-1 flex-row items-center gap-1.5 rounded-(--radius) border border-border bg-card px-2.5">
-        <Icon name="search" size={15} />
+      <View class="h-[32px] max-w-[340px] flex-1 flex-row items-center gap-2 rounded-(--radius) border border-border bg-card px-2.5 shadow-sm">
+        <Icon name="filter" size={14} />
         <Input
           value={filters().searchText ?? ""}
           onChange={({ value }) => changeFilters({ searchText: value })}
-          placeholder="Search"
-          accessibilityLabel="Search all mail"
-          class="h-7 flex-1 text-[13.5px] text-foreground placeholder:text-faint"
+          placeholder="Filter inbox"
+          accessibilityLabel="Filter by words"
+          class="h-7 flex-1 text-[13px] text-foreground placeholder:text-faint"
         />
       </View>
-      <PersonChip />
+      <PeopleChip />
+      <DateChip />
       <BaseButton
         onPress={() => changeFilters({ onlyWithAttachments: !filters().onlyWithAttachments })}
         selected={Boolean(filters().onlyWithAttachments)}
-        accessibilityLabel="Has attachment"
-        tooltip="Has attachment"
+        accessibilityLabel="Only with attachments"
         class={chipLook(Boolean(filters().onlyWithAttachments))}
       >
-        <Icon name="attachment" size={14} color={filters().onlyWithAttachments ? "primary-soft-foreground" : "muted-foreground"} />
+        <Icon name="attachment" size={14} color={filters().onlyWithAttachments ? "foreground" : "muted-foreground"} />
+        <Text class={`text-[12.5px] ${filters().onlyWithAttachments ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+          Attachment
+        </Text>
+        <If when={filters().onlyWithAttachments}>
+          <Icon name="close" size={12} color="muted-foreground" />
+        </If>
       </BaseButton>
-      <DateChip />
       <If when={anyFilterIsOn()}>
-        <BaseButton onPress={clearFilters} accessibilityLabel="Clear filters" tooltip="Clear filters" class={chipLook(false)}>
-          <Icon name="close" size={14} />
+        <BaseButton onPress={clearFilters} accessibilityLabel="Clear filters" class="h-[32px] justify-center rounded-(--radius) px-2 hover:bg-hover">
+          <Text class="text-[12.5px] text-muted-foreground">Clear</Text>
         </BaseButton>
       </If>
     </>
@@ -60,20 +68,19 @@ export function FilterChips() {
 }
 
 function chipLook(isOn: boolean) {
-  const colors = isOn ? "border-transparent bg-primary-soft" : "border-border bg-card hover:bg-hover";
-  return `h-[30px] flex-row items-center gap-1 rounded-(--radius) border px-2 ${colors}`;
+  const colors = isOn ? "border-ring/40 bg-card" : "border-border bg-card hover:bg-hover";
+  return `h-[32px] flex-row items-center gap-1.5 rounded-(--radius) border px-2.5 shadow-sm ${colors}`;
 }
 
+/** A chip that opens its choices; once something is chosen it shows it, in place of its name. */
 function ChipFace(props: { label: string; icon: IconName; isOn: boolean }) {
   return (
     <View accessibilityLabel={props.label} class={chipLook(props.isOn)}>
-      <Icon name={props.icon} size={14} color={props.isOn ? "primary-soft-foreground" : "muted-foreground"} />
-      <Text
-        class={`line-clamp-1 max-w-[92px] text-[12.5px] ${props.isOn ? "font-medium text-primary-soft-foreground" : "text-muted-foreground"}`}
-      >
+      <Icon name={props.icon} size={14} color={props.isOn ? "foreground" : "muted-foreground"} />
+      <Text class={`line-clamp-1 max-w-[180px] text-[12.5px] ${props.isOn ? "font-medium text-foreground" : "text-muted-foreground"}`}>
         {props.label}
       </Text>
-      <Icon name="chevronDown" size={14} color={props.isOn ? "primary-soft-foreground" : "muted-foreground"} />
+      <Icon name="chevronDown" size={13} color="muted-foreground" />
     </View>
   );
 }
@@ -142,27 +149,23 @@ function GridChoice(props: { label: string; isChosen: boolean; onPress: () => vo
   );
 }
 
-/** Finds people by name or address as they are typed. */
-function PersonChip() {
-  const isOpen = signal(false);
+/** Finds people by name or address as they are typed; each one picked is added, or taken off again. */
+function PeopleChip() {
   const typed = signal("");
-  const choose = (person: string | null) => {
-    isOpen.set(false);
-    changeFilters({ person });
+  const people = () => filters().people ?? [];
+  const label = () => (people().length === 0 ? "People" : people().map((address) => chosenPeopleNames()[address] ?? address).join(", "));
+  const toggle = (name: string, address: string) => {
+    chosenPeopleNames.set({ ...chosenPeopleNames(), [address]: name });
+    const isChosen = people().includes(address);
+    changeFilters({ people: isChosen ? people().filter((chosen) => chosen !== address) : [...people(), address] });
   };
   return (
     <Popover
-      open={isOpen()}
-      onOpenChange={({ open }) => {
-        isOpen.set(open);
-        typed.set("");
-      }}
+      onOpenChange={() => typed.set("")}
       align="start"
       offset={4}
       popupClass={`${POPUP_LOOK} w-[280px] gap-0.5`}
-      trigger={
-        <ChipFace label={filters().person ?? "From"} icon="people" isOn={Boolean(filters().person)} />
-      }
+      trigger={<ChipFace label={label()} icon="people" isOn={people().length > 0} />}
     >
       <Input
         value={typed()}
@@ -172,15 +175,16 @@ function PersonChip() {
         accessibilityLabel="Find a person"
         class="mb-1 h-8 rounded-(--radius) border border-border bg-background px-2 text-[13px] text-foreground placeholder:text-faint"
       />
-      <If when={filters().person}>
-        <PersonRow name="Anyone" detail="" onPress={() => choose(null)} />
+      <If when={people().length > 0}>
+        <PersonRow name="Anyone" detail="" isChosen={false} onPress={() => changeFilters({ people: [] })} />
       </If>
       <Each of={filterChoices(typed()).people} key={(person) => person.emailAddress}>
         {(person) => (
           <PersonRow
             name={person().name}
             detail={person().emailAddress}
-            onPress={() => choose(person().emailAddress)}
+            isChosen={people().includes(person().emailAddress)}
+            onPress={() => toggle(person().name, person().emailAddress)}
           />
         )}
       </Each>
@@ -188,9 +192,14 @@ function PersonChip() {
   );
 }
 
-function PersonRow(props: { name: string; detail: string; onPress: () => void }) {
+function PersonRow(props: { name: string; detail: string; isChosen: boolean; onPress: () => void }) {
   return (
-    <BaseButton onPress={props.onPress} accessibilityLabel={props.name} class={PERSON_ROW_LOOK}>
+    <BaseButton onPress={props.onPress} selected={props.isChosen} accessibilityLabel={props.name} class={PERSON_ROW_LOOK}>
+      <View class="w-4">
+        <If when={props.isChosen}>
+          <Icon name="done" size={14} color="foreground" />
+        </If>
+      </View>
       <Text class="line-clamp-1 text-[13px] text-foreground">{props.name}</Text>
       <Text class="line-clamp-1 flex-1 text-xs text-faint">{props.detail}</Text>
     </BaseButton>

@@ -363,6 +363,11 @@ fn add_demo_plans(connection: &Connection, now: &ZonedDateTime) -> Result<()> {
         )?;
     }
     connection.execute(
+        "UPDATE events SET notes = 'Launch date: Anna wants January\nB2B price lists per customer\nhttps://meet.google.com/kfr-wqzt-bnd'
+         WHERE title = 'Call with Kiko'",
+        [],
+    )?;
+    connection.execute(
         "INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, updated_at)
          VALUES ('demo-holiday', ?1, 'demo-holiday', 'Holiday', ?2, ?3, 1, unixepoch())",
         params![personal, all_day_seconds(day(5)), all_day_seconds(day(6))],

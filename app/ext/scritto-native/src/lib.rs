@@ -495,6 +495,16 @@ impl Core {
         scritto()?.set_same_ai_permissions_for_every_account(is_on)
     }
 
+    /// Starts (or opens again) the notes for a call; gives the note's id.
+    pub fn start_meeting_note(event_id: String) -> Result<String> {
+        scritto()?.start_meeting_note(&event_id)
+    }
+
+    /// Ignore on a meeting found in mail: it is no longer offered.
+    pub fn ignore_invitation(invitation_id: String) -> Result<()> {
+        scritto()?.ignore_invitation(&invitation_id)
+    }
+
     /// Asks Claude Code or Codex to draft the reply; gives the app's name, or null when none may.
     pub fn draft_reply_with_ai_app(conversation_id: String) -> Result<Option<String>> {
         scritto()?.draft_reply_with_ai_app(&conversation_id)

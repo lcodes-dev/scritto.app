@@ -10,9 +10,9 @@ export type InboxFilters = { view: InboxView,
  */
 searchText: string, onlyUnread: boolean, onlyWithAttachments: boolean, accountId: string | null, 
 /**
- * Conversations with mail from or to this address.
+ * Conversations with mail from or to any of these addresses.
  */
-person: string | null, year: number | null, 
+people: Array<string>, year: number | null, 
 /**
  * 1 to 12, with `year`.
  */

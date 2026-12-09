@@ -77,3 +77,9 @@ pub struct EventFromInvitation {
     pub is_all_day: bool,
     pub location: String,
 }
+
+/// Ignore: the meeting is no longer offered, in Calendar or on Today.
+pub fn ignore_invitation(connection: &Connection, invitation_id: &str) -> Result<()> {
+    connection.execute("DELETE FROM invitations WHERE id = ?1", params![invitation_id])?;
+    Ok(())
+}

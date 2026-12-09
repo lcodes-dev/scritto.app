@@ -22,7 +22,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#F8F4EE",
+          "background": "#EBE4DA",
           "foreground": "#201D19",
           "card": "#FFFDF9",
           "card-foreground": "#201D19",
@@ -222,7 +222,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#EFF4EB",
+          "background": "#DEE5D9",
           "foreground": "#18291E",
           "card": "#FCFDF9",
           "card-foreground": "#18291E",
@@ -322,7 +322,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#EFF3FA",
+          "background": "#DDE3ED",
           "foreground": "#151F38",
           "card": "#FCFDFF",
           "card-foreground": "#151F38",
@@ -422,7 +422,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#FAEEE6",
+          "background": "#EDDDD1",
           "foreground": "#2B1710",
           "card": "#FFFBF7",
           "card-foreground": "#2B1710",
@@ -522,7 +522,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#F4EFF8",
+          "background": "#E5DDEB",
           "foreground": "#221A2D",
           "card": "#FEFCFF",
           "card-foreground": "#221A2D",
