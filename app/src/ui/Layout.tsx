@@ -1,6 +1,8 @@
 // The pieces every page is built from, so density, rows and labels match everywhere.
 import type { JSX } from "nsh";
 import { Image, Text, token, View } from "nsh";
+import { TitleBar } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import appLogo from "../../assets/app-icons/paper.svg";
 import { Icon, type IconName } from "./Icon";
 
@@ -21,18 +23,28 @@ export function WelcomeHeading() {
   );
 }
 
-/** The bar at the top of a page: its title, and whatever the page puts on the right. */
-export function PageHeader(props: { title: string; children?: JSX.Element }) {
+/** The bar at the top of a page, which is also the window's title bar: its title in the heading
+ * font, a quiet line beside it, and whatever the page puts on the right. */
+export function PageHeader(props: { title: string; subtitle?: JSX.Element; children?: JSX.Element }) {
   return (
-    <View class="h-[50px] flex-row items-center gap-1.5 border-b border-border bg-card px-4">
-      <Text role="header" class="mr-2 line-clamp-1 text-base font-semibold text-foreground" style={headingFont()}>
+    <TitleBar class="h-[56px] items-center gap-1.5 border-b border-border" style={pageHeaderPadding(20)}>
+      <Text role="header" class="mr-2 line-clamp-1 text-[20px] font-semibold text-foreground" style={headingFont()}>
         {props.title}
       </Text>
-      <View class="flex-1" />
+      <If when={props.subtitle}>
+        <Text class="mr-2 line-clamp-1 flex-1 text-[13px] text-muted-foreground">{props.subtitle!}</Text>
+      </If>
+      <If when={!props.subtitle}>
+        <View class="flex-1" />
+      </If>
       {props.children}
-    </View>
+    </TitleBar>
   );
 }
+
+/** Room at each end of a page's header, and at its right for the window's own buttons on Linux
+ * (on a Mac they sit over the sidebar). */
+export const pageHeaderPadding = (edge: number) => ({ paddingLeft: edge, paddingRight: edge + titleBar().right });
 
 /** The calm centered column pages show their content in. */
 export function PageColumn(props: { children?: JSX.Element }) {
@@ -58,6 +70,20 @@ export function SectionLabel(props: { text: string; count?: number }) {
 /** A rounded card holding rows. */
 export function Card(props: { children?: JSX.Element }) {
   return <View class="overflow-hidden rounded-(--radius-card) border border-border bg-card shadow-sm">{props.children}</View>;
+}
+
+/** A card with its title in its top bar, and whatever the card puts on the right of it. */
+export function TitledCard(props: { title: string; count?: number; right?: JSX.Element; children?: JSX.Element }) {
+  return (
+    <Card>
+      <View role="header" class="h-12 flex-row items-center gap-2 border-b border-border pl-4 pr-3">
+        <Text class="text-[14.5px] font-semibold text-foreground">{props.title}</Text>
+        <Text class="flex-1 text-[13px] text-faint">{props.count === undefined ? "" : String(props.count)}</Text>
+        {props.right}
+      </View>
+      {props.children}
+    </Card>
+  );
 }
 
 /** A heading inside a card, above its own group of rows. */

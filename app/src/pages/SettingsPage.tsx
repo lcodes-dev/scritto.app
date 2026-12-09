@@ -60,6 +60,14 @@ export function SettingsPage() {
               </View>
             </View>
           </Card>
+          <SectionLabel text="Connections" />
+          <Card>
+            <PageRow
+              name="Connections"
+              detail="Issues from GitHub, Jira, Linear and Todoist as to-dos; Claude Code and Codex"
+              target="connections"
+            />
+          </Card>
           <SectionLabel text="General" />
           <Card>
             <SwitchRow choice={switchNamed("notifications")} />

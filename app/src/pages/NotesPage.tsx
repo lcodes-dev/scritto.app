@@ -1,5 +1,5 @@
-// Notes: the list, newest first, with the picked note open in the editor
-// beside it. A note's checklist items and "TODO:" lines are to-dos, listed
+// Notes: the list, newest first, in a narrow column, with the picked note open
+// as a page beside it. A note's checklist items and "TODO:" lines are to-dos, listed
 // under it, and a note about an email links back to it.
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
@@ -17,9 +17,9 @@ export function NotesPage() {
         <Button label="New note" shortLabel="Note" icon="add" onPress={() => startNote(null, "")} />
       </PageHeader>
       <View class="flex-1 flex-row">
-        <Scroll class="flex-1">
-          <View class="w-full max-w-[640px] gap-0.5 self-center px-5 pb-10 pt-4">
-            <View class="mb-2 h-10 flex-row items-center gap-2 rounded-xl border border-border bg-card px-3">
+        <Scroll class="w-[300px] border-r border-border max-[860px]:flex-1 max-[860px]:border-r-0">
+          <View class="gap-0.5 px-2.5 pb-10 pt-3">
+            <View class="mb-1 h-9 flex-row items-center gap-2 rounded-(--radius) border border-border bg-card px-3 shadow-sm">
               <Icon name="search" size={16} color="faint" />
               <Input
                 value={noteSearch()}
@@ -32,10 +32,9 @@ export function NotesPage() {
             <Each of={notes().groups} key={(group) => group.title}>
               {(group) => (
                 <View>
-                  <View role="header" class="flex-row items-center gap-2 px-2 pb-1 pt-4">
-                    <Text class="text-xs font-semibold text-faint">{group().title}</Text>
-                    <Text class="text-xs text-faint">{String(group().rows.length)}</Text>
-                  </View>
+                  <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-faint">
+                    {group().title}
+                  </Text>
                   <Each of={group().rows} key={(row) => row.noteId}>
                     {(row) => <NoteRowView row={row()} />}
                   </Each>
@@ -49,10 +48,18 @@ export function NotesPage() {
             </If>
           </View>
         </Scroll>
-        <View class="w-[440px] border-l border-border bg-card max-[860px]:hidden">
+        <View class="flex-1 max-[860px]:hidden">
           {/* Keyed by the note, so the editor starts over when another one is picked. */}
           <Each of={shownNote() ? [shownNote()!] : []} key={(note) => note.noteId}>
-            {(note) => <NoteEditor note={note()} />}
+            {(note) => (
+              <Scroll class="flex-1">
+                <View class="w-full max-w-[740px] self-center px-8 pb-10 pt-7">
+                  <View class="rounded-(--radius-card) border border-border bg-card shadow-sm">
+                    <NoteEditor note={note()} />
+                  </View>
+                </View>
+              </Scroll>
+            )}
           </Each>
           <If when={!shownNote()}>
             <View class="flex-1 items-center justify-center gap-1.5 px-10">
@@ -77,14 +84,14 @@ function NoteRowView(props: { row: NoteRow }) {
       onPress={() => showNote(row().noteId)}
       selected={selected()}
       accessibilityLabel={row().title}
-      class="gap-0.5 rounded-lg border border-transparent px-3 py-2.5 hover:bg-hover selected:border-border selected:bg-card"
+      class="gap-0.5 rounded-(--radius) border border-transparent px-2.5 py-2 hover:bg-hover selected:border-border selected:bg-card selected:shadow-sm"
     >
       <View class="flex-row items-center gap-2">
-        <Text class="line-clamp-1 flex-1 text-[14px] font-semibold text-foreground">{row().title}</Text>
+        <Text class="line-clamp-1 flex-1 text-[13.5px] font-medium text-foreground">{row().title}</Text>
         <Text class="text-xs text-faint">{row().timeLabel}</Text>
       </View>
       <If when={row().preview}>
-        <Text class="line-clamp-1 text-[13px] text-muted-foreground">{row().preview}</Text>
+        <Text class="line-clamp-1 text-[12.5px] text-muted-foreground">{row().preview}</Text>
       </If>
       <If when={row().emailSender || row().todosLabel}>
         <View class="flex-row items-center gap-2.5 pt-0.5">

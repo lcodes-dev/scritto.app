@@ -50,6 +50,7 @@ import { THEMES } from "./themes";
 
 export type Page =
   | "today"
+  | "newSenders"
   | "inbox"
   | "later"
   | "todo"
@@ -697,6 +698,16 @@ export function openNotification(notificationId: string) {
   if (kind === "event") showEvent(id);
 }
 
+/** The conversation Claude Code or Codex is drafting a reply for, and which of them does. */
+export const replyBeingDrafted = signal<{ conversationId: string; appName: string } | null>(null);
+
+/** Draft reply: the AI app used last writes the draft in the background; it shows in the reply box. */
+export function draftReplyWithAiApp(conversationId: string) {
+  const appName = Core.draftReplyWithAiApp(conversationId) as string | null;
+  if (appName) replyBeingDrafted.set({ conversationId, appName });
+  else showConfirmation("To draft replies, connect Claude Code or Codex in Settings › Connections");
+}
+
 /** A message in the toast, with nothing to undo. */
 function showConfirmation(confirmation: string) {
   latestConfirmation.set({ confirmation, canBeUndone: false, draftToReopen: null, replyToMessageId: null });
@@ -854,7 +865,7 @@ function readScreensOnDisplay() {
   const draftIds = Core.takeDraftsToShow() as string[];
   if (draftIds.length > 0) draftsWrittenByAiApps.set(draftIds);
   sidebarScreen.set(readSidebarScreen());
-  if (currentPage() === "today") todayScreen.set(readTodayScreen());
+  if (currentPage() === "today" || currentPage() === "newSenders") todayScreen.set(readTodayScreen());
   if (currentPage() === "inbox" || currentPage() === "later" || currentPage() === "archivedAccount") {
     const rowsOnScreen = Math.max(inboxScreen().rows.length, INBOX_ROWS_PER_READ);
     inboxScreen.set(readInboxScreen(0, rowsOnScreen));

@@ -368,9 +368,6 @@ impl Scritto {
     pub fn perform_user_action(&self, action: UserAction) -> Result<ActionResult> {
         let result = user_actions::perform_user_action(&mut self.changes(), action)?;
         self.announce_change_by_person();
-        if let Some(message_id) = &result.reply_to_message_id {
-            self.ask_an_ai_app_for_a_reply_draft(message_id)?;
-        }
         Ok(result)
     }
 
@@ -951,29 +948,30 @@ impl Scritto {
         Ok(())
     }
 
-    /// When a to-do made from an email is done, the app used last drafts the
-    /// reply in the background, if the email's account allows reading and drafts.
-    fn ask_an_ai_app_for_a_reply_draft(&self, message_id: &str) -> Result<()> {
+    /// Asks the app used last (Claude Code or Codex) to draft the reply in the background, when the
+    /// person presses Draft reply. Gives the app's name, or None when no app may draft for this account.
+    pub fn draft_reply_with_ai_app(&self, conversation_id: &str) -> Result<Option<String>> {
         let connection = self.screens();
         if !settings::is_on(&connection, "mcp")? {
-            return Ok(());
+            return Ok(None);
         }
-        let (conversation_id, account_id): (String, String) = connection.query_row(
-            "SELECT conversation_id, account_id FROM messages WHERE id = ?1",
-            rusqlite::params![message_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+        let account_id: String = connection.query_row(
+            "SELECT account_id FROM messages WHERE conversation_id = ?1 LIMIT 1",
+            rusqlite::params![conversation_id],
+            |row| row.get(0),
         )?;
         let allows_it = ai_apps::account_allows(&connection, &account_id, AiPermission::Read)?
             && ai_apps::account_allows(&connection, &account_id, AiPermission::Draft)?;
-        let app = ai_apps::app_used_last(&connection)?;
-        if let (true, Some(app)) = (allows_it, app) {
-            std::thread::spawn(move || {
-                if let Some(mut command) = ai_apps::reply_draft_command(&app, &conversation_id) {
-                    let _ = command.status();
-                }
-            });
-        }
-        Ok(())
+        let Some(app) = ai_apps::app_used_last(&connection)?.filter(|_| allows_it) else {
+            return Ok(None);
+        };
+        let (app_name, conversation_id) = (app.clone(), conversation_id.to_owned());
+        std::thread::spawn(move || {
+            if let Some(mut command) = ai_apps::reply_draft_command(&app_name, &conversation_id) {
+                let _ = command.status();
+            }
+        });
+        Ok(Some(app))
     }
 
     pub(crate) fn show_draft_to_the_person(&self, draft_id: &str) {

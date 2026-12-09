@@ -22,7 +22,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#FFFDF9",
+          "background": "#F8F4EE",
           "foreground": "#201D19",
           "card": "#FFFDF9",
           "card-foreground": "#201D19",
@@ -64,7 +64,7 @@ export const THEMES: ThemeChoice[] = [
           "sidebar-border": "#E3DCD2"
         },
         "dark": {
-          "background": "#151412",
+          "background": "#0F0E0D",
           "foreground": "#F1ECE5",
           "card": "#1F1D1A",
           "card-foreground": "#F1ECE5",
@@ -122,7 +122,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#151412",
+          "background": "#0F0E0D",
           "foreground": "#F1ECE5",
           "card": "#1F1D1A",
           "card-foreground": "#F1ECE5",
@@ -164,7 +164,7 @@ export const THEMES: ThemeChoice[] = [
           "sidebar-border": "#2B2825"
         },
         "dark": {
-          "background": "#151412",
+          "background": "#0F0E0D",
           "foreground": "#F1ECE5",
           "card": "#1F1D1A",
           "card-foreground": "#F1ECE5",
@@ -222,7 +222,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#F8FAF5",
+          "background": "#EFF4EB",
           "foreground": "#18291E",
           "card": "#FCFDF9",
           "card-foreground": "#18291E",
@@ -264,7 +264,7 @@ export const THEMES: ThemeChoice[] = [
           "sidebar-border": "#CFDACC"
         },
         "dark": {
-          "background": "#121713",
+          "background": "#0D100D",
           "foreground": "#E8F0E9",
           "card": "#1A211C",
           "card-foreground": "#E8F0E9",
@@ -322,7 +322,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#F7F9FD",
+          "background": "#EFF3FA",
           "foreground": "#151F38",
           "card": "#FCFDFF",
           "card-foreground": "#151F38",
@@ -364,7 +364,7 @@ export const THEMES: ThemeChoice[] = [
           "sidebar-border": "#D0D8E7"
         },
         "dark": {
-          "background": "#12151D",
+          "background": "#0D0F16",
           "foreground": "#E9EDF7",
           "card": "#1A1F2B",
           "card-foreground": "#E9EDF7",
@@ -422,7 +422,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#FEF8F3",
+          "background": "#FAEEE6",
           "foreground": "#2B1710",
           "card": "#FFFBF7",
           "card-foreground": "#2B1710",
@@ -464,7 +464,7 @@ export const THEMES: ThemeChoice[] = [
           "sidebar-border": "#E7D0C2"
         },
         "dark": {
-          "background": "#181210",
+          "background": "#110D0B",
           "foreground": "#F6E9E2",
           "card": "#241B17",
           "card-foreground": "#F6E9E2",
@@ -522,7 +522,7 @@ export const THEMES: ThemeChoice[] = [
           "font-sans": "Geist"
         },
         "light": {
-          "background": "#FBF8FD",
+          "background": "#F4EFF8",
           "foreground": "#221A2D",
           "card": "#FEFCFF",
           "card-foreground": "#221A2D",
@@ -564,7 +564,7 @@ export const THEMES: ThemeChoice[] = [
           "sidebar-border": "#DCD0E5"
         },
         "dark": {
-          "background": "#15121B",
+          "background": "#100D14",
           "foreground": "#EFE9F7",
           "card": "#201B29",
           "card-foreground": "#EFE9F7",

@@ -1,7 +1,8 @@
 // A note in the native rich text editor: headings, bullets, checklists, bold,
 // italic and highlight. It saves a moment after each change; its checklist and
-// "TODO:" lines are to-dos. The Linked card shows its email and that email's events.
-import { cleanup, Scroll, signal, Text, View } from "nsh";
+// "TODO:" lines are to-dos. One quiet line shows its email and that email's events,
+// and a strip offers to draft the reply to that email from the note.
+import { cleanup, signal, Text, View } from "nsh";
 import {
   Button as BaseButton,
   command,
@@ -11,7 +12,6 @@ import {
   StarterKit,
 } from "nsh/base";
 import type { NoteDetail } from "./core-types/NoteDetail";
-import { LinkedCard, LinkedGroup, LinkedRow } from "./LinkedPanel";
 import { perform, saveNote, showConversation, showEvent } from "./store";
 import { Button } from "./ui/Button";
 import { Icon, type IconName } from "./ui/Icon";
@@ -55,8 +55,8 @@ export function NoteEditor(props: { note: NoteDetail }) {
   const linkedCount = () => note().events.length + (note().email ? 1 : 0);
 
   return (
-    <View class="flex-1 gap-3 px-5 pb-4 pt-5">
-      <View class="flex-row items-center gap-0.5 self-start rounded-[10px] border border-border bg-background p-0.5">
+    <View class="gap-3 px-14 pb-6 pt-5">
+      <View class="flex-row items-center gap-0.5 self-end rounded-[10px] border border-border bg-background p-0.5">
         <ToolButton label="Heading" text="H" textClass="font-semibold" isOn={isOn("heading", { level: 2 })} onPress={() => run(command("toggleHeading", { level: 2 }))} />
         <ToolButton label="Body text" text="Aa" textClass="font-semibold" isOn={isOn("paragraph")} onPress={() => run(command("setParagraph"))} />
         <View class="mx-1 h-4 w-px bg-border" />
@@ -67,7 +67,25 @@ export function NoteEditor(props: { note: NoteDetail }) {
         <ToolButton label="Italic" text="I" textClass="italic" isOn={isOn("italic")} onPress={() => run(command("toggleItalic"))} />
         <ToolButton label="Highlight" text="H" textClass="rounded-[3px] bg-warn-soft px-1 font-semibold" isOn={isOn("highlight")} onPress={() => run(command("toggleHighlight"))} />
       </View>
-      <Scroll class="flex-1">
+      <If when={linkedCount() > 0}>
+        <View class="flex-row flex-wrap items-center gap-x-1">
+          <Each of={note().events} key={(event) => event.id}>
+            {(event) => (
+              <LinkedPart icon="calendar" title={`${event().title} ${event().detail}`} onOpen={() => showEvent(event().id)} />
+            )}
+          </Each>
+          <If when={note().email}>
+            {(email) => (
+              <LinkedPart
+                icon="mail"
+                title={email().subject}
+                onOpen={() => showConversation(email().conversationId)}
+              />
+            )}
+          </If>
+        </View>
+      </If>
+      <View>
         <RichEditor
           editor={editor}
           onChange={saveSoon}
@@ -100,42 +118,26 @@ export function NoteEditor(props: { note: NoteDetail }) {
           }}
           styles={{ nodes: { "heading[level=1]": headingFont(), "heading[level=2]": headingFont() } }}
         />
-        <If when={linkedCount() > 0}>
-          <LinkedCard count={linkedCount()}>
-            <If when={note().events.length > 0}>
-              <LinkedGroup title="Event" icon="calendar">
-                <Each of={note().events} key={(event) => event.id}>
-                  {(event) => (
-                    <LinkedRow
-                      lead={<Icon name="calendar" size={15} />}
-                      title={event().title}
-                      detail={event().detail}
-                      onOpen={() => showEvent(event().id)}
-                    />
-                  )}
-                </Each>
-              </LinkedGroup>
-            </If>
-            <If when={note().email}>
-              {(email) => (
-                <LinkedGroup title="Email" icon="mail">
-                  <LinkedRow
-                    lead={<Icon name="mail" size={15} />}
-                    title={email().subject}
-                    detail={email().senderName}
-                    onOpen={() => showConversation(email().conversationId)}
-                  />
-                </LinkedGroup>
-              )}
-            </If>
-          </LinkedCard>
-        </If>
-      </Scroll>
+      </View>
       <View class="flex-row items-center border-t border-border pt-2.5">
         <Text class="flex-1 text-xs text-muted-foreground">{`Changed ${note().changedLabel}`}</Text>
         <Button label="Delete" icon="trash" look="danger" onPress={() => perform({ type: "deleteNote", noteId })} />
       </View>
     </View>
+  );
+}
+
+/** One thing the note is tied to, on the line above it: a press opens it. */
+function LinkedPart(props: { icon: IconName; title: string; onOpen: () => void }) {
+  return (
+    <BaseButton
+      onPress={props.onOpen}
+      accessibilityLabel={props.title}
+      class="flex-row items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-hover"
+    >
+      <Icon name={props.icon} size={13} color="primary" />
+      <Text class="text-[12.5px] text-primary">{props.title}</Text>
+    </BaseButton>
   );
 }
 

@@ -3,7 +3,7 @@
 // (oldest first, opening and folding on its own, with its own Reply and
 // Forward), then the reply box. The Linked panel sits beside it.
 import { effect, openUrl, Scroll, signal, Text, untracked, View, WebView, type WebViewRef } from "nsh";
-import { Button as BaseButton, Menu } from "nsh/base";
+import { Button as BaseButton, Menu, TitleBar } from "nsh/base";
 import type { AddressLine } from "../core-types/AddressLine";
 import type { ConversationMessage } from "../core-types/ConversationMessage";
 import type { ConversationScreen } from "../core-types/ConversationScreen";
@@ -15,6 +15,8 @@ import {
   bodyHtmlOf,
   closeConversation,
   discardDraft,
+  draftReplyWithAiApp,
+  replyBeingDrafted,
   filters,
   imagesAreLoadedIn,
   loadImagesIn,
@@ -41,9 +43,9 @@ import {
   toggleMessage,
 } from "../store";
 import { BundleBar } from "../BundleBar";
-import { openComposer, writeEmail } from "../Composer";
+import { FOLLOW_UP_CHOICES, openComposer, writeEmail } from "../Composer";
 import { LaterPopover } from "../LaterPopover";
-import { LinkedPanel } from "../LinkedPanel";
+import { LinkedLine } from "../LinkedPanel";
 import { AddFromEmailPopover } from "../PlanPopovers";
 import { AttachmentCard, AttachmentPills } from "../ui/Attachment";
 import { Avatar } from "../ui/Avatar";
@@ -62,7 +64,7 @@ import {
   QuotedBelow,
 } from "../ui/EmailEditor";
 import { Icon } from "../ui/Icon";
-import { COLUMN_WIDTH, headingFont } from "../ui/Layout";
+import { COLUMN_WIDTH, headingFont, pageHeaderPadding } from "../ui/Layout";
 import { MENU_POPUP_CLASS, TextMenuItem } from "../ui/TextMenuItem";
 
 /** The size of every email's text, open or folded. */
@@ -98,6 +100,7 @@ function pageForEmailBody(bodyHtml: string) {
 
 const BACK_LABELS: Record<Page, string> = {
   today: "Today",
+  newSenders: "New senders",
   inbox: "Inbox",
   later: "Later",
   todo: "To-do",
@@ -114,7 +117,6 @@ const BACK_LABELS: Record<Page, string> = {
   archivedAccount: "Back",
 };
 
-const LINKED_PANEL_WIDTH = 290;
 /** A little wider than the lists, for reading. */
 const READING_WIDTH = COLUMN_WIDTH + 80;
 
@@ -139,7 +141,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
   const showsSeveralAccounts = () => sidebar().accounts.length > 1;
   return (
     <View class="absolute inset-0 bg-background">
-      <View class="h-[50px] flex-row items-center gap-0.5 border-b border-border bg-card px-4">
+      <TitleBar class="h-[56px] items-center gap-0.5 border-b border-border" style={pageHeaderPadding(16)}>
         <Button
           label={BACK_LABELS[page()]}
           icon="back"
@@ -178,7 +180,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
         />
         <View class="flex-1" />
         <MoreMenu conversation={props.conversation} />
-      </View>
+      </TitleBar>
 
       <View class="flex-1 flex-row">
         <Scroll class="flex-1">
@@ -191,7 +193,7 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
                 </View>
               </If>
               <View class="flex-row items-end gap-3">
-                <Text role="header" class="flex-1 text-[24px] font-semibold text-foreground" style={headingFont()}>
+                <Text role="header" class="flex-1 text-[28px] font-semibold leading-tight text-foreground" style={headingFont()}>
                   {props.conversation.subject}
                 </Text>
                 <If when={props.conversation.messages.length > 1}>
@@ -203,6 +205,9 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
                   />
                 </If>
               </View>
+              <If when={hasLinked()}>
+                <LinkedLine items={props.conversation.linked} />
+              </If>
             </View>
             <If when={shown().bundle || shown().canUnsubscribe || shown().isUnsubscribed}>
               <BundleBar conversation={props.conversation} />
@@ -221,22 +226,6 @@ export function ConversationPage(props: { conversation: ConversationScreen }) {
             <ReplyBox conversation={props.conversation} />
           </View>
         </Scroll>
-        <If when={hasLinked()}>
-          <View class="pr-6 pt-6" style={{ width: LINKED_PANEL_WIDTH + 24 }}>
-            <LinkedPanel
-              items={props.conversation.linked}
-              footer={
-                <AddFromEmailPopover
-                  messageId={shown().messageId}
-                  subject={props.conversation.subject}
-                  onNote={noteAboutEmail}
-                  issuesToLink={props.conversation.issuesToLink}
-                  label="Add or link"
-                />
-              }
-            />
-          </View>
-        </If>
       </View>
     </View>
   );
@@ -588,6 +577,9 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
   let draftId: string | null = null;
   /** Whether the reply's signature and quote go below what is written. */
   const includesBelow = signal(true);
+  /** Folded, the box is one line with Draft reply and Reply; it opens to write. */
+  const isOpen = signal(false);
+  const followUpAfterDays = signal(0);
   const theDraft = () => (draftId ??= startDraft({ type: "reply", messageId: props.messageId, toEveryone: false }));
   /** The signature and quote: the draft's, or what one will have. */
   const below = () => {
@@ -607,14 +599,29 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
       senderId.set(draft.senderAddressId);
       attachments.set(draft.attachments);
       editor.setContent(docked.doc as never, "json");
+      isOpen.set(true);
       editor.focus();
     });
   });
 
   const shown = () => props.conversation.shownMessage;
   const suggested = () => props.conversation.suggestedReply;
+  const isBeingDrafted = () => replyBeingDrafted()?.conversationId === props.conversation.conversationId;
   const useSuggestedReply = () => {
     editor.setContent(suggested()?.text ?? "");
+    editor.focus();
+  };
+  // A draft asked for with Draft reply opens the box with its text in it.
+  effect(() => {
+    if (!suggested() || !isBeingDrafted()) return;
+    untracked(() => {
+      replyBeingDrafted.set(null);
+      isOpen.set(true);
+      useSuggestedReply();
+    });
+  });
+  const open = () => {
+    isOpen.set(true);
     editor.focus();
   };
   /** Puts the text, its styled version and the sender in the draft, the
@@ -625,7 +632,12 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
     if (!draft) return null;
     const written = editor.getText();
     const below = includesBelow() ? draft.below : "";
-    saveDraft(id, { ...draft, senderAddressId: senderId(), body: below ? `${written}\n${below}` : written });
+    saveDraft(id, {
+      ...draft,
+      senderAddressId: senderId(),
+      body: below ? `${written}\n${below}` : written,
+      followUpAfterDays: followUpAfterDays(),
+    });
     // The core swaps the signature when the sender changed.
     const belowNow = includesBelow() ? (readDraftScreen(id)?.below ?? "") : "";
     saveDraftHtml(id, `${editor.getHTML()}${belowAsHtml(belowNow)}`);
@@ -633,6 +645,8 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
   };
   const clear = () => {
     draftId = null;
+    isOpen.set(false);
+    followUpAfterDays.set(0);
     includesBelow.set(true);
     attachments.set([]);
     editor.setContent("");
@@ -672,9 +686,38 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
   const placeholder = () =>
     suggested()?.text ?? (shown().senderName === "Me" ? "Write a reply…" : `Reply to ${shown().senderName}…`);
 
+  const replyTo = () => (shown().senderName === "Me" ? "Write a reply…" : `Reply to ${shown().senderName}…`);
   return (
+    <If
+      when={isOpen()}
+      else={
+        <View class="rounded-(--radius-card) border border-border bg-card shadow-sm">
+          <View class="flex-row items-center gap-2 py-2 pl-3 pr-2">
+            <BaseButton onPress={open} accessibilityLabel={replyTo()} class="flex-1 flex-row items-center gap-2.5 py-1">
+              <Avatar name={shown().senderName} size={22} />
+              <Text class="text-[13.5px] text-faint">{replyTo()}</Text>
+            </BaseButton>
+            <Button
+              label={isBeingDrafted() ? `${replyBeingDrafted()!.appName} is drafting…` : "Draft reply"}
+              icon="write"
+              hint="Claude Code or Codex writes a draft for you to check"
+              onPress={() => draftReplyWithAiApp(props.conversation.conversationId)}
+            />
+            <Button label="Reply" look="primary" onPress={open} />
+          </View>
+          <If when={props.conversation.linked.length > 0}>
+            <View class="flex-row items-center gap-1.5 border-t border-border px-4 py-2">
+              <Icon name="link" size={13} color="faint" />
+              <Text class="line-clamp-1 flex-1 text-xs text-muted-foreground">
+                {`A draft would use ${props.conversation.linked.map((item) => item.title).join(", ")}`}
+              </Text>
+            </View>
+          </If>
+        </View>
+      }
+    >
     <View
-      class="rounded-xl border border-border bg-card shadow-sm"
+      class="rounded-(--radius-card) border border-border bg-card shadow-sm"
       onFileDragEnter={drag.enter}
       onFileDragLeave={drag.leave}
       onFileDrop={async (drop) => {
@@ -724,9 +767,26 @@ function QuickReply(props: { conversation: ConversationScreen; messageId: string
             }}
           />
         </View>
+        <Menu
+          popupClass={`${MENU_POPUP_CLASS} min-w-[300px]`}
+          placement="top"
+          offset={4}
+          trigger={
+            <PopupTrigger
+              label={FOLLOW_UP_CHOICES.find((choice) => choice.days === followUpAfterDays())?.shortLabel ?? ""}
+              icon="later"
+              look="quiet"
+            />
+          }
+        >
+          <Each of={FOLLOW_UP_CHOICES}>
+            {(choice) => <TextMenuItem label={choice().label} onSelect={() => followUpAfterDays.set(choice().days)} />}
+          </Each>
+        </Menu>
         <Button label="Send" look="confirm" onPress={send} hint="Undo is possible for a few seconds" />
       </View>
     </View>
+    </If>
   );
 }
 

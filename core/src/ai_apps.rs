@@ -328,7 +328,7 @@ pub fn app_used_last(connection: &Connection) -> Result<Option<String>> {
 /// It looks for the app with the person's shell PATH, so call it off the main thread.
 pub fn reply_draft_command(app_name: &str, conversation_id: &str) -> Option<Command> {
     let prompt = format!(
-        "A to-do made from an email in Scritto is done, so the person may want to reply. \
+        "The person asked for a draft of their reply to an email in Scritto. \
          Use the scritto tools: read conversation {conversation_id} with read_conversation, \
          then draft the reply with write_reply. Write it as the person, short, in the language \
          and tone of the conversation, and say what was done if the to-dos or notes show it. \

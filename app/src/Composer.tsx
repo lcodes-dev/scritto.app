@@ -38,10 +38,14 @@ import {
 import { Icon } from "./ui/Icon";
 import { MENU_POPUP_CLASS, TextMenuItem } from "./ui/TextMenuItem";
 
-const FOLLOW_UP_CHOICES = [
-  { days: 0, label: "No reminder" },
-  { days: 3, label: "Remind me in 3 days if nobody replies" },
-  { days: 7, label: "Remind me in a week if nobody replies" },
+/** When Today reminds the person of an email nobody replied to. */
+export const FOLLOW_UP_CHOICES = [
+  { days: 0, label: "No reminder", shortLabel: "No follow-up" },
+  { days: 1, label: "Remind me tomorrow if nobody replies", shortLabel: "Follow up tomorrow" },
+  { days: 2, label: "Remind me in 2 days if nobody replies", shortLabel: "Follow up in 2 days" },
+  { days: 3, label: "Remind me in 3 days if nobody replies", shortLabel: "Follow up in 3 days" },
+  { days: 7, label: "Remind me in a week if nobody replies", shortLabel: "Follow up in a week" },
+  { days: 14, label: "Remind me in 2 weeks if nobody replies", shortLabel: "Follow up in 2 weeks" },
 ];
 
 export function writeEmail(newDraft: NewDraft) {

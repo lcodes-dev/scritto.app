@@ -7,7 +7,7 @@
       "font-sans": "Geist"
     },
     "light": {
-      "background": "#FFFDF9",
+      "background": "#F8F4EE",
       "foreground": "#201D19",
       "card": "#FFFDF9",
       "card-foreground": "#201D19",
@@ -49,7 +49,7 @@
       "sidebar-border": "#E3DCD2"
     },
     "dark": {
-      "background": "#151412",
+      "background": "#0F0E0D",
       "foreground": "#F1ECE5",
       "card": "#1F1D1A",
       "card-foreground": "#F1ECE5",

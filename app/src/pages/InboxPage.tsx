@@ -4,11 +4,11 @@ import { List, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { InboxRow } from "../core-types/InboxRow";
 import { FilterChips } from "../FilterChips";
-import { NewSenderRow } from "../NewSenderRow";
 import {
   archivedAccountId,
   exportAccountAsMbox,
   filters,
+  goToPage,
   inbox,
   loadMoreInboxRows,
   page,
@@ -55,19 +55,14 @@ export function InboxPage() {
               {(accountId) => <ArchiveNote accountId={accountId()} />}
             </If>
             <If when={inbox().newSenders.length > 0}>
-              <SectionLabel text="New senders" count={inbox().newSenders.length} />
-              <Card>
-                <Each of={inbox().newSenders} key={(sender) => sender.senderAddress}>
-                  {(sender, index) => <NewSenderRow sender={sender()} isFirst={index() === 0} />}
-                </Each>
-              </Card>
+              <NewSendersLine />
             </If>
           </View>
         }
         footer={
           <View class="w-full self-center px-6" style={COLUMN_STYLE}>
             <If when={inbox().bundles.length > 0}>
-              <SectionLabel text="Bundles" />
+              <View class="h-4" />
               <Card>
                 <Each of={inbox().bundles} key={(card) => card.bundle}>
                   {(card) => <BundleRow card={card()} />}
@@ -96,6 +91,33 @@ export function InboxPage() {
         )}
       </List>
     </View>
+  );
+}
+
+/** Who wrote for the first time, in one line; Review lets them in or blocks them. */
+function NewSendersLine() {
+  const senders = () => inbox().newSenders;
+  const names = () => {
+    const shown = senders().slice(0, 2).map((sender) => sender.senderName);
+    const more = senders().length - shown.length;
+    return more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(" and ");
+  };
+  return (
+    <BaseButton
+      onPress={() => goToPage("newSenders")}
+      accessibilityLabel={`${senders().length} new senders: ${names()}. Review`}
+      class="mt-4 flex-row items-center gap-3 rounded-(--radius-card) border border-border bg-card px-4 py-3 shadow-sm hover:bg-hover"
+    >
+      <View class="h-7 w-7 items-center justify-center rounded-full border border-border">
+        <Icon name="people" size={14} color="muted-foreground" />
+      </View>
+      <Text class="line-clamp-1 flex-1 text-[13px] text-muted-foreground">
+        <Text class="font-semibold text-foreground">{`${senders().length} new ${senders().length === 1 ? "sender" : "senders"}`}</Text>
+        {` · ${names()} waiting to be let in`}
+      </Text>
+      <Text class="text-[13px] font-medium text-primary">Review</Text>
+      <Icon name="next" size={14} color="primary" />
+    </BaseButton>
   );
 }
 

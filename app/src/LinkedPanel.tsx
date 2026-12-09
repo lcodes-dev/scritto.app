@@ -1,11 +1,10 @@
-// The Linked card beside a conversation, a to-do or a note: what is tied to it, by kind.
+// What is tied to a conversation, a to-do or a note: a quiet line under a conversation's
+// subject, and the Linked card beside a to-do or a note.
 import type { JSX } from "nsh";
 import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { LinkedItem } from "./core-types/LinkedItem";
-import { perform, showEvent, showNote, showTodo, unlinkIssueFromEmail } from "./store";
-import { Button } from "./ui/Button";
-import { DoneCheck } from "./ui/DoneCheck";
+import { showEvent, showNote, showTodo } from "./store";
 import { Icon, type IconName } from "./ui/Icon";
 
 export function LinkedCard(props: { count: number; children: JSX.Element; footer?: JSX.Element }) {
@@ -64,73 +63,40 @@ export function LinkedRow(props: {
   );
 }
 
-const GROUPS: { kind: string; title: string; icon: IconName }[] = [
-  { kind: "issue", title: "Issues", icon: "link" },
-  { kind: "todo", title: "To-dos", icon: "todo" },
-  { kind: "event", title: "Events", icon: "calendar" },
-  { kind: "note", title: "Notes", icon: "note" },
-];
+const KIND_ICONS: Record<string, IconName> = { issue: "link", todo: "todo", event: "calendar", note: "note" };
 
-/** The conversation's Linked card: its issues and to-dos (both ticked off here), events and notes. */
-export function LinkedPanel(props: { items: LinkedItem[]; footer: JSX.Element }) {
-  const itemsOf = (kind: string) => props.items.filter((item) => item.kind === kind);
-  return (
-    <View class="w-[270px] self-start">
-      <LinkedCard count={props.items.length} footer={props.footer}>
-        <Each of={GROUPS.filter((group) => itemsOf(group.kind).length > 0)} key={(group) => group.kind}>
-          {(group) => (
-            <LinkedGroup title={group().title} icon={group().icon}>
-              <Each of={itemsOf(group().kind)} key={(item) => item.id}>
-                {(item) => <ConversationLinkedRow item={item()} />}
-              </Each>
-            </LinkedGroup>
-          )}
-        </Each>
-      </LinkedCard>
-    </View>
-  );
-}
-
-function ConversationLinkedRow(props: { item: LinkedItem }) {
-  const isTodoOrIssue = () => props.item.kind === "todo" || props.item.kind === "issue";
-  const open = () => {
-    if (isTodoOrIssue()) showTodo(props.item.id);
-    if (props.item.kind === "event") showEvent(props.item.id);
-    if (props.item.kind === "note") showNote(props.item.id);
+/** What is tied to a conversation, on one quiet line under its subject: a press opens it. */
+export function LinkedLine(props: { items: LinkedItem[] }) {
+  const open = (item: LinkedItem) => {
+    if (item.kind === "todo" || item.kind === "issue") showTodo(item.id);
+    if (item.kind === "event") showEvent(item.id);
+    if (item.kind === "note") showNote(item.id);
   };
   return (
-    <LinkedRow
-      lead={
-        <If
-          when={isTodoOrIssue()}
-          else={<Icon name={props.item.kind === "event" ? "calendar" : "note"} size={15} color="muted-foreground" />}
-        >
-          <DoneCheck
-            isDone={props.item.isDone}
-            colour="#9aa0aa"
-            size={15}
-            label={props.item.title}
-            onChange={(isDone) => perform({ type: isDone ? "markTodoDone" : "markTodoNotDone", todoId: props.item.id })}
-          />
-        </If>
-      }
-      title={props.item.title}
-      detail={props.item.detail}
-      onOpen={open}
-      isDone={props.item.isDone}
-      isDue={props.item.isDue}
-      detailIsQuote={props.item.kind === "note"}
-      action={
-        <If when={props.item.kind === "issue"}>
-          <Button
-            label={`Unlink ${props.item.title}`}
-            icon="close"
-            look="quiet"
-            hideLabel
-            onPress={() => unlinkIssueFromEmail(props.item.id)}
-          />
-        </If>
-      }
-    />
+    <View class="flex-row flex-wrap items-center gap-x-1 gap-y-0.5">
+      <Each of={props.items} key={(item) => `${item.kind} ${item.id}`}>
+        {(item, index) => (
+          <View class="flex-row items-center gap-1">
+            <If when={index() > 0}>
+              <Text class="text-xs text-faint">·</Text>
+            </If>
+            <BaseButton
+              onPress={() => open(item())}
+              accessibilityLabel={item().detail ? `${item().title}, ${item().detail}` : item().title}
+              tooltip={item().detail || undefined}
+              class="flex-row items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-hover"
+            >
+              <Icon name={KIND_ICONS[item().kind] ?? "link"} size={13} color="faint" />
+              <Text class={`text-[12.5px] ${item().isDone ? "text-faint line-through" : "text-muted-foreground"}`}>
+                {item().title}
+              </Text>
+              <If when={item().kind === "event" || item().isDue}>
+                <Text class={`text-[12.5px] ${item().isDue ? "text-warn" : "text-faint"}`}>{item().detail}</Text>
+              </If>
+            </BaseButton>
+          </View>
+        )}
+      </Each>
+    </View>
   );
 }

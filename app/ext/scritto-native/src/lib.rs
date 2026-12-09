@@ -495,6 +495,11 @@ impl Core {
         scritto()?.set_same_ai_permissions_for_every_account(is_on)
     }
 
+    /// Asks Claude Code or Codex to draft the reply; gives the app's name, or null when none may.
+    pub fn draft_reply_with_ai_app(conversation_id: String) -> Result<Option<String>> {
+        scritto()?.draft_reply_with_ai_app(&conversation_id)
+    }
+
     /// Deletes the draft, to-do or note Claude Code or Codex made.
     pub fn undo_ai_activity(activity_id: String) -> Result<()> {
         scritto()?.undo_ai_activity(&activity_id)

@@ -1,7 +1,7 @@
-// The sidebar: search and the one compose button, the pages, the accounts with their unread
-// mail, the trial's days left, Settings, and how syncing goes.
-import { platform, Text, View } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+// The sidebar: the app's name, search and the one compose button, the pages, the accounts
+// with their unread mail, the trial's days left, Settings, and how syncing goes.
+import { Image, platform, Text, View } from "nsh";
+import { Button as BaseButton, TitleBar } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import type { SidebarAccount } from "./core-types/SidebarAccount";
 import {
@@ -20,7 +20,9 @@ import {
 } from "./store";
 import { writeEmail } from "./Composer";
 import { daysLeftText } from "./pages/LicencePage";
+import appLogo from "../assets/app-icons/paper.svg";
 import { Icon, type IconName } from "./ui/Icon";
+import { headingFont } from "./ui/Layout";
 
 function SidebarItem(props: {
   label: string;
@@ -129,22 +131,6 @@ function AccountItem(props: { account: SidebarAccount }) {
   );
 }
 
-/** Asks the servers for new mail now, beside New message. Spins while an account syncs. */
-function CheckMailButton() {
-  const isSyncing = () => sidebar().accounts.some((account) => account.isSyncing);
-  return (
-    <BaseButton
-      onPress={checkForNewMail}
-      accessibilityLabel="Check for new mail"
-      accessibilityHint="Shift-Command-N"
-      tooltip={isSyncing() ? "Checking for new mail…" : "Check for new mail (⇧⌘N)"}
-      class="h-[34px] w-[34px] items-center justify-center rounded-(--radius) border border-sidebar-border bg-sidebar-control hover:bg-sidebar-hover"
-    >
-      <Icon name="sync" color={isSyncing() ? "sidebar-muted" : "sidebar-foreground"} />
-    </BaseButton>
-  );
-}
-
 /** The one button that starts a new email, beside Search. */
 function ComposeButton() {
   return (
@@ -160,17 +146,29 @@ function ComposeButton() {
   );
 }
 
-/** How syncing goes, at the foot of the sidebar: a problem is named, and opens Settings. */
+/** How syncing goes, at the foot of the sidebar: pressed, it checks for new mail now (and spins
+ * while an account syncs). A problem is named, and opens Settings. */
 function SyncStatus() {
   const accountWithProblem = () => sidebar().accounts.find((account) => account.hasSyncProblem);
+  const isSyncing = () => sidebar().accounts.some((account) => account.isSyncing);
   return (
     <If
       when={accountWithProblem()}
       else={
-        <View class="flex-row items-center gap-2 p-2.5">
-          <View class="h-2 w-2 rounded-full bg-ok" />
-          <Text class="text-xs text-sidebar-muted">Synced · works offline</Text>
-        </View>
+        <BaseButton
+          onPress={checkForNewMail}
+          accessibilityLabel="Check for new mail"
+          accessibilityHint="Shift-Command-N"
+          tooltip="Check for new mail (⇧⌘N)"
+          class="flex-row items-center gap-2 rounded-(--radius) p-2.5 hover:bg-sidebar-hover"
+        >
+          <If when={isSyncing()} else={<View class="mx-0.5 h-2 w-2 rounded-full bg-ok" />}>
+            <Icon name="sync" size={12} color="sidebar-muted" />
+          </If>
+          <Text class="line-clamp-1 flex-1 text-xs text-sidebar-muted">
+            {isSyncing() ? "Checking for new mail…" : "On this computer · works offline"}
+          </Text>
+        </BaseButton>
       }
     >
       {(account) => (
@@ -207,7 +205,13 @@ function TrialStatus() {
 export function Sidebar() {
   const inboxOfEveryAccount = () => page() === "inbox" && !filters().accountId;
   return (
-    <View class="w-[236px] gap-px border-r border-sidebar-border bg-sidebar px-2.5 py-3 max-[640px]:hidden">
+    <View class="w-[236px] gap-px border-r border-sidebar-border bg-sidebar px-2.5 pb-3 max-[640px]:hidden">
+      <TitleBar class="-mx-2.5 mb-2 h-[56px] items-center gap-2 px-4">
+        <Image src={appLogo} accessibilityElementsHidden style={{ width: 20, height: 20 }} />
+        <Text class="text-[17px] font-semibold text-sidebar-foreground" style={headingFont()}>
+          Scritto
+        </Text>
+      </TitleBar>
       <View class="mb-2.5 flex-row gap-1.5">
         <BaseButton
           onPress={openCommandPalette}
@@ -221,7 +225,6 @@ export function Sidebar() {
             {platform.os === "macos" ? "⌘K" : "Ctrl K"}
           </Text>
         </BaseButton>
-        <CheckMailButton />
         <ComposeButton />
       </View>
       <PageItem label="Today" icon="today" target="today" count={sidebar().thingsNeedingYou} countIsStrong />
@@ -235,17 +238,15 @@ export function Sidebar() {
       <PageItem label="To-do" icon="todo" target="todo" />
       <PageItem label="Calendar" icon="calendar" target="calendar" />
       <PageItem label="Notes" icon="note" target="notes" />
-      <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-semibold text-sidebar-faint">
+      <Text role="header" class="px-2.5 pb-1 pt-5 text-xs font-medium text-sidebar-faint">
         Accounts
       </Text>
       <Each of={sidebar().accounts} key={(account) => account.accountId}>
         {(account) => <AccountItem account={account()} />}
       </Each>
-      <PageItem label="Add account" icon="add" target="addAccount" />
       <View class="flex-1" />
       <View class="-mx-2.5 mb-2 border-t border-sidebar-border" />
       <TrialStatus />
-      <PageItem label="Connections" icon="plug" target="connections" />
       <PageItem label="Settings" icon="settings" target="settings" />
       <SyncStatus />
     </View>

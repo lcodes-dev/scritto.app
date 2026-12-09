@@ -16,6 +16,7 @@ import { ConnectionsPage } from "./src/pages/ConnectionsPage";
 import { ConversationPage } from "./src/pages/ConversationPage";
 import { InboxPage } from "./src/pages/InboxPage";
 import { LicencePage } from "./src/pages/LicencePage";
+import { NewSendersPage } from "./src/pages/NewSendersPage";
 import { NotesPage } from "./src/pages/NotesPage";
 import { RulesPage } from "./src/pages/RulesPage";
 import { BlockedSendersPage } from "./src/pages/BlockedSendersPage";
@@ -96,6 +97,9 @@ function CurrentPage() {
       <If when={page() === "today"}>
         <TodayPage />
       </If>
+      <If when={page() === "newSenders"}>
+        <NewSendersPage />
+      </If>
       <If when={page() === "inbox" || page() === "later" || page() === "archivedAccount"}>
         <InboxPage />
       </If>
@@ -136,23 +140,9 @@ function CurrentPage() {
   );
 }
 
-/** The window's top bar, in the theme's colours: the sidebar's over the
- * sidebar (with the window's buttons), the page header's over the page. */
-function AppTitleBar() {
-  const showsSidebar = () => licence().isLicensed && hasAccounts();
-  return (
-    <TitleBar class={showsSidebar() ? "bg-sidebar max-[640px]:bg-card" : "bg-background"}>
-      <If when={showsSidebar()}>
-        <View class="absolute bottom-0 left-[236px] right-0 top-0 border-l border-sidebar-border bg-card max-[640px]:left-0 max-[640px]:border-l-0" />
-      </If>
-    </TitleBar>
-  );
-}
-
 function App() {
   return (
     <View class="flex-1">
-      <AppTitleBar />
       <AppContent />
     </View>
   );
@@ -164,6 +154,7 @@ function AppContent() {
       when={licence().isLicensed}
       else={
         <View class="flex-1 bg-background">
+          <TitleBar />
           <LicencePage />
         </View>
       }
@@ -175,7 +166,12 @@ function AppContent() {
 
 function MailApp() {
   return (
-    <If when={hasAccounts()} else={<View class="flex-1 bg-background"><AddAccountPage isWelcome /></View>}>
+    <If when={hasAccounts()} else={
+        <View class="flex-1 bg-background">
+          <TitleBar />
+          <AddAccountPage isWelcome />
+        </View>
+      }>
       <View class="flex-1 flex-row bg-background">
         <Sidebar />
         <View class="flex-1">
@@ -190,7 +186,7 @@ function MailApp() {
 }
 
 mount(() => (
-  <Window id="main" title="Scritto" titleBar={{ style: "hidden" }} defaultSize={{ width: 1100, height: 760 }} minSize={{ width: 480, height: 480 }}>
+  <Window id="main" title="Scritto" titleBar={{ style: "hidden" }} defaultSize={{ width: 1400, height: 940 }} minSize={{ width: 480, height: 480 }}>
     <App />
   </Window>
 ));
