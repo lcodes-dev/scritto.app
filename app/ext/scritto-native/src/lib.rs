@@ -453,6 +453,16 @@ impl Core {
         scritto()?.start_note(from_message_id.as_deref(), &passage)
     }
 
+    /// Starts a note with this title; returns its id.
+    pub fn start_titled_note(title: String) -> Result<String> {
+        scritto()?.start_titled_note(&title)
+    }
+
+    /// What the words typed in the command palette would add, and the mail, to-dos and notes they find.
+    pub fn read_quick_capture(typed: String) -> Result<JsonValue> {
+        to_json(scritto()?.read_quick_capture(&typed)?)
+    }
+
     /// Keeps the editor's document (JSON); its to-do lines become to-dos.
     pub fn save_note(note_id: String, document: String) -> Result<()> {
         scritto()?.save_note(&note_id, &document)

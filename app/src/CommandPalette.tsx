@@ -1,11 +1,20 @@
-// ⌘K / Ctrl+K: every command in one searchable list. The commands for the
-// open conversation only show while one is open, and come first.
-import { Text, View } from "nsh";
-import { Command, type CommandItem, Dialog } from "nsh/base";
+// ⌘K / Ctrl+K: quick capture and search. Typed words become a to-do, event or
+// note ("call Anna tomorrow 10"), and find mail, to-dos and notes; the app's
+// commands show below them. The commands for the open conversation come first.
+import { keymap, signal, Text, View } from "nsh";
+import { Button as Pressable, Command, type CommandItem, Dialog } from "nsh/base";
 import { promptForUpdate } from "nsh/updater";
+import type { QuickCapture } from "./core-types/QuickCapture";
 import {
   addEvent,
   addRule,
+  addTodo,
+  addTodoWithTime,
+  showConversation,
+  showNote,
+  showTodo,
+  readQuickCapture,
+  startTitledNote,
   calendar,
   closeCommandPalette,
   commandPaletteIsOpen,
@@ -18,9 +27,92 @@ import {
   showInboxOf,
 } from "./store";
 import { undoLastAction, writeEmail } from "./Composer";
-import { Icon } from "./ui/Icon";
+import { Avatar } from "./ui/Avatar";
+import { Icon, type IconName } from "./ui/Icon";
 
-type PaletteCommand = CommandItem & { run: () => void };
+type PaletteCommand = CommandItem & { run: () => void; detail?: string; timeLabel?: string; icon?: IconName; person?: string };
+
+type CaptureKind = "todo" | "event" | "note";
+
+const CAPTURE_KINDS: { kind: CaptureKind; label: string; icon: IconName }[] = [
+  { kind: "todo", label: "To-do", icon: "todo" },
+  { kind: "event", label: "Event", icon: "calendar" },
+  { kind: "note", label: "Note", icon: "note" },
+];
+
+const typed = signal("");
+const captureKind = signal<CaptureKind>("todo");
+
+function closePalette() {
+  typed.set("");
+  captureKind.set("todo");
+  closeCommandPalette();
+}
+
+/** Adds what was typed as the chosen kind; returns how to open it. */
+function addCapture(capture: QuickCapture): () => void {
+  const kind = captureKind();
+  if (kind === "event") {
+    const today = calendar().today;
+    return () => addEvent({ title: capture.title, day: capture.day ?? today, starts: capture.time ?? "", fromMessageId: null });
+  }
+  if (kind === "note") {
+    const noteId = startTitledNote(capture.title);
+    return () => showNote(noteId);
+  }
+  if (capture.startsAt !== null) {
+    const todoId = addTodoWithTime(capture.title, Number(capture.startsAt), null);
+    return () => showTodo(todoId);
+  }
+  const todoId = addTodo({ typed: typed(), listId: null, fromMessageId: null, dueOn: null });
+  return () => showTodo(todoId);
+}
+
+function addTypedAndClose(thenOpen: boolean) {
+  const capture = quickCapture();
+  if (!capture?.title) return;
+  const open = addCapture(capture);
+  closePalette();
+  if (thenOpen) open();
+}
+
+const quickCapture = () => (typed().trim() ? readQuickCapture(typed()) : null);
+
+function capturedFinds(capture: QuickCapture): PaletteCommand[] {
+  return [
+    ...capture.mail.map((row) => ({
+      id: `mail-${row.conversationId}`,
+      label: row.senderNames,
+      detail: `${row.subject} · ${row.preview}`,
+      timeLabel: row.timeLabel,
+      person: row.senderNames,
+      group: `Mail  ${capture.mailCount}`,
+      run: () => showConversation(row.conversationId),
+    })),
+    ...capture.todos.map((todo) => ({
+      id: `todo-${todo.todoId}`,
+      label: todo.title,
+      timeLabel: todo.dueLabel,
+      icon: "todo" as const,
+      group: `To-do  ${capture.todos.length}`,
+      run: () => showTodo(todo.todoId),
+    })),
+    ...capture.notes.map((note) => ({
+      id: `note-${note.noteId}`,
+      label: note.title,
+      detail: note.preview,
+      timeLabel: note.timeLabel,
+      icon: "note" as const,
+      group: `Notes  ${capture.notes.length}`,
+      run: () => showNote(note.noteId),
+    })),
+  ];
+}
+
+function matchesTyped(command: PaletteCommand, words: string) {
+  const lowered = words.trim().toLowerCase();
+  return [command.label, ...(command.keywords ?? [])].some((text) => text.toLowerCase().includes(lowered));
+}
 
 function addEventInTheNextHour() {
   const nextHour = Math.min(new Date().getHours() + 1, 23);
@@ -154,47 +246,199 @@ function paletteCommands(): PaletteCommand[] {
 }
 
 export function CommandPalette() {
-  const commands = () => paletteCommands();
+  const capture = () => quickCapture();
+  const items = (): PaletteCommand[] => {
+    const shown = capture();
+    if (!shown) return paletteCommands();
+    const captureItem: PaletteCommand[] = shown.title
+      ? [{ id: "capture", label: shown.title, run: () => addTypedAndClose(false) }]
+      : [];
+    const commands = paletteCommands()
+      .filter((command) => matchesTyped(command, typed()))
+      .map((command) => ({ ...command, group: "Commands" }));
+    return [...captureItem, ...capturedFinds(shown), ...commands];
+  };
   return (
     <Dialog
       open={commandPaletteIsOpen()}
       animation="fade"
-      accessibilityLabel="Commands"
+      accessibilityLabel="Search and add"
       onOpenChange={({ open }) => {
-        if (!open) closeCommandPalette();
+        if (!open) closePalette();
       }}
-      style={{ justifyContent: "flex-start", paddingTop: 90 }}
+      style={{ justifyContent: "flex-start", paddingTop: 72 }}
     >
-      <View class="w-[520px] self-center overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+      <View class="w-[660px] self-center overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
         <Command
-          items={commands()}
+          items={items()}
+          filterable={false}
+          onQueryChange={({ query }) => typed.set(query)}
           autoFocus
-          placeholder="Type a command"
-          accessibilityLabel="Commands"
-          searchBarClass="h-11 flex-row items-center gap-2 border-b border-border px-3"
-          searchClass="flex-1 text-[14px] text-foreground placeholder:text-faint"
-          searchPrefix={<Icon name="search" size={15} color="faint" />}
-          listClass="max-h-[340px] p-1.5"
-          groupClass="px-2 pb-1 pt-2 text-xs font-semibold text-faint"
-          itemClass="h-8 flex-row items-center rounded-md px-2 focus:bg-selected"
-          renderItem={(entry) => (
-            <View class="w-[488px] flex-row items-center justify-between">
-              <Text class="text-[13.5px] text-foreground">{entry.label}</Text>
-              <If when={entry.shortcutLabel}>
-                {(shortcut) => <Text class="text-xs text-faint">{shortcut()}</Text>}
+          placeholder="Search, or type a to-do like “call Anna tomorrow 10”"
+          accessibilityLabel="Found and commands"
+          searchAccessibilityLabel="Search or add"
+          searchBarClass="h-14 flex-row items-center gap-3 border-b border-border px-5"
+          searchClass="flex-1 text-[16px] text-foreground placeholder:text-faint"
+          searchPrefix={<Icon name="search" size={17} color="faint" />}
+          searchSuffix={<KeyCap label="esc" />}
+          listClass="max-h-[480px] p-2"
+          groupClass="px-3 pb-1.5 pt-3 text-[12.5px] font-semibold text-muted-foreground"
+          itemClass="min-h-10 flex-row items-center rounded-lg px-3 focus:bg-hover"
+          renderItem={(entry) => {
+            const command = () => items().find((item) => item.id === entry.id);
+            return (
+              <If when={entry.id === "capture" ? capture() : null} else={<CommandRow entry={entry} command={command()} />}>
+                {(shown) => <CaptureCard capture={shown()} />}
               </If>
-            </View>
-          )}
-          empty={<Text class="p-4 text-center text-[13px] text-muted-foreground">No command matches.</Text>}
-          onSelect={({ id }) => {
-            closeCommandPalette();
-            commands()
-              .find((command) => command.id === id)
-              ?.run();
+            );
           }}
-          onCancel={closeCommandPalette}
+          empty={<Text class="p-5 text-center text-[13px] text-muted-foreground">Nothing matches.</Text>}
+          footer={<PaletteFooter />}
+          onSelect={({ id }) => {
+            const chosen = items().find((command) => command.id === id);
+            if (id !== "capture") closePalette();
+            chosen?.run();
+          }}
+          onCancel={closePalette}
         />
       </View>
     </Dialog>
   );
+}
+
+function CommandRow(props: { entry: { label: string; shortcutLabel?: string | null }; command?: PaletteCommand }) {
+  return (
+    <View class="w-[612px] flex-row items-center gap-3 py-1.5">
+      <If when={props.command?.person}>{(person) => <Avatar name={person()} size={24} />}</If>
+      <If when={props.command?.icon}>
+        {(icon) => (
+          <View class="size-6 items-center justify-center rounded-md bg-muted">
+            <Icon name={icon()} size={14} color="muted-foreground" />
+          </View>
+        )}
+      </If>
+      <Text class="line-clamp-1 shrink-0 text-[14px] font-medium text-foreground">
+        {props.entry.label}
+      </Text>
+      <Text class="line-clamp-1 flex-1 text-[13.5px] text-muted-foreground">
+        {props.command?.detail ?? ""}
+      </Text>
+      <If when={props.command?.timeLabel || props.entry.shortcutLabel}>
+        {(label) => <Text class="font-mono text-[12px] text-faint">{label()}</Text>}
+      </If>
+    </View>
+  );
+}
+
+/** What the typed words would add: a to-do, an event or a note, with when it is. */
+function CaptureCard(props: { capture: QuickCapture }) {
+  const kind = () => CAPTURE_KINDS.find((choice) => choice.kind === captureKind())!;
+  return (
+    <View class="my-1 w-[612px] gap-3 rounded-xl border border-border bg-muted/40 p-4">
+      <TabTogglesCaptureKind />
+      <View class="flex-row items-start gap-3">
+        <View class="size-9 items-center justify-center rounded-lg bg-primary-soft">
+          <Icon name={kind().icon} size={17} color="primary-soft-foreground" />
+        </View>
+        <View class="flex-1 gap-1.5">
+          <Text class="text-[16px] font-semibold text-foreground">{sentenceCase(props.capture.title)}</Text>
+          <If when={props.capture.whenLabel}>
+            {(whenLabel) => (
+              <View class="flex-row items-center gap-1.5 self-start rounded-md border border-border bg-card px-2 py-0.5">
+                <Icon name="calendar" size={13} color="muted-foreground" />
+                <Text class="text-[12.5px] text-foreground">{whenLabel()}</Text>
+              </View>
+            )}
+          </If>
+          <If when={props.capture.calendarLabel}>
+            {(calendarLabel) => <Text class="text-[12.5px] text-muted-foreground">{calendarLabel()}</Text>}
+          </If>
+        </View>
+        <View class="flex-row rounded-lg bg-muted p-0.5">
+          <Each of={CAPTURE_KINDS}>
+            {(choice) => (
+              <Pressable
+                onPress={() => captureKind.set(choice().kind)}
+                accessibilityLabel={choice().label}
+                class={`h-7 flex-row items-center gap-1.5 rounded-md px-2.5 ${captureKind() === choice().kind ? "bg-card shadow-sm" : ""}`}
+              >
+                <Icon name={choice().icon} size={13} color={captureKind() === choice().kind ? "foreground" : "muted-foreground"} />
+                <Text class={`text-[12.5px] ${captureKind() === choice().kind ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+                  {choice().label}
+                </Text>
+              </Pressable>
+            )}
+          </Each>
+        </View>
+      </View>
+      <View class="flex-row items-center gap-2 border-t border-border pt-3">
+        <Text class="flex-1 text-[12.5px] text-muted-foreground">Keep typing to change it, like “at 15” or “Monday”</Text>
+        <Pressable
+          onPress={() => addTypedAndClose(true)}
+          accessibilityLabel="Add and open"
+          class="h-7 flex-row items-center gap-2 rounded-md border border-border bg-card px-2.5 hover:bg-hover"
+        >
+          <Text class="text-[12.5px] font-medium text-foreground">Add and open</Text>
+          <KeyCap label={keymap.label("mod+enter")} />
+        </Pressable>
+        <Pressable
+          onPress={() => addTypedAndClose(false)}
+          accessibilityLabel={`Add ${kind().label.toLowerCase()}`}
+          class="h-7 flex-row items-center gap-2 rounded-md bg-primary px-2.5 hover:opacity-90"
+        >
+          <Text class="text-[12.5px] font-semibold text-primary-foreground">{`Add ${kind().label.toLowerCase()}`}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** While the capture card shows: Tab picks the next kind, mod+Return adds and opens. */
+function TabTogglesCaptureKind() {
+  keymap.bind(
+    "tab",
+    () => {
+      const next = (CAPTURE_KINDS.findIndex((choice) => choice.kind === captureKind()) + 1) % CAPTURE_KINDS.length;
+      captureKind.set(CAPTURE_KINDS[next].kind);
+    },
+    { when: "always", overFocused: true },
+  );
+  keymap.bind("mod+enter", () => addTypedAndClose(true), { when: "always", overFocused: true });
+  return null;
+}
+
+function PaletteFooter() {
+  return (
+    <View class="h-10 flex-row items-center gap-4 border-t border-border bg-muted/40 px-4">
+      <View class="flex-1 flex-row items-center gap-1.5">
+        <View class="size-1.5 rounded-full bg-ok" />
+        <Text class="text-[12px] text-muted-foreground">Searched on this computer</Text>
+      </View>
+      <KeyHint keys="↑↓" label="Results" />
+      <KeyHint keys="Tab" label="Type" />
+      <KeyHint keys="↵" label="Add" />
+      <KeyHint keys="esc" label="Close" />
+    </View>
+  );
+}
+
+function KeyHint(props: { keys: string; label: string }) {
+  return (
+    <View class="flex-row items-center gap-1.5">
+      <KeyCap label={props.keys} />
+      <Text class="text-[12px] text-muted-foreground">{props.label}</Text>
+    </View>
+  );
+}
+
+function KeyCap(props: { label: string }) {
+  return (
+    <View class="rounded border border-border bg-card px-1.5 py-px">
+      <Text class="font-mono text-[11px] text-muted-foreground">{props.label}</Text>
+    </View>
+  );
+}
+
+function sentenceCase(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

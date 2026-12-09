@@ -931,3 +931,17 @@ fn a_removed_account_takes_its_mail_with_it() {
     assert!(search.rows.iter().all(|row| row.account_color == kept.color));
     assert!(inbox.rows.iter().all(|row| row.account_color == kept.color));
 }
+
+#[test]
+fn quick_capture_reads_the_time_and_finds_what_the_named_person_is_in() {
+    let (_profile, scritto) = demo_with_messages(30);
+
+    let capture = scritto.read_quick_capture("call Anna tomorrow 10").unwrap();
+
+    assert_eq!(capture.title, "call Anna");
+    assert_eq!(capture.day.as_deref(), Some("2026-12-04"));
+    assert_eq!(capture.time.as_deref(), Some("10:00"));
+    assert_eq!(capture.when_label, "Tomorrow, 10:00");
+    assert_eq!(capture.calendar_label, "Free then");
+    assert!(capture.mail_count > 0);
+}

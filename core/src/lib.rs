@@ -32,6 +32,7 @@ mod notes;
 mod notifications;
 mod outbox;
 mod phishing_hints;
+mod quick_capture;
 mod remote_images;
 mod repeats;
 mod rules;
@@ -90,6 +91,7 @@ pub use licence::{LicenceScreen, make_code as make_licence_code};
 pub use linked::LinkedItem;
 pub use notes::{NoteDetail, NoteGroup, NoteRow, NotesScreen};
 pub use notifications::DueNotification;
+pub use quick_capture::{FoundTodo, QuickCapture};
 pub use rules::{NewRule, RuleChoice, RuleRow, RulesScreen};
 pub use sender_addresses::{AccountSenderAddresses, SenderAddress, SenderAddressesScreen};
 pub use senders::NewSender;
@@ -573,6 +575,12 @@ impl Scritto {
         Ok(note_id)
     }
 
+    pub fn start_titled_note(&self, title: &str) -> Result<String> {
+        let note_id = notes::start_titled_note(&self.changes(), title, &self.now())?;
+        self.announce_change();
+        Ok(note_id)
+    }
+
     /// Starts (or opens again) the notes for a call, from Calendar's "Take notes for this call?".
     pub fn start_meeting_note(&self, event_id: &str) -> Result<String> {
         let note_id = notes::start_meeting_note(&self.changes(), event_id, &self.now())?;
@@ -664,6 +672,11 @@ impl Scritto {
     /// The to-do as the detail panel shows it, or None once it's deleted.
     pub fn read_todo_detail(&self, todo_id: &str) -> Result<Option<TodoDetail>> {
         todos::read_todo_detail(&self.screens(), todo_id, &self.now())
+    }
+
+    /// What the words typed in ⌘K would add, and what they find.
+    pub fn read_quick_capture(&self, typed: &str) -> Result<QuickCapture> {
+        quick_capture::read_quick_capture(&self.screens(), typed, &self.now())
     }
 
     /// The day and list the typed words name, shown while typing.

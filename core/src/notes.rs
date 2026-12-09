@@ -209,6 +209,15 @@ pub fn start_note(
     insert_note(connection, from_message_id, blocks, now)
 }
 
+/// Starts a note with a title, from ⌘K.
+pub fn start_titled_note(connection: &Connection, title: &str, now: &ZonedDateTime) -> Result<String> {
+    let blocks = vec![
+        text_block("heading", json!({ "level": 1 }), title.trim()),
+        text_block("paragraph", Value::Null, ""),
+    ];
+    insert_note(connection, None, blocks, now)
+}
+
 /// Notes for a call, linked to its event and the email it came from: its title, then its
 /// agenda from the invite's notes, then a checklist to fill in. An earlier note for it is reused.
 pub fn start_meeting_note(connection: &Connection, event_id: &str, now: &ZonedDateTime) -> Result<String> {

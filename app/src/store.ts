@@ -31,6 +31,7 @@ import type { ReplySenders } from "./core-types/ReplySenders";
 import type { NewEvent } from "./core-types/NewEvent";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
 import type { NewTodo } from "./core-types/NewTodo";
+import type { QuickCapture } from "./core-types/QuickCapture";
 import type { NoteDetail } from "./core-types/NoteDetail";
 import type { NotesScreen } from "./core-types/NotesScreen";
 import type { NewRule } from "./core-types/NewRule";
@@ -619,8 +620,9 @@ export function blockTime(todoId: string) {
 
 /** A reminder: a to-do with a time. */
 export function addTodoWithTime(title: string, remindAt: number, fromMessageId: string | null) {
-  Core.addTodoWithTime(title, remindAt, fromMessageId);
+  const todoId = Core.addTodoWithTime(title, remindAt, fromMessageId) as string;
   askToShowNotifications();
+  return todoId;
 }
 
 /** Puts an event invited to by email in the calendar. */
@@ -809,6 +811,15 @@ export function closeNote() {
 /** Starts a note, about an email and quoting a passage of it when given them, and shows it. */
 export function startNote(fromMessageId: string | null, passage: string) {
   showNote(Core.startNote(fromMessageId, passage) as string);
+}
+
+export function startTitledNote(title: string) {
+  return Core.startTitledNote(title) as string;
+}
+
+/** What the words typed in ⌘K would add, and the mail, to-dos and notes they find. */
+export function readQuickCapture(typed: string) {
+  return Core.readQuickCapture(typed) as QuickCapture;
 }
 
 export function saveNote(noteId: string, document: string) {
