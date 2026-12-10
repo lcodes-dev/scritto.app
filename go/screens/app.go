@@ -29,6 +29,7 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		resetTodoState()
 		resetCalendarState()
 		resetNotesState()
+		sendersDecided = screenSignal(0)
 		store.ctx = ctx
 		store.keepScreensUpToDate(ctx)
 		bindKeys()

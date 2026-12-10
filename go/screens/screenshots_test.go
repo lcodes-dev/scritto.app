@@ -79,6 +79,8 @@ func TestTakeScreenshots(t *testing.T) {
 			showTodo(screen.Groups[0].Rows[0].TodoID)
 		}
 		save("03-todo-open")
+		store.goToPage(newSendersPage)
+		save("07-new-senders")
 		opened := []struct {
 			key   ui.Key
 			click string
