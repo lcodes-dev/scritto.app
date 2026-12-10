@@ -83,6 +83,8 @@ func TestTakeScreenshots(t *testing.T) {
 		save("07-new-senders")
 		store.goToPage(settingsPage)
 		save("07-settings")
+		store.goToPage(connectionsPage)
+		save("07-settings-connections")
 		opened := []struct {
 			key   ui.Key
 			click string
