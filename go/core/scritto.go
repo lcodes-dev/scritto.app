@@ -35,7 +35,9 @@ type Scritto struct {
 	mcpKeyFile            string
 	connectsInstalledApps bool
 	mcpListeningSince     *int64
-	licenceServer         string
+	// mcpPort is where the MCP server listens; tests use another, as Scritto may be open.
+	mcpPort       int
+	licenceServer string
 	// computer is how the licence server knows this computer; see thisComputer.
 	computer string
 	// bundleModelAddress is where the bundle model downloads from; empty doesn't use it (tests).
@@ -76,6 +78,7 @@ func OpenScritto(profileFolder string) (*Scritto, error) {
 		licenceServer:     licenceServer,
 		computer:          computer,
 		bundleModelStatus: "Downloads in the background, 135 MB",
+		mcpPort:           standardMCPPort,
 	}, nil
 }
 
