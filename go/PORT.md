@@ -21,8 +21,9 @@ MyGo (https://mygo.run, v1.0.0-beta.10) native UI. `main` is untouched.
 ## Gaps to solve ourselves
 
 - OAuth sign-in: no MyGo helper; own loopback flow (as in Rust).
-- Bundle model (multilingual-e5-small ONNX via tract): no pure-Go runtime.
-  Plan: own int8 BERT forward pass and XLM-R unigram tokenizer in Go.
+- Bundle model (multilingual-e5-small ONNX via tract): no pure-Go runtime,
+  so `go/core/onnx` reads the ONNX file and runs the operators this model uses,
+  and `go/core/unigram` is the XLM-R tokenizer (same ids as Hugging Face's).
 - SQLite without cgo: modernc.org/sqlite.
 - Hyprland/Omarchy: not tested by MyGo; needs a Linux run.
 
@@ -33,8 +34,9 @@ every Rust core module. The Scritto object is `scritto.go` (fields, open),
 `scritto_screens.go` (what screens read and actions change) and
 `scritto_sync.go` (sync loops, sending, browser sign-in, AI apps).
 `mcp_server.go` and `mcp_bridge.go` (run by `go/cmd/scritto-mcp`) are the
-MCP server and its stdio bridge. `bundle_model.go` downloads and checks the
-model but can't run it yet: bundles go by the headers until it can.
+MCP server and its stdio bridge. `bundle_model.go` downloads the model and runs it
+with `core/onnx` (about 50 ms a message). On 300 of Lorenzo's messages it agrees
+with the Rust app on 286; the others were near ties (closeness within 0.002).
 
 Sync: own IMAP client (`go/imap`), mail_sync, JMAP, CalDAV, calendar sync,
 SMTP sending. Tests with fake IMAP and SMTP servers (`fake_*_test.go`) port
@@ -62,24 +64,21 @@ palette. `go test ./screens -run TestTakeScreenshots` with
 `SCRITTO_SCREENSHOTS=<folder>` saves light and dark screenshots of each, to
 compare with `app/screenshots`.
 
-The app: `go/cmd/scritto`. `go/tools/build-mac-local.sh <file>` builds it with
-the client ids from `.env.local`, the test licence key and the local licence
-server. It opens `SCRITTO_PROFILE`, or `~/Library/Application Support/app.scritto.go/profile`
+The app: `go/cmd/scritto`, described in `go/mygo.json`, icon in
+`go/resources/icon.png`. `go/tools/build-mac-local.sh` builds
+`go/build/darwin-<arch>/Scritto.app` with `mygo build`, the client ids from
+`.env.local`, the test licence key and the local licence server, and puts
+`scritto-mcp` beside the executable. The icon chosen in Settings shows in the Dock. It opens `SCRITTO_PROFILE`, or `~/Library/Application Support/app.scritto.go/profile`
 (never the Rust app's folder). Tried on Lorenzo's Mac with a copy of the Rust
 profile (SQLite `.backup` of the live database, `cp -c` of messages and the
 model) and MCP switched off in the copy, so Claude Code keeps using the Rust app.
 
 ## Next
 
-1. Signal writes inside effects (store.go, palette.go) and a read outside a
-   binding (conversation.go) that MyGo warns about at run time.
-2. Core tests not ported yet: jmap_sync, calendars, connections, licence,
+1. Core tests not ported yet: jmap_sync, calendars, connections, licence,
    thunderbird_import, demo_mailbox snapshots (fake JMAP, CalDAV and work
    servers to port from core/tests/support).
-3. Bundle model inference: own int8 BERT forward pass (read the ONNX file
-   with a small protobuf reader) and the XLM-R unigram tokenizer.
-4. Composer: pasting and dropping files, scaling pictures down. A .app bundle
-   with the icon, so the Keychain asks once for the app and not the binary.
+2. A run on Linux (Hyprland/Omarchy) and Windows.
 
 Tests: the MCP server listens on another port in tests (`UseMCPPort`),
 as the real Scritto may be open on 47823.

@@ -12,10 +12,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
+
+	"scritto/core/onnx"
+	"scritto/core/unigram"
 )
 
 // ModelFile is a file of the model, and the SHA-256 its download must have.
@@ -34,16 +38,147 @@ var bundleModelFiles = []ModelFile{
 
 const messagesReadAtOnce = 50
 
-// errModelCantRunYet: the Go version downloads the model but can't run it yet; bundles go by the headers.
-var errModelCantRunYet = errors.New("the bundle model can't run in this version yet")
+const embeddingSize = 384
+const longestTextInTokens = 256
 
-// bundleGuesser tells "newsletters", "notifications", or "" for mail from a person.
-type bundleGuesser interface {
-	guessBundle(text string) (string, error)
+// bundleExamples are examples of each kind of mail, in a few languages; the model knows the rest.
+var bundleExamples = []struct {
+	bundle   string
+	examples []string
+}{
+	{"newsletters", []string{
+		"The Weekly Desk: five stories you missed this week",
+		"Our autumn sale starts today, 30% off everything",
+		"Issue 142 of the design newsletter: typography, tools and links",
+		"New on the blog: how we rebuilt our pricing page",
+		"La newsletter di dicembre: novità, eventi e offerte",
+		"Ihr wöchentlicher Newsletter mit den besten Angeboten",
+		"Les nouveautés du mois et nos offres exclusives",
+		"Últimas noticias y promociones de esta semana",
+	}},
+	{"notifications", []string{
+		"Your order has shipped and will arrive on Thursday",
+		"Your verification code is 482913",
+		"New sign-in to your account from a Mac in Milan",
+		"Your invoice for November is ready to download",
+		"Anna commented on your pull request",
+		"Il tuo pacco è stato consegnato",
+		"Ihre Zahlung wurde erfolgreich verarbeitet",
+		"Votre mot de passe a été modifié",
+		"Recordatorio: tu cita es mañana a las 10:00",
+	}},
+	{"", []string{
+		"Hi Lorenzo, are you free for dinner on Friday? Let me know",
+		"Can we move our call to Tuesday afternoon?",
+		"Here are my notes from the meeting, what do you think about the second point?",
+		"Thanks for the quote, we would like to go ahead with phase two",
+		"Ciao, ti mando le foto del weekend, ci sentiamo stasera?",
+		"Hallo, hast du am Wochenende Zeit? Ich würde gern vorbeikommen",
+		"Salut, est-ce qu'on peut se voir lundi pour en parler ?",
+		"Hola, ¿me puedes mandar el contrato firmado cuando puedas?",
+	}},
 }
 
-func loadBundleModel(folder string) (bundleGuesser, error) {
-	return nil, errModelCantRunYet
+// bundleModel compares mail with each kind of mail, as the average meaning of its examples.
+type bundleModel struct {
+	tokenizer *unigram.Tokenizer
+	network   *onnx.Model
+	kinds     []kindOfMail
+}
+
+type kindOfMail struct {
+	bundle  string
+	meaning []float32
+}
+
+func loadBundleModel(folder string) (*bundleModel, error) {
+	tokenizer, err := unigram.Load(filepath.Join(folder, bundleModelFiles[1].Name))
+	if err != nil {
+		return nil, err
+	}
+	network, err := onnx.Load(filepath.Join(folder, bundleModelFiles[0].Name))
+	if err != nil {
+		return nil, err
+	}
+	model := &bundleModel{tokenizer: tokenizer, network: network}
+	for _, kind := range bundleExamples {
+		sum := make([]float32, embeddingSize)
+		for _, example := range kind.examples {
+			meaning, err := model.meaningOf(example)
+			if err != nil {
+				return nil, err
+			}
+			for dimension, value := range meaning {
+				sum[dimension] += value
+			}
+		}
+		model.kinds = append(model.kinds, kindOfMail{bundle: kind.bundle, meaning: normalized(sum)})
+	}
+	return model, nil
+}
+
+// guessBundle tells "newsletters", "notifications", or "" for mail from a person.
+func (model *bundleModel) guessBundle(text string) (string, error) {
+	meaning, err := model.meaningOf(text)
+	if err != nil {
+		return "", err
+	}
+	closest, closestness := "", float32(math.Inf(-1))
+	for _, kind := range model.kinds {
+		closeness := float32(0)
+		for dimension, value := range kind.meaning {
+			closeness += value * meaning[dimension]
+		}
+		if closeness > closestness {
+			closest, closestness = kind.bundle, closeness
+		}
+	}
+	return closest, nil
+}
+
+// meaningOf is the text's meaning as e5 gives it: the mean of its tokens, of length one.
+func (model *bundleModel) meaningOf(text string) ([]float32, error) {
+	ids := model.tokenizer.Encode("query: " + text)
+	if len(ids) > longestTextInTokens {
+		ids = ids[:longestTextInTokens]
+	}
+	count := len(ids)
+	tokenIDs, ones, zeros := make([]int64, count), make([]int64, count), make([]int64, count)
+	for index, id := range ids {
+		tokenIDs[index], ones[index] = int64(id), 1
+	}
+	shape := []int{1, count}
+	outputs, err := model.network.Run(map[string]*onnx.Tensor{
+		"input_ids":      onnx.IntegerTensor(shape, tokenIDs),
+		"attention_mask": onnx.IntegerTensor(shape, ones),
+		"token_type_ids": onnx.IntegerTensor(shape, zeros),
+	})
+	if err != nil {
+		return nil, err
+	}
+	tokens := outputs["last_hidden_state"]
+	if tokens == nil || len(tokens.Floats) != count*embeddingSize {
+		return nil, errors.New("the bundle model gave no meaning")
+	}
+	sum := make([]float32, embeddingSize)
+	for token := 0; token < count; token++ {
+		for dimension := range sum {
+			sum[dimension] += tokens.Floats[token*embeddingSize+dimension]
+		}
+	}
+	return normalized(sum), nil
+}
+
+func normalized(vector []float32) []float32 {
+	length := float32(0)
+	for _, value := range vector {
+		length += value * value
+	}
+	length = float32(math.Sqrt(float64(length)))
+	for index := range vector {
+		vector[index] /= length
+	}
+	return vector
 }
 
 func isRightModelFile(file ModelFile, folder string) bool {
