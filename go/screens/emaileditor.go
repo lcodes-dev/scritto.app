@@ -126,6 +126,11 @@ func pickFiles(onlyPictures bool, done func([]emailFile)) {
 			return
 		}
 		files := readEmailFiles(paths)
+		for index, file := range files {
+			if isPicture(file) {
+				files[index] = scaledDown(file)
+			}
+		}
 		context.Post(func() { done(files) })
 	}()
 }
@@ -160,7 +165,7 @@ func editorTheme() *richtext.Theme {
 }
 
 // emailTextEditor is the text of an email: pictures dropped on it go in the text, other files to onFiles.
-func emailTextEditor(editor *emailEditor, label string, placeholder func() string, autoFocus bool, minHeight float32, onChange func(), onFiles func([]emailFile)) ui.Element {
+func emailTextEditor(editor *emailEditor, drag *dragState, label string, placeholder func() string, autoFocus bool, minHeight float32, onChange func(), onFiles func([]emailFile)) ui.Element {
 	take := func(files []emailFile) {
 		pictures, others := []emailFile{}, []emailFile{}
 		for _, file := range files {
@@ -176,12 +181,26 @@ func emailTextEditor(editor *emailEditor, label string, placeholder func() strin
 		}
 	}
 	editor.onChange = onChange
-	box := ui.Column().OnFileDrop(func(paths []string) { take(readEmailFiles(paths)) })
+	box := ui.Column().OnFileDragOver(drag.over).OnFileDrop(func(paths []string) {
+		drag.end()
+		take(readEmailFiles(paths))
+	})
+	pasteFiles := func(name string) bool {
+		if name != "paste" {
+			return false
+		}
+		files := pastedFiles()
+		if len(files) == 0 {
+			return false
+		}
+		take(files)
+		return true
+	}
 	box.Children(func() {
 		ui.DynamicOn(placeholder, func(shownPlaceholder string) {
 			element := richtext.EditorBase(editor.doc, richtext.EditorOptions{
 				Label: label, Placeholder: shownPlaceholder, Font: sansFont, FontSize: 13.5, LineHeight: 21.0 / 13.5,
-				NoMarkdown: true, NoScrollbar: true, Theme: editorTheme(), OnChange: onChange,
+				NoMarkdown: true, NoScrollbar: true, Theme: editorTheme(), OnChange: onChange, OnCommand: pasteFiles,
 			}).Style(s.Width(s.Fill), s.MinHeight(minHeight))
 			if autoFocus {
 				element.AutoFocus()

@@ -132,5 +132,15 @@ func TestTakeScreenshots(t *testing.T) {
 	if err := png.Encode(file, composer.Image()); err != nil {
 		t.Fatal(err)
 	}
+	composer.DragFiles(ui.Point{X: 340, Y: 400})
+	composer.Frame()
+	dragged, err := os.Create(filepath.Join(folder, "10-composer-dragging-light.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dragged.Close()
+	if err := png.Encode(dragged, composer.Image()); err != nil {
+		t.Fatal(err)
+	}
 	composer.Close()
 }

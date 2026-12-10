@@ -241,7 +241,11 @@ func quickReply(messageID string) {
 			})
 			return
 		}
-		ui.Column().Style(cardStyle()).OnFileDrop(func(paths []string) { attachFiles(readEmailFiles(paths)) }).Children(func() {
+		drag := newDragState()
+		ui.Column().Style(cardStyle()).OnFileDragOver(drag.over).OnFileDrop(func(paths []string) {
+			drag.end()
+			attachFiles(readEmailFiles(paths))
+		}).Children(func() {
 			ui.Row().Style(s.Gap(8), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.border), s.Padding(8, 12)).Children(func() {
 				ui.Text("From").Style(textStyle(12.5, colors.mutedForeground))
 				senderPicker(senderLabel, senders.SenderChoices, senderID.Set)
@@ -252,9 +256,10 @@ func quickReply(messageID string) {
 				formattingButtons(editor, func() { pickFiles(false, attachFiles) })
 			})
 			ui.Column().Style(s.Padding(8, 12, 0, 12)).Children(func() {
-				emailTextEditor(editor, "Reply", placeholder, true, 72, nil, attachFiles)
+				emailTextEditor(editor, drag, "Reply", placeholder, true, 72, nil, attachFiles)
 				quotedBelow(quotePreview, func() { includesBelow.Set(false) })
 			})
+			ui.Box().Style(s.Padding(4, 12, 0, 12)).Children(func() { attachDropZone(drag, attachFiles) })
 			ui.Show(func() bool { return suggested() != nil && editor.isEmpty() }, func() {
 				ui.Row().Style(s.Gap(6), s.Padding(0, 12, 4, 12)).Children(func() {
 					ui.Text(func() string {

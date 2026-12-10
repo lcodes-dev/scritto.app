@@ -144,7 +144,11 @@ func composerView(draftID string) {
 		}
 		return ""
 	}
-	ui.Column().Style(s.Grow(1)).OnFileDrop(func(paths []string) { attachFiles(readEmailFiles(paths)) }).Children(func() {
+	drag := newDragState()
+	ui.Column().Style(s.Grow(1)).OnFileDragOver(drag.over).OnFileDrop(func(paths []string) {
+		drag.end()
+		attachFiles(readEmailFiles(paths))
+	}).Children(func() {
 		windowTitleBar()
 		if draft.SendProblem != "" {
 			ui.Row().Role(ui.RoleAlert).Style(s.Gap(8), s.Background(colors.warnSoft), s.Padding(8, 16)).Children(func() {
@@ -192,13 +196,14 @@ func composerView(draftID string) {
 		})
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Padding(12, 16)).Children(func() {
-				emailTextEditor(editor, "Message", func() string { return "" }, draft.To != "", 300, changeText, attachFiles)
+				emailTextEditor(editor, drag, "Message", func() string { return "" }, draft.To != "", 300, changeText, attachFiles)
 				quotedBelow(below.Get, func() {
 					below.Set("")
 					changeText()
 				})
 			})
 		})
+		ui.Box().Style(s.Padding(0, 16, 8, 16)).Children(func() { attachDropZone(drag, attachFiles) })
 		ui.Show(func() bool { return len(attachments.Get()) > 0 }, func() {
 			ui.Box().Style(s.Padding(0, 16, 8, 16)).Children(func() {
 				draftAttachmentChips(attachments, func(attachment core.DraftAttachment) {
