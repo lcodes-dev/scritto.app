@@ -1,0 +1,9 @@
+{
+  "name": "Scritto",
+  "slug": "scritto",
+  "identifier": "app.scritto.go",
+  "version": "0.1.0",
+  "copyright": "© 2026 Lorenzo Cattaneo",
+  "main": "./cmd/scritto",
+  "out": "build"
+}

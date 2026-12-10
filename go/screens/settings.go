@@ -51,13 +51,13 @@ func chooseLook(theme string, appearance string) {
 func chooseAppIcon(appIcon string) {
 	reportProblem(store.scritto.ChooseAppIcon(appIcon))
 	readSettings()
-	if showChosenAppIcon != nil {
-		showChosenAppIcon(appIcon)
+	if ShowChosenAppIcon != nil {
+		ShowChosenAppIcon(appIcon)
 	}
 }
 
-// showChosenAppIcon shows the icon chosen in Settings in the Dock; the app sets it, test runs leave the system alone.
-var showChosenAppIcon func(appIcon string)
+// ShowChosenAppIcon shows the icon chosen in Settings in the Dock or the app list; the app sets it, test runs leave the system alone.
+var ShowChosenAppIcon func(appIcon string)
 
 func countLabel(count int, one string, many string) string {
 	if count == 1 {

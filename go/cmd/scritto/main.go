@@ -30,7 +30,11 @@ func main() {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
+	screens.ShowChosenAppIcon = showAppIcon
 	mygo.App.WhenReady(func() {
+		if settings, err := scritto.ReadSettingsScreen(); err == nil {
+			showAppIcon(settings.AppIcon)
+		}
 		screens.MainWindow = mygo.NewWindow(mygo.WindowOptions{
 			Title:         "Scritto",
 			Width:         1400,
