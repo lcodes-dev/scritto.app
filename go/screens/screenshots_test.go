@@ -104,6 +104,14 @@ func TestTakeScreenshots(t *testing.T) {
 			}
 			save(shown.name)
 		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(ui.Cmd, ui.Key1)
+		tt.Key(ui.Cmd, ui.KeyK)
+		save("08-palette")
+		tt.Type("call Anna tomorrow 10")
+		tt.Advance(300 * time.Millisecond)
+		save("08-palette-capture")
+		tt.Key(0, ui.KeyEscape)
 		tt.Close()
 	}
 	draftID, err := scritto.StartDraft(core.NewDraft{Type: "new"})
