@@ -16,13 +16,9 @@ func showEvent(eventID string) {}
 
 func addInvitationToCalendar(invitationID string) {}
 
-func showBundle(bundle *string) {}
 
 func pickedDayAndTime(timeLabel string, onChoose func(core.LaterChoice)) {}
 
-func addAccountView(isWelcome bool) {}
-
-func licenceView() {}
 
 func conversationView() {}
 

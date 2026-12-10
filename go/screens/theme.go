@@ -139,3 +139,15 @@ func registerFonts() error {
 	}
 	return ui.RegisterFont(newsreaderFont, "Newsreader")
 }
+
+//go:embed appicons/paper.svg
+var paperLogo []byte
+
+var parsedAppLogo *ui.SVG
+
+func appLogo() *ui.SVG {
+	if parsedAppLogo == nil {
+		parsedAppLogo = ui.MustParseSVG(paperLogo)
+	}
+	return parsedAppLogo
+}

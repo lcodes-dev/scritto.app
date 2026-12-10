@@ -37,6 +37,7 @@ const inboxRowsPerRead = 100
 // display again whenever the core says something changed.
 type appStore struct {
 	scritto *core.Scritto
+	ctx     context.Context
 
 	licence          *ui.Signal[core.LicenceScreen]
 	hasAccounts      *ui.Signal[bool]

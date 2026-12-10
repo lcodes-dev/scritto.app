@@ -57,6 +57,14 @@ func TestTakeScreenshots(t *testing.T) {
 			}
 		}
 		save("01-today")
+		pages := []struct {
+			key  ui.Key
+			name string
+		}{{ui.Key2, "02-inbox"}, {ui.Key3, "03-todo"}, {ui.Key4, "04-calendar"}, {ui.Key5, "05-notes"}, {ui.Key6, "06-later"}}
+		for _, shown := range pages {
+			tt.Key(ui.Cmd, shown.key)
+			save(shown.name)
+		}
 		tt.Close()
 	}
 }

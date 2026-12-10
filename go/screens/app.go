@@ -24,6 +24,8 @@ func Setup() error {
 func AppView(ctx context.Context, scritto *core.Scritto) func() {
 	return func() {
 		store = newStore(scritto)
+		inboxScreen = nil
+		store.ctx = ctx
 		store.keepScreensUpToDate(ctx)
 		bindKeys()
 		ui.DynamicOn(func() string {
