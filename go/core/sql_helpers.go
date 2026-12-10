@@ -45,3 +45,21 @@ func boolAsInteger(value bool) int {
 	}
 	return 0
 }
+
+// queryAll reads every row with read; no rows is an empty list, not nil.
+func queryAll[Row any](runner sqlRunner, read func(rows *sql.Rows) (Row, error), query string, arguments ...any) ([]Row, error) {
+	rows, err := runner.Query(query, arguments...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	all := []Row{}
+	for rows.Next() {
+		row, err := read(rows)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, row)
+	}
+	return all, rows.Err()
+}

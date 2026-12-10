@@ -475,9 +475,9 @@ func monthNamed(word string) (int, bool) {
 
 var (
 	// atWords: "at 15", "alle 15", "à 10h", "um 9 Uhr", "a las 10", "às 10", "om 10 uur".
-	atWords         = []string{"at", "@", "alle", "alle ore", "ore", "verso le", "à", "um", "a las", "a la", "às", "om"}
-	hourWordsAfter  = []string{"uhr", "uur", "h", "o'clock", "heures", "heure"}
-	afternoonAfter  = []string{"pm", "p.m", "di pomeriggio", "del pomeriggio", "di sera", "della sera", "de l'apres-midi", "du soir",
+	atWords        = []string{"at", "@", "alle", "alle ore", "ore", "verso le", "à", "um", "a las", "a la", "às", "om"}
+	hourWordsAfter = []string{"uhr", "uur", "h", "o'clock", "heures", "heure"}
+	afternoonAfter = []string{"pm", "p.m", "di pomeriggio", "del pomeriggio", "di sera", "della sera", "de l'apres-midi", "du soir",
 		"de la tarde", "de la noche", "da tarde", "da noite", "nachmittags", "abends", "'s middags", "'s avonds"}
 	morningAfter = []string{"am", "a.m", "di mattina", "del mattino", "della mattina", "du matin", "de la manana", "da manha", "morgens",
 		"'s ochtends"}

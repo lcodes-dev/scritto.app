@@ -1,0 +1,310 @@
+package core
+
+import (
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+type TodayScreen struct {
+	// Greeting is "Good morning, Lorenzo".
+	Greeting  string `json:"greeting"`
+	DateTitle string `json:"dateTitle"`
+	Summary   string `json:"summary"`
+	// NotSent are emails that couldn't be sent, shown first.
+	NotSent  []NotSentEmail `json:"notSent"`
+	NeedsYou []TodaySection `json:"needsYou"`
+	// NoReplyYet are sent emails nobody replied to in the days the person chose.
+	NoReplyYet []NoReplyYet `json:"noReplyYet"`
+	// NewSenders are senders to allow or block, shown after the other sections.
+	NewSenders []NewSender `json:"newSenders"`
+	// TodosAndReminders are to-dos due today or before, and today's reminders.
+	TodosAndReminders []PlanRow       `json:"todosAndReminders"`
+	ComingUp          []ComingUpEvent `json:"comingUp"`
+	// Bundles are newsletters and notifications, kept out of the sections above.
+	Bundles []BundleCard `json:"bundles"`
+	// Tomorrow is where "Tomorrow" moves a to-do: 2026-12-04.
+	Tomorrow string `json:"tomorrow"`
+	// InAnHour is where "In 1 hour" moves a reminder.
+	InAnHour      int64  `json:"inAnHour"`
+	InAnHourLabel string `json:"inAnHourLabel"`
+}
+
+type PlanRow struct {
+	// ID is the to-do's id.
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// IsReminder: a to-do with a time.
+	IsReminder bool `json:"isReminder"`
+	// Detail is "To-do · from Anna Ferri" or "Reminder".
+	Detail string `json:"detail"`
+	// TimeLabel is "Overdue", the reminder's time, or nothing.
+	TimeLabel      string  `json:"timeLabel"`
+	IsOverdue      bool    `json:"isOverdue"`
+	ConversationID *string `json:"conversationId"`
+}
+
+type NotSentEmail struct {
+	DraftID     string `json:"draftId"`
+	Subject     string `json:"subject"`
+	SendProblem string `json:"sendProblem"`
+}
+
+type NoReplyYet struct {
+	MessageID      string `json:"messageId"`
+	ConversationID string `json:"conversationId"`
+	// Recipients is who it was sent to.
+	Recipients string `json:"recipients"`
+	Subject    string `json:"subject"`
+	// TimeLabel is when it was sent.
+	TimeLabel string `json:"timeLabel"`
+}
+
+type TodaySection struct {
+	Title string     `json:"title"`
+	Rows  []TodayRow `json:"rows"`
+}
+
+type TodayRow struct {
+	ConversationID string `json:"conversationId"`
+	Title          string `json:"title"`
+	Detail         string `json:"detail"`
+	TimeLabel      string `json:"timeLabel"`
+	// SenderLogo is the brand logo of a verified sender.
+	SenderLogo *string `json:"senderLogo"`
+}
+
+const mostRowsPerSection = 20
+
+func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
+	var today TodayScreen
+	newSenders, err := readNewSenders(runner, now)
+	if err != nil {
+		return today, err
+	}
+	isFromANewSender := func(row TodayRow) bool {
+		for _, sender := range newSenders {
+			if sender.ConversationID == row.ConversationID {
+				return true
+			}
+		}
+		return false
+	}
+
+	oneWeekAgo := now.AddDate(0, 0, -7).Unix()
+	toRead, err := readTodayRows(runner,
+		fmt.Sprintf("conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND %s IS NULL", bundleOfNewest),
+		"newest.subject", oneWeekAgo, now)
+	if err != nil {
+		return today, err
+	}
+	toRead = keepRows(toRead, func(row TodayRow) bool { return !isFromANewSender(row) })
+
+	// They answered something I wrote and I read it, or I finished a to-do made
+	// from their email; either way I haven't written back since.
+	toReply, err := readTodayRows(runner,
+		fmt.Sprintf(`%s IS NULL AND conversations.shown_at >= ?2
+             AND lower(newest.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)
+             AND ((conversations.unread_count = 0 AND EXISTS (
+                     SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
+                     AND lower(mine.sender_address) IN (SELECT lower(email_address) FROM sender_addresses)))
+                  OR %s IS NOT NULL)`, bundleOfNewest, finishedTodo),
+		fmt.Sprintf("coalesce(%s, newest.subject)", finishedTodo), oneWeekAgo, now)
+	if err != nil {
+		return today, err
+	}
+	toRead = keepRows(toRead, func(row TodayRow) bool {
+		for _, reply := range toReply {
+			if reply.ConversationID == row.ConversationID {
+				return false
+			}
+		}
+		return true
+	})
+
+	twoDaysAgo := now.AddDate(0, 0, -2).Unix()
+	backFromLater, err := readTodayRows(runner, "conversations.later_until >= ?2", "newest.subject", twoDaysAgo, now)
+	if err != nil {
+		return today, err
+	}
+
+	today.NeedsYou = []TodaySection{}
+	for _, section := range []TodaySection{{"To reply", toReply}, {"To read", toRead}, {"Back from Later", backFromLater}} {
+		if len(section.Rows) > 0 {
+			today.NeedsYou = append(today.NeedsYou, section)
+		}
+	}
+
+	inAnHour := now.Add(time.Hour)
+	if today.Greeting, err = greeting(runner, now); err != nil {
+		return today, err
+	}
+	today.DateTitle = longDateLabel(now)
+	if today.NotSent, err = readNotSentEmails(runner); err != nil {
+		return today, err
+	}
+	if today.NoReplyYet, err = readNoReplyYet(runner, now.Unix(), now); err != nil {
+		return today, err
+	}
+	today.NewSenders = newSenders
+	if today.TodosAndReminders, err = readTodosAndReminders(runner, now); err != nil {
+		return today, err
+	}
+	if today.ComingUp, err = readComingUp(runner, now, 8); err != nil {
+		return today, err
+	}
+	if today.Bundles, err = readBundleCards(runner, now); err != nil {
+		return today, err
+	}
+	today.Tomorrow = dateOf(now).addDays(1).String()
+	today.InAnHour = inAnHour.Unix()
+	today.InAnHourLabel = laterLabel(inAnHour, now)
+	switch count := today.thingsNeedingYou(); count {
+	case 0:
+		today.Summary = "Nothing needs you right now"
+	case 1:
+		today.Summary = "1 thing needs you"
+	default:
+		today.Summary = fmt.Sprintf("%d things need you", count)
+	}
+	return today, nil
+}
+
+func keepRows[Row any](rows []Row, keep func(Row) bool) []Row {
+	kept := []Row{}
+	for _, row := range rows {
+		if keep(row) {
+			kept = append(kept, row)
+		}
+	}
+	return kept
+}
+
+func (today TodayScreen) thingsNeedingYou() int {
+	count := len(today.NotSent) + len(today.NoReplyYet) + len(today.NewSenders) + len(today.TodosAndReminders)
+	for _, section := range today.NeedsYou {
+		count += len(section.Rows)
+	}
+	return count
+}
+
+// readTodosAndReminders are open to-dos due today or before, and those with a time before the end of today (reminders).
+func readTodosAndReminders(runner sqlRunner, now time.Time) ([]PlanRow, error) {
+	today := dateOf(now)
+	tomorrow := today.addDays(1)
+	endOfToday := time.Date(tomorrow.Year, tomorrow.Month, tomorrow.Day, 0, 0, 0, 0, now.Location())
+	return queryAll(runner, func(rows *sql.Rows) (PlanRow, error) {
+		var row PlanRow
+		var dueOn, senderName sql.NullString
+		var remindAt sql.NullInt64
+		if err := rows.Scan(&row.ID, &row.Title, &dueOn, &remindAt, &senderName, &row.ConversationID); err != nil {
+			return row, err
+		}
+		if remindAt.Valid {
+			row.IsOverdue = dateOf(localTime(remindAt.Int64, now)).before(today)
+		} else {
+			row.IsOverdue = dueOn.Valid && dueOn.String < today.String()
+		}
+		kind := "To-do"
+		if remindAt.Valid {
+			kind = "Reminder"
+		}
+		row.IsReminder = remindAt.Valid
+		row.Detail = kind
+		if senderName.Valid {
+			row.Detail = kind + " · from " + senderName.String
+		}
+		switch {
+		case row.IsOverdue:
+			row.TimeLabel = "Overdue"
+		case remindAt.Valid:
+			row.TimeLabel = localTime(remindAt.Int64, now).Format("15:04")
+		}
+		return row, nil
+	}, `SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE (todos.due_on <= ?1 OR todos.remind_at < ?2) AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+         ORDER BY todos.remind_at IS NOT NULL, todos.due_on, todos.remind_at, todos.created_at`,
+		today.String(), endOfToday.Unix())
+}
+
+// greeting is "Good morning, Lorenzo", with the first name the person sends mail as.
+func greeting(runner sqlRunner, now time.Time) (string, error) {
+	partOfDay := "Good evening"
+	switch hour := now.Hour(); {
+	case hour >= 5 && hour <= 11:
+		partOfDay = "Good morning"
+	case hour >= 12 && hour <= 17:
+		partOfDay = "Good afternoon"
+	}
+	var name string
+	found, err := queryOptional(runner,
+		"SELECT display_name FROM sender_addresses WHERE display_name != '' ORDER BY rowid LIMIT 1", nil, &name)
+	if err != nil {
+		return "", err
+	}
+	if words := strings.Fields(name); found && len(words) > 0 {
+		return partOfDay + ", " + words[0], nil
+	}
+	return partOfDay, nil
+}
+
+func readNotSentEmails(runner sqlRunner) ([]NotSentEmail, error) {
+	return queryAll(runner, func(rows *sql.Rows) (NotSentEmail, error) {
+		var email NotSentEmail
+		err := rows.Scan(&email.DraftID, &email.Subject, &email.SendProblem)
+		if email.Subject == "" {
+			email.Subject = "(no subject)"
+		}
+		return email, err
+	}, "SELECT id, subject, send_problem FROM drafts WHERE send_problem != '' ORDER BY updated_at DESC")
+}
+
+// readNoReplyYet are sent emails nobody replied to, that asked for a reminder due before dueBefore.
+// A reply is any later message in the conversation from someone else.
+func readNoReplyYet(runner sqlRunner, dueBefore int64, now time.Time) ([]NoReplyYet, error) {
+	return queryAll(runner, func(rows *sql.Rows) (NoReplyYet, error) {
+		var email NoReplyYet
+		var receivedAt int64
+		err := rows.Scan(&email.MessageID, &email.ConversationID, &email.Recipients, &email.Subject, &receivedAt)
+		email.Subject = shownSubject(email.Subject)
+		email.TimeLabel = shortTimeLabel(receivedAt, now)
+		return email, err
+	}, `SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, sent.received_at
+         FROM follow_ups JOIN messages AS sent ON sent.id = follow_ups.message_id
+         WHERE follow_ups.due_at <= ?1
+           AND NOT EXISTS (
+               SELECT 1 FROM messages AS reply
+               WHERE reply.conversation_id = sent.conversation_id AND reply.received_at > sent.received_at
+                 AND reply.sender_address NOT IN (SELECT lower(email_address) FROM sender_addresses))
+         ORDER BY follow_ups.due_at`, dueBefore)
+}
+
+// finishedTodo is "Finished: <title>" for the newest to-do made from the conversation and
+// done since ?2, when no email of mine followed it.
+const finishedTodo = `
+    (SELECT 'Finished: ' || todos.title FROM todos JOIN messages AS made_from ON made_from.id = todos.from_message_id
+     WHERE made_from.conversation_id = conversations.id AND todos.note_id IS NULL AND todos.deleted_at IS NULL
+       AND todos.done_at >= ?2
+       AND NOT EXISTS (SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
+                       AND mine.received_at >= todos.done_at - 300
+                       AND lower(mine.sender_address) IN (SELECT lower(email_address) FROM sender_addresses))
+     ORDER BY todos.done_at DESC LIMIT 1)`
+
+// readTodayRows are inbox conversations now (not put off) matching condition, which can use ?2 for since,
+// newest first: who wrote, and detail (an SQL expression).
+func readTodayRows(runner sqlRunner, condition string, detail string, since int64, now time.Time) ([]TodayRow, error) {
+	return queryAll(runner, func(rows *sql.Rows) (TodayRow, error) {
+		var row TodayRow
+		var shownAt int64
+		err := rows.Scan(&row.ConversationID, &row.Title, &row.Detail, &shownAt, &row.SenderLogo)
+		row.TimeLabel = shortTimeLabel(shownAt, now)
+		return row, err
+	}, fmt.Sprintf(`SELECT conversations.id, newest.sender_name, %s, conversations.shown_at, %s
+         FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+         WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND %s
+           AND %s AND %s
+         ORDER BY conversations.shown_at DESC LIMIT ?3`, detail, logoOfVerifiedSender, notFromABlockedSender, notInAnArchivedAccount, condition),
+		now.Unix(), since, mostRowsPerSection)
+}
