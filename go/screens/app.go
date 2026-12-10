@@ -27,6 +27,7 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		inboxScreen = nil
 		resetConversationState()
 		resetTodoState()
+		resetCalendarState()
 		store.ctx = ctx
 		store.keepScreensUpToDate(ctx)
 		bindKeys()
