@@ -166,7 +166,6 @@ func todosLabel(count int) string {
 // calendarView is a week of hours or a month of days over the whole width, the calendars to show in a menu,
 // meetings found in mail to add, and Join with an offer to take notes for the call. The picked event opens on the right.
 func calendarView() {
-	readCalendarScreen()
 	isAddingCalendar := ui.NewSignal(false)
 	screen := calendarScreen.Get
 	isWeek := func() bool { return chosenCalendarView.Get().Kind == "week" }

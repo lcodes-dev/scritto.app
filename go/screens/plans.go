@@ -16,8 +16,8 @@ func addFromEmailPopover(label string, messageID func() string, subject func() s
 	making := ui.NewSignal("choice")
 	isOpen := ui.NewSignal(false)
 	close := func() { isOpen.Set(false) }
-	ui.Effect(func() {
-		if !isOpen.Get() {
+	ui.Watch(isOpen.Get, func(open bool, _ bool) {
+		if !open {
 			making.Set("choice")
 		}
 	})

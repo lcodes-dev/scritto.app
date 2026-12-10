@@ -379,7 +379,7 @@ func shown() *core.ConversationScreen {
 }
 
 func conversationHeader() {
-	conversationID := shown().ConversationID
+	conversationID := ui.Untrack(shown).ConversationID
 	ui.Row().DragWindow().Style(s.Height(56), s.Gap(2), s.Padding(0, 16), s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.border)).Children(func() {
 		ui.Dynamic(func() {
 			if previous := store.previousPlace(); previous != nil {

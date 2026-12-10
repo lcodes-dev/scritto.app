@@ -24,7 +24,7 @@ func Setup() error {
 func AppView(ctx context.Context, scritto *core.Scritto) func() {
 	return func() {
 		store = newStore(scritto)
-		inboxScreen = nil
+		inboxScreen = screenSignal(core.InboxScreen{})
 		resetConversationState()
 		resetTodoState()
 		resetCalendarState()

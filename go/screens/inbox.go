@@ -24,7 +24,7 @@ var chosenPeopleNames = map[string]string{}
 func init() {
 	pageViews[inboxPage] = inboxView
 	pageRefreshers = append(pageRefreshers, func(shown page) {
-		if inboxScreen != nil && (shown == inboxPage || shown == laterPage || shown == archivedAccountPage) {
+		if shown == inboxPage || shown == laterPage || shown == archivedAccountPage {
 			rowsOnScreen := max(len(inboxScreen.Peek().Rows), inboxRowsPerRead)
 			inboxScreen.Set(readInboxScreen(0, rowsOnScreen))
 		}
@@ -154,11 +154,6 @@ func inboxColumn(content func()) ui.Element {
 
 // inboxView is Inbox and Later: new senders first, then the mail in cards by day, then the bundles.
 func inboxView() {
-	if inboxScreen == nil {
-		inboxScreen = screenSignal(readInboxScreen(0, inboxRowsPerRead))
-	} else {
-		inboxScreen.Set(readInboxScreen(0, inboxRowsPerRead))
-	}
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader(inboxTitle, nil, func() {
 			ui.Show(func() bool { return store.page.Get() == inboxPage && store.filters.Get().Bundle != nil }, func() {
@@ -576,9 +571,13 @@ func peopleChip() {
 			filters.People = kept
 		})
 	}
+	ui.Watch(isOpen.Get, func(open bool, _ bool) {
+		if open {
+			typed.Set("")
+		}
+	})
 	trigger := chipFace(label, "people", isOn, isOpen)
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
-		typed.Set("")
 		panel.Style(filterPopupStyle(280), s.MaxHeight(360))
 		ui.TextInput(typed).Placeholder("Name or address").Label("Find a person").AutoFocus().Style(s.MarginBottom(4), s.Height(32),
 			s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.background), s.Padding(0, 8), s.FontSize(13),

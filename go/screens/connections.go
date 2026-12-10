@@ -21,7 +21,6 @@ func init() {
 // connectionsView: Claude Code and Codex, and GitHub, Jira, Linear and Todoist, whose open work comes into
 // To-do, one line each. Imports go one way; each to-do opens its item in its own app.
 func connectionsView() {
-	readConnectionsAndAiApps()
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Connections", nil, nil)
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {

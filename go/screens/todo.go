@@ -118,7 +118,6 @@ func markTodo(todoID string, isDone bool) {
 // todoView is to-dos by when they are due, each group in its own card, then the sent emails waiting
 // for a reply; the picked to-do's details beside them. Typing "Call Anna tomorrow #work" sets the day and list.
 func todoView() {
-	readTodoScreen()
 	showsDone := ui.NewSignal(false)
 	screen := todoScreen.Get
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
@@ -408,7 +407,7 @@ func todoPanel() {
 		}
 		return core.TodoDetail{}
 	}
-	first := todo()
+	first := ui.Untrack(todo)
 	todoID := first.TodoID
 	title := ui.NewSignal(first.Title)
 	notes := ui.NewSignal(first.Notes)

@@ -99,7 +99,6 @@ func saveNote(noteID string, document string) {
 // notesView is the list, newest first, in a narrow column, with the picked note open as a page beside it.
 // A note's checklist items and "TODO:" lines are to-dos, and a note about an email links back to it.
 func notesView() {
-	readNotesScreen()
 	windowSize := ui.Current().Size()
 	isNarrow := func() bool { return windowSize.Get().Width < 860 }
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {

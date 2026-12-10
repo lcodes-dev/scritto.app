@@ -279,14 +279,13 @@ func commandPalette() {
 		}
 		return rows
 	}, func(a, b []paletteCommand) bool { return false })
-	ui.Effect(func() {
-		shown := rows.Get()
+	ui.WatchFunc(rows.Get, func(shown []paletteCommand, _ []paletteCommand) {
 		first := ""
 		if len(shown) > 0 {
 			first = shown[0].id
 		}
-		ui.Untrack(func() bool { chosenPaletteRowID.Set(first); return true })
-	})
+		chosenPaletteRowID.Set(first)
+	}, nil)
 	choose := func(row paletteCommand) {
 		if row.id != captureRowID && row.id != seeMoreMailRowID {
 			closePalette()
@@ -303,10 +302,7 @@ func commandPalette() {
 		}
 	}
 	isOpen := ui.NewSignal(false)
-	ui.Effect(func() {
-		open := store.paletteIsOpen.Get()
-		ui.Untrack(func() bool { isOpen.Set(open); return true })
-	})
+	ui.Watch(store.paletteIsOpen.Get, func(open bool, _ bool) { isOpen.Set(open) })
 	whenChanged(isOpen, func(open bool) {
 		if !open && store.paletteIsOpen.Peek() {
 			closePalette()

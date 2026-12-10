@@ -29,7 +29,6 @@ func afterAiAppsChange(err error) {
 // aiAppsView: Claude Code and Codex reach Scritto through scritto-mcp on this computer, do only what each
 // account allows, and never send mail. What they made is listed for 30 days, to review or undo.
 func aiAppsView() {
-	readConnectionsAndAiApps()
 	screen := aiAppsScreen.Get
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Claude Code and Codex", nil, nil)

@@ -102,7 +102,6 @@ func aiAppsSummary(screen core.ClaudeCodeAndCodexScreen) string {
 
 // settingsView: accounts, connections, Claude Code and Codex, mail, new senders, and last the look.
 func settingsView() {
-	readConnectionsAndAiApps()
 	settings := store.settings.Get
 	switchNamed := func(setting string) func() core.SettingSwitch {
 		return func() core.SettingSwitch {
@@ -214,10 +213,7 @@ func rowNameAndDetail(name string, detail string) {
 // boundSignal follows what read gives, and calls onChange when the person changes it.
 func boundSignal[T comparable](read func() T, onChange func(T)) *ui.Signal[T] {
 	value := ui.NewSignal(ui.Untrack(read))
-	ui.Effect(func() {
-		latest := read()
-		ui.Untrack(func() bool { value.Set(latest); return true })
-	})
+	ui.Watch(read, func(latest T, _ T) { value.Set(latest) })
 	whenChanged(value, func(changed T) {
 		if changed != ui.Untrack(read) {
 			onChange(changed)

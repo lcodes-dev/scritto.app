@@ -101,7 +101,7 @@ func newStore(scritto *core.Scritto) *appStore {
 // every hour so the trial counts down while Scritto stays open.
 func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 	c := ui.Current()
-	store.readScreensOnDisplay()
+	c.Post(store.readScreensOnDisplay)
 	seen := store.scritto.LatestChangeNumber()
 	go func() {
 		for ctx.Err() == nil {
