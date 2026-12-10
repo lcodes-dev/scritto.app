@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"scritto/core"
@@ -74,4 +75,23 @@ func TestTakeScreenshots(t *testing.T) {
 		tt.Key(0, ui.KeyEscape)
 		tt.Close()
 	}
+	draftID, err := scritto.StartDraft(core.NewDraft{Type: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	composer := ui.NewTesterWith(func() {
+		themedWindow(func() s.Color { return colors.card }, func() { composerView(draftID) })
+	}, 680, 620, ui.TesterOptions{Now: time.Now()})
+	composer.SetScale(2)
+	composer.Frame()
+	composer.Advance(500 * time.Millisecond)
+	file, err := os.Create(filepath.Join(folder, "10-composer-light.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := png.Encode(file, composer.Image()); err != nil {
+		t.Fatal(err)
+	}
+	composer.Close()
 }

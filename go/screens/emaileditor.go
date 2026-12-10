@@ -27,7 +27,8 @@ type emailFile struct {
 // emailEditor is the text of an email being written, with its styling and pictures:
 // the quick reply and the composer window use the same editor and buttons.
 type emailEditor struct {
-	doc *richtext.Document
+	doc      *richtext.Document
+	onChange func()
 }
 
 // newEmailEditor starts with content (plain text, a paragraph a line, or HTML), the caret at its start.
@@ -78,6 +79,9 @@ func (editor *emailEditor) insertPictures(files []emailFile) {
 			Name:  file.name,
 			URL:   "data:" + file.contentType + ";base64," + base64.StdEncoding.EncodeToString(file.data),
 		})
+	}
+	if len(files) > 0 && editor.onChange != nil {
+		editor.onChange()
 	}
 }
 
@@ -156,7 +160,7 @@ func editorTheme() *richtext.Theme {
 }
 
 // emailTextEditor is the text of an email: pictures dropped on it go in the text, other files to onFiles.
-func emailTextEditor(editor *emailEditor, label string, placeholder func() string, autoFocus bool, minHeight float32, onFiles func([]emailFile)) ui.Element {
+func emailTextEditor(editor *emailEditor, label string, placeholder func() string, autoFocus bool, minHeight float32, onChange func(), onFiles func([]emailFile)) ui.Element {
 	take := func(files []emailFile) {
 		pictures, others := []emailFile{}, []emailFile{}
 		for _, file := range files {
@@ -171,12 +175,13 @@ func emailTextEditor(editor *emailEditor, label string, placeholder func() strin
 			onFiles(others)
 		}
 	}
+	editor.onChange = onChange
 	box := ui.Column().OnFileDrop(func(paths []string) { take(readEmailFiles(paths)) })
 	box.Children(func() {
 		ui.DynamicOn(placeholder, func(shownPlaceholder string) {
 			element := richtext.EditorBase(editor.doc, richtext.EditorOptions{
 				Label: label, Placeholder: shownPlaceholder, Font: sansFont, FontSize: 13.5, LineHeight: 21.0 / 13.5,
-				NoMarkdown: true, NoScrollbar: true, Theme: editorTheme(),
+				NoMarkdown: true, NoScrollbar: true, Theme: editorTheme(), OnChange: onChange,
 			}).Style(s.Width(s.Fill), s.MinHeight(minHeight))
 			if autoFocus {
 				element.AutoFocus()
@@ -417,7 +422,7 @@ func attachmentPills(names []string, messageID string) {
 	ui.Row().Style(s.Wrap(true), s.Gap(4)).Children(func() {
 		for index, name := range names {
 			if index == 3 {
-				ui.Text("+" + itoa(len(names)-3)).Style(textStyle(11.5, colors.mutedForeground), s.FontWeight(s.Medium))
+				ui.Text("+"+itoa(len(names)-3)).Style(textStyle(11.5, colors.mutedForeground), s.FontWeight(s.Medium))
 				break
 			}
 			ui.ButtonBase().Label("Open "+name).Tooltip("Open (saves it in Downloads)").OnClick(func() { openAttachment(messageID, index) }).Style(

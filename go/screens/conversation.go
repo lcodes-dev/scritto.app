@@ -15,9 +15,9 @@ import (
 	"scritto/core"
 )
 
-// EmailPages makes the web view an email's body shows in; the app sets it once its window is open.
-// Without it, as in tests, an email shows as the editor reads its HTML.
-var EmailPages func() (*mygo.WebView, error)
+// MainWindow is the app's window, which the app sets once it is open: emails' bodies show in its
+// web views. Without it, as in tests, an email shows as the editor reads its HTML.
+var MainWindow *mygo.Window
 
 // emailTextSize is the size of every email's text, open or folded.
 const emailTextSize = 13.5
@@ -724,7 +724,7 @@ func messageBox(message core.ConversationMessage) {
 							s.Margin(2, -4, 12, -4), s.Padding(0, 4), s.Radius(6), s.Hover(s.Background(colors.hover))).Children(func() {
 							ui.Dynamic(func() {
 								if !showsAddresses() {
-									ui.Text("to " + message.Recipients).Style(textStyle(emailTextSize, colors.mutedForeground), s.SingleLine(true))
+									ui.Text("to "+message.Recipients).Style(textStyle(emailTextSize, colors.mutedForeground), s.SingleLine(true))
 									return
 								}
 								for _, line := range shownMessage.AddressLines {
@@ -906,11 +906,11 @@ const measureEmailHeight = "Math.ceil(document.getElementById('scritto-email').g
 
 // emailBody is the email's own page, as tall as the email: it does not scroll by itself.
 func emailBody(bodyHTML string) {
-	if EmailPages == nil {
+	if MainWindow == nil {
 		emailBodyAsText(bodyHTML)
 		return
 	}
-	view, err := EmailPages()
+	view, err := MainWindow.NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{Untrusted: true}, Transparent: true, ScrollToContainer: true})
 	if err != nil {
 		emailBodyAsText(bodyHTML)
 		return

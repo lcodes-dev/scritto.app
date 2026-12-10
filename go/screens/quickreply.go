@@ -252,7 +252,7 @@ func quickReply(messageID string) {
 				formattingButtons(editor, func() { pickFiles(false, attachFiles) })
 			})
 			ui.Column().Style(s.Padding(8, 12, 0, 12)).Children(func() {
-				emailTextEditor(editor, "Reply", placeholder, true, 72, attachFiles)
+				emailTextEditor(editor, "Reply", placeholder, true, 72, nil, attachFiles)
 				quotedBelow(quotePreview, func() { includesBelow.Set(false) })
 			})
 			ui.Show(func() bool { return suggested() != nil && editor.isEmpty() }, func() {

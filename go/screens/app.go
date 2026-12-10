@@ -29,16 +29,23 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		store.ctx = ctx
 		store.keepScreensUpToDate(ctx)
 		bindKeys()
-		ui.DynamicOn(func() string {
-			chosen := store.settings.Get()
-			return chosen.Theme + " " + chosen.Appearance
-		}, func(string) {
-			chosen := store.settings.Peek()
-			showLook(chosen.Theme, chosen.Appearance)
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colors.background), s.Font(sansFont),
-				s.FontSize(bodyFontSize), s.TextColor(colors.foreground)).Children(appContent)
-		})
+		themedWindow(colorsBackground, appContent)
 	}
+}
+
+func colorsBackground() s.Color { return colors.background }
+
+// themedWindow draws a window's content in the chosen theme and appearance, again as they change.
+func themedWindow(background func() s.Color, content func()) {
+	ui.DynamicOn(func() string {
+		chosen := store.settings.Get()
+		return chosen.Theme + " " + chosen.Appearance
+	}, func(string) {
+		chosen := store.settings.Peek()
+		showLook(chosen.Theme, chosen.Appearance)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(background()), s.Font(sansFont),
+			s.FontSize(bodyFontSize), s.TextColor(colors.foreground)).Children(content)
+	})
 }
 
 func appContent() {
