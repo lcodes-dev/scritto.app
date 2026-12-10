@@ -1,0 +1,62 @@
+package screens
+
+import (
+	"context"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"scritto/core"
+)
+
+const testLicenceCode = "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA"
+
+// TestTakeScreenshots draws the main screens to the folder SCRITTO_SCREENSHOTS names.
+func TestTakeScreenshots(t *testing.T) {
+	folder := os.Getenv("SCRITTO_SCREENSHOTS")
+	if folder == "" {
+		t.Skip("set SCRITTO_SCREENSHOTS to a folder to take screenshots")
+	}
+	if err := Setup(); err != nil {
+		t.Fatal(err)
+	}
+	scritto, err := core.OpenScritto(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scritto.EnterLicence(ctx, testLicenceCode); err != nil {
+		t.Fatal(err)
+	}
+	if err := scritto.AddDemoMailbox(2000); err != nil {
+		t.Fatal(err)
+	}
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTesterWith(AppView(ctx, scritto), 1280, 860, ui.TesterOptions{Dark: dark, Now: time.Now()})
+		tt.SetScale(2)
+		tt.Frame()
+		tt.Frame()
+		look := "light"
+		if dark {
+			look = "dark"
+		}
+		save := func(name string) {
+			tt.Advance(500 * time.Millisecond)
+			file, err := os.Create(filepath.Join(folder, name+"-"+look+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			if err := png.Encode(file, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save("01-today")
+		tt.Close()
+	}
+}
