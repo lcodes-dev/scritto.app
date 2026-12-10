@@ -29,12 +29,16 @@ MyGo (https://mygo.run, v1.0.0-beta.10) native UI. `main` is untouched.
 ## Ported
 
 Core (`go/core`, one package; Rust module `x.rs` becomes `x.go`, tests beside):
-database + migrations (copied SQL, same schema, profiles stay compatible),
-time_labels, subject, user_actions, rules, bundles, remote_images,
-brand_logos, icalendar, repeats, events, calendar, settings, invitations,
-mail_store, typed_dates, todos, connections (GitHub, Jira, Linear, Todoist),
-senders, today, linked, notes, accounts, browser_sign_in, secrets, sidebar,
-inbox, html_mail, phishing_hints, unsubscribe, conversation.
+every Rust core module. The Scritto object is `scritto.go` (fields, open),
+`scritto_screens.go` (what screens read and actions change) and
+`scritto_sync.go` (sync loops, sending, browser sign-in, AI apps).
+`mcp_server.go` and `mcp_bridge.go` (run by `go/cmd/scritto-mcp`) are the
+MCP server and its stdio bridge. `bundle_model.go` downloads and checks the
+model but can't run it yet: bundles go by the headers until it can.
+
+Sync: own IMAP client (`go/imap`), mail_sync, JMAP, CalDAV, calendar sync,
+SMTP sending. Tests with fake IMAP and SMTP servers (`fake_*_test.go`) port
+mail_sync.rs, sending.rs and mcp_server.rs from core/tests.
 
 `go/mailmessage`: own MIME parser standing in for the mail-parser crate.
 
@@ -52,10 +56,13 @@ Notes for the build:
 
 ## Next
 
-1. Core left: drafts, outbox, later_times, quick_capture, notifications,
-   sender_addresses, ai_apps, ai_app_setup, licence, mbox,
-   thunderbird_import, demo_mailbox, lib.rs (the Scritto struct, sync loops).
-2. Sync: imap_connection, mail_sync, jmap, jmap_sync, caldav,
-   calendar_sync, sending (SMTP), mcp_server + scritto-mcp, bundle_model.
-3. core/tests ported as Go tests.
-4. UI: page by page from `app/src`, with screenshots next to the Rust app.
+1. UI: page by page from `app/src`, with screenshots next to the Rust app.
+2. Core tests not ported yet: jmap_sync, calendars, connections, licence,
+   thunderbird_import, demo_mailbox snapshots (fake JMAP, CalDAV and work
+   servers to port from core/tests/support).
+3. Bundle model inference: own int8 BERT forward pass (read the ONNX file
+   with a small protobuf reader) and the XLM-R unigram tokenizer.
+4. Open on Lorenzo's Mac with a copy of the Rust profile folder.
+
+Tests: the MCP server listens on another port in tests (`UseMCPPort`),
+as the real Scritto may be open on 47823.
