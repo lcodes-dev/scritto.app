@@ -149,7 +149,7 @@ func syncStatus() {
 	footStyle := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.Padding(10),
 		s.Hover(s.Background(colors.sidebarHover)))
 	ui.Show(func() bool { return accountWithProblem() == nil }, func() {
-		ui.ButtonBase().Label("Check for new mail").Tooltip("Check for new mail (⇧⌘N)").OnClick(store.checkForNewMail).
+		ui.ButtonBase().Label("Check for new mail").Tooltip("Check for new mail (" + ui.ShortcutText(ui.Shift|ui.Cmd, ui.KeyN) + ")").OnClick(store.checkForNewMail).
 			Style(footStyle).Children(func() {
 			ui.Show(isSyncing, func() {
 				icon("sync", 12, colors.sidebarMuted)
@@ -221,7 +221,7 @@ func sidebarView() {
 			).Children(func() {
 				icon("search", 16, colors.sidebarMuted)
 				ui.Text("Search").Style(s.FontSize(13.5), s.TextColor(colors.sidebarMuted), s.Grow(1))
-				ui.Text("⌘K").Style(s.Radius(5), s.BorderWidth(1), s.BorderColor(colors.sidebarBorder), s.Padding(0, 6),
+				ui.Text(ui.ShortcutText(ui.Cmd, ui.KeyK)).Style(s.Radius(5), s.BorderWidth(1), s.BorderColor(colors.sidebarBorder), s.Padding(0, 6),
 					s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(colors.sidebarMuted))
 			})
 			composeButton()

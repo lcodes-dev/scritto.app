@@ -187,15 +187,15 @@ func goTo(target page) func() { return func() { store.goToPage(target) } }
 
 func paletteCommands() []paletteCommand {
 	commands := []paletteCommand{
-		{id: "today", label: "Go to Today", group: "Go to", shortcut: "⌘1", run: goTo(todayPage)},
-		{id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: "⌘2", run: func() { store.showInboxOf(nil) }},
+		{id: "today", label: "Go to Today", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key1), run: goTo(todayPage)},
+		{id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key2), run: func() { store.showInboxOf(nil) }},
 		{id: "allMail", label: "Go to All mail", group: "Go to", run: func() { store.showAllMail(nil) }},
-		{id: "todo", label: "Go to To-do", group: "Go to", shortcut: "⌘3", run: goTo(todoPage)},
-		{id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: "⌘4", run: goTo(calendarPage)},
-		{id: "notes", label: "Go to Notes", group: "Go to", shortcut: "⌘5", run: goTo(notesPage)},
+		{id: "todo", label: "Go to To-do", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key3), run: goTo(todoPage)},
+		{id: "calendar", label: "Go to Calendar", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key4), run: goTo(calendarPage)},
+		{id: "notes", label: "Go to Notes", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key5), run: goTo(notesPage)},
 		{id: "new-note", label: "New note", keywords: []string{"write", "notes"}, group: "Go to", run: func() { startNote(nil, "") }},
 		{id: "connections", label: "Connections", keywords: []string{"github", "jira", "linear", "todoist", "import"}, group: "Go to", run: goTo(connectionsPage)},
-		{id: "later", label: "Go to Later", keywords: []string{"snoozed", "put off"}, group: "Go to", shortcut: "⌘6", run: goTo(laterPage)},
+		{id: "later", label: "Go to Later", keywords: []string{"snoozed", "put off"}, group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key6), run: goTo(laterPage)},
 		{id: "add-account", label: "Add an account", group: "Go to", run: goTo(addAccountPage)},
 		{id: "rules", label: "Rules", keywords: []string{"filter", "automatic"}, group: "Go to", run: goTo(rulesPage)},
 		{id: "claudeCode", label: "Claude Code and Codex", keywords: []string{"mcp", "ai", "codex"}, group: "Go to", run: goTo(claudeCodeAndCodexPage)},
@@ -203,7 +203,7 @@ func paletteCommands() []paletteCommand {
 		{id: "settings", label: "Settings", keywords: []string{"preferences", "mcp", "ai", "notifications"}, group: "Go to", run: goTo(settingsPage)},
 		{id: "sender-addresses", label: "Sender addresses and signatures", keywords: []string{"alias", "signature", "from"}, group: "Go to", run: goTo(senderAddressesPage)},
 		{id: "write", label: "New message", keywords: []string{"write", "compose"}, group: "Mail", shortcut: "C", run: func() { writeEmail(core.NewDraft{Type: "new"}) }},
-		{id: "undo", label: "Undo", group: "Mail", shortcut: "⌘Z", run: undoLastAction},
+		{id: "undo", label: "Undo", group: "Mail", shortcut: ui.ShortcutText(ui.Cmd, ui.KeyZ), run: undoLastAction},
 		{id: "new-todo", label: "New to-do", keywords: []string{"task"}, group: "Plan", run: goTo(todoPage)},
 		{id: "new-event", label: "New event", keywords: []string{"meeting", "calendar"}, group: "Plan", run: addEventInTheNextHour},
 	}
@@ -461,7 +461,7 @@ func captureCard(capture core.QuickCapture) {
 			ui.ButtonBase().Label("Add and open").OnClick(func() { addTypedAndClose(true) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Height(28), s.Gap(8),
 				s.Radius(6), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(0, 10), s.Hover(s.Background(colors.hover))).Children(func() {
 				ui.Text("Add and open").Style(textStyle(12.5, colors.foreground), s.FontWeight(s.Medium))
-				keyCap("⌘↵")
+				keyCap(ui.ShortcutText(ui.Cmd, ui.KeyEnter))
 			})
 			ui.ButtonBase().Label(func() string { return "Add " + strings.ToLower(chosen().label) }).OnClick(func() { addTypedAndClose(false) }).Style(
 				s.Height(28), s.Justify(s.Center), s.Radius(6), s.Background(colors.primary), s.Padding(0, 10), s.Hover(s.Opacity(0.9))).Children(func() {

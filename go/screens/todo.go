@@ -377,7 +377,7 @@ func todoRowView(row core.TodoRow, groupTitle string, isLast bool) {
 			if row.IsOverdue {
 				colour = colors.destructive
 			}
-			ui.Text(whenLabel).Style(textStyle(12, colour), s.Font("Menlo"))
+			ui.Text(whenLabel).Style(textStyle(12, colour), s.Font("monospace"))
 		}
 	})
 }
