@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -14,13 +15,21 @@ import (
 	"scritto/screens"
 )
 
-// profileFolder is SCRITTO_PROFILE when set, or the Go app's own folder in Application Support.
+// profileFolder is SCRITTO_PROFILE when set, or the Go app's own folder in Application Support on a Mac
+// and in the data folder (XDG_DATA_HOME, ~/.local/share) on Linux.
 func profileFolder() string {
 	if folder := os.Getenv("SCRITTO_PROFILE"); folder != "" {
 		return folder
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Library", "Application Support", "app.scritto.go", "profile")
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(home, "Library", "Application Support", "app.scritto.go", "profile")
+	}
+	dataFolder := os.Getenv("XDG_DATA_HOME")
+	if dataFolder == "" {
+		dataFolder = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(dataFolder, "app.scritto.go", "profile")
 }
 
 func main() {
@@ -28,6 +37,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	scritto.UseTheBundleModelFrom(core.BundleModelAddress)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	screens.ShowChosenAppIcon = showAppIcon
