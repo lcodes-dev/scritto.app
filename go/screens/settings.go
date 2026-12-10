@@ -211,18 +211,24 @@ func rowNameAndDetail(name string, detail string) {
 	})
 }
 
-func switchRow(choice func() core.SettingSwitch, isFirst bool) {
-	first := ui.Untrack(choice)
-	isOn := ui.NewSignal(first.IsOn)
+// boundSignal follows what read gives, and calls onChange when the person changes it.
+func boundSignal[T comparable](read func() T, onChange func(T)) *ui.Signal[T] {
+	value := ui.NewSignal(ui.Untrack(read))
 	ui.Effect(func() {
-		on := choice().IsOn
-		ui.Untrack(func() bool { isOn.Set(on); return true })
+		latest := read()
+		ui.Untrack(func() bool { value.Set(latest); return true })
 	})
-	whenChanged(isOn, func(on bool) {
-		if on != ui.Untrack(choice).IsOn {
-			switchSetting(first.Setting, on)
+	whenChanged(value, func(changed T) {
+		if changed != ui.Untrack(read) {
+			onChange(changed)
 		}
 	})
+	return value
+}
+
+func switchRow(choice func() core.SettingSwitch, isFirst bool) {
+	first := ui.Untrack(choice)
+	isOn := boundSignal(func() bool { return choice().IsOn }, func(on bool) { switchSetting(first.Setting, on) })
 	border := rowBorder()
 	if isFirst {
 		border = s.Of()
