@@ -65,6 +65,13 @@ func TestTakeScreenshots(t *testing.T) {
 			tt.Key(ui.Cmd, shown.key)
 			save(shown.name)
 		}
+		tt.Key(ui.Cmd, ui.Key2)
+		tt.Frame()
+		if err := tt.Click("Sara Monti"); err != nil {
+			t.Fatal(err)
+		}
+		save("09-conversation")
+		tt.Key(0, ui.KeyEscape)
 		tt.Close()
 	}
 }

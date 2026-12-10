@@ -14,19 +14,19 @@ func showTodo(todoID string) {}
 
 func showEvent(eventID string) {}
 
+func showNote(noteID string) {}
+
 func addInvitationToCalendar(invitationID string) {}
 
 
 func pickedDayAndTime(timeLabel string, onChoose func(core.LaterChoice)) {}
 
 
-func conversationView() {}
 
 func commandPalette() {}
 
 func undoLastAction() {}
 
-func shownConversation() *core.ConversationScreen { return nil }
 
 func allowFirstNewSender() {}
 
