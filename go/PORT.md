@@ -28,7 +28,16 @@ MyGo (https://mygo.run, v1.0.0-beta.10) native UI. `main` is untouched.
 
 ## Ported
 
-- nothing of the core yet
+Core (`go/core`, one package; Rust module `x.rs` becomes `x.go`, tests beside):
+database + migrations (copied SQL, same schema, profiles stay compatible),
+time_labels, subject, user_actions, rules, bundles (guess and cards),
+remote_images, brand_logos, icalendar, repeats, events, calendar, settings,
+invitations, mail_store. Partial: todos (source email, unused colour only).
+
+`go/mailmessage`: own MIME parser standing in for the mail-parser crate.
+
+Conventions: `sqlRunner` takes a *sql.DB or *sql.Tx; Rust `Option<T>` is
+`*T`; civil dates are `core.Date`; JSON names match the Rust camelCase.
 
 ## Next
 

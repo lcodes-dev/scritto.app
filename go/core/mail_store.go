@@ -1,0 +1,256 @@
+package core
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"scritto/mailmessage"
+)
+
+type newMessage struct {
+	accountID    string
+	mailbox      string
+	serverFolder *string
+	serverUID    *uint32
+	rawMessage   []byte
+	isRead       bool
+}
+
+// saveNewMessage keeps the raw message as a file in the vault (so it survives
+// the server deleting it), then indexes it for lists, conversations and search.
+func saveNewMessage(runner sqlRunner, vaultFolder string, message newMessage) (string, error) {
+	parsed, found := mailmessage.Parse(message.rawMessage)
+	if !found {
+		return "", errors.New("the message could not be parsed")
+	}
+	messageID := newUlid()
+	rawMessageFile := message.accountID + "/" + messageID + ".eml"
+	rawMessagePath := filepath.Join(vaultFolder, rawMessageFile)
+	if err := os.MkdirAll(filepath.Dir(rawMessagePath), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(rawMessagePath, message.rawMessage, 0o644); err != nil {
+		return "", err
+	}
+
+	messageIDHeader := parsed.MessageID()
+	repliedTo := repliedToMessageIDs(parsed)
+	conversationID, err := joinConversation(runner, message.accountID, messageIDHeader, repliedTo)
+	if err != nil {
+		return "", err
+	}
+	senderName, senderAddress := firstNameAndAddress(parsed.From())
+	subject, hasSubject := parsed.Subject()
+	subject = strings.TrimSpace(subject)
+	if !hasSubject {
+		subject = "(no subject)"
+	}
+	bodyText, _ := parsed.BodyText(0)
+	bodyHTML, _ := parsed.BodyHTML(0)
+	recipientAddresses := allAddresses(parsed.To(), parsed.Cc(), parsed.Bcc())
+	if message.mailbox == "inbox" {
+		// New mail in a conversation put off until later brings it back now.
+		if _, err := runner.Exec("UPDATE messages SET later_until = NULL WHERE conversation_id = ?1 AND later_until IS NOT NULL",
+			conversationID); err != nil {
+			return "", err
+		}
+	}
+	if message.mailbox == "sent" {
+		for _, address := range strings.Fields(recipientAddresses) {
+			if _, err := runner.Exec("INSERT OR IGNORE INTO people_i_wrote_to (email_address) VALUES (?1)", address); err != nil {
+				return "", err
+			}
+		}
+	}
+	var receivedAt int64
+	if date, found := parsed.Date(); found {
+		receivedAt = date.Unix()
+	}
+	var bundleGuess any
+	if guess := guessBundle(parsed, senderAddress); guess != "" {
+		bundleGuess = guess
+	}
+	if _, err := runner.Exec(`INSERT INTO messages (id, account_id, conversation_id, mailbox, server_folder, server_uid, message_id_header,
+                               replied_to_message_ids, sender_name, sender_address, recipients, recipient_addresses,
+                               subject, preview, received_at, is_read, has_attachments, has_remote_images,
+                               raw_message_file, bundle_guess, sender_is_verified)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)`,
+		messageID, message.accountID, conversationID, message.mailbox, message.serverFolder, message.serverUID, messageIDHeader,
+		strings.Join(repliedTo, " "), senderName, senderAddress, allNames(parsed.To()), recipientAddresses,
+		subject, previewOf(bodyText), receivedAt, message.isRead, parsed.HasAttachments(), hasRemoteImages(bodyHTML),
+		rawMessageFile, bundleGuess, senderPassedDMARC(parsed)); err != nil {
+		return "", err
+	}
+	if message.mailbox == "inbox" {
+		if err := saveInvitations(runner, messageID, parsed); err != nil {
+			return "", err
+		}
+		if err := runRulesOnNewMessage(runner, messageID); err != nil {
+			return "", err
+		}
+	}
+	_, err = runner.Exec("INSERT INTO message_search (message_id, sender, subject, body_text) VALUES (?1, ?2, ?3, ?4)",
+		messageID, senderName+" "+senderAddress, subject, bodyText)
+	return messageID, err
+}
+
+// findSavedMessage is the saved message with this Message-ID header, or "".
+func findSavedMessage(runner sqlRunner, accountID string, messageIDHeader string) (string, error) {
+	if messageIDHeader == "" {
+		return "", nil
+	}
+	var messageID string
+	_, err := queryOptional(runner, "SELECT id FROM messages WHERE account_id = ?1 AND message_id_header = ?2",
+		[]any{accountID, messageIDHeader}, &messageID)
+	return messageID, err
+}
+
+func repliedToMessageIDs(parsed *mailmessage.Message) []string {
+	var ids []string
+	for _, list := range [][]string{parsed.References(), parsed.InReplyTo()} {
+		for _, id := range list {
+			if !containsString(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
+}
+
+// joinConversation: a message belongs to the conversation of any message it
+// replies to, any message that replied to it, and any message replying to
+// the same one, in whatever order they arrive.
+func joinConversation(runner sqlRunner, accountID string, messageIDHeader string, repliedTo []string) (string, error) {
+	var relatedIDs []string
+	for _, id := range append([]string{messageIDHeader}, repliedTo...) {
+		if id != "" {
+			relatedIDs = append(relatedIDs, id)
+		}
+	}
+	// A reply can name messages that so far sat in different conversations
+	// (they arrived before the mail linking them): they all become one.
+	var found []string
+	for _, id := range relatedIDs {
+		var conversationID string
+		exists, err := queryOptional(runner,
+			"SELECT conversation_id FROM conversation_message_ids WHERE account_id = ?1 AND message_id_header = ?2",
+			[]any{accountID, id}, &conversationID)
+		if err != nil {
+			return "", err
+		}
+		if exists && !containsString(found, conversationID) {
+			found = append(found, conversationID)
+		}
+	}
+	conversationID := newUlid()
+	if len(found) > 0 {
+		conversationID = found[0]
+		for _, other := range found[1:] {
+			if err := mergeConversation(runner, other, conversationID); err != nil {
+				return "", err
+			}
+		}
+	}
+	for _, id := range relatedIDs {
+		if _, err := runner.Exec(`INSERT OR IGNORE INTO conversation_message_ids (account_id, message_id_header, conversation_id)
+             VALUES (?1, ?2, ?3)`, accountID, id, conversationID); err != nil {
+			return "", err
+		}
+	}
+	return conversationID, nil
+}
+
+// mergeConversation moves everything of conversation from into into.
+func mergeConversation(runner sqlRunner, from string, into string) error {
+	for _, statement := range []string{
+		"UPDATE conversation_message_ids SET conversation_id = ?2 WHERE conversation_id = ?1",
+		"UPDATE messages SET conversation_id = ?2 WHERE conversation_id = ?1",
+		"UPDATE ai_activity SET conversation_id = ?2 WHERE conversation_id = ?1",
+	} {
+		if _, err := runner.Exec(statement, from, into); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// joinSplitConversations joins conversations saved apart that belong
+// together, for mail saved before conversations could merge.
+func joinSplitConversations(runner sqlRunner) error {
+	rows, err := runner.Query("SELECT account_id, message_id_header, replied_to_message_ids FROM messages ORDER BY received_at")
+	if err != nil {
+		return err
+	}
+	type savedMessage struct{ accountID, messageIDHeader, repliedTo string }
+	var messages []savedMessage
+	for rows.Next() {
+		var message savedMessage
+		if err := rows.Scan(&message.accountID, &message.messageIDHeader, &message.repliedTo); err != nil {
+			rows.Close()
+			return err
+		}
+		messages = append(messages, message)
+	}
+	rows.Close()
+	for _, message := range messages {
+		if _, err := joinConversation(runner, message.accountID, message.messageIDHeader, strings.Fields(message.repliedTo)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func firstNameAndAddress(addresses []mailmessage.Address) (string, string) {
+	if len(addresses) == 0 {
+		return "Unknown sender", ""
+	}
+	emailAddress := strings.ToLower(addresses[0].Address)
+	name := strings.TrimSpace(addresses[0].Name)
+	if name == "" {
+		name = strings.SplitN(emailAddress, "@", 2)[0]
+	}
+	return name, emailAddress
+}
+
+func allNames(addresses []mailmessage.Address) string {
+	var names []string
+	for _, person := range addresses {
+		if person.Name != "" {
+			names = append(names, person.Name)
+		} else {
+			names = append(names, person.Address)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// allAddresses is " anna@example.com marco@example.com ", so one address can
+// be found with a simple text search for " address ".
+func allAddresses(addressLists ...[]mailmessage.Address) string {
+	var addresses []string
+	for _, list := range addressLists {
+		for _, person := range list {
+			if person.Address != "" {
+				addresses = append(addresses, strings.ToLower(person.Address))
+			}
+		}
+	}
+	return " " + strings.Join(addresses, " ") + " "
+}
+
+func previewOf(bodyText string) string {
+	var words []string
+	for _, line := range strings.Split(bodyText, "\n") {
+		if strings.HasPrefix(strings.TrimLeft(line, " \t"), ">") {
+			continue
+		}
+		words = append(words, strings.Fields(line)...)
+	}
+	collapsed := []rune(strings.Join(words, " "))
+	if len(collapsed) > 200 {
+		collapsed = collapsed[:200]
+	}
+	return string(collapsed)
+}
