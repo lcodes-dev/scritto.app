@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"time"
+
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -99,4 +101,34 @@ func laterPopover(conversationID string, look buttonLook) {
 
 func (store *appStore) putConversationOff(conversationID string, choice core.LaterChoice) {
 	store.performAndClose(core.UserAction{Type: "putConversationOffUntil", ConversationID: conversationID, Until: choice.Until, TimeLabel: choice.TimeLabel})
+}
+
+// pickedDayAndTime is a day on a month calendar plus a time, as the other way to pick a time.
+func pickedDayAndTime(timeLabel string, onChoose func(core.LaterChoice)) {
+	now := ui.Current().Now()
+	calendarDay := ui.NewSignal(now)
+	pickedDay := ui.NewSignal("")
+	pickedTime := ui.NewSignal(time.Date(now.Year(), now.Month(), now.Day(), 9, 0, 0, 0, now.Location()))
+	ui.Effect(func() {
+		if day := calendarDay.Get(); day != now {
+			pickedDay.Set(day.Format("2006-01-02"))
+		}
+	})
+	pickedChoice := func() *core.LaterChoice {
+		if pickedDay.Get() == "" {
+			return nil
+		}
+		return typedChoice(pickedDay.Get() + " " + pickedTime.Get().Format("15:04"))
+	}
+	ui.Calendar(calendarDay).Label("Pick a day")
+	ui.Row().Style(s.Gap(8), s.Padding(4, 4, 0, 4)).Children(func() {
+		ui.Text("At").Style(textStyle(13, colors.mutedForeground))
+		ui.TimeInput(pickedTime).Label(timeLabel)
+		ui.Spacer()
+		ui.Dynamic(func() {
+			if choice := pickedChoice(); choice != nil {
+				button(choice.TimeLabel, func() { onChoose(*choice) }, buttonOptions{look: confirm})
+			}
+		})
+	})
 }
