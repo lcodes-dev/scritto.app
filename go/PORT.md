@@ -54,15 +54,32 @@ Notes for the build:
   the keyring crate's, so accounts there need signing in again.
 - Safe HTML mail uses golang.org/x/net/html with ammonia's allowlist.
 
+UI (`go/screens`): every page of `app/src` — Welcome, licence, Add account,
+Today, Inbox, Later, conversation, composer windows, To-do, Calendar with the
+event panel, Notes with the note editor, New senders, Settings, Connections,
+Claude Code and Codex, Rules, Sender addresses, Blocked senders and the ⌘K
+palette. `go test ./screens -run TestTakeScreenshots` with
+`SCRITTO_SCREENSHOTS=<folder>` saves light and dark screenshots of each, to
+compare with `app/screenshots`.
+
+The app: `go/cmd/scritto`. `go/tools/build-mac-local.sh <file>` builds it with
+the client ids from `.env.local`, the test licence key and the local licence
+server. It opens `SCRITTO_PROFILE`, or `~/Library/Application Support/app.scritto.go/profile`
+(never the Rust app's folder). Tried on Lorenzo's Mac with a copy of the Rust
+profile (SQLite `.backup` of the live database, `cp -c` of messages and the
+model) and MCP switched off in the copy, so Claude Code keeps using the Rust app.
+
 ## Next
 
-1. UI: page by page from `app/src`, with screenshots next to the Rust app.
+1. Signal writes inside effects (store.go, palette.go) and a read outside a
+   binding (conversation.go) that MyGo warns about at run time.
 2. Core tests not ported yet: jmap_sync, calendars, connections, licence,
    thunderbird_import, demo_mailbox snapshots (fake JMAP, CalDAV and work
    servers to port from core/tests/support).
 3. Bundle model inference: own int8 BERT forward pass (read the ONNX file
    with a small protobuf reader) and the XLM-R unigram tokenizer.
-4. Open on Lorenzo's Mac with a copy of the Rust profile folder.
+4. Composer: pasting and dropping files, scaling pictures down. A .app bundle
+   with the icon, so the Keychain asks once for the app and not the binary.
 
 Tests: the MCP server listens on another port in tests (`UseMCPPort`),
 as the real Scritto may be open on 47823.
