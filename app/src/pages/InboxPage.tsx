@@ -46,6 +46,8 @@ export function InboxPage() {
     page() === "inbox" &&
     !filters().bundle &&
     filters().searchText === "" &&
+    !filters().year &&
+    !filters().people?.length &&
     inbox().firstRowNumber + rows().length >= inbox().conversationCount;
   return (
     <View class="flex-1">

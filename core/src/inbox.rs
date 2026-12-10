@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::brand_logos::LOGO_OF_VERIFIED_SENDER;
 use crate::accounts::NOT_IN_AN_ARCHIVED_ACCOUNT;
+use crate::brand_logos::LOGO_OF_VERIFIED_SENDER;
 use crate::bundles::{BUNDLE_OF_NEWEST, BundleCard, bundle_name, read_bundle_cards};
 use crate::senders::{NOT_FROM_A_BLOCKED_SENDER, NewSender, from_a_new_sender, read_new_senders};
 use crate::settings;
@@ -92,7 +92,13 @@ pub fn read_inbox_screen(
     now: &ZonedDateTime,
 ) -> Result<InboxScreen> {
     let search_query = full_text_search_query(&filters.search_text);
-    let is_whole_inbox = search_query.is_none() && filters.view == InboxView::Inbox && filters.bundle.is_none();
+    // Picking a year or a person looks through all mail, not only what is still in the inbox.
+    let searches_all_mail = search_query.is_none()
+        && filters.view == InboxView::Inbox
+        && filters.bundle.is_none()
+        && (filters.year.is_some() || !filters.people.is_empty());
+    let is_whole_inbox =
+        search_query.is_none() && filters.view == InboxView::Inbox && filters.bundle.is_none() && !searches_all_mail;
     let now_in_seconds = now.timestamp().as_second();
     let mut conditions = vec![NOT_FROM_A_BLOCKED_SENDER.to_owned()];
     let mut values: Vec<Value> = Vec::new();
@@ -109,6 +115,17 @@ pub fn read_inbox_screen(
                 vec![Value::Text(search_query.clone())],
             );
             ("Search".to_owned(), "conversations.shown_at DESC")
+        }
+        (None, InboxView::Inbox) if searches_all_mail => {
+            add_condition(
+                &format!(
+                    "EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id
+                                 AND mailbox NOT IN ('trash', 'spam'))
+                     AND {NOT_IN_AN_ARCHIVED_ACCOUNT}"
+                ),
+                vec![],
+            );
+            ("All mail".to_owned(), "conversations.newest_received_at DESC")
         }
         (None, InboxView::Inbox) => {
             add_condition(
@@ -296,9 +313,17 @@ pub struct FilterPerson {
 const MOST_PEOPLE_TO_CHOOSE_FROM: u32 = 8;
 
 pub fn read_filter_choices(connection: &Connection, typed_person: &str, now: &ZonedDateTime) -> Result<FilterChoices> {
-    let oldest: Option<i64> = connection.query_row("SELECT min(received_at) FROM messages", [], |row| row.get(0))?;
-    let oldest_year = oldest.map_or(now.year(), |oldest| local_time(oldest, now).year());
-    let years = (oldest_year..=now.year()).rev().collect();
+    // Only years that have mail; a message without a usable date (1970) doesn't count.
+    let utc_offset = now.offset().seconds();
+    let mut statement = connection.prepare_cached(
+        "SELECT DISTINCT CAST(strftime('%Y', received_at + ?1, 'unixepoch') AS INTEGER) AS year
+         FROM messages WHERE received_at > 0 AND mailbox NOT IN ('trash', 'spam')
+         ORDER BY year DESC",
+    )?;
+    let years = statement
+        .query_map(params![utc_offset], |row| row.get::<_, i16>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(statement);
 
     let mut statement = connection.prepare(
         "SELECT sender_name, sender_address FROM messages

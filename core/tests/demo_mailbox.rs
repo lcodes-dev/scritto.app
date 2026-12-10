@@ -949,7 +949,14 @@ fn a_removed_account_takes_its_mail_with_it() {
     let inbox = scritto.read_inbox_screen(&everything(), 0, 50).unwrap();
     assert!(inbox.conversation_count > 0);
     let search = scritto
-        .read_inbox_screen(&InboxFilters { search_text: "dinner".to_owned(), ..everything() }, 0, 50)
+        .read_inbox_screen(
+            &InboxFilters {
+                search_text: "dinner".to_owned(),
+                ..everything()
+            },
+            0,
+            50,
+        )
         .unwrap();
     assert!(!search.rows.is_empty());
     assert!(search.rows.iter().all(|row| row.account_color == kept.color));
@@ -997,4 +1004,33 @@ fn quick_capture_shows_a_few_found_mails_and_pages_through_the_rest() {
     assert_eq!(next_page.len(), 10);
     let first_ids: Vec<_> = capture.mail.iter().map(|row| &row.conversation_id).collect();
     assert!(next_page.iter().all(|row| !first_ids.contains(&&row.conversation_id)));
+}
+
+#[test]
+fn picking_a_year_finds_its_mail_even_when_archived() {
+    let (_profile, scritto) = demo_with_messages(5);
+    let newest_id = scritto.read_inbox_screen(&everything(), 0, 1).unwrap().rows[0]
+        .conversation_id
+        .clone();
+    scritto
+        .perform_user_action(UserAction::ArchiveConversation {
+            conversation_id: newest_id.clone(),
+        })
+        .unwrap();
+
+    let years = scritto.read_filter_choices("").unwrap().years;
+    assert_eq!(years, vec![2026]);
+
+    let in_2026 = scritto
+        .read_inbox_screen(
+            &InboxFilters {
+                year: Some(2026),
+                ..InboxFilters::default()
+            },
+            0,
+            10,
+        )
+        .unwrap();
+    assert_eq!(in_2026.title, "All mail");
+    assert!(in_2026.rows.iter().any(|row| row.conversation_id == newest_id));
 }
