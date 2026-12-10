@@ -2,6 +2,8 @@ package core
 
 import (
 	"fmt"
+	"os"
+	"strings"
 	"time"
 )
 
@@ -148,4 +150,24 @@ func dayHeading(day Date, today Date) string {
 
 func daysBetween(earlier Date, later Date) int {
 	return int(later.asTime().Sub(earlier.asTime()).Hours() / 24)
+}
+
+// zoneName is the IANA name of now's zone, such as "Europe/Rome", or empty when it has none.
+func zoneName(now time.Time) string {
+	name := now.Location().String()
+	if name != "Local" {
+		return name
+	}
+	if zone := os.Getenv("TZ"); zone != "" {
+		return zone
+	}
+	target, err := os.Readlink("/etc/localtime")
+	if err != nil {
+		return ""
+	}
+	_, name, found := strings.Cut(target, "zoneinfo/")
+	if !found {
+		return ""
+	}
+	return name
 }
