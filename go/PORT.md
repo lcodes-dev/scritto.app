@@ -73,12 +73,17 @@ The app: `go/cmd/scritto`, described in `go/mygo.json`, icon in
 profile (SQLite `.backup` of the live database, `cp -c` of messages and the
 model) and MCP switched off in the copy, so Claude Code keeps using the Rust app.
 
+On Linux it opens `SCRITTO_PROFILE`, or `$XDG_DATA_HOME/app.scritto.go/profile`
+(`~/.local/share/...`). Tried on Ubuntu 24.04 under headless sway (pure Wayland,
+no Xwayland, scales 1, 1.25 and 1.5): every page, HTML mail in WebKitGTK 6,
+Ctrl+K, paste and drop in the composer. Needs GTK 4.14+ and WebKitGTK 6.0.
+
 ## Next
 
 1. Core tests not ported yet: jmap_sync, calendars, connections, licence,
    thunderbird_import, demo_mailbox snapshots (fake JMAP, CalDAV and work
    servers to port from core/tests/support).
-2. A run on Linux (Hyprland/Omarchy) and Windows.
+2. A run on a real Hyprland/Omarchy desktop, and Windows.
 
 Tests: the MCP server listens on another port in tests (`UseMCPPort`),
 as the real Scritto may be open on 47823.
