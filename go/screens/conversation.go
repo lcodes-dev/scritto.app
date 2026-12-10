@@ -911,13 +911,26 @@ func emailBody(bodyHTML string) {
 		emailBodyAsText(bodyHTML)
 		return
 	}
-	view, err := MainWindow.NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{Untrusted: true}, Transparent: true, ScrollToContainer: true})
+	view, err := MainWindow.NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{Untrusted: true}, ScrollToContainer: true})
 	if err != nil {
 		emailBodyAsText(bodyHTML)
 		return
 	}
 	ui.OnCleanup(view.Destroy)
 	context := ui.Current()
+	// The page is told the card's color and whether the app shows dark: on Linux it sits under the native
+	// UI, so a transparent page shows the GTK window's gray, and WebKit follows the system's look, not the app's.
+	showAppLook := func(theme *ui.Theme) {
+		card := theme.Resolve(colors.card)
+		cardColor := fmt.Sprintf("#%02x%02x%02x", card.R, card.G, card.B)
+		view.SetBackgroundColor(cardColor)
+		colorScheme := "light"
+		if theme.Dark {
+			colorScheme = "dark"
+		}
+		go view.Page().Eval(`document.documentElement.style.colorScheme = "` + colorScheme + `"; document.documentElement.style.background = "` + cardColor + `"`)
+	}
+	ui.Effect(func() { showAppLook(context.Theme()) })
 	height := ui.NewSignal(float32(48))
 	measure := func() {
 		go func() {
@@ -948,6 +961,7 @@ func emailBody(bodyHTML string) {
 	})
 	view.Page().OnDidFinishLoad(func() {
 		context.Post(func() {
+			showAppLook(context.Theme())
 			measure()
 			// Fonts and images can still change its height just after.
 			context.After(300*time.Millisecond, measure)
