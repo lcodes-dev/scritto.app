@@ -1,0 +1,379 @@
+package core
+
+// Signing in to Gmail, Outlook or Google Calendar in the browser (OAuth with
+// PKCE and a loopback address): the provider sends the browser back to a tiny server on
+// this computer with a code, which is exchanged for a token that can read
+// the mail.
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const longestSignIn = 10 * time.Minute
+
+// The client ids are set when building, from .env.local:
+// -X scritto/core.googleClientID=… and so on. Empty means the sign-in isn't in this build.
+var (
+	googleClientID     string
+	googleClientSecret string
+	microsoftClientID  string
+)
+
+// BrowserSignInProvider is a provider whose accounts sign in in the browser.
+type BrowserSignInProvider struct {
+	Provider     string
+	Name         string
+	IMAPHost     string
+	SMTPHost     string
+	SMTPPort     int
+	signInPage   string
+	tokenAddress string
+	scopes       string
+	clientID     *string
+	// clientSecret: Google wants one even from desktop apps, where it can't be kept secret.
+	clientSecret *string
+	// scopesOnRefresh: Microsoft wants the scopes again when a token is refreshed.
+	scopesOnRefresh bool
+	// neededScope is the scope Scritto can't work without. Google lets people untick it on
+	// its consent page, and then the mail server refuses the token.
+	neededScope string
+	// neededFor is what neededScope lets Scritto do, for the message when it's missing.
+	neededFor string
+}
+
+var gmailSignIn = BrowserSignInProvider{
+	Provider:     "gmail",
+	Name:         "Google",
+	IMAPHost:     "imap.gmail.com",
+	SMTPHost:     "smtp.gmail.com",
+	SMTPPort:     465,
+	signInPage:   "https://accounts.google.com/o/oauth2/v2/auth",
+	tokenAddress: "https://oauth2.googleapis.com/token",
+	scopes:       "https://mail.google.com/ openid email",
+	clientID:     &googleClientID,
+	clientSecret: &googleClientSecret,
+	neededScope:  "https://mail.google.com/",
+	neededFor:    "read, compose, send and delete your email",
+}
+
+var outlookSignIn = BrowserSignInProvider{
+	Provider:        "outlook",
+	Name:            "Microsoft",
+	IMAPHost:        "outlook.office365.com",
+	SMTPHost:        "smtp-mail.outlook.com",
+	SMTPPort:        587,
+	signInPage:      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+	tokenAddress:    "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+	scopes:          "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email",
+	clientID:        &microsoftClientID,
+	scopesOnRefresh: true,
+	neededScope:     "https://outlook.office.com/IMAP.AccessAsUser.All",
+	neededFor:       "read and write your mail",
+}
+
+// googleCalendarSignIn is for Google calendars only, over CalDAV.
+var googleCalendarSignIn = func() BrowserSignInProvider {
+	provider := gmailSignIn
+	provider.Provider = "google-calendar"
+	provider.scopes = "https://www.googleapis.com/auth/calendar openid email"
+	provider.neededScope = "https://www.googleapis.com/auth/calendar"
+	provider.neededFor = "see, edit, share and delete your calendars"
+	provider.IMAPHost = ""
+	provider.SMTPHost = ""
+	return provider
+}()
+
+func browserSignInProviderNamed(provider string) *BrowserSignInProvider {
+	for _, known := range []*BrowserSignInProvider{&gmailSignIn, &outlookSignIn, &googleCalendarSignIn} {
+		if known.Provider == provider {
+			return known
+		}
+	}
+	return nil
+}
+
+type SignInInProgress struct {
+	Provider        *BrowserSignInProvider
+	SignInPage      string
+	listener        net.Listener
+	redirectAddress string
+	codeVerifier    string
+	state           string
+}
+
+type SignedInAccount struct {
+	EmailAddress string
+	RefreshToken string
+}
+
+type FreshToken struct {
+	AccessToken string
+	// NewRefreshToken: Microsoft hands out a new refresh token each time; it replaces the old one.
+	NewRefreshToken *string
+}
+
+type signInTokens struct {
+	AccessToken  string  `json:"access_token"`
+	RefreshToken *string `json:"refresh_token"`
+	IDToken      *string `json:"id_token"`
+	// Scope is the scopes granted, separated by spaces.
+	Scope *string `json:"scope"`
+}
+
+type signInIdentity struct {
+	Email             *string `json:"email"`
+	PreferredUsername *string `json:"preferred_username"`
+}
+
+func (provider *BrowserSignInProvider) clientIDOrProblem() (string, error) {
+	if provider.clientID == nil || *provider.clientID == "" {
+		return "", fmt.Errorf("%s sign-in isn't available in this build of Scritto yet.", provider.Name)
+	}
+	return *provider.clientID, nil
+}
+
+func (provider *BrowserSignInProvider) requestTokens(ctx context.Context, request url.Values) (signInTokens, error) {
+	var tokens signInTokens
+	clientID, err := provider.clientIDOrProblem()
+	if err != nil {
+		return tokens, err
+	}
+	request.Set("client_id", clientID)
+	if provider.clientSecret != nil && *provider.clientSecret != "" {
+		request.Set("client_secret", *provider.clientSecret)
+	}
+	httpRequest, err := http.NewRequestWithContext(ctx, "POST", provider.tokenAddress, strings.NewReader(request.Encode()))
+	if err != nil {
+		return tokens, err
+	}
+	httpRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response, err := serviceClient.Do(httpRequest)
+	if err != nil {
+		return tokens, fmt.Errorf("%s can't be reached.", provider.Name)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		answer, _ := decodeJSONKeepingNumbers(response.Body)
+		return tokens, fmt.Errorf("%s didn't accept the sign-in (%s). Please sign in again.", provider.Name, refusalReason(answer))
+	}
+	if err := json.NewDecoder(response.Body).Decode(&tokens); err != nil {
+		return tokens, err
+	}
+	return tokens, provider.checkScope(tokens.Scope)
+}
+
+func (provider *BrowserSignInProvider) checkScope(granted *string) error {
+	if granted == nil {
+		return nil
+	}
+	for _, scope := range strings.Fields(*granted) {
+		if scope == provider.neededScope {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s didn't let Scritto %s. Sign in again and tick that box on %s's page.",
+		provider.Name, provider.neededFor, provider.Name)
+}
+
+// startSignIn opens the loopback address; emailAddress is suggested on the sign-in page, when signing in again.
+func startSignIn(provider *BrowserSignInProvider, emailAddress *string) (*SignInInProgress, error) {
+	clientID, err := provider.clientIDOrProblem()
+	if err != nil {
+		return nil, err
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	redirectAddress := fmt.Sprintf("http://127.0.0.1:%d", listener.Addr().(*net.TCPAddr).Port)
+	codeVerifier := randomText(64)
+	state := randomText(24)
+	challenge := sha256.Sum256([]byte(codeVerifier))
+	parameters := url.Values{
+		"client_id":             {clientID},
+		"redirect_uri":          {redirectAddress},
+		"response_type":         {"code"},
+		"scope":                 {provider.scopes},
+		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
+		"code_challenge_method": {"S256"},
+		"state":                 {state},
+		"access_type":           {"offline"},
+		"prompt":                {"consent"},
+	}
+	if emailAddress != nil {
+		parameters.Set("login_hint", *emailAddress)
+	}
+	return &SignInInProgress{
+		Provider:        provider,
+		SignInPage:      provider.signInPage + "?" + parameters.Encode(),
+		listener:        listener,
+		redirectAddress: redirectAddress,
+		codeVerifier:    codeVerifier,
+		state:           state,
+	}, nil
+}
+
+// finishSignIn waits for the browser to come back from the provider's sign-in page.
+func finishSignIn(ctx context.Context, signIn *SignInInProgress) (SignedInAccount, error) {
+	defer signIn.listener.Close()
+	ctx, cancel := context.WithTimeout(ctx, longestSignIn)
+	defer cancel()
+	go func() {
+		<-ctx.Done()
+		signIn.listener.Close()
+	}()
+	code, err := receiveCode(signIn)
+	if err != nil {
+		if ctx.Err() != nil {
+			return SignedInAccount{}, errors.New("The sign-in took too long. Please try again.")
+		}
+		return SignedInAccount{}, err
+	}
+	tokens, err := signIn.Provider.requestTokens(ctx, url.Values{
+		"code":          {code},
+		"code_verifier": {signIn.codeVerifier},
+		"grant_type":    {"authorization_code"},
+		"redirect_uri":  {signIn.redirectAddress},
+	})
+	if err != nil {
+		return SignedInAccount{}, err
+	}
+	idToken := ""
+	if tokens.IDToken != nil {
+		idToken = *tokens.IDToken
+	}
+	identity, err := identityIn(idToken)
+	if err != nil {
+		return SignedInAccount{}, err
+	}
+	emailAddress := identity.Email
+	if emailAddress == nil {
+		emailAddress = identity.PreferredUsername
+	}
+	if emailAddress == nil {
+		return SignedInAccount{}, errors.New("The sign-in didn't say which email address it was for.")
+	}
+	if tokens.RefreshToken == nil {
+		return SignedInAccount{}, errors.New("The sign-in didn't allow Scritto to keep reading the mail.")
+	}
+	return SignedInAccount{EmailAddress: *emailAddress, RefreshToken: *tokens.RefreshToken}, nil
+}
+
+func freshAccessToken(ctx context.Context, provider *BrowserSignInProvider, refreshToken string) (FreshToken, error) {
+	request := url.Values{"refresh_token": {refreshToken}, "grant_type": {"refresh_token"}}
+	if provider.scopesOnRefresh {
+		request.Set("scope", provider.scopes)
+	}
+	tokens, err := provider.requestTokens(ctx, request)
+	if err != nil {
+		return FreshToken{}, err
+	}
+	fresh := FreshToken{AccessToken: tokens.AccessToken}
+	if tokens.RefreshToken != nil && *tokens.RefreshToken != refreshToken {
+		fresh.NewRefreshToken = tokens.RefreshToken
+	}
+	return fresh, nil
+}
+
+// refusalReason: Google and Microsoft say why in error_description, or else in error.
+func refusalReason(answer any) string {
+	reason := "no reason given"
+	if description, isText := jsonAt(answer, "error_description").(string); isText {
+		reason = description
+	} else if code, isText := jsonAt(answer, "error").(string); isText {
+		reason = code
+	}
+	// Microsoft adds trace and correlation ids on further lines.
+	if lines := textLines(reason); len(lines) > 0 {
+		reason = lines[0]
+	}
+	return strings.TrimSpace(reason)
+}
+
+// identityIn reads the identity token's claims without checking its signature:
+// it came straight from the provider over TLS.
+func identityIn(idToken string) (signInIdentity, error) {
+	var identity signInIdentity
+	parts := strings.Split(idToken, ".")
+	if len(parts) < 2 {
+		return identity, errors.New("The sign-in sent no identity.")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
+	if err != nil {
+		return identity, err
+	}
+	return identity, json.Unmarshal(payload, &identity)
+}
+
+func receiveCode(signIn *SignInInProgress) (string, error) {
+	for {
+		browser, err := signIn.listener.Accept()
+		if err != nil {
+			return "", err
+		}
+		request := make([]byte, 8192)
+		length, _ := browser.Read(request)
+		code, found, err := codeFromRedirect(string(request[:length]), signIn.state)
+		if !found {
+			// Browsers also ask for things like /favicon.ico.
+			browser.Write([]byte("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"))
+			browser.Close()
+			continue
+		}
+		page := `<html><body style="font-family: sans-serif; padding: 40px">` +
+			`<h2>You're signed in</h2><p>You can close this tab and go back to Scritto.</p></body></html>`
+		fmt.Fprintf(browser, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+			len(page), page)
+		browser.Close()
+		return code, err
+	}
+}
+
+// codeFromRedirect takes the code from a request line like "GET /?state=...&code=... HTTP/1.1".
+// found is false for a request that isn't the redirect.
+func codeFromRedirect(request string, expectedState string) (code string, found bool, err error) {
+	lines := textLines(request)
+	if len(lines) == 0 {
+		return "", false, nil
+	}
+	words := strings.Fields(lines[0])
+	if len(words) < 2 {
+		return "", false, nil
+	}
+	address, parseErr := url.Parse("http://127.0.0.1" + words[1])
+	if parseErr != nil {
+		return "", false, nil
+	}
+	query := address.Query()
+	if query.Has("error") {
+		return "", true, fmt.Errorf("The sign-in was cancelled (%s).", query.Get("error"))
+	}
+	if !query.Has("code") {
+		return "", false, nil
+	}
+	if !query.Has("state") || query.Get("state") != expectedState {
+		return "", true, errors.New("The sign-in came back for another request.")
+	}
+	return query.Get("code"), true, nil
+}
+
+func randomText(length int) string {
+	const alphanumeric = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	random := make([]byte, length)
+	rand.Read(random)
+	for index := range random {
+		random[index] = alphanumeric[int(random[index])%len(alphanumeric)]
+	}
+	return string(random)
+}
