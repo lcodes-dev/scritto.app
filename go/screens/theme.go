@@ -143,6 +143,12 @@ func registerFonts() error {
 //go:embed appicons/paper.svg
 var paperLogo []byte
 
+//go:embed appicons/plum.svg
+var plumLogo []byte
+
+//go:embed appicons/green.svg
+var greenLogo []byte
+
 var parsedAppLogo *ui.SVG
 
 func appLogo() *ui.SVG {
