@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"scritto/mailmessage"
 )
@@ -242,8 +243,8 @@ func allAddresses(addressLists ...[]mailmessage.Address) string {
 
 func previewOf(bodyText string) string {
 	var words []string
-	for _, line := range strings.Split(bodyText, "\n") {
-		if strings.HasPrefix(strings.TrimLeft(line, " \t"), ">") {
+	for _, line := range textLines(bodyText) {
+		if strings.HasPrefix(strings.TrimLeftFunc(line, unicode.IsSpace), ">") {
 			continue
 		}
 		words = append(words, strings.Fields(line)...)
