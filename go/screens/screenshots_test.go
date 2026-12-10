@@ -73,6 +73,25 @@ func TestTakeScreenshots(t *testing.T) {
 		}
 		save("09-conversation")
 		tt.Key(0, ui.KeyEscape)
+		tt.Key(ui.Cmd, ui.Key3)
+		tt.Frame()
+		if screen := todoScreen.Peek(); len(screen.Groups) > 0 {
+			showTodo(screen.Groups[0].Rows[0].TodoID)
+		}
+		save("03-todo-open")
+		opened := []struct {
+			key   ui.Key
+			click string
+			name  string
+		}{{ui.Key4, "Design review, 10:00–11:00", "04-calendar-event"}, {ui.Key5, "Call with Kiko", "05-notes-open"}}
+		for _, shown := range opened {
+			tt.Key(ui.Cmd, shown.key)
+			tt.Frame()
+			if err := tt.Click(shown.click); err != nil {
+				t.Fatal(err)
+			}
+			save(shown.name)
+		}
 		tt.Close()
 	}
 	draftID, err := scritto.StartDraft(core.NewDraft{Type: "new"})

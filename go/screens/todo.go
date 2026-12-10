@@ -432,7 +432,7 @@ func todoPanel() {
 					doneCheck(todo().IsDone, todo().Colour, title.Peek(), func(isDone bool) { markTodo(todoID, isDone) }, 22)
 				})
 			})
-			ui.TextAreaBase(title).OnChange(saveText).Label("Title").Style(s.Grow(1), s.Radius(6), s.Padding(2, 4), heading(nil, 22),
+			ui.TextAreaBase(title).Lines(1, 6).OnChange(saveText).Label("Title").Style(s.Grow(1), s.Radius(6), s.Padding(2, 4), heading(nil, 22),
 				s.LineHeight(1.25), s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 			button("Close", closeTodo, buttonOptions{icon: "close", look: quiet, hideLabel: true})
 		})
@@ -451,7 +451,7 @@ func todoPanel() {
 				}).Tooltip("Puts an hour for it in the calendar")
 			})
 		})
-		ui.TextAreaBase(notes).OnChange(saveText).Placeholder("Add notes").Label("Notes").Style(s.MarginLeft(32), s.MinHeight(44), s.Radius(8),
+		ui.TextAreaBase(notes).Lines(2, 20).OnChange(saveText).Placeholder("Add notes").Label("Notes").Style(s.MarginLeft(32), s.MinHeight(44), s.Radius(8),
 			s.Padding(6, 8), s.FontSize(14), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint),
 			s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 		ui.Box().Style(s.MarginLeft(32)).Children(func() { todoSteps(todo) })

@@ -71,7 +71,7 @@ func eventPanel() {
 		ui.Row().Style(s.Align(s.Start), s.Gap(8)).Children(func() {
 			ui.Box().Style(s.Width(12), s.Height(12), s.Radius(4), s.MarginTop(9), s.Background(s.Hex(first.Colour)))
 			if first.CanBeChanged {
-				titleInput := ui.TextAreaBase(title).OnChange(func() { change(func(f *core.EventChanges) { f.Title = title.Peek() }) }).Label("Title").Style(
+				titleInput := ui.TextAreaBase(title).Lines(1, 6).OnChange(func() { change(func(f *core.EventChanges) { f.Title = title.Peek() }) }).Label("Title").Style(
 					s.Grow(1), s.Radius(6), s.Padding(2, 4), s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(colors.foreground),
 					s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 				if first.Title == "New event" {
@@ -111,7 +111,7 @@ func eventPanel() {
 					Placeholder("Add a place or video link").Label("Place").Style(s.Height(28), s.Grow(1), s.FontSize(14),
 					s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 			})
-			ui.TextAreaBase(notes).OnChange(func() { change(func(f *core.EventChanges) { f.Notes = notes.Peek() }) }).Placeholder("Add notes").Label("Notes").Style(
+			ui.TextAreaBase(notes).Lines(2, 20).OnChange(func() { change(func(f *core.EventChanges) { f.Notes = notes.Peek() }) }).Placeholder("Add notes").Label("Notes").Style(
 				s.MarginLeft(22), s.MinHeight(44), s.Radius(8), s.Padding(6, 8), s.FontSize(14), s.TextColor(colors.foreground),
 				s.PlaceholderColor(colors.faint), s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 		}
