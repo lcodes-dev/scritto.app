@@ -4,6 +4,7 @@
 import { computed, keymap, signal, Text, View } from "nsh";
 import { Button as Pressable, Command, type CommandItem, Dialog } from "nsh/base";
 import { promptForUpdate } from "nsh/updater";
+import type { InboxRow } from "./core-types/InboxRow";
 import type { QuickCapture } from "./core-types/QuickCapture";
 import {
   addEvent,
@@ -13,6 +14,7 @@ import {
   showConversation,
   showNote,
   showTodo,
+  readMoreFoundMail,
   readQuickCapture,
   startTitledNote,
   calendar,
@@ -42,15 +44,26 @@ const CAPTURE_KINDS: { kind: CaptureKind; label: string; icon: IconName }[] = [
 ];
 
 const SEARCH_AFTER_A_PAUSE_OF_MILLISECONDS = 200;
+const SEE_MORE_MAIL = "mail-see-more";
 
 const typed = signal("");
 const typedWhenTypingPaused = signal("");
+/** Found mail past the first few, added a page at a time by "See more". */
+const moreFoundMail = signal<InboxRow[]>([]);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function rememberTyped(query: string) {
   typed.set(query);
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => typedWhenTypingPaused.set(query), SEARCH_AFTER_A_PAUSE_OF_MILLISECONDS);
+  searchTimer = setTimeout(() => {
+    moreFoundMail.set([]);
+    typedWhenTypingPaused.set(query);
+  }, SEARCH_AFTER_A_PAUSE_OF_MILLISECONDS);
+}
+
+function showMoreFoundMail(capture: QuickCapture) {
+  const alreadyShown = capture.mail.length + moreFoundMail().length;
+  moreFoundMail.set([...moreFoundMail(), ...readMoreFoundMail(typedWhenTypingPaused(), alreadyShown)]);
 }
 
 const captureKind = signal<CaptureKind>("todo");
@@ -59,6 +72,7 @@ function closePalette() {
   clearTimeout(searchTimer);
   typed.set("");
   typedWhenTypingPaused.set("");
+  moreFoundMail.set([]);
   captureKind.set("todo");
   closeCommandPalette();
 }
@@ -93,8 +107,23 @@ function addTypedAndClose(thenOpen: boolean) {
 
 
 function capturedFinds(capture: QuickCapture): PaletteCommand[] {
+  const mail = [...capture.mail, ...moreFoundMail()];
+  const notShownCount = capture.mailCount - mail.length;
+  const seeMore: PaletteCommand[] =
+    notShownCount > 0
+      ? [
+          {
+            id: SEE_MORE_MAIL,
+            label: "See more",
+            detail: `${notShownCount} more`,
+            icon: "chevronDown" as const,
+            group: `Mail  ${capture.mailCount}`,
+            run: () => showMoreFoundMail(capture),
+          },
+        ]
+      : [];
   return [
-    ...capture.mail.map((row) => ({
+    ...mail.map((row) => ({
       id: `mail-${row.conversationId}`,
       label: row.senderNames,
       detail: `${row.subject} · ${row.preview}`,
@@ -103,6 +132,7 @@ function capturedFinds(capture: QuickCapture): PaletteCommand[] {
       group: `Mail  ${capture.mailCount}`,
       run: () => showConversation(row.conversationId),
     })),
+    ...seeMore,
     ...capture.todos.map((todo) => ({
       id: `todo-${todo.todoId}`,
       label: todo.title,
@@ -311,7 +341,7 @@ export function CommandPalette() {
           footer={<PaletteFooter />}
           onSelect={({ id }) => {
             const chosen = items().find((command) => command.id === id);
-            if (id !== "capture") closePalette();
+            if (id !== "capture" && id !== SEE_MORE_MAIL) closePalette();
             chosen?.run();
           }}
           onCancel={closePalette}
@@ -387,7 +417,7 @@ function CaptureCard(props: { capture: QuickCapture }) {
         </View>
       </View>
       <View class="flex-row items-center gap-2 border-t border-border pt-3">
-        <Text class="flex-1 text-[12.5px] text-muted-foreground">Keep typing to change it, like “at 15” or “Monday”</Text>
+        <Text class="flex-1 text-[12.5px] text-muted-foreground">Keep typing to change it, like “at 15”, “in 3 days” or “next week”</Text>
         <Pressable
           onPress={() => addTypedAndClose(true)}
           accessibilityLabel="Add and open"

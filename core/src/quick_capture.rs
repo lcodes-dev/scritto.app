@@ -2,8 +2,8 @@
 //! mail, to-dos and notes they find.
 
 use anyhow::Result;
-use jiff::civil::{Date, Time};
 use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
@@ -13,8 +13,10 @@ use crate::inbox::{InboxFilters, InboxRow, read_inbox_screen};
 use crate::notes::{NoteRow, read_notes_screen};
 use crate::time_labels::day_label;
 use crate::todos::read_typed_todo;
+use crate::typed_dates::read_typed_when;
 
 const MOST_SHOWN_PER_KIND: usize = 3;
+const MORE_MAIL_PER_PAGE: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -48,17 +50,23 @@ pub struct FoundTodo {
 }
 
 pub fn read_quick_capture(connection: &Connection, typed: &str, now: &ZonedDateTime) -> Result<QuickCapture> {
-    let (words_without_time, time) = take_time(typed);
-    let typed_todo = read_typed_todo(connection, &words_without_time, now)?;
+    let typed_when = read_typed_when(typed, now);
+    let typed_todo = read_typed_todo(connection, &typed_when.words_left, now)?;
+    let time = typed_when.time;
     let today = now.date();
-    let day = match (typed_todo.due_on.as_deref(), time) {
-        (Some(day), _) => Some(day.parse::<Date>()?),
+    let day = match (typed_when.day, time) {
+        (Some(day), _) => Some(day),
         (None, Some(time)) if time > now.time() => Some(today),
         (None, Some(_)) => Some(today.tomorrow()?),
         (None, None) => None,
     };
     let starts_at = match (day, time) {
-        (Some(day), Some(time)) => Some(day.to_datetime(time).to_zoned_datetime(now.time_zone().clone())?.timestamp().as_second()),
+        (Some(day), Some(time)) => Some(
+            day.to_datetime(time)
+                .to_zoned_datetime(now.time_zone().clone())?
+                .timestamp()
+                .as_second(),
+        ),
         _ => None,
     };
     let when_label = match (day, time) {
@@ -72,16 +80,7 @@ pub fn read_quick_capture(connection: &Connection, typed: &str, now: &ZonedDateT
     };
 
     let search = words_to_search_for(&typed_todo.title);
-    let (mail, mail_count) = if search.is_empty() {
-        (Vec::new(), 0)
-    } else {
-        let filters = InboxFilters {
-            search_text: search.clone(),
-            ..InboxFilters::default()
-        };
-        let screen = read_inbox_screen(connection, &filters, 0, MOST_SHOWN_PER_KIND as u32, now)?;
-        (screen.rows, screen.conversation_count)
-    };
+    let (mail, mail_count) = read_found_mail(connection, &search, 0, MOST_SHOWN_PER_KIND as u32, now)?;
     let (todos, notes) = if search.is_empty() {
         (Vec::new(), Vec::new())
     } else {
@@ -108,54 +107,41 @@ pub fn read_quick_capture(connection: &Connection, typed: &str, now: &ZonedDateT
     })
 }
 
-/// Takes the time out of the typed words: "at 15", "10:30", "3pm", or an hour
-/// right after a day ("tomorrow 10").
-fn take_time(typed: &str) -> (String, Option<Time>) {
-    let mut words: Vec<&str> = typed.split_whitespace().collect();
-    for position in 0..words.len() {
-        let word = words[position].to_lowercase();
-        let previous = position.checked_sub(1).map(|before| words[before].to_lowercase());
-        let follows_at = previous.as_deref() == Some("at");
-        let follows_a_day = previous.as_deref().is_some_and(is_day_word);
-        let time = if word.contains(':') || word.ends_with("am") || word.ends_with("pm") || follows_at || follows_a_day {
-            time_written_as(&word)
-        } else {
-            None
-        };
-        if let Some(time) = time {
-            words.remove(position);
-            if follows_at {
-                words.remove(position - 1);
-            }
-            return (words.join(" "), Some(time));
-        }
+/// The found mail after the first `already_shown` rows, a page at a time.
+pub fn read_more_found_mail(
+    connection: &Connection,
+    typed: &str,
+    already_shown: u32,
+    now: &ZonedDateTime,
+) -> Result<Vec<InboxRow>> {
+    let typed_when = read_typed_when(typed, now);
+    let title = read_typed_todo(connection, &typed_when.words_left, now)?.title;
+    let (rows, _) = read_found_mail(
+        connection,
+        &words_to_search_for(&title),
+        already_shown,
+        MORE_MAIL_PER_PAGE,
+        now,
+    )?;
+    Ok(rows)
+}
+
+fn read_found_mail(
+    connection: &Connection,
+    search: &str,
+    first_row_number: u32,
+    row_count: u32,
+    now: &ZonedDateTime,
+) -> Result<(Vec<InboxRow>, u32)> {
+    if search.is_empty() {
+        return Ok((Vec::new(), 0));
     }
-    (typed.to_owned(), None)
-}
-
-fn is_day_word(word: &str) -> bool {
-    word == "today"
-        || word == "tomorrow"
-        || ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-            .iter()
-            .any(|day| word.len() >= 3 && day.starts_with(word))
-}
-
-/// "10", "10:30", "3pm", "11am"
-fn time_written_as(word: &str) -> Option<Time> {
-    let (digits, add_hours) = if let Some(digits) = word.strip_suffix("pm") {
-        (digits, 12)
-    } else if let Some(digits) = word.strip_suffix("am") {
-        (digits, 0)
-    } else {
-        (word, 0)
+    let filters = InboxFilters {
+        search_text: search.to_owned(),
+        ..InboxFilters::default()
     };
-    let (hour, minute) = match digits.split_once(':') {
-        Some((hour, minute)) => (hour.parse::<i8>().ok()?, minute.parse::<i8>().ok()?),
-        None => (digits.parse::<i8>().ok()?, 0),
-    };
-    let hour = if add_hours == 12 && hour < 12 { hour + 12 } else { hour };
-    Time::new(hour, minute, 0, 0).ok()
+    let screen = read_inbox_screen(connection, &filters, first_row_number, row_count, now)?;
+    Ok((screen.rows, screen.conversation_count))
 }
 
 /// "Today", "Tomorrow", else "Friday 4 December".
@@ -187,8 +173,16 @@ fn words_to_search_for(title: &str) -> String {
         .copied()
         .filter(|word| word.chars().next().is_some_and(char::is_uppercase))
         .collect();
-    let search = if names.is_empty() { words.join(" ") } else { names.join(" ") };
-    if search.chars().count() < 2 { String::new() } else { search }
+    let search = if names.is_empty() {
+        words.join(" ")
+    } else {
+        names.join(" ")
+    };
+    if search.chars().count() < 2 {
+        String::new()
+    } else {
+        search
+    }
 }
 
 fn read_open_todos_titled(connection: &Connection, search: &str, today: Date) -> Result<Vec<FoundTodo>> {
@@ -216,15 +210,6 @@ fn read_open_todos_titled(connection: &Connection, search: &str, today: Date) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_time_is_taken_out_of_the_typed_words() {
-        assert_eq!(take_time("call Anna tomorrow 10"), ("call Anna tomorrow".to_owned(), Time::new(10, 0, 0, 0).ok()));
-        assert_eq!(take_time("call Anna at 15"), ("call Anna".to_owned(), Time::new(15, 0, 0, 0).ok()));
-        assert_eq!(take_time("lunch 12:30 friday"), ("lunch friday".to_owned(), Time::new(12, 30, 0, 0).ok()));
-        assert_eq!(take_time("gym 7pm"), ("gym".to_owned(), Time::new(19, 0, 0, 0).ok()));
-        assert_eq!(take_time("buy 2 lemons"), ("buy 2 lemons".to_owned(), None));
-    }
 
     #[test]
     fn names_are_searched_for() {

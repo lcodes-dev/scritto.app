@@ -32,6 +32,7 @@ import type { NewEvent } from "./core-types/NewEvent";
 import type { NewPasswordAccount } from "./core-types/NewPasswordAccount";
 import type { NewTodo } from "./core-types/NewTodo";
 import type { QuickCapture } from "./core-types/QuickCapture";
+import type { InboxRow } from "./core-types/InboxRow";
 import type { NoteDetail } from "./core-types/NoteDetail";
 import type { NotesScreen } from "./core-types/NotesScreen";
 import type { NewRule } from "./core-types/NewRule";
@@ -907,6 +908,11 @@ export function startTitledNote(title: string) {
 /** What the words typed in ⌘K would add, and the mail, to-dos and notes they find. */
 export function readQuickCapture(typed: string) {
   return Core.readQuickCapture(typed) as QuickCapture;
+}
+
+/** The next few emails the words typed in ⌘K find, after those already shown. */
+export function readMoreFoundMail(typed: string, alreadyShown: number) {
+  return Core.readMoreFoundMail(typed, alreadyShown) as InboxRow[];
 }
 
 export function saveNote(noteId: string, document: string) {

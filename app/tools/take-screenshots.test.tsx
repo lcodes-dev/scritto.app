@@ -70,6 +70,26 @@ test("main screens in light and dark", async () => {
   await app.wait(500);
   await app.screenshot("screenshots/09-today-finished-to-reply.png");
 
+  for (const [name, typed] of [
+    ["quick-capture-italian", "chiamare Anna domani alle 15"],
+    ["quick-capture-in-three-days", "send Marta the invoice in 3 days"],
+    ["quick-capture-next-month", "rinnovare il dominio il mese prossimo"],
+    ["quick-capture-german", "Anna anrufen am Freitag um 9 Uhr"],
+  ]) {
+    await app.keyboard.press("mod+k");
+    for (const key of typed) {
+      await app.keyboard.press(key === " " ? "space" : key === key.toLowerCase() ? key : `shift+${key.toLowerCase()}`);
+    }
+    await app.wait(600);
+    await app.screenshot(`screenshots/09-${name}.png`);
+    if (name === "quick-capture-italian") {
+      await app.press("text:See more");
+      await app.wait(400);
+      await app.screenshot("screenshots/09-quick-capture-see-more.png");
+    }
+    await app.keyboard.press("escape");
+  }
+
   await app.keyboard.press("mod+4");
   await app.wait(500);
   await app.screenshot("screenshots/10-calendar-week.png");

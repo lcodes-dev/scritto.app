@@ -44,6 +44,7 @@ mod settings;
 mod sidebar;
 mod thunderbird_import;
 mod time_labels;
+mod typed_dates;
 mod today;
 mod todos;
 mod unsubscribe;
@@ -699,6 +700,11 @@ impl Scritto {
     /// What the words typed in ⌘K would add, and what they find.
     pub fn read_quick_capture(&self, typed: &str) -> Result<QuickCapture> {
         quick_capture::read_quick_capture(&self.screens(), typed, &self.now())
+    }
+
+    /// The next page of mail the words typed in ⌘K find.
+    pub fn read_more_found_mail(&self, typed: &str, already_shown: u32) -> Result<Vec<InboxRow>> {
+        quick_capture::read_more_found_mail(&self.screens(), typed, already_shown, &self.now())
     }
 
     /// The day and list the typed words name, shown while typing.

@@ -105,6 +105,18 @@ test("a to-do typed in the command palette is added for the day and time it name
   await app.waitFor("text:call home");
 }, 60000);
 
+test("the command palette reads days typed in Italian and shows more found mail on request", async () => {
+  const app = await openWithDemoMail();
+  await app.keyboard.press("mod+k");
+  for (const key of "chiamare Anna domani alle 15") {
+    await app.keyboard.press(key === " " ? "space" : key === key.toLowerCase() ? key : `shift+${key.toLowerCase()}`);
+  }
+  await app.waitFor("text:Tomorrow, 15:00");
+  await app.waitFor("text:See more");
+  await app.press("text:See more");
+  await app.waitFor("label:Search or add");
+}, 60000);
+
 test("a reply opened in its own window, and undoing its Send brings the window back", async () => {
   const app = await openWithDemoMail();
   await app.keyboard.press("mod+2");

@@ -7,6 +7,7 @@ use ts_rs::TS;
 use ulid::Ulid;
 
 use crate::time_labels::{day_label, days_between, local_time, short_time_label};
+use crate::typed_dates::take_typed_day;
 
 /// The colours lists and calendars can have, in the order new ones get them.
 pub const COLOURS: [&str; 6] = ["#2f6bff", "#16a34a", "#e08a00", "#8e4ec6", "#e5484d", "#0c8599"];
@@ -547,21 +548,8 @@ pub fn add_todo(connection: &Connection, new_todo: &NewTodo, now: &ZonedDateTime
 /// Finds a day ("today", "tomorrow", "fri", "next week") and a "#list" in the words.
 pub fn read_typed_todo(connection: &Connection, typed: &str, now: &ZonedDateTime) -> Result<TypedTodo> {
     let today = now.date();
-    let mut words: Vec<&str> = typed.split_whitespace().collect();
-    let mut due_on = None;
-
-    if let Some(position) = words
-        .windows(2)
-        .position(|pair| pair[0].eq_ignore_ascii_case("next") && pair[1].eq_ignore_ascii_case("week"))
-    {
-        due_on = day_choices(today)
-            .last()
-            .and_then(|monday| monday.day.parse::<Date>().ok());
-        words.drain(position..position + 2);
-    } else if let Some(position) = words.iter().position(|word| day_named(word, today).is_some()) {
-        due_on = day_named(words[position], today);
-        words.remove(position);
-    }
+    let (words_without_day, due_on) = take_typed_day(typed, now);
+    let mut words: Vec<&str> = words_without_day.split_whitespace().collect();
 
     let mut list_name = String::new();
     let mut list_is_new = false;
@@ -591,35 +579,6 @@ pub fn read_typed_todo(connection: &Connection, typed: &str, now: &ZonedDateTime
         list_name,
         list_is_new,
     })
-}
-
-fn day_named(word: &str, today: Date) -> Option<Date> {
-    let word = word.to_lowercase();
-    if word == "today" {
-        return Some(today);
-    }
-    if word == "tomorrow" {
-        return today.tomorrow().ok();
-    }
-    let weekday = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-        .iter()
-        .position(|short| word.len() >= 3 && (word.starts_with(short) && day_name_matches(&word)))?;
-    let days_ahead = (weekday as i64 - today.weekday().to_monday_zero_offset() as i64 + 6).rem_euclid(7) + 1;
-    today.checked_add(days_ahead.days()).ok()
-}
-
-fn day_name_matches(word: &str) -> bool {
-    [
-        "monday",
-        "tuesday",
-        "wednesday",
-        "thursday",
-        "friday",
-        "saturday",
-        "sunday",
-    ]
-    .iter()
-    .any(|day| day.starts_with(word))
 }
 
 fn list_named(connection: &Connection, name: &str) -> Result<Option<String>> {

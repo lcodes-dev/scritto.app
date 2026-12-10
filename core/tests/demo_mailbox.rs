@@ -969,3 +969,32 @@ fn quick_capture_reads_the_time_and_finds_what_the_named_person_is_in() {
     assert_eq!(capture.calendar_label, "Free then");
     assert!(capture.mail_count > 0);
 }
+
+#[test]
+fn quick_capture_reads_days_typed_in_italian_and_relative_days() {
+    let (_profile, scritto) = demo_with_messages(30);
+
+    let italian = scritto.read_quick_capture("chiamare Anna domani alle 15").unwrap();
+    assert_eq!(italian.title, "chiamare Anna");
+    assert_eq!(italian.when_label, "Tomorrow, 15:00");
+
+    let in_three_days = scritto.read_quick_capture("send the invoice in 3 days").unwrap();
+    assert_eq!(in_three_days.title, "send the invoice");
+    assert_eq!(in_three_days.day.as_deref(), Some("2026-12-06"));
+    assert_eq!(in_three_days.time, None);
+}
+
+#[test]
+fn quick_capture_shows_a_few_found_mails_and_pages_through_the_rest() {
+    let (_profile, scritto) = demo_with_messages(60);
+    let typed = "the";
+
+    let capture = scritto.read_quick_capture(typed).unwrap();
+    assert_eq!(capture.mail.len(), 3);
+    assert!(capture.mail_count > 13);
+
+    let next_page = scritto.read_more_found_mail(typed, 3).unwrap();
+    assert_eq!(next_page.len(), 10);
+    let first_ids: Vec<_> = capture.mail.iter().map(|row| &row.conversation_id).collect();
+    assert!(next_page.iter().all(|row| !first_ids.contains(&&row.conversation_id)));
+}

@@ -464,6 +464,11 @@ impl Core {
         to_json(scritto()?.read_quick_capture(&typed)?)
     }
 
+    /// The next page of mail the words typed in the command palette find.
+    pub fn read_more_found_mail(typed: String, already_shown: u32) -> Result<JsonValue> {
+        to_json(scritto()?.read_more_found_mail(&typed, already_shown)?)
+    }
+
     /// Keeps the editor's document (JSON); its to-do lines become to-dos.
     pub fn save_note(note_id: String, document: String) -> Result<()> {
         scritto()?.save_note(&note_id, &document)
