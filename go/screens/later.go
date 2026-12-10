@@ -92,6 +92,7 @@ func laterPopover(conversationID string, look buttonLook) {
 	}
 	trigger := popupTrigger("Later", "later", look, isOpen, false)
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(300))
 		typedTimeChoices("Type when it comes back", choose)
 		popoverDivider()

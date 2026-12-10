@@ -251,6 +251,7 @@ func listsPopover() {
 	}
 	trigger := popupTrigger("List", "add", bordered, isOpen, false)
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(280), s.Gap(4), s.Padding(8))
 		ui.For(func() []core.TodoList { return todoScreen.Get().Lists }, wholeKey[core.TodoList], func(list core.TodoList) {
 			ui.Row().Style(s.Height(32), s.Gap(8), s.Radius(6), s.Padding(0, 6)).Children(func() {
@@ -509,6 +510,7 @@ func whenChip(todo core.TodoDetail, change func(func(*core.TodoChanges))) {
 		chipContent(label, iconName, "", look)
 	})
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(300))
 		for _, choice := range todoScreen.Peek().DayChoices {
 			popoverRow(choice.Name, choice.Detail, "", func() { choose(func(c *core.TodoChanges) { c.DueOn = &choice.Day }) })
@@ -552,6 +554,7 @@ func todoListChip(todo core.TodoDetail, change func(func(*core.TodoChanges))) {
 		chipContent(label, iconName, dotColour, look)
 	})
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(280))
 		popoverRow("No list", "", "", func() { choose(nil) })
 		for _, list := range todoScreen.Peek().Lists {

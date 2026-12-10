@@ -23,6 +23,7 @@ func addFromEmailPopover(label string, messageID func() string, subject func() s
 	})
 	trigger := popupTrigger(label, "add", quiet, isOpen, false)
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(300))
 		ui.DynamicOn(making.Get, func(shownPart string) {
 			switch shownPart {

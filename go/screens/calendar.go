@@ -323,6 +323,7 @@ func calendarsMenu(onAddCalendar func()) {
 		icon("chevronDown", 13, colors.foreground)
 	})
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(280), s.Gap(2))
 		ui.For(func() []core.CalendarChoice { return calendarScreen.Get().Calendars }, wholeKey[core.CalendarChoice], calendarToggle)
 		popoverDivider()

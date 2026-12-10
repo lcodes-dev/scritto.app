@@ -34,7 +34,7 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		store.ctx = ctx
 		store.keepScreensUpToDate(ctx)
 		bindKeys()
-		themedWindow(colorsBackground, appContent)
+		themedWindow(colorsBackground, func() { withLetterKeys(appContent) })
 	}
 }
 
@@ -151,7 +151,6 @@ func toastAction(label string, onPress func()) {
 }
 
 func bindKeys() {
-	shown := func() string { return store.conversationID.Peek() }
 	ui.Shortcut(ui.Cmd, ui.Key1, func() { store.goToPage(todayPage) })
 	ui.Shortcut(ui.Cmd, ui.Key2, func() { store.showInboxOf(nil) })
 	ui.Shortcut(ui.Cmd, ui.Key3, func() { store.goToPage(todoPage) })
@@ -163,38 +162,102 @@ func bindKeys() {
 	ui.Shortcut(ui.Cmd, ui.KeyZ, undoLastAction)
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { writeEmail(core.NewDraft{Type: "new"}) })
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyN, store.checkForNewMail)
-	ui.Shortcut(0, ui.KeyC, func() { writeEmail(core.NewDraft{Type: "new"}) })
-	ui.Shortcut(0, ui.KeyE, func() {
-		if conversation := shownConversation(); conversation != nil && conversation.IsInInbox {
-			store.performAndClose(core.UserAction{Type: "archiveConversation", ConversationID: conversation.ConversationID})
+}
+
+// letterKeys are the shortcuts of a letter alone: c, e, u, r, a, b and f.
+func letterKeys() map[ui.Key]func() {
+	shown := func() string { return store.conversationID.Peek() }
+	return map[ui.Key]func(){
+		ui.KeyC: func() { writeEmail(core.NewDraft{Type: "new"}) },
+		ui.KeyE: func() {
+			if conversation := shownConversation(); conversation != nil && conversation.IsInInbox {
+				store.performAndClose(core.UserAction{Type: "archiveConversation", ConversationID: conversation.ConversationID})
+			}
+		},
+		ui.KeyU: func() {
+			if id := shown(); id != "" {
+				store.performAndClose(core.UserAction{Type: "markConversationAsUnread", ConversationID: id})
+			}
+		},
+		ui.KeyR: func() {
+			if conversation := shownConversation(); conversation != nil {
+				writeEmail(core.NewDraft{Type: "reply", MessageID: conversation.ShownMessage.MessageID})
+			}
+		},
+		ui.KeyA: func() {
+			if conversation := shownConversation(); conversation != nil {
+				writeEmail(core.NewDraft{Type: "reply", MessageID: conversation.ShownMessage.MessageID, ToEveryone: true})
+			} else if store.page.Peek() == newSendersPage {
+				allowFirstNewSender()
+			}
+		},
+		ui.KeyB: func() {
+			if shown() == "" && store.page.Peek() == newSendersPage {
+				blockFirstNewSender()
+			}
+		},
+		ui.KeyF: func() {
+			if conversation := shownConversation(); conversation != nil {
+				writeEmail(core.NewDraft{Type: "forward", MessageID: conversation.ShownMessage.MessageID})
+			}
+		},
+	}
+}
+
+// withLetterKeys gives the letter shortcuts their keys, except while a field or an editor has the focus,
+// which types them: inside the window the content takes them before shortcuts would, and window
+// shortcuts take them only while nothing has the focus, in the window or in a popover.
+func withLetterKeys(content func()) {
+	keys := letterKeys()
+	var window ui.Element
+	ui.Column().Ref(&window).Style(s.Grow(1), s.Width(s.Fill)).OnKey(func(key ui.KeyEvent) bool {
+		run, isLetter := keys[key.Key]
+		if !isLetter || key.Mods != 0 || ui.Current().FocusTakesText() {
+			return false
 		}
+		run()
+		return true
+	}).Children(func() {
+		content()
+		ui.Show(func() bool {
+			if window.FocusWithin() {
+				return false
+			}
+			popoversChanged.Get()
+			for _, popover := range openPopovers {
+				if popover.FocusWithin() {
+					return false
+				}
+			}
+			return true
+		}, func() {
+			for key, run := range keys {
+				ui.Shortcut(0, key, run)
+			}
+		})
 	})
-	ui.Shortcut(0, ui.KeyU, func() {
-		if id := shown(); id != "" {
-			store.performAndClose(core.UserAction{Type: "markConversationAsUnread", ConversationID: id})
+}
+
+// openPopovers are the panels of the popovers showing, which have the focus apart from the window's content.
+var (
+	openPopovers    = []ui.Element{}
+	popoversChanged = ui.NewSignal(0)
+)
+
+// keepLetterKeysOutOf a popover's panel, whose fields type letters as the window's do.
+func keepLetterKeysOutOf(panel ui.Element) {
+	openPopovers = append(openPopovers, panel)
+	context := ui.Current()
+	context.Post(func() { popoversChanged.Set(popoversChanged.Peek() + 1) })
+	ui.OnCleanup(func() {
+		kept := []ui.Element{}
+		for _, other := range openPopovers {
+			if other != panel {
+				kept = append(kept, other)
+			}
 		}
-	})
-	ui.Shortcut(0, ui.KeyR, func() {
-		if conversation := shownConversation(); conversation != nil {
-			writeEmail(core.NewDraft{Type: "reply", MessageID: conversation.ShownMessage.MessageID})
-		}
-	})
-	ui.Shortcut(0, ui.KeyA, func() {
-		if conversation := shownConversation(); conversation != nil {
-			writeEmail(core.NewDraft{Type: "reply", MessageID: conversation.ShownMessage.MessageID, ToEveryone: true})
-		} else if store.page.Peek() == newSendersPage {
-			allowFirstNewSender()
-		}
-	})
-	ui.Shortcut(0, ui.KeyB, func() {
-		if shown() == "" && store.page.Peek() == newSendersPage {
-			blockFirstNewSender()
-		}
-	})
-	ui.Shortcut(0, ui.KeyF, func() {
-		if conversation := shownConversation(); conversation != nil {
-			writeEmail(core.NewDraft{Type: "forward", MessageID: conversation.ShownMessage.MessageID})
-		}
+		openPopovers = kept
+		context.Post(func() { popoversChanged.Set(popoversChanged.Peek() + 1) })
 	})
 }
 

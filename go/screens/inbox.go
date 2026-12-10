@@ -472,6 +472,7 @@ func dateChip() {
 	}
 	trigger := chipFace(label, "calendar", isOn, isOpen)
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(filterPopupStyle(260), s.Gap(4))
 		choices, _ := store.scritto.ReadFilterChoices("")
 		years := choices.Years
@@ -578,6 +579,7 @@ func peopleChip() {
 	})
 	trigger := chipFace(label, "people", isOn, isOpen)
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(filterPopupStyle(280), s.MaxHeight(360))
 		ui.TextInput(typed).Placeholder("Name or address").Label("Find a person").AutoFocus().Style(s.MarginBottom(4), s.Height(32),
 			s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.background), s.Padding(0, 8), s.FontSize(13),

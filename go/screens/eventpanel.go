@@ -191,6 +191,7 @@ func eventDayChip(event core.EventDetail, onChange func(day string)) {
 		chipContent(event.DayLabel, "calendar", "", chipSet)
 	})
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(300))
 		shownDay, err := time.ParseInLocation(calendarDayLayout, event.Day, time.Local)
 		if err != nil {
@@ -211,6 +212,7 @@ func eventCalendarChip(event core.EventDetail, onChange func(calendarID string))
 		chipContent(event.CalendarName, "", event.Colour, chipSet)
 	})
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(280))
 		for _, choice := range event.Calendars {
 			if choice.IsReadOnly {
@@ -240,6 +242,7 @@ func alertChip(minutes *int64, onChange func(*int64)) {
 		chipContent(label, "bell", "", look)
 	})
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(240))
 		for _, choice := range alertChoices {
 			if choice.minutes != nil && *choice.minutes == 0 {

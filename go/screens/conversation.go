@@ -545,6 +545,7 @@ func linkedLine(items func() []core.LinkedItem) {
 // menuPopover is a menu of plain one-line rows under its trigger.
 func menuPopover(trigger ui.Element, isOpen *ui.Signal[bool], width float32, placement ui.Placement, rows func(close func())) {
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
+		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(width))
 		rows(func() { isOpen.Set(false) })
 	}, placement)
