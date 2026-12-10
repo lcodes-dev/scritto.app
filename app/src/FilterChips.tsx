@@ -1,6 +1,6 @@
 // The filter box and the chips in the Inbox header that narrow the list down together:
 // words, any number of people, a year and a month, and only mail with attachments.
-import { signal, Text, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input, Popover } from "nsh/base";
 import { changeFilters, clearFilters, filterChoices, filters } from "./store";
 import { Icon, type IconName } from "./ui/Icon";
@@ -19,7 +19,9 @@ const MONTH_NAMES = [
   "November",
   "December",
 ];
-const POPUP_LOOK = "min-w-[200px] max-h-[360px] rounded-xl border border-border bg-card p-1.5 shadow-lg";
+/** Past this many rows of years, the year grid scrolls. */
+const MOST_YEAR_ROWS_SHOWN = 6;
+const POPUP_LOOK = "min-w-[200px] rounded-xl border border-border bg-card p-1.5 shadow-lg";
 const PERSON_ROW_LOOK = "h-8 flex-row items-center gap-2 rounded-md px-2 hover:bg-hover focus:bg-hover";
 
 /** The names of the people chosen, by address, for the People chip. */
@@ -90,6 +92,8 @@ function DateChip() {
   const isOpen = signal(false);
   const year = () => filters().year;
   const month = () => filters().month;
+  /** Only the years that have mail, newest first. */
+  const years = () => filterChoices("").years;
   const label = () => (year() ? [month() ? MONTH_NAMES[month()! - 1].slice(0, 3) : "", String(year())].join(" ").trim() : "Date");
   return (
     <Popover
@@ -101,18 +105,20 @@ function DateChip() {
       trigger={<ChipFace label={label()} icon="calendar" isOn={Boolean(year())} />}
     >
       <GridLabel text="Year" />
-      <View class="flex-row flex-wrap gap-[3px] px-1">
-        <GridChoice label="Any" isChosen={!year()} onPress={() => changeFilters({ year: null, month: null })} />
-        <Each of={filterChoices("").years}>
-          {(choice) => (
-            <GridChoice
-              label={String(choice())}
-              isChosen={year() === choice()}
-              onPress={() => changeFilters({ year: choice(), month: null })}
-            />
-          )}
-        </Each>
-      </View>
+      <Scroll class={years().length > MOST_YEAR_ROWS_SHOWN * 4 - 1 ? "h-[170px]" : ""}>
+        <View class="flex-row flex-wrap gap-[3px] px-1">
+          <GridChoice label="Any" isChosen={!year()} onPress={() => changeFilters({ year: null, month: null })} />
+          <Each of={years()}>
+            {(choice) => (
+              <GridChoice
+                label={String(choice())}
+                isChosen={year() === choice()}
+                onPress={() => changeFilters({ year: choice(), month: null })}
+              />
+            )}
+          </Each>
+        </View>
+      </Scroll>
       <If when={year()}>
         <GridLabel text="Month" />
         <View class="flex-row flex-wrap gap-[3px] px-1 pb-1">
@@ -164,7 +170,7 @@ function PeopleChip() {
       onOpenChange={() => typed.set("")}
       align="start"
       offset={4}
-      popupClass={`${POPUP_LOOK} w-[280px] gap-0.5`}
+      popupClass={`${POPUP_LOOK} max-h-[360px] w-[280px] gap-0.5`}
       trigger={<ChipFace label={label()} icon="people" isOn={people().length > 0} />}
     >
       <Input
