@@ -201,6 +201,10 @@ func emailTextEditor(editor *emailEditor, drag *dragState, label string, placeho
 			element := richtext.EditorBase(editor.doc, richtext.EditorOptions{
 				Label: label, Placeholder: shownPlaceholder, Font: sansFont, FontSize: 13.5, LineHeight: 21.0 / 13.5,
 				NoMarkdown: true, NoScrollbar: true, Theme: editorTheme(), OnChange: onChange, OnCommand: pasteFiles,
+				// Linux and Windows have no Edit menu to send "paste": the key itself comes here.
+				OnKey: func(key ui.Key, mods ui.Modifiers) bool {
+					return key == ui.KeyV && mods == ui.Cmd && pasteFiles("paste")
+				},
 			}).Style(s.Width(s.Fill), s.MinHeight(minHeight))
 			if autoFocus {
 				element.AutoFocus()
