@@ -1,0 +1,141 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600&display=swap');
+:root{--bg:#EBE4DA;--card:#FFFDF9;--fg:#201D19;--muted:#6F685E;--faint:#A59D91;--border:#EEE9E3;--sb:#F3EEE6;--sbb:#E3DCD2;--accent:#201D19;--soft:#EFE8DD;}
+*{box-sizing:border-box}
+body{margin:0;font-family:Geist,sans-serif;font-size:14px;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+#app{display:flex;height:100vh}
+#sidebar{width:220px;flex:none;background:var(--sb);border-right:1px solid var(--sbb);display:flex;flex-direction:column;padding:52px 12px 14px}
+.sb-top{gap:4px !important;margin-bottom:16px !important}
+.sb-top .cmd{height:34px;padding:0 4px 0 8px !important;gap:4px !important;letter-spacing:-.015em}
+.sb-top .cmd .kbd{font-size:10px;padding:1px 3px;flex:none}
+.sb-top .sq{width:34px;height:34px;flex:none}
+#page-header{padding:0 24px 0 32px !important}
+.hactions .back-gap{margin-right:8px}
+
+.cmd{font-size:12px !important;gap:5px !important;padding:0 6px 0 8px !important;letter-spacing:-.005em}
+.cmd svg{width:13px !important;height:13px !important}
+.cmd .kbd{padding:0 4px;font-size:10.5px}
+.nav.acc{font-size:12.5px !important;gap:6px !important}
+.nav.acc .dot{margin:0 5px 0 4px}
+.sb-top{display:flex;gap:6px;margin-bottom:18px}
+.cmd{flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:7px;padding:0 6px 0 10px;background:var(--card);border:1px solid var(--sbb);border-radius:8px;color:var(--muted);font:500 13px Geist,sans-serif;box-shadow:0 1px 1px rgba(32,29,25,.04);white-space:nowrap}
+.cmd svg{width:14px;height:14px;flex:none}
+.kbd{margin-left:auto;font:500 11px Geist,sans-serif;padding:1px 5px;background:var(--sb);border:1px solid var(--sbb);border-radius:5px;color:var(--muted)}
+.sq{width:32px;height:32px;display:grid;place-items:center;background:var(--card);border:1px solid var(--sbb);border-radius:8px}
+.sq svg{width:15px;height:15px}
+.nav{display:flex;align-items:center;gap:10px;height:32px;padding:0 11px 0 9px;margin-bottom:2px;border-radius:8px;border:1px solid transparent;font-size:14px}
+.nav svg{width:16px;height:16px;color:var(--muted);flex:none}
+.nav .ct{margin-left:auto;font-size:13px;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.nav .ct.accent{color:var(--accent);font-weight:600}
+.nav.active svg{color:var(--fg)}
+.nav.active{background:var(--card);border-color:var(--sbb);color:var(--fg);font-weight:500;box-shadow:0 1px 2px rgba(32,29,25,.04)}
+.sb-label{font-size:12px;font-weight:500;color:var(--muted);padding:20px 10px 6px}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;margin:0 4px}
+.nav.acc{font-size:13px;gap:8px;white-space:nowrap}
+.status{white-space:nowrap;font-size:11.5px}
+.sb-foot{margin-top:auto;border-top:1px solid var(--sbb);padding-top:10px}
+.status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:6px 10px 0}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#page-header{height:64px;flex:none;display:flex;align-items:center;gap:16px;padding:0 24px}
+.titlegrp{display:flex;align-items:baseline;gap:10px}
+.seg{display:inline-flex;height:30px;padding:2px;background:rgba(32,29,25,.05);border-radius:8px}
+.seg span{display:flex;align-items:center;padding:0 10px;border-radius:6px;font-size:13px;font-weight:500;color:var(--muted)}
+.seg span.on{background:var(--card);color:var(--fg);box-shadow:0 0 0 1px var(--sbb),0 1px 2px rgba(32,29,25,.06)}
+#content{flex:1;overflow:auto;padding:24px 0 40px}
+.col{width:690px;margin:0 auto}
+.btn{height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;background:var(--card);border:1px solid var(--sbb);border-radius:8px;font:500 13.5px Geist,sans-serif;color:var(--fg);white-space:nowrap}
+.btn svg{width:14px;height:14px;color:var(--muted)}
+.btn.confirm{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.btn.confirm svg{color:var(--card)}
+h1{font:600 28px/1 Newsreader,serif;margin:0;letter-spacing:-.01em}
+.hmeta{font-size:13px;color:var(--muted)}
+.hactions{margin-left:auto;display:flex;gap:8px}
+.intro{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted);margin:0 6px 10px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px rgba(32,29,25,.04),0 4px 14px rgba(32,29,25,.03);overflow:hidden}
+.row{position:relative;display:flex;align-items:center;gap:12px;height:64px;padding:0 16px 0 22px;border-top:1px solid var(--border)}
+.row:first-child{border-top:0}
+.unread-dot{position:absolute;left:9px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--accent)}
+.av{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:600}
+.body{flex:1;min-width:0}
+.l1{display:flex;align-items:baseline;gap:8px}
+.sender{font-size:14px}
+.issues{font-size:12.5px;color:var(--faint)}
+.l2{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.l2 b{color:var(--fg);font-weight:400}
+.row.unread .sender,.row.unread .l2 b{font-weight:600}
+.meta{display:flex;align-items:center;gap:8px;flex:none;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.acct{width:6px;height:6px;border-radius:50%;background:#CF4A40}
+.row.hover{background:rgba(32,29,25,.035)}
+.keep{height:28px;font-size:12.5px;padding:0 10px}
+.foot-note{text-align:center;font-size:12.5px;color:var(--faint);margin-top:18px}
+/* Paper light, tonal */
+:root{--bg:#E9E1D6;--muted:#6C655A;--faint:#A29B90;--border:#E7E2DA;--sbb:#DBD3C7}
+body{background:#E9E1D6}
+#sidebar{background:#DFD3C0;border-right-color:#DBD3C7}
+.sb-foot{border-top-color:#DBD3C7}
+.cmd,.sq,.btn,.nav.active,.seg span.on{background:#FAF8F5;border-color:#DBD3C7;box-shadow:none}
+.seg span.on{box-shadow:0 0 0 1px #DBD3C7}
+.btn.confirm{background:#201D19;border-color:#201D19;color:#FFFDF9}
+.kbd{background:#F0EBE3;border-color:#DBD3C7}
+.seg{background:#F0EBE3;box-shadow:inset 0 0 0 1px #E7E2DA}
+.card{background:#F6F3EE;border-color:#E7E2DA;box-shadow:none}
+.row{border-top-color:#E7E2DA}
+.row.hover{background:#F0EBE3}
+</style>
+<div id="app">
+<aside id="sidebar">
+  <div class="sb-top">
+    <button class="cmd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" data-icon="lucide:command" aria-hidden="true" class="lucide lucide-command"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg>Capture or go to…<span class="kbd">⌘K</span></button>
+    <div class="sq"><icon name="pencil" variant="micro"></icon></div>
+  </div>
+  <div class="nav"><icon name="home"></icon>Today<span class="ct accent">25</span></div>
+  <div class="nav active"><icon name="inbox"></icon>Inbox<span class="ct">37</span></div>
+  <div class="nav"><icon name="check-circle"></icon>To-do<span class="ct">5</span></div>
+  <div class="nav"><icon name="calendar"></icon>Calendar</div>
+  <div class="nav"><icon name="document-text"></icon>Notes</div>
+  <div class="sb-label">Accounts</div>
+  <div class="nav acc"><span class="dot" style="background:#CF4A40"></span>lorenzo@example.com<span class="ct">19</span></div>
+  <div class="nav acc"><span class="dot" style="background:#2F6BFF"></span>hello@studio.example<span class="ct">18</span></div>
+  <div class="sb-foot">
+    <div class="nav"><icon name="cog-6-tooth"></icon>Settings</div>
+    <div class="status"><span class="dot" style="background:#3A865A;margin:0 2px 0 0"></span>On this computer · works offline</div>
+  </div>
+</aside>
+<main id="main">
+  <header id="page-header">
+  <div class="titlegrp"><h1>Newsletters</h1><span class="hmeta">12 · 5 unread</span></div>
+  <div class="seg" id="bundle-switch"><span class="on">Newsletters</span><span>Notifications</span></div>
+  <div class="hactions">
+    <button class="btn back-gap"><icon name="chevron-left" variant="micro"></icon>Inbox</button>
+    <button class="btn"><icon name="check" variant="micro"></icon>Mark all read</button>
+    <button class="btn confirm"><icon name="archive-box" variant="micro"></icon>Clear all</button>
+  </div>
+</header>
+  <div id="content"><div class="col"><section id="bundle-list">
+  <div class="intro"><span>5 senders, latest issue first</span></div>
+  <div class="card">
+    <div class="row unread"><span class="unread-dot"></span><span class="av" style="background:#E0702A">S</span>
+      <div class="body"><div class="l1"><span class="sender">Substack</span><span class="issues">4 issues</span></div>
+      <div class="l2"><b>The Margin · Issue 48</b> · Why small studios are pricing by the outcome, not the hour</div></div>
+      <div class="meta"><span class="acct"></span>14:02</div></div>
+    <div class="row unread hover"><span class="unread-dot"></span><span class="av" style="background:#5B3FD1">TV</span>
+      <div class="body"><div class="l1"><span class="sender">The Verge</span><span class="issues">3 issues</span></div>
+      <div class="l2"><b>Installer: the week in gadgets</b> · A quieter e-reader, the best cheap headphones, and more</div></div>
+      <div class="meta"><button class="btn keep"><icon name="inbox-arrow-down" variant="micro"></icon>Keep in inbox</button><span class="acct"></span>11:30</div></div>
+    <div class="row unread"><span class="unread-dot"></span><span class="av" style="background:#2E8B57">F</span>
+      <div class="body"><div class="l1"><span class="sender">Figma</span></div>
+      <div class="l2"><b>Config 2027 tickets</b> · Early access is open for three days, here is your code</div></div>
+      <div class="meta"><span class="acct"></span>09:15</div></div>
+    <div class="row unread"><span class="unread-dot"></span><span class="av" style="background:#1F6FD1">M</span>
+      <div class="body"><div class="l1"><span class="sender">Monocle</span><span class="issues">2 issues</span></div>
+      <div class="l2"><b>The Monocle Minute</b> · Friday edition: Milan's new tram line and a winter reading list</div></div>
+      <div class="meta"><span class="acct"></span>07:00</div></div>
+    <div class="row"><span class="av" style="background:#A0522D">K</span>
+      <div class="body"><div class="l1"><span class="sender">Kinfolk</span><span class="issues">2 issues</span></div>
+      <div class="l2"><b>Winter issue is out</b> · Slow mornings, shared tables and a cabin in Hokkaido</div></div>
+      <div class="meta"><span class="acct"></span>Yesterday</div></div>
+  </div>
+  <p class="foot-note">Hover a sender and choose Keep in inbox to stop bundling it.</p>
+</section></div></div>
+</main>
+</div>

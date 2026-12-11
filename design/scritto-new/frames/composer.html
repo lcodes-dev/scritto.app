@@ -1,0 +1,79 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Newsreader:opsz,wght@6..72,600&display=swap');
+:root{--bg:#E9E1D6;--card:#F6F3EE;--ctl:#FAF8F5;--fg:#201D19;--muted:#6C655A;--faint:#A29B90;--border:#E7E2DA;--edge:#DBD3C7;--side:#DFD3C0;--accent:#201D19;--accent-fg:#FFFDF9;--soft:#F0EBE3}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Geist',system-ui,sans-serif;font-size:14px;color:var(--fg);background:var(--card);-webkit-font-smoothing:antialiased}
+.win{height:100vh;display:flex;flex-direction:column}
+#titlebar{height:40px;flex:none;display:flex;align-items:center;justify-content:center;position:relative;font-size:13px;font-weight:500;color:var(--muted)}
+.lights{position:absolute;left:14px;top:14px;display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:var(--edge)}
+#fields{flex:none;padding:0 24px}
+.field{height:48px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border)}
+.field .lbl{width:56px;flex:none;color:var(--faint);font-size:13.5px}
+.from{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 8px;margin-left:-8px;border-radius:7px}
+.from .em{color:var(--muted)}
+.from .dot{width:6px;height:6px;border-radius:50%;background:#CF4A40}
+.from svg{width:14px;height:14px;color:var(--faint)}
+.ph{color:var(--faint)}
+.grow{flex:1;min-width:0}
+.cc{display:flex;gap:2px}
+.cc span{height:28px;padding:0 8px;display:grid;place-items:center;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted)}
+.subj{font-weight:500}
+.tb{width:32px;height:30px;display:grid;place-items:center;border-radius:7px;color:var(--muted)}
+.tb svg{width:16px;height:16px}
+.tb.on{background:rgba(32,29,25,.09);color:var(--fg)}
+.tsep{width:1px;height:18px;background:var(--border);margin:0 6px}
+#formatbar{height:44px;flex:none;display:flex;align-items:center;gap:2px;padding:0 18px;border-bottom:1px solid var(--border)}
+#body{flex:1;padding:20px 24px;overflow:hidden}
+#body{display:flex;flex-direction:column}
+.write{color:var(--faint);line-height:1.6;font-size:14.5px}
+.sig{margin-top:28px;line-height:1.6;font-size:14.5px}
+.sig .rule{color:var(--faint)}
+#attachments{margin-top:auto;display:flex;gap:8px}
+.att{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 8px 0 8px;background:var(--soft);border:1px solid var(--border);border-radius:10px}
+.att .ic{width:28px;height:28px;border-radius:6px;background:var(--bg);display:grid;place-items:center;color:#CF4A40;font-size:9.5px;font-weight:600;letter-spacing:.02em}
+.att .nm{font-size:13.5px;font-weight:500}
+.att .sz{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.att .x{width:24px;height:24px;display:grid;place-items:center;border-radius:6px;color:var(--faint);margin-left:2px}
+.att .x svg{width:14px;height:14px}
+.btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;background:var(--ctl);border:1px solid var(--edge);border-radius:8px;font-weight:500;font-size:13.5px;color:var(--fg);white-space:nowrap}
+.btn svg{width:15px;height:15px;color:var(--muted)}
+.btn .chev{width:12px;height:12px;color:var(--faint);margin-left:-2px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);padding:0 10px 0 14px}
+.btn.primary .k{font-size:11.5px;font-weight:500;opacity:.6;margin-left:2px}
+.btn.quiet{background:transparent;border-color:transparent;color:var(--muted)}
+.spacer{flex:1}
+#footer{height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px 0 24px;border-top:1px solid var(--border)}
+</style>
+<div class="win">
+<div id="titlebar"><div class="lights"><i></i><i></i><i></i></div>New message</div>
+<div id="fields">
+<div class="field"><span class="lbl">From</span><span class="from"><span class="dot"></span>Lorenzo <span class="em">&lt;lorenzo@example.com&gt;</span><icon name="chevron-down" variant="micro"></icon></span></div>
+<div class="field"><span class="lbl">To</span><span class="grow ph">Name &lt;address&gt;, …</span><span class="cc"><span>Cc</span><span>Bcc</span></span></div>
+<div class="field"><span class="lbl">Subject</span><span class="grow subj">Quote for phase 2</span></div>
+</div>
+<div id="formatbar">
+<span class="tb"><icon name="bold" variant="outline"></icon></span>
+<span class="tb"><icon name="italic" variant="outline"></icon></span>
+<span class="tb"><icon name="underline" variant="outline"></icon></span>
+<span class="tb"><icon name="strikethrough" variant="outline"></icon></span>
+<span class="tsep"></span>
+<span class="tb"><icon name="list-bullet" variant="outline"></icon></span>
+<span class="tb"><icon name="numbered-list" variant="outline"></icon></span>
+<span class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 5v14M10 7h9M10 12h9M10 17h6"/></svg></span>
+<span class="tsep"></span>
+<span class="tb"><icon name="photo" variant="outline"></icon></span>
+<span class="tb"><icon name="paper-clip" variant="outline"></icon></span>
+</div>
+<div id="body">
+<div class="write">Write your message…</div>
+<div class="sig">Lorenzo</div>
+<div id="attachments"><span class="att"><span class="ic">PDF</span><span class="nm">Quote phase 2.pdf</span><span class="sz">· 240 KB</span><span class="x"><icon name="x-mark" variant="micro"></icon></span></span></div>
+</div>
+<div id="footer">
+<span class="btn primary">Send <span class="k">⌘⏎</span></span>
+<span class="btn"><icon name="clock" variant="outline"></icon>No reminder<icon class="chev" name="chevron-down" variant="micro"></icon></span>
+<span class="spacer"></span>
+<span class="btn quiet"><icon name="trash" variant="outline"></icon>Discard</span>
+</div>
+</div>

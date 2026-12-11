@@ -1,0 +1,154 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,600&display=swap');
+:root{--bg:#E9E1D6;--card:#FAF8F5;--main:#F6F3EE;--fg:#201D19;--muted:#6C655A;--faint:#A29B90;--border:#E7E2DA;--side:#DFD3C0;--side-border:#DBD3C7;--accent:#201D19;--accent-fg:#FFFDF9;--soft:#F0EBE3;--red:#CF4A40;--blue:#2F6BFF;--ok:#3A865A}
+*{box-sizing:border-box}
+body{margin:0;font-family:Geist,Inter,sans-serif;font-size:14px;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+.app{display:flex;height:100vh}
+#sidebar{width:220px;flex:none;background:var(--side);border-right:1px solid var(--side-border);display:flex;flex-direction:column;padding:52px 12px 14px}
+.side-top{display:flex;gap:6px;margin-bottom:14px}
+.search{flex:1;height:32px;display:flex;align-items:center;gap:7px;padding:0 6px 0 9px;background:var(--card);border:1px solid var(--side-border);border-radius:8px;color:var(--faint);font-size:13px}
+.search svg{width:15px;height:15px;color:var(--muted)}
+.kbd{margin-left:auto;font-size:11px;color:var(--muted);border:1px solid var(--side-border);border-radius:5px;padding:1px 5px}
+.compose{width:32px;height:32px;display:grid;place-items:center;background:var(--card);border:1px solid var(--side-border);border-radius:8px}
+.compose svg{width:15px;height:15px}
+.nav-row{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:8px;border:1px solid transparent;color:var(--fg)}
+.nav-row svg{width:16px;height:16px;color:var(--muted);flex:none}
+.nav-row .n{margin-left:auto;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.nav-row .pill{margin-left:auto;background:var(--accent);color:var(--accent-fg);font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 7px}
+.nav-row.sub{padding-left:36px;height:28px;font-size:13px;color:var(--muted)}
+.nav-row.active{background:var(--card);border-color:var(--side-border);font-weight:500}
+.nav-row.active svg{color:var(--fg)}
+.side-label{font-size:12px;font-weight:500;color:var(--muted);margin:22px 10px 6px}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;margin:0 4px}
+.acc{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-bottom{margin-top:auto;border-top:1px solid var(--side-border);padding-top:10px}
+.status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:8px 10px 0}
+.status .dot{background:var(--ok);margin:0 2px}
+.side-top{gap:8px;margin-bottom:16px}
+.cmd{flex:1;height:34px;display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;background:var(--card);border:1px solid var(--side-border);border-radius:8px;color:var(--muted);font-size:13px;font-weight:500;box-shadow:0 1px 1px rgba(32,29,25,.04)}
+.cmd svg{width:14px;height:14px;color:var(--muted);flex:none}
+.cmd .kbd{font-weight:400;font-size:11px;padding:1px 5px;border-radius:5px}
+.compose{width:34px;height:34px;box-shadow:0 1px 1px rgba(32,29,25,.04)}
+.nav-row{padding:0 11px 0 10px}
+.nav-row .n{font-size:13px;min-width:20px;text-align:right}
+.nav-row .n.accent{color:var(--accent);font-weight:600}
+.title-wrap{display:flex;align-items:baseline;gap:10px}
+.title-wrap .h-count{margin-top:0}
+.seg{border-radius:8px}
+.side-top{gap:6px}
+#sidebar{padding:52px 10px 14px}
+.compose{width:32px;height:34px}
+.cmd{padding:0 4px 0 8px;gap:5px}
+.cmd svg{width:13px;height:13px}
+.cmd .lbl{font-size:12px;letter-spacing:-.015em}
+.cmd{padding:0 4px 0 8px;gap:4px}
+.cmd svg{margin-right:2px}
+.compose{width:30px}
+.side-top{gap:5px}
+.cmd .kbd{font-size:9.5px;letter-spacing:-.02em}
+.cmd .kbd{padding:0 3px;font-size:10px;margin-left:auto}
+.cmd{gap:6px;padding:0 5px 0 9px;font-size:12.5px;font-weight:400;white-space:nowrap;min-width:0}
+.cmd .lbl{overflow:hidden;text-overflow:ellipsis;letter-spacing:-.005em}
+.cmd .kbd{font-size:10.5px;padding:0 4px;line-height:16px;flex:none}
+.nav-row:has(.acc){gap:5px}
+.nav-row .dot{margin:0 3px 0 4px}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#page-header{height:64px;flex:none;display:flex;align-items:center;gap:10px;padding:0 28px}
+#page-header h1{font-family:Newsreader,serif;font-weight:600;font-size:28px;margin:0;letter-spacing:-.01em}
+.h-count{font-size:15px;color:var(--faint);margin-top:6px;font-variant-numeric:tabular-nums}
+.h-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.seg{display:flex;height:34px;padding:3px;background:var(--soft);border-radius:9px;gap:2px}
+.seg>span{display:flex;align-items:center;gap:7px;padding:0 12px;border-radius:6px;font-size:13px;font-weight:500;color:var(--muted)}
+.scroll::-webkit-scrollbar{width:0}
+.nav-row .dot{margin:0 4px 0 4px}
+.nav-row:has(.acc){gap:6px}
+.acc{font-size:12.5px}
+.status{white-space:nowrap;font-size:11.5px}
+.seg>span.on{background:var(--card);color:var(--fg);box-shadow:0 0 0 1px var(--side-border)}
+.seg .c{color:var(--faint);font-weight:400;font-variant-numeric:tabular-nums}
+.seg .dot{width:6px;height:6px;margin:0}
+.btn{height:34px;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--card);border:1px solid var(--side-border);border-radius:8px;font-size:13px;font-weight:500}
+.btn svg{width:14px;height:14px;color:var(--muted)}
+.btn .c{color:var(--faint);font-weight:400}
+.scroll{flex:1;overflow:auto}
+#todo-list{width:690px;margin:0 auto;padding:12px 0 48px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px rgba(32,29,25,.04),0 4px 14px rgba(32,29,25,.03);overflow:hidden}
+#quick-add{display:flex;align-items:center;gap:12px;height:52px;padding:0 18px;color:var(--faint)}
+#quick-add svg{width:16px;height:16px;color:var(--muted)}
+#quick-add .kbd{border-color:var(--border);color:var(--faint)}
+.group{margin-top:26px}
+.g-label{display:flex;align-items:baseline;gap:7px;font-size:12px;font-weight:500;color:var(--muted);padding:0 4px 8px}
+.g-label .c{color:var(--faint);font-weight:400}
+.g-label.overdue{color:var(--red)}
+.todo{display:flex;align-items:center;gap:14px;min-height:52px;padding:9px 18px}
+.todo+.todo{border-top:1px solid var(--border)}
+.check{width:18px;height:18px;border-radius:50%;border:1.5px solid #D9D1C6;flex:none}
+.t-body{flex:1;min-width:0}
+.t-title{font-size:14px;line-height:20px}
+.t-meta{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);margin-top:1px}
+.t-meta svg{width:13px;height:13px;color:var(--faint)}
+.t-when{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.t-when.late{color:var(--red);font-weight:500}
+#command-button{gap:4px;padding:0 4px 0 8px;font-size:12px}
+#command-button svg{margin-right:2px}
+#command-button .lbl{letter-spacing:-.015em}
+#command-button .kbd{font-size:10px;padding:0 3px;letter-spacing:-.02em}
+/* shell, exact */
+#sidebar{width:220px;padding:52px 12px 14px}
+#sidebar .side-top{gap:4px}
+#sidebar .compose{width:34px;height:34px;flex:none}
+#command-button{height:34px;gap:4px;padding:0 4px 0 8px;font-size:12px}
+#command-button .lbl{letter-spacing:-.025em}
+#command-button .kbd{border:0;background:var(--soft);padding:1px 3px;line-height:14px}
+#sidebar .nav-row{height:32px;padding:0 11px 0 10px}
+#sidebar .nav-row .n{margin-left:auto;min-width:0}
+#page-header{padding:0 28px 0 32px}
+/* tonal light (Paper) */
+.cmd,.compose,.btn,.seg>span.on,.nav-row.active{box-shadow:none}
+.seg{background:var(--soft)}
+.seg>span.on{box-shadow:0 0 0 1px var(--side-border)}
+.card{background:var(--main);border-color:var(--border);box-shadow:none}
+#quick-add{background:var(--card);border-color:var(--side-border)}
+#quick-add .kbd{background:var(--soft);border-color:transparent}
+.check{border-color:#CFC6B8}
+</style>
+<div class="app">
+<aside id="sidebar"><div class="side-top"><div class="cmd" id="command-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" data-icon="lucide:command" aria-hidden="true" class="lucide lucide-command"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg><span class="lbl">Capture or go to…</span><span class="kbd">⌘K</span></div><div class="compose"><icon name="pencil-square" variant="mini"></icon></div></div>
+<div class="nav-row"><icon name="home"></icon>Today<span class="n accent">25</span></div>
+<div class="nav-row"><icon name="inbox"></icon>Inbox<span class="n">37</span></div>
+<div class="nav-row active"><icon name="check-circle"></icon>To-do<span class="n">5</span></div>
+<div class="nav-row"><icon name="calendar"></icon>Calendar</div>
+<div class="nav-row"><icon name="document-text"></icon>Notes</div>
+<div class="side-label">Accounts</div>
+<div class="nav-row"><span class="dot" style="background:#CF4A40"></span><span class="acc">lorenzo@example.com</span><span class="n">19</span></div>
+<div class="nav-row"><span class="dot" style="background:#2F6BFF"></span><span class="acc">hello@studio.example</span><span class="n">18</span></div>
+<div class="side-bottom"><div class="nav-row"><icon name="cog-6-tooth"></icon>Settings</div><div class="status"><span class="dot"></span>On this computer · works offline</div></div></aside>
+<main id="main">
+<header id="page-header"><div class="title-wrap"><h1>To-do</h1><span class="h-count">14</span></div>
+<div class="h-actions"><div class="seg" id="list-switch"><span class="on">All <span class="c">14</span></span><span><i class="dot" style="background:#2F6BFF"></i>Studio <span class="c">4</span></span></div>
+<div class="btn"><icon name="plus" variant="micro"></icon>List</div>
+<div class="btn"><icon name="check" variant="micro"></icon>Done <span class="c">1</span></div></div></header>
+<div class="scroll"><div id="todo-list"><div class="card" id="quick-add"><icon name="plus" variant="mini"></icon>Add a to-do… try “Call Anna tomorrow #work”<span class="kbd">N</span></div>
+<section class="group" id="g-overdue"><div class="g-label overdue">Overdue <span class="c">1</span></div><div class="card">
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Send the Q3 report</div></div><span class="t-when late">Wed 9 Dec</span></div>
+</div></section>
+<section class="group" id="g-today"><div class="g-label">Today <span class="c">3</span></div><div class="card">
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Answer Anna about the launch date</div><div class="t-meta"><icon name="envelope" variant="micro"></icon>From Sara Monti</div></div><span class="t-when">11:30</span></div>
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Renew the domain</div></div></div>
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Call mum</div></div><span class="t-when">18:00</span></div>
+</div></section><section class="group" id="g-tomorrow"><div class="g-label">Tomorrow <span class="c">1</span></div><div class="card">
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Send the November invoices to the accountant</div></div></div>
+</div></section>
+<section class="group" id="g-week"><div class="g-label">This week <span class="c">1</span></div><div class="card">
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Water the plants</div></div><span class="t-when">Sun · 10:00</span></div>
+</div></section>
+<section class="group" id="g-later"><div class="g-label">Later <span class="c">1</span></div><div class="card">
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Estimate the B2B area</div></div><span class="t-when">Wed 16 Dec</span></div>
+</div></section>
+<section class="group" id="g-nodate"><div class="g-label">No date <span class="c">3</span></div><div class="card">
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Book the Lisbon hotel</div></div></div>
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Safari: payment page stays blank</div><div class="t-meta"><icon name="link" variant="micro"></icon>GitHub · kiko-shop#231</div></div></div>
+<div class="todo"><span class="check"></span><div class="t-body"><div class="t-title">Import B2B price lists from CSV</div><div class="t-meta"><icon name="link" variant="micro"></icon>GitHub · kiko-shop#228</div></div></div>
+</div></section></div></div>
+</main>
+</div>
