@@ -156,7 +156,7 @@ func scanStoredMessage(row rowScanner) (storedMessage, error) {
 
 // readConversationScreen shows shownMessageID, or the newest message when it's not given.
 // Trashed messages are left out, unless the whole conversation is in the trash.
-func readConversationScreen(runner sqlRunner, vaultFolder string, conversationID string, shownMessageID *string, now time.Time) (*ConversationScreen, error) {
+func readConversationScreen(runner sqlRunner, savedMessages *savedMessageFiles, conversationID string, shownMessageID *string, now time.Time) (*ConversationScreen, error) {
 	storedMessages, err := queryAll(runner, func(rows *sql.Rows) (storedMessage, error) { return scanStoredMessage(rows) },
 		selectStoredMessages+" WHERE conversation_id = ?1 ORDER BY received_at", conversationID)
 	if err != nil {
@@ -189,7 +189,7 @@ func readConversationScreen(runner sqlRunner, vaultFolder string, conversationID
 	for _, message := range storedMessages {
 		attachmentNames := []string{}
 		if message.hasAttachments {
-			attachmentNames = attachmentNamesOf(vaultFolder, message.rawMessageFile)
+			attachmentNames = attachmentNamesOf(savedMessages, message.rawMessageFile)
 		}
 		screen.Messages = append(screen.Messages, ConversationMessage{
 			MessageID:       message.messageID,
@@ -207,7 +207,7 @@ func readConversationScreen(runner sqlRunner, vaultFolder string, conversationID
 		screen.IsUnread = screen.IsUnread || message.isUnread
 		screen.IsInInbox = screen.IsInInbox || message.mailbox == "inbox"
 	}
-	if screen.ShownMessage, err = readShownMessage(runner, vaultFolder, shown, now); err != nil {
+	if screen.ShownMessage, err = readShownMessage(runner, savedMessages, shown, now); err != nil {
 		return nil, err
 	}
 	if screen.Linked, err = readLinkedToConversation(runner, conversationID, now); err != nil {
@@ -257,16 +257,12 @@ func readOutgoingReplies(runner sqlRunner, conversationID string, now time.Time)
 }
 
 // attachmentNamesOf are the names of the files attached to a saved message (not the images shown in it).
-func attachmentNamesOf(vaultFolder string, rawMessageFile string) []string {
-	rawMessage, err := readSavedMessage(vaultFolder, rawMessageFile)
+func attachmentNamesOf(savedMessages *savedMessageFiles, rawMessageFile string) []string {
+	contents, err := savedMessages.read(rawMessageFile)
 	if err != nil {
 		return []string{}
 	}
-	parsed, isParsed := mailmessage.Parse(rawMessage)
-	if !isParsed {
-		return []string{}
-	}
-	return attachmentNames(parsed)
+	return contents.attachmentNames
 }
 
 func filedAttachments(parsed *mailmessage.Message) []*mailmessage.Part {
@@ -429,7 +425,7 @@ func freePath(folder string, name string) string {
 }
 
 // readMessage is one message of a conversation as it shows open, whichever it is.
-func readMessage(runner sqlRunner, vaultFolder string, messageID string, now time.Time) (*ShownMessage, error) {
+func readMessage(runner sqlRunner, savedMessages *savedMessageFiles, messageID string, now time.Time) (*ShownMessage, error) {
 	stored, err := scanStoredMessage(runner.QueryRow(selectStoredMessages+" WHERE messages.id = ?1", messageID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -437,11 +433,11 @@ func readMessage(runner sqlRunner, vaultFolder string, messageID string, now tim
 	if err != nil {
 		return nil, err
 	}
-	shown, err := readShownMessage(runner, vaultFolder, stored, now)
+	shown, err := readShownMessage(runner, savedMessages, stored, now)
 	return &shown, err
 }
 
-func readShownMessage(runner sqlRunner, vaultFolder string, shown storedMessage, now time.Time) (ShownMessage, error) {
+func readShownMessage(runner sqlRunner, savedMessages *savedMessageFiles, shown storedMessage, now time.Time) (ShownMessage, error) {
 	message := ShownMessage{
 		MessageID:       shown.messageID,
 		SenderName:      shown.senderName,
@@ -450,13 +446,9 @@ func readShownMessage(runner sqlRunner, vaultFolder string, shown storedMessage,
 		DateLabel:       fullTimeLabel(shown.receivedAt, now),
 		HasRemoteImages: shown.hasRemoteImages,
 	}
-	rawMessage, err := readSavedMessage(vaultFolder, shown.rawMessageFile)
+	contents, err := savedMessages.read(shown.rawMessageFile)
 	if err != nil {
 		return message, err
-	}
-	parsed, isParsed := mailmessage.Parse(rawMessage)
-	if !isParsed {
-		return message, errors.New("the saved message could not be parsed")
 	}
 	err = runner.QueryRow("SELECT count(*) > 0 FROM senders_with_images_allowed WHERE sender_address = ?1", shown.senderAddress).
 		Scan(&message.AlwaysLoadImagesFromSender)
@@ -470,20 +462,7 @@ func readShownMessage(runner sqlRunner, vaultFolder string, shown storedMessage,
 	if err != nil {
 		return message, err
 	}
-	displayName := ""
-	if from := parsed.From(); len(from) > 0 {
-		displayName = from[0].Name
-	}
-	var replyToAddress *string
-	if replyTo := parsed.ReplyTo(); len(replyTo) > 0 && replyTo[0].Address != "" {
-		address := strings.ToLower(replyTo[0].Address)
-		replyToAddress = &address
-	}
-	var authenticationResults *string
-	if results, found := parsed.Headers.GetRaw("Authentication-Results"); found {
-		authenticationResults = &results
-	}
-	message.SenderIsVerified = senderPassedDMARC(parsed)
+	message.SenderIsVerified = contents.senderPassedDMARC
 	logo, _, err := readBrandLogo(runner, senderDomain(shown.senderAddress))
 	if err != nil {
 		return message, err
@@ -501,16 +480,16 @@ func readShownMessage(runner sqlRunner, vaultFolder string, shown storedMessage,
 		return message, err
 	}
 	message.PhishingHints = phishingHints(senderToCheck{
-		displayName:           displayName,
+		displayName:           contents.senderDisplayName,
 		address:               shown.senderAddress,
-		replyToAddress:        replyToAddress,
-		authenticationResults: authenticationResults,
+		replyToAddress:        contents.replyToAddress,
+		authenticationResults: contents.authenticationResults,
 		isKnown:               senderIsKnown,
 	})
-	message.BodyHTML = safeBodyHTML(parsed)
-	message.AttachmentNames = attachmentNames(parsed)
-	message.CanUnsubscribe = !message.IsUnsubscribed && findUnsubscribeWay(parsed) != nil
-	message.AddressLines = addressLines(parsed)
+	message.BodyHTML = contents.safeBodyHTML
+	message.AttachmentNames = contents.attachmentNames
+	message.CanUnsubscribe = !message.IsUnsubscribed && contents.canBeUnsubscribedFrom
+	message.AddressLines = contents.addressLines
 	message.Meeting, err = readMeetingInEmail(runner, shown.messageID, now)
 	return message, err
 }
@@ -572,12 +551,16 @@ func senderDomain(senderAddress string) string {
 }
 
 // readSafeBodyHTML is the safe HTML of a saved message, for loading its remote images.
-func readSafeBodyHTML(runner sqlRunner, vaultFolder string, messageID string) (string, error) {
-	parsed, err := parseSavedMessage(runner, vaultFolder, messageID)
+func readSafeBodyHTML(runner sqlRunner, savedMessages *savedMessageFiles, messageID string) (string, error) {
+	var rawMessageFile string
+	if err := runner.QueryRow("SELECT raw_message_file FROM messages WHERE id = ?1", messageID).Scan(&rawMessageFile); err != nil {
+		return "", err
+	}
+	contents, err := savedMessages.read(rawMessageFile)
 	if err != nil {
 		return "", err
 	}
-	return safeBodyHTML(parsed), nil
+	return contents.safeBodyHTML, nil
 }
 
 // readRawMessage is the message exactly as it came from the server.

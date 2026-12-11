@@ -23,7 +23,7 @@ func (scritto *Scritto) HasAccounts() (bool, error) {
 }
 
 func (scritto *Scritto) AddDemoMailbox(messageCount int) error {
-	if err := createDemoMailbox(scritto.changes, scritto.vaultFolder, messageCount, scritto.now()); err != nil {
+	if err := createDemoMailbox(scritto.changes, scritto.savedMessages.folder, messageCount, scritto.now()); err != nil {
 		return err
 	}
 	scritto.announceChange()
@@ -75,7 +75,7 @@ func (scritto *Scritto) ReadLaterChoices(typed string) []LaterChoice {
 }
 
 func (scritto *Scritto) ReadConversationScreen(conversationID string, shownMessageID *string) (*ConversationScreen, error) {
-	screen, err := readConversationScreen(scritto.screens, scritto.vaultFolder, conversationID, shownMessageID, scritto.now())
+	screen, err := readConversationScreen(scritto.screens, scritto.savedMessages, conversationID, shownMessageID, scritto.now())
 	if err != nil || screen == nil {
 		return screen, err
 	}
@@ -90,7 +90,7 @@ func (scritto *Scritto) ReadConversationScreen(conversationID string, shownMessa
 // OpenAttachment saves an attachment of the message in folder and opens it with the
 // app the computer opens such files with; returns where it was saved.
 func (scritto *Scritto) OpenAttachment(messageID string, index int, folder string) (string, error) {
-	path, err := saveAttachment(scritto.screens, scritto.vaultFolder, messageID, index, folder)
+	path, err := saveAttachment(scritto.screens, scritto.savedMessages.folder, messageID, index, folder)
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +100,7 @@ func (scritto *Scritto) OpenAttachment(messageID string, index int, folder strin
 // SaveAttachmentsAsZip saves all the message's attachments in one zip file in folder and
 // shows it in the file manager; returns where it was saved.
 func (scritto *Scritto) SaveAttachmentsAsZip(messageID string, folder string) (string, error) {
-	path, err := saveAttachmentsAsZip(scritto.screens, scritto.vaultFolder, messageID, folder)
+	path, err := saveAttachmentsAsZip(scritto.screens, scritto.savedMessages.folder, messageID, folder)
 	if err != nil {
 		return "", err
 	}
@@ -109,7 +109,7 @@ func (scritto *Scritto) SaveAttachmentsAsZip(messageID string, folder string) (s
 
 // ReadMessage is one message of a conversation as it shows open.
 func (scritto *Scritto) ReadMessage(messageID string) (*ShownMessage, error) {
-	message, err := readMessage(scritto.screens, scritto.vaultFolder, messageID, scritto.now())
+	message, err := readMessage(scritto.screens, scritto.savedMessages, messageID, scritto.now())
 	if err != nil || message == nil {
 		return message, err
 	}
@@ -163,7 +163,7 @@ func (scritto *Scritto) lookUpBrandLogoOnce(domain string) error {
 
 // ReadMessageBodyWithImages is the message's HTML with the images from other websites put in.
 func (scritto *Scritto) ReadMessageBodyWithImages(messageID string) (string, error) {
-	safeHTML, err := readSafeBodyHTML(scritto.screens, scritto.vaultFolder, messageID)
+	safeHTML, err := readSafeBodyHTML(scritto.screens, scritto.savedMessages, messageID)
 	if err != nil {
 		return "", err
 	}
@@ -176,7 +176,7 @@ func (scritto *Scritto) Unsubscribe(ctx context.Context, conversationID string) 
 	if err != nil {
 		return UnsubscribeResult{}, err
 	}
-	rawMessage, err := readRawMessage(scritto.screens, scritto.vaultFolder, email.messageID)
+	rawMessage, err := readRawMessage(scritto.screens, scritto.savedMessages.folder, email.messageID)
 	if err != nil {
 		return UnsubscribeResult{}, err
 	}
@@ -241,7 +241,7 @@ func (scritto *Scritto) PerformUserAction(action UserAction) (ActionResult, erro
 
 // StartDraft starts an email and returns its draft's id.
 func (scritto *Scritto) StartDraft(newDraft NewDraft) (string, error) {
-	return startDraft(scritto.changes, scritto.vaultFolder, newDraft, scritto.now())
+	return startDraft(scritto.changes, scritto.savedMessages.folder, newDraft, scritto.now())
 }
 
 // ReadDraftScreen is the draft as the composer shows it, or nil once it was sent or discarded.
@@ -255,7 +255,7 @@ func (scritto *Scritto) SaveDraft(draftID string, changes DraftChanges) error {
 
 // ReadReplySenders is who a quick reply to the message would go out from, and the other choices.
 func (scritto *Scritto) ReadReplySenders(messageID string) (ReplySenders, error) {
-	return readReplySenders(scritto.screens, scritto.vaultFolder, messageID, scritto.now())
+	return readReplySenders(scritto.screens, scritto.savedMessages.folder, messageID, scritto.now())
 }
 
 // SaveDraftHTML keeps the styled version of the draft, sent along with its plain text.
@@ -333,7 +333,7 @@ func (scritto *Scritto) RemoveAccount(accountID string) error {
 		return err
 	}
 	for _, file := range rawMessageFiles {
-		os.Remove(filepath.Join(scritto.vaultFolder, file))
+		os.Remove(filepath.Join(scritto.savedMessages.folder, file))
 	}
 	scritto.secrets.Remove(accountID)
 	scritto.announceChangeByPerson()
@@ -379,7 +379,7 @@ func (scritto *Scritto) ExportAccountAsMbox(accountID string, folder string) (st
 		return "", err
 	}
 	mboxFile := filepath.Join(folder, emailAddress+".mbox")
-	if _, err := exportMbox(scritto.screens, scritto.vaultFolder, accountID, mboxFile); err != nil {
+	if _, err := exportMbox(scritto.screens, scritto.savedMessages.folder, accountID, mboxFile); err != nil {
 		return "", err
 	}
 	return mboxFile, nil
@@ -393,7 +393,7 @@ func (scritto *Scritto) ImportFromThunderbird(homeFolder string) (int, error) {
 		return 0, err
 	}
 	defer transaction.Rollback()
-	addedCount, err := importFromThunderbird(transaction, scritto.vaultFolder, homeFolder)
+	addedCount, err := importFromThunderbird(transaction, scritto.savedMessages.folder, homeFolder)
 	if err != nil {
 		return 0, err
 	}

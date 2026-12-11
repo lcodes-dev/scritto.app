@@ -200,7 +200,7 @@ func (scritto *Scritto) sendEmails(ctx context.Context, draftIDs []string) {
 }
 
 func (scritto *Scritto) sendEmail(ctx context.Context, draftID string) error {
-	email, err := buildEmail(scritto.screens, scritto.vaultFolder, draftID, time.Now())
+	email, err := buildEmail(scritto.screens, scritto.savedMessages.folder, draftID, time.Now())
 	if err != nil {
 		return err
 	}
@@ -216,7 +216,7 @@ func (scritto *Scritto) sendEmail(ctx context.Context, draftID string) error {
 		if err := sendJmapEmail(client, email.Email); err != nil {
 			return err
 		}
-		_, err := keepSentEmail(scritto.changes, scritto.vaultFolder, email, time.Now())
+		_, err := keepSentEmail(scritto.changes, scritto.savedMessages.folder, email, time.Now())
 		return err
 	}
 	if server.Provider != "demo" {
@@ -228,7 +228,7 @@ func (scritto *Scritto) sendEmail(ctx context.Context, draftID string) error {
 			return err
 		}
 	}
-	if _, err := keepSentEmail(scritto.changes, scritto.vaultFolder, email, time.Now()); err != nil {
+	if _, err := keepSentEmail(scritto.changes, scritto.savedMessages.folder, email, time.Now()); err != nil {
 		return err
 	}
 	// A copy for the server's Sent folder: a failure only means it's missing there.

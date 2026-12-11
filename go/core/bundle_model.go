@@ -269,7 +269,7 @@ func (scritto *Scritto) keepBundlingWithTheModel(ctx context.Context) {
 	if scritto.bundleModelAddress == "" {
 		return
 	}
-	folder := filepath.Join(filepath.Dir(scritto.vaultFolder), "bundle-model")
+	folder := filepath.Join(filepath.Dir(scritto.savedMessages.folder), "bundle-model")
 	scritto.waitUntilLicensed(ctx)
 	scritto.showBundleModelStatus("Downloading in the background, 135 MB")
 	for downloadModel(ctx, scritto.bundleModelAddress, bundleModelFiles, folder) != nil {

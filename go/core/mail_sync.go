@@ -517,7 +517,7 @@ func saveDownloadedMessages(scritto *Scritto, accountID string, folder ServerFol
 			continue
 		}
 		folderName := folder.Name
-		if _, err := saveNewMessage(transaction, scritto.vaultFolder, newMessage{
+		if _, err := saveNewMessage(transaction, scritto.savedMessages.folder, newMessage{
 			accountID:    accountID,
 			mailbox:      folder.Mailbox,
 			serverFolder: &folderName,

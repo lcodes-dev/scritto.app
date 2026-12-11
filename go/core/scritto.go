@@ -12,7 +12,8 @@ import (
 
 // Scritto is the whole app behind the screens: one per profile folder.
 type Scritto struct {
-	vaultFolder string
+	// savedMessages are the saved copies of every message, in the vault folder.
+	savedMessages *savedMessageFiles
 	// screens is read by the window and the background readers, side by side; changes is the one
 	// connection that writes, for actions and sync, so the screens never wait for a long sync write.
 	screens *sql.DB
@@ -72,7 +73,7 @@ func OpenScritto(profileFolder string) (*Scritto, error) {
 		return nil, err
 	}
 	return &Scritto{
-		vaultFolder:       filepath.Join(profileFolder, "messages"),
+		savedMessages:     newSavedMessageFiles(filepath.Join(profileFolder, "messages")),
 		screens:           screens,
 		changes:           changes,
 		secrets:           KeychainSecrets{},

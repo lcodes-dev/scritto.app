@@ -316,7 +316,7 @@ func saveEmail(scritto *Scritto, accountID string, client *jmapClient, mailboxes
 	if err != nil {
 		return err
 	}
-	messageID, err := saveNewMessage(scritto.changes, scritto.vaultFolder, newMessage{accountID: accountID, mailbox: mailbox, rawMessage: rawMessage, isRead: isRead})
+	messageID, err := saveNewMessage(scritto.changes, scritto.savedMessages.folder, newMessage{accountID: accountID, mailbox: mailbox, rawMessage: rawMessage, isRead: isRead})
 	if err != nil {
 		return err
 	}
