@@ -392,18 +392,24 @@ func noteMessagesThatLeft(scritto *Scritto, accountID string, session *imap.Clie
 	for _, uid := range serverUIDs {
 		onServer[uid] = true
 	}
-	for uid, messageID := range knownUIDs {
-		if onServer[uid] {
-			continue
+	err = inTransaction(scritto.changes, func(transaction *sql.Tx) error {
+		for uid, messageID := range knownUIDs {
+			if onServer[uid] {
+				continue
+			}
+			// Mail that leaves the inbox elsewhere was archived (or is found in
+			// its new folder below). Mail deleted on the server stays in Scritto.
+			if _, err := transaction.Exec(`UPDATE messages SET server_folder = NULL, server_uid = NULL,
+                        mailbox = CASE WHEN mailbox = 'inbox' THEN 'archive' ELSE mailbox END
+                 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM pending_changes
+                                               WHERE target = ?1 AND state = 'waiting')`, messageID); err != nil {
+				return err
+			}
 		}
-		// Mail that leaves the inbox elsewhere was archived (or is found in
-		// its new folder below). Mail deleted on the server stays in Scritto.
-		if _, err := scritto.changes.Exec(`UPDATE messages SET server_folder = NULL, server_uid = NULL,
-                    mailbox = CASE WHEN mailbox = 'inbox' THEN 'archive' ELSE mailbox END
-             WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM pending_changes
-                                           WHERE target = ?1 AND state = 'waiting')`, messageID); err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &changedFolder{folder: folder, savedState: savedState, serverState: serverState, serverUIDs: serverUIDs}, nil
 }
@@ -538,20 +544,22 @@ func saveDownloadedMessages(scritto *Scritto, accountID string, folder ServerFol
 	return transaction.Commit()
 }
 
-func saveReadStates(runner sqlRunner, accountID string, folderName string, flags []imap.Fetched) error {
-	for _, fetched := range flags {
-		uid, hasUID := fetched.UID()
-		if !hasUID {
-			continue
+func saveReadStates(database *sql.DB, accountID string, folderName string, flags []imap.Fetched) error {
+	return inTransaction(database, func(transaction *sql.Tx) error {
+		for _, fetched := range flags {
+			uid, hasUID := fetched.UID()
+			if !hasUID {
+				continue
+			}
+			if _, err := transaction.Exec(`UPDATE messages SET is_read = ?4
+             WHERE account_id = ?1 AND server_folder = ?2 AND server_uid = ?3 AND is_read != ?4
+               AND NOT EXISTS (SELECT 1 FROM pending_changes WHERE target = messages.id AND state = 'waiting')`,
+				accountID, folderName, uid, fetched.HasFlag(`\Seen`)); err != nil {
+				return err
+			}
 		}
-		if _, err := runner.Exec(`UPDATE messages SET is_read = ?4
-         WHERE account_id = ?1 AND server_folder = ?2 AND server_uid = ?3 AND is_read != ?4
-           AND NOT EXISTS (SELECT 1 FROM pending_changes WHERE target = messages.id AND state = 'waiting')`,
-			accountID, folderName, uid, fetched.HasFlag(`\Seen`)); err != nil {
-			return err
-		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func readKnownUIDs(runner sqlRunner, accountID string, folderName string) (map[uint32]string, error) {

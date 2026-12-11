@@ -78,3 +78,16 @@ func bringSchemaUpToDate(database *sql.DB) error {
 	}
 	return transaction.Commit()
 }
+
+// inTransaction runs work in one transaction: all of its writes are kept, or none.
+func inTransaction(database *sql.DB, work func(transaction *sql.Tx) error) error {
+	transaction, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer transaction.Rollback()
+	if err := work(transaction); err != nil {
+		return err
+	}
+	return transaction.Commit()
+}
