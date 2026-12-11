@@ -170,3 +170,7 @@
   round to search only the new UIDs, and a fake-server test proving a departure is still noticed.
 - **Filter popover at 60,000 messages.** Typing a person's name reads the choices on every key (about 110 ms
   each on the cloud box). Reading after a typing pause would keep typing smooth.
+- **One time parser.** Later (`later_times.go`) and ⌘K and to-dos (`typed_dates.go`) still read typed times on
+  their own. Later understands words the other doesn't ("tonight", "1/3", "2026-12-24", and "in 2 days" keeping
+  the time of day), so sharing `readTypedWhen` would mean teaching it those, which changes what ⌘K and to-do
+  titles take as a date. Worth doing only if both should understand the same words.
