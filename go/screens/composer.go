@@ -238,11 +238,20 @@ func composerView(draftID string) {
 				})
 			})
 		})
+		sendProblem := ui.NewSignal("")
+		ui.Show(func() bool { return sendProblem.Get() != "" }, func() {
+			ui.Text(sendProblem.Get).Style(textStyle(13, colors.destructive), s.Padding(0, 16, 8, 16))
+		})
 		ui.Row().Style(s.Height(52), s.Gap(6), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.Padding(0, 16), s.NoShrink(true)).Children(func() {
 			button("Send", func() {
 				delete(untouchedNewDrafts, draftID)
 				saveTypedNow()
-				store.perform(core.UserAction{Type: "sendDraft", DraftID: draftID})
+				result, err := store.scritto.PerformUserAction(core.UserAction{Type: "sendDraft", DraftID: draftID})
+				if err != nil {
+					sendProblem.Set(err.Error())
+					return
+				}
+				store.confirmation.Set(&result)
 				closeComposer(draftID)
 			}, buttonOptions{look: confirm, hint: "Undo is possible for a few seconds"})
 			isOpen := ui.NewSignal(false)

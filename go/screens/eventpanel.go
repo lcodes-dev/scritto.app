@@ -90,7 +90,7 @@ func eventPanel() {
 		})
 		ui.Dynamic(func() {
 			if problem := event().UploadProblem; problem != "" {
-				ui.Text("Not saved on the server. " + problem).Style(textStyle(13, colors.destructive), s.MarginLeft(22))
+				ui.Text("Not saved on the server. "+problem).Style(textStyle(13, colors.destructive), s.MarginLeft(22))
 			}
 		})
 		if !first.CanBeChanged {

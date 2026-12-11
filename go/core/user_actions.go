@@ -185,6 +185,9 @@ func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, 
 		}
 		return changeWithUndo(transaction, label, []string{strings.ToLower(action.SenderAddress)}, SetSenderDecision, action.Bundle)
 	case "sendDraft":
+		if err := checkRecipientsOfDraft(transaction, action.DraftID); err != nil {
+			return ActionResult{}, err
+		}
 		if _, err := transaction.Exec("UPDATE drafts SET send_problem = '' WHERE id = ?1", action.DraftID); err != nil {
 			return ActionResult{}, err
 		}

@@ -109,17 +109,8 @@ func buildEmail(runner sqlRunner, vaultFolder string, draftID string, now time.T
 		Date:      time.Unix(now.Unix(), 0),
 		MessageID: "<" + strings.ToLower(newUlid()) + "@" + domain + ">",
 	}
-	if email.To, err = peopleToSendTo(to); err != nil {
+	if email.To, email.Cc, email.Bcc, err = recipientsOf(to, cc, bcc); err != nil {
 		return toSend, err
-	}
-	if email.Cc, err = peopleToSendTo(cc); err != nil {
-		return toSend, err
-	}
-	if email.Bcc, err = peopleToSendTo(bcc); err != nil {
-		return toSend, err
-	}
-	if len(email.To) == 0 && len(email.Cc) == 0 && len(email.Bcc) == 0 {
-		return toSend, errors.New("Add someone to send it to.")
 	}
 	if replyingToMessageID.Valid {
 		originalRaw, err := readRawMessage(runner, vaultFolder, replyingToMessageID.String)
@@ -203,6 +194,32 @@ func picturesAsParts(html string, domain string) (string, []mailmessage.Outgoing
 	}
 	result.WriteString(rest)
 	return result.String(), pictures
+}
+
+// checkRecipientsOfDraft finds a wrong address while the composer is still open.
+func checkRecipientsOfDraft(runner sqlRunner, draftID string) error {
+	var to, cc, bcc string
+	if err := runner.QueryRow("SELECT to_addresses, cc_addresses, bcc_addresses FROM drafts WHERE id = ?1", draftID).Scan(&to, &cc, &bcc); err != nil {
+		return err
+	}
+	_, _, _, err := recipientsOf(to, cc, bcc)
+	return err
+}
+
+func recipientsOf(to string, cc string, bcc string) (toPeople, ccPeople, bccPeople []mailmessage.Address, err error) {
+	if toPeople, err = peopleToSendTo(to); err != nil {
+		return
+	}
+	if ccPeople, err = peopleToSendTo(cc); err != nil {
+		return
+	}
+	if bccPeople, err = peopleToSendTo(bcc); err != nil {
+		return
+	}
+	if len(toPeople) == 0 && len(ccPeople) == 0 && len(bccPeople) == 0 {
+		err = errors.New("Add someone to send it to.")
+	}
+	return
 }
 
 // peopleToSendTo reads "Anna <anna@example.com>, marco@example.net" as separate people.

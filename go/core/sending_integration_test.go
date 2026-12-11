@@ -331,3 +331,16 @@ func TestUndoCanNotTakeBackAnEmailThatIsBeingSent(t *testing.T) {
 	undone := must[ActionResult](t)(setup.scritto.PerformUserAction(UserAction{Type: "undoLastAction"}))
 	expectEqual(t, undone.DraftToReopen, "")
 }
+
+func TestSendFindsAWrongAddressBeforeTheEmailLeavesTheComposer(t *testing.T) {
+	setup := signedInWith(t, fakeMailPassword)
+	draftID := must[string](t)(setup.scritto.StartDraft(NewDraft{Type: "new"}))
+	setup.write(draftID, "anna at example", "Lunch", "Shall we?", 0)
+
+	_, err := setup.scritto.PerformUserAction(UserAction{Type: "sendDraft", DraftID: draftID})
+	expectEqual(t, err.Error(), "Check the addresses: anna at example")
+	if err := setup.scritto.SendOutboxWithoutWaiting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	expectEqual(t, len(setup.smtpServer.receivedEmails()), 0)
+}
