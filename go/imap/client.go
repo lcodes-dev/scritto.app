@@ -17,6 +17,13 @@ import (
 
 const connectTimeout = 20 * time.Second
 
+// A command that gets no answer in time fails, so a connection lost while the computer slept
+// is noticed at once. Fetching message bodies may take longer.
+const (
+	commandTimeout      = time.Minute
+	bodyFetchingTimeout = 5 * time.Minute
+)
+
 // Client is one signed-in connection to a server.
 type Client struct {
 	connection   net.Conn
@@ -444,6 +451,12 @@ func (client *Client) nextTag() string {
 // Run sends a command and returns the untagged responses that came before its OK.
 // Arguments are plain text, Quoted or Literal.
 func (client *Client) Run(command string, arguments ...any) ([]Response, error) {
+	timeout := commandTimeout
+	if strings.HasPrefix(command, "UID FETCH") && strings.Contains(command, "BODY") {
+		timeout = bodyFetchingTimeout
+	}
+	client.connection.SetReadDeadline(time.Now().Add(timeout))
+	defer client.connection.SetReadDeadline(time.Time{})
 	tag := client.nextTag()
 	line := tag + " " + command
 	for _, argument := range arguments {
