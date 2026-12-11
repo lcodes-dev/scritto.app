@@ -154,7 +154,7 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	if today.ComingUp, err = readComingUp(runner, now, 8); err != nil {
 		return today, err
 	}
-	if today.Bundles, err = readBundleCards(runner, now); err != nil {
+	if today.Bundles, err = readBundleCards(runner, now, nil); err != nil {
 		return today, err
 	}
 	today.Tomorrow = dateOf(now).addDays(1).String()

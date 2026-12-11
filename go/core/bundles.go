@@ -6,6 +6,7 @@ package core
 // people they wrote to are never bundled.
 
 import (
+	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
@@ -56,15 +57,26 @@ type BundleCard struct {
 	// Senders is "The Weekly Desk, Figma and 3 more".
 	Senders   string `json:"senders"`
 	TimeLabel string `json:"timeLabel"`
+	// Latest are its newest unread emails, or its newest emails when all are read.
+	Latest []BundleLine `json:"latest"`
 }
 
-// readBundleCards are the bundles with mail in the inbox, with their senders, newest first.
-func readBundleCards(runner sqlRunner, now time.Time) ([]BundleCard, error) {
+// BundleLine is one email of a bundle, as its card shows it.
+type BundleLine struct {
+	Sender  string `json:"sender"`
+	Subject string `json:"subject"`
+}
+
+const linesOnABundleCard = 3
+
+// readBundleCards are the bundles with mail in the inbox, of one account or all, with their senders, newest first.
+func readBundleCards(runner sqlRunner, now time.Time, accountID *string) ([]BundleCard, error) {
 	rows, err := runner.Query(fmt.Sprintf(`SELECT bundle, newest_sender_name, count(*), sum(unread_count > 0), max(shown_at)
          FROM conversations
          WHERE is_in_inbox = 1 AND shown_at <= ?1 AND bundle IS NOT NULL AND NOT is_from_blocked_sender AND %s
+           AND (?2 IS NULL OR account_id = ?2)
          GROUP BY bundle, newest_sender_name
-         ORDER BY bundle, max(shown_at) DESC`, notInAnArchivedAccount), now.Unix())
+         ORDER BY bundle, max(shown_at) DESC`, notInAnArchivedAccount), now.Unix(), accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +99,29 @@ func readBundleCards(runner sqlRunner, now time.Time) ([]BundleCard, error) {
 		senderNames[bundle] = append(senderNames[bundle], senderName)
 		card.Senders = sendersLabel(senderNames[bundle])
 	}
-	return cards, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for index := range cards {
+		onlyUnread := cards[index].UnreadCount > 0
+		cards[index].Latest, err = queryAll(runner, func(rows *sql.Rows) (BundleLine, error) {
+			var line BundleLine
+			err := rows.Scan(&line.Sender, &line.Subject)
+			line.Subject = shownSubject(line.Subject)
+			return line, err
+		}, fmt.Sprintf(`SELECT newest.sender_name, newest.subject FROM conversations
+             JOIN messages AS newest ON newest.id = conversations.newest_message_id
+             WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND conversations.bundle = ?2
+               AND NOT conversations.is_from_blocked_sender AND %s
+               AND (?3 IS NULL OR conversations.account_id = ?3) AND (NOT ?4 OR conversations.unread_count > 0)
+             ORDER BY conversations.shown_at DESC LIMIT ?5`, notInAnArchivedAccount),
+			now.Unix(), cards[index].Bundle, accountID, onlyUnread, linesOnABundleCard)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return cards, nil
 }
 
 func sendersLabel(senderNames []string) string {

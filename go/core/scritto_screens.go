@@ -63,6 +63,11 @@ func (scritto *Scritto) ReadFilterChoices(typedPerson string) (FilterChoices, er
 	return readFilterChoices(scritto.screens, typedPerson, scritto.now())
 }
 
+// SuggestFilters are the filters the text typed in a filter field could be.
+func (scritto *Scritto) SuggestFilters(typed string) ([]FilterSuggestion, error) {
+	return filterSuggestions(scritto.screens, typed, scritto.now())
+}
+
 // ReadLaterChoices are the preset Later times, then the time typed means, if any.
 func (scritto *Scritto) ReadLaterChoices(typed string) []LaterChoice {
 	now := scritto.now()

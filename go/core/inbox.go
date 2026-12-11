@@ -41,6 +41,8 @@ type InboxFilters struct {
 	ShowsDone bool `json:"showsDone"`
 	// HidesDone leaves done mail out where a search, a year or a person would also find it.
 	HidesDone bool `json:"hidesDone"`
+	// Tags are the filters typed in the filter field: from:anna, is:unread, before:1 dec.
+	Tags []FilterTag `json:"tags"`
 }
 
 type InboxScreen struct {
@@ -110,7 +112,7 @@ func readInboxScreen(runner sqlRunner, filters InboxFilters, firstRowNumber int,
 		if screen.NewSenders, err = readNewSenders(runner, now); err != nil {
 			return screen, err
 		}
-		if screen.Bundles, err = readBundleCards(runner, now); err != nil {
+		if screen.Bundles, err = readBundleCards(runner, now, filters.AccountID); err != nil {
 			return screen, err
 		}
 	}
@@ -137,7 +139,7 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 	searchQuery := fullTextSearchQuery(filters.SearchText)
 	// Picking a year or a person looks through all mail, not only what is still in the inbox.
 	searchesAllMail := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil &&
-		(filters.Year != nil || len(filters.People) > 0)
+		(filters.Year != nil || len(filters.People) > 0 || tagsSearchAllMail(filters.Tags))
 	showsSpam := filters.ShowsSpam && view == InboxViewInbox
 	showsDone := filters.ShowsDone && view == InboxViewInbox && !showsSpam
 	isWholeInbox := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil && !searchesAllMail && !showsSpam && !showsDone
@@ -216,6 +218,7 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 	if start, end, isRange := dateRange(filters.Year, filters.Month, now); isRange {
 		query.add("conversations.newest_received_at >= ? AND conversations.newest_received_at < ?", start, end)
 	}
+	query.addTags(filters.Tags, now)
 	if filters.HidesDone && !showsDone && !showsSpam && view == InboxViewInbox && (searchQuery != nil || searchesAllMail) {
 		query.add("conversations.is_in_inbox = 1")
 	}
