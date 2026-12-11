@@ -1,0 +1,178 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,600&display=swap');
+:root{--bg:#E9E1D6;--card:#F6F3EE;--soft:#F0EBE3;--ctl:#FAF8F5;--on-accent:#FFFDF9;--fg:#201D19;--muted:#6C655A;--faint:#A29B90;--border:#E7E2DA;--edge:#DBD3C7;--sidebar:#DFD3C0;--accent:#201D19;--warn:#BB7514;--ok:#3A865A}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Geist',system-ui,sans-serif;font-size:14px;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+.app{display:flex;height:100vh}
+#sidebar{width:220px;flex:none;background:var(--sidebar);border-right:1px solid var(--edge);display:flex;flex-direction:column;padding:52px 12px 16px}
+.side-top{gap:4px!important}
+.side-top .cmd{padding:0 4px 0 7px!important;gap:4px!important}
+.side-top .cmd .kbd{font-size:10px;padding:0 3px;line-height:16px}
+.status{padding:8px 0 0 10px!important}
+.side-top{display:flex;gap:6px;margin-bottom:16px}
+.cmd .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.015em}
+.side-top .cmd{padding-left:8px;gap:5px}
+.cmd .kbd{flex:none}
+.cmd .kbd{font-size:10.5px;padding:1px 4px}
+.cmd svg{width:13px!important;height:13px!important}
+.cmd{flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:6px;padding:0 4px 0 9px;background:var(--card);border:1px solid var(--edge);border-radius:8px;color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap;background:var(--ctl)}
+.cmd svg{width:14px;height:14px;flex:none;color:var(--muted)}
+.kbd{margin-left:auto;font-size:11px;color:var(--muted);border:1px solid var(--edge);border-radius:5px;padding:1px 5px;background:var(--soft)}
+.sq{width:34px;height:34px;flex:none;display:grid;place-items:center;background:var(--ctl);border:1px solid var(--edge);border-radius:8px}
+.sq svg{width:15px;height:15px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{height:32px;display:flex;align-items:center;gap:10px;padding:0 12px 0 10px;border-radius:8px;border:1px solid transparent;color:var(--fg);text-decoration:none;font-size:14px}
+.nav a svg{width:16px;height:16px;color:var(--muted);flex:none}
+.nav a .n{margin-left:auto;font-size:13px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.nav a .n.hot{color:var(--accent);font-weight:600}
+.nav a.active{background:var(--ctl);border-color:var(--edge);font-weight:600}
+.label{font-size:12px;font-weight:500;color:var(--muted);padding:20px 10px 6px}
+.dot{width:7px;height:7px;border-radius:50%;flex:none}
+.side-bottom{margin-top:auto}
+.nav.accts a{gap:6px;font-size:13px}
+.nav.accts a .dot{margin:0 4px 0 3px!important}
+.status{display:flex;align-items:center;gap:8px;font-size:11.5px;white-space:nowrap;color:var(--muted);padding:8px 10px 0}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+#topbar{height:64px;flex:none;display:flex;align-items:center;gap:4px;padding:0 32px}
+#topbar h1{white-space:nowrap}
+#topbar .ht{display:flex;align-items:baseline;gap:12px;min-width:0}
+#topbar .tb{white-space:nowrap}
+#topbar .hmeta{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
+#topbar .hmeta .dot{width:6px;height:6px}
+#topbar .acts-r{margin-left:auto;display:flex;gap:4px}
+#main{flex:1;overflow:auto;padding:16px 0 40px}
+.col{width:720px;margin:0 auto}
+.tb{height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--fg)}
+.tb svg{width:16px;height:16px;color:var(--muted)}
+.tb.box{background:var(--card);border:1px solid var(--edge)}
+.tb-sep{width:1px;height:18px;background:var(--edge);margin:0 8px}
+.tb-key{font-size:11px;color:var(--faint);margin-left:2px}
+.tb-end{margin-left:auto}
+#thread-head{margin-bottom:24px}
+.acct{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:8px}
+.acct .dot{width:6px;height:6px}
+h1{font-family:'Newsreader',serif;font-weight:600;font-size:28px;line-height:1.15;letter-spacing:-.01em}
+.meta{font-size:13px;color:var(--muted);margin-top:6px}
+#find-bar{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.ff{flex:1;height:36px;display:flex;align-items:center;gap:8px;padding:0 5px 0 12px;border:1px solid #CFC6BA;border-radius:8px;background:var(--ctl);box-shadow:0 0 0 3px rgba(32,29,25,.06)}
+.ff>svg{width:14px;height:14px;color:var(--muted)}
+.ff .lbl{font-size:13px;color:var(--muted);margin-right:-2px}
+.ff .q{font-size:14px;color:var(--fg)}
+.caret{width:1px;height:16px;background:var(--fg);margin-left:-6px}
+.ff .count{margin-left:auto;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;padding-right:4px}
+.arr{width:26px;height:26px;display:grid;place-items:center;border-radius:6px;color:var(--fg)}
+.arr svg{width:14px;height:14px}
+.arr.off{color:var(--faint)}
+.chip{height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--edge);border-radius:8px;background:var(--ctl);font-size:13.5px;font-weight:500;white-space:nowrap}
+.chip svg{width:14px;height:14px;color:var(--muted)}
+.chip .chev{width:12px;height:12px}
+.vsep{width:1px;height:20px;background:var(--border)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px}
+#msg-me.card{background:var(--soft)}
+.msgs{display:flex;flex-direction:column;gap:12px}
+.av{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:600}
+#msg-me{display:flex;align-items:center;gap:12px;height:56px;padding:0 20px;opacity:.45}
+#msg-me .who{font-weight:500;flex:none}
+#msg-me .pv{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.time{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#msg-anna{padding:20px 20px 16px}
+.mh{display:flex;align-items:center;gap:12px}
+.mh .nm{font-weight:600}
+.mh .to{font-size:13px;color:var(--muted)}
+.mh .time{margin-left:auto}
+.body{margin:16px 0 0 40px;line-height:1.6;font-size:14px}
+mark{background:rgba(187,117,20,.16);color:inherit;border-radius:3px;padding:1px 0}
+mark.cur{background:rgba(187,117,20,.30);box-shadow:inset 0 -2px 0 var(--warn)}
+.quoted{margin:12px 0 0 40px;display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.quoted .ell{height:18px;padding:0 6px;border:1px solid var(--edge);border-radius:5px;display:inline-grid;place-items:center;letter-spacing:1px;color:var(--muted)}
+.quoted .hit{display:inline-flex;align-items:center;gap:5px;color:var(--warn);font-weight:500}
+.quoted .hit i{width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.acts{display:flex;gap:8px;margin:16px 0 0 40px;padding-top:16px;border-top:1px solid var(--border)}
+.btn{height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--edge);border-radius:8px;background:var(--ctl);font-size:13.5px;font-weight:500}
+.btn svg{width:14px;height:14px;color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary svg{color:var(--on-accent)}
+#reply-box{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 20px;margin-top:12px}
+#reply-box .ph{flex:1;color:var(--faint)}
+</style>
+<div class="app">
+<aside id="sidebar">
+  <div class="side-top">
+    <div class="cmd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" data-icon="lucide:command" aria-hidden="true" class="lucide lucide-command"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg><span class="t">Capture or go to…</span><span class="kbd">⌘K</span></div>
+    <div class="sq"><icon name="pencil-square" variant="micro"></icon></div>
+  </div>
+  <nav class="nav">
+    <a><icon name="home"></icon>Today<span class="n hot">25</span></a>
+    <a class="active"><icon name="inbox"></icon>Inbox<span class="n">37</span></a>
+    <a><icon name="check-circle"></icon>To-do<span class="n">5</span></a>
+    <a><icon name="calendar"></icon>Calendar</a>
+    <a><icon name="document-text"></icon>Notes</a>
+  </nav>
+  <div class="label">Accounts</div>
+  <nav class="nav accts">
+    <a><span class="dot" style="background:#CF4A40;margin:0 4px"></span>lorenzo@example.com<span class="n">19</span></a>
+    <a><span class="dot" style="background:#2F6BFF;margin:0 4px"></span>hello@studio.example<span class="n">18</span></a>
+  </nav>
+  <div class="side-bottom">
+    <nav class="nav"><a><icon name="cog-6-tooth"></icon>Settings</a></nav>
+    <div class="status"><span class="dot" style="background:var(--ok)"></span>On this computer · works offline</div>
+  </div>
+</aside>
+<div class="main">
+  <header id="topbar">
+    <div class="ht"><h1>Website quote, phase 2</h1>
+    <span class="hmeta"><span class="dot" style="background:#2F6BFF"></span>Studio · 2 messages</span></div>
+    <div class="acts-r">
+      <span class="tb"><icon name="chevron-left" variant="micro"></icon>Inbox</span>
+      <span class="tb-sep" style="align-self:center"></span>
+      <span class="tb"><icon name="check" variant="micro"></icon>Done<span class="tb-key">E</span></span>
+      <span class="tb"><icon name="clock"></icon>Later<span class="tb-key">H</span></span>
+      <span class="tb"><icon name="plus" variant="micro"></icon>Add to to-do</span>
+      <span class="tb"><icon name="ellipsis-horizontal" variant="micro"></icon></span>
+    </div>
+  </header>
+  <section id="main"><div class="col" id="col">
+    <div id="find-bar">
+      <div class="ff">
+        <icon name="funnel"></icon>
+        <span class="lbl">Filter</span><span class="q">invoices</span><span class="caret"></span>
+        <span class="count">1 of 2</span>
+        <span class="arr off"><icon name="chevron-up" variant="micro"></icon></span>
+        <span class="arr"><icon name="chevron-down" variant="micro"></icon></span>
+      </div>
+      <span class="chip"><icon name="paper-clip" variant="micro"></icon>Attachment</span>
+      <span class="chip"><icon name="user"></icon>From<icon class="chev" name="chevron-down" variant="micro"></icon></span>
+      <span class="vsep"></span>
+      <span class="chip">Done<span class="tb-key">esc</span></span>
+    </div>
+    <div class="msgs">
+      <div class="card" id="msg-me">
+        <span class="av" style="background:#9B7FD1">M</span>
+        <span class="who">Me</span>
+        <span class="pv">Hi Anna, attached the quote for phase 2: catalogue, search and the B2B area…</span>
+        <span class="time">Wed 9 Dec, 17:40</span>
+      </div>
+      <div class="card" id="msg-anna">
+        <div class="mh">
+          <span class="av" style="background:#E07A1F">AF</span>
+          <div><div class="nm">Anna Ferri</div><div class="to">to Lorenzo</div></div>
+          <span class="time">Friday 11 December, 12:59</span>
+        </div>
+        <p class="body">Thanks! Two questions: does the B2B area include price lists per customer? And can <mark class="cur">invoices</mark> be sent from it?<br>Anna</p>
+        <div class="quoted"><span class="ell">···</span>Quoted text<span class="hit"><i></i>1 match inside</span></div>
+        <div class="acts">
+          <span class="btn"><icon name="arrow-uturn-left" variant="micro"></icon>Reply</span>
+          <span class="btn">Reply all</span>
+          <span class="btn"><icon name="arrow-uturn-right" variant="micro"></icon>Forward</span>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="reply-box">
+      <span class="av" style="background:#E07A1F;width:24px;height:24px;font-size:10px">AF</span>
+      <span class="ph">Reply to Anna Ferri…</span>
+      <span class="btn"><icon name="sparkles" variant="micro"></icon>Draft reply</span>
+      <span class="btn primary">Reply</span>
+    </div>
+  </div></section>
+</div>
+</div>
