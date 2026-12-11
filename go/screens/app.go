@@ -2,6 +2,7 @@ package screens
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -344,11 +345,43 @@ func keepLetterKeysOutOf(panel ui.Element) {
 	})
 }
 
-// goBack is Esc: it closes the conversation, else leaves the bundle shown.
+// openedBoxes are parts that Esc folds up, such as a reply box being written, newest last.
+var openedBoxes []*openedBox
+
+type openedBox struct {
+	isOpen func() bool
+	close  func()
+}
+
+// closeWithEscape lets Esc close this part while it shows and is open.
+func closeWithEscape(isOpen func() bool, close func()) {
+	box := &openedBox{isOpen: isOpen, close: close}
+	openedBoxes = append(openedBoxes, box)
+	ui.OnCleanup(func() {
+		openedBoxes = slices.DeleteFunc(openedBoxes, func(other *openedBox) bool { return other == box })
+	})
+}
+
+// goBack is Esc: it closes the one thing on top, a box being written, then the conversation, then
+// an event, to-do or note open beside its page, and else leaves the bundle shown.
+// Menus, popups and dialogs close themselves before Esc gets here.
 func (store *appStore) goBack() {
-	if store.conversationID.Peek() != "" {
+	for index := len(openedBoxes) - 1; index >= 0; index-- {
+		if openedBoxes[index].isOpen() {
+			openedBoxes[index].close()
+			return
+		}
+	}
+	switch {
+	case store.conversationID.Peek() != "":
 		store.closeConversation()
-	} else if store.page.Peek() == inboxPage && store.filters.Peek().Bundle != nil {
+	case store.shownEventID.Peek() != "" && store.page.Peek() == calendarPage:
+		closeEvent()
+	case store.shownTodoID.Peek() != "" && store.page.Peek() == todoPage:
+		closeTodo()
+	case store.shownNoteID.Peek() != "" && store.page.Peek() == notesPage:
+		closeNote()
+	case store.page.Peek() == inboxPage && store.filters.Peek().Bundle != nil:
 		showBundle(nil)
 	}
 }

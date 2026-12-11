@@ -214,6 +214,7 @@ func quickReply(messageID string) {
 		return replyTo()
 	}
 	open := func() { isOpen.Set(true) }
+	closeWithEscape(isOpen.Peek, func() { isOpen.Set(false) })
 
 	ui.DynamicOn(isOpen.Get, func(isWriting bool) {
 		if !isWriting {
