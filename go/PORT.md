@@ -7,7 +7,8 @@ MyGo (https://mygo.run, v1.0.0-beta.10) native UI. `main` is untouched.
 
 - `go/` the Go module (`scritto`). Build with Go 1.27.3+, no cgo.
 - `go/cmd/scritto` the app, `go/cmd/scritto-mcp` the bridge Claude Code and Codex start.
-- `go/core` everything but the window; `go/screens` the window, in MyGo.
+- `go/core` everything but the window; `go/screens` the window, in MyGo; `go/imap` and
+  `go/mailmessage` the IMAP client and reading and writing email.
 
 ## What MyGo gives, checked
 
@@ -144,6 +145,17 @@ so they agree with each other; Later returns now wake on the screens' clock. Che
 a wrong address keeps the composer open with the reason; Send then Undo brings the composer back;
 a Claude Code that fails shows its reason in the reply box.
 
+Phase 5, simpler to read. The window's pages are one table, `partsOf` in screens/app.go: each
+page's name, view, how it is read again after a change, and what it shows open for the back
+arrow; the init() registries are gone. Core flows have their own files: sending.go,
+account_sync.go, ai_drafting.go. Screens split by what the person sees: message_box.go and
+email_body.go out of conversation.go, todopanel.go out of todo.go, calendar_grid.go out of
+calendar.go. Deleted: cmd/spike and the functions nothing used; helpers only tests use live in
+core/test_helpers_test.go. Ported from the Rust tests: licence (fake licence server),
+connections (fake work server for GitHub, Jira, Linear, Todoist) and the Thunderbird import.
+The two time parsers stay (see improvements.md). `deadcode` lists nothing. Checked under sway:
+every page draws; a to-do's email opens with "Back to <the to-do>", which reopens the to-do.
+
 ### For Lorenzo to confirm on the Mac
 
 - A reminder shows as a macOS notification (the first one asks for permission), and pressing
@@ -156,8 +168,7 @@ a Claude Code that fails shows its reason in the reply box.
 
 ## Next
 
-1. Core tests not ported yet: connections, licence, thunderbird_import,
-   demo_mailbox snapshots.
+1. Core tests not ported yet: demo_mailbox snapshots.
 2. A run on a real Hyprland/Omarchy desktop, and Windows.
 
 Tests: the MCP server listens on another port in tests (`UseMCPPort`),
