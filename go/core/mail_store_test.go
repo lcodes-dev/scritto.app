@@ -69,3 +69,8 @@ func TestAReplyNamingTwoConversationsJoinsThemIntoOne(t *testing.T) {
 func TestPreviewSkipsQuotedLinesAndCollapsesSpaces(t *testing.T) {
 	expectEqual(t, previewOf("Hi Anna,\n\n  sounds   good.\n> old reply\nLorenzo"), "Hi Anna, sounds good. Lorenzo")
 }
+
+func TestPreviewsShowTextInsteadOfHTMLCodesAndPadding(t *testing.T) {
+	expectEqual(t, previewOf("La tua playlist &amp; il jazz \u200c\u2007&zwnj; &#8199;&zwnj; \u0333 Ascolta"),
+		"La tua playlist & il jazz Ascolta")
+}

@@ -1,9 +1,12 @@
 package core
 
 import (
+	"database/sql"
 	"errors"
+	"html"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -254,11 +257,53 @@ func previewOf(bodyText string) string {
 		if strings.HasPrefix(strings.TrimLeftFunc(line, unicode.IsSpace), ">") {
 			continue
 		}
-		words = append(words, strings.Fields(line)...)
+		words = append(words, strings.Fields(withoutInvisibleCharacters(html.UnescapeString(line)))...)
 	}
 	collapsed := []rune(strings.Join(words, " "))
 	if len(collapsed) > 200 {
 		collapsed = collapsed[:200]
 	}
 	return string(collapsed)
+}
+
+// withoutInvisibleCharacters drops the characters newsletters pad their preview text with, such as
+// zero-width joiners and marks on nothing, and makes the wide blank ones plain spaces.
+func withoutInvisibleCharacters(text string) string {
+	var kept []rune
+	for _, character := range text {
+		isAlone := len(kept) == 0 || kept[len(kept)-1] == ' '
+		switch {
+		case character == '\u00ad' || character == '\u034f' || character == '\ufeff' ||
+			(character >= '\u200b' && character <= '\u200f') || (character >= '\u2060' && character <= '\u2064'):
+		case unicode.Is(unicode.Mn, character) && isAlone:
+		case unicode.IsSpace(character) || character == '\u2007':
+			kept = append(kept, ' ')
+		default:
+			kept = append(kept, character)
+		}
+	}
+	return string(kept)
+}
+
+// cutOffHTMLCode is an HTML code that an older preview cut in half at its end.
+var cutOffHTMLCode = regexp.MustCompile(`&#?[a-zA-Z0-9]{0,8}$`)
+
+// cleanSavedPreviews writes previews saved with HTML codes or invisible characters in them again.
+func cleanSavedPreviews(runner sqlRunner) error {
+	type savedPreview struct{ messageID, preview string }
+	previews, err := queryAll(runner, func(rows *sql.Rows) (savedPreview, error) {
+		var saved savedPreview
+		return saved, rows.Scan(&saved.messageID, &saved.preview)
+	}, "SELECT id, preview FROM messages WHERE preview LIKE '%&%' OR preview GLOB '*[\u00ad\u0300-\u036f\u034f\u200b-\u200f\u2007\u2060-\u2064\ufeff]*'")
+	if err != nil {
+		return err
+	}
+	for _, saved := range previews {
+		if cleaned := strings.Join(strings.Fields(withoutInvisibleCharacters(html.UnescapeString(cutOffHTMLCode.ReplaceAllString(saved.preview, "")))), " "); cleaned != saved.preview {
+			if _, err := runner.Exec("UPDATE messages SET preview = ?2 WHERE id = ?1", saved.messageID, cleaned); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
