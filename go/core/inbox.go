@@ -35,6 +35,10 @@ type InboxFilters struct {
 	Month *int `json:"month"`
 	// Bundle is only the inbox's mail in this bundle; without it the inbox leaves bundled mail out.
 	Bundle *string `json:"bundle"`
+	// ShowsSpam lists the mail marked as spam instead of the rest, which leaves spam out.
+	ShowsSpam bool `json:"showsSpam"`
+	// HidesDone leaves out mail no longer in the inbox, where a search or a person also finds it.
+	HidesDone bool `json:"hidesDone"`
 }
 
 type InboxScreen struct {
@@ -52,7 +56,9 @@ type InboxScreen struct {
 type InboxRow struct {
 	ConversationID string `json:"conversationId"`
 	// SenderNames is "Anna", or "Anna, Me" when several people wrote.
-	SenderNames     string `json:"senderNames"`
+	SenderNames string `json:"senderNames"`
+	// SenderAddress is the newest email's.
+	SenderAddress   string `json:"senderAddress"`
 	MessageCount    int    `json:"messageCount"`
 	Subject         string `json:"subject"`
 	Preview         string `json:"preview"`
@@ -60,7 +66,10 @@ type InboxRow struct {
 	DaySectionLabel string `json:"daySectionLabel"`
 	IsUnread        bool   `json:"isUnread"`
 	HasAttachments  bool   `json:"hasAttachments"`
-	AccountColor    string `json:"accountColor"`
+	IsInInbox       bool   `json:"isInInbox"`
+	// IsSpam: all its mail but the trash is marked as spam.
+	IsSpam       bool   `json:"isSpam"`
+	AccountColor string `json:"accountColor"`
 	// SenderLogo is the brand logo of a verified sender.
 	SenderLogo *string `json:"senderLogo"`
 }
@@ -127,12 +136,21 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 	// Picking a year or a person looks through all mail, not only what is still in the inbox.
 	searchesAllMail := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil &&
 		(filters.Year != nil || len(filters.People) > 0)
-	isWholeInbox := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil && !searchesAllMail
+	showsSpam := filters.ShowsSpam && view == InboxViewInbox
+	isWholeInbox := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil && !searchesAllMail && !showsSpam
 	nowInSeconds := now.Unix()
 	query := inboxQuery{conditions: []string{"NOT conversations.is_from_blocked_sender"}, order: "conversations.shown_at DESC", isWholeInbox: isWholeInbox}
 	switch {
+	case showsSpam:
+		query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE mailbox = 'spam')")
+		if searchQuery != nil {
+			query.add(`conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
+                     SELECT message_id FROM message_search WHERE message_search MATCH ?))`, *searchQuery)
+		}
+		query.title = "Spam"
+		query.order = "conversations.newest_received_at DESC"
 	case searchQuery != nil:
-		query.add(`conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
+		query.add(`conversations.has_mail_outside_spam AND conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
                      SELECT message_id FROM message_search WHERE message_search MATCH ?))`, *searchQuery)
 		query.title = "Search"
 	case view == InboxViewInbox && searchesAllMail:
@@ -184,6 +202,9 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 	if start, end, isRange := dateRange(filters.Year, filters.Month, now); isRange {
 		query.add("conversations.newest_received_at >= ? AND conversations.newest_received_at < ?", start, end)
 	}
+	if filters.HidesDone && !showsSpam {
+		query.add("conversations.is_in_inbox = 1")
+	}
 	if filters.OnlyUnread {
 		query.add("conversations.unread_count > 0")
 	}
@@ -208,8 +229,8 @@ func readInboxRows(runner sqlRunner, where string, query inboxQuery, view InboxV
 		var shownAt int64
 		var unreadCount int
 		var laterUntil sql.NullInt64
-		if err := rows.Scan(&row.ConversationID, &row.SenderNames, &row.MessageCount, &row.Subject, &row.Preview,
-			&shownAt, &unreadCount, &row.HasAttachments, &row.AccountColor, &laterUntil, &row.SenderLogo); err != nil {
+		if err := rows.Scan(&row.ConversationID, &row.SenderNames, &row.SenderAddress, &row.MessageCount, &row.Subject, &row.Preview,
+			&shownAt, &unreadCount, &row.HasAttachments, &row.AccountColor, &laterUntil, &row.SenderLogo, &row.IsInInbox, &row.IsSpam); err != nil {
 			return row, err
 		}
 		if laterUntil.Valid && laterUntil.Int64 > now.Unix() {
@@ -228,10 +249,10 @@ func readInboxRows(runner sqlRunner, where string, query inboxQuery, view InboxV
 		}
 		row.IsUnread = unreadCount > 0
 		return row, nil
-	}, fmt.Sprintf(`SELECT conversations.id, newest.sender_name, message_count, newest.subject, newest.preview,
+	}, fmt.Sprintf(`SELECT conversations.id, newest.sender_name, newest.sender_address, message_count, newest.subject, newest.preview,
                 conversations.shown_at, unread_count, conversations.has_attachments,
                 (SELECT color FROM accounts WHERE accounts.id = conversations.account_id), conversations.later_until,
-                %s
+                %s, conversations.is_in_inbox, NOT conversations.has_mail_outside_spam
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
          %s
          ORDER BY %s

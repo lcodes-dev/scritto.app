@@ -123,6 +123,15 @@ func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, 
 		return changeWithUndo(transaction, "Archived", messageIDs, MoveToMailbox, "archive")
 	case "moveConversationToInbox":
 		return changeConversation("Moved to Inbox", "mailbox IN ('archive', 'trash', 'spam')", MoveToMailbox, "inbox")
+	case "moveConversationToSpam":
+		return changeConversation("Marked as spam", "mailbox != 'spam' AND mailbox != 'trash'", MoveToMailbox, "spam")
+	case "markConversationNotSpam":
+		// Mail from this sender stays out of spam from now on.
+		if _, err := transaction.Exec(`INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (lower(?1), 'allowed')
+             ON CONFLICT (sender_or_domain) DO NOTHING`, action.SenderAddress); err != nil {
+			return ActionResult{}, err
+		}
+		return changeConversation("Not spam", "mailbox = 'spam'", MoveToMailbox, "inbox")
 	case "moveConversationToTrash":
 		return changeConversation("Moved to Trash", "mailbox != 'trash'", MoveToMailbox, "trash")
 	case "putConversationOffUntil":

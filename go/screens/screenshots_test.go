@@ -68,6 +68,19 @@ func TestTakeScreenshots(t *testing.T) {
 		}
 		tt.Key(ui.Cmd, ui.Key2)
 		tt.Frame()
+		if err := tt.Hover("Sara Monti"); err != nil {
+			t.Fatal(err)
+		}
+		save("02-inbox-row-actions")
+		if err := tt.Click("Show spam"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
+		save("02-inbox-spam")
+		if err := tt.Click("Show mail"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
 		if err := tt.Click("Sara Monti"); err != nil {
 			t.Fatal(err)
 		}
@@ -143,4 +156,12 @@ func TestTakeScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	composer.Close()
+}
+
+// waitForTheInbox waits until the list read in the background for new filters shows.
+func waitForTheInbox(tt *ui.Tester) {
+	for started := time.Now(); isReadingInbox.Peek() && time.Since(started) < 5*time.Second; {
+		time.Sleep(10 * time.Millisecond)
+		tt.Frame()
+	}
 }

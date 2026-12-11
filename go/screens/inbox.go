@@ -87,7 +87,7 @@ func readInboxInBackground() {
 // clearFilters clears the search and the filter chips; the account and bundle shown stay.
 func clearFilters() {
 	changeFilters(func(filters *core.InboxFilters) {
-		*filters = core.InboxFilters{Bundle: filters.Bundle, AccountID: filters.AccountID}
+		*filters = core.InboxFilters{Bundle: filters.Bundle, AccountID: filters.AccountID, ShowsSpam: filters.ShowsSpam}
 	})
 }
 
@@ -196,8 +196,8 @@ func inboxView() {
 			ui.Show(func() bool { return store.page.Get() == inboxPage && store.filters.Get().Bundle != nil }, func() {
 				button("Back to the inbox", func() { showBundle(nil) }, buttonOptions{icon: "back", look: quiet})
 			})
-			ui.Show(func() bool { return store.page.Get() == inboxPage }, filterChips)
 		})
+		ui.Show(func() bool { return store.page.Get() == inboxPage }, filterBar)
 		ui.List(func() []inboxItem { return inboxItems(inboxScreen.Get()) }, inboxItemKey, func(item inboxItem, _ ui.ListRow) {
 			switch item.kind {
 			case "top":
@@ -210,6 +210,8 @@ func inboxView() {
 				text := "Nothing matches. Remove a filter to widen the search."
 				if store.page.Peek() == laterPage {
 					text = "Nothing put off for later."
+				} else if store.filters.Peek().ShowsSpam && store.filters.Peek().SearchText == "" {
+					text = "No spam."
 				}
 				ui.Text(text).Style(s.Padding(32), s.TextAlign(s.Center), s.TextColor(colors.mutedForeground))
 			case "bottom":
@@ -236,7 +238,7 @@ func inboxBottom() {
 	ui.Dynamic(func() {
 		screen := inboxScreen.Get()
 		filters := store.filters.Get()
-		showsAllMailLink := store.page.Get() == inboxPage && filters.Bundle == nil && filters.SearchText == "" &&
+		showsAllMailLink := store.page.Get() == inboxPage && filters.Bundle == nil && filters.SearchText == "" && !filters.ShowsSpam &&
 			filters.Year == nil && len(filters.People) == 0 && screen.FirstRowNumber+len(screen.Rows) >= screen.ConversationCount
 		if showsAllMailLink {
 			ui.Row().Style(s.Gap(12), s.Justify(s.Center), s.PaddingTop(24)).Children(func() {
@@ -327,10 +329,40 @@ func inboxRowButton(row core.InboxRow, isFirst bool, isLast bool) {
 		bottom = 1
 		corners = []float32{0, 0, 14, 14}
 	}
+	ui.Row().Group().Style(s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
+		s.Background(colors.card), s.Hover(s.Background(colors.hover))).Children(func() {
+		inboxRowContent(row, label, unread)
+		ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Right(10), s.Align(s.Center), s.Opacity(0),
+			s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1))).Children(func() {
+			ui.Row().Style(s.Gap(2), s.Radius(10), s.Background(colors.card), s.Padding(3), s.BorderWidth(1), s.BorderColor(colors.border)).
+				Children(func() { inboxRowActions(row) })
+		})
+	})
+}
+
+// inboxRowActions are Done, Spam (or Not spam) and Delete, shown over a row while the pointer is on it.
+func inboxRowActions(row core.InboxRow) {
+	conversation := row.ConversationID
+	if row.IsInInbox && !row.IsSpam {
+		button("Done", func() { store.perform(core.UserAction{Type: "archiveConversation", ConversationID: conversation}) },
+			buttonOptions{icon: "done", look: quiet, hideLabel: true, hint: "Done"})
+	}
+	if row.IsSpam {
+		button("Not spam", func() {
+			store.perform(core.UserAction{Type: "markConversationNotSpam", ConversationID: conversation, SenderAddress: row.SenderAddress})
+		}, buttonOptions{icon: "inbox", look: quiet, hideLabel: true, hint: "Not spam: back to the inbox, and this sender's mail stays out of spam"})
+	} else {
+		button("Spam", func() { store.perform(core.UserAction{Type: "moveConversationToSpam", ConversationID: conversation}) },
+			buttonOptions{icon: "spam", look: quiet, hideLabel: true, hint: "Spam"})
+	}
+	button("Delete", func() { store.perform(core.UserAction{Type: "moveConversationToTrash", ConversationID: conversation}) },
+		buttonOptions{icon: "trash", look: quiet, hideLabel: true, hint: "Delete: moves it to the trash"})
+}
+
+func inboxRowContent(row core.InboxRow, label string, unread bool) {
 	ui.ButtonBase().Label(label).OnClick(func() { store.showConversation(row.ConversationID) }).Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border),
-		s.Radius(corners[0], corners[1:]...), s.Background(colors.card), s.Padding(7, 16, 7, 8),
-		s.Hover(s.Background(colors.hover)), s.FocusVisible(s.Background(colors.selected)),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Grow(1), s.MinWidth(0), s.Gap(10), s.Radius(14),
+		s.Padding(7, 16, 7, 8), s.FocusVisible(s.Background(colors.selected)),
 	).Children(func() {
 		ui.Box().Style(s.Width(8), s.Align(s.Center)).Children(func() {
 			if unread {
@@ -359,7 +391,7 @@ func inboxRowButton(row core.InboxRow, isFirst bool, isLast bool) {
 				if unread {
 					timeStyle = s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.primary))
 				}
-				ui.Text(row.TimeLabel).Style(s.FontSize(12), timeStyle, s.NoWrap(true))
+				ui.Text(row.TimeLabel).Style(s.FontSize(12), timeStyle, s.NoWrap(true), s.GroupHover(s.Opacity(0)))
 				ui.Show(func() bool { return store.filters.Get().AccountID == nil && len(store.sidebar.Get().Accounts) > 1 }, func() {
 					dot(6, s.Hex(row.AccountColor))
 				})
@@ -449,9 +481,10 @@ func chipFace(label func() string, iconName string, isOn func() bool, isOpen *ui
 	})
 }
 
-// filterChips are the filter box and the chips in the Inbox header that narrow the list down
-// together: words, any number of people, a year and a month, and only mail with attachments.
-func filterChips() {
+// filterBar is under the Inbox header: the filter box and the chips that narrow the list down
+// together (words, any number of people, a year and a month, only mail with attachments, no done
+// mail), and on the right the switch between the mail and the spam, which is otherwise left out.
+func filterBar() {
 	searchText := ui.NewSignal(store.filters.Peek().SearchText)
 	var waitingToSearch *time.Timer
 	ui.OnCleanup(func() {
@@ -478,12 +511,59 @@ func filterChips() {
 	})
 	anyFilterIsOn := func() bool {
 		chosen := store.filters.Get()
-		return chosen.OnlyWithAttachments || len(chosen.People) > 0 || chosen.Year != nil || chosen.SearchText != "" || searchText.Get() != ""
+		return chosen.OnlyWithAttachments || chosen.HidesDone || len(chosen.People) > 0 || chosen.Year != nil || chosen.SearchText != "" || searchText.Get() != ""
 	}
-	ui.Row().Style(s.Height(32), s.MaxWidth(340), s.Grow(1), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
+	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(0, 20), s.BorderWidth(0, 0, 1, 0),
+		s.BorderColor(colors.border)).Children(func() {
+		filterBox(searchText, anyFilterIsOn)
+		peopleChip()
+		dateChip()
+		filterToggleChip("Attachment", "attachment", "Only with attachments",
+			func() bool { return store.filters.Get().OnlyWithAttachments },
+			func(filters *core.InboxFilters) { filters.OnlyWithAttachments = !filters.OnlyWithAttachments })
+		ui.Show(func() bool {
+			chosen := store.filters.Get()
+			return !chosen.ShowsSpam && (chosen.SearchText != "" || chosen.Year != nil || len(chosen.People) > 0)
+		}, func() {
+			filterToggleChip("Hide done", "done", "Hide mail that is done",
+				func() bool { return store.filters.Get().HidesDone },
+				func(filters *core.InboxFilters) { filters.HidesDone = !filters.HidesDone })
+		})
+		ui.Spacer()
+		ui.Row().Style(s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(2)).Children(func() {
+			isSpam := func() bool { return store.filters.Get().ShowsSpam }
+			mailToggle("Mail", func() bool { return !isSpam() }, func() { changeFilters(func(filters *core.InboxFilters) { filters.ShowsSpam = false }) })
+			mailToggle("Spam", isSpam, func() { changeFilters(func(filters *core.InboxFilters) { filters.ShowsSpam = true }) })
+		})
+	})
+}
+
+func mailToggle(label string, isChosen func() bool, onPress func()) {
+	ui.ButtonBase().Label("Show "+strings.ToLower(label)).AccessSelected(isChosen).OnClick(onPress).Style(s.Height(26), s.Justify(s.Center), s.Radius(6),
+		s.Padding(0, 12), s.Hover(s.Background(colors.hover)), s.When(isChosen, s.Background(colors.selected))).Children(func() {
+		ui.Text(label).Style(textStyle(12.5, colors.foreground), s.When(isChosen, s.FontWeight(s.Semibold)))
+	})
+}
+
+// filterToggleChip is a chip that turns a filter on and off.
+func filterToggleChip(label string, iconName string, accessLabel string, isOn func() bool, toggle func(filters *core.InboxFilters)) {
+	ui.ButtonBase().Label(accessLabel).AccessSelected(isOn).OnClick(func() { changeFilters(toggle) }).Style(chipFaceStyle(isOn)).Children(func() {
+		chipIcon(iconName, isOn)
+		chipFaceText(func() string { return label }, isOn)
+		ui.Show(isOn, func() { icon("close", 12, colors.mutedForeground) })
+	})
+}
+
+func filterBox(searchText *ui.Signal[string], anyFilterIsOn func() bool) {
+	ui.Row().Style(s.Height(32), s.Width(320), s.Shrink(1), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
 		s.Background(colors.card), s.Padding(0, 4, 0, 10), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
 		icon("filter", 14, colors.mutedForeground)
-		ui.TextInputBase(searchText).Placeholder("Filter inbox").Label("Filter by words").Style(s.Height(28), s.Grow(1),
+		ui.TextInputBase(searchText).Placeholder(func() string {
+			if store.filters.Get().ShowsSpam {
+				return "Filter spam"
+			}
+			return "Filter inbox"
+		}).Label("Filter by words").Style(s.Height(28), s.Grow(1),
 			s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 		ui.Box().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Show(isReadingInbox.Get, func() {
@@ -500,17 +580,6 @@ func filterChips() {
 				})
 			})
 		})
-	})
-	peopleChip()
-	dateChip()
-	attachmentsOn := func() bool { return store.filters.Get().OnlyWithAttachments }
-	ui.ButtonBase().Label("Only with attachments").AccessSelected(attachmentsOn).
-		OnClick(func() {
-			changeFilters(func(filters *core.InboxFilters) { filters.OnlyWithAttachments = !filters.OnlyWithAttachments })
-		}).Style(chipFaceStyle(attachmentsOn)).Children(func() {
-		chipIcon("attachment", attachmentsOn)
-		chipFaceText(func() string { return "Attachment" }, attachmentsOn)
-		ui.Show(attachmentsOn, func() { icon("close", 12, colors.mutedForeground) })
 	})
 }
 

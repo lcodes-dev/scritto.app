@@ -95,6 +95,15 @@ func saveNewMessage(runner sqlRunner, vaultFolder string, message newMessage) (s
 		return "", err
 	}
 	if message.mailbox == "inbox" {
+		isTrusted, err := isTrustedSender(runner, senderAddress)
+		if err != nil {
+			return "", err
+		}
+		if !isTrusted && looksLikeSpam(parsed) {
+			if err := changeByRule(runner, messageID, MoveToMailbox, "spam"); err != nil {
+				return "", err
+			}
+		}
 		if err := saveInvitations(runner, messageID, parsed); err != nil {
 			return "", err
 		}
@@ -306,4 +315,29 @@ func cleanSavedPreviews(runner sqlRunner) error {
 		}
 	}
 	return nil
+}
+
+// looksLikeSpam: the receiving server's spam filter said so (SpamAssassin, Rspamd and most hosts
+// write X-Spam-Flag or X-Spam-Status), or the sender's domain asks that mail failing DMARC is kept
+// out of the inbox and this mail failed it.
+func looksLikeSpam(parsed *mailmessage.Message) bool {
+	if flag, found := parsed.Headers.GetRaw("X-Spam-Flag"); found && strings.EqualFold(strings.TrimSpace(flag), "yes") {
+		return true
+	}
+	if status, found := parsed.Headers.GetRaw("X-Spam-Status"); found && strings.HasPrefix(strings.ToLower(strings.TrimSpace(status)), "yes") {
+		return true
+	}
+	results, found := parsed.Headers.GetRaw("Authentication-Results")
+	results = strings.ToLower(results)
+	return found && strings.Contains(results, "dmarc=fail") &&
+		(strings.Contains(results, "p=reject") || strings.Contains(results, "p=quarantine"))
+}
+
+// isTrustedSender: the person wrote to them, or let them in, so their mail is never moved to spam.
+func isTrustedSender(runner sqlRunner, senderAddress string) (bool, error) {
+	var isTrusted bool
+	err := runner.QueryRow(`SELECT EXISTS (SELECT 1 FROM people_i_wrote_to WHERE email_address = ?1)
+             OR EXISTS (SELECT 1 FROM sender_decisions WHERE sender_or_domain = ?1 AND decision = 'allowed')`,
+		strings.ToLower(senderAddress)).Scan(&isTrusted)
+	return isTrusted, err
 }
