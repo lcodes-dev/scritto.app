@@ -92,7 +92,13 @@ func quickReply(messageID string) {
 	suggested := func() *core.SuggestedReply { return shown().SuggestedReply }
 	isBeingDrafted := func() bool {
 		drafting := replyBeingDrafted.Get()
-		return drafting != nil && drafting.conversationID == conversationID
+		return drafting != nil && drafting.conversationID == conversationID && drafting.problem == ""
+	}
+	draftProblem := func() string {
+		if drafting := replyBeingDrafted.Get(); drafting != nil && drafting.conversationID == conversationID {
+			return drafting.problem
+		}
+		return ""
 	}
 	useSuggestedReply := func() {
 		if suggestion := suggested(); suggestion != nil {
@@ -225,6 +231,9 @@ func quickReply(messageID string) {
 						button(label, func() { draftReplyWithAiApp(conversationID) }, buttonOptions{icon: "sparkle", hint: "Claude Code or Codex writes a draft for you to check"})
 					})
 					button("Reply", open, buttonOptions{look: primary})
+				})
+				ui.Show(func() bool { return draftProblem() != "" }, func() {
+					ui.Text(draftProblem).Style(textStyle(13, colors.destructive), s.Padding(0, 16, 10, 16))
 				})
 				ui.Show(func() bool { return len(shown().Linked) > 0 }, func() {
 					ui.Row().Style(s.Gap(6), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.Padding(8, 16)).Children(func() {

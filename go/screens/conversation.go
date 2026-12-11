@@ -32,10 +32,12 @@ var backLabels = map[page]string{
 
 var bundleNames = map[string]string{"newsletters": "Newsletters", "notifications": "Notifications"}
 
-// draftingReply is the conversation Claude Code or Codex is drafting a reply for, and which of them does.
+// draftingReply is the conversation Claude Code or Codex is drafting a reply for, and which of
+// them does; problem is why it couldn't.
 type draftingReply struct {
 	conversationID string
 	appName        string
+	problem        string
 }
 
 var (
@@ -248,12 +250,25 @@ func unsubscribe(conversationID string) {
 
 // draftReplyWithAiApp: the AI app used last writes the draft in the background; it shows in the reply box.
 func draftReplyWithAiApp(conversationID string) {
-	appName, err := store.scritto.DraftReplyWithAiApp(conversationID)
-	if err != nil || appName == "" {
-		store.showConfirmation("To draft replies, connect Claude Code or Codex in Settings › Connections")
-		return
-	}
-	replyBeingDrafted.Set(&draftingReply{conversationID: conversationID, appName: appName})
+	var appName string
+	store.inBackground(func() error {
+		var err error
+		appName, err = store.scritto.AiAppToDraftReply(conversationID)
+		return err
+	}, func(problem string) {
+		if problem != "" || appName == "" {
+			store.showConfirmation("To draft replies, connect Claude Code or Codex in Settings › Connections")
+			return
+		}
+		replyBeingDrafted.Set(&draftingReply{conversationID: conversationID, appName: appName})
+		store.inBackground(func() error {
+			return store.scritto.DraftReplyWithAiApp(store.ctx, conversationID, appName)
+		}, func(problem string) {
+			if drafting := replyBeingDrafted.Peek(); drafting != nil && drafting.conversationID == conversationID {
+				replyBeingDrafted.Set(&draftingReply{conversationID: conversationID, appName: appName, problem: problem})
+			}
+		})
+	})
 }
 
 func startNote(fromMessageID *string, passage string) {

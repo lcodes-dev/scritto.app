@@ -5,6 +5,7 @@ package core
 // person can review or undo for 30 days. They never send mail.
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -278,7 +279,7 @@ func appUsedLast(runner sqlRunner) (*string, error) {
 
 // replyDraftCommand runs Claude Code or Codex once, without a window, to draft the reply through Scritto's tools.
 // It looks for the app with the person's shell PATH, so call it off the main thread.
-func replyDraftCommand(appName string, conversationID string) *exec.Cmd {
+func replyDraftCommand(ctx context.Context, appName string, conversationID string) *exec.Cmd {
 	prompt := "The person asked for a draft of their reply to an email in Scritto. " +
 		"Use the scritto tools: read conversation " + conversationID + " with read_conversation, " +
 		"then draft the reply with write_reply. Write it as the person, short, in the language " +
@@ -292,7 +293,7 @@ func replyDraftCommand(appName string, conversationID string) *exec.Cmd {
 		if !found {
 			return nil
 		}
-		command = exec.Command(program, "-p", prompt, "--allowedTools",
+		command = exec.CommandContext(ctx, program, "-p", prompt, "--allowedTools",
 			"mcp__scritto__read_conversation,mcp__scritto__read_note,mcp__scritto__write_reply")
 	case "Codex":
 		program, found := findProgram("codex", path)
@@ -304,7 +305,7 @@ func replyDraftCommand(appName string, conversationID string) *exec.Cmd {
 		for _, tool := range []string{"read_conversation", "read_note", "write_reply"} {
 			arguments = append(arguments, "-c", "mcp_servers.scritto.tools."+tool+`.approval_mode="approve"`)
 		}
-		command = exec.Command(program, append(arguments, prompt)...)
+		command = exec.CommandContext(ctx, program, append(arguments, prompt)...)
 	default:
 		return nil
 	}

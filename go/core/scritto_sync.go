@@ -7,9 +7,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"scritto/imap"
@@ -805,10 +807,13 @@ func (scritto *Scritto) DisconnectAiApps() error {
 	return scritto.changedByPerson(forgetApps(scritto.changes))
 }
 
-// DraftReplyWithAiApp asks the app used last (Claude Code or Codex) to draft the reply in the
-// background, when the person presses Draft reply. Gives the app's name, or "" when no app may
-// draft for this account or neither is installed.
-func (scritto *Scritto) DraftReplyWithAiApp(conversationID string) (string, error) {
+// longestReplyDraft is how long Claude Code or Codex may take to draft a reply.
+const longestReplyDraft = 3 * time.Minute
+
+// AiAppToDraftReply is the app used last (Claude Code or Codex), or else the other, that is
+// installed and may draft for this account; "" when there is none. It looks for the apps with
+// the person's shell PATH, so call it in the background.
+func (scritto *Scritto) AiAppToDraftReply(conversationID string) (string, error) {
 	if isOn, err := isSettingOn(scritto.screens, "mcp"); err != nil || !isOn {
 		return "", err
 	}
@@ -821,18 +826,39 @@ func (scritto *Scritto) DraftReplyWithAiApp(conversationID string) (string, erro
 			return "", err
 		}
 	}
-	// The app used last first, then the other: whichever is installed drafts it.
 	apps := []string{"Claude Code", "Codex"}
 	if usedLast, _ := appUsedLast(scritto.screens); usedLast != nil && *usedLast == "Codex" {
 		apps = []string{"Codex", "Claude Code"}
 	}
 	for _, appName := range apps {
-		if command := replyDraftCommand(appName, conversationID); command != nil {
-			go command.Run()
+		if replyDraftCommand(context.Background(), appName, conversationID) != nil {
 			return appName, nil
 		}
 	}
 	return "", nil
+}
+
+// DraftReplyWithAiApp runs the app until it has drafted the reply through Scritto's tools, which
+// puts the draft in the reply box.
+func (scritto *Scritto) DraftReplyWithAiApp(ctx context.Context, conversationID string, appName string) error {
+	ctx, cancel := context.WithTimeout(ctx, longestReplyDraft)
+	defer cancel()
+	command := replyDraftCommand(ctx, appName, conversationID)
+	if command == nil {
+		return fmt.Errorf("%s isn't installed any more.", appName)
+	}
+	output, err := command.CombinedOutput()
+	if ctx.Err() == context.DeadlineExceeded {
+		return fmt.Errorf("%s took too long to draft the reply.", appName)
+	}
+	if err != nil {
+		reason := err.Error()
+		if lines := textLines(strings.TrimSpace(string(output))); len(lines) > 0 {
+			reason = lines[len(lines)-1]
+		}
+		return fmt.Errorf("%s couldn't draft the reply: %s", appName, reason)
+	}
+	return nil
 }
 
 func (scritto *Scritto) mcpServerIsOn() bool {
