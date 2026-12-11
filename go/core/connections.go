@@ -214,44 +214,46 @@ func recordSyncResult(runner sqlRunner, connectionID string, problem *string) er
 }
 
 // keepImportedTodos makes the connection's to-dos match the items open in the service.
-func keepImportedTodos(runner sqlRunner, connectionID string, items []ImportedItem, now time.Time) error {
-	type importedTodo struct{ importedID, todoID string }
-	existing, err := queryAll(runner, func(rows *sql.Rows) (importedTodo, error) {
-		var todo importedTodo
-		return todo, rows.Scan(&todo.importedID, &todo.todoID)
-	}, "SELECT imported_id, id FROM todos WHERE connection_id = ?1", connectionID)
-	if err != nil {
-		return err
-	}
-	todoOfItem := map[string]string{}
-	for _, todo := range existing {
-		todoOfItem[todo.importedID] = todo.todoID
-	}
-	isOpen := map[string]bool{}
-	for _, item := range items {
-		isOpen[item.ImportedID] = true
-		if todoID, found := todoOfItem[item.ImportedID]; found {
-			_, err = runner.Exec(`UPDATE todos SET title = ?2, imported_address = ?3, imported_label = ?4,
-                        due_on = coalesce(?5, due_on)
-                 WHERE id = ?1`, todoID, item.Title, item.Address, item.Label, item.DueOn)
-		} else {
-			_, err = runner.Exec(`INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label,
-                                    created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-				newUlid(), item.Title, item.DueOn, connectionID, item.ImportedID, item.Address, item.Label, now.Unix())
-		}
+func keepImportedTodos(database *sql.DB, connectionID string, items []ImportedItem, now time.Time) error {
+	return inTransaction(database, func(transaction *sql.Tx) error {
+		type importedTodo struct{ importedID, todoID string }
+		existing, err := queryAll(transaction, func(rows *sql.Rows) (importedTodo, error) {
+			var todo importedTodo
+			return todo, rows.Scan(&todo.importedID, &todo.todoID)
+		}, "SELECT imported_id, id FROM todos WHERE connection_id = ?1", connectionID)
 		if err != nil {
 			return err
 		}
-	}
-	for importedID, todoID := range todoOfItem {
-		if !isOpen[importedID] {
-			if _, err := runner.Exec("UPDATE todos SET done_at = ?2 WHERE id = ?1 AND done_at IS NULL", todoID, now.Unix()); err != nil {
+		todoOfItem := map[string]string{}
+		for _, todo := range existing {
+			todoOfItem[todo.importedID] = todo.todoID
+		}
+		isOpen := map[string]bool{}
+		for _, item := range items {
+			isOpen[item.ImportedID] = true
+			if todoID, found := todoOfItem[item.ImportedID]; found {
+				_, err = transaction.Exec(`UPDATE todos SET title = ?2, imported_address = ?3, imported_label = ?4,
+	                        due_on = coalesce(?5, due_on)
+	                 WHERE id = ?1`, todoID, item.Title, item.Address, item.Label, item.DueOn)
+			} else {
+				_, err = transaction.Exec(`INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label,
+	                                    created_at)
+	                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+					newUlid(), item.Title, item.DueOn, connectionID, item.ImportedID, item.Address, item.Label, now.Unix())
+			}
+			if err != nil {
 				return err
 			}
 		}
-	}
-	return nil
+		for importedID, todoID := range todoOfItem {
+			if !isOpen[importedID] {
+				if _, err := transaction.Exec("UPDATE todos SET done_at = ?2 WHERE id = ?1 AND done_at IS NULL", todoID, now.Unix()); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // serviceRequest is one call to a service's API.

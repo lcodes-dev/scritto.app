@@ -4,6 +4,7 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
@@ -389,16 +390,13 @@ func (scritto *Scritto) ExportAccountAsMbox(accountID string, folder string) (st
 // ImportFromThunderbird brings in the mail of Thunderbird's Local Folders, found under homeFolder,
 // as an archived account. Returns how many emails came in.
 func (scritto *Scritto) ImportFromThunderbird(homeFolder string) (int, error) {
-	transaction, err := scritto.changes.Begin()
+	var addedCount int
+	err := inTransaction(scritto.changes, func(transaction *sql.Tx) error {
+		var err error
+		addedCount, err = importFromThunderbird(transaction, scritto.savedMessages.folder, homeFolder)
+		return err
+	})
 	if err != nil {
-		return 0, err
-	}
-	defer transaction.Rollback()
-	addedCount, err := importFromThunderbird(transaction, scritto.savedMessages.folder, homeFolder)
-	if err != nil {
-		return 0, err
-	}
-	if err := transaction.Commit(); err != nil {
 		return 0, err
 	}
 	scritto.announceChange()
@@ -486,7 +484,9 @@ func (scritto *Scritto) StartMeetingNote(eventID string) (string, error) {
 
 // SaveNote keeps the editor's document; its to-do lines become to-dos.
 func (scritto *Scritto) SaveNote(noteID string, document string) error {
-	return scritto.changed(saveNote(scritto.changes, noteID, document, scritto.now()))
+	return scritto.changed(inTransaction(scritto.changes, func(transaction *sql.Tx) error {
+		return saveNote(transaction, noteID, document, scritto.now())
+	}))
 }
 
 func (scritto *Scritto) ReadConnectionsScreen() (ConnectionsScreen, error) {

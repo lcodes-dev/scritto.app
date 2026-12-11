@@ -75,82 +75,76 @@ type demoMessage struct {
 // newest first in time from now backwards. Messages older than two days
 // are read. Every seventh message is my reply to the message before it.
 func createDemoMailbox(database *sql.DB, vaultFolder string, messageCount int, now time.Time) error {
-	transaction, err := database.Begin()
-	if err != nil {
-		return err
-	}
-	defer transaction.Rollback()
-	for _, account := range demoAccounts {
-		if _, err := transaction.Exec(`INSERT INTO accounts (id, email_address, display_name, provider, color, created_at)
-             VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())`, account.id, account.emailAddress, account.displayName, account.colour); err != nil {
-			return err
+	return inTransaction(database, func(transaction *sql.Tx) error {
+		for _, account := range demoAccounts {
+			if _, err := transaction.Exec(`INSERT INTO accounts (id, email_address, display_name, provider, color, created_at)
+	             VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())`, account.id, account.emailAddress, account.displayName, account.colour); err != nil {
+				return err
+			}
+			if err := addOwnSenderAddress(transaction, account.id); err != nil {
+				return err
+			}
+			if _, err := transaction.Exec("UPDATE sender_addresses SET display_name = 'Lorenzo', signature = 'Lorenzo' WHERE id = ?1", account.id); err != nil {
+				return err
+			}
 		}
-		if err := addOwnSenderAddress(transaction, account.id); err != nil {
-			return err
+		for _, person := range demoPeople {
+			if slices.Contains(demoNewSenders, person.name) {
+				continue
+			}
+			if err := decideAboutSender(transaction, person.address, "allowed"); err != nil {
+				return err
+			}
 		}
-		if _, err := transaction.Exec("UPDATE sender_addresses SET display_name = 'Lorenzo', signature = 'Lorenzo' WHERE id = ?1", account.id); err != nil {
-			return err
-		}
-	}
-	for _, person := range demoPeople {
-		if slices.Contains(demoNewSenders, person.name) {
-			continue
-		}
-		if err := decideAboutSender(transaction, person.address, "allowed"); err != nil {
-			return err
-		}
-	}
 
-	save := func(accountID string, mailbox string, rawMessage string, isRead bool) error {
-		_, err := saveNewMessage(transaction, vaultFolder, newMessage{accountID: accountID, mailbox: mailbox, rawMessage: []byte(rawMessage), isRead: isRead})
-		return err
-	}
-	messages := randomDemoMessages(messageCount, now)
-	twoDaysAgo := now.AddDate(0, 0, -2).Unix()
-	for number, message := range messages {
-		var repliedMessage *demoMessage
-		if number%7 == 5 && number+1 < len(messages) {
-			repliedMessage = &messages[number+1]
-		}
-		mailbox, rawMessage := "inbox", ""
-		switch {
-		case number == 1:
-			rawMessage = pretendBankEmail(message.sentAt)
-		case number == 3:
-			rawMessage = newsletterEmail(message.sentAt)
-		case repliedMessage != nil:
-			mailbox, rawMessage = "sent", myDemoReply(number, message, number+1, *repliedMessage)
-		default:
-			rawMessage = personEmail(number, message)
-		}
-		accountIndex := message.accountIndex
-		if repliedMessage != nil {
-			accountIndex = repliedMessage.accountIndex
-		}
-		if err := save(demoAccounts[accountIndex].id, mailbox, rawMessage, mailbox == "sent" || message.sentAt < twoDaysAgo); err != nil {
+		save := func(accountID string, mailbox string, rawMessage string, isRead bool) error {
+			_, err := saveNewMessage(transaction, vaultFolder, newMessage{accountID: accountID, mailbox: mailbox, rawMessage: []byte(rawMessage), isRead: isRead})
 			return err
 		}
-	}
-	for _, bundled := range bundledEmails(now.Unix()) {
-		if err := save(demoAccounts[0].id, "inbox", bundled.rawMessage, bundled.hoursAgo > 48); err != nil {
+		messages := randomDemoMessages(messageCount, now)
+		twoDaysAgo := now.AddDate(0, 0, -2).Unix()
+		for number, message := range messages {
+			var repliedMessage *demoMessage
+			if number%7 == 5 && number+1 < len(messages) {
+				repliedMessage = &messages[number+1]
+			}
+			mailbox, rawMessage := "inbox", ""
+			switch {
+			case number == 1:
+				rawMessage = pretendBankEmail(message.sentAt)
+			case number == 3:
+				rawMessage = newsletterEmail(message.sentAt)
+			case repliedMessage != nil:
+				mailbox, rawMessage = "sent", myDemoReply(number, message, number+1, *repliedMessage)
+			default:
+				rawMessage = personEmail(number, message)
+			}
+			accountIndex := message.accountIndex
+			if repliedMessage != nil {
+				accountIndex = repliedMessage.accountIndex
+			}
+			if err := save(demoAccounts[accountIndex].id, mailbox, rawMessage, mailbox == "sent" || message.sentAt < twoDaysAgo); err != nil {
+				return err
+			}
+		}
+		for _, bundled := range bundledEmails(now.Unix()) {
+			if err := save(demoAccounts[0].id, "inbox", bundled.rawMessage, bundled.hoursAgo > 48); err != nil {
+				return err
+			}
+		}
+		if err := save(demoAccounts[0].id, "inbox", dinnerInvitationEmail(now), true); err != nil {
 			return err
 		}
-	}
-	if err := save(demoAccounts[0].id, "inbox", dinnerInvitationEmail(now), true); err != nil {
-		return err
-	}
-	for _, sent := range websiteQuoteThread(now.Unix()) {
-		if err := save(demoAccounts[1].id, sent[0], sent[1], true); err != nil {
+		for _, sent := range websiteQuoteThread(now.Unix()) {
+			if err := save(demoAccounts[1].id, sent[0], sent[1], true); err != nil {
+				return err
+			}
+		}
+		if err := saveBrandLogo(transaction, "weeklydesk.example", weeklyDeskLogo); err != nil {
 			return err
 		}
-	}
-	if err := saveBrandLogo(transaction, "weeklydesk.example", weeklyDeskLogo); err != nil {
-		return err
-	}
-	if err := addDemoPlans(transaction, now); err != nil {
-		return err
-	}
-	return transaction.Commit()
+		return addDemoPlans(transaction, now)
+	})
 }
 
 // addDemoPlans adds to-dos, reminders and two calendars on this computer around now, some made from the newest email.

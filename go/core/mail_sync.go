@@ -518,30 +518,27 @@ func placeKnownMessages(runner sqlRunner, accountID string, folder ServerFolder,
 }
 
 func saveDownloadedMessages(scritto *Scritto, accountID string, folder ServerFolder, messages []imap.Fetched) error {
-	transaction, err := scritto.changes.Begin()
-	if err != nil {
-		return err
-	}
-	defer transaction.Rollback()
-	for _, fetched := range messages {
-		uid, hasUID := fetched.UID()
-		rawMessage, hasBody := fetched.Body()
-		if !hasUID || !hasBody {
-			continue
+	return inTransaction(scritto.changes, func(transaction *sql.Tx) error {
+		for _, fetched := range messages {
+			uid, hasUID := fetched.UID()
+			rawMessage, hasBody := fetched.Body()
+			if !hasUID || !hasBody {
+				continue
+			}
+			folderName := folder.Name
+			if _, err := saveNewMessage(transaction, scritto.savedMessages.folder, newMessage{
+				accountID:    accountID,
+				mailbox:      folder.Mailbox,
+				serverFolder: &folderName,
+				serverUID:    &uid,
+				rawMessage:   rawMessage,
+				isRead:       fetched.HasFlag(`\Seen`),
+			}); err != nil {
+				return err
+			}
 		}
-		folderName := folder.Name
-		if _, err := saveNewMessage(transaction, scritto.savedMessages.folder, newMessage{
-			accountID:    accountID,
-			mailbox:      folder.Mailbox,
-			serverFolder: &folderName,
-			serverUID:    &uid,
-			rawMessage:   rawMessage,
-			isRead:       fetched.HasFlag(`\Seen`),
-		}); err != nil {
-			return err
-		}
-	}
-	return transaction.Commit()
+		return nil
+	})
 }
 
 func saveReadStates(database *sql.DB, accountID string, folderName string, flags []imap.Fetched) error {

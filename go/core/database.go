@@ -58,25 +58,20 @@ func bringSchemaUpToDate(database *sql.DB) error {
 	if err := database.QueryRow("PRAGMA user_version").Scan(&applied); err != nil {
 		return err
 	}
-	transaction, err := database.Begin()
-	if err != nil {
-		return err
-	}
-	defer transaction.Rollback()
-	for index := applied; index < len(migrations); index++ {
-		if _, err := transaction.Exec(migrations[index]); err != nil {
-			return fmt.Errorf("applying migration %d: %w", index+1, err)
+	return inTransaction(database, func(transaction *sql.Tx) error {
+		for index := applied; index < len(migrations); index++ {
+			if _, err := transaction.Exec(migrations[index]); err != nil {
+				return fmt.Errorf("applying migration %d: %w", index+1, err)
+			}
 		}
-	}
-	if applied > 0 && applied < conversationsMergeFrom {
-		if err := joinSplitConversations(transaction); err != nil {
-			return fmt.Errorf("joining split conversations: %w", err)
+		if applied > 0 && applied < conversationsMergeFrom {
+			if err := joinSplitConversations(transaction); err != nil {
+				return fmt.Errorf("joining split conversations: %w", err)
+			}
 		}
-	}
-	if _, err := transaction.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(migrations))); err != nil {
+		_, err := transaction.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(migrations)))
 		return err
-	}
-	return transaction.Commit()
+	})
 }
 
 // inTransaction runs work in one transaction: all of its writes are kept, or none.

@@ -107,29 +107,28 @@ func signInKind(provider string) string {
 // removeAccount deletes the account and all its mail from this computer; it returns the
 // vault files of its messages, for the caller to delete once committed.
 func removeAccount(database *sql.DB, accountID string) ([]string, error) {
-	transaction, err := database.Begin()
-	if err != nil {
-		return nil, err
-	}
-	defer transaction.Rollback()
-	rawMessageFiles, err := queryStrings(transaction, "SELECT raw_message_file FROM messages WHERE account_id = ?1", accountID)
-	if err != nil {
-		return nil, err
-	}
-	const ofItsMessages = "IN (SELECT id FROM messages WHERE account_id = ?1)"
-	for _, statement := range []string{
-		"DELETE FROM message_search WHERE message_id " + ofItsMessages,
-		"DELETE FROM pending_changes WHERE target " + ofItsMessages,
-		"DELETE FROM conversation_message_ids WHERE account_id = ?1",
-		// Messages, folders, sender addresses with their drafts and AI permissions go with it.
-		"DELETE FROM accounts WHERE id = ?1",
-		"DELETE FROM conversations WHERE account_id = ?1",
-	} {
-		if _, err := transaction.Exec(statement, accountID); err != nil {
-			return nil, err
+	var rawMessageFiles []string
+	err := inTransaction(database, func(transaction *sql.Tx) error {
+		var err error
+		if rawMessageFiles, err = queryStrings(transaction, "SELECT raw_message_file FROM messages WHERE account_id = ?1", accountID); err != nil {
+			return err
 		}
-	}
-	return rawMessageFiles, transaction.Commit()
+		const ofItsMessages = "IN (SELECT id FROM messages WHERE account_id = ?1)"
+		for _, statement := range []string{
+			"DELETE FROM message_search WHERE message_id " + ofItsMessages,
+			"DELETE FROM pending_changes WHERE target " + ofItsMessages,
+			"DELETE FROM conversation_message_ids WHERE account_id = ?1",
+			// Messages, folders, sender addresses with their drafts and AI permissions go with it.
+			"DELETE FROM accounts WHERE id = ?1",
+			"DELETE FROM conversations WHERE account_id = ?1",
+		} {
+			if _, err := transaction.Exec(statement, accountID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return rawMessageFiles, err
 }
 
 // bringBackAccount: after signing in again, the account syncs again, its problem cleared.

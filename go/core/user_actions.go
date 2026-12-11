@@ -93,16 +93,13 @@ func unixNowText() string {
 }
 
 func performUserAction(database *sql.DB, action UserAction) (ActionResult, error) {
-	transaction, err := database.Begin()
-	if err != nil {
-		return ActionResult{}, err
-	}
-	defer transaction.Rollback()
-	result, err := performUserActionIn(transaction, action)
-	if err != nil {
-		return ActionResult{}, err
-	}
-	return result, transaction.Commit()
+	var result ActionResult
+	err := inTransaction(database, func(transaction *sql.Tx) error {
+		var err error
+		result, err = performUserActionIn(transaction, action)
+		return err
+	})
+	return result, err
 }
 
 func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, error) {

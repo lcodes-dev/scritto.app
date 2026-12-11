@@ -196,85 +196,82 @@ func saveRemoteCalendars(runner sqlRunner, accountID string, remoteCalendars []R
 // saveRemoteEvents replaces the events that changed on the server and removes those gone from
 // it, except events changed in Scritto that are still waiting to be sent.
 func saveRemoteEvents(database *sql.DB, calendarID string, remoteEvents []RemoteEvent, zone *time.Location) error {
-	transaction, err := database.Begin()
-	if err != nil {
-		return err
-	}
-	defer transaction.Rollback()
-	for _, remote := range remoteEvents {
-		var localETag sql.NullString
-		var waitsForUpload sql.NullBool
-		if err := transaction.QueryRow("SELECT max(remote_etag), max(needs_upload) FROM events WHERE calendar_id = ?1 AND remote_address = ?2",
-			calendarID, remote.Address).Scan(&localETag, &waitsForUpload); err != nil {
-			return err
+	return inTransaction(database, func(transaction *sql.Tx) error {
+		for _, remote := range remoteEvents {
+			var localETag sql.NullString
+			var waitsForUpload sql.NullBool
+			if err := transaction.QueryRow("SELECT max(remote_etag), max(needs_upload) FROM events WHERE calendar_id = ?1 AND remote_address = ?2",
+				calendarID, remote.Address).Scan(&localETag, &waitsForUpload); err != nil {
+				return err
+			}
+			isUnchanged := remote.ETag != "" && localETag.Valid && localETag.String == remote.ETag
+			if isUnchanged || waitsForUpload.Valid && waitsForUpload.Bool {
+				continue
+			}
+			calendarObject, isParsed := parseCalendar(remote.ICalText)
+			if !isParsed {
+				continue
+			}
+			// Links to emails and to-dos stay with the event's uid.
+			type eventLinks struct {
+				uid           string
+				fromMessageID sql.NullString
+				todoID        sql.NullString
+			}
+			links, err := queryAll(transaction, func(rows *sql.Rows) (eventLinks, error) {
+				var link eventLinks
+				return link, rows.Scan(&link.uid, &link.fromMessageID, &link.todoID)
+			}, "SELECT uid, from_message_id, todo_id FROM events WHERE calendar_id = ?1 AND remote_address = ?2", calendarID, remote.Address)
+			if err != nil {
+				return err
+			}
+			if _, err := transaction.Exec("DELETE FROM events WHERE calendar_id = ?1 AND remote_address = ?2", calendarID, remote.Address); err != nil {
+				return err
+			}
+			for _, event := range eventsIn(calendarObject, zone) {
+				var fromMessageID, todoID sql.NullString
+				for _, link := range links {
+					if link.uid == event.uid {
+						fromMessageID, todoID = link.fromMessageID, link.todoID
+						break
+					}
+				}
+				var skippedStarts []string
+				for _, start := range event.skippedStarts {
+					skippedStarts = append(skippedStarts, strconv.FormatInt(start, 10))
+				}
+				if _, err := transaction.Exec(`INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, time_zone, location,
+	                                     notes, repeat_rule, repeats_until, skipped_starts, is_changed_repeat,
+	                                     alert_minutes_before, from_message_id, todo_id, remote_address, remote_etag,
+	                                     ical_text, updated_at)
+	                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20,
+	                         unixepoch())`,
+					newUlid(), calendarID, event.uid, event.title, event.startsAt, event.endsAt, event.isAllDay, event.timeZone,
+					event.location, event.notes, event.repeatRule, event.repeatsUntil, strings.Join(skippedStarts, " "),
+					event.isChangedRepeat, event.alertMinutesBefore, fromMessageID, todoID, remote.Address, remote.ETag,
+					remote.ICalText); err != nil {
+					return err
+				}
+			}
 		}
-		isUnchanged := remote.ETag != "" && localETag.Valid && localETag.String == remote.ETag
-		if isUnchanged || waitsForUpload.Valid && waitsForUpload.Bool {
-			continue
+		onTheServer := map[string]bool{}
+		for _, remote := range remoteEvents {
+			onTheServer[remote.Address] = true
 		}
-		calendarObject, isParsed := parseCalendar(remote.ICalText)
-		if !isParsed {
-			continue
-		}
-		// Links to emails and to-dos stay with the event's uid.
-		type eventLinks struct {
-			uid           string
-			fromMessageID sql.NullString
-			todoID        sql.NullString
-		}
-		links, err := queryAll(transaction, func(rows *sql.Rows) (eventLinks, error) {
-			var link eventLinks
-			return link, rows.Scan(&link.uid, &link.fromMessageID, &link.todoID)
-		}, "SELECT uid, from_message_id, todo_id FROM events WHERE calendar_id = ?1 AND remote_address = ?2", calendarID, remote.Address)
+		localAddresses, err := queryStrings(transaction, `SELECT DISTINCT remote_address FROM events
+	         WHERE calendar_id = ?1 AND remote_address IS NOT NULL AND needs_upload = 0`, calendarID)
 		if err != nil {
 			return err
 		}
-		if _, err := transaction.Exec("DELETE FROM events WHERE calendar_id = ?1 AND remote_address = ?2", calendarID, remote.Address); err != nil {
-			return err
-		}
-		for _, event := range eventsIn(calendarObject, zone) {
-			var fromMessageID, todoID sql.NullString
-			for _, link := range links {
-				if link.uid == event.uid {
-					fromMessageID, todoID = link.fromMessageID, link.todoID
-					break
+		for _, address := range localAddresses {
+			if !onTheServer[address] {
+				if _, err := transaction.Exec("DELETE FROM events WHERE calendar_id = ?1 AND remote_address = ?2", calendarID, address); err != nil {
+					return err
 				}
 			}
-			var skippedStarts []string
-			for _, start := range event.skippedStarts {
-				skippedStarts = append(skippedStarts, strconv.FormatInt(start, 10))
-			}
-			if _, err := transaction.Exec(`INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, time_zone, location,
-                                     notes, repeat_rule, repeats_until, skipped_starts, is_changed_repeat,
-                                     alert_minutes_before, from_message_id, todo_id, remote_address, remote_etag,
-                                     ical_text, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20,
-                         unixepoch())`,
-				newUlid(), calendarID, event.uid, event.title, event.startsAt, event.endsAt, event.isAllDay, event.timeZone,
-				event.location, event.notes, event.repeatRule, event.repeatsUntil, strings.Join(skippedStarts, " "),
-				event.isChangedRepeat, event.alertMinutesBefore, fromMessageID, todoID, remote.Address, remote.ETag,
-				remote.ICalText); err != nil {
-				return err
-			}
 		}
-	}
-	onTheServer := map[string]bool{}
-	for _, remote := range remoteEvents {
-		onTheServer[remote.Address] = true
-	}
-	localAddresses, err := queryStrings(transaction, `SELECT DISTINCT remote_address FROM events
-         WHERE calendar_id = ?1 AND remote_address IS NOT NULL AND needs_upload = 0`, calendarID)
-	if err != nil {
-		return err
-	}
-	for _, address := range localAddresses {
-		if !onTheServer[address] {
-			if _, err := transaction.Exec("DELETE FROM events WHERE calendar_id = ?1 AND remote_address = ?2", calendarID, address); err != nil {
-				return err
-			}
-		}
-	}
-	return transaction.Commit()
+		return nil
+	})
 }
 
 type eventToUpload struct {

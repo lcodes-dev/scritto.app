@@ -316,12 +316,14 @@ func saveEmail(scritto *Scritto, accountID string, client *jmapClient, mailboxes
 	if err != nil {
 		return err
 	}
-	messageID, err := saveNewMessage(scritto.changes, scritto.savedMessages.folder, newMessage{accountID: accountID, mailbox: mailbox, rawMessage: rawMessage, isRead: isRead})
-	if err != nil {
+	return inTransaction(scritto.changes, func(transaction *sql.Tx) error {
+		messageID, err := saveNewMessage(transaction, scritto.savedMessages.folder, newMessage{accountID: accountID, mailbox: mailbox, rawMessage: rawMessage, isRead: isRead})
+		if err != nil {
+			return err
+		}
+		_, err = transaction.Exec("UPDATE messages SET server_email_id = ?2 WHERE id = ?1", messageID, emailID)
 		return err
-	}
-	_, err = scritto.changes.Exec("UPDATE messages SET server_email_id = ?2 WHERE id = ?1", messageID, emailID)
-	return err
+	})
 }
 
 // findKnownMessage finds it by the server's email id, or by Message-ID for mail Scritto sent itself.
