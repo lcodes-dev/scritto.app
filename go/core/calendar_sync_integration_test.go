@@ -194,3 +194,16 @@ func TestTheCalendarHomeIsLookedForOnlyOnce(t *testing.T) {
 	requests := setup.server.requestsSoFar()[requestsBefore:]
 	expectEqual(t, strings.Join(requests, ", "), "PROPFIND /calendars/me/")
 }
+
+func TestAnEventTheServerRefusesKeepsWhyAndTheOthersStillGo(t *testing.T) {
+	setup := signedInToCalendars(t)
+	setup.server.refuseChangesTo(callWithKikoPath)
+	call := setup.eventID("Call with Kiko")
+	setup.rename(call, "Call with Kiko, phase 2")
+	must[string](t)(setup.scritto.AddEvent(NewEvent{Title: "Lunch with Marco", Day: setup.today, Starts: "12:30"}))
+	setup.sync()
+
+	detail := must[*EventDetail](t)(setup.scritto.ReadEventDetail(call))
+	expectEqual(t, detail.UploadProblem, "The calendar server refused it: 403 Forbidden")
+	expectEqual(t, strings.Count(strings.Join(setup.server.eventPaths(), " "), "scritto.app.ics"), 1)
+}

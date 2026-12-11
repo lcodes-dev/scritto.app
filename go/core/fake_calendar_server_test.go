@@ -33,10 +33,12 @@ type fakeCalendarServer struct {
 	events map[string]fakeCalendarEvent
 	// requests counts what was asked, as "PROPFIND /principals/me/".
 	requests []string
+	// refusedPaths are the events whose changes the server refuses.
+	refusedPaths map[string]bool
 }
 
 func startFakeCalendarServer(t *testing.T) *fakeCalendarServer {
-	server := &fakeCalendarServer{events: map[string]fakeCalendarEvent{}}
+	server := &fakeCalendarServer{events: map[string]fakeCalendarEvent{}, refusedPaths: map[string]bool{}}
 	httpServer := httptest.NewServer(http.HandlerFunc(server.answer))
 	t.Cleanup(httpServer.Close)
 	server.address = httpServer.URL + "/"
@@ -56,6 +58,12 @@ func (server *fakeCalendarServer) removeEvent(path string) {
 	defer server.lock.Unlock()
 	server.version++
 	delete(server.events, path)
+}
+
+func (server *fakeCalendarServer) refuseChangesTo(path string) {
+	server.lock.Lock()
+	defer server.lock.Unlock()
+	server.refusedPaths[path] = true
 }
 
 func (server *fakeCalendarServer) eventText(path string) (string, bool) {
@@ -115,6 +123,8 @@ func (server *fakeCalendarServer) answer(response http.ResponseWriter, request *
 			}
 		}
 		writeMultistatus(response, found)
+	case request.Method == "PUT" && server.refusedPaths[path]:
+		response.WriteHeader(http.StatusForbidden)
 	case request.Method == "PUT":
 		current, exists := server.events[path]
 		ifMatch, ifNoneMatch := request.Header.Get("If-Match"), request.Header.Get("If-None-Match")

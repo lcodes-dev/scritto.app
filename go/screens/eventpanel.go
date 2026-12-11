@@ -88,6 +88,11 @@ func eventPanel() {
 			}
 			button("Close", closeEvent, buttonOptions{icon: "close", look: quiet, hideLabel: true})
 		})
+		ui.Dynamic(func() {
+			if problem := event().UploadProblem; problem != "" {
+				ui.Text("Not saved on the server. " + problem).Style(textStyle(13, colors.destructive), s.MarginLeft(22))
+			}
+		})
 		if !first.CanBeChanged {
 			readOnlyEvent(first)
 		} else {

@@ -7,6 +7,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/url"
 	"slices"
 	"strconv"
@@ -288,15 +289,18 @@ type eventToUpload struct {
 }
 
 // uploadCalendarChanges sends events changed, added or deleted in Scritto. Returns whether there were any.
+// An event the server refuses keeps the reason and the others still go. A refused deletion is
+// deleted here all the same, so the event comes back from the server.
 func uploadCalendarChanges(ctx context.Context, scritto *Scritto, accountID string, signIn CalendarSignIn) (bool, error) {
 	eventsToUpload, err := readEventsToUpload(scritto.changes, accountID)
 	if err != nil {
 		return false, err
 	}
+	var refused eventRefusedError
 	for _, upload := range eventsToUpload {
 		if upload.isDeleted {
 			if upload.remoteAddress != nil {
-				if err := deleteRemoteEvent(ctx, *upload.remoteAddress, upload.etag, signIn); err != nil {
+				if err := deleteRemoteEvent(ctx, *upload.remoteAddress, upload.etag, signIn); err != nil && !errors.As(err, &refused) {
 					return false, err
 				}
 			}
@@ -314,6 +318,13 @@ func uploadCalendarChanges(ctx context.Context, scritto *Scritto, accountID stri
 		}
 		icalText := calendarTextFor(upload.event, upload.icalText, time.Now())
 		newETag, changedOnTheServer, err := uploadEvent(ctx, address, icalText, etag, signIn)
+		if errors.As(err, &refused) {
+			_, err = scritto.changes.Exec("UPDATE events SET needs_upload = 0, upload_problem = ?2 WHERE id = ?1", upload.eventID, refused.Error())
+			if err != nil {
+				return false, err
+			}
+			continue
+		}
 		if err != nil {
 			return false, err
 		}

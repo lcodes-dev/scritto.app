@@ -28,10 +28,12 @@ type EventDetail struct {
 	AlertMinutesBefore *int64 `json:"alertMinutesBefore"`
 	RepeatLabel        string `json:"repeatLabel"`
 	// CanBeChanged: read-only calendars and repeating events are changed in the app they come from.
-	CanBeChanged bool             `json:"canBeChanged"`
-	SourceEmail  *SourceEmail     `json:"sourceEmail"`
-	Todo         *EventTodo       `json:"todo"`
-	Calendars    []CalendarChoice `json:"calendars"`
+	CanBeChanged bool `json:"canBeChanged"`
+	// UploadProblem is why the calendar server refused the last change, or empty.
+	UploadProblem string           `json:"uploadProblem"`
+	SourceEmail   *SourceEmail     `json:"sourceEmail"`
+	Todo          *EventTodo       `json:"todo"`
+	Calendars     []CalendarChoice `json:"calendars"`
 }
 
 type EventTodo struct {
@@ -70,11 +72,11 @@ func readEventDetail(runner sqlRunner, eventID string, now time.Time) (*EventDet
 	found, err := queryOptional(runner, `SELECT events.calendar_id, calendars.name, calendars.colour, events.title, events.starts_at,
                     events.ends_at, events.is_all_day, events.location, events.notes, events.alert_minutes_before,
                     events.repeat_rule, events.is_changed_repeat, calendars.is_read_only, events.from_message_id,
-                    events.todo_id
+                    events.todo_id, events.upload_problem
              FROM events JOIN calendars ON calendars.id = events.calendar_id
              WHERE events.id = ?1 AND events.deleted_at IS NULL`, []any{eventID},
 		&detail.CalendarID, &detail.CalendarName, &detail.Colour, &detail.Title, &startsAt, &endsAt, &detail.IsAllDay,
-		&detail.Location, &detail.Notes, &alert, &repeatRule, &isChangedRepeat, &isReadOnly, &fromMessageID, &todoID)
+		&detail.Location, &detail.Notes, &alert, &repeatRule, &isChangedRepeat, &isReadOnly, &fromMessageID, &todoID, &detail.UploadProblem)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -245,7 +247,7 @@ func saveEvent(runner sqlRunner, eventID string, changes EventChanges, now time.
 	_, err := runner.Exec(`UPDATE events SET calendar_id = ?2, title = ?3, starts_at = ?4, ends_at = ?5, is_all_day = ?6,
                            time_zone = '', location = ?7, notes = ?8, alert_minutes_before = ?9,
                            needs_upload = (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = ?2),
-                           updated_at = unixepoch()
+                           upload_problem = '', updated_at = unixepoch()
          WHERE id = ?1`,
 		eventID, changes.CalendarID, strings.TrimSpace(changes.Title), startsAt, endsAt, changes.IsAllDay,
 		strings.TrimSpace(changes.Location), changes.Notes, changes.AlertMinutesBefore)

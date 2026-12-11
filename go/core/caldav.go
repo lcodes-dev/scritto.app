@@ -294,6 +294,24 @@ func readRemoteEvents(ctx context.Context, calendarAddress string, signIn Calend
 	return events, nil
 }
 
+// eventRefusedError is the calendar server refusing one event; the other events can still go.
+type eventRefusedError struct {
+	status string
+}
+
+func (refused eventRefusedError) Error() string {
+	return "The calendar server refused it: " + refused.status
+}
+
+// refusalOf is the error for an answer of 400 or above: a refused sign-in is the whole account's
+// problem, anything else only this event's.
+func refusalOf(response *http.Response) error {
+	if response.StatusCode == http.StatusUnauthorized {
+		return errors.New("The calendar server didn't accept the sign-in. Check the password.")
+	}
+	return eventRefusedError{status: response.Status}
+}
+
 // uploadEvent saves an event: over the version Scritto has (etag), or as a new one.
 // It returns the server's new version when the server says, or changedOnTheServer
 // when someone changed it on the server first: their version wins.
@@ -318,7 +336,7 @@ func uploadEvent(ctx context.Context, eventAddress string, icalText string, etag
 		return nil, true, nil
 	}
 	if response.StatusCode >= 400 {
-		return nil, false, fmt.Errorf("the calendar server answered %s", response.Status)
+		return nil, false, refusalOf(response)
 	}
 	if value := response.Header.Get("ETag"); value != "" {
 		newETag = &value
@@ -345,7 +363,7 @@ func deleteRemoteEvent(ctx context.Context, eventAddress string, etag *string, s
 	case response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusGone || response.StatusCode == http.StatusPreconditionFailed:
 		return nil
 	case response.StatusCode >= 400:
-		return fmt.Errorf("the calendar server answered %s", response.Status)
+		return refusalOf(response)
 	}
 	return nil
 }
