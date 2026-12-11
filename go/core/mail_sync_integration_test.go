@@ -239,7 +239,9 @@ func commandsStartingWith(commands []string, start string) int {
 func TestArchivingWhileIdleSendsTheMoveAndLooksAtNoFolder(t *testing.T) {
 	setup, _ := syncingAndIdle(t)
 	setup.perform(UserAction{Type: "archiveConversation", ConversationID: setup.conversationWithSubject("Dinner")})
-	waitUntil(t, func() bool { return setup.server.foldersOf("first@example.com") == "Archive" && setup.server.isIdling() })
+	waitUntil(t, func() bool {
+		return setup.server.foldersOf("first@example.com") == "Archive" && setup.server.isIdling()
+	})
 	commands := setup.server.takeCommands()
 	expectEqual(t, commandsStartingWith(commands, "UID MOVE"), 1)
 	expectEqual(t, commandsStartingWith(commands, "LIST"), 0)
