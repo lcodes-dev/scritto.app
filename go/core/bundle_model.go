@@ -187,12 +187,16 @@ func isRightModelFile(file ModelFile, folder string) bool {
 }
 
 func sha256OfFile(path string) (string, error) {
-	content, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(content)
-	return hex.EncodeToString(sum[:]), nil
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 // downloadModel downloads the files that are missing or not right; each is checked before it is kept.
@@ -205,34 +209,43 @@ func downloadModel(ctx context.Context, modelAddress string, files []ModelFile, 
 		if err != nil {
 			return err
 		}
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			return err
-		}
-		content, err := io.ReadAll(response.Body)
-		response.Body.Close()
-		if err != nil {
-			return err
-		}
-		if response.StatusCode >= 300 {
-			return fmt.Errorf("%s: %s", file.Name, response.Status)
-		}
-		sum := sha256.Sum256(content)
-		if hex.EncodeToString(sum[:]) != file.SHA256 {
-			return fmt.Errorf("%s didn't download right.", file.Name)
-		}
-		path := filepath.Join(folder, file.Name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path+".part", content, 0o644); err != nil {
-			return err
-		}
-		if err := os.Rename(path+".part", path); err != nil {
+		if err := downloadModelFile(request, file, filepath.Join(folder, file.Name)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// downloadModelFile writes the file to path.part while checking its hash, and keeps it only when it is right.
+func downloadModelFile(request *http.Request, file ModelFile, path string) error {
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 300 {
+		return fmt.Errorf("%s: %s", file.Name, response.Status)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	partFile, err := os.Create(path + ".part")
+	if err != nil {
+		return err
+	}
+	hash := sha256.New()
+	_, err = io.Copy(io.MultiWriter(partFile, hash), response.Body)
+	if closeErr := partFile.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != file.SHA256 {
+		os.Remove(path + ".part")
+		return fmt.Errorf("%s didn't download right.", file.Name)
+	}
+	return os.Rename(path+".part", path)
 }
 
 type messageToRead struct {
@@ -293,12 +306,31 @@ func (scritto *Scritto) keepBundlingWithTheModel(ctx context.Context) {
 			scritto.WaitUntilSomethingChanges(ctx, seenChange)
 			continue
 		}
-		for _, message := range messages {
-			bundle, _ := model.guessBundle(message.text)
-			keepGuess(scritto.changes, message.messageID, bundle)
+		if !scritto.guessBundles(model, messages) {
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Minute):
+			}
 		}
-		scritto.announceChange()
 	}
+}
+
+// guessBundles leaves a message the model couldn't read for a later try, and stops at a
+// guess that couldn't be kept. False when either happened.
+func (scritto *Scritto) guessBundles(model *bundleModel, messages []messageToRead) bool {
+	defer scritto.announceChange()
+	allKept := true
+	for _, message := range messages {
+		bundle, err := model.guessBundle(message.text)
+		if err != nil {
+			allKept = false
+			continue
+		}
+		if err := keepGuess(scritto.changes, message.messageID, bundle); err != nil {
+			return false
+		}
+	}
+	return allKept
 }
 
 func (scritto *Scritto) waitUntilLicensed(ctx context.Context) {
