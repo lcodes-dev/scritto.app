@@ -1,9 +1,15 @@
 #!/bin/sh
 # Builds Scritto.app for this Mac with the sign-in client ids from the repo's .env.local, the test licence
 # key and the local licence server, with scritto-mcp beside the app's executable. It ends up in
-# build/darwin-<arch>/Scritto.app.
+# build/darwin-<arch>/Scritto.app. Older builds go first, and Go's build cache once it grows past 10 GB;
+# the mail profile is never touched.
 set -eu
 cd "$(dirname "$0")/.."
+rm -rf build
+cache="$(go env GOCACHE)"
+if [ -d "$cache" ] && [ "$(du -sk "$cache" | cut -f1)" -gt 10485760 ]; then
+	go clean -cache
+fi
 set -a
 . "$(git rev-parse --path-format=absolute --git-common-dir)/../.env.local"
 set +a
