@@ -19,9 +19,10 @@ type Scritto struct {
 	screens *sql.DB
 	changes *sql.DB
 	secrets Secrets
-	// changeNumber goes up whenever anything changes: screens on display should be read again.
-	changeNumber *changeCounter
-	// userChangeNumber goes up whenever the person changes something: sync loops send it.
+	// changeNumber goes up whenever anything changes; the window waits on it to read its screens
+	// again. userChangeNumber goes up whenever the person changes something; the account loops,
+	// calendars, outbox and MCP switch wait on it, and each first checks whether there is work for it.
+	changeNumber     *changeCounter
 	userChangeNumber *changeCounter
 	// newMailRequests goes up each time the person asks for new mail, so a long sync of a
 	// big folder stops for a moment and fetches the inbox first.
