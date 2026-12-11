@@ -449,7 +449,7 @@ func dayAndMonthAt(words typedWords, position int, today Date) (int, Date, bool)
 
 func validDate(year int, month int, day int) (Date, bool) {
 	date := Date{year, time.Month(month), day}
-	return date, day >= 1 && day <= lengthOfMonth(Date{year, time.Month(month), 1})
+	return date, month >= 1 && month <= 12 && day >= 1 && day <= lengthOfMonth(Date{year, time.Month(month), 1})
 }
 
 func dayOfMonthWrittenAs(word string) (int, bool) {

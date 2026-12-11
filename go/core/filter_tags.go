@@ -51,185 +51,6 @@ func (suggestion FilterSuggestion) Tag() FilterTag {
 // FilterDateHint is the line under date suggestions.
 const FilterDateHint = "Try: last week · last month · 2017 · 1 dicembre · before:2026"
 
-// FilterDate is a day, or a whole week, month or year, typed in plain words.
-type FilterDate struct {
-	First     Date
-	AfterLast Date
-	// Label is "1 December 2026", "December 2026", "2017" or "the week of 7 December".
-	Label    string
-	IsPeriod bool
-}
-
-var (
-	filterTodayWords     = []string{"today", "oggi", "aujourd'hui", "heute", "hoy", "hoje", "vandaag"}
-	filterYesterdayWords = []string{"yesterday", "ieri", "hier", "gestern", "ayer", "ontem", "gisteren"}
-	thisWeekWords        = []string{"this week", "questa settimana", "cette semaine", "diese woche", "esta semana", "deze week"}
-	lastWeekWords        = []string{"last week", "settimana scorsa", "la settimana scorsa", "semaine derniere", "la semaine derniere",
-		"letzte woche", "semana pasada", "la semana pasada", "semana passada", "vorige week"}
-	thisMonthWords = []string{"this month", "questo mese", "ce mois", "ce mois-ci", "diesen monat", "este mes", "este mes", "deze maand"}
-	lastMonthWords = []string{"last month", "mese scorso", "il mese scorso", "mois dernier", "le mois dernier", "letzten monat",
-		"mes pasado", "el mes pasado", "mes passado", "vorige maand"}
-	thisYearWords = []string{"this year", "quest'anno", "questo anno", "cette annee", "dieses jahr", "este ano", "dit jaar"}
-	lastYearWords = []string{"last year", "anno scorso", "l'anno scorso", "annee derniere", "l'annee derniere", "letztes jahr",
-		"ano pasado", "el ano pasado", "ano passado", "vorig jaar"}
-)
-
-// ReadFilterDate reads a day or a period typed in plain words. A day without a year is the most
-// recent one: "1 dec" typed in March is last December.
-func ReadFilterDate(typed string, now time.Time) (FilterDate, bool) {
-	text := withoutAccents(strings.ToLower(strings.Join(strings.Fields(typed), " ")))
-	text = strings.TrimRight(text, ".,")
-	today := dateOf(now)
-	isOneOf := func(phrases []string) bool {
-		for _, phrase := range phrases {
-			if text == phrase {
-				return true
-			}
-		}
-		return false
-	}
-	switch {
-	case text == "":
-		return FilterDate{}, false
-	case isOneOf(filterTodayWords):
-		return dayFilter(today), true
-	case isOneOf(filterYesterdayWords):
-		return dayFilter(today.addDays(-1)), true
-	case isOneOf(thisWeekWords):
-		return weekFilter(today), true
-	case isOneOf(lastWeekWords):
-		return weekFilter(today.addDays(-7)), true
-	case isOneOf(thisMonthWords):
-		return monthFilter(today.Year, today.Month), true
-	case isOneOf(lastMonthWords):
-		last := addMonths(Date{today.Year, today.Month, 1}, -1)
-		return monthFilter(last.Year, last.Month), true
-	case isOneOf(thisYearWords):
-		return yearFilter(today.Year), true
-	case isOneOf(lastYearWords):
-		return yearFilter(today.Year - 1), true
-	}
-	if day, ok := parseDate(text); ok {
-		return dayFilter(day), true
-	}
-	words := strings.Fields(strings.NewReplacer("/", " ", "-", " ").Replace(text))
-	if len(words) == 1 {
-		if year, ok := filterYear(words[0]); ok {
-			return yearFilter(year), true
-		}
-		if month, ok := filterMonth(words[0]); ok {
-			year := today.Year
-			if time.Month(month) > today.Month {
-				year--
-			}
-			return monthFilter(year, time.Month(month)), true
-		}
-		return FilterDate{}, false
-	}
-	if len(words) == 2 {
-		if month, ok := filterMonth(words[0]); ok {
-			if year, ok := filterYear(words[1]); ok {
-				return monthFilter(year, time.Month(month)), true
-			}
-		}
-	}
-	return filterDay(words, today)
-}
-
-// filterDay reads "1 dec", "1 dicembre 2025", "dec 1", "december 1 2025", "1 12" or "1 12 2025".
-func filterDay(words []string, today Date) (FilterDate, bool) {
-	if len(words) > 3 {
-		return FilterDate{}, false
-	}
-	dayOfMonth, month := 0, 0
-	if day, ok := dayOfMonthWrittenAs(words[0]); ok {
-		dayOfMonth = day
-		if named, ok := filterMonth(words[1]); ok {
-			month = named
-		} else if number, err := strconv.Atoi(words[1]); err == nil && number >= 1 && number <= 12 {
-			month = number
-		}
-	} else if named, ok := filterMonth(words[0]); ok {
-		month = named
-		if day, ok := dayOfMonthWrittenAs(words[1]); ok {
-			dayOfMonth = day
-		}
-	}
-	if dayOfMonth == 0 || month == 0 {
-		return FilterDate{}, false
-	}
-	if len(words) == 3 {
-		year, ok := filterYear(words[2])
-		if !ok {
-			return FilterDate{}, false
-		}
-		day, valid := validDate(year, month, dayOfMonth)
-		return dayFilter(day), valid
-	}
-	day, valid := validDate(today.Year, month, dayOfMonth)
-	if valid && today.before(day) {
-		day, valid = validDate(today.Year-1, month, dayOfMonth)
-	}
-	return dayFilter(day), valid
-}
-
-func filterYear(word string) (int, bool) {
-	year, err := strconv.Atoi(word)
-	return year, err == nil && len(word) == 4 && year >= 1970 && year <= 2200
-}
-
-// filterMonth knows a month by its name in any language Scritto reads, or by its first three letters or more: "dic", "sett".
-func filterMonth(word string) (int, bool) {
-	if month, ok := monthNamed(word); ok {
-		return month, true
-	}
-	if len(word) < 3 {
-		return 0, false
-	}
-	found := 0
-	for index, names := range monthWords {
-		for _, name := range names {
-			if strings.HasPrefix(name, word) {
-				if found != 0 && found != index+1 {
-					return 0, false
-				}
-				found = index + 1
-			}
-		}
-	}
-	return found, found != 0
-}
-
-func dayFilter(day Date) FilterDate {
-	return FilterDate{First: day, AfterLast: day.addDays(1), Label: fullDayLabel(day)}
-}
-
-func weekFilter(day Date) FilterDate {
-	monday := day.addDays(-((int(day.weekday()) + 6) % 7))
-	return FilterDate{First: monday, AfterLast: monday.addDays(7), Label: "the week of " + fullDayLabel(monday), IsPeriod: true}
-}
-
-func monthFilter(year int, month time.Month) FilterDate {
-	first := Date{year, month, 1}
-	return FilterDate{First: first, AfterLast: addMonths(first, 1), Label: month.String() + " " + strconv.Itoa(year), IsPeriod: true}
-}
-
-func yearFilter(year int) FilterDate {
-	return FilterDate{First: Date{year, time.January, 1}, AfterLast: Date{year + 1, time.January, 1}, Label: strconv.Itoa(year), IsPeriod: true}
-}
-
-func fullDayLabel(day Date) string {
-	return strconv.Itoa(day.Day) + " " + day.Month.String() + " " + strconv.Itoa(day.Year)
-}
-
-// shortDayLabel is "1 December", with the year only when it isn't this one.
-func shortDayLabel(day Date, today Date) string {
-	if day.Year == today.Year {
-		return strconv.Itoa(day.Day) + " " + day.Month.String()
-	}
-	return fullDayLabel(day)
-}
-
 // receivedRange is when a date tag lets mail be received, in Unix seconds, end excluded.
 func receivedRange(tag FilterTag, now time.Time) (start int64, end int64, ok bool) {
 	date, found := ReadFilterDate(tag.Value, now)
@@ -345,7 +166,7 @@ func filterSuggestions(runner sqlRunner, typed string, now time.Time) ([]FilterS
 				suggestion.Title = date.Label
 				suggestion.Detail = "on that day"
 				if date.IsPeriod {
-					suggestion.Detail = "that whole " + periodName(date)
+					suggestion.Detail = rangeLabel(date, today)
 				}
 			case "after":
 				suggestion.Title = "after:" + shown
@@ -365,6 +186,9 @@ func filterSuggestions(runner sqlRunner, typed string, now time.Time) ([]FilterS
 			return suggestions, people(key, rest, 5)
 		case "before", "after", "on":
 			dates([]string{key}, rest)
+			for _, example := range dateExamplesStartingWith(rest) {
+				dates([]string{key}, example)
+			}
 			return suggestions, nil
 		}
 		for _, known := range FilterKeys {
@@ -378,6 +202,11 @@ func filterSuggestions(runner sqlRunner, typed string, now time.Time) ([]FilterS
 		return suggestions, nil
 	}
 	dates([]string{"on", "after", "before"}, typed)
+	for index, example := range dateExamplesStartingWith(typed) {
+		if index < 2 {
+			dates([]string{"on"}, example)
+		}
+	}
 	if len(suggestions) > 0 {
 		return suggestions, nil
 	}
@@ -395,15 +224,17 @@ func filterSuggestions(runner sqlRunner, typed string, now time.Time) ([]FilterS
 	return suggestions, nil
 }
 
-func periodName(date FilterDate) string {
-	days := daysBetween(date.First, date.AfterLast)
-	switch {
-	case days <= 7:
-		return "week"
-	case days <= 31:
-		return "month"
+// rangeLabel is "30 Nov – 6 Dec 2026" for a week, "1 – 31 Dec 2026" for a month, "1 Jan – 31 Dec 2017" for a year.
+func rangeLabel(date FilterDate, today Date) string {
+	last := date.AfterLast.addDays(-1)
+	short := func(day Date) string { return strconv.Itoa(day.Day) + " " + day.Month.String()[:3] }
+	first := short(date.First)
+	if date.First.Month == last.Month && date.First.Year == last.Year {
+		first = strconv.Itoa(date.First.Day)
+	} else if date.First.Year != last.Year {
+		first += " " + strconv.Itoa(date.First.Year)
 	}
-	return "year"
+	return first + " – " + short(last) + " " + strconv.Itoa(last.Year)
 }
 
 func firstWord(name string) string {
