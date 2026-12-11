@@ -103,6 +103,17 @@ func TestTakeScreenshots(t *testing.T) {
 		if err := tt.Click("Clear filters"); err != nil {
 			t.Fatal(err)
 		}
+		for index, typed := range []string{"1 dicembre", "last week", "2017", "venerdì scorso", "after:il mese scorso", "before:3 giorni fa", "settimana s"} {
+			if err := tt.Click("Filter"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type(typed)
+			tt.Advance(300 * time.Millisecond)
+			save("06-date-" + itoa(index+1))
+			for range []rune(typed) {
+				tt.Key(0, ui.KeyBackspace)
+			}
+		}
 		if err := tt.Click("Show unread only"); err != nil {
 			t.Fatal(err)
 		}
