@@ -42,13 +42,22 @@ func chooseLook(theme string, appearance string) {
 func chooseAppIcon(appIcon string) {
 	reportProblem(store.scritto.ChooseAppIcon(appIcon))
 	readSettings()
-	if ShowChosenAppIcon != nil {
-		ShowChosenAppIcon(appIcon)
-	}
 }
 
-// ShowChosenAppIcon shows the icon chosen in Settings in the Dock or the app list; the app sets it, test runs leave the system alone.
-var ShowChosenAppIcon func(appIcon string)
+// ShowChosenAppIcon shows the icon chosen in Settings in the Dock or the app list, the theme icon in the
+// theme's light or dark; the app sets it, test runs leave the system alone.
+var ShowChosenAppIcon func(appIcon string, themeID string, dark bool)
+
+// showChosenAppIcon keeps the Dock's icon as chosen, again when the theme or light and dark change.
+func showChosenAppIcon() {
+	ui.Effect(func() {
+		chosen := store.settings.Get()
+		dark := ui.Current().Theme().Dark
+		if ShowChosenAppIcon != nil && chosen.AppIcon != "" {
+			ShowChosenAppIcon(chosen.AppIcon, chosen.Theme, dark)
+		}
+	})
+}
 
 func countLabel(count int, one string, many string) string {
 	if count == 1 {
@@ -177,7 +186,11 @@ func settingsView() {
 						})
 					})
 					ui.Row().Style(rowBorder(), s.Gap(12), s.Padding(10, 16)).Children(func() {
-						rowNameAndDetail("App icon", "In the Dock or your app list")
+						rowNameAndDetail("App icon", "In the Dock or your app list; Theme follows the theme, light or dark")
+						ui.Dynamic(func() {
+							chosen := store.settings.Get()
+							appIconChoice("theme", "Theme", ThemeAppIconDrawing(paperLogo, chosen.Theme, ui.Current().Theme().Dark))
+						})
 						appIconChoice("paper", "Paper", paperLogo)
 						appIconChoice("plum", "Plum", plumLogo)
 						appIconChoice("green", "Green", greenLogo)

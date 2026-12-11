@@ -60,9 +60,6 @@ func main() {
 		if err := screens.Setup(); err != nil {
 			log.Print(err)
 		}
-		if settings, err := scritto.ReadSettingsScreen(); err == nil {
-			showAppIcon(settings.AppIcon)
-		}
 		screens.MainWindow = mygo.NewWindow(mygo.WindowOptions{
 			Title:         "Scritto",
 			Width:         1400,

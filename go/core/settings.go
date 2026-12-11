@@ -27,8 +27,9 @@ var settingSwitches = []settingSwitchInfo{
 // Themes are the looks the app comes in; the first is the one it starts with.
 var Themes = []string{"paper", "night", "sage", "harbour", "clay", "lilac"}
 
-// AppIcons are the app's icons in the Dock or app list; the first is the one it ships with.
-var AppIcons = []string{"paper", "plum", "green"}
+// AppIcons are the app's icons in the Dock or app list; the first is the one it starts with: the
+// theme's own, light or dark.
+var AppIcons = []string{"theme", "paper", "plum", "green"}
 
 // Appearances are light or dark: "auto" follows the system.
 var Appearances = []string{"auto", "light", "dark"}
