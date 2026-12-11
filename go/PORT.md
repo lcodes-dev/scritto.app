@@ -78,6 +78,30 @@ On Linux it opens `SCRITTO_PROFILE`, or `$XDG_DATA_HOME/app.scritto.go/profile`
 no Xwayland, scales 1, 1.25 and 1.5): every page, HTML mail in WebKitGTK 6,
 Ctrl+K, paste and drop in the composer. Needs GTK 4.14+ and WebKitGTK 6.0.
 
+## Cleanup plan (December 2026)
+
+The six phases of https://claude.ai/artifact/H2WhpLchAzTh5NqB8io7yu, in order.
+
+Phase 1, the app is whole. One Scritto at a time (a second start brings the window
+forward). Bundled fonts load. Due reminders and event alerts show as system notifications,
+and pressing one opens its conversation, to-do or event, also after a restart (the
+notification's ID is what it opens). Emails Claude Code or Codex write open in a composer.
+The MCP key file is written and Claude Code and Codex are connected when installed.
+`mailto:` links in an email open a composer; `mygo.json` lists `mailto` so links from
+other apps reach `App.OnOpenURL` (Scritto is never made the default mail app by itself).
+⌘K Event without a day uses today. Closing a composer nobody typed in discards its draft.
+Account loops stop with the app. Checked under sway: a reminder pops up and its click opens
+the to-do; a second start exits; the key file appears with the MCP switch and `scritto-mcp`
+lists the tools; an untouched composer leaves no draft, a typed one keeps it.
+
+### For Lorenzo to confirm on the Mac
+
+- A reminder shows as a macOS notification (the first one asks for permission), and pressing
+  it opens the to-do, also when Scritto was closed.
+- Draft reply: Claude Code writes the reply and it opens.
+- A `mailto:` link in another app opens Scritto's composer (needs the packaged app; Linux
+  unpackaged builds don't know they handle `mailto`).
+
 ## Next
 
 1. Core tests not ported yet: jmap_sync, calendars, connections, licence,
