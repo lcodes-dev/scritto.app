@@ -98,6 +98,7 @@ func pageForEmailBody(bodyHTML string) string {
     color: var(--scritto-muted); background: var(--scritto-line); }
   #scritto-email details.scritto-quote > summary::-webkit-details-marker { display: none; }
   #scritto-email details.scritto-quote[open] > summary { margin-bottom: 8px; }
+  #scritto-email details.scritto-quote.scritto-has-match > summary { background: #f6dfa0; color: #3a2a00; }
   img { max-width: 100%; height: auto; }
   table { max-width: 100%; }
   a { color: var(--scritto-link); }
@@ -106,8 +107,9 @@ func pageForEmailBody(bodyHTML string) string {
 
 // emailInAppColors gives the email the app's text colors on the app's card: backgrounds go, gray and black
 // text becomes the app's text or its muted text, and colored text stays, lighter or darker to be read on
-// the card. A small colored box (a button, a highlight) keeps its own colors. Folded quotes report opening, so
-// the email's height is measured again, and open by themselves when they have a searched word.
+// the card. A small colored box (a button, a highlight) keeps its own colors. The email reports each change of
+// its size, from a quote opening or the page getting wider, so its height is measured again; a folded quote
+// with a searched word is marked, and stays folded.
 func emailInAppColors(theme *ui.Theme) string {
 	hex := func(color s.Color) string {
 		resolved := theme.Resolve(color)
@@ -133,9 +135,14 @@ func emailInAppColors(theme *ui.Theme) string {
       return { element, inline: element.getAttribute('style'), color: parse(style.color), background: parse(style.backgroundColor), hasImage: style.backgroundImage !== 'none',
         isSmall: element.getBoundingClientRect().height < 120 };
     });
-    document.addEventListener('toggle', () => { location.href = 'scritto:measure'; }, true);
+    let measureAsked = false;
+    new ResizeObserver(() => {
+      if (measureAsked) return;
+      measureAsked = true;
+      requestAnimationFrame(() => { measureAsked = false; location.href = 'scritto:measure'; });
+    }).observe(root);
     for (const quote of root.querySelectorAll('details.scritto-quote')) {
-      if (quote.querySelector('mark')) quote.open = true;
+      if (quote.querySelector('mark')) quote.classList.add('scritto-has-match');
     }
   }
   root.style.setProperty('--scritto-text', text);
