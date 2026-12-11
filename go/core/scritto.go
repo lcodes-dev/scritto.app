@@ -42,6 +42,7 @@ type Scritto struct {
 	mcpKeyFile            string
 	connectsInstalledApps bool
 	mcpListeningSince     *int64
+	mcpServerProblem      string
 	// mcpPort is where the MCP server listens; tests use another, as Scritto may be open.
 	mcpPort       int
 	licenceServer string

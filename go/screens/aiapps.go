@@ -44,7 +44,7 @@ func aiAppsView() {
 						ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
 							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 								ui.Text("On this computer").Style(textStyle(14, colors.foreground), s.FontWeight(s.Semibold))
-								ui.Show(func() bool { return screen().IsOn }, func() {
+								ui.Show(func() bool { return screen().IsOn && screen().ServerProblem == "" }, func() {
 									ui.Text("● Running").Style(textStyle(11.5, colors.mutedForeground), s.Radius(999), s.Background(colors.hover), s.Padding(1, 8))
 								})
 							})
@@ -55,6 +55,9 @@ func aiAppsView() {
 								}
 								return detail
 							}).Style(textStyle(12.5, colors.mutedForeground))
+							ui.Show(func() bool { return screen().ServerProblem != "" }, func() {
+								ui.Text(func() string { return screen().ServerProblem }).Style(textStyle(12.5, colors.destructive))
+							})
 						})
 						settingSwitch(boundSignal(func() bool { return screen().IsOn }, func(on bool) {
 							switchSetting("mcp", on)

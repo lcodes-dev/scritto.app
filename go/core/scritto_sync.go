@@ -772,9 +772,9 @@ func (scritto *Scritto) AddToCodex() error {
 
 func (scritto *Scritto) ReadClaudeCodeAndCodexScreen() (ClaudeCodeAndCodexScreen, error) {
 	scritto.lock.Lock()
-	onSince := scritto.mcpListeningSince
+	onSince, serverProblem := scritto.mcpListeningSince, scritto.mcpServerProblem
 	scritto.lock.Unlock()
-	return readClaudeCodeAndCodexScreen(scritto.screens, onSince, scritto.now())
+	return readClaudeCodeAndCodexScreen(scritto.screens, onSince, serverProblem, scritto.now())
 }
 
 func (scritto *Scritto) SetAiPermission(accountID string, permission AiPermission, isAllowed bool) error {

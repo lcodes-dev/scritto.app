@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -189,4 +190,22 @@ func TestClaudeCodeDoesOnlyWhatEachAccountAllowsAndNeverSends(t *testing.T) {
 	expectEqual(t, strings.HasPrefix(jsonText(jsonAt(refused, "error", "message")), "Scritto isn't open"), true)
 	screen = must[ClaudeCodeAndCodexScreen](t)(scritto.ReadClaudeCodeAndCodexScreen())
 	expectEqual(t, screen.Apps[0].Detail, "Not set up yet")
+}
+
+func TestTheConnectionsScreenSaysWhenAnotherAppHasTheMCPPort(t *testing.T) {
+	takenPort := must[net.Listener](t)(net.Listen("tcp", "127.0.0.1:0"))
+	defer takenPort.Close()
+	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
+	scritto.UseMCPPort(takenPort.Addr().(*net.TCPAddr).Port)
+	if err := scritto.SwitchSetting("mcp", true); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	seenChange := scritto.LatestChangeNumber()
+	go scritto.keepMCPServerRunning(ctx)
+	scritto.WaitUntilSomethingChanges(ctx, seenChange)
+
+	screen := must[ClaudeCodeAndCodexScreen](t)(scritto.ReadClaudeCodeAndCodexScreen())
+	expectEqual(t, strings.HasPrefix(screen.ServerProblem, "Another app uses port"), true)
 }

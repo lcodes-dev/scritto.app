@@ -24,7 +24,9 @@ type ClaudeCodeAndCodexScreen struct {
 	// IsOn: the MCP server is switched on.
 	IsOn bool `json:"isOn"`
 	// OnSinceLabel is "on since 09:12"; empty while off.
-	OnSinceLabel         string               `json:"onSinceLabel"`
+	OnSinceLabel string `json:"onSinceLabel"`
+	// ServerProblem is why the switched-on server isn't listening, like its port being taken.
+	ServerProblem        string               `json:"serverProblem"`
 	Apps                 []AiAppRow           `json:"apps"`
 	SameForEveryAccount  bool                 `json:"sameForEveryAccount"`
 	CanReadTodosAndNotes bool                 `json:"canReadTodosAndNotes"`
@@ -127,8 +129,8 @@ func setupCommand(tool string) string {
 	return tool + " mcp add scritto -- " + bridge
 }
 
-func readClaudeCodeAndCodexScreen(runner sqlRunner, onSince *int64, now time.Time) (ClaudeCodeAndCodexScreen, error) {
-	var screen ClaudeCodeAndCodexScreen
+func readClaudeCodeAndCodexScreen(runner sqlRunner, onSince *int64, serverProblem string, now time.Time) (ClaudeCodeAndCodexScreen, error) {
+	screen := ClaudeCodeAndCodexScreen{ServerProblem: serverProblem}
 	var err error
 	if screen.IsOn, err = isSettingOn(runner, "mcp"); err != nil {
 		return screen, err
@@ -143,6 +145,9 @@ func readClaudeCodeAndCodexScreen(runner sqlRunner, onSince *int64, now time.Tim
 	}
 	if onSince != nil && screen.IsOn {
 		screen.OnSinceLabel = "on since " + shortTimeLabel(*onSince, now)
+	}
+	if !screen.IsOn {
+		screen.ServerProblem = ""
 	}
 	if screen.SameForEveryAccount, err = isSettingOn(runner, "ai_same_for_every_account"); err != nil {
 		return screen, err

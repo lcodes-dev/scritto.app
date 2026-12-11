@@ -7,6 +7,7 @@ package core
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -134,13 +135,28 @@ func isAllowedForSomeAccount(runner sqlRunner, needs mcpNeeds) (bool, error) {
 func (scritto *Scritto) keepMCPServerRunning(ctx context.Context) {
 	for ctx.Err() == nil {
 		seenUserChange := scritto.userChangeNumber.current()
-		if scritto.mcpServerIsOn() {
-			if listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", scritto.mcpPort)); err == nil {
-				scritto.serveMCPUntilSwitchedOff(ctx, listener)
-				continue
-			}
+		if !scritto.mcpServerIsOn() {
+			scritto.userChangeNumber.waitPast(ctx, seenUserChange)
+			continue
 		}
-		scritto.userChangeNumber.waitPast(ctx, seenUserChange)
+		listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", scritto.mcpPort))
+		if err == nil {
+			scritto.showMCPServerProblem("")
+			scritto.serveMCPUntilSwitchedOff(ctx, listener)
+			continue
+		}
+		scritto.showMCPServerProblem(fmt.Sprintf("Another app uses port %d, so Claude Code and Codex can't reach Scritto. Tries again every minute.", scritto.mcpPort))
+		scritto.waitForUserChangeOr(ctx, seenUserChange, time.Minute)
+	}
+}
+
+func (scritto *Scritto) showMCPServerProblem(problem string) {
+	scritto.lock.Lock()
+	isNew := scritto.mcpServerProblem != problem
+	scritto.mcpServerProblem = problem
+	scritto.lock.Unlock()
+	if isNew {
+		scritto.announceChange()
 	}
 }
 
@@ -184,7 +200,7 @@ func (scritto *Scritto) answerMCPRequest(writer http.ResponseWriter, request *ht
 		return
 	}
 	key, _, _ := readSettingText(scritto.screens, "mcp_key")
-	if key == "" || request.Header.Get("Authorization") != "Bearer "+key {
+	if key == "" || subtle.ConstantTimeCompare([]byte(request.Header.Get("Authorization")), []byte("Bearer "+key)) != 1 {
 		writer.WriteHeader(http.StatusUnauthorized)
 		return
 	}
