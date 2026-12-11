@@ -228,7 +228,8 @@ const markPassagesScript = `(function (linked, picked, linkedTint, linkedLine, p
     document.head.appendChild(style);
   }
   style.textContent = 'mark.scritto-passage { color: inherit; border-radius: 2px; }' +
-    'mark.scritto-linked { background: ' + linkedTint + '; box-shadow: inset 0 -2px 0 ' + linkedLine + '; cursor: pointer; }' +
+    'mark.scritto-linked { background: linear-gradient(transparent 60%, ' + linkedTint + ' 60%); cursor: pointer; }' +
+    'mark.scritto-linked:hover { background: ' + linkedTint + '; }' +
     'mark.scritto-picked { background: ' + pickedTint + '; box-shadow: none; }';
   const mark = (passage, className, kind, id, title) => {
     const nodes = [];
@@ -307,7 +308,7 @@ func emailBody(messageID string, bodyHTML string) {
 			picked = chosen.text
 		}
 		script := fmt.Sprintf("%s(%s, %q, %q, %q, %q)", markPassagesScript, linked, picked,
-			cssColor(theme.Resolve(colors.selection).Alpha(0.6)), cssColor(theme.Resolve(colors.primary).Alpha(0.7)), cssColor(theme.Resolve(colors.selection)))
+			cssColor(theme.Resolve(colors.selection).Alpha(0.7)), cssColor(theme.Resolve(colors.primary).Alpha(0.7)), cssColor(theme.Resolve(colors.selection)))
 		go view.Page().Eval(script)
 	}
 	ui.Effect(markPassages)
@@ -429,7 +430,7 @@ func emailBodyAsText(messageID string, bodyHTML string) {
 			document.SetSelection(0, len(whole))
 			document.Format(func(attributes *richtext.Attributes) { attributes.Background, attributes.Underline = s.Color{}, false })
 			for _, passage := range linked {
-				highlight(passage.Passage, colors.selection.Alpha(0.6), true)
+				highlight(passage.Passage, colors.selection.Alpha(0.5), false)
 			}
 			if picked.messageID == messageID {
 				highlight(picked.text, colors.selection, false)

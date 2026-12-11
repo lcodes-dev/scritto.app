@@ -52,7 +52,7 @@ func TestLetterShortcutsLeaveFieldsTheirLetters(t *testing.T) {
 	if drafts() != before {
 		t.Fatal("c in a field started an email")
 	}
-	if err := tt.Click("Today"); err != nil {
+	if err := tt.Click("Overview"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyC)

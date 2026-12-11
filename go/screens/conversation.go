@@ -292,7 +292,7 @@ func conversationHeader() {
 			return shown().ShownMessage.MessageID
 		}, func() string {
 			if selection := selectionWhenAddOpened.Peek(); selection.text != "" {
-				return selection.text
+				return core.TitleFromPassage(selection.text)
 			}
 			return shown().Subject
 		}, func() []core.LinkedItem { return shown().IssuesToLink }, func() {
@@ -365,14 +365,28 @@ var linkedKindIcons = map[string]string{"issue": "link", "todo": "todo", "event"
 // linkedLine is what is tied to a conversation, on one quiet line under its subject: a press opens it,
 // a to-do's box ticks it off, and an issue's × unlinks it.
 func linkedLine(items func() []core.LinkedItem) {
-	ui.Row().Style(s.Wrap(true), s.GapY(2), s.GapX(4)).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
 		ui.For(func() []core.LinkedItem {
 			return items()
 		}, wholeKey[core.LinkedItem], func(item core.LinkedItem) {
-			ui.Row().Group().Style(s.Gap(4)).Children(func() {
-				ui.Show(func() bool { return len(items()) > 0 && items()[0] != item }, func() {
-					ui.Text("·").Style(textStyle(12, colors.faint))
+			open := func() {
+				store.openLinked(func() {
+					switch item.Kind {
+					case "todo", "issue":
+						showTodo(item.ID)
+					case "event":
+						showEvent(item.ID)
+					case "note":
+						showNote(item.ID)
+					}
 				})
+			}
+			label := item.Title
+			if item.Detail != "" {
+				label += ", " + item.Detail
+			}
+			ui.Row().Group().Style(s.Align(s.Center), s.Gap(6), s.Height(26), s.MaxWidth(340), s.Radius(13), s.BorderWidth(1), s.BorderColor(colors.border),
+				s.Background(colors.card), s.Padding(0, 10, 0, 8), s.Hover(s.Background(colors.muted))).Children(func() {
 				if item.Kind == "todo" || item.Kind == "issue" {
 					doneCheck(item.IsDone, "#9aa0aa", item.Title, func(isDone bool) {
 						action := "markTodoNotDone"
@@ -380,46 +394,28 @@ func linkedLine(items func() []core.LinkedItem) {
 							action = "markTodoDone"
 						}
 						store.perform(core.UserAction{Type: action, TodoID: item.ID})
-					}, 13)
-				}
-				label := item.Title
-				if item.Detail != "" {
-					label += ", " + item.Detail
-				}
-				element := ui.ButtonBase().Label(label).OnClick(func() {
-					store.openLinked(func() {
-						switch item.Kind {
-						case "todo", "issue":
-							showTodo(item.ID)
-						case "event":
-							showEvent(item.ID)
-						case "note":
-							showNote(item.ID)
-						}
-					})
-				}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Radius(6), s.Padding(2, 4), s.Hover(s.Background(colors.hover)))
-				if item.Detail != "" {
-					element.Tooltip(item.Detail)
-				}
-				element.Children(func() {
-					if item.Kind != "todo" {
-						iconName := linkedKindIcons[item.Kind]
-						if iconName == "" {
-							iconName = "link"
-						}
-						icon(iconName, 13, colors.faint)
+					}, 12)
+				} else {
+					iconName := linkedKindIcons[item.Kind]
+					if iconName == "" {
+						iconName = "link"
 					}
-					titleStyle := s.TextColor(colors.mutedForeground)
+					icon(iconName, 12, colors.mutedForeground)
+				}
+				element := ui.ButtonBase().Label(label).OnClick(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinWidth(0))
+				element.Tooltip(item.Title)
+				element.Children(func() {
+					titleStyle := s.TextColor(colors.foreground)
 					if item.IsDone {
 						titleStyle = s.Of(s.TextColor(colors.faint), s.Strikethrough(true))
 					}
-					ui.Text(item.Title).Style(s.FontSize(12.5), titleStyle)
-					if item.Kind == "event" || item.IsDue {
-						detailColour := colors.faint
+					ui.Text(item.Title).Style(s.FontSize(12.5), titleStyle, s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+					if item.Detail != "" && (item.Kind == "event" || item.IsDue) {
+						detailColour := colors.mutedForeground
 						if item.IsDue {
 							detailColour = colors.warn
 						}
-						ui.Text(item.Detail).Style(textStyle(12.5, detailColour))
+						ui.Text(item.Detail).Style(s.FontSize(12), s.TextColor(detailColour), s.NoWrap(true), s.NoShrink(true))
 					}
 				})
 				if item.Kind == "issue" {
@@ -428,7 +424,7 @@ func linkedLine(items func() []core.LinkedItem) {
 							store.showConfirmation(err.Error())
 						}
 					}).Style(s.Radius(6), s.Padding(2), s.Opacity(0), s.Hover(s.Background(colors.hover)), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1))).
-						Children(func() { icon("close", 12, colors.faint) })
+						Children(func() { icon("close", 11, colors.faint) })
 				}
 			})
 		})

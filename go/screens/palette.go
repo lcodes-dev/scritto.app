@@ -187,7 +187,7 @@ func goTo(target page) func() { return func() { store.goToPage(target) } }
 
 func paletteCommands() []paletteCommand {
 	commands := []paletteCommand{
-		{id: "today", label: "Go to Today", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key1), run: goTo(todayPage)},
+		{id: "today", label: "Go to Overview", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key1), run: goTo(todayPage)},
 		{id: "inbox", label: "Go to Inbox", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key2), run: func() { store.showInboxOf(nil) }},
 		{id: "allMail", label: "Go to All mail", group: "Go to", run: func() { store.showAllMail(nil) }},
 		{id: "todo", label: "Go to To-do", group: "Go to", shortcut: ui.ShortcutText(ui.Cmd, ui.Key3), run: goTo(todoPage)},

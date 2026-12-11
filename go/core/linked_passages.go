@@ -1,6 +1,11 @@
 package core
 
-import "time"
+import (
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
 
 // LinkedPassage is a passage of an email a to-do, note or event was made from.
 type LinkedPassage struct {
@@ -40,4 +45,58 @@ func readLinkedPassages(runner sqlRunner, messageID string) ([]LinkedPassage, er
 		passages = append(passages, passage)
 	}
 	return passages, rows.Err()
+}
+
+var addressInText = regexp.MustCompile(`https?://\S+|www\.\S+`)
+
+// TitleFromPassage is a short title for what is made from a passage: its words without web
+// addresses, and the site an address goes to: "Prenota qui · prenota.zerocoda.it".
+func TitleFromPassage(passage string) string {
+	site := ""
+	for _, address := range addressInText.FindAllString(passage, -1) {
+		if host := siteOf(address); host != "" && site == "" {
+			site = host
+		}
+	}
+	words := strings.Fields(addressInText.ReplaceAllString(passage, " "))
+	text := strings.TrimRight(strings.Join(words, " "), ":;,.-–— ")
+	text = shortenedAtAWord(text, 60)
+	switch {
+	case text == "":
+		return site
+	case site != "":
+		return text + " · " + site
+	}
+	return text
+}
+
+// siteOf is where an address goes, without "www.", looking through Google's redirects.
+func siteOf(address string) string {
+	if !strings.HasPrefix(address, "http") {
+		address = "https://" + address
+	}
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	if strings.Contains(parsed.Host, "google.") && parsed.Path == "/url" {
+		if target := parsed.Query().Get("q"); target != "" {
+			if inner := siteOf(target); inner != "" {
+				return inner
+			}
+		}
+	}
+	return strings.TrimPrefix(parsed.Hostname(), "www.")
+}
+
+func shortenedAtAWord(text string, most int) string {
+	runes := []rune(text)
+	if len(runes) <= most {
+		return text
+	}
+	cut := string(runes[:most])
+	if space := strings.LastIndex(cut, " "); space > most/2 {
+		cut = cut[:space]
+	}
+	return strings.TrimRight(cut, ":;,.-–— ") + "…"
 }

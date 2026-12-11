@@ -109,7 +109,7 @@ type pageParts struct {
 func partsOf(shown page) pageParts {
 	switch shown {
 	case todayPage:
-		return pageParts{name: "Today", view: todayView, readAgain: readToday}
+		return pageParts{name: "Overview", view: todayView, readAgain: readToday}
 	case newSendersPage:
 		return pageParts{name: "New senders", view: newSendersView, readAgain: readToday}
 	case inboxPage:

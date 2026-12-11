@@ -240,11 +240,10 @@ func quickReply(messageID string) {
 					ui.Row().Style(s.Gap(6), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.Padding(8, 16)).Children(func() {
 						icon("link", 13, colors.faint)
 						ui.Text(func() string {
-							titles := []string{}
-							for _, item := range shown().Linked {
-								titles = append(titles, item.Title)
+							if count := len(shown().Linked); count > 1 {
+								return "Draft reply also reads the " + itoa(count) + " items linked above"
 							}
-							return "A draft would use " + strings.Join(titles, ", ")
+							return "Draft reply also reads the item linked above"
 						}).Style(textStyle(12, colors.mutedForeground), s.SingleLine(true), s.Grow(1))
 					})
 				})

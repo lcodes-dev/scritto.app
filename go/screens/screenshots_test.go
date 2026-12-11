@@ -138,11 +138,21 @@ func TestTakeScreenshots(t *testing.T) {
 			}
 			tt.Advance(100 * time.Millisecond)
 			save("09-conversation-selection-todo")
-			if err := tt.Click("No date"); err != nil {
-				t.Fatal(err)
+			for _, text := range tt.Texts() {
+				if strings.HasPrefix(text, "Tomorrow, ") {
+					if err := tt.Click(text); err != nil {
+						t.Fatal(err)
+					}
+					break
+				}
 			}
-			tt.Advance(100 * time.Millisecond)
+			tt.Advance(500 * time.Millisecond)
 			save("09-conversation-linked-passage")
+			tt.Key(ui.Cmd, ui.Key1)
+			tt.Advance(300 * time.Millisecond)
+			save("01-overview-after-linking")
+			tt.Key(ui.Cmd, ui.Key2)
+			tt.Advance(100 * time.Millisecond)
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()

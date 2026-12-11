@@ -228,7 +228,7 @@ func sidebarView() {
 			})
 			composeButton()
 		})
-		pageItem("Today", "today", todayPage, func() int { return store.sidebar.Get().ThingsNeedingYou }, true)
+		pageItem("Overview", "today", todayPage, func() int { return store.sidebar.Get().ThingsNeedingYou }, true)
 		sidebarItem("Inbox", "inbox", func() bool { return store.page.Get() == inboxPage && store.filters.Get().AccountID == nil },
 			func() int { return store.sidebar.Get().UnreadConversationsInInbox }, false, func() { store.showInboxOf(nil) })
 		pageItem("To-do", "todo", todoPage, func() int { return store.sidebar.Get().TodosDueByToday }, false)
