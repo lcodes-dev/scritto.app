@@ -1,0 +1,73 @@
+package screens
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo"
+
+	"scritto/core"
+)
+
+// waitingUntilTheAppShows are what was opened from outside before the window showed the app.
+var waitingUntilTheAppShows []func()
+
+func whenTheAppShows(open func()) {
+	if store == nil {
+		waitingUntilTheAppShows = append(waitingUntilTheAppShows, open)
+		return
+	}
+	open()
+}
+
+func openWhatWaitedUntilTheAppShowed() {
+	for _, open := range waitingUntilTheAppShows {
+		open()
+	}
+	waitingUntilTheAppShows = nil
+}
+
+// BringTheWindowForward is for a second start of Scritto: the one already open comes forward.
+func BringTheWindowForward() {
+	if MainWindow != nil {
+		MainWindow.Focus()
+	}
+}
+
+// OpenNotification opens what a pressed notification is about: "conversation:<id>",
+// "todo:<id>" or "event:<id>".
+func OpenNotification(opens string) {
+	kind, id, _ := strings.Cut(opens, ":")
+	whenTheAppShows(func() {
+		BringTheWindowForward()
+		switch kind {
+		case "conversation":
+			store.goToPage(todayPage)
+			store.showConversation(id)
+		case "todo":
+			showTodo(id)
+		case "event":
+			showEvent(id)
+		}
+	})
+}
+
+// WriteEmailFromMailtoLink opens a composer for a mailto: link, once Scritto has a licence and an account.
+func WriteEmailFromMailtoLink(link string) {
+	whenTheAppShows(func() {
+		if !store.licence.Peek().IsLicensed || !store.hasAccounts.Peek() {
+			return
+		}
+		writeEmail(core.NewDraft{Type: "mailto", Link: link})
+	})
+}
+
+// showDueNotifications runs off the UI thread: on a Mac, the first one waits for the person to allow them.
+func (store *appStore) showDueNotifications() {
+	due, err := store.scritto.TakeDueNotifications()
+	if err != nil {
+		return
+	}
+	for _, notification := range due {
+		mygo.NewNotification(mygo.NotificationOptions{ID: notification.Opens, Title: notification.Title, Body: notification.Body}).Show()
+	}
+}

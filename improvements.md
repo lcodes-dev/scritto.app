@@ -159,3 +159,18 @@
 - Connections sign in with a token the person makes (no browser sign-in), and import into To-do only: Linear cycle
   ends and GitHub milestones in the calendar, and hiding GitHub's notification emails about imported items, are
   still to do.
+
+## Go port: decided later
+
+- **Unsent drafts.** A draft closed without Send or Discard is kept, but no page lists it. A composer nobody typed in
+  is discarded when it closes. A place that lists unsent drafts is a product decision.
+- **Update check.** The Go build has no update check yet; the Rust app has one. Belongs to the Go release work.
+- **IMAP without CONDSTORE.** Each changed folder still runs `UID SEARCH ALL`. When the folder's message count
+  equals the saved count plus the new UIDs, nothing left and the search could be skipped; that needs the second
+  round to search only the new UIDs, and a fake-server test proving a departure is still noticed.
+- **Filter popover at 60,000 messages.** Typing a person's name reads the choices on every key (about 110 ms
+  each on the cloud box). Reading after a typing pause would keep typing smooth.
+- **One time parser.** Later (`later_times.go`) and ⌘K and to-dos (`typed_dates.go`) still read typed times on
+  their own. Later understands words the other doesn't ("tonight", "1/3", "2026-12-24", and "in 2 days" keeping
+  the time of day), so sharing `readTypedWhen` would mean teaching it those, which changes what ⌘K and to-do
+  titles take as a date. Worth doing only if both should understand the same words.

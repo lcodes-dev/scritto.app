@@ -1,0 +1,188 @@
+package screens
+
+import (
+	"context"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"scritto/core"
+)
+
+const testLicenceCode = "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA"
+
+// TestTakeScreenshots draws the main screens to the folder SCRITTO_SCREENSHOTS names.
+func TestTakeScreenshots(t *testing.T) {
+	folder := os.Getenv("SCRITTO_SCREENSHOTS")
+	if folder == "" {
+		t.Skip("set SCRITTO_SCREENSHOTS to a folder to take screenshots")
+	}
+	if err := Setup(); err != nil {
+		t.Fatal(err)
+	}
+	scritto, err := core.OpenScritto(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := scritto.EnterLicence(ctx, testLicenceCode); err != nil {
+		t.Fatal(err)
+	}
+	if err := scritto.AddDemoMailbox(2000); err != nil {
+		t.Fatal(err)
+	}
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTesterWith(AppView(ctx, scritto), 1280, 860, ui.TesterOptions{Dark: dark, Now: time.Now()})
+		tt.SetScale(2)
+		tt.Frame()
+		tt.Frame()
+		look := "light"
+		if dark {
+			look = "dark"
+		}
+		save := func(name string) {
+			tt.Advance(500 * time.Millisecond)
+			file, err := os.Create(filepath.Join(folder, name+"-"+look+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			if err := png.Encode(file, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save("01-today")
+		pages := []struct {
+			key  ui.Key
+			name string
+		}{{ui.Key2, "02-inbox"}, {ui.Key3, "03-todo"}, {ui.Key4, "04-calendar"}, {ui.Key5, "05-notes"}, {ui.Key6, "06-later"}}
+		for _, shown := range pages {
+			tt.Key(ui.Cmd, shown.key)
+			save(shown.name)
+		}
+		tt.Key(ui.Cmd, ui.Key2)
+		tt.Frame()
+		if err := tt.Hover("Sara Monti"); err != nil {
+			t.Fatal(err)
+		}
+		save("02-inbox-row-actions")
+		if err := tt.Click("Show done"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
+		save("02-inbox-done")
+		if err := tt.Click("Show spam"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
+		save("02-inbox-spam")
+		if err := tt.Click("Show mail"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
+		if err := tt.Click("Sara Monti"); err != nil {
+			t.Fatal(err)
+		}
+		save("09-conversation")
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		for _, text := range tt.Texts() {
+			if strings.HasPrefix(text, "Me, Anna, Website quote") {
+				if err := tt.Click(text); err != nil {
+					t.Fatal(err)
+				}
+				break
+			}
+		}
+		tt.Advance(300 * time.Millisecond)
+		tt.Key(ui.Cmd, ui.KeyF)
+		tt.Type("invoices")
+		save("09-conversation-find")
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(ui.Cmd, ui.Key3)
+		tt.Frame()
+		if screen := todoScreen.Peek(); len(screen.Groups) > 0 {
+			showTodo(screen.Groups[0].Rows[0].TodoID)
+		}
+		save("03-todo-open")
+		store.goToPage(newSendersPage)
+		save("07-new-senders")
+		store.goToPage(settingsPage)
+		save("07-settings")
+		store.goToPage(connectionsPage)
+		save("07-settings-connections")
+		store.goToPage(claudeCodeAndCodexPage)
+		save("07-settings-claude-code")
+		store.goToPage(rulesPage)
+		save("07-settings-rules")
+		store.goToPage(senderAddressesPage)
+		save("07-settings-addresses")
+		opened := []struct {
+			key   ui.Key
+			click string
+			name  string
+		}{{ui.Key4, "Design review, 10:00–11:00", "04-calendar-event"}, {ui.Key5, "Call with Kiko", "05-notes-open"}}
+		for _, shown := range opened {
+			tt.Key(ui.Cmd, shown.key)
+			tt.Frame()
+			if err := tt.Click(shown.click); err != nil {
+				t.Fatal(err)
+			}
+			save(shown.name)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(ui.Cmd, ui.Key1)
+		tt.Key(ui.Cmd, ui.KeyK)
+		save("08-palette")
+		tt.Type("call Anna tomorrow 10")
+		tt.Advance(300 * time.Millisecond)
+		save("08-palette-capture")
+		tt.Key(0, ui.KeyEscape)
+		tt.Close()
+	}
+	draftID, err := scritto.StartDraft(core.NewDraft{Type: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	composer := ui.NewTesterWith(func() {
+		themedWindow(func() s.Color { return colors.card }, func() { composerView(draftID) })
+	}, 680, 620, ui.TesterOptions{Now: time.Now()})
+	composer.SetScale(2)
+	composer.Frame()
+	composer.Advance(500 * time.Millisecond)
+	file, err := os.Create(filepath.Join(folder, "10-composer-light.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := png.Encode(file, composer.Image()); err != nil {
+		t.Fatal(err)
+	}
+	composer.DragFiles(ui.Point{X: 340, Y: 400})
+	composer.Frame()
+	dragged, err := os.Create(filepath.Join(folder, "10-composer-dragging-light.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dragged.Close()
+	if err := png.Encode(dragged, composer.Image()); err != nil {
+		t.Fatal(err)
+	}
+	composer.Close()
+}
+
+// waitForTheInbox waits until the list read in the background for new filters shows.
+func waitForTheInbox(tt *ui.Tester) {
+	for started := time.Now(); isReadingInbox.Peek() && time.Since(started) < 5*time.Second; {
+		time.Sleep(10 * time.Millisecond)
+		tt.Frame()
+	}
+}

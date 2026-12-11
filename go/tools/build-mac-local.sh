@@ -1,0 +1,26 @@
+#!/bin/sh
+# Builds Scritto.app for this Mac with the sign-in client ids from the repo's .env.local, the test licence
+# key and the local licence server, with scritto-mcp beside the app's executable. It ends up in
+# build/darwin-<arch>/Scritto.app. Older builds go first, and Go's build cache once it grows past 10 GB;
+# the mail profile is never touched.
+set -eu
+cd "$(dirname "$0")/.."
+rm -rf build
+cache="$(go env GOCACHE)"
+if [ -d "$cache" ] && [ "$(du -sk "$cache" | cut -f1)" -gt 10485760 ]; then
+	go clean -cache
+fi
+set -a
+. "$(git rev-parse --path-format=absolute --git-common-dir)/../.env.local"
+set +a
+MYGO_LDFLAGS="-X scritto/core.googleClientID=${SCRITTO_GOOGLE_CLIENT_ID:-}\
+ -X scritto/core.googleClientSecret=${SCRITTO_GOOGLE_CLIENT_SECRET:-}\
+ -X scritto/core.microsoftClientID=${SCRITTO_MICROSOFT_CLIENT_ID:-}\
+ -X scritto/core.licencePublicKey=6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\
+ -X scritto/core.licenceServer=http://localhost:8000" \
+	go run github.com/egoist/mygo/cmd/mygo build -skip-dmg -skip-notarize
+app="build/darwin-$(go env GOARCH)/Scritto.app"
+go build -o "$app/Contents/MacOS/scritto-mcp" ./cmd/scritto-mcp
+codesign --force --sign - "$app/Contents/MacOS/scritto-mcp"
+codesign --force --sign - "$app"
+echo "$app"

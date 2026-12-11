@@ -1,0 +1,172 @@
+package screens
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"scritto/core"
+)
+
+var serviceColours = map[string]string{
+	"github":  "#24292f",
+	"jira":    "#1868db",
+	"linear":  "#5e6ad2",
+	"todoist": "#e44332",
+}
+
+// connectionsView: Claude Code and Codex, and GitHub, Jira, Linear and Todoist, whose open work comes into
+// To-do, one line each. Imports go one way; each to-do opens its item in its own app.
+func connectionsView() {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		pageHeader("Connections", nil, nil)
+		ui.ScrollView().TrackScroll(keptScroll("connections")).Style(s.Grow(1)).Children(func() {
+			pageColumn(func() {
+				ui.Text("Let Claude Code and Codex help with your mail, and import work from the tools you use into To-do. Imports go one way for now: items come in with a link that opens them in their own app, and nothing is written back.").Style(
+					textStyle(13.5, colors.mutedForeground), s.LineHeight(1.5), s.Padding(0, 4, 4, 4))
+				ui.Dynamic(func() {
+					count := len(connectionsScreen.Get().Connected) + 1
+					sectionLabel("Connected", &count, "")
+				})
+				card(func() {
+					aiAppsRow()
+					ui.For(func() []core.ConnectionRow { return connectionsScreen.Get().Connected }, wholeKey[core.ConnectionRow], connectedService)
+				})
+				ui.Show(func() bool { return len(connectionsScreen.Get().ServicesToAdd) > 0 }, func() {
+					sectionLabel("Add a connection", nil, "")
+					ui.Row().Style(s.Wrap(true), s.Gap(12)).Children(func() {
+						ui.For(func() []core.ServiceToAdd { return connectionsScreen.Get().ServicesToAdd }, wholeKey[core.ServiceToAdd], serviceToConnect)
+					})
+				})
+			})
+		})
+	})
+}
+
+func serviceTile(service string, name string) {
+	colour, found := serviceColours[service]
+	if !found {
+		colour = "#888888"
+	}
+	ui.Box().Style(s.Width(36), s.Height(36), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Hex(colour))).Children(func() {
+		ui.Text(name[:1]).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)))
+	})
+}
+
+func nameAndDetailLine(name string, detail string) {
+	ui.Spans([]ui.Span{
+		{Text: name, Style: s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colors.foreground))},
+		{Text: "  " + detail},
+	}).Style(
+		textStyle(13, colors.mutedForeground), s.SingleLine(true))
+}
+
+// aiAppsRow: Claude Code and Codex, whose page has the setup, the permissions and what they made.
+func aiAppsRow() {
+	status := func() string {
+		if aiAppsScreen.Get().IsOn {
+			return "on this computer"
+		}
+		return "off"
+	}
+	ui.ButtonBase().Label(func() string { return "Claude Code and Codex, " + status() }).OnClick(func() { store.goToPage(claudeCodeAndCodexPage) }).Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(12, 16), s.Hover(s.Background(colors.hover))).Children(func() {
+		ui.Box().Style(s.Width(36), s.Height(36), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.Background(colors.foreground)).Children(func() {
+			icon("terminal", 18, colors.background)
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			ui.Dynamic(func() { nameAndDetailLine("Claude Code and Codex", status()) })
+			ui.Text("Reply drafts → Inbox, to-dos and notes → To-do, Notes · never sends mail").Style(textStyle(12.5, colors.mutedForeground), s.SingleLine(true))
+		})
+		icon("next", 14, colors.faint)
+	})
+}
+
+// connectedService: one line on what it is and where its items go, with Sync now and Disconnect in its menu.
+func connectedService(row core.ConnectionRow) {
+	isMenuOpen := ui.NewSignal(false)
+	ui.Row().Style(rowBorder(), s.Gap(12), s.Padding(12, 16)).Children(func() {
+		serviceTile(row.Service, row.Name)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			nameAndDetailLine(row.Name, row.Detail)
+			ui.Text(row.Imports+" → To-do").Style(textStyle(12.5, colors.mutedForeground), s.SingleLine(true))
+			if row.SyncProblem != "" {
+				ui.Text(row.SyncProblem).Style(textStyle(12.5, colors.destructive))
+			}
+		})
+		trigger := popupTrigger("More for "+row.Name, "more", bordered, isMenuOpen, true)
+		menuPopover(trigger, isMenuOpen, 180, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4}, func(close func()) {
+			menuRow("Sync now", func() {
+				close()
+				store.inBackground(func() error { return store.scritto.SyncConnection(store.ctx, row.ConnectionID) }, func(string) {
+					readConnectionsAndAiApps()
+					store.readScreensOnDisplay()
+				})
+			})
+			menuRow("Disconnect", func() {
+				close()
+				reportProblem(store.scritto.RemoveConnection(row.ConnectionID))
+				readConnectionsAndAiApps()
+				store.readScreensOnDisplay()
+			})
+		})
+	})
+}
+
+// serviceToConnect: a service not connected yet; Connect opens the token form in its card.
+func serviceToConnect(service core.ServiceToAdd) {
+	isOpen := ui.NewSignal(false)
+	token := ui.NewSignal("")
+	site := ui.NewSignal("")
+	email := ui.NewSignal("")
+	isChecking := ui.NewSignal(false)
+	problem := ui.NewSignal("")
+	connect := func() {
+		if isChecking.Peek() {
+			return
+		}
+		isChecking.Set(true)
+		newConnection := core.NewConnection{Service: service.Service, Token: token.Peek(), ServerAddress: site.Peek(), UserName: email.Peek()}
+		store.inBackground(func() error { return store.scritto.AddConnection(store.ctx, newConnection) }, func(found string) {
+			isChecking.Set(false)
+			problem.Set(found)
+			readConnectionsAndAiApps()
+			store.readScreensOnDisplay()
+		})
+	}
+	ui.Column().Style(s.MinWidth(300), s.Grow(1), s.Basis(0), s.Overflow(s.Clip), s.Radius(16), s.BorderWidth(1), s.BorderColor(colors.border),
+		s.Background(colors.card), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
+		ui.Row().Style(s.Gap(12), s.Padding(12, 16)).Children(func() {
+			serviceTile(service.Service, service.Name)
+			ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
+				ui.Text(service.Name).Style(textStyle(14, colors.foreground), s.FontWeight(s.Semibold))
+				ui.Text(service.Imports).Style(textStyle(12.5, colors.mutedForeground))
+			})
+			ui.Show(func() bool { return !isOpen.Get() }, func() {
+				button("Connect "+service.Name, func() { isOpen.Set(true) }, buttonOptions{shortLabel: "Connect"})
+			})
+		})
+		ui.Show(isOpen.Get, func() {
+			ui.Column().Style(rowBorder(), s.Gap(12), s.Padding(12, 16)).Children(func() {
+				if service.NeedsSite {
+					field("Jira site", site, "studio.atlassian.net", false, nil)
+					field("Email address", email, "you@example.com", false, nil)
+				}
+				field(service.Name+" token", token, "", true, connect)
+				ui.Row().Children(func() {
+					button("Make a token in your "+service.Name+" settings", func() { ui.Current().OpenURL(service.TokenPage) }, buttonOptions{look: quiet, icon: "arrow"})
+				})
+				problemText(problem, s.Of())
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					button("Cancel", func() { isOpen.Set(false) }, buttonOptions{})
+					ui.Dynamic(func() {
+						label := "Connect"
+						if isChecking.Get() {
+							label = "Checking…"
+						}
+						button(label, connect, buttonOptions{look: confirm})
+					})
+				})
+			})
+		})
+	})
+}
