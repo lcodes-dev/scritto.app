@@ -136,3 +136,9 @@ func (memory *InMemorySecrets) Remove(accountID string) error {
 	delete(memory.secrets, accountID)
 	return nil
 }
+
+// UseLicenceServer asks this licence server instead of Scritto's, as this computer.
+func (scritto *Scritto) UseLicenceServer(licenceServer string, computer string) {
+	scritto.licenceServer = licenceServer
+	scritto.computer = computer
+}
