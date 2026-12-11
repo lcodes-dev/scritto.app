@@ -203,3 +203,67 @@ func waitUntil(t *testing.T, condition func() bool) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// syncingAndIdle starts syncing with a calendar account next to the mail account, and returns once
+// the first passes are done and the mail account idles, with the commands so far taken.
+func syncingAndIdle(t *testing.T) (mailSyncSetup, *fakeCalendarServer) {
+	setup := signedInToFakeServer(t, false)
+	calendarServer := startFakeCalendarServer(t)
+	err := setup.scritto.AddCalendarAccount(context.Background(), NewCalendarAccount{Provider: "caldav",
+		UserName: fakeCalendarUserName, Password: fakeMailPassword, ServerAddress: calendarServer.address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+	if err := setup.scritto.StartSyncing(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { return setup.inboxSubjects() == "Dinner on Friday" && setup.server.isIdling() })
+	waitUntil(t, func() bool { return len(calendarServer.requestsSoFar()) > 4 })
+	setup.server.takeCommands()
+	return setup, calendarServer
+}
+
+func commandsStartingWith(commands []string, start string) int {
+	count := 0
+	for _, command := range commands {
+		if strings.HasPrefix(command, start) {
+			count++
+		}
+	}
+	return count
+}
+
+func TestArchivingWhileIdleSendsTheMoveAndLooksAtNoFolder(t *testing.T) {
+	setup, _ := syncingAndIdle(t)
+	setup.perform(UserAction{Type: "archiveConversation", ConversationID: setup.conversationWithSubject("Dinner")})
+	waitUntil(t, func() bool { return setup.server.foldersOf("first@example.com") == "Archive" && setup.server.isIdling() })
+	commands := setup.server.takeCommands()
+	expectEqual(t, commandsStartingWith(commands, "UID MOVE"), 1)
+	expectEqual(t, commandsStartingWith(commands, "LIST"), 0)
+	expectEqual(t, commandsStartingWith(commands, "UID SEARCH ALL"), 0)
+}
+
+func TestOpeningAnUnreadEmailSendsOneStore(t *testing.T) {
+	setup, _ := syncingAndIdle(t)
+	setup.perform(UserAction{Type: "openConversation", ConversationID: setup.conversationWithSubject("Dinner")})
+	waitUntil(t, func() bool { return setup.server.isRead("first@example.com") && setup.server.isIdling() })
+	commands := setup.server.takeCommands()
+	expectEqual(t, commandsStartingWith(commands, "UID STORE"), 1)
+	expectEqual(t, commandsStartingWith(commands, "LIST"), 0)
+}
+
+func TestTickingAToDoOrFlippingASettingAsksNoServerAnything(t *testing.T) {
+	setup, calendarServer := syncingAndIdle(t)
+	calendarRequestsBefore := len(calendarServer.requestsSoFar())
+	todoID := must[string](t)(setup.scritto.AddTodo(NewTodo{Typed: "Book the Lisbon hotel"}))
+	setup.perform(UserAction{Type: "markTodoDone", TodoID: todoID})
+	if err := setup.scritto.SwitchSetting("find_meetings_in_mail", false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	expectEqual(t, strings.Join(setup.server.takeCommands(), "; "), "")
+	expectEqual(t, len(calendarServer.requestsSoFar()), calendarRequestsBefore)
+}

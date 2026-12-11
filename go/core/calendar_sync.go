@@ -331,6 +331,14 @@ func readEventsToUpload(runner sqlRunner, accountID string) ([]eventToUpload, er
            AND coalesce(events.deleted_at, 0) <= ?2`, accountID, time.Now().Unix()-secondsToUndoSend)
 }
 
+// eventsWaitToUpload is whether the person changed an event that is still to be saved on its server.
+// Deletions wait until they can't be undone; nextDeletionToSendAt says when.
+func eventsWaitToUpload(runner sqlRunner) (bool, error) {
+	var waits bool
+	err := runner.QueryRow("SELECT EXISTS (SELECT 1 FROM events WHERE needs_upload AND deleted_at IS NULL)").Scan(&waits)
+	return waits, err
+}
+
 // nextDeletionToSendAt is when the next deleted event can't be undone any more and should be sent.
 func nextDeletionToSendAt(runner sqlRunner) (*int64, error) {
 	var next sql.NullInt64

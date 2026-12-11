@@ -29,6 +29,23 @@ func (scritto *Scritto) WaitUntilSomethingChanges(ctx context.Context, seenChang
 	return scritto.changeNumber.waitPast(ctx, seenChangeNumber)
 }
 
+// waitForWorkFromThePersonOr returns true once the person changed something that left work for
+// this loop, and false after wait at the latest. hasWork is only asked after a change, so a change
+// a server keeps refusing can't make a loop spin.
+func (scritto *Scritto) waitForWorkFromThePersonOr(ctx context.Context, seenUserChange uint32, wait time.Duration, hasWork func() bool) bool {
+	waitCtx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	for {
+		seenUserChange = scritto.userChangeNumber.waitPast(waitCtx, seenUserChange)
+		if waitCtx.Err() != nil {
+			return false
+		}
+		if hasWork() {
+			return true
+		}
+	}
+}
+
 // waitForUserChangeOr waits for the person to change something, at most wait.
 func (scritto *Scritto) waitForUserChangeOr(ctx context.Context, seenUserChange uint32, wait time.Duration) {
 	waitCtx, cancel := context.WithTimeout(ctx, wait)
@@ -109,7 +126,10 @@ func (scritto *Scritto) keepCalendarsInSync(ctx context.Context) {
 		if nextDeletion, _ := nextDeletionToSendAt(scritto.screens); nextDeletion != nil {
 			wait = time.Duration(min(max(*nextDeletion-time.Now().Unix(), 1), 300)) * time.Second
 		}
-		scritto.waitForUserChangeOr(ctx, seenUserChange, wait)
+		scritto.waitForWorkFromThePersonOr(ctx, seenUserChange, wait, func() bool {
+			hasWork, _ := eventsWaitToUpload(scritto.screens)
+			return hasWork
+		})
 	}
 }
 
@@ -327,11 +347,18 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 	if err != nil {
 		return false, err
 	}
+	hasOnlyChangesToSend := false
 	for ctx.Err() == nil {
 		seenUserChange := scritto.userChangeNumber.current()
-		stopShowing := scritto.showSyncingNow(accountID)
-		syncError := syncAccount(scritto, accountID, session, abilities)
-		stopShowing()
+		seenNewMailRequests := scritto.newMailRequests.Load()
+		var syncError error
+		if hasOnlyChangesToSend {
+			syncError = sendPendingChanges(scritto, accountID, session, abilities)
+		} else {
+			stopShowing := scritto.showSyncingNow(accountID)
+			syncError = syncAccount(scritto, accountID, session, abilities)
+			stopShowing()
+		}
 		if syncError != nil {
 			return hasSynced, syncError
 		}
@@ -339,25 +366,41 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 			return hasSynced, err
 		}
 		hasSynced = true
-		if !canIdle {
-			scritto.waitForUserChangeOr(ctx, seenUserChange, checkWithoutIdleEvery)
-			continue
+		thereIsWorkForThisAccount := func() bool {
+			hasChanges, _ := accountHasWaitingChanges(scritto.screens, accountID)
+			return hasChanges || scritto.newMailRequests.Load() != seenNewMailRequests
 		}
-		if _, err := session.Select("INBOX", false); err != nil {
-			return hasSynced, err
+		var isWokenByThePerson bool
+		if canIdle {
+			if isWokenByThePerson, err = scritto.idleUntilNewsOrWork(ctx, session, seenUserChange, thereIsWorkForThisAccount); err != nil {
+				return hasSynced, err
+			}
+		} else {
+			isWokenByThePerson = scritto.waitForWorkFromThePersonOr(ctx, seenUserChange, checkWithoutIdleEvery, thereIsWorkForThisAccount)
 		}
-		idleCtx, stopIdle := context.WithCancel(ctx)
-		go func() {
-			scritto.userChangeNumber.waitPast(idleCtx, seenUserChange)
-			stopIdle()
-		}()
-		_, idleError := session.Idle(idleCtx, longestIdle)
-		stopIdle()
-		if idleError != nil {
-			return hasSynced, idleError
-		}
+		hasOnlyChangesToSend = isWokenByThePerson && scritto.newMailRequests.Load() == seenNewMailRequests
 	}
 	return hasSynced, nil
+}
+
+// idleUntilNewsOrWork waits in the inbox for the server's news, at most longestIdle, and returns
+// early with true when the person left work for this account.
+func (scritto *Scritto) idleUntilNewsOrWork(ctx context.Context, session *imap.Client, seenUserChange uint32, hasWork func() bool) (bool, error) {
+	if _, err := session.Select("INBOX", false); err != nil {
+		return false, err
+	}
+	idleCtx, stopIdle := context.WithCancel(ctx)
+	isWokenByThePerson := make(chan bool, 1)
+	go func() {
+		hasWorkNow := scritto.waitForWorkFromThePersonOr(idleCtx, seenUserChange, longestIdle, hasWork)
+		isWokenByThePerson <- hasWorkNow
+		if hasWorkNow {
+			stopIdle()
+		}
+	}()
+	_, idleError := session.Idle(idleCtx, longestIdle)
+	stopIdle()
+	return <-isWokenByThePerson, idleError
 }
 
 // syncJmapAccountUntilItFails asks JMAP servers for news every minute, and soon after the
@@ -365,6 +408,7 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 func (scritto *Scritto) syncJmapAccountUntilItFails(ctx context.Context, accountID string, client *jmapClient) (hasSynced bool, err error) {
 	for ctx.Err() == nil {
 		seenUserChange := scritto.userChangeNumber.current()
+		seenNewMailRequests := scritto.newMailRequests.Load()
 		stopShowing := scritto.showSyncingNow(accountID)
 		syncError := syncJmapAccount(scritto, accountID, client)
 		stopShowing()
@@ -375,7 +419,10 @@ func (scritto *Scritto) syncJmapAccountUntilItFails(ctx context.Context, account
 			return hasSynced, err
 		}
 		hasSynced = true
-		scritto.waitForUserChangeOr(ctx, seenUserChange, syncJmapAccountsEvery)
+		scritto.waitForWorkFromThePersonOr(ctx, seenUserChange, syncJmapAccountsEvery, func() bool {
+			hasChanges, _ := accountHasWaitingChanges(scritto.screens, accountID)
+			return hasChanges || scritto.newMailRequests.Load() != seenNewMailRequests
+		})
 	}
 	return hasSynced, nil
 }

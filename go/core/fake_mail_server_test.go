@@ -50,6 +50,8 @@ type fakeMailServer struct {
 	changeNumber  uint64
 	// newMail is closed and replaced whenever mail arrives.
 	newMail chan struct{}
+	// commands are what the server was asked, without tags, as "UID STORE 3 +FLAGS.SILENT (\Seen)".
+	commands []string
 }
 
 func startFakeMailServer(t *testing.T, actsLikeGmail bool) *fakeMailServer {
@@ -164,6 +166,9 @@ func (server *fakeMailServer) serve(connection net.Conn) {
 			command = strings.ToUpper(words[1])
 		}
 		arguments := words[min(2, len(words)):]
+		server.lock.Lock()
+		server.commands = append(server.commands, strings.Join(words[1:], " "))
+		server.lock.Unlock()
 		reply := ""
 		switch command {
 		case "CAPABILITY":
@@ -225,6 +230,22 @@ func (server *fakeMailServer) serve(connection net.Conn) {
 		write(reply)
 		write(tag + " OK " + command + " completed\r\n")
 	}
+}
+
+// takeCommands are the commands asked since the last call.
+func (server *fakeMailServer) takeCommands() []string {
+	server.lock.Lock()
+	defer server.lock.Unlock()
+	commands := server.commands
+	server.commands = nil
+	return commands
+}
+
+// isIdling is whether the last command was IDLE.
+func (server *fakeMailServer) isIdling() bool {
+	server.lock.Lock()
+	defer server.lock.Unlock()
+	return len(server.commands) > 0 && server.commands[len(server.commands)-1] == "IDLE"
 }
 
 func (server *fakeMailServer) list() string {

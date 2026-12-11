@@ -250,6 +250,13 @@ func readWaitingChanges(runner sqlRunner, accountID string) ([]pendingChange, er
          ORDER BY pending_changes.id`, accountID)
 }
 
+func accountHasWaitingChanges(runner sqlRunner, accountID string) (bool, error) {
+	var hasChanges bool
+	err := runner.QueryRow(`SELECT EXISTS (SELECT 1 FROM pending_changes JOIN messages ON messages.id = pending_changes.target
+         WHERE state = 'waiting' AND messages.account_id = ?1)`, accountID).Scan(&hasChanges)
+	return hasChanges, err
+}
+
 func sendChange(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities, change pendingChange) error {
 	// A message without a known server folder only exists in Scritto now.
 	if change.serverFolder == nil {
