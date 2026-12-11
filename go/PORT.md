@@ -126,6 +126,24 @@ saved in one transaction. Ported from the Rust tests: JMAP sync (fake JMAP serve
 sync (fake CalDAV server). New tests: archiving while idle sends one move and no LIST, opening an
 unread email sends one STORE, ticking a to-do or flipping a setting asks no server anything.
 
+Phase 4, safe sending and saving. An email goes to the server at most once: the outbox claims
+the draft (`drafts.sending_since`, migration 0023, and Undo can't take it back from then), sends
+it, then keeps the sent copy in one transaction. If keeping fails after the server took it, or
+Scritto stopped while sending, the draft comes back with "This may have been sent. Check Sent
+before sending it again." instead of going again. Send checks the addresses first, and the
+composer stays open with the problem. Undo reaches back five minutes. Every save of more than
+one write goes through `inTransaction`. The browser sign-in waits with an HTTP server (a browser
+connection that sends nothing doesn't hold it up), and a new sign-in ends the one before. The
+bundle model streams its download to the `.part` file while hashing, leaves a message it
+couldn't read for later and stops a batch whose guess couldn't be kept. Draft reply finds the
+app in the background, gives up after three minutes, and shows why it failed in the reply box.
+MCP compares the key in constant time; Connections says when another app has its port. The mbox
+export and a new rule run in the background; remote images load six at a time. Change ages
+(`pending_changes.created_at`, the Undo window, the day-old cleanup) all stay on SQLite's clock,
+so they agree with each other; Later returns now wake on the screens' clock. Checked under sway:
+a wrong address keeps the composer open with the reason; Send then Undo brings the composer back;
+a Claude Code that fails shows its reason in the reply box.
+
 ### For Lorenzo to confirm on the Mac
 
 - A reminder shows as a macOS notification (the first one asks for permission), and pressing
