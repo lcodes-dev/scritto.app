@@ -25,6 +25,8 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 	return func() {
 		store = newStore(scritto)
 		inboxScreen = screenSignal(core.InboxScreen{})
+		isReadingInbox = ui.NewSignal(false)
+		inboxReadNumber = 0
 		resetConversationState()
 		resetTodoState()
 		resetCalendarState()

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,6 +16,9 @@ var monthNames = []string{"January", "February", "March", "April", "May", "June"
 
 // mostYearRowsShown is how many rows of years show before the year grid scrolls.
 const mostYearRowsShown = 6
+
+// searchAfterTypingPauses: the list is searched once typing pauses this long, not for every letter.
+const searchAfterTypingPauses = 180 * time.Millisecond
 
 var inboxScreen *ui.Signal[core.InboxScreen]
 
@@ -28,6 +32,13 @@ func readInboxRowsAgain() {
 }
 
 func readInboxScreen(firstRowNumber int, rowCount int) core.InboxScreen {
+	screen, err := store.scritto.ReadInboxScreen(filtersToRead(), firstRowNumber, rowCount)
+	reportProblem(err)
+	return screen
+}
+
+// filtersToRead are the filters of the page on display.
+func filtersToRead() core.InboxFilters {
 	filters := store.filters.Peek()
 	filters.View = core.InboxViewInbox
 	switch store.page.Peek() {
@@ -36,18 +47,41 @@ func readInboxScreen(firstRowNumber int, rowCount int) core.InboxScreen {
 	case archivedAccountPage:
 		filters = core.InboxFilters{View: core.InboxViewArchivedAccount, AccountID: store.archivedAccount.Peek()}
 	}
-	screen, err := store.scritto.ReadInboxScreen(filters, firstRowNumber, rowCount)
-	if err != nil {
-		store.showConfirmation(err.Error())
-	}
-	return screen
+	return filters
 }
 
+// inboxReadNumber counts the reads of the list after a filter change: only the latest one is shown.
+var inboxReadNumber int
+
+// isReadingInbox shows the filter box's spinner while the list is read for new filters.
+var isReadingInbox *ui.Signal[bool]
+
+// changeFilters shows the new filters right away and reads the list for them in the background,
+// so typing never waits for the search.
 func changeFilters(change func(filters *core.InboxFilters)) {
 	filters := store.filters.Peek()
 	change(&filters)
 	store.filters.Set(filters)
-	inboxScreen.Set(readInboxScreen(0, inboxRowsPerRead))
+	readInboxInBackground()
+}
+
+func readInboxInBackground() {
+	inboxReadNumber++
+	readNumber := inboxReadNumber
+	filters := filtersToRead()
+	context := ui.Current()
+	isReadingInbox.Set(true)
+	go func() {
+		screen, err := store.scritto.ReadInboxScreen(filters, 0, inboxRowsPerRead)
+		context.Post(func() {
+			if readNumber != inboxReadNumber {
+				return
+			}
+			isReadingInbox.Set(false)
+			reportProblem(err)
+			inboxScreen.Set(screen)
+		})
+	}()
 }
 
 // clearFilters clears the search and the filter chips; the account and bundle shown stay.
@@ -419,17 +453,53 @@ func chipFace(label func() string, iconName string, isOn func() bool, isOpen *ui
 // together: words, any number of people, a year and a month, and only mail with attachments.
 func filterChips() {
 	searchText := ui.NewSignal(store.filters.Peek().SearchText)
-	ui.Effect(func() {
-		typed := searchText.Get()
-		if typed != store.filters.Peek().SearchText {
-			changeFilters(func(filters *core.InboxFilters) { filters.SearchText = typed })
+	var waitingToSearch *time.Timer
+	ui.OnCleanup(func() {
+		if waitingToSearch != nil {
+			waitingToSearch.Stop()
 		}
 	})
-	ui.Row().Style(s.Height(32), s.MaxWidth(340), s.Grow(1), s.Gap(8), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
-		s.Background(colors.card), s.Padding(0, 10), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
+	context := ui.Current()
+	ui.Effect(func() {
+		typed := searchText.Get()
+		if waitingToSearch != nil {
+			waitingToSearch.Stop()
+		}
+		if typed == store.filters.Peek().SearchText {
+			return
+		}
+		waitingToSearch = time.AfterFunc(searchAfterTypingPauses, func() {
+			context.Post(func() {
+				if typed == searchText.Peek() && typed != store.filters.Peek().SearchText {
+					changeFilters(func(filters *core.InboxFilters) { filters.SearchText = typed })
+				}
+			})
+		})
+	})
+	anyFilterIsOn := func() bool {
+		chosen := store.filters.Get()
+		return chosen.OnlyWithAttachments || len(chosen.People) > 0 || chosen.Year != nil || chosen.SearchText != "" || searchText.Get() != ""
+	}
+	ui.Row().Style(s.Height(32), s.MaxWidth(340), s.Grow(1), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
+		s.Background(colors.card), s.Padding(0, 4, 0, 10), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
 		icon("filter", 14, colors.mutedForeground)
 		ui.TextInputBase(searchText).Placeholder("Filter inbox").Label("Filter by words").Style(s.Height(28), s.Grow(1),
 			s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
+		ui.Box().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Show(isReadingInbox.Get, func() {
+				ui.Spinner().Label("Searching").Style(s.FontSize(11))
+			}, func() {
+				ui.Show(anyFilterIsOn, func() {
+					ui.ButtonBase().Label("Clear filters").OnClick(func() {
+						searchText.Set("")
+						clearFilters()
+					}).Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+						s.Hover(s.Background(colors.hover))).Children(func() {
+						icon("close", 12, colors.mutedForeground)
+					})
+				})
+			})
+		})
 	})
 	peopleChip()
 	dateChip()
@@ -441,17 +511,6 @@ func filterChips() {
 		chipIcon("attachment", attachmentsOn)
 		chipFaceText(func() string { return "Attachment" }, attachmentsOn)
 		ui.Show(attachmentsOn, func() { icon("close", 12, colors.mutedForeground) })
-	})
-	ui.Show(func() bool {
-		chosen := store.filters.Get()
-		return chosen.OnlyWithAttachments || len(chosen.People) > 0 || chosen.Year != nil || chosen.SearchText != ""
-	}, func() {
-		ui.ButtonBase().Label("Clear filters").OnClick(func() {
-			searchText.Set("")
-			clearFilters()
-		}).Style(s.Height(32), s.Justify(s.Center), s.Radius(radius), s.Padding(0, 8), s.Hover(s.Background(colors.hover))).Children(func() {
-			ui.Text("Clear").Style(textStyle(12.5, colors.mutedForeground))
-		})
 	})
 }
 
