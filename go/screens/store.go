@@ -97,18 +97,29 @@ func newStore(scritto *core.Scritto) *appStore {
 	return made
 }
 
-// keepScreensUpToDate reads the screens on display again after each change, and the licence
-// every hour so the trial counts down while Scritto stays open.
+// keepScreensUpToDate reads the screens on display again after a change: one read at a time, then
+// a rest four times as long as the read took, so a burst of changes from sync becomes one read.
+// The licence is read every hour so the trial counts down while Scritto stays open.
 func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 	c := ui.Current()
 	c.Post(store.readScreensOnDisplay)
-	seen := store.scritto.LatestChangeNumber()
 	go func() {
+		seen := store.scritto.LatestChangeNumber()
 		for ctx.Err() == nil {
 			seen = store.scritto.WaitUntilSomethingChanges(ctx, seen)
 			store.showDueNotifications()
 			store.openDraftsWrittenByAIApps(c)
-			c.Post(store.readScreensOnDisplay)
+			readTook := make(chan time.Duration, 1)
+			c.Post(func() {
+				started := time.Now()
+				store.readScreensOnDisplay()
+				readTook <- time.Since(started)
+			})
+			select {
+			case took := <-readTook:
+				restFor(ctx, 4*took)
+			case <-ctx.Done():
+			}
 		}
 	}()
 	go func() {
@@ -123,6 +134,15 @@ func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+func restFor(ctx context.Context, duration time.Duration) {
+	timer := time.NewTimer(duration)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
 }
 
 func (store *appStore) openDraftsWrittenByAIApps(c *ui.Context) {
