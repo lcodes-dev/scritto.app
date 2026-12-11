@@ -95,22 +95,11 @@ func OpenScritto(profileFolder string) (*Scritto, error) {
 	}, nil
 }
 
-// PretendTheTimeIs makes every screen and the demo mailbox use this time instead of the
-// clock, so tests and screenshots always look the same.
-func (scritto *Scritto) PretendTheTimeIs(now time.Time) {
-	scritto.fixedTime = &now
-}
-
 func (scritto *Scritto) now() time.Time {
 	if scritto.fixedTime != nil {
 		return *scritto.fixedTime
 	}
 	return time.Now()
-}
-
-// KeepPasswordsInMemory is for tests: nothing goes to the Keychain.
-func (scritto *Scritto) KeepPasswordsInMemory() {
-	scritto.secrets = NewInMemorySecrets()
 }
 
 func (scritto *Scritto) announceChange() {

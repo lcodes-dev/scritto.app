@@ -219,15 +219,6 @@ func licenceCheckingKey() ed25519.PublicKey {
 	return publicKey
 }
 
-// makeLicenceCode is a code for text, signed with the key whose seed is seed.
-func makeLicenceCode(seed []byte, text string) (string, error) {
-	if len(seed) != ed25519.SeedSize {
-		return "", errors.New("That isn't a signing key.")
-	}
-	signature := ed25519.Sign(ed25519.NewKeyFromSeed(seed), []byte(text))
-	return licenceBase64.EncodeToString([]byte(text)) + "." + licenceBase64.EncodeToString(signature), nil
-}
-
 // thisComputer names this computer to the licence server without saying anything about
 // it: a hash of the id the system gives the hardware (the Mac's platform UUID,
 // Linux's machine-id). Without one, a random id kept in the settings.

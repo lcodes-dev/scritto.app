@@ -2,7 +2,6 @@ package core
 
 import (
 	"errors"
-	"sync"
 
 	"github.com/egoist/mygo"
 )
@@ -37,38 +36,4 @@ func (KeychainSecrets) Read(accountID string) (string, error) {
 
 func (KeychainSecrets) Remove(accountID string) error {
 	return mygo.Secrets.Service(keychainService).Delete(accountID)
-}
-
-// InMemorySecrets are for tests and throwaway profiles: forgotten when the app quits.
-type InMemorySecrets struct {
-	lock    sync.Mutex
-	secrets map[string]string
-}
-
-func NewInMemorySecrets() *InMemorySecrets {
-	return &InMemorySecrets{secrets: map[string]string{}}
-}
-
-func (memory *InMemorySecrets) Save(accountID string, secret string) error {
-	memory.lock.Lock()
-	defer memory.lock.Unlock()
-	memory.secrets[accountID] = secret
-	return nil
-}
-
-func (memory *InMemorySecrets) Read(accountID string) (string, error) {
-	memory.lock.Lock()
-	defer memory.lock.Unlock()
-	secret, found := memory.secrets[accountID]
-	if !found {
-		return "", errors.New("the password is missing")
-	}
-	return secret, nil
-}
-
-func (memory *InMemorySecrets) Remove(accountID string) error {
-	memory.lock.Lock()
-	defer memory.lock.Unlock()
-	delete(memory.secrets, accountID)
-	return nil
 }

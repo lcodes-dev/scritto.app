@@ -631,8 +631,3 @@ func (scritto *Scritto) listEventsForApp(from string, until string) (string, err
 func removeFileQuietly(path string) {
 	_ = os.Remove(path)
 }
-
-// UseMCPPort is for tests: the MCP server listens on this port instead.
-func (scritto *Scritto) UseMCPPort(port int) {
-	scritto.mcpPort = port
-}

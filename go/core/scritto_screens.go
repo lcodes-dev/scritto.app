@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -267,15 +266,6 @@ func (scritto *Scritto) SaveDraftHTML(draftID string, html string) error {
 
 func (scritto *Scritto) AddAttachmentToDraft(draftID string, fileName string, contentType string, content []byte) error {
 	return addDraftAttachment(scritto.changes, draftID, fileName, contentType, content)
-}
-
-// ReadDroppedFile is the bytes of a file dropped from the file manager, by its file: URL.
-func (scritto *Scritto) ReadDroppedFile(address string) ([]byte, error) {
-	parsed, err := url.Parse(address)
-	if err != nil || parsed.Scheme != "file" {
-		return nil, errors.New("This isn't a file on this computer.")
-	}
-	return os.ReadFile(parsed.Path)
 }
 
 func (scritto *Scritto) RemoveAttachmentFromDraft(attachmentID string) error {
@@ -744,12 +734,6 @@ func (scritto *Scritto) StartTrial(ctx context.Context) error {
 // UseTheBundleModelFrom downloads the bundle model from modelAddress once Scritto is licensed, and sorts mail with it.
 func (scritto *Scritto) UseTheBundleModelFrom(modelAddress string) {
 	scritto.bundleModelAddress = modelAddress
-}
-
-// UseLicenceServer is for tests: asks this licence server instead of Scritto's, as this computer.
-func (scritto *Scritto) UseLicenceServer(licenceServer string, computer string) {
-	scritto.licenceServer = licenceServer
-	scritto.computer = computer
 }
 
 func (scritto *Scritto) ReadSettingsScreen() (SettingsScreen, error) {

@@ -202,16 +202,6 @@ func (scritto *Scritto) keepSendingOutbox(ctx context.Context) {
 	}
 }
 
-// SendOutboxWithoutWaiting sends every email in the outbox, also those still waiting for Undo.
-func (scritto *Scritto) SendOutboxWithoutWaiting(ctx context.Context) error {
-	draftIDs, err := draftsDueToSend(scritto.screens, time.Now().AddDate(100, 0, 0))
-	if err != nil {
-		return err
-	}
-	scritto.sendEmails(ctx, draftIDs)
-	return nil
-}
-
 // sendEmails keeps a problem on the draft, which stays a draft, with the problem shown on Today.
 func (scritto *Scritto) sendEmails(ctx context.Context, draftIDs []string) {
 	for _, draftID := range draftIDs {
@@ -446,33 +436,6 @@ func (scritto *Scritto) syncJmapAccountUntilItFails(ctx context.Context, account
 	return hasSynced, nil
 }
 
-// SyncAccountOnce is one sync pass for an account, without waiting for news afterwards.
-func (scritto *Scritto) SyncAccountOnce(ctx context.Context, accountID string) error {
-	client, err := scritto.connectToJmapServer(ctx, accountID)
-	if err != nil {
-		return err
-	}
-	if client != nil {
-		err = syncJmapAccount(scritto, accountID, client)
-	} else {
-		session, signInError := scritto.signInToServer(ctx, accountID)
-		if signInError != nil {
-			return signInError
-		}
-		abilities, abilitiesError := readServerAbilities(session)
-		if abilitiesError != nil {
-			session.Close()
-			return abilitiesError
-		}
-		err = syncAccount(scritto, accountID, session, abilities)
-		session.Logout()
-	}
-	if err != nil {
-		return err
-	}
-	return scritto.finishSyncPass(accountID)
-}
-
 // finishSyncPass notes that the account synced and looks up the brand logos of senders new to it.
 func (scritto *Scritto) finishSyncPass(accountID string) error {
 	if err := recordAccountSyncResult(scritto.changes, accountID, nil); err != nil {
@@ -621,36 +584,6 @@ func (scritto *Scritto) AddPasswordAccount(ctx context.Context, newAccount NewPa
 	scritto.announceChange()
 	scritto.startSyncingAccount(accountID)
 	return nil
-}
-
-// AddTestAccount adds an account for a test server on this computer, without checking it.
-func (scritto *Scritto) AddTestAccount(imapPort int, smtpPort int, emailAddress string, password string) (string, error) {
-	server, err := mailServerForNewAccount(NewPasswordAccount{
-		Provider: "imap", EmailAddress: emailAddress, Password: password,
-		IMAPHost: "127.0.0.1", IMAPPort: imapPort, SMTPHost: "127.0.0.1", SMTPPort: smtpPort,
-	})
-	if err != nil {
-		return "", err
-	}
-	accountID, err := insertAccount(scritto.changes, server)
-	if err != nil {
-		return "", err
-	}
-	return accountID, scritto.secrets.Save(accountID, password)
-}
-
-// AddTestJmapAccount adds an account for a JMAP test server on this computer, without checking it.
-func (scritto *Scritto) AddTestJmapAccount(sessionAddress string, emailAddress string, token string) (string, error) {
-	server, err := mailServerForNewAccount(NewPasswordAccount{Provider: "fastmail", EmailAddress: emailAddress, Password: token})
-	if err != nil {
-		return "", err
-	}
-	server.JMAPSessionAddress = sessionAddress
-	accountID, err := insertAccount(scritto.changes, server)
-	if err != nil {
-		return "", err
-	}
-	return accountID, scritto.secrets.Save(accountID, token)
 }
 
 // StartBrowserSignIn returns the address of the provider's sign-in page ("gmail", "outlook" or

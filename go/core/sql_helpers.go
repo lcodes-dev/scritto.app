@@ -39,13 +39,6 @@ func queryOptional(runner sqlRunner, query string, arguments []any, targets ...a
 	return err == nil, err
 }
 
-func boolAsInteger(value bool) int {
-	if value {
-		return 1
-	}
-	return 0
-}
-
 // queryAll reads every row with read; no rows is an empty list, not nil.
 func queryAll[Row any](runner sqlRunner, read func(rows *sql.Rows) (Row, error), query string, arguments ...any) ([]Row, error) {
 	rows, err := runner.Query(query, arguments...)

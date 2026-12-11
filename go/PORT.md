@@ -6,8 +6,8 @@ MyGo (https://mygo.run, v1.0.0-beta.10) native UI. `main` is untouched.
 ## Layout
 
 - `go/` the Go module (`scritto`). Build with Go 1.27.3+, no cgo.
-- `go/cmd/spike` the first check of MyGo: three panes and a WebKit pane
-  showing HTML mail with remote loads blocked by content rules. Works on macOS.
+- `go/cmd/scritto` the app, `go/cmd/scritto-mcp` the bridge Claude Code and Codex start.
+- `go/core` everything but the window; `go/screens` the window, in MyGo.
 
 ## What MyGo gives, checked
 

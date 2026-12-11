@@ -46,11 +46,6 @@ func Parse(raw []byte) (*Message, bool) {
 	return message, true
 }
 
-// Header returns the first header of that name, unfolded and decoded.
-func (message *Message) Header(name string) (string, bool) {
-	return message.Headers.Get(name)
-}
-
 func (message *Message) Subject() (string, bool) {
 	return message.Headers.Get("Subject")
 }

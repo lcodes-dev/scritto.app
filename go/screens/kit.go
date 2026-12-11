@@ -317,12 +317,6 @@ func chipButton(label string, iconName string, dotColour string, look chipLook, 
 	})
 }
 
-func chipTrigger(label string, iconName string, dotColour string, look chipLook) ui.Element {
-	return ui.Row().Label(label).Style(chipBox(look)).Children(func() {
-		chipContent(label, iconName, dotColour, look)
-	})
-}
-
 // field is a labelled one-line text field, as on the sign-in forms.
 func field(label string, value *ui.Signal[string], placeholder string, masked bool, onSubmit func()) ui.Element {
 	return ui.Column().Style(s.Gap(4)).Children(func() {
