@@ -287,10 +287,9 @@ func (scritto *Scritto) keepBundlingWithTheModel(ctx context.Context) {
 	scritto.showBundleModelStatus("Downloading in the background, 135 MB")
 	for downloadModel(ctx, scritto.bundleModelAddress, bundleModelFiles, folder) != nil {
 		scritto.showBundleModelStatus("Couldn't download yet, tries again in an hour")
-		select {
-		case <-ctx.Done():
+		waitFor(ctx, time.Hour)
+		if ctx.Err() != nil {
 			return
-		case <-time.After(time.Hour):
 		}
 	}
 	model, err := loadBundleModel(folder)
@@ -307,10 +306,7 @@ func (scritto *Scritto) keepBundlingWithTheModel(ctx context.Context) {
 			continue
 		}
 		if !scritto.guessBundles(model, messages) {
-			select {
-			case <-ctx.Done():
-			case <-time.After(time.Minute):
-			}
+			waitFor(ctx, time.Minute)
 		}
 	}
 }

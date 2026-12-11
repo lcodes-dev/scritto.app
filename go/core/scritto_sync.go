@@ -44,6 +44,14 @@ func (scritto *Scritto) waitForWorkFromThePersonOr(ctx context.Context, seenUser
 	}
 }
 
+// waitFor waits, or stops waiting when Scritto stops.
+func waitFor(ctx context.Context, wait time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(wait):
+	}
+}
+
 // waitForUserChangeOr waits for the person to change something, at most wait.
 func (scritto *Scritto) waitForUserChangeOr(ctx context.Context, seenUserChange uint32, wait time.Duration) {
 	waitCtx, cancel := context.WithTimeout(ctx, wait)
@@ -127,10 +135,7 @@ func (scritto *Scritto) keepConnectionsInSync(ctx context.Context) {
 		for _, connectionID := range connectionIDs {
 			scritto.SyncConnection(ctx, connectionID)
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(syncConnectionsEvery):
-		}
+		waitFor(ctx, syncConnectionsEvery)
 	}
 }
 

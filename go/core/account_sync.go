@@ -27,7 +27,7 @@ func (scritto *Scritto) startSyncingAccount(accountID string) {
 // shown only when that doesn't work.
 func (scritto *Scritto) keepAccountInSync(ctx context.Context, accountID string) {
 	waitAfterProblem := 30 * time.Second
-	for {
+	for ctx.Err() == nil {
 		if !scritto.stillSyncs(accountID) {
 			scritto.lock.Lock()
 			delete(scritto.syncingAccounts, accountID)
@@ -53,7 +53,7 @@ func (scritto *Scritto) keepAccountInSync(ctx context.Context, accountID string)
 		}
 		if hasSynced {
 			waitAfterProblem = 30 * time.Second
-			time.Sleep(2 * time.Second)
+			waitFor(ctx, 2*time.Second)
 			continue
 		}
 		problem := "The server closed the connection."
