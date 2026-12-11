@@ -67,22 +67,22 @@ func readServerAbilities(session *imap.Client) (serverAbilities, error) {
 	return abilities, nil
 }
 
-// syncAccount is one full pass: send local changes, then bring every folder up to date.
-func syncAccount(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities) error {
-	folders, err := findFoldersToSync(session)
+// syncImapAccount is one full pass: send local changes, then bring every folder up to date.
+func syncImapAccount(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities) error {
+	folders, err := findImapFolders(session)
 	if err != nil {
 		return err
 	}
 	if err := saveServerFolders(scritto.changes, accountID, folders); err != nil {
 		return err
 	}
-	if err := sendPendingChanges(scritto, accountID, session, abilities); err != nil {
+	if err := sendImapPendingChanges(scritto, accountID, session, abilities); err != nil {
 		return err
 	}
 	newMailRequests := scritto.newMailRequests.Load()
 	var changedFolders []changedFolder
 	for _, folder := range folders {
-		changed, err := noteMessagesThatLeft(scritto, accountID, session, abilities, folder)
+		changed, err := noteImapMessagesThatLeft(scritto, accountID, session, abilities, folder)
 		if err != nil {
 			return err
 		}
@@ -91,7 +91,7 @@ func syncAccount(scritto *Scritto, accountID string, session *imap.Client, abili
 		}
 	}
 	for _, changed := range changedFolders {
-		isFinished, err := saveNewMessagesAndReadStates(scritto, accountID, session, abilities, changed, newMailRequests)
+		isFinished, err := saveImapNewMessagesAndReadStates(scritto, accountID, session, abilities, changed, newMailRequests)
 		if err != nil {
 			return err
 		}
@@ -104,7 +104,7 @@ func syncAccount(scritto *Scritto, accountID string, session *imap.Client, abili
 	return nil
 }
 
-func findFoldersToSync(session *imap.Client) ([]ServerFolder, error) {
+func findImapFolders(session *imap.Client) ([]ServerFolder, error) {
 	names, err := session.List()
 	if err != nil {
 		return nil, err
@@ -209,7 +209,7 @@ type pendingChange struct {
 	attempts        int
 }
 
-func sendPendingChanges(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities) error {
+func sendImapPendingChanges(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities) error {
 	changes, err := readWaitingChanges(scritto.changes, accountID)
 	if err != nil {
 		return err
@@ -354,8 +354,8 @@ func recordChangeResult(runner sqlRunner, changeID string, attemptsBefore int, c
 	return err
 }
 
-// noteMessagesThatLeft returns the folder for the second round, unless nothing changed in it.
-func noteMessagesThatLeft(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities, folder ServerFolder) (*changedFolder, error) {
+// noteImapMessagesThatLeft returns the folder for the second round, unless nothing changed in it.
+func noteImapMessagesThatLeft(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities, folder ServerFolder) (*changedFolder, error) {
 	selected, err := session.Select(folder.Name, abilities.canReportChanges)
 	if err != nil {
 		return nil, err
@@ -414,7 +414,7 @@ func noteMessagesThatLeft(scritto *Scritto, accountID string, session *imap.Clie
 	return &changedFolder{folder: folder, savedState: savedState, serverState: serverState, serverUIDs: serverUIDs}, nil
 }
 
-func saveNewMessagesAndReadStates(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities,
+func saveImapNewMessagesAndReadStates(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities,
 	changed changedFolder, newMailRequests uint32) (bool, error) {
 	folder := changed.folder
 	if _, err := session.Select(folder.Name, abilities.canReportChanges); err != nil {

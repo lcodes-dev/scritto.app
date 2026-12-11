@@ -31,11 +31,11 @@ var (
 type serverMailboxes map[string]string
 
 func syncJmapAccount(scritto *Scritto, accountID string, client *jmapClient) error {
-	mailboxes, err := findJmapMailboxes(client)
+	mailboxes, err := findJmapFolders(client)
 	if err != nil {
 		return err
 	}
-	if err := saveServerMailboxes(scritto.changes, accountID, mailboxes); err != nil {
+	if err := saveJmapFolders(scritto.changes, accountID, mailboxes); err != nil {
 		return err
 	}
 	if err := sendJmapPendingChanges(scritto, accountID, client, mailboxes); err != nil {
@@ -50,10 +50,10 @@ func syncJmapAccount(scritto *Scritto, accountID string, client *jmapClient) err
 		return err
 	}
 	if canTell {
-		if err := noteDestroyedEmails(scritto.changes, accountID, destroyedIDs); err != nil {
+		if err := noteJmapMessagesThatLeft(scritto.changes, accountID, destroyedIDs); err != nil {
 			return err
 		}
-		if err := saveEmails(scritto, accountID, client, mailboxes, changedIDs); err != nil {
+		if err := saveJmapNewMessagesAndReadStates(scritto, accountID, client, mailboxes, changedIDs); err != nil {
 			return err
 		}
 	} else {
@@ -65,7 +65,7 @@ func syncJmapAccount(scritto *Scritto, accountID string, client *jmapClient) err
 		if err != nil {
 			return err
 		}
-		if err := saveEmails(scritto, accountID, client, mailboxes, allIDs); err != nil {
+		if err := saveJmapNewMessagesAndReadStates(scritto, accountID, client, mailboxes, allIDs); err != nil {
 			return err
 		}
 		newState = jsonString(jsonAt(before, "state"))
@@ -77,7 +77,7 @@ func syncJmapAccount(scritto *Scritto, accountID string, client *jmapClient) err
 	return nil
 }
 
-func findJmapMailboxes(client *jmapClient) (serverMailboxes, error) {
+func findJmapFolders(client *jmapClient) (serverMailboxes, error) {
 	answer, err := client.call("Mailbox/get", map[string]any{"ids": nil})
 	if err != nil {
 		return nil, err
@@ -110,8 +110,8 @@ func findJmapMailboxes(client *jmapClient) (serverMailboxes, error) {
 	return mailboxes, nil
 }
 
-// saveServerMailboxes keeps them as server folders named by mailbox id, like an IMAP account's folders.
-func saveServerMailboxes(runner sqlRunner, accountID string, mailboxes serverMailboxes) error {
+// saveJmapFolders keeps them as server folders named by mailbox id, like an IMAP account's folders.
+func saveJmapFolders(runner sqlRunner, accountID string, mailboxes serverMailboxes) error {
 	if _, err := runner.Exec("DELETE FROM server_folders WHERE account_id = ?1", accountID); err != nil {
 		return err
 	}
@@ -259,8 +259,8 @@ func everyEmailID(client *jmapClient, mailboxes serverMailboxes) ([]string, erro
 	}
 }
 
-// noteDestroyedEmails: mail deleted on the server stays in Scritto; if it was in the inbox, it is archived.
-func noteDestroyedEmails(runner sqlRunner, accountID string, destroyedIDs []string) error {
+// noteJmapMessagesThatLeft: mail deleted on the server stays in Scritto; if it was in the inbox, it is archived.
+func noteJmapMessagesThatLeft(runner sqlRunner, accountID string, destroyedIDs []string) error {
 	for _, emailID := range destroyedIDs {
 		if _, err := runner.Exec(`UPDATE messages SET server_email_id = NULL,
                     mailbox = CASE WHEN mailbox = 'inbox' THEN 'archive' ELSE mailbox END
@@ -273,7 +273,7 @@ func noteDestroyedEmails(runner sqlRunner, accountID string, destroyedIDs []stri
 	return nil
 }
 
-func saveEmails(scritto *Scritto, accountID string, client *jmapClient, mailboxes serverMailboxes, emailIDs []string) error {
+func saveJmapNewMessagesAndReadStates(scritto *Scritto, accountID string, client *jmapClient, mailboxes serverMailboxes, emailIDs []string) error {
 	for _, ids := range slices.Collect(slices.Chunk(emailIDs, emailsPerGet)) {
 		answer, err := client.call("Email/get", map[string]any{"ids": ids, "properties": jmapEmailProperties})
 		if err != nil {
@@ -384,7 +384,7 @@ func sendJmapEmail(client *jmapClient, email mailmessage.OutgoingEmail) error {
 			break
 		}
 	}
-	mailboxes, err := findJmapMailboxes(client)
+	mailboxes, err := findJmapFolders(client)
 	if err != nil {
 		return err
 	}

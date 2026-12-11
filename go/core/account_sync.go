@@ -112,10 +112,10 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 		seenNewMailRequests := scritto.newMailRequests.Load()
 		var syncError error
 		if hasOnlyChangesToSend {
-			syncError = sendPendingChanges(scritto, accountID, session, abilities)
+			syncError = sendImapPendingChanges(scritto, accountID, session, abilities)
 		} else {
 			stopShowing := scritto.showSyncingNow(accountID)
-			syncError = syncAccount(scritto, accountID, session, abilities)
+			syncError = syncImapAccount(scritto, accountID, session, abilities)
 			stopShowing()
 		}
 		if syncError != nil {

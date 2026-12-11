@@ -55,7 +55,7 @@ func (scritto *Scritto) SyncAccountOnce(ctx context.Context, accountID string) e
 			session.Close()
 			return abilitiesError
 		}
-		err = syncAccount(scritto, accountID, session, abilities)
+		err = syncImapAccount(scritto, accountID, session, abilities)
 		session.Logout()
 	}
 	if err != nil {
