@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 
 	"scritto/mailmessage"
 )
@@ -304,6 +305,23 @@ func (scritto *Scritto) CheckForNewMail() error {
 	scritto.newMailRequests.Add(1)
 	scritto.announceChangeByPerson()
 	return nil
+}
+
+// CheckForNewMailIn asks one account's server for new mail now.
+func (scritto *Scritto) CheckForNewMailIn(accountID string) {
+	scritto.startSyncingAccount(accountID)
+	requests, _ := scritto.accountNewMailRequests.LoadOrStore(accountID, &atomic.Uint32{})
+	requests.(*atomic.Uint32).Add(1)
+	scritto.announceChangeByPerson()
+}
+
+// newMailRequestsOf counts the person's asks for new mail that this account answers.
+func (scritto *Scritto) newMailRequestsOf(accountID string) uint32 {
+	count := scritto.newMailRequests.Load()
+	if requests, found := scritto.accountNewMailRequests.Load(accountID); found {
+		count += requests.(*atomic.Uint32).Load()
+	}
+	return count
 }
 
 // PauseSyncing pauses syncing the account (Scritto stops talking to its server at

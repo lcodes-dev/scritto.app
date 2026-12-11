@@ -87,7 +87,8 @@ func readInboxInBackground() {
 // clearFilters clears the search and the filter chips; the account and bundle shown stay.
 func clearFilters() {
 	changeFilters(func(filters *core.InboxFilters) {
-		*filters = core.InboxFilters{Bundle: filters.Bundle, AccountID: filters.AccountID, ShowsSpam: filters.ShowsSpam}
+		*filters = core.InboxFilters{Bundle: filters.Bundle, AccountID: filters.AccountID, ShowsSpam: filters.ShowsSpam,
+			ShowsDone: filters.ShowsDone, HidesDone: filters.HidesDone}
 	})
 }
 
@@ -346,6 +347,9 @@ func inboxRowActions(row core.InboxRow) {
 	if row.IsInInbox && !row.IsSpam {
 		button("Done", func() { store.perform(core.UserAction{Type: "archiveConversation", ConversationID: conversation}) },
 			buttonOptions{icon: "done", look: quiet, hideLabel: true, hint: "Done"})
+	} else if !row.IsSpam {
+		button("Back to the inbox", func() { store.perform(core.UserAction{Type: "moveConversationToInbox", ConversationID: conversation}) },
+			buttonOptions{icon: "inbox", look: quiet, hideLabel: true, hint: "Not done: back to the inbox"})
 	}
 	if row.IsSpam {
 		button("Not spam", func() {
@@ -386,6 +390,12 @@ func inboxRowContent(row core.InboxRow, label string, unread bool) {
 				}).Style(s.FontSize(13.5), nameStyle, s.SingleLine(true), s.Grow(1))
 				if row.HasAttachments {
 					icon("attachment", 13, colors.faint)
+				}
+				if !row.IsInInbox && !row.IsSpam {
+					ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Radius(6), s.Padding(1, 6), s.Background(colors.selected)).Children(func() {
+						icon("done", 11, colors.mutedForeground)
+						ui.Text("Done").Style(textStyle(11.5, colors.mutedForeground))
+					})
 				}
 				timeStyle := s.TextColor(colors.faint)
 				if unread {
@@ -511,7 +521,7 @@ func filterBar() {
 	})
 	anyFilterIsOn := func() bool {
 		chosen := store.filters.Get()
-		return chosen.OnlyWithAttachments || chosen.HidesDone || len(chosen.People) > 0 || chosen.Year != nil || chosen.SearchText != "" || searchText.Get() != ""
+		return chosen.OnlyWithAttachments || len(chosen.People) > 0 || chosen.Year != nil || chosen.SearchText != "" || searchText.Get() != ""
 	}
 	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(0, 20), s.BorderWidth(0, 0, 1, 0),
 		s.BorderColor(colors.border)).Children(func() {
@@ -521,13 +531,13 @@ func filterBar() {
 		filterToggleChip("Attachment", "attachment", "Only with attachments",
 			func() bool { return store.filters.Get().OnlyWithAttachments },
 			func(filters *core.InboxFilters) { filters.OnlyWithAttachments = !filters.OnlyWithAttachments })
-		ui.Show(func() bool {
-			chosen := store.filters.Get()
-			return !chosen.ShowsSpam && (chosen.SearchText != "" || chosen.Year != nil || len(chosen.People) > 0)
-		}, func() {
-			filterToggleChip("Hide done", "done", "Hide mail that is done",
-				func() bool { return store.filters.Get().HidesDone },
-				func(filters *core.InboxFilters) { filters.HidesDone = !filters.HidesDone })
+		ui.Show(func() bool { return !store.filters.Get().ShowsSpam }, func() {
+			filterToggleChip("Done", "done", "Show done mail",
+				func() bool { return store.filters.Get().ShowsDone },
+				func(filters *core.InboxFilters) {
+					filters.ShowsDone = !filters.ShowsDone
+					filters.HidesDone = !filters.ShowsDone
+				})
 		})
 		ui.Spacer()
 		ui.Row().Style(s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(2)).Children(func() {

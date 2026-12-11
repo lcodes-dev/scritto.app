@@ -72,6 +72,15 @@ func TestTakeScreenshots(t *testing.T) {
 			t.Fatal(err)
 		}
 		save("02-inbox-row-actions")
+		if err := tt.Click("Show done mail"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
+		save("02-inbox-with-done")
+		if err := tt.Click("Show done mail"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
 		if err := tt.Click("Show spam"); err != nil {
 			t.Fatal(err)
 		}

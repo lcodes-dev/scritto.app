@@ -20,6 +20,7 @@ import (
 type ConversationScreen struct {
 	ConversationID string `json:"conversationId"`
 	Subject        string `json:"subject"`
+	AccountID      string `json:"accountId"`
 	AccountName    string `json:"accountName"`
 	AccountColor   string `json:"accountColor"`
 	IsUnread       bool   `json:"isUnread"`
@@ -172,8 +173,8 @@ func readConversationScreen(runner sqlRunner, savedMessages *savedMessageFiles, 
 	first, newest := storedMessages[0], storedMessages[len(storedMessages)-1]
 
 	screen := ConversationScreen{ConversationID: conversationID, Subject: first.subject}
-	err = runner.QueryRow(`SELECT display_name, color FROM accounts JOIN messages ON messages.account_id = accounts.id
-         WHERE messages.id = ?1`, first.messageID).Scan(&screen.AccountName, &screen.AccountColor)
+	err = runner.QueryRow(`SELECT accounts.id, display_name, color FROM accounts JOIN messages ON messages.account_id = accounts.id
+         WHERE messages.id = ?1`, first.messageID).Scan(&screen.AccountID, &screen.AccountName, &screen.AccountColor)
 	if err != nil {
 		return nil, err
 	}

@@ -81,7 +81,7 @@ func newStore(scritto *core.Scritto) *appStore {
 	made.licence = screenSignal(licence)
 	made.hasAccounts = ui.NewSignal(hasAccounts)
 	made.page = ui.NewSignal(todayPage)
-	made.filters = screenSignal(core.InboxFilters{})
+	made.filters = screenSignal(core.InboxFilters{HidesDone: true})
 	made.archivedAccount = ui.NewSignal[*string](nil)
 	made.sidebar = screenSignal(core.SidebarScreen{})
 	made.today = screenSignal(core.TodayScreen{})
@@ -224,6 +224,27 @@ func (store *appStore) showConfirmation(text string) {
 
 func (store *appStore) dismissConfirmation() {
 	store.confirmation.Set(nil)
+}
+
+// checkForNewMailHere is Cmd+R: the open conversation's account, else the account whose inbox
+// shows, else every account.
+func (store *appStore) checkForNewMailHere() {
+	accountID := ""
+	if conversation := shownConversation(); conversation != nil {
+		accountID = conversation.AccountID
+	} else if chosen := store.filters.Peek().AccountID; chosen != nil && store.page.Peek() == inboxPage {
+		accountID = *chosen
+	}
+	if accountID == "" {
+		store.checkForNewMail()
+		return
+	}
+	store.scritto.CheckForNewMailIn(accountID)
+	name := "this account"
+	if account := accountWithID(&accountID); account != nil {
+		name = account.EmailAddress
+	}
+	store.showConfirmation("Checking " + name + " for new mail…")
 }
 
 func (store *appStore) checkForNewMail() {

@@ -37,7 +37,9 @@ type InboxFilters struct {
 	Bundle *string `json:"bundle"`
 	// ShowsSpam lists the mail marked as spam instead of the rest, which leaves spam out.
 	ShowsSpam bool `json:"showsSpam"`
-	// HidesDone leaves out mail no longer in the inbox, where a search or a person also finds it.
+	// ShowsDone also lists the inbox's done mail, which the inbox otherwise leaves out.
+	ShowsDone bool `json:"showsDone"`
+	// HidesDone leaves done mail out where a search, a year or a person would also find it.
 	HidesDone bool `json:"hidesDone"`
 }
 
@@ -137,6 +139,10 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 	searchesAllMail := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil &&
 		(filters.Year != nil || len(filters.People) > 0)
 	showsSpam := filters.ShowsSpam && view == InboxViewInbox
+	showsDone := filters.ShowsDone && view == InboxViewInbox && !showsSpam
+	if showsDone && searchQuery == nil && filters.Bundle == nil {
+		searchesAllMail = true
+	}
 	isWholeInbox := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil && !searchesAllMail && !showsSpam
 	nowInSeconds := now.Unix()
 	query := inboxQuery{conditions: []string{"NOT conversations.is_from_blocked_sender"}, order: "conversations.shown_at DESC", isWholeInbox: isWholeInbox}
@@ -156,6 +162,11 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 	case view == InboxViewInbox && searchesAllMail:
 		query.add("conversations.has_mail_outside_spam AND " + notInAnArchivedAccount)
 		query.title = "All mail"
+		query.order = "conversations.newest_received_at DESC"
+	case view == InboxViewInbox && showsDone:
+		query.add("conversations.has_mail_outside_spam AND " + notInAnArchivedAccount)
+		query.add("conversations.bundle = ?", *filters.Bundle)
+		query.title = bundleName(*filters.Bundle)
 		query.order = "conversations.newest_received_at DESC"
 	case view == InboxViewInbox:
 		query.add("conversations.is_in_inbox = 1 AND conversations.shown_at <= ? AND "+notInAnArchivedAccount, nowInSeconds)
@@ -202,7 +213,7 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 	if start, end, isRange := dateRange(filters.Year, filters.Month, now); isRange {
 		query.add("conversations.newest_received_at >= ? AND conversations.newest_received_at < ?", start, end)
 	}
-	if filters.HidesDone && !showsSpam {
+	if filters.HidesDone && !showsDone && !showsSpam && view == InboxViewInbox && (searchQuery != nil || searchesAllMail) {
 		query.add("conversations.is_in_inbox = 1")
 	}
 	if filters.OnlyUnread {

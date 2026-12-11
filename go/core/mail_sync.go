@@ -80,7 +80,7 @@ func syncImapAccount(scritto *Scritto, accountID string, session *imap.Client, a
 	if err := sendImapPendingChanges(scritto, accountID, session, abilities); err != nil {
 		return err
 	}
-	newMailRequests := scritto.newMailRequests.Load()
+	newMailRequests := scritto.newMailRequestsOf(accountID)
 	var changedFolders []changedFolder
 	for _, folder := range folders {
 		changed, err := noteImapMessagesThatLeft(scritto, accountID, session, abilities, folder)
@@ -453,7 +453,7 @@ func saveImapNewMessagesAndReadStates(scritto *Scritto, accountID string, sessio
 			scritto.announceChange()
 		}
 		// The folder's state is not saved, so the next pass fetches the rest.
-		if folder.Mailbox != "inbox" && scritto.newMailRequests.Load() != newMailRequests {
+		if folder.Mailbox != "inbox" && scritto.newMailRequestsOf(accountID) != newMailRequests {
 			return false, nil
 		}
 	}

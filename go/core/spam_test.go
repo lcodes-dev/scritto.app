@@ -33,7 +33,7 @@ func TestMailTheServerOrDMARCCallsSpamGoesToSpam(t *testing.T) {
 	expectEqual(t, mailboxOf(spamTestEmail("6@x", "friend@example.com", "X-Spam-Flag: YES\r\n")), "inbox")
 }
 
-func TestSpamIsLeftOutOfSearchesAndShownOnItsOwn(t *testing.T) {
+func TestSpamAndDoneMailAreLeftOutUnlessAskedFor(t *testing.T) {
 	database := newMailStoreDatabase(t)
 	folder := t.TempDir()
 	save := func(messageID string, mailbox string) {
@@ -54,6 +54,7 @@ func TestSpamIsLeftOutOfSearchesAndShownOnItsOwn(t *testing.T) {
 	}
 	expectEqual(t, subjects(InboxFilters{SearchText: "Offer"}), "Offer kept@x,Offer done@x")
 	expectEqual(t, subjects(InboxFilters{SearchText: "Offer", HidesDone: true}), "Offer kept@x")
+	expectEqual(t, subjects(InboxFilters{ShowsDone: true}), "Offer kept@x,Offer done@x")
 	expectEqual(t, subjects(InboxFilters{ShowsSpam: true}), "Offer junk@x")
 	expectEqual(t, subjects(InboxFilters{ShowsSpam: true, SearchText: "Offer"}), "Offer junk@x")
 }

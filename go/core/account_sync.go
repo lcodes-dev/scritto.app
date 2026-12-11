@@ -109,7 +109,7 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 	hasOnlyChangesToSend := false
 	for ctx.Err() == nil {
 		seenUserChange := scritto.userChangeNumber.current()
-		seenNewMailRequests := scritto.newMailRequests.Load()
+		seenNewMailRequests := scritto.newMailRequestsOf(accountID)
 		var syncError error
 		if hasOnlyChangesToSend {
 			syncError = sendImapPendingChanges(scritto, accountID, session, abilities)
@@ -127,7 +127,7 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 		hasSynced = true
 		thereIsWorkForThisAccount := func() bool {
 			hasChanges, _ := accountHasWaitingChanges(scritto.screens, accountID)
-			return hasChanges || scritto.newMailRequests.Load() != seenNewMailRequests
+			return hasChanges || scritto.newMailRequestsOf(accountID) != seenNewMailRequests
 		}
 		var isWokenByThePerson bool
 		if canIdle {
@@ -137,7 +137,7 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 		} else {
 			isWokenByThePerson = scritto.waitForWorkFromThePersonOr(ctx, seenUserChange, checkWithoutIdleEvery, thereIsWorkForThisAccount)
 		}
-		hasOnlyChangesToSend = isWokenByThePerson && scritto.newMailRequests.Load() == seenNewMailRequests
+		hasOnlyChangesToSend = isWokenByThePerson && scritto.newMailRequestsOf(accountID) == seenNewMailRequests
 	}
 	return hasSynced, nil
 }
@@ -167,7 +167,7 @@ func (scritto *Scritto) idleUntilNewsOrWork(ctx context.Context, session *imap.C
 func (scritto *Scritto) syncJmapAccountUntilItFails(ctx context.Context, accountID string, client *jmapClient) (hasSynced bool, err error) {
 	for ctx.Err() == nil {
 		seenUserChange := scritto.userChangeNumber.current()
-		seenNewMailRequests := scritto.newMailRequests.Load()
+		seenNewMailRequests := scritto.newMailRequestsOf(accountID)
 		stopShowing := scritto.showSyncingNow(accountID)
 		syncError := syncJmapAccount(scritto, accountID, client)
 		stopShowing()
@@ -180,7 +180,7 @@ func (scritto *Scritto) syncJmapAccountUntilItFails(ctx context.Context, account
 		hasSynced = true
 		scritto.waitForWorkFromThePersonOr(ctx, seenUserChange, syncJmapAccountsEvery, func() bool {
 			hasChanges, _ := accountHasWaitingChanges(scritto.screens, accountID)
-			return hasChanges || scritto.newMailRequests.Load() != seenNewMailRequests
+			return hasChanges || scritto.newMailRequestsOf(accountID) != seenNewMailRequests
 		})
 	}
 	return hasSynced, nil

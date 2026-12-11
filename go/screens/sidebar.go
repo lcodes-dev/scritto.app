@@ -149,7 +149,7 @@ func syncStatus() {
 	footStyle := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.Padding(10),
 		s.Hover(s.Background(colors.sidebarHover)))
 	ui.Show(func() bool { return accountWithProblem() == nil }, func() {
-		ui.ButtonBase().Label("Check for new mail").Tooltip("Check for new mail (" + ui.ShortcutText(ui.Shift|ui.Cmd, ui.KeyN) + ")").OnClick(store.checkForNewMail).
+		ui.ButtonBase().Label("Check for new mail").Tooltip("Check for new mail (" + ui.ShortcutText(ui.Cmd, ui.KeyR) + " where you are, " + ui.ShortcutText(ui.Shift|ui.Cmd, ui.KeyN) + " everywhere)").OnClick(store.checkForNewMail).
 			Style(footStyle).Children(func() {
 			ui.Show(isSyncing, func() {
 				icon("sync", 12, colors.sidebarMuted)

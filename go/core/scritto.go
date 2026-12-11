@@ -25,8 +25,10 @@ type Scritto struct {
 	changeNumber     *changeCounter
 	userChangeNumber *changeCounter
 	// newMailRequests goes up each time the person asks for new mail, so a long sync of a
-	// big folder stops for a moment and fetches the inbox first.
-	newMailRequests atomic.Uint32
+	// big folder stops for a moment and fetches the inbox first; accountNewMailRequests goes
+	// up for one account when the person asks for its new mail only.
+	newMailRequests        atomic.Uint32
+	accountNewMailRequests sync.Map
 
 	lock sync.Mutex
 	// syncingAccounts are the accounts with a sync loop, once syncing started (nil before).
