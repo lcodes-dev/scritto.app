@@ -19,15 +19,25 @@ func addFromEmailPopover(label string, messageID func() string, subject func() s
 	ui.Watch(isOpen.Get, func(open bool, _ bool) {
 		if !open {
 			making.Set("choice")
+			return
 		}
+		selectionWhenAddOpened.Set(selectedInEmail.Peek())
 	})
 	trigger := popupTrigger(label, "add", quiet, isOpen, false)
+	trigger.Style(s.When(func() bool { return selectedInEmail.Get().text != "" }, s.Of(s.Background(colors.primarySoft))))
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
 		keepLetterKeysOutOf(panel)
 		panel.Style(popoverPanelStyle(300))
 		ui.DynamicOn(making.Get, func(shownPart string) {
 			switch shownPart {
 			case "choice":
+				if selected := selectionWhenAddOpened.Peek().text; selected != "" {
+					ui.Row().Style(s.Gap(6), s.Padding(4, 8, 6, 8), s.Align(s.Start)).Children(func() {
+						icon("quote", 13, colors.faint)
+						ui.Text("“"+selected+"”").Style(textStyle(12.5, colors.mutedForeground), s.MaxLines(2), s.Grow(1), s.MinWidth(0))
+					})
+					popoverDivider()
+				}
 				popoverRow("To-do", "with a day", "", func() { making.Set("todo") })
 				popoverRow("Event", "in the calendar", "", func() { making.Set("event") })
 				popoverRow("Reminder", "at a time", "", func() { making.Set("reminder") })

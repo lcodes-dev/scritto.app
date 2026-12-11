@@ -135,7 +135,7 @@ func emailInAppColors(theme *ui.Theme) string {
       reportAsked = setTimeout(() => { location.href = 'scritto:selection'; }, 200);
     });
   }
-  selectionStyle.textContent = '::selection { background: ' + selection + '; }';
+  selectionStyle.textContent = '::selection, ::selection:window-inactive { background: ' + selection + '; }';
   const parse = (value) => {
     const numbers = (value.match(/[\d.]+/g) || []).map(Number);
     if (numbers.length < 3) return null;

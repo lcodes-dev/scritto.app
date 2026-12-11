@@ -128,8 +128,12 @@ func TestTakeScreenshots(t *testing.T) {
 		if email, found := tt.Find("Email"); found {
 			tt.Drag(ui.Point{X: email.X + 1, Y: email.Y + 12}, ui.Point{X: email.X + 330, Y: email.Y + 12})
 			tt.Advance(100 * time.Millisecond)
+			if err := tt.Click("Add"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(100 * time.Millisecond)
 			save("09-conversation-selection")
-			if err := tt.Click("To-do from the selection"); err != nil {
+			if err := tt.Click("To-do, with a day"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Advance(100 * time.Millisecond)

@@ -283,12 +283,24 @@ func conversationHeader() {
 				store.performAndClose(core.UserAction{Type: "bringConversationBackFromLater", ConversationID: conversationID})
 			}, buttonOptions{icon: "inbox", look: quiet, hint: "Back to the inbox now"})
 		})
-		addFromEmailPopover("Add", func() string { return shown().ShownMessage.MessageID }, func() string { return shown().Subject },
-			func() []core.LinkedItem { return shown().IssuesToLink }, func() {
-				messageID := shown().ShownMessage.MessageID
-				startNote(&messageID, "")
-			})
-		ui.DynamicOn(selectedInEmail.Get, selectionActions)
+		addFromEmailPopover("Add", func() string {
+			if selection := selectionWhenAddOpened.Peek(); selection.text != "" {
+				return selection.messageID
+			}
+			return shown().ShownMessage.MessageID
+		}, func() string {
+			if selection := selectionWhenAddOpened.Peek(); selection.text != "" {
+				return selection.text
+			}
+			return shown().Subject
+		}, func() []core.LinkedItem { return shown().IssuesToLink }, func() {
+			selection := selectionWhenAddOpened.Peek()
+			messageID := shown().ShownMessage.MessageID
+			if selection.text != "" {
+				messageID = selection.messageID
+			}
+			startNote(&messageID, selection.text)
+		})
 		ui.Spacer()
 		ui.Show(func() bool {
 			chosen := store.filters.Get()
