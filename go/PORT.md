@@ -115,6 +115,17 @@ logos are looked up at the end of each sync pass.
 | Search    | –          | 52   |
 | Filter choices (person typed) | – | 113 |
 
+Phase 3, quiet sync. A loop woken by the person first asks the database whether the change is
+for it: an IMAP account leaves IDLE only for its own waiting changes or Check for new mail, and
+then sends just those changes (no folder walk); a JMAP account does its pass only then; calendars
+sync only when an event waits to upload (deletions keep their timer). Access tokens are kept until
+a minute before they expire, the calendar home is found once and kept on the account, an event
+the server refuses keeps the reason (shown in the event panel) while the others go, IMAP commands
+give up after a minute (five when fetching bodies), and a folder's read states and departures are
+saved in one transaction. Ported from the Rust tests: JMAP sync (fake JMAP server) and calendar
+sync (fake CalDAV server). New tests: archiving while idle sends one move and no LIST, opening an
+unread email sends one STORE, ticking a to-do or flipping a setting asks no server anything.
+
 ### For Lorenzo to confirm on the Mac
 
 - A reminder shows as a macOS notification (the first one asks for permission), and pressing
@@ -122,12 +133,13 @@ logos are looked up at the end of each sync pass.
 - Draft reply: Claude Code writes the reply and it opens.
 - A `mailto:` link in another app opens Scritto's composer (needs the packaged app; Linux
   unpackaged builds don't know they handle `mailto`).
+- With a real Gmail account: archiving, reading and new mail still go both ways (phase 3
+  changed when the account loop syncs; only fake servers checked it here).
 
 ## Next
 
-1. Core tests not ported yet: jmap_sync, calendars, connections, licence,
-   thunderbird_import, demo_mailbox snapshots (fake JMAP, CalDAV and work
-   servers to port from core/tests/support).
+1. Core tests not ported yet: connections, licence, thunderbird_import,
+   demo_mailbox snapshots.
 2. A run on a real Hyprland/Omarchy desktop, and Windows.
 
 Tests: the MCP server listens on another port in tests (`UseMCPPort`),

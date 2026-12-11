@@ -165,3 +165,8 @@
 - **Unsent drafts.** A draft closed without Send or Discard is kept, but no page lists it. A composer nobody typed in
   is discarded when it closes. A place that lists unsent drafts is a product decision.
 - **Update check.** The Go build has no update check yet; the Rust app has one. Belongs to the Go release work.
+- **IMAP without CONDSTORE.** Each changed folder still runs `UID SEARCH ALL`. When the folder's message count
+  equals the saved count plus the new UIDs, nothing left and the search could be skipped; that needs the second
+  round to search only the new UIDs, and a fake-server test proving a departure is still noticed.
+- **Filter popover at 60,000 messages.** Typing a person's name reads the choices on every key (about 110 ms
+  each on the cloud box). Reading after a typing pause would keep typing smooth.
