@@ -955,7 +955,13 @@ func emailBody(bodyHTML string) {
 		}
 		// A click on a link opens it in the browser instead.
 		event.PreventDefault()
-		if event.UserInitiated && (strings.HasPrefix(event.URL, "http:") || strings.HasPrefix(event.URL, "https:") || strings.HasPrefix(event.URL, "mailto:")) {
+		if !event.UserInitiated {
+			return
+		}
+		if strings.HasPrefix(event.URL, "mailto:") {
+			context.Post(func() { writeEmail(core.NewDraft{Type: "mailto", Link: event.URL}) })
+		}
+		if strings.HasPrefix(event.URL, "http:") || strings.HasPrefix(event.URL, "https:") {
 			context.Post(func() { context.OpenURL(event.URL) })
 		}
 	})

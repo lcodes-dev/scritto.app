@@ -35,6 +35,7 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		store.keepScreensUpToDate(ctx)
 		bindKeys()
 		themedWindow(colorsBackground, func() { withLetterKeys(appContent) })
+		ui.Current().Post(openWhatWaitedUntilTheAppShowed)
 	}
 }
 

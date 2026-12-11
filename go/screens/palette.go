@@ -93,7 +93,7 @@ func readQuickCapture(typed string) *core.QuickCapture {
 func addCapture(capture core.QuickCapture) func() {
 	switch chosenCaptureKind.Peek() {
 	case "event":
-		day := calendarScreen.Peek().Today
+		day := store.scritto.Today()
 		if capture.Day != nil {
 			day = *capture.Day
 		}

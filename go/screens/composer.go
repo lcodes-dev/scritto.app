@@ -11,12 +11,17 @@ import (
 // composerWindows are the emails being written in windows of their own, by draft.
 var composerWindows = map[string]*mygo.Window{}
 
+// untouchedNewDrafts are drafts started in a composer that nobody has typed in yet:
+// closing the composer discards them.
+var untouchedNewDrafts = map[string]bool{}
+
 func writeEmail(newDraft core.NewDraft) {
 	draftID, err := store.scritto.StartDraft(newDraft)
 	if err != nil {
 		store.showConfirmation(err.Error())
 		return
 	}
+	untouchedNewDrafts[draftID] = true
 	openComposer(draftID)
 }
 
@@ -34,7 +39,13 @@ func openComposer(draftID string) {
 		Content: ui.View(func() { themedWindow(func() s.Color { return colors.card }, func() { composerView(draftID) }) }),
 	})
 	composerWindows[draftID] = window
-	window.OnClosed(func() { delete(composerWindows, draftID) })
+	window.OnClosed(func() {
+		delete(composerWindows, draftID)
+		if untouchedNewDrafts[draftID] {
+			delete(untouchedNewDrafts, draftID)
+			store.scritto.DiscardDraft(draftID)
+		}
+	})
 }
 
 func closeComposer(draftID string) {
@@ -67,6 +78,7 @@ func composerView(draftID string) {
 	attachments := screenSignal(draft.Attachments)
 	showsCcAndBcc := ui.NewSignal(draft.Cc != "" || draft.Bcc != "")
 	save := func() {
+		delete(untouchedNewDrafts, draftID)
 		fields.SenderAddressID, fields.FollowUpAfterDays = senderID.Peek(), followUpAfterDays.Peek()
 		fields.To, fields.Cc, fields.Bcc, fields.Subject = to.Peek(), cc.Peek(), bcc.Peek(), subject.Peek()
 		if err := store.scritto.SaveDraft(draftID, fields); err != nil {
@@ -124,6 +136,7 @@ func composerView(draftID string) {
 		store.scritto.SaveDraftHTML(draftID, editor.asHTML()+belowAsHTML(below.Peek()))
 	}
 	backToQuickReply := func() {
+		delete(untouchedNewDrafts, draftID)
 		dockReply(draft.ReplyingToConversationID, dockedReply{draftID: draftID, html: editor.asHTML()})
 		if MainWindow != nil {
 			MainWindow.Focus()
@@ -131,6 +144,7 @@ func composerView(draftID string) {
 		closeComposer(draftID)
 	}
 	attachFiles := func(files []emailFile) {
+		delete(untouchedNewDrafts, draftID)
 		addFilesToDraft(draftID, files)
 		if saved := readDraftScreen(draftID); saved != nil {
 			attachments.Set(saved.Attachments)
@@ -220,6 +234,7 @@ func composerView(draftID string) {
 		})
 		ui.Row().Style(s.Height(52), s.Gap(6), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.Padding(0, 16), s.NoShrink(true)).Children(func() {
 			button("Send", func() {
+				delete(untouchedNewDrafts, draftID)
 				store.perform(core.UserAction{Type: "sendDraft", DraftID: draftID})
 				closeComposer(draftID)
 			}, buttonOptions{look: confirm, hint: "Undo is possible for a few seconds"})
@@ -243,6 +258,7 @@ func composerView(draftID string) {
 			})
 			ui.Spacer()
 			button("Discard", func() {
+				delete(untouchedNewDrafts, draftID)
 				store.scritto.DiscardDraft(draftID)
 				closeComposer(draftID)
 			}, buttonOptions{icon: "trash", look: quiet})

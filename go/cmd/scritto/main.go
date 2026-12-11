@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -33,15 +34,32 @@ func profileFolder() string {
 }
 
 func main() {
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	scritto, err := core.OpenScritto(profileFolder())
 	if err != nil {
 		log.Fatal(err)
 	}
+	if keyFile, ok := core.MCPKeyFileLocation(); ok {
+		scritto.KeepMCPKeyFileAt(keyFile)
+	}
+	scritto.ConnectInstalledClaudeCodeAndCodex()
 	scritto.UseTheBundleModelFrom(core.BundleModelAddress)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	screens.ShowChosenAppIcon = showAppIcon
+	mygo.App.OnSecondInstance(func([]string, string) { screens.BringTheWindowForward() })
+	mygo.App.OnNotificationClick(screens.OpenNotification)
+	mygo.App.OnOpenURL(func(address string) {
+		if strings.HasPrefix(strings.ToLower(address), "mailto:") {
+			screens.WriteEmailFromMailtoLink(address)
+		}
+	})
 	mygo.App.WhenReady(func() {
+		if err := screens.Setup(); err != nil {
+			log.Print(err)
+		}
 		if settings, err := scritto.ReadSettingsScreen(); err == nil {
 			showAppIcon(settings.AppIcon)
 		}

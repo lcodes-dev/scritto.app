@@ -96,7 +96,7 @@ func TestClaudeCodeDoesOnlyWhatEachAccountAllowsAndNeverSends(t *testing.T) {
 	scritto := must[*Scritto](t)(OpenScritto(filepath.Join(home, "profile")))
 	scritto.KeepPasswordsInMemory()
 	scritto.PretendTheTimeIs(thursdayMorning(t))
-	keyFile, _ := mcpKeyFileLocation()
+	keyFile, _ := MCPKeyFileLocation()
 	scritto.KeepMCPKeyFileAt(keyFile)
 	scritto.UseMCPPort(mcpTestPort)
 	if err := scritto.AddDemoMailbox(30); err != nil {

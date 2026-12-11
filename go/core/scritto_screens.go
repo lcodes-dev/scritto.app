@@ -692,6 +692,11 @@ func (scritto *Scritto) RemoveCalendarAccount(calendarAccountID string) error {
 	return nil
 }
 
+// Today is the day it is now, as "2026-12-04".
+func (scritto *Scritto) Today() string {
+	return dateOf(scritto.now()).String()
+}
+
 // TakeDueNotifications are reminders, to-do reminders and event alerts due now, each given once.
 func (scritto *Scritto) TakeDueNotifications() ([]DueNotification, error) {
 	// Taken also while switched off, so switching on again doesn't bring a pile of old ones.

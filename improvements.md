@@ -159,3 +159,9 @@
 - Connections sign in with a token the person makes (no browser sign-in), and import into To-do only: Linear cycle
   ends and GitHub milestones in the calendar, and hiding GitHub's notification emails about imported items, are
   still to do.
+
+## Go port: decided later
+
+- **Unsent drafts.** A draft closed without Send or Discard is kept, but no page lists it. A composer nobody typed in
+  is discarded when it closes. A place that lists unsent drafts is a product decision.
+- **Update check.** The Go build has no update check yet; the Rust app has one. Belongs to the Go release work.

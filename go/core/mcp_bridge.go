@@ -25,7 +25,7 @@ type mcpBridge struct {
 
 // RunMCPBridge passes every line of input on to Scritto and writes each answer as a line of output.
 func RunMCPBridge(input io.Reader, output io.Writer) {
-	keyFile, _ := mcpKeyFileLocation()
+	keyFile, _ := MCPKeyFileLocation()
 	bridge := &mcpBridge{keyFile: keyFile}
 	lines := bufio.NewScanner(input)
 	lines.Buffer(make([]byte, 64*1024), largestMCPRequest)

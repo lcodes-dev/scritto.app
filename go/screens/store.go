@@ -106,6 +106,8 @@ func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 	go func() {
 		for ctx.Err() == nil {
 			seen = store.scritto.WaitUntilSomethingChanges(ctx, seen)
+			store.showDueNotifications()
+			store.openDraftsWrittenByAIApps(c)
 			c.Post(store.readScreensOnDisplay)
 		}
 	}()
@@ -121,6 +123,12 @@ func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+func (store *appStore) openDraftsWrittenByAIApps(c *ui.Context) {
+	for _, draftID := range store.scritto.TakeDraftsToShow() {
+		c.Post(func() { openComposer(draftID) })
+	}
 }
 
 func (store *appStore) readLicence() {

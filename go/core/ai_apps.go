@@ -102,8 +102,8 @@ func appLabel(clientName string) string {
 	return clientName
 }
 
-// mcpKeyFileLocation is where the MCP server's port and key are kept for scritto-mcp to read.
-func mcpKeyFileLocation() (string, bool) {
+// MCPKeyFileLocation is where the MCP server's port and key are kept for scritto-mcp to read.
+func MCPKeyFileLocation() (string, bool) {
 	home := os.Getenv("HOME")
 	if home == "" {
 		return "", false
