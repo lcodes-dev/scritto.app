@@ -493,3 +493,19 @@ func passwordSignInAgain(account core.SidebarAccount, onDone func()) {
 		})
 	})
 }
+
+func switchSetting(setting string, isOn bool) {
+	reportProblem(store.scritto.SwitchSetting(setting, isOn))
+	if settings, err := store.scritto.ReadSettingsScreen(); err == nil {
+		store.settings.Set(settings)
+	}
+}
+
+func settingIsOn(setting string) bool {
+	for _, choice := range store.settings.Get().Switches {
+		if choice.Setting == setting {
+			return choice.IsOn
+		}
+	}
+	return false
+}

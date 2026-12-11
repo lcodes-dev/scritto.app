@@ -4,12 +4,13 @@ package screens
 // meeting, body and what to do with it.
 
 import (
-	"scritto/core"
 	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"scritto/core"
 )
 
 // messageBox is one email of the conversation in its own box: folded, its sender and first words;

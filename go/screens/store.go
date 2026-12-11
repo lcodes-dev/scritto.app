@@ -329,3 +329,10 @@ func (store *appStore) goBackToPreviousPlace() {
 func screenSignal[T any](value T) *ui.Signal[T] {
 	return ui.NewSignalFunc(value, func(one T, other T) bool { return reflect.DeepEqual(one, other) })
 }
+
+// reportProblem shows what went wrong, if anything did.
+func reportProblem(err error) {
+	if err != nil {
+		store.showConfirmation(err.Error())
+	}
+}

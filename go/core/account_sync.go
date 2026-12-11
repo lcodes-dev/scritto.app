@@ -6,9 +6,10 @@ package core
 import (
 	"context"
 	"errors"
-	"scritto/imap"
 	"slices"
 	"time"
+
+	"scritto/imap"
 )
 
 func (scritto *Scritto) startSyncingAccount(accountID string) {

@@ -6,7 +6,6 @@ package screens
 import (
 	"fmt"
 	"regexp"
-	"scritto/core"
 	"strings"
 	"time"
 
@@ -14,6 +13,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+
+	"scritto/core"
 )
 
 // searchWords are the words the Inbox was filtered by, which are marked in the emails that have them.
