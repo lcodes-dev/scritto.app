@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -28,6 +29,8 @@ type Scritto struct {
 	lock sync.Mutex
 	// syncingAccounts are the accounts with a sync loop, once syncing started (nil before).
 	syncingAccounts map[string]bool
+	// syncContext is the one StartSyncing was given: account loops added later stop with it too.
+	syncContext context.Context
 	// syncingNow are accounts in the middle of a sync pass, for the sidebar.
 	syncingNow            map[string]bool
 	browserSignIn         *SignInInProgress

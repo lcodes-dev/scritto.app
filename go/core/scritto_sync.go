@@ -43,6 +43,7 @@ func (scritto *Scritto) StartSyncing(ctx context.Context) error {
 	if scritto.syncingAccounts == nil {
 		scritto.syncingAccounts = map[string]bool{}
 	}
+	scritto.syncContext = ctx
 	scritto.lock.Unlock()
 	go scritto.announceTimedChanges(ctx)
 	go scritto.keepSendingOutbox(ctx)
@@ -67,7 +68,7 @@ func (scritto *Scritto) startSyncingAccount(accountID string) {
 		return
 	}
 	scritto.syncingAccounts[accountID] = true
-	go scritto.keepAccountInSync(context.Background(), accountID)
+	go scritto.keepAccountInSync(scritto.syncContext, accountID)
 }
 
 // announceTimedChanges wakes up when a conversation comes back from Later or a notification is
