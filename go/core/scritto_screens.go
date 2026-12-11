@@ -817,3 +817,14 @@ func showInFileManager(path string) error {
 	}
 	return exec.Command("xdg-open", filepath.Dir(path)).Start()
 }
+
+// FindInConversation are the conversation's messages whose sender, subject or text has every word
+// typed, each word also as the start of a longer one.
+func (scritto *Scritto) FindInConversation(conversationID string, text string) ([]string, error) {
+	query := fullTextSearchQuery(text)
+	if query == nil {
+		return nil, nil
+	}
+	return queryStrings(scritto.screens, `SELECT id FROM messages WHERE conversation_id = ?1
+         AND id IN (SELECT message_id FROM message_search WHERE message_search MATCH ?2)`, conversationID, *query)
+}

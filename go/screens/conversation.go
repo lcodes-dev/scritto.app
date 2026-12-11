@@ -51,6 +51,7 @@ func resetConversationState() {
 	imagesThatFailed = screenSignal([]string{})
 	messagesWithAddresses = screenSignal([]string{})
 	replyBeingDrafted = screenSignal[*draftingReply](nil)
+	resetConversationFind()
 }
 
 func shownConversation() *core.ConversationScreen {
@@ -73,6 +74,8 @@ func readConversationScreen(conversationID string) *core.ConversationScreen {
 func (store *appStore) showConversation(conversationID string) {
 	screen := readConversationScreen(conversationID)
 	readMessages.Set(map[string]core.ShownMessage{})
+	conversationFind.Set(conversationFinding{})
+	foundMessageIDs.Set([]string{})
 	bodiesWithImages.Set(map[string]string{})
 	openMessageIDs.Set([]string{})
 	openConversation.Set(screen)
@@ -288,7 +291,7 @@ func conversationHeader() {
 		ui.Spacer()
 		ui.Show(func() bool {
 			chosen := store.filters.Get()
-			return len(searchWords()) > 0 || len(chosen.People) > 0 || chosen.OnlyWithAttachments
+			return len(inboxSearchWords()) > 0 || len(chosen.People) > 0 || chosen.OnlyWithAttachments
 		}, func() {
 			ui.Text(func() string {
 				matching := 0
@@ -331,6 +334,7 @@ func conversationContent() {
 		ui.Show(func() bool { return len(shown().Linked) > 0 }, func() {
 			linkedLine(func() []core.LinkedItem { return shown().Linked })
 		})
+		ui.Show(func() bool { return len(shown().Messages) > 1 }, conversationFindBar)
 	})
 	ui.Show(func() bool {
 		message := shown().ShownMessage

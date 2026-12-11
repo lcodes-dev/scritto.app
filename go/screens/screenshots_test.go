@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +91,21 @@ func TestTakeScreenshots(t *testing.T) {
 			t.Fatal(err)
 		}
 		save("09-conversation")
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		for _, text := range tt.Texts() {
+			if strings.HasPrefix(text, "Me, Anna, Website quote") {
+				if err := tt.Click(text); err != nil {
+					t.Fatal(err)
+				}
+				break
+			}
+		}
+		tt.Advance(300 * time.Millisecond)
+		tt.Key(ui.Cmd, ui.KeyF)
+		tt.Type("invoices")
+		save("09-conversation-find")
+		tt.Key(0, ui.KeyEscape)
 		tt.Key(0, ui.KeyEscape)
 		tt.Key(ui.Cmd, ui.Key3)
 		tt.Frame()

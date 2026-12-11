@@ -156,8 +156,11 @@ func messageBox(message core.ConversationMessage) {
 
 // matchesFilters: the emails that don't match what the list was narrowed by show greyed.
 func matchesFilters(message core.ConversationMessage) bool {
+	if !matchesConversationFind(message) {
+		return false
+	}
 	chosen := store.filters.Get()
-	if len(searchWords()) > 0 && !hasSearchWords(message) {
+	if words := inboxSearchWords(); len(words) > 0 && !hasSearchWords(message, words) {
 		return false
 	}
 	if chosen.OnlyWithAttachments && len(message.AttachmentNames) == 0 {

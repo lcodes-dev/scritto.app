@@ -268,7 +268,7 @@ func previewOf(bodyText string) string {
 		}
 		words = append(words, strings.Fields(withoutInvisibleCharacters(html.UnescapeString(line)))...)
 	}
-	collapsed := []rune(strings.Join(words, " "))
+	collapsed := []rune(withoutQuotedMail(strings.Join(words, " ")))
 	if len(collapsed) > 200 {
 		collapsed = collapsed[:200]
 	}
@@ -294,6 +294,15 @@ func withoutInvisibleCharacters(text string) string {
 	return string(kept)
 }
 
+// quotedMailStart is where a reply's quote of earlier mail starts: "On … wrote:" in the usual
+// languages, or an "Original Message" line.
+var quotedMailStart = regexp.MustCompile(`(?i)(\b(On|Il|Le|Am|El|Op|Em|Den)\s.{4,250}?\s(wrote|ha scritto|a écrit|schrieb|escribió|schreef|escreveu|skrev)\s?:|-{2,}\s*(Original Message|Messaggio originale|Message d'origine|Ursprüngliche Nachricht|Mensaje original)).*$`)
+
+// withoutQuotedMail is the text before the quote of earlier mail.
+func withoutQuotedMail(text string) string {
+	return strings.TrimSpace(quotedMailStart.ReplaceAllString(text, ""))
+}
+
 // cutOffHTMLCode is an HTML code that an older preview cut in half at its end.
 var cutOffHTMLCode = regexp.MustCompile(`&#?[a-zA-Z0-9]{0,8}$`)
 
@@ -303,12 +312,13 @@ func cleanSavedPreviews(runner sqlRunner) error {
 	previews, err := queryAll(runner, func(rows *sql.Rows) (savedPreview, error) {
 		var saved savedPreview
 		return saved, rows.Scan(&saved.messageID, &saved.preview)
-	}, "SELECT id, preview FROM messages WHERE preview LIKE '%&%' OR preview GLOB '*[\u00ad\u0300-\u036f\u034f\u200b-\u200f\u2007\u2060-\u2064\ufeff]*'")
+	}, "SELECT id, preview FROM messages WHERE preview LIKE '%&%' OR preview LIKE '%:%' OR preview LIKE '%---%' OR preview GLOB '*[\u00ad\u0300-\u036f\u034f\u200b-\u200f\u2007\u2060-\u2064\ufeff]*'")
 	if err != nil {
 		return err
 	}
 	for _, saved := range previews {
-		if cleaned := strings.Join(strings.Fields(withoutInvisibleCharacters(html.UnescapeString(cutOffHTMLCode.ReplaceAllString(saved.preview, "")))), " "); cleaned != saved.preview {
+		cleaned := strings.Join(strings.Fields(withoutInvisibleCharacters(html.UnescapeString(cutOffHTMLCode.ReplaceAllString(saved.preview, "")))), " ")
+		if cleaned = withoutQuotedMail(cleaned); cleaned != saved.preview {
 			if _, err := runner.Exec("UPDATE messages SET preview = ?2 WHERE id = ?1", saved.messageID, cleaned); err != nil {
 				return err
 			}

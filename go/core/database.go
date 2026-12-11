@@ -17,8 +17,9 @@ var migrationFiles embed.FS
 // several conversations that belong together.
 const conversationsMergeFrom = 14
 
-// previewsCleanFrom is the first schema whose previews have no HTML codes or invisible characters.
-const previewsCleanFrom = 25
+// previewsWithoutQuotesFrom is the first schema whose previews have no HTML codes or invisible
+// characters, and stop before quoted earlier mail.
+const previewsWithoutQuotesFrom = 26
 
 func readMigrations() ([]string, error) {
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
@@ -72,7 +73,7 @@ func bringSchemaUpToDate(database *sql.DB) error {
 				return fmt.Errorf("joining split conversations: %w", err)
 			}
 		}
-		if applied > 0 && applied < previewsCleanFrom {
+		if applied > 0 && applied < previewsWithoutQuotesFrom {
 			if err := cleanSavedPreviews(transaction); err != nil {
 				return fmt.Errorf("cleaning previews: %w", err)
 			}

@@ -247,6 +247,7 @@ func bindKeys() {
 	ui.Shortcut(ui.Cmd, ui.KeyN, func() { writeEmail(core.NewDraft{Type: "new"}) })
 	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyN, store.checkForNewMail)
 	ui.Shortcut(ui.Cmd, ui.KeyR, store.checkForNewMailHere)
+	ui.Shortcut(ui.Cmd, ui.KeyF, focusConversationFind)
 }
 
 // letterKeys are the shortcuts of a letter alone: c, e, u, r, a, b and f.

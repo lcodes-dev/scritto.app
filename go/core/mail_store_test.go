@@ -74,3 +74,10 @@ func TestPreviewsShowTextInsteadOfHTMLCodesAndPadding(t *testing.T) {
 	expectEqual(t, previewOf("La tua playlist &amp; il jazz \u200c\u2007&zwnj; &#8199;&zwnj; \u0333 Ascolta"),
 		"La tua playlist & il jazz Ascolta")
 }
+
+func TestPreviewsStopBeforeQuotedEarlierMail(t *testing.T) {
+	expectEqual(t, previewOf("see if it goes back\n\nOn Friday 11 December 2026, 12:45, Sesame Mail - Support wrote:\n> one more"), "see if it goes back")
+	expectEqual(t, previewOf("reply again\nIl 10 dic 2026, 22:27 +0100, Sesame <support@sesame.app> ha scritto:\n> ok"), "reply again")
+	expectEqual(t, previewOf("Thanks\n-----Original Message-----\nFrom: Anna"), "Thanks")
+	expectEqual(t, previewOf("On my way, see you at eight"), "On my way, see you at eight")
+}
