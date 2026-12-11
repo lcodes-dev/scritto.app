@@ -400,7 +400,7 @@ func saveTodo(todoID string, changes core.TodoChanges) {
 }
 
 // todoPanel is one to-do, top to bottom: title, chips (when, list, Block time), notes, steps, a quiet
-// line for each thing it is tied to, and once done, an offer to tell the email's sender. Every change is saved at once.
+// line for each thing it is tied to, and once done, an offer to tell the email's sender. Typing is saved once it pauses, other changes at once.
 func todoPanel() {
 	todo := func() core.TodoDetail {
 		if shown := shownTodo.Get(); shown != nil {
@@ -416,14 +416,20 @@ func todoPanel() {
 		current := shownTodo.Peek()
 		return core.TodoChanges{Title: title.Peek(), Notes: notes.Peek(), DueOn: current.DueOn, RemindAt: current.RemindAt, ListID: current.ListID}
 	}
+	var typed core.TodoChanges
+	saveTypedSoon, saveTypedNow := saveAfterTypingPauses(func() {
+		reportProblem(store.scritto.SaveTodo(todoID, typed))
+		readTodoScreen()
+	})
+	saveText := func() {
+		typed = changes()
+		saveTypedSoon()
+	}
 	change := func(edit func(*core.TodoChanges)) {
+		saveTypedNow()
 		changed := changes()
 		edit(&changed)
 		saveTodo(todoID, changed)
-	}
-	saveText := func() {
-		reportProblem(store.scritto.SaveTodo(todoID, changes()))
-		readTodoScreen()
 	}
 	ui.Column().Style(s.Grow(1), s.Gap(14), s.Padding(18, 20, 20, 20)).Children(func() {
 		ui.Row().Style(s.Align(s.Start), s.Gap(10)).Children(func() {

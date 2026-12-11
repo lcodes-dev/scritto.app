@@ -41,7 +41,7 @@ func saveEvent(eventID string, changes core.EventChanges) {
 }
 
 // eventPanel is one event, laid out like a to-do: title, chips (day, time, calendar, alert), place, notes,
-// its to-do and the email it came from. Every change is saved at once. Read-only calendars and repeating events are only shown.
+// its to-do and the email it came from. Typing is saved once it pauses, other changes at once. Read-only calendars and repeating events are only shown.
 func eventPanel() {
 	event := func() core.EventDetail {
 		if shown := shownEvent.Get(); shown != nil {
@@ -53,7 +53,13 @@ func eventPanel() {
 	eventID := first.EventID
 	fields := core.EventChanges{CalendarID: first.CalendarID, Title: first.Title, Day: first.Day, Starts: first.Starts, Ends: first.Ends,
 		IsAllDay: first.IsAllDay, Location: first.Location, Notes: first.Notes, AlertMinutesBefore: first.AlertMinutesBefore}
+	saveTypedSoon, saveTypedNow := saveAfterTypingPauses(func() { saveEvent(eventID, fields) })
+	typeInto := func(edit func(*core.EventChanges)) {
+		edit(&fields)
+		saveTypedSoon()
+	}
 	change := func(edit func(*core.EventChanges)) {
+		saveTypedNow()
 		edit(&fields)
 		saveEvent(eventID, fields)
 	}
@@ -71,7 +77,7 @@ func eventPanel() {
 		ui.Row().Style(s.Align(s.Start), s.Gap(8)).Children(func() {
 			ui.Box().Style(s.Width(12), s.Height(12), s.Radius(4), s.MarginTop(9), s.Background(s.Hex(first.Colour)))
 			if first.CanBeChanged {
-				titleInput := ui.TextAreaBase(title).Lines(1, 6).OnChange(func() { change(func(f *core.EventChanges) { f.Title = title.Peek() }) }).Label("Title").Style(
+				titleInput := ui.TextAreaBase(title).Lines(1, 6).OnChange(func() { typeInto(func(f *core.EventChanges) { f.Title = title.Peek() }) }).Label("Title").Style(
 					s.Grow(1), s.Radius(6), s.Padding(2, 4), s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(colors.foreground),
 					s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 				if first.Title == "New event" {
@@ -107,11 +113,11 @@ func eventPanel() {
 			})
 			ui.Row().Style(s.MarginLeft(22), s.Height(32), s.Gap(8), s.Radius(8), s.Padding(0, 8), s.Hover(s.Background(colors.hover))).Children(func() {
 				icon("place", 15, colors.faint)
-				ui.TextInputBase(location).OnChange(func() { change(func(f *core.EventChanges) { f.Location = location.Peek() }) }).
+				ui.TextInputBase(location).OnChange(func() { typeInto(func(f *core.EventChanges) { f.Location = location.Peek() }) }).
 					Placeholder("Add a place or video link").Label("Place").Style(s.Height(28), s.Grow(1), s.FontSize(14),
 					s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 			})
-			ui.TextAreaBase(notes).Lines(2, 20).OnChange(func() { change(func(f *core.EventChanges) { f.Notes = notes.Peek() }) }).Placeholder("Add notes").Label("Notes").Style(
+			ui.TextAreaBase(notes).Lines(2, 20).OnChange(func() { typeInto(func(f *core.EventChanges) { f.Notes = notes.Peek() }) }).Placeholder("Add notes").Label("Notes").Style(
 				s.MarginLeft(22), s.MinHeight(44), s.Radius(8), s.Padding(6, 8), s.FontSize(14), s.TextColor(colors.foreground),
 				s.PlaceholderColor(colors.faint), s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 		}

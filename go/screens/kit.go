@@ -4,12 +4,42 @@ import (
 	"encoding/base64"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 const columnWidth = 760
+
+// typingPause is how long typing stops before what was typed is saved.
+const typingPause = 400 * time.Millisecond
+
+// saveAfterTypingPauses gives soon, which saves once typing pauses, and now, which saves at
+// once when a save is waiting. A save still waiting when the view goes away is made then.
+func saveAfterTypingPauses(save func()) (soon func(), now func()) {
+	c := ui.Current()
+	var cancelWaitingSave func()
+	now = func() {
+		if cancelWaitingSave == nil {
+			return
+		}
+		cancelWaitingSave()
+		cancelWaitingSave = nil
+		save()
+	}
+	soon = func() {
+		if cancelWaitingSave != nil {
+			cancelWaitingSave()
+		}
+		cancelWaitingSave = c.After(typingPause, func() {
+			cancelWaitingSave = nil
+			save()
+		})
+	}
+	ui.OnCleanup(now)
+	return soon, now
+}
 
 func icon(name string, size float32, color s.Color) ui.Element {
 	return ui.Icon(iconSVG(name)).Style(s.Width(size), s.Height(size), s.TextColor(color), s.NoShrink(true))

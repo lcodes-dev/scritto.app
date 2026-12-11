@@ -2,7 +2,6 @@ package screens
 
 import (
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -10,8 +9,6 @@ import (
 
 	"scritto/core"
 )
-
-const saveNoteAfter = 400 * time.Millisecond
 
 var (
 	notesScreen     *ui.Signal[core.NotesScreen]
@@ -246,28 +243,7 @@ func noteEditor() {
 	first := shownNote.Peek()
 	noteID := first.NoteID
 	doc := richtext.NewDocument(noteEditorText(first.Document))
-	var cancelSave func()
-	saveNow := func() {
-		if cancelSave != nil {
-			cancelSave()
-			cancelSave = nil
-		}
-		saveNote(noteID, noteDocument(doc.Text()))
-	}
-	saveSoon := func() {
-		if cancelSave != nil {
-			cancelSave()
-		}
-		cancelSave = ui.Current().After(saveNoteAfter, func() {
-			cancelSave = nil
-			saveNow()
-		})
-	}
-	ui.OnCleanup(func() {
-		if cancelSave != nil {
-			saveNow()
-		}
-	})
+	saveSoon, saveNow := saveAfterTypingPauses(func() { saveNote(noteID, noteDocument(doc.Text())) })
 	formatting := ui.NewMemoFunc(doc.Formatting, func(one, other richtext.Formatting) bool { return one == other })
 	paragraph := func() richtext.ParagraphStyle { return formatting.Get().Paragraph }
 	run := func(change func()) func() {
@@ -329,11 +305,7 @@ func noteEditor() {
 		ui.Box().Style(s.MinHeight(240)).Children(func() {
 			richtext.EditorBase(doc, richtext.EditorOptions{Label: "Note", Placeholder: "Write, or start a line with “TODO:”", Font: sansFont,
 				FontSize: 14.5, LineHeight: 22.0 / 14.5, Theme: noteEditorTheme(), OnChange: saveSoon,
-				OnLink: func(address string) { ui.Current().OpenURL(address) }}).Style(s.PaddingBottom(24)).OnFocusLeave(func() {
-				if cancelSave != nil {
-					saveNow()
-				}
-			})
+				OnLink: func(address string) { ui.Current().OpenURL(address) }}).Style(s.PaddingBottom(24)).OnFocusLeave(saveNow)
 		})
 		ui.Row().Style(s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.PaddingTop(10)).Children(func() {
 			ui.Text(func() string {

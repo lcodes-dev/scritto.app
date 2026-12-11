@@ -62,7 +62,7 @@ func undoLastAction() {
 	}
 }
 
-// composerView is writing an email. Everything typed is saved to the draft at once;
+// composerView is writing an email. What is typed is saved to the draft once typing pauses;
 // Send puts it in the outbox, where Undo can still take it back.
 func composerView(draftID string) {
 	draft := readDraftScreen(draftID)
@@ -78,26 +78,12 @@ func composerView(draftID string) {
 	attachments := screenSignal(draft.Attachments)
 	showsCcAndBcc := ui.NewSignal(draft.Cc != "" || draft.Bcc != "")
 	save := func() {
-		delete(untouchedNewDrafts, draftID)
 		fields.SenderAddressID, fields.FollowUpAfterDays = senderID.Peek(), followUpAfterDays.Peek()
 		fields.To, fields.Cc, fields.Bcc, fields.Subject = to.Peek(), cc.Peek(), bcc.Peek(), subject.Peek()
 		if err := store.scritto.SaveDraft(draftID, fields); err != nil {
 			store.showConfirmation(err.Error())
 		}
 	}
-	isFirstRead := true
-	ui.Effect(func() {
-		to.Get()
-		cc.Get()
-		bcc.Get()
-		subject.Get()
-		followUpAfterDays.Get()
-		if isFirstRead {
-			isFirstRead = false
-			return
-		}
-		ui.Untrack(func() bool { save(); return true })
-	})
 	// A reply's signature and quote stay out of the text, folded below it.
 	below := ui.NewSignal(draft.Below)
 	belowHTML := belowAsHTML(draft.Below)
@@ -113,12 +99,31 @@ func composerView(draftID string) {
 		}
 		return written
 	}
-	changeText := func() {
+	saveTypedSoon, saveTypedNow := saveAfterTypingPauses(func() {
 		fields.Body = withBelow(editor.plainText())
 		save()
 		store.scritto.SaveDraftHTML(draftID, editor.asHTML()+belowAsHTML(below.Peek()))
+	})
+	changeText := func() {
+		delete(untouchedNewDrafts, draftID)
+		saveTypedSoon()
 	}
+	isFirstRead := true
+	ui.Effect(func() {
+		to.Get()
+		cc.Get()
+		bcc.Get()
+		subject.Get()
+		followUpAfterDays.Get()
+		if isFirstRead {
+			isFirstRead = false
+			return
+		}
+		ui.Untrack(func() bool { changeText(); return true })
+	})
 	chooseSender := func(chosen string) {
+		delete(untouchedNewDrafts, draftID)
+		saveTypedNow()
 		bodyBefore := fields.Body
 		senderID.Set(chosen)
 		save()
@@ -137,6 +142,7 @@ func composerView(draftID string) {
 	}
 	backToQuickReply := func() {
 		delete(untouchedNewDrafts, draftID)
+		saveTypedNow()
 		dockReply(draft.ReplyingToConversationID, dockedReply{draftID: draftID, html: editor.asHTML()})
 		if MainWindow != nil {
 			MainWindow.Focus()
@@ -235,6 +241,7 @@ func composerView(draftID string) {
 		ui.Row().Style(s.Height(52), s.Gap(6), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.Padding(0, 16), s.NoShrink(true)).Children(func() {
 			button("Send", func() {
 				delete(untouchedNewDrafts, draftID)
+				saveTypedNow()
 				store.perform(core.UserAction{Type: "sendDraft", DraftID: draftID})
 				closeComposer(draftID)
 			}, buttonOptions{look: confirm, hint: "Undo is possible for a few seconds"})
@@ -259,6 +266,7 @@ func composerView(draftID string) {
 			ui.Spacer()
 			button("Discard", func() {
 				delete(untouchedNewDrafts, draftID)
+				saveTypedNow()
 				store.scritto.DiscardDraft(draftID)
 				closeComposer(draftID)
 			}, buttonOptions{icon: "trash", look: quiet})
