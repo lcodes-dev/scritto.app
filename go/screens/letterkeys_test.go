@@ -44,7 +44,7 @@ func TestLetterShortcutsLeaveFieldsTheirLetters(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.Key5)
 	tt.Advance(300 * time.Millisecond)
-	if err := tt.Click("Search notes"); err != nil {
+	if err := tt.Click("Filter notes"); err != nil {
 		t.Fatal(err)
 	}
 	before := drafts()

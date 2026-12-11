@@ -354,3 +354,15 @@ func logoBitmap(address string) *ui.Bitmap {
 	logoBitmaps[address] = bitmap
 	return bitmap
 }
+
+// emptyState sits on the page's background where a list has nothing in it.
+func emptyState(iconName string, title string, detail string) ui.Element {
+	return ui.Column().Style(s.Align(s.Center), s.Gap(6), s.Padding(72, 24)).Children(func() {
+		ui.Box().Style(s.Width(40), s.Height(40), s.Radius(20), s.BorderWidth(1), s.BorderColor(colors.input), s.MarginBottom(6),
+			s.Align(s.Center), s.Justify(s.Center)).Children(func() { icon(iconName, 18, colors.mutedForeground) })
+		ui.Text(title).Style(textStyle(14, colors.foreground), s.FontWeight(s.Semibold))
+		if detail != "" {
+			ui.Text(detail).Style(textStyle(13, colors.mutedForeground), s.TextAlign(s.Center), s.MaxWidth(420))
+		}
+	})
+}

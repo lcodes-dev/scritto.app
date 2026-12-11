@@ -97,7 +97,19 @@ func todoView() {
 	showsDone := ui.NewSignal(false)
 	screen := todoScreen.Get
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-		pageHeader("To-do", nil, func() {
+		pageHeader("To-do", func() string {
+			overdue := 0
+			for _, group := range screen().Groups {
+				if group.IsOverdue {
+					overdue += len(group.Rows)
+				}
+			}
+			text := itoa(screen().OpenCount) + " open"
+			if overdue > 0 {
+				text += " · " + itoa(overdue) + " overdue"
+			}
+			return text
+		}, func() {
 			ui.Show(func() bool { return len(screen().Lists) > 0 }, func() {
 				ui.Row().Style(s.Gap(4)).Children(func() {
 					listChip("All", func() int { return screen().OpenCount }, nil, "")
@@ -117,65 +129,109 @@ func todoView() {
 				})
 			})
 		})
-		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			ui.ScrollView().TrackScroll(keptScroll("todo")).Style(s.Grow(1)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(664), s.AlignSelf(s.Center), s.Padding(24, 28, 40, 28)).Children(func() {
-					addTodoField()
-					ui.For(func() []core.TodoGroup { return screen().Groups }, wholeKey[core.TodoGroup], func(group core.TodoGroup) {
-						todoGroupLabel(group.Title, len(group.Rows), group.IsOverdue, "")
-						card(func() {
-							for index, row := range group.Rows {
-								todoRowView(row, group.Title, index == len(group.Rows)-1)
-							}
-						})
-					})
-					ui.Show(func() bool { return len(screen().Waiting) > 0 }, func() {
-						todoGroupLabel("Waiting", len(screen().Waiting), false, "Comes back when they reply")
-						card(func() {
-							ui.For(func() []core.NoReplyYet { return screen().Waiting }, wholeKey[core.NoReplyYet], waitingRow)
-						})
-					})
-					ui.Show(func() bool { return len(screen().Groups) == 0 && len(screen().Waiting) == 0 }, func() {
-						ui.Text("Nothing open here. All clear.").Style(textStyle(13, colors.mutedForeground), s.TextAlign(s.Center), s.Padding(40, 0))
-					})
-					ui.Show(func() bool { return showsDone.Get() && len(screen().Done) > 0 }, func() {
-						ui.Dynamic(func() {
-							todoGroupLabel("Done", len(screen().Done), false, "")
-						})
-						card(func() {
-							ui.Dynamic(func() {
-								done := screen().Done
-								for index, row := range done {
-									todoRowView(row, "Done", index == len(done)-1)
-								}
-							})
-						})
-					})
+		ui.ScrollView().TrackScroll(keptScroll("todo")).Style(s.Grow(1)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(columnWidth+48), s.AlignSelf(s.Center), s.Padding(16, 24, 40, 24)).Children(func() {
+				addTodoField()
+				ui.For(func() []todoItem { return todoItems(screen().Groups, shownTodoIDOrEmpty()) }, todoItemKey, todoItemView)
+				ui.Show(func() bool { return len(screen().Waiting) > 0 }, func() {
+					todoGroupLabel("Waiting", len(screen().Waiting), false, "Comes back when they reply")
+					card(func() {
+						ui.For(func() []core.NoReplyYet { return screen().Waiting }, wholeKey[core.NoReplyYet], waitingRow)
+					}).Style(dimmedWhileAnItemIsOpen())
 				})
-			})
-			windowSize := ui.Current().Size()
-			ui.Show(func() bool { return windowSize.Get().Width >= 820 }, func() {
-				ui.Column().Style(s.Width(380), s.NoShrink(true), s.BorderWidth(0, 0, 0, 1), s.BorderColor(colors.border), s.Background(colors.card)).Children(func() {
-					ui.DynamicOn(func() string {
-						if todo := shownTodo.Get(); todo != nil {
-							return todo.TodoID
-						}
-						return ""
-					}, func(todoID string) {
-						if todoID == "" {
-							ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Padding(0, 40)).Children(func() {
-								icon("todo", 26, colors.faint)
-								ui.Text("Pick a to-do").Style(textStyle(14, colors.foreground), s.FontWeight(s.Semibold))
-								ui.Text("Its day, reminder, notes, steps and email show here.").Style(textStyle(13, colors.mutedForeground), s.TextAlign(s.Center))
-							})
-							return
-						}
-						todoPanel()
+				ui.Show(func() bool { return len(screen().Groups) == 0 && len(screen().Waiting) == 0 }, func() {
+					emptyState("todo", "Nothing to do", "Add one above, or turn an email into a to-do.")
+				})
+				ui.Show(func() bool { return showsDone.Get() && len(screen().Done) > 0 }, func() {
+					ui.Dynamic(func() {
+						todoGroupLabel("Done", len(screen().Done), false, "")
 					})
+					ui.For(func() []todoItem {
+						return todoItems([]core.TodoGroup{{Title: "Done", Rows: screen().Done}}, shownTodoIDOrEmpty())[1:]
+					}, todoItemKey, todoItemView)
 				})
 			})
 		})
 	})
+}
+
+func shownTodoIDOrEmpty() string {
+	if todo := shownTodo.Get(); todo != nil {
+		return todo.TodoID
+	}
+	return ""
+}
+
+// dimmedWhileAnItemIsOpen quiets the rest of a list while one of its items is open in it.
+func dimmedWhileAnItemIsOpen() s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if shownTodo.Get() != nil {
+			return s.Opacity(0.6)
+		}
+		return s.Opacity(1)
+	})
+}
+
+// todoItem is one line of the To-do list: a group's label, a row in its card, or the to-do open in place.
+type todoItem struct {
+	kind       string
+	group      core.TodoGroup
+	row        core.TodoRow
+	isFirst    bool
+	isLast     bool
+	groupTitle string
+}
+
+// todoItems lays out the groups; the to-do open is cut out of its group's card and shown open in its place.
+func todoItems(groups []core.TodoGroup, openTodoID string) []todoItem {
+	var items []todoItem
+	for _, group := range groups {
+		items = append(items, todoItem{kind: "label", group: group})
+		for index, row := range group.Rows {
+			if row.TodoID == openTodoID {
+				items = append(items, todoItem{kind: "open", row: row})
+				continue
+			}
+			isFirst := index == 0 || group.Rows[index-1].TodoID == openTodoID
+			isLast := index == len(group.Rows)-1 || group.Rows[index+1].TodoID == openTodoID
+			items = append(items, todoItem{kind: "row", row: row, isFirst: isFirst, isLast: isLast, groupTitle: group.Title})
+		}
+	}
+	return items
+}
+
+func todoItemKey(item todoItem) string {
+	switch item.kind {
+	case "open":
+		return "open " + item.row.TodoID
+	case "label":
+		return "label " + item.group.Title + " " + itoa(len(item.group.Rows)) + " " + boolText(item.group.IsOverdue)
+	}
+	return wholeKey(item)
+}
+
+func boolText(value bool) string {
+	if value {
+		return "yes"
+	}
+	return "no"
+}
+
+func todoItemView(item todoItem) {
+	switch item.kind {
+	case "label":
+		todoGroupLabel(item.group.Title, len(item.group.Rows), item.group.IsOverdue, "")
+	case "open":
+		openItemCard(todoPanel)
+	default:
+		todoRowView(item.row, item.groupTitle, item.isFirst, item.isLast)
+	}
+}
+
+// openItemCard is a to-do or note opened in place in its list, a little wider than the list's cards.
+func openItemCard(content func()) ui.Element {
+	return ui.Column().Style(s.Margin(0, -8, 12, -8), s.Radius(cardRadius), s.BorderWidth(1), s.BorderColor(colors.input),
+		s.Background(colors.control), s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.RGBA(0, 0, 0, 0.05)})).Children(content)
 }
 
 // waitingRow is a sent email nobody answered yet: it leaves on its own when they reply.
@@ -262,7 +318,7 @@ func addTodoField() {
 		readTodoScreen()
 		showTodo(todoID)
 	}
-	ui.Row().Style(s.Height(44), s.Gap(10), s.Radius(cardRadius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card),
+	ui.Row().Style(s.Height(44), s.Gap(10), s.Radius(cardRadius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.muted),
 		s.Padding(0, 16)).Children(func() {
 		icon("add", 16, colors.faint)
 		ui.TextInputBase(typed).Placeholder("Add a to-do… try “Call Anna tomorrow #work”").OnSubmit(add).Label("Add a to-do").Style(
@@ -291,12 +347,12 @@ func previewChip(iconName string, label string) {
 }
 
 func todoGroupLabel(text string, count int, isOverdue bool, note string) {
-	ui.Row().Role(ui.RoleHeading).Style(s.Gap(8), s.Padding(24, 4, 8, 4)).Children(func() {
-		colour := colors.foreground
+	ui.Row().Role(ui.RoleHeading).Style(s.Gap(6), s.Padding(24, 4, 8, 4)).Children(func() {
+		colour := colors.mutedForeground
 		if isOverdue {
 			colour = colors.destructive
 		}
-		ui.Text(text).Style(textStyle(14, colour), s.FontWeight(s.Semibold))
+		ui.Text(text).Style(textStyle(13, colour), s.FontWeight(s.Medium))
 		ui.Text(itoa(count)).Style(textStyle(13, colors.faint), s.Grow(1))
 		if note != "" {
 			ui.Text(note).Style(textStyle(12, colors.faint))
@@ -306,7 +362,7 @@ func todoGroupLabel(text string, count int, isOverdue bool, note string) {
 
 // todoRowView: under the title, where it came from (its email, its note or the issue it was imported from);
 // its time or day (unless the group says it) on the right.
-func todoRowView(row core.TodoRow, groupTitle string, isLast bool) {
+func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool) {
 	when := []string{}
 	if groupTitle != row.DueLabel && row.DueLabel != "" {
 		when = append(when, row.DueLabel)
@@ -315,17 +371,21 @@ func todoRowView(row core.TodoRow, groupTitle string, isLast bool) {
 		when = append(when, row.RemindLabel)
 	}
 	whenLabel := strings.Join(when, " · ")
-	selected := func() bool { todo := shownTodo.Get(); return todo != nil && todo.TodoID == row.TodoID }
-	border := float32(1)
-	if isLast {
-		border = 0
+	top, bottom := float32(1), float32(0)
+	corners := []float32{0, 0, 0, 0}
+	if isFirst {
+		corners[0], corners[1] = 14, 14
 	}
-	ui.Row().Style(s.Gap(12), s.BorderWidth(0, 0, border, 0), s.BorderColor(colors.border), s.Padding(10, 16),
-		s.Dynamic(func() s.Attr {
-			if selected() {
-				return s.Background(colors.selected)
+	if isLast {
+		bottom = 1
+		corners[2], corners[3] = 14, 14
+	}
+	ui.Row().Style(s.Gap(12), s.Height(56), s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
+		s.Background(colors.card), s.Padding(0, 16), s.Hover(s.Background(colors.muted)), s.Dynamic(func() s.Attr {
+			if shownTodo.Get() != nil {
+				return s.Opacity(0.6)
 			}
-			return s.Hover(s.Background(colors.hover))
+			return s.Opacity(1)
 		})).Children(func() {
 		doneCheck(row.IsDone, row.Colour, row.Title, func(isDone bool) { markTodo(row.TodoID, isDone) }, 18)
 		ui.ButtonBase().Label(row.Title).OnClick(func() { showTodo(row.TodoID) }).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Grow(1), s.Gap(2)).Children(func() {
@@ -353,7 +413,7 @@ func todoRowView(row core.TodoRow, groupTitle string, isLast bool) {
 			if row.IsOverdue {
 				colour = colors.destructive
 			}
-			ui.Text(whenLabel).Style(textStyle(12, colour), s.Font("monospace"))
+			ui.Text(whenLabel).Style(textStyle(12.5, colour))
 		}
 	})
 }
