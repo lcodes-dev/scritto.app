@@ -341,6 +341,7 @@ func filterSuggestions(runner sqlRunner, typed string, now time.Time) ([]FilterS
 			suggestion := FilterSuggestion{Group: "Dates", Key: key, Value: typedDate, Shown: shown}
 			switch key {
 			case "on":
+				suggestion.Shown = date.Label
 				suggestion.Title = date.Label
 				suggestion.Detail = "on that day"
 				if date.IsPeriod {
@@ -348,10 +349,12 @@ func filterSuggestions(runner sqlRunner, typed string, now time.Time) ([]FilterS
 				}
 			case "after":
 				suggestion.Title = "after:" + shown
-				suggestion.Detail = "since " + shortDayLabel(date.First, today)
+				suggestion.Shown = shortDayLabel(date.First, today)
+				suggestion.Detail = "since " + suggestion.Shown
 			case "before":
 				suggestion.Title = "before:" + shown
-				suggestion.Detail = "until " + shortDayLabel(date.AfterLast.addDays(-1), today)
+				suggestion.Shown = shortDayLabel(date.AfterLast.addDays(-1), today)
+				suggestion.Detail = "until " + suggestion.Shown
 			}
 			suggestions = append(suggestions, suggestion)
 		}

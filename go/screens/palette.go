@@ -342,7 +342,7 @@ func commandPalette() {
 		})
 		ui.Row().Style(s.Height(56), s.Gap(12), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.border), s.Padding(0, 20)).Children(func() {
 			icon("search", 17, colors.faint)
-			search := ui.TextInputBase(paletteTyped).Placeholder("Search, or type a to-do like “call Anna tomorrow 10”").Label("Search or add").
+			search := ui.TextInputBase(paletteTyped).Placeholder("Capture or go to… try “call Anna tomorrow 10”").Label("Capture or go to").
 				Style(s.Grow(1), s.FontSize(16), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 			search.Focus()
 			keyCap("esc")

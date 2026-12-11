@@ -87,6 +87,29 @@ func TestTakeScreenshots(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitForTheInbox(tt)
+		if err := tt.Click("Filter"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("from:anna")
+		tt.Advance(300 * time.Millisecond)
+		save("02-inbox-typing-a-filter")
+		tt.Key(0, ui.KeyEnter)
+		tt.Type("1 dic")
+		tt.Advance(300 * time.Millisecond)
+		save("02-inbox-filtering-by-date")
+		tt.Key(0, ui.KeyEnter)
+		waitForTheInbox(tt)
+		save("02-inbox-filtered")
+		if err := tt.Click("Clear filters"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("Show unread only"); err != nil {
+			t.Fatal(err)
+		}
+		waitForTheInbox(tt)
+		save("02-inbox-unread-on")
+		tt.Key(0, ui.KeyBackspace)
+		waitForTheInbox(tt)
 		if err := tt.Click("Sara Monti"); err != nil {
 			t.Fatal(err)
 		}

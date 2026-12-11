@@ -16,14 +16,14 @@ func wholeKey[T any](item T) string {
 
 func sidebarItem(label string, iconName string, isSelected func() bool, count func() int, countIsStrong bool, onPress func()) ui.Element {
 	return ui.ButtonBase().Label(label).OnClick(onPress).AccessSelected(isSelected).Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(32), s.Gap(10), s.Padding(0, 10), s.Radius(radius),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(32), s.Gap(10), s.Padding(0, 11, 0, 10), s.Radius(radius),
 		s.BorderWidth(1), s.BorderColor(s.Transparent),
 		s.Hover(s.Background(colors.sidebarHover)), s.FocusVisible(s.Background(colors.sidebarHover)),
 		s.When(isSelected, s.BorderColor(colors.sidebarBorder), s.Background(colors.sidebarSelected), s.Hover(s.Background(colors.sidebarSelected))),
 	).Children(func() {
 		ui.Icon(iconSVG(iconName)).Style(s.Width(16), s.Height(16), s.Dynamic(func() s.Attr {
 			if isSelected() {
-				return s.TextColor(colors.primary)
+				return s.TextColor(colors.sidebarForeground)
 			}
 			return s.TextColor(colors.sidebarMuted)
 		}))
@@ -34,15 +34,17 @@ func sidebarItem(label string, iconName string, isSelected func() bool, count fu
 			return s.Of(s.FontWeight(s.Regular), s.TextColor(colors.sidebarForeground))
 		}))
 		ui.Show(func() bool { return count() > 0 }, func() {
-			countText := ui.Text(func() string { return itoa(count()) })
-			if countIsStrong {
-				countText.Style(s.FontSize(12), s.Radius(5), s.Background(colors.primary), s.Padding(0, 6),
-					s.FontWeight(s.Semibold), s.TextColor(colors.primaryForeground))
-			} else {
-				countText.Style(s.FontSize(12), s.TextColor(colors.sidebarFaint))
-			}
+			sidebarCount(func() string { return itoa(count()) }, countIsStrong)
 		})
 	})
+}
+
+// sidebarCount is a plain number on the right edge of a sidebar row; Today's is in the accent.
+func sidebarCount(text func() string, isStrong bool) ui.Element {
+	if isStrong {
+		return ui.Text(text).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(colors.primary))
+	}
+	return ui.Text(text).Style(s.FontSize(13), s.TextColor(colors.sidebarMuted))
 }
 
 func pageItem(label string, iconName string, target page, count func() int, countIsStrong bool) ui.Element {
@@ -78,16 +80,16 @@ func accountItem(account core.SidebarAccount) {
 	}
 	element := ui.ButtonBase().Label(account.EmailAddress+", "+account.SyncStatus).Tooltip(account.SyncStatus).
 		OnClick(open).AccessSelected(isSelected).Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(32), s.Gap(10), s.Padding(0, 10), s.Radius(radius),
-		s.Hover(s.Background(colors.sidebarHover)),
-		s.When(isSelected, s.Background(colors.sidebarSelected), s.Hover(s.Background(colors.sidebarSelected))),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(32), s.Gap(8), s.Padding(0, 11, 0, 10), s.Radius(radius),
+		s.BorderWidth(1), s.BorderColor(s.Transparent), s.Hover(s.Background(colors.sidebarHover)),
+		s.When(isSelected, s.BorderColor(colors.sidebarBorder), s.Background(colors.sidebarSelected), s.Hover(s.Background(colors.sidebarSelected))),
 	).Children(func() {
 		opacity := float32(1)
 		if account.IsPaused {
 			opacity = 0.35
 		}
-		dot(8, s.Hex(account.Color)).Style(s.Margin(0, 4), s.Opacity(opacity))
-		ui.Text(account.EmailAddress).Style(s.FontSize(13.5), s.Grow(1), s.SingleLine(true), s.Dynamic(func() s.Attr {
+		dot(7, s.Hex(account.Color)).Style(s.Margin(0, 4, 0, 4), s.Opacity(opacity))
+		ui.Text(account.EmailAddress).Style(s.FontSize(12.5), s.Grow(1), s.SingleLine(true), s.Dynamic(func() s.Attr {
 			if isSelected() {
 				return s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.sidebarSelectedForeground))
 			}
@@ -102,7 +104,7 @@ func accountItem(account core.SidebarAccount) {
 		case account.IsPaused:
 			sidebarTag("Paused")
 		case account.UnreadConversationsInInbox > 0:
-			ui.Text(itoa(account.UnreadConversationsInInbox)).Style(s.FontSize(12), s.TextColor(colors.sidebarFaint))
+			sidebarCount(func() string { return itoa(account.UnreadConversationsInInbox) }, false)
 		}
 	})
 	if !account.IsArchived && account.SignIn != "" {
@@ -146,7 +148,7 @@ func syncStatus() {
 		}
 		return false
 	}
-	footStyle := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.Padding(10),
+	footStyle := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7), s.Radius(radius), s.Padding(8, 6, 8, 10),
 		s.Hover(s.Background(colors.sidebarHover)))
 	ui.Show(func() bool { return accountWithProblem() == nil }, func() {
 		ui.ButtonBase().Label("Check for new mail").Tooltip("Check for new mail (" + ui.ShortcutText(ui.Cmd, ui.KeyR) + " where you are, " + ui.ShortcutText(ui.Shift|ui.Cmd, ui.KeyN) + " everywhere)").OnClick(store.checkForNewMail).
@@ -154,14 +156,14 @@ func syncStatus() {
 			ui.Show(isSyncing, func() {
 				icon("sync", 12, colors.sidebarMuted)
 			}, func() {
-				dot(8, colors.ok).Style(s.Margin(0, 2))
+				dot(7, colors.ok)
 			})
 			ui.Text(func() string {
 				if isSyncing() {
 					return "Checking for new mail…"
 				}
 				return "On this computer · works offline"
-			}).Style(s.FontSize(12), s.TextColor(colors.sidebarMuted), s.SingleLine(true), s.Grow(1))
+			}).Style(s.FontSize(11.5), s.TextColor(colors.sidebarMuted), s.SingleLine(true), s.Grow(1))
 		})
 	}, func() {
 		problem := func() string {
@@ -207,32 +209,32 @@ func daysLeftText(days int) string {
 func sidebarView() {
 	bar := ui.Current().TitleBar()
 	ui.Column().Style(
-		s.Width(236), s.NoShrink(true), s.Gap(1), s.BorderWidth(0, 1, 0, 0), s.BorderColor(colors.sidebarBorder),
+		s.Width(220), s.NoShrink(true), s.Gap(2), s.BorderWidth(0, 1, 0, 0), s.BorderColor(colors.sidebarBorder),
 		s.Background(colors.sidebar), s.Padding(0, 10, 12, 10),
 	).Children(func() {
-		ui.Box().DragWindow().Style(s.Margin(0, -10, 8, -10), s.Height(56), s.NoShrink(true), s.Dynamic(func() s.Attr {
+		ui.Box().DragWindow().Style(s.Margin(0, -10, 0, -10), s.Height(52), s.NoShrink(true), s.Dynamic(func() s.Attr {
 			return s.MinHeight(bar.Get().Bottom)
 		}))
 		ui.Row().Style(s.Gap(6), s.MarginBottom(10)).Children(func() {
-			ui.ButtonBase().Label("Search and commands").OnClick(store.openCommandPalette).Style(
-				s.Direction(s.Horizontal), s.Align(s.Center), s.Height(34), s.Grow(1), s.Gap(8), s.Padding(0, 10),
-				s.Radius(9), s.BorderWidth(1), s.BorderColor(colors.sidebarBorder), s.Background(colors.sidebarControl),
-				s.Hover(s.Background(colors.sidebarHover)),
+			ui.ButtonBase().Label("Capture or go to…").Tooltip("Capture or go to… ("+ui.ShortcutText(ui.Cmd, ui.KeyK)+")").OnClick(store.openCommandPalette).Style(
+				s.Direction(s.Horizontal), s.Align(s.Center), s.Height(34), s.Grow(1), s.Gap(5), s.Padding(0, 4, 0, 8),
+				s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.sidebarBorder), s.Background(colors.sidebarControl),
+				s.Hover(s.Background(colors.muted)),
 			).Children(func() {
-				icon("search", 16, colors.sidebarMuted)
-				ui.Text("Search").Style(s.FontSize(13.5), s.TextColor(colors.sidebarMuted), s.Grow(1))
-				ui.Text(ui.ShortcutText(ui.Cmd, ui.KeyK)).Style(s.Radius(5), s.BorderWidth(1), s.BorderColor(colors.sidebarBorder), s.Padding(0, 6),
-					s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(colors.sidebarMuted))
+				icon("command", 13, colors.sidebarForeground)
+				ui.Text("Capture or go to…").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.sidebarMuted), s.Grow(1), s.SingleLine(true))
+				ui.Text(ui.ShortcutText(ui.Cmd, ui.KeyK)).Style(s.Radius(5), s.Background(colors.muted), s.Padding(1, 3),
+					s.FontSize(10), s.FontWeight(s.Medium), s.TextColor(colors.sidebarMuted), s.NoShrink(true))
 			})
 			composeButton()
 		})
 		pageItem("Today", "today", todayPage, func() int { return store.sidebar.Get().ThingsNeedingYou }, true)
 		sidebarItem("Inbox", "inbox", func() bool { return store.page.Get() == inboxPage && store.filters.Get().AccountID == nil },
 			func() int { return store.sidebar.Get().UnreadConversationsInInbox }, false, func() { store.showInboxOf(nil) })
-		pageItem("To-do", "todo", todoPage, nil, false)
+		pageItem("To-do", "todo", todoPage, func() int { return store.sidebar.Get().TodosDueByToday }, false)
 		pageItem("Calendar", "calendar", calendarPage, nil, false)
 		pageItem("Notes", "note", notesPage, nil, false)
-		ui.Text("Accounts").Style(s.Padding(20, 10, 4, 10), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.sidebarFaint))
+		ui.Text("Accounts").Style(s.Padding(24, 10, 4, 10), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.sidebarMuted))
 		ui.For(func() []core.SidebarAccount { return store.sidebar.Get().Accounts }, wholeKey[core.SidebarAccount], accountItem)
 		ui.Spacer()
 		ui.Box().Style(s.Margin(0, -10, 8, -10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.sidebarBorder))

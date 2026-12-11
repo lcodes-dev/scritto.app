@@ -61,16 +61,16 @@ func TestLetterShortcutsLeaveFieldsTheirLetters(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.Key2)
 	tt.Advance(300 * time.Millisecond)
-	if err := tt.Click("People"); err != nil {
+	if err := tt.Click("Filter"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	if !tt.Focused("Find a person") {
-		t.Fatal("the people filter has no focus")
+	if !tt.Focused("Filter") {
+		t.Fatal("the filter field has no focus")
 	}
 	tt.Key(0, ui.KeyC)
 	if drafts() != before+1 {
-		t.Fatal("c in the people filter started an email")
+		t.Fatal("c in the filter field started an email")
 	}
 	tt.Close()
 }

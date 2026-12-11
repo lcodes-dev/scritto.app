@@ -19,7 +19,7 @@ var MainWindow *mygo.Window
 const emailTextSize = 13.5
 
 // readingWidth is a little wider than the lists, for reading.
-const readingWidth = columnWidth + 160
+const readingWidth = columnWidth
 
 var bundleNames = map[string]string{"newsletters": "Newsletters", "notifications": "Notifications"}
 

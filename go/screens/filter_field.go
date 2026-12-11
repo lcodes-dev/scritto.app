@@ -1,0 +1,329 @@
+package screens
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"scritto/core"
+)
+
+var unreadTag = core.FilterTag{Key: "is", Value: "unread", Shown: "unread"}
+
+func hasTag(tags []core.FilterTag, key string, value string) bool {
+	return slices.ContainsFunc(tags, func(tag core.FilterTag) bool { return tag.Key == key && tag.Value == value })
+}
+
+func addFilterTag(tag core.FilterTag) {
+	changeFilters(func(filters *core.InboxFilters) {
+		if !hasTag(filters.Tags, tag.Key, tag.Value) {
+			filters.Tags = append(slices.Clone(filters.Tags), tag)
+		}
+		filters.SearchText = ""
+	})
+}
+
+func removeFilterTag(index int) {
+	changeFilters(func(filters *core.InboxFilters) {
+		if index >= 0 && index < len(filters.Tags) {
+			filters.Tags = slices.Delete(slices.Clone(filters.Tags), index, index+1)
+		}
+	})
+}
+
+func toggleUnread() {
+	changeFilters(func(filters *core.InboxFilters) {
+		if index := slices.IndexFunc(filters.Tags, func(tag core.FilterTag) bool { return tag == unreadTag || (tag.Key == "is" && tag.Value == "unread") }); index >= 0 {
+			filters.Tags = slices.Delete(slices.Clone(filters.Tags), index, index+1)
+		} else {
+			filters.Tags = append(slices.Clone(filters.Tags), unreadTag)
+		}
+	})
+}
+
+// isTypingAKey: "from:an" is a filter being typed, not words to look for.
+func isTypingAKey(typed string) bool {
+	key, _, found := strings.Cut(strings.TrimSpace(typed), ":")
+	if !found || strings.Contains(key, " ") {
+		return false
+	}
+	return slices.ContainsFunc(core.FilterKeys, func(known core.FilterSuggestion) bool { return known.Key == strings.ToLower(key) })
+}
+
+// tagForTyped is the filter a typed "key:value" makes when no suggestion is picked.
+func tagForTyped(typed string) (core.FilterTag, bool) {
+	if !isTypingAKey(typed) {
+		return core.FilterTag{}, false
+	}
+	key, value, _ := strings.Cut(strings.TrimSpace(typed), ":")
+	value = strings.TrimSpace(value)
+	return core.FilterTag{Key: strings.ToLower(key), Value: value, Shown: value}, value != ""
+}
+
+func filterPlaceholder() string {
+	filters := store.filters.Get()
+	switch {
+	case filters.ShowsSpam:
+		return "Filter spam…"
+	case filters.ShowsDone:
+		return "Filter done mail…"
+	case filters.Bundle != nil:
+		return "Filter " + strings.ToLower(inboxScreen.Get().Title) + "…"
+	case filters.AccountID != nil:
+		return "Filter this account…"
+	}
+	return "Filter inbox… try from:anna or is:unread"
+}
+
+// filterBar is under a mail list's title: the filter field, the Unread toggle and the switch
+// between the mail, the done mail and the spam.
+func filterBar() {
+	ui.Row().Style(s.Height(64), s.NoShrink(true), s.Justify(s.Center), s.BorderWidth(1, 0, 1, 0), s.BorderColor(colors.input)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MaxWidth(columnWidth+48), s.Padding(0, 24), s.Align(s.Center), s.Gap(8)).Children(func() {
+			filterField()
+			unreadToggle()
+			mailSwitch()
+		})
+	})
+}
+
+func unreadToggle() {
+	isOn := func() bool { return hasTag(store.filters.Get().Tags, "is", "unread") }
+	count := func() int { return inboxScreen.Get().UnreadConversationCount }
+	ui.ButtonBase().Label("Show unread only").Tooltip("Show unread only").AccessSelected(isOn).OnClick(toggleUnread).Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(36), s.Gap(6), s.Padding(0, 10), s.NoShrink(true), s.Radius(radius),
+		s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Hover(s.Background(colors.muted)),
+		s.When(isOn, s.Background(colors.primarySoft)),
+	).Children(func() {
+		ui.Box().Style(s.Width(16), s.Height(16)).Children(func() {
+			icon("mail", 16, colors.mutedForeground)
+			ui.Show(func() bool { return count() > 0 }, func() {
+				dot(7, colors.primary).Style(s.Position(s.Absolute), s.Top(-2), s.Right(-3))
+			})
+		})
+		ui.Text(func() string { return itoa(count()) }).Style(textStyle(13, colors.foreground), s.FontWeight(s.Medium))
+	})
+}
+
+func mailSwitch() {
+	ui.Row().Style(s.Height(36), s.NoShrink(true), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Padding(3)).Children(func() {
+		isSpam := func() bool { return store.filters.Get().ShowsSpam }
+		isDone := func() bool { return store.filters.Get().ShowsDone }
+		show := func(done bool, spam bool) func() {
+			return func() {
+				changeFilters(func(filters *core.InboxFilters) { filters.ShowsDone, filters.ShowsSpam = done, spam })
+			}
+		}
+		mailToggle("Mail", func() bool { return !isSpam() && !isDone() }, show(false, false))
+		mailToggle("Done", isDone, show(true, false))
+		mailToggle("Spam", isSpam, show(false, true))
+	})
+}
+
+func mailToggle(label string, isChosen func() bool, onPress func()) {
+	ui.ButtonBase().Label("Show "+strings.ToLower(label)).AccessSelected(isChosen).OnClick(onPress).Style(s.Height(28), s.Justify(s.Center), s.Radius(6),
+		s.Padding(0, 11), s.Hover(s.Background(colors.hover)), s.When(isChosen, s.Background(colors.primarySoft))).Children(func() {
+		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(colors.mutedForeground),
+			s.When(isChosen, s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.primarySoftForeground))))
+	})
+}
+
+// filterField holds the applied filters as tags, then what is being typed. Plain words filter
+// the list as they are typed; "key:" words and dates offer suggestions, picked with ↑ ↓ and ↵.
+func filterField() {
+	typed := ui.NewSignal(store.filters.Peek().SearchText)
+	highlighted := ui.NewSignal(0)
+	suggestionsOpen := ui.NewSignal(false)
+	keysOpen := ui.NewSignal(false)
+	suggestions := ui.NewSignalFunc([]core.FilterSuggestion(nil), slices.Equal[[]core.FilterSuggestion])
+	var waitingToSearch *time.Timer
+	ui.OnCleanup(func() {
+		if waitingToSearch != nil {
+			waitingToSearch.Stop()
+		}
+	})
+	context := ui.Current()
+	ui.Effect(func() {
+		text := typed.Get()
+		found, err := store.scritto.SuggestFilters(text)
+		reportProblem(err)
+		suggestions.Set(found)
+		highlighted.Set(0)
+		suggestionsOpen.Set(len(found) > 0)
+		if waitingToSearch != nil {
+			waitingToSearch.Stop()
+		}
+		searchText := text
+		if _, isADate := core.ReadFilterDate(text, time.Now()); isTypingAKey(text) || isADate {
+			searchText = ""
+		}
+		if searchText == store.filters.Peek().SearchText {
+			return
+		}
+		waitingToSearch = time.AfterFunc(searchAfterTypingPauses, func() {
+			context.Post(func() {
+				if text == typed.Peek() && searchText != store.filters.Peek().SearchText {
+					changeFilters(func(filters *core.InboxFilters) { filters.SearchText = searchText })
+				}
+			})
+		})
+	})
+	apply := func(suggestion core.FilterSuggestion) {
+		if suggestion.Value == "" {
+			typed.Set(suggestion.Key + ":")
+			return
+		}
+		typed.Set("")
+		suggestionsOpen.Set(false)
+		addFilterTag(suggestion.Tag())
+	}
+	var input ui.Element
+	field := ui.Row().Style(s.Height(36), s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(0, 8, 0, 4), s.Radius(radius),
+		s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Overflow(s.Clip)).Children(func() {
+		keysButton := ui.ButtonBase().Label("Filters you can use").Tooltip("Filters you can use").OnClick(func() { keysOpen.Set(!keysOpen.Peek()) }).Style(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Height(28), s.Gap(1), s.Padding(0, 4, 0, 6), s.Radius(6), s.NoShrink(true),
+			s.Hover(s.Background(colors.muted)),
+		).Children(func() {
+			icon("filter", 15, colors.mutedForeground)
+			icon("chevronDown", 10, colors.mutedForeground)
+		})
+		menuPopover(keysButton, keysOpen, 300, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 8}, func(close func()) {
+			ui.Text("Filters you can type").Style(s.Padding(6, 8, 4, 8), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.mutedForeground))
+			for _, known := range core.FilterKeys {
+				suggestionRow(known, func() bool { return false }, func() {
+					close()
+					apply(known)
+					input.Focus()
+				})
+			}
+		})
+		ui.For(func() []core.FilterTag { return store.filters.Get().Tags }, func(tag core.FilterTag) string { return tag.Key + ":" + tag.Value }, func(tag core.FilterTag) {
+			filterTagChip(tag)
+		})
+		input = ui.TextInputBase(typed).Placeholder(func() string {
+			if len(store.filters.Get().Tags) > 0 {
+				return ""
+			}
+			return filterPlaceholder()
+		}).Label("Filter").Style(s.Height(28), s.Grow(1), s.MinWidth(60), s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
+		input.OnKey(func(key ui.KeyEvent) bool {
+			shown := suggestions.Peek()
+			switch {
+			case key.Key == ui.KeyDown && key.Mods == 0 && suggestionsOpen.Peek() && len(shown) > 0:
+				highlighted.Set((highlighted.Peek() + 1) % len(shown))
+			case key.Key == ui.KeyUp && key.Mods == 0 && suggestionsOpen.Peek() && len(shown) > 0:
+				highlighted.Set((highlighted.Peek() - 1 + len(shown)) % len(shown))
+			case key.Key == ui.KeyEnter && key.Mods == 0 && suggestionsOpen.Peek() && highlighted.Peek() < len(shown):
+				apply(shown[highlighted.Peek()])
+			case key.Key == ui.KeyEnter && key.Mods == 0:
+				tag, ok := tagForTyped(typed.Peek())
+				if !ok {
+					return false
+				}
+				typed.Set("")
+				addFilterTag(tag)
+			case key.Key == ui.KeyBackspace && key.Mods == 0 && typed.Peek() == "" && len(store.filters.Peek().Tags) > 0:
+				removeFilterTag(len(store.filters.Peek().Tags) - 1)
+			case key.Key == ui.KeyEscape && suggestionsOpen.Peek():
+				suggestionsOpen.Set(false)
+			default:
+				return false
+			}
+			return true
+		})
+		ui.Box().Style(s.Width(22), s.Height(22), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Show(isReadingInbox.Get, func() {
+				ui.Spinner().Label("Searching").Style(s.FontSize(11))
+			}, func() {
+				ui.Show(func() bool { return typed.Get() != "" || len(store.filters.Get().Tags) > 0 }, func() {
+					ui.ButtonBase().Label("Clear filters").OnClick(func() {
+						typed.Set("")
+						clearFilters()
+					}).Style(s.Width(22), s.Height(22), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+						s.Hover(s.Background(colors.muted))).Children(func() {
+						icon("close", 12, colors.mutedForeground)
+					})
+				})
+			})
+		})
+	})
+	ui.PopoverBase(field, suggestionsOpen, func(panel ui.Element) {
+		panel.Style(s.Width(440), s.Gap(1), s.Radius(12), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.popover), s.Padding(6),
+			s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)}), s.Font(sansFont), s.TextColor(colors.foreground))
+		ui.Dynamic(func() {
+			shown := suggestions.Get()
+			group := ""
+			showsDates := false
+			for index, suggestion := range shown {
+				if suggestion.Group != group {
+					group = suggestion.Group
+					ui.Text(group).Style(s.Padding(6, 8, 4, 8), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.mutedForeground))
+				}
+				showsDates = showsDates || suggestion.Group == "Dates"
+				suggestionRow(suggestion, func() bool { return highlighted.Get() == index }, func() {
+					apply(suggestion)
+					input.Focus()
+				})
+			}
+			footer := "Filters you can type: is:unread · has:attachment · before: · after:"
+			if showsDates {
+				footer = core.FilterDateHint
+			}
+			ui.Text(footer).Style(s.MarginTop(4), s.Padding(8, 8, 4, 8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border),
+				s.FontSize(12), s.TextColor(colors.mutedForeground), s.SingleLine(true))
+		})
+	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 6})
+}
+
+func filterTagChip(tag core.FilterTag) {
+	index := func() int {
+		return slices.IndexFunc(store.filters.Peek().Tags, func(other core.FilterTag) bool { return other.Key == tag.Key && other.Value == tag.Value })
+	}
+	shown := tag.Shown
+	if shown == "" {
+		shown = tag.Value
+	}
+	ui.Row().Style(s.Height(24), s.Align(s.Center), s.Gap(4), s.Padding(0, 3, 0, 8), s.Radius(6), s.Background(colors.muted), s.NoShrink(true)).Children(func() {
+		ui.Spans([]ui.Span{
+			{Text: tag.Key + ": ", Style: s.Of(s.FontWeight(s.Regular), s.TextColor(colors.mutedForeground))},
+			{Text: shown},
+		}).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colors.foreground), s.NoWrap(true))
+		ui.ButtonBase().Label("Remove "+tag.Key+": "+shown).OnClick(func() { removeFilterTag(index()) }).Style(
+			s.Width(18), s.Height(18), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(colors.hover)),
+		).Children(func() { icon("close", 11, colors.mutedForeground) })
+	})
+}
+
+func suggestionRow(suggestion core.FilterSuggestion, isHighlighted func() bool, onPress func()) {
+	ui.ButtonBase().Label(suggestion.Title).OnClick(onPress).Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Height(34), s.Gap(10), s.Radius(7), s.Padding(0, 8),
+		s.Hover(s.Background(colors.hover)), s.When(isHighlighted, s.Background(colors.muted)),
+	).Children(func() {
+		switch suggestion.Group {
+		case "People":
+			avatar(suggestion.Title, 22, "")
+		case "Dates":
+			name := "calendar"
+			if suggestion.Key == "after" {
+				name = "next"
+			} else if suggestion.Key == "before" {
+				name = "back"
+			}
+			ui.Box().Style(s.Width(22), s.Height(22), s.Radius(6), s.Background(colors.muted), s.Align(s.Center), s.Justify(s.Center)).
+				Children(func() { icon(name, 13, colors.mutedForeground) })
+		default:
+			ui.Box().Style(s.Width(22), s.Height(22), s.Radius(6), s.Background(colors.muted), s.Align(s.Center), s.Justify(s.Center)).
+				Children(func() { icon("filter", 12, colors.mutedForeground) })
+		}
+		ui.Text(suggestion.Title).Style(textStyle(13, colors.foreground), s.FontWeight(s.Medium), s.SingleLine(true))
+		if suggestion.Detail != "" {
+			ui.Text("· "+suggestion.Detail).Style(textStyle(13, colors.mutedForeground), s.SingleLine(true), s.Grow(1))
+		} else {
+			ui.Spacer()
+		}
+		ui.Show(isHighlighted, func() { ui.Text("↵").Style(textStyle(12, colors.mutedForeground)) })
+	})
+}

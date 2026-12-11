@@ -12,18 +12,10 @@ import (
 	"scritto/core"
 )
 
-var monthNames = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
-
-// mostYearRowsShown is how many rows of years show before the year grid scrolls.
-const mostYearRowsShown = 6
-
 // searchAfterTypingPauses: the list is searched once typing pauses this long, not for every letter.
 const searchAfterTypingPauses = 180 * time.Millisecond
 
 var inboxScreen *ui.Signal[core.InboxScreen]
-
-// chosenPeopleNames are the names of the people chosen, by address, for the People chip.
-var chosenPeopleNames = map[string]string{}
 
 // readInboxRowsAgain reads as many rows as are loaded, so the list doesn't jump back.
 func readInboxRowsAgain() {
@@ -186,6 +178,18 @@ func inboxTitle() string {
 	return screen.Title
 }
 
+// inboxCounts is "37 · 12 unread" under a mail list's title.
+func inboxCounts() string {
+	screen := inboxScreen.Get()
+	if store.page.Get() != inboxPage || screen.ConversationCount == 0 {
+		return ""
+	}
+	if screen.UnreadConversationCount == 0 {
+		return itoa(screen.ConversationCount)
+	}
+	return itoa(screen.ConversationCount) + " · " + itoa(screen.UnreadConversationCount) + " unread"
+}
+
 func inboxColumn(content func()) ui.Element {
 	return ui.Column().Style(s.Width(s.Fill), s.MaxWidth(columnWidth+48), s.AlignSelf(s.Center), s.Padding(0, 24)).Children(content)
 }
@@ -193,7 +197,7 @@ func inboxColumn(content func()) ui.Element {
 // inboxView is Inbox and Later: new senders first, then the mail in cards by day, then the bundles.
 func inboxView() {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-		pageHeader(inboxTitle, nil, func() {
+		pageHeader(inboxTitle, inboxCounts, func() {
 			ui.Show(func() bool { return store.page.Get() == inboxPage && store.filters.Get().Bundle != nil }, func() {
 				button("Back to the inbox", func() { showBundle(nil) }, buttonOptions{icon: "back", look: quiet})
 			})
@@ -231,6 +235,16 @@ func inboxTop() {
 				archiveNote(account.AccountID)
 			}
 		}
+		if bundles := inboxScreen.Get().Bundles; len(bundles) > 0 {
+			ui.Row().Style(s.Gap(12), s.MarginTop(16)).Children(func() {
+				for _, bundle := range bundles {
+					bundleCard(bundle)
+				}
+				if len(bundles) == 1 {
+					ui.Box().Style(s.Grow(1), s.Basis(0))
+				}
+			})
+		}
 		if len(inboxScreen.Get().NewSenders) > 0 {
 			newSendersLine(inboxScreen.Get().NewSenders)
 		}
@@ -242,19 +256,11 @@ func inboxBottom() {
 		screen := inboxScreen.Get()
 		filters := store.filters.Get()
 		showsAllMailLink := store.page.Get() == inboxPage && filters.Bundle == nil && filters.SearchText == "" && !filters.ShowsSpam && !filters.ShowsDone &&
-			filters.Year == nil && len(filters.People) == 0 && screen.FirstRowNumber+len(screen.Rows) >= screen.ConversationCount
+			filters.Year == nil && len(filters.People) == 0 && len(filters.Tags) == 0 && screen.FirstRowNumber+len(screen.Rows) >= screen.ConversationCount
 		if showsAllMailLink {
 			ui.Row().Style(s.Gap(12), s.Justify(s.Center), s.PaddingTop(24)).Children(func() {
 				ui.Text("That's all of your inbox. What you archived is in All mail.").Style(textStyle(13, colors.mutedForeground))
 				button("All mail", func() { store.showAllMail(store.filters.Peek().AccountID) }, buttonOptions{icon: "archive"})
-			})
-		}
-		if len(screen.Bundles) > 0 {
-			ui.Box().Style(s.Height(16))
-			card(func() {
-				for index, bundle := range screen.Bundles {
-					bundleRow(bundle, index == 0)
-				}
 			})
 		}
 	})
@@ -282,18 +288,21 @@ func newSendersLine(senders []core.NewSender) {
 		count = "1 new sender"
 	}
 	ui.ButtonBase().Label(count+": "+names+". Review").OnClick(func() { store.goToPage(newSendersPage) }).Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MarginTop(16), s.Gap(12), s.Radius(cardRadius),
-		s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(12, 16),
-		s.Hover(s.Background(colors.hover)),
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MarginTop(16), s.Height(48), s.Gap(12), s.Radius(14),
+		s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.muted), s.Padding(0, 10, 0, 14),
+		s.Hover(s.Background(colors.card)),
 	).Children(func() {
-		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(14), s.BorderWidth(1), s.BorderColor(colors.border), s.Align(s.Center), s.Justify(s.Center)).
-			Children(func() { icon("people", 14, colors.mutedForeground) })
+		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(14), s.BorderWidth(1), s.BorderColor(colors.input), s.Align(s.Center), s.Justify(s.Center)).
+			Children(func() { icon("people", 15, colors.mutedForeground) })
 		ui.Spans([]ui.Span{
 			{Text: count, Style: s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.foreground))},
 			{Text: " · " + names + " waiting to be let in"},
-		}).Style(textStyle(13, colors.mutedForeground), s.SingleLine(true), s.Grow(1))
-		ui.Text("Review").Style(textStyle(13, colors.primary), s.FontWeight(s.Medium))
-		icon("next", 14, colors.primary)
+		}).Style(textStyle(13.5, colors.mutedForeground), s.SingleLine(true), s.Grow(1))
+		ui.Row().Style(s.Height(30), s.Gap(4), s.Padding(0, 10), s.Align(s.Center), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.input),
+			s.Background(colors.control)).Children(func() {
+			ui.Text("Review").Style(textStyle(13, colors.foreground), s.FontWeight(s.Medium))
+			icon("next", 12, colors.mutedForeground)
+		})
 	})
 }
 
@@ -420,38 +429,38 @@ func inboxRowContent(row core.InboxRow, label string, unread bool) {
 	})
 }
 
-// bundleRow is one bundle as a row of a card: its name, the newest senders and how much is new.
-func bundleRow(bundle core.BundleCard, isFirst bool) {
-	countLabel := itoa(bundle.ConversationCount)
-	if bundle.UnreadCount > 0 {
-		countLabel = itoa(bundle.UnreadCount) + " new"
-	}
+// bundleCard is a bundle at the top of a mail list: its name, how much is new, and its latest mail.
+func bundleCard(bundle core.BundleCard) {
 	iconName := "newsletter"
 	if bundle.Bundle == "notifications" {
 		iconName = "bell"
 	}
-	border := float32(1)
-	if isFirst {
-		border = 0
+	newLabel := "All read"
+	if bundle.UnreadCount > 0 {
+		newLabel = itoa(bundle.UnreadCount) + " new"
 	}
-	ui.ButtonBase().Label(bundle.Name+", "+countLabel+", from "+bundle.Senders).OnClick(func() { showBundle(&bundle.Bundle) }).Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.BorderWidth(border, 0, 0, 0), s.BorderColor(colors.border),
-		s.Padding(7, 16), s.Hover(s.Background(colors.hover)), s.FocusVisible(s.Background(colors.selected)),
+	ui.ButtonBase().Label(bundle.Name+", "+itoa(bundle.ConversationCount)+", "+newLabel).OnClick(func() { showBundle(&bundle.Bundle) }).Style(
+		s.Direction(s.Vertical), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(124), s.Gap(6), s.Align(s.Stretch), s.Justify(s.Start), s.Overflow(s.Clip),
+		s.Padding(14, 16), s.Radius(14), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card),
+		s.Hover(s.Background(colors.control)), s.FocusVisible(s.BorderColor(colors.ring)),
 	).Children(func() {
-		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(8), s.Background(colors.primarySoft), s.Align(s.Center), s.Justify(s.Center)).
-			Children(func() { icon(iconName, 15, colors.primarySoftForeground) })
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-			ui.Text(bundle.Name+" · "+itoa(bundle.ConversationCount)).Style(textStyle(13.5, colors.foreground), s.FontWeight(s.Semibold))
-			ui.Text(bundle.Senders).Style(textStyle(12.5, colors.mutedForeground), s.SingleLine(true))
-		})
-		ui.Column().Style(s.Align(s.End), s.Gap(1)).Children(func() {
-			ui.Text(bundle.TimeLabel).Style(textStyle(12, colors.faint))
-			countStyle := s.TextColor(colors.faint)
+		ui.Row().Style(s.Height(22), s.Gap(8), s.MarginBottom(2), s.Align(s.Center)).Children(func() {
+			icon(iconName, 16, colors.mutedForeground)
+			ui.Text(bundle.Name).Style(textStyle(14, colors.foreground), s.FontWeight(s.Semibold))
+			ui.Text(itoa(bundle.ConversationCount)).Style(textStyle(13, colors.mutedForeground), s.Grow(1))
 			if bundle.UnreadCount > 0 {
-				countStyle = s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.primary))
+				ui.Text(newLabel).Style(s.Padding(2, 8), s.Radius(10), s.Background(colors.primary), s.NoWrap(true), s.NoShrink(true),
+					s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colors.primaryForeground))
+			} else {
+				ui.Text(newLabel).Style(textStyle(12.5, colors.mutedForeground))
 			}
-			ui.Text(countLabel).Style(s.FontSize(12), countStyle)
 		})
+		for _, line := range bundle.Latest {
+			ui.Spans([]ui.Span{
+				{Text: line.Sender, Style: s.Of(s.FontWeight(s.Medium), s.TextColor(colors.foreground))},
+				{Text: " · " + line.Subject},
+			}).Style(textStyle(13, colors.mutedForeground), s.SingleLine(true))
+		}
 	})
 }
 
@@ -490,277 +499,5 @@ func chipFace(label func() string, iconName string, isOn func() bool, isOpen *ui
 		chipIcon(iconName, isOn)
 		chipFaceText(label, isOn)
 		icon("chevronDown", 13, colors.mutedForeground)
-	})
-}
-
-// filterBar is under the Inbox header: the filter box and the chips that narrow the list down
-// together (words, any number of people, a year and a month, only mail with attachments, no done
-// mail), and on the right the switch between the mail and the spam, which is otherwise left out.
-func filterBar() {
-	searchText := ui.NewSignal(store.filters.Peek().SearchText)
-	var waitingToSearch *time.Timer
-	ui.OnCleanup(func() {
-		if waitingToSearch != nil {
-			waitingToSearch.Stop()
-		}
-	})
-	context := ui.Current()
-	ui.Effect(func() {
-		typed := searchText.Get()
-		if waitingToSearch != nil {
-			waitingToSearch.Stop()
-		}
-		if typed == store.filters.Peek().SearchText {
-			return
-		}
-		waitingToSearch = time.AfterFunc(searchAfterTypingPauses, func() {
-			context.Post(func() {
-				if typed == searchText.Peek() && typed != store.filters.Peek().SearchText {
-					changeFilters(func(filters *core.InboxFilters) { filters.SearchText = typed })
-				}
-			})
-		})
-	})
-	anyFilterIsOn := func() bool {
-		chosen := store.filters.Get()
-		return chosen.OnlyWithAttachments || len(chosen.People) > 0 || chosen.Year != nil || chosen.SearchText != "" || searchText.Get() != ""
-	}
-	ui.Row().Style(s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(0, 20), s.BorderWidth(0, 0, 1, 0),
-		s.BorderColor(colors.border)).Children(func() {
-		filterBox(searchText, anyFilterIsOn)
-		peopleChip()
-		dateChip()
-		filterToggleChip("Attachment", "attachment", "Only with attachments",
-			func() bool { return store.filters.Get().OnlyWithAttachments },
-			func(filters *core.InboxFilters) { filters.OnlyWithAttachments = !filters.OnlyWithAttachments })
-		ui.Spacer()
-		ui.Row().Style(s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(2)).Children(func() {
-			isSpam := func() bool { return store.filters.Get().ShowsSpam }
-			isDone := func() bool { return store.filters.Get().ShowsDone }
-			show := func(done bool, spam bool) func() {
-				return func() {
-					changeFilters(func(filters *core.InboxFilters) { filters.ShowsDone, filters.ShowsSpam = done, spam })
-				}
-			}
-			mailToggle("Mail", func() bool { return !isSpam() && !isDone() }, show(false, false))
-			mailToggle("Done", isDone, show(true, false))
-			mailToggle("Spam", isSpam, show(false, true))
-		})
-	})
-}
-
-func mailToggle(label string, isChosen func() bool, onPress func()) {
-	ui.ButtonBase().Label("Show "+strings.ToLower(label)).AccessSelected(isChosen).OnClick(onPress).Style(s.Height(26), s.Justify(s.Center), s.Radius(6),
-		s.Padding(0, 12), s.Hover(s.Background(colors.hover)), s.When(isChosen, s.Background(colors.selected))).Children(func() {
-		ui.Text(label).Style(textStyle(12.5, colors.foreground), s.When(isChosen, s.FontWeight(s.Semibold)))
-	})
-}
-
-// filterToggleChip is a chip that turns a filter on and off.
-func filterToggleChip(label string, iconName string, accessLabel string, isOn func() bool, toggle func(filters *core.InboxFilters)) {
-	ui.ButtonBase().Label(accessLabel).AccessSelected(isOn).OnClick(func() { changeFilters(toggle) }).Style(chipFaceStyle(isOn)).Children(func() {
-		chipIcon(iconName, isOn)
-		chipFaceText(func() string { return label }, isOn)
-		ui.Show(isOn, func() { icon("close", 12, colors.mutedForeground) })
-	})
-}
-
-func filterBox(searchText *ui.Signal[string], anyFilterIsOn func() bool) {
-	ui.Row().Style(s.Height(32), s.Width(320), s.Shrink(1), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
-		s.Background(colors.card), s.Padding(0, 4, 0, 10)).Children(func() {
-		icon("filter", 14, colors.mutedForeground)
-		ui.TextInputBase(searchText).Placeholder(func() string {
-			if store.filters.Get().ShowsSpam {
-				return "Filter spam"
-			}
-			if store.filters.Get().ShowsDone {
-				return "Filter done mail"
-			}
-			return "Filter inbox"
-		}).Label("Filter by words").Style(s.Height(28), s.Grow(1),
-			s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
-		ui.Box().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Show(isReadingInbox.Get, func() {
-				ui.Spinner().Label("Searching").Style(s.FontSize(11))
-			}, func() {
-				ui.Show(anyFilterIsOn, func() {
-					ui.ButtonBase().Label("Clear filters").OnClick(func() {
-						searchText.Set("")
-						clearFilters()
-					}).Style(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
-						s.Hover(s.Background(colors.hover))).Children(func() {
-						icon("close", 12, colors.mutedForeground)
-					})
-				})
-			})
-		})
-	})
-}
-
-func filterPopupStyle(width float32) s.Attr {
-	return s.Of(popoverPanelStyle(width), s.MinWidth(200))
-}
-
-// dateChip is a year, then a month of it, as small grids of buttons.
-func dateChip() {
-	isOpen := ui.NewSignal(false)
-	isOn := func() bool { return store.filters.Get().Year != nil }
-	label := func() string {
-		chosen := store.filters.Get()
-		if chosen.Year == nil {
-			return "Date"
-		}
-		if chosen.Month != nil {
-			return monthNames[*chosen.Month-1][:3] + " " + itoa(*chosen.Year)
-		}
-		return itoa(*chosen.Year)
-	}
-	trigger := chipFace(label, "calendar", isOn, isOpen)
-	ui.Popover(trigger, isOpen, func(panel ui.Element) {
-		keepLetterKeysOutOf(panel)
-		panel.Style(filterPopupStyle(260), s.Gap(4))
-		choices, _ := store.scritto.ReadFilterChoices("")
-		years := choices.Years
-		gridLabel("Year")
-		yearGrid := ui.ScrollView()
-		if len(years) > mostYearRowsShown*4-1 {
-			yearGrid.Style(s.Height(170))
-		}
-		yearGrid.Children(func() {
-			ui.Row().Style(s.Wrap(true), s.Gap(3), s.Padding(0, 4)).Children(func() {
-				gridChoice("Any", func() bool { return store.filters.Get().Year == nil }, func() {
-					changeFilters(func(filters *core.InboxFilters) { filters.Year, filters.Month = nil, nil })
-				})
-				for _, year := range years {
-					gridChoice(itoa(year), func() bool {
-						chosen := store.filters.Get().Year
-						return chosen != nil && *chosen == year
-					}, func() {
-						changeFilters(func(filters *core.InboxFilters) { filters.Year, filters.Month = &year, nil })
-					})
-				}
-			})
-		})
-		ui.Show(isOn, func() {
-			gridLabel("Month")
-			ui.Row().Style(s.Wrap(true), s.Gap(3), s.Padding(0, 4, 4, 4)).Children(func() {
-				gridChoice("Any", func() bool { return store.filters.Get().Month == nil }, func() {
-					changeFilters(func(filters *core.InboxFilters) { filters.Month = nil })
-				})
-				for index, name := range monthNames {
-					month := index + 1
-					gridChoice(name[:3], func() bool {
-						chosen := store.filters.Get().Month
-						return chosen != nil && *chosen == month
-					}, func() {
-						changeFilters(func(filters *core.InboxFilters) { filters.Month = &month })
-					})
-				}
-			})
-		})
-	}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4})
-}
-
-func gridLabel(text string) {
-	ui.Text(text).Style(s.Padding(6, 6, 2, 6), s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(colors.faint))
-}
-
-func gridChoice(label string, isChosen func() bool, onPress func()) {
-	ui.ButtonBase().Label(label).AccessSelected(isChosen).OnClick(onPress).Style(
-		s.Height(26), s.Width(56), s.Align(s.Center), s.Justify(s.Center), s.Radius(7), s.BorderWidth(1),
-		s.Dynamic(func() s.Attr {
-			if isChosen() {
-				return s.Of(s.BorderColor(colors.foreground), s.Background(colors.foreground), s.TextColor(colors.background))
-			}
-			return s.Of(s.BorderColor(colors.border), s.TextColor(colors.foreground), s.Hover(s.Background(colors.hover)))
-		}),
-	).Children(func() {
-		ui.Text(label).Style(s.FontSize(12))
-	})
-}
-
-// peopleChip finds people by name or address as they are typed; each one picked is added, or taken off again.
-func peopleChip() {
-	isOpen := ui.NewSignal(false)
-	typed := ui.NewSignal("")
-	people := func() []string { return store.filters.Get().People }
-	isOn := func() bool { return len(people()) > 0 }
-	label := func() string {
-		if len(people()) == 0 {
-			return "People"
-		}
-		names := []string{}
-		for _, address := range people() {
-			if name, ok := chosenPeopleNames[address]; ok {
-				names = append(names, name)
-			} else {
-				names = append(names, address)
-			}
-		}
-		return strings.Join(names, ", ")
-	}
-	toggle := func(name string, address string) {
-		chosenPeopleNames[address] = name
-		changeFilters(func(filters *core.InboxFilters) {
-			kept := []string{}
-			found := false
-			for _, chosen := range filters.People {
-				if chosen == address {
-					found = true
-				} else {
-					kept = append(kept, chosen)
-				}
-			}
-			if !found {
-				kept = append(kept, address)
-			}
-			filters.People = kept
-		})
-	}
-	ui.Watch(isOpen.Get, func(open bool, _ bool) {
-		if open {
-			typed.Set("")
-		}
-	})
-	trigger := chipFace(label, "people", isOn, isOpen)
-	ui.Popover(trigger, isOpen, func(panel ui.Element) {
-		keepLetterKeysOutOf(panel)
-		panel.Style(filterPopupStyle(280), s.MaxHeight(360))
-		ui.TextInput(typed).Placeholder("Name or address").Label("Find a person").AutoFocus().Style(s.MarginBottom(4), s.Height(32),
-			s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.background), s.Padding(0, 8), s.FontSize(13),
-			s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
-			ui.Show(isOn, func() {
-				personRow("Anyone", "", func() bool { return false }, func() {
-					changeFilters(func(filters *core.InboxFilters) { filters.People = nil })
-				})
-			})
-			ui.For(func() []core.FilterPerson {
-				choices, _ := store.scritto.ReadFilterChoices(typed.Get())
-				return choices.People
-			}, func(person core.FilterPerson) string { return person.EmailAddress }, func(person core.FilterPerson) {
-				personRow(person.Name, person.EmailAddress, func() bool {
-					for _, chosen := range people() {
-						if chosen == person.EmailAddress {
-							return true
-						}
-					}
-					return false
-				}, func() { toggle(person.Name, person.EmailAddress) })
-			})
-		})
-	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 4})
-}
-
-func personRow(name string, detail string, isChosen func() bool, onPress func()) {
-	ui.ButtonBase().Label(name).AccessSelected(isChosen).OnClick(onPress).Style(
-		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Height(32), s.Gap(8), s.Radius(6), s.Padding(0, 8),
-		s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.hover)),
-	).Children(func() {
-		ui.Box().Style(s.Width(16)).Children(func() {
-			ui.Show(isChosen, func() { icon("done", 14, colors.foreground) })
-		})
-		ui.Text(name).Style(textStyle(13, colors.foreground), s.SingleLine(true))
-		ui.Text(detail).Style(textStyle(12, colors.faint), s.SingleLine(true), s.Grow(1))
 	})
 }

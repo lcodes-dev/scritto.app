@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const columnWidth = 760
+const columnWidth = 800
 
 // typingPause is how long typing stops before what was typed is saved.
 const typingPause = 400 * time.Millisecond
@@ -153,11 +153,10 @@ func toolbarDivider() ui.Element {
 // pageHeader is the bar at the top of a page, which is also the window's title bar.
 func pageHeader(title any, subtitle any, right func()) ui.Element {
 	return ui.Row().DragWindow().Style(
-		s.Height(56), s.Gap(6), s.Padding(0, 20), s.NoShrink(true),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.border),
+		s.Height(64), s.Gap(6), s.Padding(0, 24, 0, 32), s.NoShrink(true),
 	).Children(func() {
 		backToPreviousPlace()
-		ui.Text(stringValue(title)).Style(heading(nil, 20), s.MarginRight(8), s.SingleLine(true))
+		ui.Text(stringValue(title)).Style(heading(nil, 28), s.MarginRight(6), s.SingleLine(true))
 		if subtitle != nil {
 			ui.Text(stringValue(subtitle)).Style(textStyle(13, colors.mutedForeground), s.MarginRight(8), s.SingleLine(true), s.Grow(1))
 		} else {
