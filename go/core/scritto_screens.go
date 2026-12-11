@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -285,7 +286,7 @@ func (scritto *Scritto) ArchiveAccount(accountID string) error {
 	if err := archiveAccount(scritto.changes, accountID); err != nil {
 		return err
 	}
-	scritto.secrets.Remove(accountID)
+	scritto.forgetSecret(accountID)
 	scritto.announceChangeByPerson()
 	return nil
 }
@@ -319,15 +320,24 @@ func (scritto *Scritto) PauseSyncing(accountID string, paused bool) error {
 }
 
 // RemoveAccount deletes the account and its mail from this computer, and forgets its password.
+// forgetSecret: a password or token left in the Keychain is never used again, so a failure
+// only goes to the log.
+func (scritto *Scritto) forgetSecret(id string) {
+	if err := scritto.secrets.Remove(id); err != nil {
+		log.Printf("forgetting the secret of %s: %v", id, err)
+	}
+}
+
 func (scritto *Scritto) RemoveAccount(accountID string) error {
 	rawMessageFiles, err := removeAccount(scritto.changes, accountID)
 	if err != nil {
 		return err
 	}
+	// A file left behind is never read again, as no message names it.
 	for _, file := range rawMessageFiles {
 		os.Remove(filepath.Join(scritto.savedMessages.folder, file))
 	}
-	scritto.secrets.Remove(accountID)
+	scritto.forgetSecret(accountID)
 	scritto.announceChangeByPerson()
 	return nil
 }
@@ -511,7 +521,7 @@ func (scritto *Scritto) RemoveConnection(connectionID string) error {
 	if err := removeConnection(scritto.changes, connectionID); err != nil {
 		return err
 	}
-	scritto.secrets.Remove(connectionID)
+	scritto.forgetSecret(connectionID)
 	scritto.announceChange()
 	return nil
 }
@@ -678,7 +688,7 @@ func (scritto *Scritto) RemoveCalendarAccount(calendarAccountID string) error {
 	if err := removeCalendarAccount(scritto.changes, calendarAccountID); err != nil {
 		return err
 	}
-	scritto.secrets.Remove(calendarAccountID)
+	scritto.forgetSecret(calendarAccountID)
 	scritto.announceChange()
 	return nil
 }

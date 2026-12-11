@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"time"
 )
 
@@ -27,7 +28,10 @@ func (scritto *Scritto) keepSendingOutbox(ctx context.Context) {
 func (scritto *Scritto) sendEmails(ctx context.Context, draftIDs []string) {
 	for _, draftID := range draftIDs {
 		if err := scritto.sendEmail(ctx, draftID); err != nil {
-			recordSendProblem(scritto.changes, draftID, err.Error())
+			// Not kept, the draft stays claimed and shows as "may have been sent" at the next start.
+			if keepError := recordSendProblem(scritto.changes, draftID, err.Error()); keepError != nil {
+				log.Printf("keeping why %s wasn't sent: %v", draftID, keepError)
+			}
 		}
 		scritto.announceChange()
 	}
