@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -277,4 +278,56 @@ func TestASentEmailNobodyRepliedToComesBackOnToday(t *testing.T) {
 	expectEqual(t, len(today.NoReplyYet), 1)
 	expectEqual(t, today.NoReplyYet[0].Subject, "The quote")
 	expectEqual(t, today.NoReplyYet[0].Recipients, "Anna Ferri")
+}
+
+func TestAnEmailTheServerTookButScrittoCouldNotKeepIsNotSentAgain(t *testing.T) {
+	setup := signedInWith(t, fakeMailPassword)
+	draftID := must[string](t)(setup.scritto.StartDraft(NewDraft{Type: "new"}))
+	setup.write(draftID, "anna@example.com", "Lunch", "Shall we?", 0)
+	savedMessagesFolder := setup.scritto.savedMessages.folder
+	if err := os.RemoveAll(savedMessagesFolder); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(savedMessagesFolder, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	setup.send(draftID)
+	if err := setup.scritto.SendOutboxWithoutWaiting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	expectEqual(t, len(setup.smtpServer.receivedEmails()), 1)
+	today := must[TodayScreen](t)(setup.scritto.ReadTodayScreen())
+	expectEqual(t, len(today.NotSent), 1)
+	expectEqual(t, today.NotSent[0].SendProblem, mayHaveBeenSent)
+}
+
+func TestAnEmailStillBeingSentWhenScrittoStopsIsNotSentAgainAtStart(t *testing.T) {
+	setup := signedInWith(t, fakeMailPassword)
+	draftID := must[string](t)(setup.scritto.StartDraft(NewDraft{Type: "new"}))
+	setup.write(draftID, "anna@example.com", "Lunch", "Shall we?", 0)
+	setup.pressSend(draftID)
+	isClaimed := must[bool](t)(claimDraftToSend(setup.scritto.changes, draftID, time.Now()))
+	expectEqual(t, isClaimed, true)
+
+	profileFolder := filepath.Dir(setup.scritto.savedMessages.folder)
+	reopened := must[*Scritto](t)(OpenScritto(profileFolder))
+	if err := reopened.SendOutboxWithoutWaiting(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	expectEqual(t, len(setup.smtpServer.receivedEmails()), 0)
+	today := must[TodayScreen](t)(reopened.ReadTodayScreen())
+	expectEqual(t, today.NotSent[0].SendProblem, mayHaveBeenSent)
+}
+
+func TestUndoCanNotTakeBackAnEmailThatIsBeingSent(t *testing.T) {
+	setup := signedInWith(t, fakeMailPassword)
+	draftID := must[string](t)(setup.scritto.StartDraft(NewDraft{Type: "new"}))
+	setup.write(draftID, "anna@example.com", "Lunch", "Shall we?", 0)
+	setup.pressSend(draftID)
+	must[bool](t)(claimDraftToSend(setup.scritto.changes, draftID, time.Now()))
+
+	undone := must[ActionResult](t)(setup.scritto.PerformUserAction(UserAction{Type: "undoLastAction"}))
+	expectEqual(t, undone.DraftToReopen, "")
 }

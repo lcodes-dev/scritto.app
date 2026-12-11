@@ -38,21 +38,47 @@ type EmailToSend struct {
 
 // draftsDueToSend are the drafts whose Send was pressed and whose wait for Undo is over.
 func draftsDueToSend(runner sqlRunner, now time.Time) ([]string, error) {
-	return queryStrings(runner, "SELECT id FROM drafts WHERE send_at <= ?1 ORDER BY send_at", now.Unix())
-}
-
-// draftsInOutbox are every draft whose Send was pressed, also those still waiting for Undo.
-func draftsInOutbox(runner sqlRunner) ([]string, error) {
-	return queryStrings(runner, "SELECT id FROM drafts WHERE send_at IS NOT NULL ORDER BY send_at")
+	return queryStrings(runner, "SELECT id FROM drafts WHERE send_at <= ?1 AND sending_since IS NULL ORDER BY send_at", now.Unix())
 }
 
 // nextSendAt is when the next email in the outbox is due, in Unix seconds.
 func nextSendAt(runner sqlRunner) (*int64, error) {
 	var next sql.NullInt64
-	if err := runner.QueryRow("SELECT min(send_at) FROM drafts").Scan(&next); err != nil || !next.Valid {
+	if err := runner.QueryRow("SELECT min(send_at) FROM drafts WHERE sending_since IS NULL").Scan(&next); err != nil || !next.Valid {
 		return nil, err
 	}
 	return &next.Int64, nil
+}
+
+const mayHaveBeenSent = "This may have been sent. Check Sent before sending it again."
+
+// claimDraftToSend marks the draft as being sent, so it goes out at most once, and Undo can't
+// take it back any more. False when Undo took it out of the outbox first, or it is already being sent.
+func claimDraftToSend(database *sql.DB, draftID string, now time.Time) (bool, error) {
+	isClaimed := false
+	err := inTransaction(database, func(transaction *sql.Tx) error {
+		claim, err := transaction.Exec("UPDATE drafts SET sending_since = ?2 WHERE id = ?1 AND send_at IS NOT NULL AND sending_since IS NULL",
+			draftID, now.Unix())
+		if err != nil {
+			return err
+		}
+		claimedRows, err := claim.RowsAffected()
+		if err != nil || claimedRows == 0 {
+			return err
+		}
+		isClaimed = true
+		_, err = transaction.Exec("UPDATE pending_changes SET can_be_undone = 0 WHERE target = ?1 AND change_kind = ?2", draftID, string(SetSendAt))
+		return err
+	})
+	return isClaimed, err
+}
+
+// markDraftsStillBeingSent: a draft still being sent when Scritto starts may have reached the
+// server before Scritto stopped, so it isn't sent again by itself.
+func markDraftsStillBeingSent(runner sqlRunner) error {
+	_, err := runner.Exec("UPDATE drafts SET send_at = NULL, sending_since = NULL, send_problem = ?1 WHERE sending_since IS NOT NULL",
+		mayHaveBeenSent)
+	return err
 }
 
 func buildEmail(runner sqlRunner, vaultFolder string, draftID string, now time.Time) (EmailToSend, error) {
@@ -349,7 +375,7 @@ func keepSentEmail(runner sqlRunner, vaultFolder string, sent EmailToSend, now t
 
 // recordSendProblem: the draft goes back to being a draft, with what went wrong.
 func recordSendProblem(runner sqlRunner, draftID string, problem string) error {
-	_, err := runner.Exec("UPDATE drafts SET send_at = NULL, send_problem = ?2 WHERE id = ?1", draftID, problem)
+	_, err := runner.Exec("UPDATE drafts SET send_at = NULL, sending_since = NULL, send_problem = ?2 WHERE id = ?1", draftID, problem)
 	return err
 }
 

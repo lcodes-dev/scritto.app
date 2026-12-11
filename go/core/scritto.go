@@ -66,6 +66,9 @@ func OpenScritto(profileFolder string) (*Scritto, error) {
 	if err := bringSchemaUpToDate(changes); err != nil {
 		return nil, err
 	}
+	if err := markDraftsStillBeingSent(changes); err != nil {
+		return nil, err
+	}
 	screens, err := openDatabase(databaseFile)
 	if err != nil {
 		return nil, err

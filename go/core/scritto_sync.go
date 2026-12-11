@@ -4,6 +4,7 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -201,7 +202,7 @@ func (scritto *Scritto) keepSendingOutbox(ctx context.Context) {
 
 // SendOutboxWithoutWaiting sends every email in the outbox, also those still waiting for Undo.
 func (scritto *Scritto) SendOutboxWithoutWaiting(ctx context.Context) error {
-	draftIDs, err := draftsInOutbox(scritto.screens)
+	draftIDs, err := draftsDueToSend(scritto.screens, time.Now().AddDate(100, 0, 0))
 	if err != nil {
 		return err
 	}
@@ -219,7 +220,13 @@ func (scritto *Scritto) sendEmails(ctx context.Context, draftIDs []string) {
 	}
 }
 
+// sendEmail claims the draft, hands it to the server, then keeps the sent copy. Once the
+// server took it, a problem keeping the copy must not lead to sending it a second time.
 func (scritto *Scritto) sendEmail(ctx context.Context, draftID string) error {
+	isClaimed, err := claimDraftToSend(scritto.changes, draftID, time.Now())
+	if err != nil || !isClaimed {
+		return err
+	}
 	email, err := buildEmail(scritto.screens, scritto.savedMessages.folder, draftID, time.Now())
 	if err != nil {
 		return err
@@ -233,34 +240,44 @@ func (scritto *Scritto) sendEmail(ctx context.Context, draftID string) error {
 		return err
 	}
 	if client != nil {
-		if err := sendJmapEmail(client, email.Email); err != nil {
-			return err
-		}
-		_, err := keepSentEmail(scritto.changes, scritto.savedMessages.folder, email, time.Now())
+		err = sendJmapEmail(client, email.Email)
+	} else if server.Provider != "demo" {
+		err = scritto.sendWithSMTPSignedIn(ctx, server, email)
+	}
+	if err != nil {
 		return err
 	}
-	if server.Provider != "demo" {
-		signIn, err := scritto.signInFor(ctx, email.AccountID, server.Provider)
-		if err != nil {
-			return err
-		}
-		if err := sendWithSMTP(ctx, server, signIn, email.Email); err != nil {
-			return err
-		}
+	keepError := inTransaction(scritto.changes, func(transaction *sql.Tx) error {
+		_, err := keepSentEmail(transaction, scritto.savedMessages.folder, email, time.Now())
+		return err
+	})
+	if keepError != nil {
+		return errors.New(mayHaveBeenSent)
 	}
-	if _, err := keepSentEmail(scritto.changes, scritto.savedMessages.folder, email, time.Now()); err != nil {
+	if client == nil {
+		scritto.copyToServerSentFolder(ctx, email)
+	}
+	return nil
+}
+
+func (scritto *Scritto) sendWithSMTPSignedIn(ctx context.Context, server MailServer, email EmailToSend) error {
+	signIn, err := scritto.signInFor(ctx, email.AccountID, server.Provider)
+	if err != nil {
 		return err
 	}
-	// A copy for the server's Sent folder: a failure only means it's missing there.
+	return sendWithSMTP(ctx, server, signIn, email.Email)
+}
+
+// copyToServerSentFolder: a failure only means the copy is missing on the server.
+func (scritto *Scritto) copyToServerSentFolder(ctx context.Context, email EmailToSend) {
 	sentFolder, err := sentFolderToCopyTo(scritto.screens, email.AccountID)
 	if err != nil || sentFolder == nil {
-		return err
+		return
 	}
 	if session, err := scritto.signInToServer(ctx, email.AccountID); err == nil {
 		session.Append(*sentFolder, `(\Seen)`, email.Email.Formatted())
 		session.Logout()
 	}
-	return nil
 }
 
 // keepAccountInSync opens a connection that synced and then dropped (servers close idle ones,
