@@ -28,8 +28,8 @@
   tokens, with mail and sending access). It was only tested against our own test server: add a real account,
   read, archive and send once. Fastmail accounts added before this used IMAP and must be added again.
 - **GitHub Actions billing.** Since 5 December, 04:13 Rome time, CI jobs don't start: GitHub says recent payments failed or the
-  spending limit is reached (Settings, Billing and plans). macOS runners cost ten times Linux minutes, and the
-  first build of the NSH test runner takes about 30 minutes, so you may want the macOS job only on demand.
+  spending limit is reached (Settings, Billing and plans). macOS runners cost ten times Linux minutes, so you may
+  want the macOS job only on demand.
   Older runs are now cancelled when a newer push comes.
 - **Licences on Creem, through scritto.app.** The site in `server/` (Laravel Go, one binary with SQLite) follows
   the Paraframe design: marketing, pricing and download pages (version and sizes read from the newest GitHub
@@ -41,7 +41,8 @@
   - In Creem, make the Scritto product with the licence key feature on (3 computers per key, as the site says),
     add the webhook `https://scritto.app/webhooks/creem` for `checkout.completed`, and note the product id, API
     key and webhook secret.
-  - Run `cargo run --example licence_codes -- new-key` once. Give the public key to releases as
+  - Make a licence key pair once (the Rust tool that did it, `licence_codes`, went with the Rust app; a Go
+    command for it is still to be written). Give the public key to releases as
     `SCRITTO_LICENCE_PUBLIC_KEY` and the signing key to the site as `LICENCE_SIGNING_KEY`. Keep the signing key
     in a password manager.
   - In AWS SES, verify the scritto.app domain and make an access key that may only send email.
@@ -65,34 +66,21 @@
     the .deb and .rpm downloads (releases have the Mac zip and the AppImage), the download progress bar (the
     browser shows it), comment counts and names on feature requests (there are no comments, and emails stay
     hidden).
-  Codes made by hand (`SCRITTO_LICENCE_SIGNING_KEY=<key> cargo run --example licence_codes -- anna@example.com`)
-  still work, without the server.
+  Codes made by hand, without the server, need that same Go command.
   - Search engines: once live, add scritto.app to Google Search Console and Bing Webmaster Tools and submit
     `https://scritto.app/sitemap.xml`. The social card is `server/public/social-card.png` (1200 × 630).
-- **Releases.** Pushing a tag like `v0.1.0` (the same version as `app/nsh.json`) runs `.github/workflows/release.yml`,
-  which builds, signs and publishes on a public repository, since this one is private and the app downloads
-  updates from there. To set it up once:
-  - Create the public repository `lcodes-dev/scritto-releases`, and a fine-grained token that can write its
-    contents, as the secret `RELEASES_TOKEN`.
-  - Run `nsh keygen updater`. Put `updater.pub` into `app/nsh.json` as `"updater": { ..., "publicKey": "..." }`
-    and `updater.secret` into the secret `UPDATER_SECRET_KEY`. Apps then refuse unsigned update manifests.
-  - Mac: a "Developer ID Application" certificate as base64 `.p12` (`MACOS_CERTIFICATE_P12`,
-    `MACOS_CERTIFICATE_PASSWORD`, and its name in `MACOS_SIGNING_IDENTITY`), and an App Store Connect API key for
-    notarizing (`APPLE_API_KEY_P8` as base64, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
-  - Linux: a GPG key without a passphrase that signs `SHA256SUMS` (`LINUX_SIGNING_GPG_KEY`, armored).
-  - `SCRITTO_LICENCE_PUBLIC_KEY` and the Google and Microsoft sign-in ids as secrets too.
-  Updates are offered in the app with the usual "new version" prompt (also in the command palette). Each release
-  also writes small patches from the previous release's archives, so updates download only what changed.
+- **Releases.** The release workflow built the Rust app and went with it. One for the Go app (`mygo build` for
+  the Mac and Linux, signing, notarizing, publishing on `lcodes-dev/scritto-releases`, and updates) is still to be
+  written. It will need the same secrets as before: `RELEASES_TOKEN`, the Developer ID certificate
+  (`MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`), the App Store Connect API key
+  (`APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`), `LINUX_SIGNING_GPG_KEY`,
+  `SCRITTO_LICENCE_PUBLIC_KEY`, and the Google and Microsoft sign-in ids.
 - **AUR and Flathub.** `packaging/aur` has the PKGBUILD for `scritto-bin` (it installs a desktop entry that
   makes Scritto the mail app for `mailto:` links), and `packaging/flatpak` the manifest for Flathub. Both take
   the release archive; set its checksum from `SHA256SUMS` before publishing. Publishing needs your AUR and
-  Flathub accounts.
-- **nsh on your Mac.** The app pins NSH 0.8.1: `brew upgrade longbridge/tap/nsh` (or the install script with
-  `NSH_VERSION=v0.8.1`).
-
-- **`scritto-mcp` in releases.** `release.yml` now builds `scritto-mcp` and puts it next to the app's program
-  (signed again on the Mac, before notarizing; added to the Linux `.tar.gz`, which the AUR package installs). It
-  couldn't run here (CI is blocked by billing), so check the first tagged release. The AppImage doesn't carry it.
+  Flathub accounts. They still use the Rust app's id, `app.scritto.mail`; the Go app's is `app.scritto.go`.
+- **`scritto-mcp` in releases.** The Go app's build puts `scritto-mcp` next to the app's program; the release
+  workflow, once written, should keep it there.
 - **Try reply drafts with the real Claude Code and Codex.** When a to-do made from an email is done, Scritto runs
   `claude -p … --allowedTools mcp__scritto__…` or `codex exec --ephemeral --skip-git-repo-check …` (whichever was
   used last) to draft the reply. It was tested with our own bridge only. Check that an app started from the Dock

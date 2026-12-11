@@ -1,7 +1,8 @@
-# Scritto in Go (experimental port)
+# Scritto in Go
 
-Branch `claude/project-thread-jivtty`. A full port of Scritto to Go with
-MyGo (https://mygo.run, v1.0.0-beta.10) native UI. `main` is untouched.
+Scritto in Go with MyGo (https://mygo.run, v1.0.0-beta.10) native UI. It started as a port of the
+Rust and NSH app on `claude/project-thread-jivtty`, and is now on `main`, which no longer has the
+Rust app; its code is in the history before the merge "Bring the Go version onto main".
 
 ## Layout
 

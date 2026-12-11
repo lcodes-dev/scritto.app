@@ -10,24 +10,28 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  NSH_VERSION: v0.8.1
-  CARGO_TERM_COLOR: always
-
 jobs:
-  core:
-    runs-on: ubuntu-24.04
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: go
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - name: TypeScript types match the Rust screens
-        run: git diff --exit-code app/src/core-types
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install GTK 4 and WebKitGTK
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test ./...
 
   server:
     runs-on: ubuntu-24.04
@@ -42,37 +46,3 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
-
-  app:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: app/ext/scritto-native
-      - name: Install GTK 4 and WebKitGTK
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb
-      - name: Install nsh
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - working-directory: app
-        run: nsh check
-      - name: Run the UI tests
-        working-directory: app
-        # The first run builds the headless runner from scratch, which takes about half an hour on Linux.
-        timeout-minutes: 60
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a nsh test tests/app-flows.test.tsx
-          else
-            nsh test tests/app-flows.test.tsx
-          fi
-      - working-directory: app
-        run: nsh build
