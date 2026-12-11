@@ -270,116 +270,134 @@ type serviceRequest struct {
 func fetchOpenItems(ctx context.Context, service string, serverAddress string, userName string, token string, today string) ([]ImportedItem, error) {
 	switch service {
 	case "github":
-		items, err := githubSearch(ctx, serverAddress, token, "is:open assignee:@me archived:false")
-		if err != nil {
-			return nil, err
-		}
-		toReview, err := githubSearch(ctx, serverAddress, token, "is:open is:pr review-requested:@me")
-		if err != nil {
-			return nil, err
-		}
-		for _, item := range toReview {
-			isAssigned := false
-			for _, assigned := range items {
-				isAssigned = isAssigned || assigned.ImportedID == item.ImportedID
-			}
-			if !isAssigned {
-				item.DueOn = &today
-				items = append(items, item)
-			}
-		}
-		return items, nil
+		return fetchGitHubItems(ctx, serverAddress, token, today)
 	case "jira":
-		answer, err := answerOf(ctx, serviceRequest{
-			method:  "GET",
-			address: serverAddress + "/rest/api/3/search/jql",
-			query: url.Values{
-				"jql":        {"assignee = currentUser() AND statusCategory != Done ORDER BY duedate"},
-				"fields":     {"summary,duedate"},
-				"maxResults": {"100"},
-			},
-			headers:     map[string]string{"Authorization": "Basic " + basicCredentials(userName, token)},
-			serviceName: "Jira",
-		})
-		if err != nil {
-			return nil, err
-		}
-		items := []ImportedItem{}
-		for _, issue := range jsonList(jsonAt(answer, "issues")) {
-			key := jsonText(jsonAt(issue, "key"))
-			items = append(items, ImportedItem{
-				ImportedID: jsonText(jsonAt(issue, "id")),
-				Title:      jsonText(jsonAt(issue, "fields", "summary")),
-				Address:    serverAddress + "/browse/" + key,
-				Label:      key,
-				DueOn:      jsonDay(jsonAt(issue, "fields", "duedate")),
-			})
-		}
-		return items, nil
+		return fetchJiraIssues(ctx, serverAddress, userName, token)
 	case "linear":
-		query := `query { viewer { assignedIssues(first: 100, filter: { state: { type: { nin: ["completed", "canceled"] } } }) { nodes { id identifier title url dueDate } } } }`
-		answer, err := answerOf(ctx, serviceRequest{
-			method:      "POST",
-			address:     serverAddress + "/graphql",
-			headers:     map[string]string{"Authorization": token},
-			jsonBody:    map[string]string{"query": query},
-			serviceName: "Linear",
-		})
-		if err != nil {
-			return nil, err
-		}
-		// GraphQL says what went wrong in the answer; without this check every
-		// imported issue would look closed and be ticked off.
-		if message, isText := jsonAt(answer, "errors", 0, "message").(string); isText {
-			return nil, fmt.Errorf("Linear refused the request: %s", message)
-		}
-		items := []ImportedItem{}
-		for _, issue := range jsonList(jsonAt(answer, "data", "viewer", "assignedIssues", "nodes")) {
-			items = append(items, ImportedItem{
-				ImportedID: jsonText(jsonAt(issue, "id")),
-				Title:      jsonText(jsonAt(issue, "title")),
-				Address:    jsonText(jsonAt(issue, "url")),
-				Label:      jsonText(jsonAt(issue, "identifier")),
-				DueOn:      jsonDay(jsonAt(issue, "dueDate")),
-			})
-		}
-		return items, nil
+		return fetchLinearIssues(ctx, serverAddress, token)
 	case "todoist":
-		items := []ImportedItem{}
-		cursor := ""
-		for {
-			query := url.Values{"limit": {"200"}}
-			if cursor != "" {
-				query.Set("cursor", cursor)
-			}
-			answer, err := answerOf(ctx, serviceRequest{
-				method:      "GET",
-				address:     serverAddress + "/api/v1/tasks",
-				query:       query,
-				headers:     map[string]string{"Authorization": "Bearer " + token},
-				serviceName: "Todoist",
-			})
-			if err != nil {
-				return nil, err
-			}
-			for _, task := range jsonList(jsonAt(answer, "results")) {
-				taskID := jsonText(jsonAt(task, "id"))
-				items = append(items, ImportedItem{
-					ImportedID: taskID,
-					Title:      jsonText(jsonAt(task, "content")),
-					Address:    "https://app.todoist.com/app/task/" + taskID,
-					Label:      "Todoist",
-					DueOn:      jsonDay(jsonAt(task, "due", "date")),
-				})
-			}
-			next, isText := jsonAt(answer, "next_cursor").(string)
-			if !isText || next == "" {
-				return items, nil
-			}
-			cursor = next
-		}
+		return fetchTodoistTasks(ctx, serverAddress, token)
 	}
 	return nil, fmt.Errorf("There is no connection to %s.", service)
+}
+
+// fetchGitHubItems: the issues and pull requests assigned to the person, and the pull requests
+// waiting for their review, due the day they arrive.
+func fetchGitHubItems(ctx context.Context, serverAddress string, token string, today string) ([]ImportedItem, error) {
+	items, err := githubSearch(ctx, serverAddress, token, "is:open assignee:@me archived:false")
+	if err != nil {
+		return nil, err
+	}
+	toReview, err := githubSearch(ctx, serverAddress, token, "is:open is:pr review-requested:@me")
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range toReview {
+		isAssigned := false
+		for _, assigned := range items {
+			isAssigned = isAssigned || assigned.ImportedID == item.ImportedID
+		}
+		if !isAssigned {
+			item.DueOn = &today
+			items = append(items, item)
+		}
+	}
+	return items, nil
+}
+
+func fetchJiraIssues(ctx context.Context, serverAddress string, userName string, token string) ([]ImportedItem, error) {
+	answer, err := answerOf(ctx, serviceRequest{
+		method:  "GET",
+		address: serverAddress + "/rest/api/3/search/jql",
+		query: url.Values{
+			"jql":        {"assignee = currentUser() AND statusCategory != Done ORDER BY duedate"},
+			"fields":     {"summary,duedate"},
+			"maxResults": {"100"},
+		},
+		headers:     map[string]string{"Authorization": "Basic " + basicCredentials(userName, token)},
+		serviceName: "Jira",
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := []ImportedItem{}
+	for _, issue := range jsonList(jsonAt(answer, "issues")) {
+		key := jsonText(jsonAt(issue, "key"))
+		items = append(items, ImportedItem{
+			ImportedID: jsonText(jsonAt(issue, "id")),
+			Title:      jsonText(jsonAt(issue, "fields", "summary")),
+			Address:    serverAddress + "/browse/" + key,
+			Label:      key,
+			DueOn:      jsonDay(jsonAt(issue, "fields", "duedate")),
+		})
+	}
+	return items, nil
+}
+
+func fetchLinearIssues(ctx context.Context, serverAddress string, token string) ([]ImportedItem, error) {
+	query := `query { viewer { assignedIssues(first: 100, filter: { state: { type: { nin: ["completed", "canceled"] } } }) { nodes { id identifier title url dueDate } } } }`
+	answer, err := answerOf(ctx, serviceRequest{
+		method:      "POST",
+		address:     serverAddress + "/graphql",
+		headers:     map[string]string{"Authorization": token},
+		jsonBody:    map[string]string{"query": query},
+		serviceName: "Linear",
+	})
+	if err != nil {
+		return nil, err
+	}
+	// GraphQL says what went wrong in the answer; without this check every
+	// imported issue would look closed and be ticked off.
+	if message, isText := jsonAt(answer, "errors", 0, "message").(string); isText {
+		return nil, fmt.Errorf("Linear refused the request: %s", message)
+	}
+	items := []ImportedItem{}
+	for _, issue := range jsonList(jsonAt(answer, "data", "viewer", "assignedIssues", "nodes")) {
+		items = append(items, ImportedItem{
+			ImportedID: jsonText(jsonAt(issue, "id")),
+			Title:      jsonText(jsonAt(issue, "title")),
+			Address:    jsonText(jsonAt(issue, "url")),
+			Label:      jsonText(jsonAt(issue, "identifier")),
+			DueOn:      jsonDay(jsonAt(issue, "dueDate")),
+		})
+	}
+	return items, nil
+}
+
+func fetchTodoistTasks(ctx context.Context, serverAddress string, token string) ([]ImportedItem, error) {
+	items := []ImportedItem{}
+	cursor := ""
+	for {
+		query := url.Values{"limit": {"200"}}
+		if cursor != "" {
+			query.Set("cursor", cursor)
+		}
+		answer, err := answerOf(ctx, serviceRequest{
+			method:      "GET",
+			address:     serverAddress + "/api/v1/tasks",
+			query:       query,
+			headers:     map[string]string{"Authorization": "Bearer " + token},
+			serviceName: "Todoist",
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, task := range jsonList(jsonAt(answer, "results")) {
+			taskID := jsonText(jsonAt(task, "id"))
+			items = append(items, ImportedItem{
+				ImportedID: taskID,
+				Title:      jsonText(jsonAt(task, "content")),
+				Address:    "https://app.todoist.com/app/task/" + taskID,
+				Label:      "Todoist",
+				DueOn:      jsonDay(jsonAt(task, "due", "date")),
+			})
+		}
+		next, isText := jsonAt(answer, "next_cursor").(string)
+		if !isText || next == "" {
+			return items, nil
+		}
+		cursor = next
+	}
 }
 
 func githubSearch(ctx context.Context, serverAddress string, token string, query string) ([]ImportedItem, error) {
