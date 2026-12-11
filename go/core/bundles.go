@@ -16,16 +16,6 @@ import (
 
 var bundles = []choicePair{{"newsletters", "Newsletters"}, {"notifications", "Notifications"}}
 
-// bundleOfNewest is an SQL expression for the bundle of a message called newest, or NULL.
-const bundleOfNewest = `
-    (CASE (SELECT decision FROM sender_decisions WHERE sender_or_domain = lower(newest.sender_address))
-         WHEN 'newsletters' THEN 'newsletters'
-         WHEN 'notifications' THEN 'notifications'
-         WHEN 'allowed' THEN NULL
-         ELSE CASE WHEN lower(newest.sender_address) IN (SELECT email_address FROM people_i_wrote_to) THEN NULL
-                   ELSE newest.bundle_guess END
-     END)`
-
 const sendersShownOnACard = 3
 
 // automaticSenderNames are the words before the @ of addresses that only send automatic mail.
@@ -68,55 +58,36 @@ type BundleCard struct {
 	TimeLabel string `json:"timeLabel"`
 }
 
-// readBundleCards are the bundles with mail in the inbox.
+// readBundleCards are the bundles with mail in the inbox, with their senders, newest first.
 func readBundleCards(runner sqlRunner, now time.Time) ([]BundleCard, error) {
+	rows, err := runner.Query(fmt.Sprintf(`SELECT bundle, newest_sender_name, count(*), sum(unread_count > 0), max(shown_at)
+         FROM conversations
+         WHERE is_in_inbox = 1 AND shown_at <= ?1 AND bundle IS NOT NULL AND NOT is_from_blocked_sender AND %s
+         GROUP BY bundle, newest_sender_name
+         ORDER BY bundle, max(shown_at) DESC`, notInAnArchivedAccount), now.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	cards := []BundleCard{}
-	for _, bundle := range bundles {
-		rows, err := runner.Query(fmt.Sprintf(`SELECT newest.sender_name, conversations.unread_count > 0, conversations.shown_at
-             FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
-             WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND %s
-               AND %s AND %s = ?2
-             ORDER BY conversations.shown_at DESC`, notFromABlockedSender, notInAnArchivedAccount, bundleOfNewest),
-			now.Unix(), bundle.id)
-		if err != nil {
+	senderNames := map[string][]string{}
+	for rows.Next() {
+		var bundle, senderName string
+		var count, unread int
+		var newestShownAt int64
+		if err := rows.Scan(&bundle, &senderName, &count, &unread, &newestShownAt); err != nil {
 			return nil, err
 		}
-		var senderNames []string
-		count, unread := 0, 0
-		var newestShownAt int64
-		for rows.Next() {
-			var senderName string
-			var isUnread bool
-			var shownAt int64
-			if err := rows.Scan(&senderName, &isUnread, &shownAt); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			if count == 0 {
-				newestShownAt = shownAt
-			}
-			count++
-			if isUnread {
-				unread++
-			}
-			if !slices.Contains(senderNames, senderName) {
-				senderNames = append(senderNames, senderName)
-			}
+		if len(cards) == 0 || cards[len(cards)-1].Bundle != bundle {
+			cards = append(cards, BundleCard{Bundle: bundle, Name: bundleName(bundle), TimeLabel: shortTimeLabel(newestShownAt, now)})
 		}
-		rows.Close()
-		if count == 0 {
-			continue
-		}
-		cards = append(cards, BundleCard{
-			Bundle:            bundle.id,
-			Name:              bundle.name,
-			ConversationCount: count,
-			UnreadCount:       unread,
-			Senders:           sendersLabel(senderNames),
-			TimeLabel:         shortTimeLabel(newestShownAt, now),
-		})
+		card := &cards[len(cards)-1]
+		card.ConversationCount += count
+		card.UnreadCount += unread
+		senderNames[bundle] = append(senderNames[bundle], senderName)
+		card.Senders = sendersLabel(senderNames[bundle])
 	}
-	return cards, nil
+	return cards, rows.Err()
 }
 
 func sendersLabel(senderNames []string) string {

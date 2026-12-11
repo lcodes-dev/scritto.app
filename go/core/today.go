@@ -94,7 +94,7 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 
 	oneWeekAgo := now.AddDate(0, 0, -7).Unix()
 	toRead, err := readTodayRows(runner,
-		fmt.Sprintf("conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND %s IS NULL", bundleOfNewest),
+		"conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND conversations.bundle IS NULL",
 		"newest.subject", oneWeekAgo, now)
 	if err != nil {
 		return today, err
@@ -104,12 +104,12 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	// They answered something I wrote and I read it, or I finished a to-do made
 	// from their email; either way I haven't written back since.
 	toReply, err := readTodayRows(runner,
-		fmt.Sprintf(`%s IS NULL AND conversations.shown_at >= ?2
+		fmt.Sprintf(`conversations.bundle IS NULL AND conversations.shown_at >= ?2
              AND lower(newest.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)
              AND ((conversations.unread_count = 0 AND EXISTS (
                      SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
                      AND lower(mine.sender_address) IN (SELECT lower(email_address) FROM sender_addresses)))
-                  OR %s IS NOT NULL)`, bundleOfNewest, finishedTodo),
+                  OR %s IS NOT NULL)`, finishedTodo),
 		fmt.Sprintf("coalesce(%s, newest.subject)", finishedTodo), oneWeekAgo, now)
 	if err != nil {
 		return today, err
@@ -124,7 +124,7 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	})
 
 	twoDaysAgo := now.AddDate(0, 0, -2).Unix()
-	backFromLater, err := readTodayRows(runner, "conversations.later_until >= ?2", "newest.subject", twoDaysAgo, now)
+	backFromLater, err := readTodayRows(runner, "conversations.later_until >= ?2 AND conversations.shown_at >= ?2", "newest.subject", twoDaysAgo, now)
 	if err != nil {
 		return today, err
 	}
@@ -303,8 +303,8 @@ func readTodayRows(runner sqlRunner, condition string, detail string, since int6
 		return row, err
 	}, fmt.Sprintf(`SELECT conversations.id, newest.sender_name, %s, conversations.shown_at, %s
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
-         WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND %s
+         WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND NOT conversations.is_from_blocked_sender
            AND %s AND %s
-         ORDER BY conversations.shown_at DESC LIMIT ?3`, detail, logoOfVerifiedSender, notFromABlockedSender, notInAnArchivedAccount, condition),
+         ORDER BY conversations.shown_at DESC LIMIT ?3`, detail, logoOfVerifiedSender, notInAnArchivedAccount, condition),
 		now.Unix(), since, mostRowsPerSection)
 }

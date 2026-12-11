@@ -38,19 +38,25 @@ func readSidebarScreen(runner sqlRunner, now time.Time) (SidebarScreen, error) {
 		return screen, err
 	}
 	screen.ThingsNeedingYou = today.thingsNeedingYou()
-	unreadInInboxOfAccount := func(accountID *string) (int, error) {
-		var count int
-		err := runner.QueryRow(fmt.Sprintf(`SELECT count(*) FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
-                 WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND conversations.unread_count > 0
-                   AND %s AND %s IS NULL
-                   AND %s AND (?2 IS NULL OR conversations.account_id = ?2)`,
-			notFromABlockedSender, bundleOfNewest, notInAnArchivedAccount), now.Unix(), accountID).Scan(&count)
-		return count, err
-	}
-	if screen.UnreadConversationsInInbox, err = unreadInInboxOfAccount(nil); err != nil {
+	unreadInInboxByAccount := map[string]int{}
+	rows, err := runner.Query(fmt.Sprintf(`SELECT account_id, count(*) FROM conversations
+         WHERE is_in_inbox = 1 AND shown_at <= ?1 AND unread_count > 0 AND NOT is_from_blocked_sender AND bundle IS NULL AND %s
+         GROUP BY account_id`, notInAnArchivedAccount), now.Unix())
+	if err != nil {
 		return screen, err
 	}
-	err = runner.QueryRow("SELECT count(*) FROM conversations WHERE is_in_inbox = 1 AND later_until > ?1", now.Unix()).
+	for rows.Next() {
+		var accountID string
+		var count int
+		if err := rows.Scan(&accountID, &count); err != nil {
+			rows.Close()
+			return screen, err
+		}
+		unreadInInboxByAccount[accountID] = count
+		screen.UnreadConversationsInInbox += count
+	}
+	rows.Close()
+	err = runner.QueryRow("SELECT count(*) FROM conversations WHERE is_in_inbox = 1 AND shown_at > ?1 AND later_until > ?1", now.Unix()).
 		Scan(&screen.ConversationsInLater)
 	if err != nil {
 		return screen, err
@@ -85,11 +91,7 @@ func readSidebarScreen(runner sqlRunner, now time.Time) (SidebarScreen, error) {
 		return screen, err
 	}
 	for index := range screen.Accounts {
-		count, err := unreadInInboxOfAccount(&screen.Accounts[index].AccountID)
-		if err != nil {
-			return screen, err
-		}
-		screen.Accounts[index].UnreadConversationsInInbox = count
+		screen.Accounts[index].UnreadConversationsInInbox = unreadInInboxByAccount[screen.Accounts[index].AccountID]
 	}
 	return screen, nil
 }

@@ -258,8 +258,7 @@ func messagesOfConversation(runner sqlRunner, conversationID string, condition s
 func inboxMessagesInBundle(runner sqlRunner, bundle string) ([]string, error) {
 	return queryStrings(runner, `SELECT messages.id FROM messages
          JOIN conversations ON conversations.id = messages.conversation_id
-         JOIN messages AS newest ON newest.id = conversations.newest_message_id
-         WHERE messages.mailbox = 'inbox' AND `+bundleOfNewest+` = ?1`, bundle)
+         WHERE messages.mailbox = 'inbox' AND conversations.bundle = ?1`, bundle)
 }
 
 func changeWithUndo(runner sqlRunner, label string, targets []string, kind ChangeKind, valueAfter string) (ActionResult, error) {
@@ -324,9 +323,8 @@ func currentValue(runner sqlRunner, target string, kind ChangeKind) (string, err
 }
 
 func applyChangeLocally(runner sqlRunner, target string, kind ChangeKind, value string) error {
-	if kind == SetSenderDecision && value == "" {
-		_, err := runner.Exec("DELETE FROM sender_decisions WHERE sender_or_domain = ?1", target)
-		return err
+	if kind == SetSenderDecision {
+		return decideAboutSender(runner, target, value)
 	}
 	var statement string
 	switch kind {
@@ -338,9 +336,6 @@ func applyChangeLocally(runner sqlRunner, target string, kind ChangeKind, value 
 		statement = "UPDATE messages SET later_until = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1"
 	case SetSendAt:
 		statement = "UPDATE drafts SET send_at = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1"
-	case SetSenderDecision:
-		statement = `INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, ?2)
-             ON CONFLICT (sender_or_domain) DO UPDATE SET decision = ?2`
 	case SetEventDeletedAt:
 		// A deleted event of a calendar on a server is deleted there by the calendar sync.
 		statement = `UPDATE events SET deleted_at = nullif(?2, ''),

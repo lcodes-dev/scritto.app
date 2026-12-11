@@ -96,7 +96,7 @@ func createDemoMailbox(database *sql.DB, vaultFolder string, messageCount int, n
 		if slices.Contains(demoNewSenders, person.name) {
 			continue
 		}
-		if _, err := transaction.Exec("INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, 'allowed')", person.address); err != nil {
+		if err := decideAboutSender(transaction, person.address, "allowed"); err != nil {
 			return err
 		}
 	}

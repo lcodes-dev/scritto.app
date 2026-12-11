@@ -491,7 +491,7 @@ func readShownMessage(runner sqlRunner, vaultFolder string, shown storedMessage,
 	if logo.Valid && message.SenderIsVerified {
 		message.BrandLogo = &logo.String
 	}
-	err = runner.QueryRow(fmt.Sprintf("SELECT %s FROM messages AS newest WHERE id = ?1", bundleOfNewest), shown.messageID).Scan(&message.Bundle)
+	err = runner.QueryRow("SELECT bundle FROM message_sorting WHERE message_id = ?1", shown.messageID).Scan(&message.Bundle)
 	if err != nil {
 		return message, err
 	}

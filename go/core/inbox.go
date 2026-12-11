@@ -80,7 +80,7 @@ func readInboxScreen(runner sqlRunner, filters InboxFilters, firstRowNumber int,
 		(filters.Year != nil || len(filters.People) > 0)
 	isWholeInbox := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil && !searchesAllMail
 	nowInSeconds := now.Unix()
-	conditions := []string{notFromABlockedSender}
+	conditions := []string{"NOT conversations.is_from_blocked_sender"}
 	var values []any
 	addCondition := func(condition string, conditionValues ...any) {
 		conditions = append(conditions, condition)
@@ -94,27 +94,24 @@ func readInboxScreen(runner sqlRunner, filters InboxFilters, firstRowNumber int,
                      SELECT message_id FROM message_search WHERE message_search MATCH ?))`, *searchQuery)
 		screen.Title = "Search"
 	case view == InboxViewInbox && searchesAllMail:
-		addCondition(fmt.Sprintf(`EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id
-                                 AND mailbox NOT IN ('trash', 'spam'))
-                     AND %s`, notInAnArchivedAccount))
+		addCondition("conversations.has_mail_outside_spam AND " + notInAnArchivedAccount)
 		screen.Title = "All mail"
 		order = "conversations.newest_received_at DESC"
 	case view == InboxViewInbox:
 		addCondition("conversations.is_in_inbox = 1 AND conversations.shown_at <= ? AND "+notInAnArchivedAccount, nowInSeconds)
 		if filters.Bundle != nil {
-			addCondition(bundleOfNewest+" = ?", *filters.Bundle)
+			addCondition("conversations.bundle = ?", *filters.Bundle)
 			screen.Title = bundleName(*filters.Bundle)
 		} else {
-			addCondition(bundleOfNewest + " IS NULL")
+			addCondition("conversations.bundle IS NULL")
 			screen.Title = "Inbox"
 		}
 	case view == InboxViewLater:
-		addCondition("conversations.is_in_inbox = 1 AND conversations.later_until > ? AND "+notInAnArchivedAccount, nowInSeconds)
+		addCondition("conversations.is_in_inbox = 1 AND conversations.shown_at > ? AND conversations.later_until > ? AND "+notInAnArchivedAccount, nowInSeconds, nowInSeconds)
 		screen.Title = "Later"
 		order = "conversations.later_until"
 	case view == InboxViewArchivedAccount:
-		addCondition(`EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id
-                             AND mailbox NOT IN ('trash', 'spam'))`)
+		addCondition("conversations.has_mail_outside_spam")
 		screen.Title = "All mail"
 		found, err := queryOptional(runner, "SELECT display_name FROM accounts WHERE id = ?1 AND archived_at IS NOT NULL",
 			[]any{filters.AccountID}, &screen.Title)
@@ -161,9 +158,9 @@ func readInboxScreen(runner sqlRunner, filters InboxFilters, firstRowNumber int,
 		}
 	}
 
-	fromAndWhere := `FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
-         WHERE ` + strings.Join(conditions, " AND ")
-	err := runner.QueryRow("SELECT count(*), coalesce(sum(unread_count > 0), 0) "+fromAndWhere, values...).
+	where := "WHERE " + strings.Join(conditions, " AND ")
+	fromAndWhere := "FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id " + where
+	err := runner.QueryRow("SELECT count(*), coalesce(sum(unread_count > 0), 0) FROM conversations "+where, values...).
 		Scan(&screen.ConversationCount, &screen.UnreadConversationCount)
 	if err != nil {
 		return screen, err

@@ -60,8 +60,15 @@ func saveNewMessage(runner sqlRunner, vaultFolder string, message newMessage) (s
 	}
 	if message.mailbox == "sent" {
 		for _, address := range strings.Fields(recipientAddresses) {
-			if _, err := runner.Exec("INSERT OR IGNORE INTO people_i_wrote_to (email_address) VALUES (?1)", address); err != nil {
+			added, err := runner.Exec("INSERT OR IGNORE INTO people_i_wrote_to (email_address) VALUES (?1)", address)
+			if err != nil {
 				return "", err
+			}
+			// Mail from someone the person now wrote to leaves its bundle.
+			if isNew, _ := added.RowsAffected(); isNew > 0 {
+				if err := sortConversationsFrom(runner, address); err != nil {
+					return "", err
+				}
 			}
 		}
 	}
