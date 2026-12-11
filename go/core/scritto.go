@@ -31,6 +31,8 @@ type Scritto struct {
 	lock sync.Mutex
 	// syncingAccounts are the accounts with a sync loop, once syncing started (nil before).
 	syncingAccounts map[string]bool
+	// accessTokens are the fresh access tokens of accounts that signed in in the browser, by account.
+	accessTokens map[string]FreshToken
 	// syncContext is the one StartSyncing was given: account loops added later stop with it too.
 	syncContext context.Context
 	// syncingNow are accounts in the middle of a sync pass, for the sidebar.
@@ -81,6 +83,7 @@ func OpenScritto(profileFolder string) (*Scritto, error) {
 		changeNumber:      newChangeCounter(),
 		userChangeNumber:  newChangeCounter(),
 		syncingNow:        map[string]bool{},
+		accessTokens:      map[string]FreshToken{},
 		licenceServer:     licenceServer,
 		computer:          computer,
 		bundleModelStatus: "Downloads in the background, 135 MB",

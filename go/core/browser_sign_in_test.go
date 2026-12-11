@@ -1,8 +1,13 @@
 package core
 
 import (
+	"context"
 	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestTheEmailAddressIsReadFromTheIdentityToken(t *testing.T) {
@@ -39,4 +44,30 @@ func TestTheCodeIsTakenFromTheRedirectOnlyWhenTheStateMatches(t *testing.T) {
 	expectEqual(t, found, false)
 	_, found, err = codeFromRedirect("GET /?error=access_denied&state=abc HTTP/1.1\r\n", "abc")
 	expectEqual(t, found && err != nil, true)
+}
+
+func TestAnAccessTokenIsUsedUntilAMinuteBeforeItExpires(t *testing.T) {
+	refreshes := 0
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		refreshes++
+		expiresIn := 3600
+		if refreshes == 2 {
+			expiresIn = 30
+		}
+		fmt.Fprintf(response, `{"access_token": "token-%d", "expires_in": %d}`, refreshes, expiresIn)
+	}))
+	defer tokenServer.Close()
+	clientID := "client"
+	provider := BrowserSignInProvider{Name: "Test", tokenAddress: tokenServer.URL, clientID: &clientID}
+	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
+	scritto.KeepPasswordsInMemory()
+	scritto.secrets.Save("account", "refresh-token")
+	fresh := func() string {
+		return must[string](t)(scritto.freshAccessToken(context.Background(), &provider, "account"))
+	}
+	expectEqual(t, fresh(), "token-1")
+	expectEqual(t, fresh(), "token-1")
+	scritto.accessTokens["account"] = FreshToken{AccessToken: "token-1", ExpiresAt: time.Now().Add(50 * time.Second)}
+	expectEqual(t, fresh(), "token-2")
+	expectEqual(t, fresh(), "token-3")
 }

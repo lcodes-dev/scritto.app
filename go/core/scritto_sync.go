@@ -534,8 +534,15 @@ func (scritto *Scritto) signInFor(ctx context.Context, accountID string, provide
 	return SignIn{Secret: password}, err
 }
 
-// freshAccessToken keeps the new refresh token when the provider hands one out.
+// freshAccessToken is the access token asked for last, until a minute before it expires. A new one
+// is asked for with the refresh token, and the provider's new refresh token kept when it hands one out.
 func (scritto *Scritto) freshAccessToken(ctx context.Context, provider *BrowserSignInProvider, accountID string) (string, error) {
+	scritto.lock.Lock()
+	kept, isKept := scritto.accessTokens[accountID]
+	scritto.lock.Unlock()
+	if isKept && time.Until(kept.ExpiresAt) > time.Minute {
+		return kept.AccessToken, nil
+	}
 	refreshToken, err := scritto.secrets.Read(accountID)
 	if err != nil {
 		return "", err
@@ -549,6 +556,9 @@ func (scritto *Scritto) freshAccessToken(ctx context.Context, provider *BrowserS
 			return "", err
 		}
 	}
+	scritto.lock.Lock()
+	scritto.accessTokens[accountID] = fresh
+	scritto.lock.Unlock()
 	return fresh.AccessToken, nil
 }
 

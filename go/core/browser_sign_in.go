@@ -119,6 +119,8 @@ type SignedInAccount struct {
 
 type FreshToken struct {
 	AccessToken string
+	// ExpiresAt is when the access token stops working.
+	ExpiresAt time.Time
 	// NewRefreshToken: Microsoft hands out a new refresh token each time; it replaces the old one.
 	NewRefreshToken *string
 }
@@ -129,6 +131,8 @@ type signInTokens struct {
 	IDToken      *string `json:"id_token"`
 	// Scope is the scopes granted, separated by spaces.
 	Scope *string `json:"scope"`
+	// ExpiresIn is how many seconds the access token works for.
+	ExpiresIn int64 `json:"expires_in"`
 }
 
 type signInIdentity struct {
@@ -279,7 +283,7 @@ func freshAccessToken(ctx context.Context, provider *BrowserSignInProvider, refr
 	if err != nil {
 		return FreshToken{}, err
 	}
-	fresh := FreshToken{AccessToken: tokens.AccessToken}
+	fresh := FreshToken{AccessToken: tokens.AccessToken, ExpiresAt: time.Now().Add(time.Duration(tokens.ExpiresIn) * time.Second)}
 	if tokens.RefreshToken != nil && *tokens.RefreshToken != refreshToken {
 		fresh.NewRefreshToken = tokens.RefreshToken
 	}
