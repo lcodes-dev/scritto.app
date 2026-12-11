@@ -1,8 +1,10 @@
 package core
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,6 +24,8 @@ type TodayScreen struct {
 	// TodosAndReminders are to-dos due today or before, and today's reminders.
 	TodosAndReminders []PlanRow       `json:"todosAndReminders"`
 	ComingUp          []ComingUpEvent `json:"comingUp"`
+	// ComingDays are the to-dos and reminders of the coming week, day by day after today.
+	ComingDays []ComingDay `json:"comingDays"`
 	// Bundles are newsletters and notifications, kept out of the sections above.
 	Bundles []BundleCard `json:"bundles"`
 	// Tomorrow is where "Tomorrow" moves a to-do: 2026-12-04.
@@ -29,6 +33,12 @@ type TodayScreen struct {
 	// InAnHour is where "In 1 hour" moves a reminder.
 	InAnHour      int64  `json:"inAnHour"`
 	InAnHourLabel string `json:"inAnHourLabel"`
+}
+
+type ComingDay struct {
+	// Heading is "Tomorrow" or "Monday 14 December".
+	Heading string    `json:"heading"`
+	Plans   []PlanRow `json:"plans"`
 }
 
 type PlanRow struct {
@@ -151,6 +161,9 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	if today.TodosAndReminders, err = readTodosAndReminders(runner, now); err != nil {
 		return today, err
 	}
+	if today.ComingDays, err = readComingDays(runner, now); err != nil {
+		return today, err
+	}
 	if today.ComingUp, err = readComingUp(runner, now, 8); err != nil {
 		return today, err
 	}
@@ -227,6 +240,65 @@ func readTodosAndReminders(runner sqlRunner, now time.Time) ([]PlanRow, error) {
          WHERE (todos.due_on <= ?1 OR todos.remind_at < ?2) AND todos.done_at IS NULL AND todos.deleted_at IS NULL
          ORDER BY todos.remind_at IS NOT NULL, todos.due_on, todos.remind_at, todos.created_at`,
 		today.String(), endOfToday.Unix())
+}
+
+// readComingDays are the open to-dos and reminders from tomorrow to a week from today, by day.
+func readComingDays(runner sqlRunner, now time.Time) ([]ComingDay, error) {
+	today := dateOf(now)
+	tomorrow := today.addDays(1)
+	startOfTomorrow := time.Date(tomorrow.Year, tomorrow.Month, tomorrow.Day, 0, 0, 0, 0, now.Location())
+	lastDay := today.addDays(7)
+	type dayAndPlan struct {
+		day  Date
+		plan PlanRow
+	}
+	plans, err := queryAll(runner, func(rows *sql.Rows) (dayAndPlan, error) {
+		var row PlanRow
+		var dueOn, senderName sql.NullString
+		var remindAt sql.NullInt64
+		if err := rows.Scan(&row.ID, &row.Title, &dueOn, &remindAt, &senderName, &row.ConversationID); err != nil {
+			return dayAndPlan{}, err
+		}
+		day := today
+		if remindAt.Valid {
+			day = dateOf(localTime(remindAt.Int64, now))
+			row.IsReminder = true
+			row.TimeLabel = localTime(remindAt.Int64, now).Format("15:04")
+		} else if parsed, err := time.Parse(time.DateOnly, dueOn.String); err == nil {
+			day = dateOf(parsed)
+		}
+		row.Detail = "To-do"
+		if row.IsReminder {
+			row.Detail = "Reminder"
+		}
+		if senderName.Valid {
+			row.Detail += " · from " + senderName.String
+		}
+		return dayAndPlan{day, row}, nil
+	}, `SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE todos.done_at IS NULL AND todos.deleted_at IS NULL
+           AND ((todos.remind_at IS NULL AND todos.due_on >= ?1 AND todos.due_on <= ?2) OR todos.remind_at >= ?3)
+         ORDER BY COALESCE(todos.remind_at, unixepoch(todos.due_on)), todos.created_at`,
+		tomorrow.String(), lastDay.String(), startOfTomorrow.Unix())
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(plans, func(first dayAndPlan, second dayAndPlan) int {
+		return cmp.Compare(first.day.String(), second.day.String())
+	})
+	days := []ComingDay{}
+	for _, item := range plans {
+		if lastDay.before(item.day) || item.day.before(tomorrow) {
+			continue
+		}
+		heading := dayHeading(item.day, today)
+		if len(days) == 0 || days[len(days)-1].Heading != heading {
+			days = append(days, ComingDay{Heading: heading})
+		}
+		days[len(days)-1].Plans = append(days[len(days)-1].Plans, item.plan)
+	}
+	return days, nil
 }
 
 // greeting is "Good morning, Lorenzo", with the first name the person sends mail as.

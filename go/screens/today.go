@@ -114,13 +114,20 @@ func upNext() {
 					planItem(plan, today)
 				}
 			}
+			for _, day := range today.ComingDays {
+				groupLabel(day.Heading, len(day.Plans))
+				for _, plan := range day.Plans {
+					planItem(plan, today)
+				}
+			}
 			if rows := mailToRead(today); len(rows) > 0 {
 				groupLabel("Later", len(rows))
 				for _, row := range rows {
 					mailItem(row, "read")
 				}
 			}
-			if today.Summary == "Nothing needs you right now" {
+
+			if today.Summary == "Nothing needs you right now" && len(today.ComingDays) == 0 {
 				ui.Text("All done. Enjoy the quiet.").Style(s.Padding(32), s.TextAlign(s.Center), s.TextColor(colors.mutedForeground))
 			}
 		})
@@ -295,10 +302,6 @@ func agenda() {
 
 // agendaItem is an event, or one found in an email that Add puts in the calendar.
 func agendaItem(event core.ComingUpEvent) {
-	if event.TodoID != "" {
-		agendaTodo(event)
-		return
-	}
 	ui.Row().Style(s.Align(s.Start), s.Gap(12), s.Padding(6, 16)).Children(func() {
 		ui.ButtonBase().Label(event.Title+", "+event.DayHeading+" "+event.TimeLabel).OnClick(func() {
 			if event.InvitationID == nil {
@@ -323,20 +326,6 @@ func agendaItem(event core.ComingUpEvent) {
 					})
 				}
 			})
-		})
-	})
-}
-
-// agendaTodo is a to-do due on a coming day: its box ticks it off, and a press opens it.
-func agendaTodo(event core.ComingUpEvent) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(6, 16)).Children(func() {
-		ui.Text(event.TimeLabel).Style(s.Width(44), s.TextAlign(s.End), s.Font("monospace"), textStyle(12, colors.mutedForeground), s.NoShrink(true))
-		doneCheck(false, "#9aa0aa", event.Title, func(bool) {
-			store.perform(core.UserAction{Type: "markTodoDone", TodoID: event.TodoID})
-		}, 14)
-		ui.ButtonBase().Label(event.Title+", "+event.DayHeading).OnClick(func() { showTodo(event.TodoID) }).Style(
-			s.Grow(1), s.MinWidth(0), s.Align(s.Start), s.Radius(6)).Children(func() {
-			ui.Text(event.Title).Style(textStyle(13.5, colors.foreground), s.SingleLine(true))
 		})
 	})
 }

@@ -125,8 +125,6 @@ type ComingUpEvent struct {
 	InvitationID *string `json:"invitationId"`
 	// TimeLabel is "15:00" or "All day".
 	TimeLabel string `json:"timeLabel"`
-	// TodoID is set for a to-do due that day, shown among the events.
-	TodoID string `json:"todoId,omitempty"`
 	// DayHeading is "Today", "Tomorrow", "Saturday 5 December".
 	DayHeading string `json:"dayHeading"`
 	Title      string `json:"title"`
@@ -646,34 +644,6 @@ func readComingUp(runner sqlRunner, now time.Time, most int) ([]ComingUpEvent, e
 		}
 		row := comingUpRow(title, startsAt, isAllDay, []string{location, "Found in an email from " + senderName}, invitationColour, now)
 		row.InvitationID = &invitationID
-		comingUp = append(comingUp, startAndRow{startsAt, row})
-	}
-	rows.Close()
-
-	tomorrow := dateOf(now).addDays(1)
-	rows, err = runner.Query(`SELECT id, title, due_on, remind_at FROM todos
-         WHERE done_at IS NULL AND deleted_at IS NULL AND due_on >= ?1 AND due_on <= ?2`, tomorrow.String(), dateOf(now).addDays(14).String())
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var todoID, title, dueOn string
-		var remindAt *int64
-		if err := rows.Scan(&todoID, &title, &dueOn, &remindAt); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		day, err := time.ParseInLocation(time.DateOnly, dueOn, now.Location())
-		if err != nil {
-			continue
-		}
-		row := ComingUpEvent{TodoID: todoID, TimeLabel: "", DayHeading: dayHeading(dateOf(day), dateOf(now)), Title: title, Detail: "To-do"}
-		startsAt := day.Unix()
-		if remindAt != nil {
-			startsAt = *remindAt
-			row.TimeLabel = localTime(*remindAt, now).Format("15:04")
-			row.Detail = "Reminder"
-		}
 		comingUp = append(comingUp, startAndRow{startsAt, row})
 	}
 	rows.Close()
