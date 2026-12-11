@@ -94,6 +94,27 @@ Account loops stop with the app. Checked under sway: a reminder pops up and its 
 the to-do; a second start exits; the key file appears with the MCP switch and `scritto-mcp`
 lists the tools; an untouched composer leaves no draft, a typed one keeps it.
 
+Phase 2, cheap refreshes. Each conversation row keeps who its newest email is from, the bundle
+that sender's mail goes in, whether they are blocked and whether it has mail outside spam
+(migration 0020: the views `message_sorting` and `conversation_rows` say it once, triggers keep
+it). Deciding about a sender, or writing to someone for the first time, sorts their conversations
+again. The window refreshes one read at a time and rests four times as long as the read took, so
+a burst of changes from sync is one read. The screens read on up to four connections. Typing in
+a to-do, an event, the composer or a note saves 400 ms after the last key, and at once on close,
+Send or Discard. Conversations keep what the last 50 saved files said. Reads write nothing: brand
+logos are looked up at the end of each sync pass.
+
+`go test -run '^$' -bench ScreenReads ./core` (60,000 demo messages, cloud box, ms per read):
+
+| Screen    | at 0882f44 | now  |
+|-----------|-----------:|-----:|
+| Sidebar   | 241        | 8.4  |
+| Today     | 231        | 5.2  |
+| Inbox     | 300        | 16.1 |
+| All mail  | –          | 8.8  |
+| Search    | –          | 52   |
+| Filter choices (person typed) | – | 113 |
+
 ### For Lorenzo to confirm on the Mac
 
 - A reminder shows as a macOS notification (the first one asks for permission), and pressing
