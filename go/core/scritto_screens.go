@@ -50,9 +50,6 @@ func (scritto *Scritto) ReadSidebarScreen() (SidebarScreen, error) {
 }
 
 func (scritto *Scritto) ReadTodayScreen() (TodayScreen, error) {
-	if err := scritto.lookUpMissingBrandLogos(); err != nil {
-		return TodayScreen{}, err
-	}
 	return readTodayScreen(scritto.screens, scritto.now())
 }
 
@@ -124,7 +121,11 @@ func (scritto *Scritto) ReadMessage(messageID string) (*ShownMessage, error) {
 // rememberVerifiedSender: mail saved before Scritto kept who passed DMARC learns it once opened,
 // so lists show its logo too.
 func (scritto *Scritto) rememberVerifiedSender(messageID string, senderAddress string) error {
-	if _, err := scritto.changes.Exec("UPDATE messages SET sender_is_verified = 1 WHERE id = ?1 AND NOT sender_is_verified", messageID); err != nil {
+	var isRemembered bool
+	if err := scritto.screens.QueryRow("SELECT sender_is_verified FROM messages WHERE id = ?1", messageID).Scan(&isRemembered); err != nil || isRemembered {
+		return err
+	}
+	if _, err := scritto.changes.Exec("UPDATE messages SET sender_is_verified = 1 WHERE id = ?1", messageID); err != nil {
 		return err
 	}
 	return scritto.lookUpBrandLogoOnce(senderDomain(senderAddress))

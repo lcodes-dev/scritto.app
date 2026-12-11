@@ -335,11 +335,10 @@ func (scritto *Scritto) syncUntilDisconnected(ctx context.Context, accountID str
 		if syncError != nil {
 			return hasSynced, syncError
 		}
-		if err := recordAccountSyncResult(scritto.changes, accountID, nil); err != nil {
+		if err := scritto.finishSyncPass(accountID); err != nil {
 			return hasSynced, err
 		}
 		hasSynced = true
-		scritto.announceChange()
 		if !canIdle {
 			scritto.waitForUserChangeOr(ctx, seenUserChange, checkWithoutIdleEvery)
 			continue
@@ -372,11 +371,10 @@ func (scritto *Scritto) syncJmapAccountUntilItFails(ctx context.Context, account
 		if syncError != nil {
 			return hasSynced, syncError
 		}
-		if err := recordAccountSyncResult(scritto.changes, accountID, nil); err != nil {
+		if err := scritto.finishSyncPass(accountID); err != nil {
 			return hasSynced, err
 		}
 		hasSynced = true
-		scritto.announceChange()
 		scritto.waitForUserChangeOr(ctx, seenUserChange, syncJmapAccountsEvery)
 	}
 	return hasSynced, nil
@@ -406,7 +404,15 @@ func (scritto *Scritto) SyncAccountOnce(ctx context.Context, accountID string) e
 	if err != nil {
 		return err
 	}
+	return scritto.finishSyncPass(accountID)
+}
+
+// finishSyncPass notes that the account synced and looks up the brand logos of senders new to it.
+func (scritto *Scritto) finishSyncPass(accountID string) error {
 	if err := recordAccountSyncResult(scritto.changes, accountID, nil); err != nil {
+		return err
+	}
+	if err := scritto.lookUpMissingBrandLogos(); err != nil {
 		return err
 	}
 	scritto.announceChange()
