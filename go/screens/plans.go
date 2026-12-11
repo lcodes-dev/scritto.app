@@ -19,9 +19,11 @@ func addFromEmailPopover(label string, messageID func() string, subject func() s
 	ui.Watch(isOpen.Get, func(open bool, _ bool) {
 		if !open {
 			making.Set("choice")
+			unmarkPickedPassage()
 			return
 		}
 		selectionWhenAddOpened.Set(selectedInEmail.Peek())
+		markPickedPassage()
 	})
 	trigger := popupTrigger(label, "add", quiet, isOpen, false)
 	trigger.Style(s.When(func() bool { return selectedInEmail.Get().text != "" }, s.Of(s.Background(colors.primarySoft))))
@@ -42,8 +44,8 @@ func addFromEmailPopover(label string, messageID func() string, subject func() s
 				popoverRow("Event", "in the calendar", "", func() { making.Set("event") })
 				popoverRow("Reminder", "at a time", "", func() { making.Set("reminder") })
 				popoverRow("Note", "quotes what you selected", "", func() {
-					close()
 					onNote()
+					close()
 				})
 				if len(issuesToLink()) > 0 {
 					popoverDivider()
@@ -63,9 +65,11 @@ func addFromEmailPopover(label string, messageID func() string, subject func() s
 			case "reminder":
 				typedTimeChoices("Type when to remind you", func(choice core.LaterChoice) {
 					id := messageID()
-					if _, err := store.scritto.AddTodoWithTime(subject(), choice.Until, &id); err != nil {
+					todoID, err := store.scritto.AddTodoWithTime(subject(), choice.Until, &id)
+					if err != nil {
 						store.showConfirmation(err.Error())
 					}
+					linkPickedPassageTo("todo", todoID)
 					close()
 				})
 			}
@@ -85,9 +89,11 @@ func titleInput(value *ui.Signal[string], label string, placeholder string, onSu
 func todoForm(messageID string, subject string, onDone func()) {
 	title := ui.NewSignal(subject)
 	add := func(dueOn *string) {
-		if _, err := store.scritto.AddTodo(core.NewTodo{Typed: title.Peek(), FromMessageID: &messageID, DueOn: dueOn}); err != nil {
+		todoID, err := store.scritto.AddTodo(core.NewTodo{Typed: title.Peek(), FromMessageID: &messageID, DueOn: dueOn})
+		if err != nil {
 			store.showConfirmation(err.Error())
 		}
+		linkPickedPassageTo("todo", todoID)
 		onDone()
 	}
 	titleInput(title, "To-do title", "", func() { add(nil) })
@@ -142,10 +148,12 @@ func eventForm(messageID string, subject string, onDone func()) {
 			return
 		}
 		onDone()
-		if _, err := store.scritto.AddEvent(core.NewEvent{Title: title.Peek(), Day: day.Format("2006-01-02"),
-			Starts: pickedTime.Peek().Format("15:04"), FromMessageID: &messageID}); err != nil {
+		eventID, err := store.scritto.AddEvent(core.NewEvent{Title: title.Peek(), Day: day.Format("2006-01-02"),
+			Starts: pickedTime.Peek().Format("15:04"), FromMessageID: &messageID})
+		if err != nil {
 			store.showConfirmation(err.Error())
 		}
+		linkPickedPassageTo("event", eventID)
 	}
 	titleInput(title, "Event title", "", nil)
 	ui.Calendar(calendarDay).Label("Pick a day")

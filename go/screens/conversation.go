@@ -136,6 +136,7 @@ func readMessage(messageID string) {
 	}
 	read[messageID] = *message
 	readMessages.Set(read)
+	showLinkedPassages(messageID, message.LinkedPassages)
 	if message.HasRemoteImages && message.AlwaysLoadImagesFromSender {
 		loadImagesIn(messageID)
 	}
@@ -222,13 +223,14 @@ func draftReplyWithAiApp(conversationID string) {
 	})
 }
 
-func startNote(fromMessageID *string, passage string) {
+func startNote(fromMessageID *string, passage string) string {
 	noteID, err := store.scritto.StartNote(fromMessageID, passage)
 	if err != nil {
 		store.showConfirmation(err.Error())
-		return
+		return ""
 	}
 	showNote(noteID)
+	return noteID
 }
 
 // conversationView is one conversation, drawn over the list it was opened from. One scroll holds it
@@ -299,7 +301,7 @@ func conversationHeader() {
 			if selection.text != "" {
 				messageID = selection.messageID
 			}
-			startNote(&messageID, selection.text)
+			linkPickedPassageTo("note", startNote(&messageID, selection.text))
 		})
 		ui.Spacer()
 		ui.Show(func() bool {

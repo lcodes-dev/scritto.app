@@ -4,6 +4,7 @@ package screens
 // with the words the list was searched for marked.
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -110,6 +111,10 @@ func pageForEmailBody(bodyHTML string) string {
 // the card. A small colored box (a button, a highlight) keeps its own colors. The email reports each change of
 // its size, from a quote opening or the page getting wider, so its height is measured again; a folded quote
 // with a searched word is marked, and stays folded.
+func cssColor(color s.Color) string {
+	return fmt.Sprintf("rgba(%d,%d,%d,%.2f)", color.R, color.G, color.B, float32(color.A)/255)
+}
+
 func emailInAppColors(theme *ui.Theme) string {
 	hex := func(color s.Color) string {
 		resolved := theme.Resolve(color)
@@ -119,8 +124,7 @@ func emailInAppColors(theme *ui.Theme) string {
 	if theme.Dark {
 		link = "#7aa5ff"
 	}
-	tint := theme.Resolve(colors.selection)
-	selection := fmt.Sprintf("rgba(%d,%d,%d,%.2f)", tint.R, tint.G, tint.B, float32(tint.A)/255)
+	selection := cssColor(theme.Resolve(colors.selection))
 	return fmt.Sprintf(`(function (dark, text, muted, link, card, selection) {
   const root = document.getElementById('scritto-email');
   if (!root) return;
@@ -205,6 +209,68 @@ func emailInAppColors(theme *ui.Theme) string {
 })(%t, %q, %q, %q, %q, %q)`, theme.Dark, hex(colors.foreground), hex(colors.mutedForeground), link, hex(colors.card), selection)
 }
 
+// markPassagesScript marks passages in the email: those linked to a to-do, note or event (pressing one opens
+// it), and the one picked while the Add menu is open. Passages are found by their words, whatever spaces
+// and elements are between them.
+const markPassagesScript = `(function (linked, picked, linkedTint, linkedLine, pickedTint) {
+  const root = document.getElementById('scritto-email');
+  if (!root) return;
+  for (const mark of root.querySelectorAll('mark.scritto-passage')) {
+    const parent = mark.parentNode;
+    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+    parent.removeChild(mark);
+    parent.normalize();
+  }
+  let style = document.getElementById('scritto-passages');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'scritto-passages';
+    document.head.appendChild(style);
+  }
+  style.textContent = 'mark.scritto-passage { color: inherit; border-radius: 2px; }' +
+    'mark.scritto-linked { background: ' + linkedTint + '; box-shadow: inset 0 -2px 0 ' + linkedLine + '; cursor: pointer; }' +
+    'mark.scritto-picked { background: ' + pickedTint + '; box-shadow: none; }';
+  const mark = (passage, className, kind, id, title) => {
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    let text = '', places = [];
+    for (const node of nodes) {
+      const value = node.nodeValue;
+      for (let index = 0; index < value.length; index++) {
+        if (/\s/.test(value[index])) continue;
+        text += value[index];
+        places.push([node, index]);
+      }
+    }
+    const wanted = passage.replace(/\s+/g, '');
+    const start = text.indexOf(wanted);
+    if (start < 0 || !wanted) return;
+    const end = start + wanted.length - 1;
+    const pieces = new Map();
+    for (let index = start; index <= end; index++) {
+      const [node, offset] = places[index];
+      const piece = pieces.get(node) || [offset, offset];
+      piece[1] = offset;
+      pieces.set(node, piece);
+    }
+    for (const [node, [first, last]] of pieces) {
+      const range = document.createRange();
+      range.setStart(node, first);
+      range.setEnd(node, last + 1);
+      const element = document.createElement('mark');
+      element.className = 'scritto-passage ' + className;
+      if (kind) {
+        element.title = title;
+        element.onclick = (event) => { event.preventDefault(); location.href = 'scritto:open/' + kind + '/' + id; };
+      }
+      range.surroundContents(element);
+    }
+  };
+  for (const passage of linked) mark(passage.passage, 'scritto-linked', passage.kind, passage.itemId, passage.title);
+  if (picked) mark(picked, 'scritto-picked');
+})`
+
 const measureEmailHeight = "Math.ceil(document.getElementById('scritto-email').getBoundingClientRect().bottom)"
 
 // emailBody is the email's own page, as tall as the email: it does not scroll by itself.
@@ -233,6 +299,18 @@ func emailBody(messageID string, bodyHTML string) {
 		go view.Page().Eval(`document.documentElement.style.colorScheme = "` + colorScheme + `"; document.documentElement.style.background = "` + cardColor + `";` + emailInAppColors(theme))
 	}
 	ui.Effect(func() { showAppLook(context.Theme()) })
+	markPassages := func() {
+		theme := context.Theme()
+		linked, _ := json.Marshal(passagesLinkedIn(messageID))
+		picked := ""
+		if chosen := pickedPassage.Get(); chosen.messageID == messageID {
+			picked = chosen.text
+		}
+		script := fmt.Sprintf("%s(%s, %q, %q, %q, %q)", markPassagesScript, linked, picked,
+			cssColor(theme.Resolve(colors.selection).Alpha(0.6)), cssColor(theme.Resolve(colors.primary).Alpha(0.7)), cssColor(theme.Resolve(colors.selection)))
+		go view.Page().Eval(script)
+	}
+	ui.Effect(markPassages)
 	height := ui.NewSignal(float32(48))
 	measure := func() {
 		go func() {
@@ -263,6 +341,13 @@ func emailBody(messageID string, bodyHTML string) {
 	}
 	ui.OnCleanup(func() { showSelectionInEmail(messageID, "") })
 	view.Page().OnWillNavigate(func(event *mygo.NavigateEvent) {
+		if kindAndID, found := strings.CutPrefix(event.URL, "scritto:open/"); found {
+			event.PreventDefault()
+			if kind, itemID, found := strings.Cut(kindAndID, "/"); found {
+				context.Post(func() { openLinkedItem(kind, itemID) })
+			}
+			return
+		}
 		if event.URL == "scritto:selection" {
 			event.PreventDefault()
 			readSelection()
@@ -291,6 +376,7 @@ func emailBody(messageID string, bodyHTML string) {
 	view.Page().OnDidFinishLoad(func() {
 		context.Post(func() {
 			showAppLook(context.Theme())
+			ui.Untrack(func() bool { markPassages(); return true })
 			measure()
 			// Fonts and images can still change its height just after.
 			context.After(300*time.Millisecond, measure)
@@ -322,6 +408,36 @@ func emailBodyAsText(messageID string, bodyHTML string) {
 		})
 	})
 	ui.OnCleanup(func() { showSelectionInEmail(messageID, "") })
+	ui.Effect(func() {
+		linked := passagesLinkedIn(messageID)
+		picked := pickedPassage.Get()
+		ui.Untrack(func() bool {
+			anchor, caret := document.Selection()
+			whole := []rune(document.Text().String())
+			highlight := func(passage string, background s.Color, underline bool) {
+				start := strings.Index(string(whole), passage)
+				if start < 0 || passage == "" {
+					return
+				}
+				first := len([]rune(string(whole)[:start]))
+				document.SetSelection(first, first+len([]rune(passage)))
+				document.Format(func(attributes *richtext.Attributes) {
+					attributes.Background = background
+					attributes.Underline = underline
+				})
+			}
+			document.SetSelection(0, len(whole))
+			document.Format(func(attributes *richtext.Attributes) { attributes.Background, attributes.Underline = s.Color{}, false })
+			for _, passage := range linked {
+				highlight(passage.Passage, colors.selection.Alpha(0.6), true)
+			}
+			if picked.messageID == messageID {
+				highlight(picked.text, colors.selection, false)
+			}
+			document.SetSelection(anchor, caret)
+			return true
+		})
+	})
 	richtext.EditorBase(document, richtext.EditorOptions{
 		Label: "Email", ReadOnly: true, Font: sansFont, FontSize: emailTextSize, LineHeight: 1.6, NoScrollbar: true, Theme: theme,
 		OnLink: func(url string) { ui.Current().OpenURL(url) },

@@ -138,7 +138,11 @@ func TestTakeScreenshots(t *testing.T) {
 			}
 			tt.Advance(100 * time.Millisecond)
 			save("09-conversation-selection-todo")
-			tt.Key(0, ui.KeyEscape)
+			if err := tt.Click("No date"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(100 * time.Millisecond)
+			save("09-conversation-linked-passage")
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()

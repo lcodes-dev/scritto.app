@@ -97,6 +97,8 @@ type ShownMessage struct {
 	AddressLines []AddressLine `json:"addressLines"`
 	// Meeting is a meeting the email invites to, shown as a small card inside it.
 	Meeting *MeetingInEmail `json:"meeting"`
+	// LinkedPassages stay marked in the email.
+	LinkedPassages []LinkedPassage `json:"linkedPassages"`
 }
 
 type MeetingInEmail struct {
@@ -492,6 +494,10 @@ func readShownMessage(runner sqlRunner, savedMessages *savedMessageFiles, shown 
 	message.CanUnsubscribe = !message.IsUnsubscribed && contents.canBeUnsubscribedFrom
 	message.AddressLines = contents.addressLines
 	message.Meeting, err = readMeetingInEmail(runner, shown.messageID, now)
+	if err != nil {
+		return message, err
+	}
+	message.LinkedPassages, err = readLinkedPassages(runner, shown.messageID)
 	return message, err
 }
 

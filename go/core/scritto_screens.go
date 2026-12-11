@@ -607,6 +607,15 @@ func (scritto *Scritto) SaveTodo(todoID string, changes TodoChanges) error {
 	return scritto.changed(saveTodo(scritto.changes, todoID, changes))
 }
 
+// LinkPassage keeps a passage of an email marked, linked to the to-do, note or event made from it.
+func (scritto *Scritto) LinkPassage(messageID string, passage string, kind string, itemID string) error {
+	return scritto.changed(linkPassage(scritto.changes, messageID, passage, kind, itemID, scritto.now()))
+}
+
+func (scritto *Scritto) ReadLinkedPassages(messageID string) ([]LinkedPassage, error) {
+	return readLinkedPassages(scritto.screens, messageID)
+}
+
 func (scritto *Scritto) LinkIssueToEmail(todoID string, messageID string) error {
 	return scritto.changed(linkIssueToEmail(scritto.changes, todoID, &messageID))
 }
