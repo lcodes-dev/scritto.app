@@ -151,7 +151,7 @@ func noteSearchField() {
 	typed := ui.NewSignal(typedNoteSearch.Peek())
 	whenChanged(typed, searchNotes)
 	ui.Row().Style(s.MarginBottom(4), s.Height(36), s.Gap(8), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
-		s.Background(colors.card), s.Padding(0, 12), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
+		s.Background(colors.card), s.Padding(0, 12)).Children(func() {
 		icon("search", 16, colors.faint)
 		ui.TextInputBase(typed).Placeholder("Search notes").Label("Search notes").Style(s.Height(32), s.Grow(1), s.FontSize(13.5),
 			s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
@@ -161,7 +161,7 @@ func noteSearchField() {
 // draftFollowUpStrip: once the call a note was taken in is over, draft the follow-up to the email it came from.
 func draftFollowUpStrip(noteID string, email core.SourceEmail) {
 	ui.Row().Style(s.Gap(10), s.Radius(cardRadius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card),
-		s.Padding(10, 16), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
+		s.Padding(10, 16)).Children(func() {
 		icon("sparkle", 15, colors.foreground)
 		ui.Row().Style(s.Grow(1), s.Wrap(true), s.GapX(4)).Children(func() {
 			ui.Text("The call ended.").Style(textStyle(13, colors.foreground), s.FontWeight(s.Semibold))
@@ -180,7 +180,7 @@ func noteRowView(row core.NoteRow) {
 	ui.ButtonBase().Label(row.Title).AccessSelected(selected).OnClick(func() { showNote(row.NoteID) }).Style(
 		s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(2), s.Radius(radius), s.BorderWidth(1), s.BorderColor(s.Transparent), s.Padding(8, 10),
 		s.Hover(s.Background(colors.hover)),
-		s.When(selected, s.Of(s.BorderColor(colors.border), s.Background(colors.card), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)}))),
+		s.When(selected, s.Of(s.BorderColor(colors.border), s.Background(colors.card))),
 	).Children(func() {
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			ui.Text(row.Title).Style(textStyle(13.5, colors.foreground), s.FontWeight(s.Medium), s.SingleLine(true), s.Grow(1))

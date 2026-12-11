@@ -284,7 +284,7 @@ func newSendersLine(senders []core.NewSender) {
 	ui.ButtonBase().Label(count+": "+names+". Review").OnClick(func() { store.goToPage(newSendersPage) }).Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MarginTop(16), s.Gap(12), s.Radius(cardRadius),
 		s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(12, 16),
-		s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)}), s.Hover(s.Background(colors.hover)),
+		s.Hover(s.Background(colors.hover)),
 	).Children(func() {
 		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(14), s.BorderWidth(1), s.BorderColor(colors.border), s.Align(s.Center), s.Justify(s.Center)).
 			Children(func() { icon("people", 14, colors.mutedForeground) })
@@ -457,7 +457,7 @@ func bundleRow(bundle core.BundleCard, isFirst bool) {
 
 func chipFaceStyle(isOn func() bool) s.Attr {
 	return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Height(32), s.Gap(6), s.Radius(radius), s.BorderWidth(1), s.Padding(0, 10),
-		s.Background(colors.card), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)}),
+		s.Background(colors.card),
 		s.Dynamic(func() s.Attr {
 			if isOn() {
 				return s.BorderColor(colors.ring.Alpha(0.4))
@@ -567,7 +567,7 @@ func filterToggleChip(label string, iconName string, accessLabel string, isOn fu
 
 func filterBox(searchText *ui.Signal[string], anyFilterIsOn func() bool) {
 	ui.Row().Style(s.Height(32), s.Width(320), s.Shrink(1), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
-		s.Background(colors.card), s.Padding(0, 4, 0, 10), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
+		s.Background(colors.card), s.Padding(0, 4, 0, 10)).Children(func() {
 		icon("filter", 14, colors.mutedForeground)
 		ui.TextInputBase(searchText).Placeholder(func() string {
 			if store.filters.Get().ShowsSpam {

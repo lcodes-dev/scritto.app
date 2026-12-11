@@ -77,8 +77,8 @@ func buttonBox(look buttonLook) s.Attr {
 	case primary, confirm:
 		return s.Of(s.Background(colors.primary), s.Hover(s.Opacity(0.9)), s.Pressed(s.Opacity(0.8)))
 	}
-	return s.Of(s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card),
-		s.Hover(s.Background(colors.hover)), s.Pressed(s.Background(colors.selected)))
+	return s.Of(s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control),
+		s.Hover(s.Background(colors.muted)), s.Pressed(s.Background(colors.selected)))
 }
 
 func buttonLabelColor(look buttonLook) s.Color {
@@ -215,7 +215,7 @@ func sectionLabel(text string, count *int, right string) ui.Element {
 
 func cardStyle() s.Attr {
 	return s.Of(s.Overflow(s.Clip), s.Radius(cardRadius), s.BorderWidth(1), s.BorderColor(colors.border),
-		s.Background(colors.card), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)}))
+		s.Background(colors.card))
 }
 
 func card(content func()) ui.Element {
@@ -286,7 +286,7 @@ func chipBox(look chipLook) s.Attr {
 	case chipOverdue:
 		return s.Of(base, s.BorderColor(s.Transparent), s.Background(colors.destructive.Alpha(0.1)))
 	}
-	return s.Of(base, s.BorderColor(colors.border), s.Background(colors.card), s.Hover(s.Background(colors.hover)))
+	return s.Of(base, s.BorderColor(colors.input), s.Background(colors.control), s.Hover(s.Background(colors.muted)))
 }
 
 func chipLabelColor(look chipLook) s.Color {
@@ -330,7 +330,7 @@ func field(label string, value *ui.Signal[string], placeholder string, masked bo
 }
 
 func textInputStyle() s.Attr {
-	return s.Of(s.Height(32), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.card),
+	return s.Of(s.Height(32), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control),
 		s.Padding(0, 10), s.FontSize(13.5), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint),
 		s.Focused(s.BorderColor(colors.ring)))
 }

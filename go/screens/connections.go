@@ -134,7 +134,7 @@ func serviceToConnect(service core.ServiceToAdd) {
 		})
 	}
 	ui.Column().Style(s.MinWidth(300), s.Grow(1), s.Basis(0), s.Overflow(s.Clip), s.Radius(16), s.BorderWidth(1), s.BorderColor(colors.border),
-		s.Background(colors.card), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
+		s.Background(colors.card)).Children(func() {
 		ui.Row().Style(s.Gap(12), s.Padding(12, 16)).Children(func() {
 			serviceTile(service.Service, service.Name)
 			ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {

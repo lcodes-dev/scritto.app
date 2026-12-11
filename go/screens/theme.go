@@ -22,7 +22,7 @@ type palette struct {
 	background, foreground, card, muted, mutedForeground, faint, border, input, ring      s.Color
 	hover, selected, primary, primaryForeground, primarySoft, primarySoftForeground       s.Color
 	ok, okSoft, warn, warnSoft, destructive, toast, toastForeground, confirm, confirmText s.Color
-	popover, popoverForeground                                                            s.Color
+	popover, popoverForeground, control                                                   s.Color
 	sidebar, sidebarForeground, sidebarMuted, sidebarFaint, sidebarBorder                 s.Color
 	sidebarHover, sidebarSelected, sidebarSelectedForeground, sidebarControl              s.Color
 }
@@ -70,7 +70,7 @@ func useTheme(id string) {
 		ok:                    pair("ok"), okSoft: pair("ok-soft"), warn: pair("warn"), warnSoft: pair("warn-soft"),
 		destructive: pair("destructive"), toast: pair("toast"), toastForeground: pair("toast-foreground"),
 		confirm: pair("confirm"), confirmText: pair("confirm-foreground"),
-		popover: pair("popover"), popoverForeground: pair("popover-foreground"),
+		popover: pair("popover"), popoverForeground: pair("popover-foreground"), control: pair("control"),
 		sidebar: pair("sidebar"), sidebarForeground: pair("sidebar-foreground"),
 		sidebarMuted: pair("sidebar-muted"), sidebarFaint: pair("sidebar-faint"),
 		sidebarBorder: pair("sidebar-border"), sidebarHover: pair("sidebar-hover"),

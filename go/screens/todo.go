@@ -263,7 +263,7 @@ func addTodoField() {
 		showTodo(todoID)
 	}
 	ui.Row().Style(s.Height(44), s.Gap(10), s.Radius(cardRadius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card),
-		s.Padding(0, 16), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.05)})).Children(func() {
+		s.Padding(0, 16)).Children(func() {
 		icon("add", 16, colors.faint)
 		ui.TextInputBase(typed).Placeholder("Add a to-do… try “Call Anna tomorrow #work”").OnSubmit(add).Label("Add a to-do").Style(
 			s.Height(32), s.Grow(1), s.FontSize(13.5), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
