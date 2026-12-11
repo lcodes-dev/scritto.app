@@ -399,6 +399,9 @@ func (store *appStore) signInInBrowser(providerID string, done func(problem stri
 	}
 	ui.Current().OpenURL(address)
 	store.inBackground(func() error { return store.scritto.FinishBrowserSignIn(store.ctx) }, func(problem string) {
+		if problem == core.ErrSignInReplaced.Error() {
+			return
+		}
 		if problem == "" {
 			store.accountsAdded()
 		}

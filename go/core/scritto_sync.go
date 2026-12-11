@@ -667,6 +667,9 @@ func (scritto *Scritto) startSignInWith(provider string, emailAddress *string) (
 		return "", err
 	}
 	scritto.lock.Lock()
+	if scritto.browserSignIn != nil {
+		scritto.browserSignIn.replace()
+	}
 	scritto.browserSignIn = signIn
 	scritto.lock.Unlock()
 	return signIn.SignInPage, nil
@@ -676,13 +679,17 @@ func (scritto *Scritto) startSignInWith(provider string, emailAddress *string) (
 func (scritto *Scritto) FinishBrowserSignIn(ctx context.Context) error {
 	scritto.lock.Lock()
 	signIn := scritto.browserSignIn
-	scritto.browserSignIn = nil
 	scritto.lock.Unlock()
 	if signIn == nil {
 		return errors.New("No sign-in was started.")
 	}
 	provider := signIn.Provider
 	account, err := finishSignIn(ctx, signIn)
+	scritto.lock.Lock()
+	if scritto.browserSignIn == signIn {
+		scritto.browserSignIn = nil
+	}
+	scritto.lock.Unlock()
 	if err != nil {
 		return err
 	}

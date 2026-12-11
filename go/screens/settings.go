@@ -440,6 +440,9 @@ func browserSignInAgain(account core.SidebarAccount, onDone func()) {
 		problem.Set("")
 		ui.Current().OpenURL(address)
 		store.inBackground(func() error { return store.scritto.FinishBrowserSignIn(store.ctx) }, func(found string) {
+			if found == core.ErrSignInReplaced.Error() {
+				return
+			}
 			isWaiting.Set(false)
 			problem.Set(found)
 			if found == "" {

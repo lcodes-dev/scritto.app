@@ -106,10 +106,25 @@ func browserSignInProviderNamed(provider string) *BrowserSignInProvider {
 type SignInInProgress struct {
 	Provider        *BrowserSignInProvider
 	SignInPage      string
-	listener        net.Listener
 	redirectAddress string
 	codeVerifier    string
 	state           string
+	redirectServer  *http.Server
+	redirects       chan codeOrProblem
+	replaced        chan struct{}
+}
+
+type codeOrProblem struct {
+	code    string
+	problem error
+}
+
+// ErrSignInReplaced ends a sign-in when the person starts another one.
+var ErrSignInReplaced = errors.New("Another sign-in was started.")
+
+func (signIn *SignInInProgress) replace() {
+	signIn.redirectServer.Close()
+	close(signIn.replaced)
 }
 
 type SignedInAccount struct {
@@ -218,31 +233,52 @@ func startSignIn(provider *BrowserSignInProvider, emailAddress *string) (*SignIn
 	if emailAddress != nil {
 		parameters.Set("login_hint", *emailAddress)
 	}
-	return &SignInInProgress{
+	signIn := &SignInInProgress{
 		Provider:        provider,
 		SignInPage:      provider.signInPage + "?" + parameters.Encode(),
-		listener:        listener,
 		redirectAddress: redirectAddress,
 		codeVerifier:    codeVerifier,
 		state:           state,
-	}, nil
+		redirects:       make(chan codeOrProblem, 1),
+		replaced:        make(chan struct{}),
+	}
+	signIn.redirectServer = &http.Server{Handler: http.HandlerFunc(signIn.receiveRedirect), ReadHeaderTimeout: 10 * time.Second}
+	go signIn.redirectServer.Serve(listener)
+	return signIn, nil
+}
+
+// receiveRedirect takes the code the browser brings back; browsers also ask for things like /favicon.ico.
+func (signIn *SignInInProgress) receiveRedirect(response http.ResponseWriter, request *http.Request) {
+	code, found, err := codeFromRedirect(request.URL.Query(), signIn.state)
+	if !found {
+		http.NotFound(response, request)
+		return
+	}
+	response.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprint(response, `<html><body style="font-family: sans-serif; padding: 40px">`+
+		`<h2>You're signed in</h2><p>You can close this tab and go back to Scritto.</p></body></html>`)
+	select {
+	case signIn.redirects <- codeOrProblem{code: code, problem: err}:
+	default:
+	}
 }
 
 // finishSignIn waits for the browser to come back from the provider's sign-in page.
 func finishSignIn(ctx context.Context, signIn *SignInInProgress) (SignedInAccount, error) {
-	defer signIn.listener.Close()
+	defer signIn.redirectServer.Close()
 	ctx, cancel := context.WithTimeout(ctx, longestSignIn)
 	defer cancel()
-	go func() {
-		<-ctx.Done()
-		signIn.listener.Close()
-	}()
-	code, err := receiveCode(signIn)
-	if err != nil {
-		if ctx.Err() != nil {
-			return SignedInAccount{}, errors.New("The sign-in took too long. Please try again.")
+	var code string
+	select {
+	case redirect := <-signIn.redirects:
+		if redirect.problem != nil {
+			return SignedInAccount{}, redirect.problem
 		}
-		return SignedInAccount{}, err
+		code = redirect.code
+	case <-signIn.replaced:
+		return SignedInAccount{}, ErrSignInReplaced
+	case <-ctx.Done():
+		return SignedInAccount{}, errors.New("The sign-in took too long. Please try again.")
 	}
 	tokens, err := signIn.Provider.requestTokens(ctx, url.Values{
 		"code":          {code},
@@ -320,46 +356,9 @@ func identityIn(idToken string) (signInIdentity, error) {
 	return identity, json.Unmarshal(payload, &identity)
 }
 
-func receiveCode(signIn *SignInInProgress) (string, error) {
-	for {
-		browser, err := signIn.listener.Accept()
-		if err != nil {
-			return "", err
-		}
-		request := make([]byte, 8192)
-		length, _ := browser.Read(request)
-		code, found, err := codeFromRedirect(string(request[:length]), signIn.state)
-		if !found {
-			// Browsers also ask for things like /favicon.ico.
-			browser.Write([]byte("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"))
-			browser.Close()
-			continue
-		}
-		page := `<html><body style="font-family: sans-serif; padding: 40px">` +
-			`<h2>You're signed in</h2><p>You can close this tab and go back to Scritto.</p></body></html>`
-		fmt.Fprintf(browser, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
-			len(page), page)
-		browser.Close()
-		return code, err
-	}
-}
-
-// codeFromRedirect takes the code from a request line like "GET /?state=...&code=... HTTP/1.1".
+// codeFromRedirect takes the code from the redirect's query, like "state=...&code=...".
 // found is false for a request that isn't the redirect.
-func codeFromRedirect(request string, expectedState string) (code string, found bool, err error) {
-	lines := textLines(request)
-	if len(lines) == 0 {
-		return "", false, nil
-	}
-	words := strings.Fields(lines[0])
-	if len(words) < 2 {
-		return "", false, nil
-	}
-	address, parseErr := url.Parse("http://127.0.0.1" + words[1])
-	if parseErr != nil {
-		return "", false, nil
-	}
-	query := address.Query()
+func codeFromRedirect(query url.Values, expectedState string) (code string, found bool, err error) {
 	if query.Has("error") {
 		return "", true, fmt.Errorf("The sign-in was cancelled (%s).", query.Get("error"))
 	}

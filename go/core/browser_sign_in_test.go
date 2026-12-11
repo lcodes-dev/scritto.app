@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,15 +37,16 @@ func TestARefusalSaysWhyInOneLine(t *testing.T) {
 }
 
 func TestTheCodeIsTakenFromTheRedirectOnlyWhenTheStateMatches(t *testing.T) {
-	request := "GET /?state=abc&code=4%2F0Ab&scope=email HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
-	code, found, err := codeFromRedirect(request, "abc")
+	query := func(text string) url.Values { return must[url.Values](t)(url.ParseQuery(text)) }
+	redirect := query("state=abc&code=4%2F0Ab&scope=email")
+	code, found, err := codeFromRedirect(redirect, "abc")
 	expectEqual(t, code, "4/0Ab")
 	expectEqual(t, found && err == nil, true)
-	_, found, err = codeFromRedirect(request, "other")
+	_, found, err = codeFromRedirect(redirect, "other")
 	expectEqual(t, found && err != nil, true)
-	_, found, _ = codeFromRedirect("GET /favicon.ico HTTP/1.1\r\n", "abc")
+	_, found, _ = codeFromRedirect(query(""), "abc")
 	expectEqual(t, found, false)
-	_, found, err = codeFromRedirect("GET /?error=access_denied&state=abc HTTP/1.1\r\n", "abc")
+	_, found, err = codeFromRedirect(query("error=access_denied&state=abc"), "abc")
 	expectEqual(t, found && err != nil, true)
 }
 
@@ -70,4 +74,43 @@ func TestAnAccessTokenIsUsedUntilAMinuteBeforeItExpires(t *testing.T) {
 	scritto.accessTokens["account"] = FreshToken{AccessToken: "token-1", ExpiresAt: time.Now().Add(50 * time.Second)}
 	expectEqual(t, fresh(), "token-2")
 	expectEqual(t, fresh(), "token-3")
+}
+
+func signInProviderForTests(t *testing.T) *BrowserSignInProvider {
+	identity := base64.RawURLEncoding.EncodeToString([]byte(`{"email": "anna@example.com"}`))
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		fmt.Fprintf(response, `{"access_token": "access", "refresh_token": "refresh", "id_token": "header.%s.signature"}`, identity)
+	}))
+	t.Cleanup(tokenServer.Close)
+	clientID := "client"
+	return &BrowserSignInProvider{Name: "Test", signInPage: "https://example.com/sign-in", tokenAddress: tokenServer.URL, clientID: &clientID}
+}
+
+func TestABrowserConnectionThatSendsNothingDoesNotHoldUpTheSignIn(t *testing.T) {
+	signIn := must[*SignInInProgress](t)(startSignIn(signInProviderForTests(t), nil))
+	silent := must[net.Conn](t)(net.Dial("tcp", strings.TrimPrefix(signIn.redirectAddress, "http://")))
+	defer silent.Close()
+	go http.Get(signIn.redirectAddress + "/?state=" + signIn.state + "&code=the-code")
+
+	account := must[SignedInAccount](t)(finishSignIn(context.Background(), signIn))
+	expectEqual(t, account.EmailAddress, "anna@example.com")
+	expectEqual(t, account.RefreshToken, "refresh")
+}
+
+func TestStartingAnotherSignInEndsTheOneBefore(t *testing.T) {
+	googleClientID = "client"
+	t.Cleanup(func() { googleClientID = "" })
+	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
+	must[string](t)(scritto.StartBrowserSignIn("gmail"))
+	first := scritto.browserSignIn
+	finished := make(chan error, 1)
+	go func() {
+		_, err := finishSignIn(context.Background(), first)
+		finished <- err
+	}()
+	must[string](t)(scritto.StartBrowserSignIn("gmail"))
+
+	expectEqual(t, <-finished, ErrSignInReplaced)
+	_, err := http.Get(first.redirectAddress)
+	expectEqual(t, err != nil, true)
 }
