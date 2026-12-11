@@ -156,7 +156,7 @@ func editorTheme() *richtext.Theme {
 	theme.Text = colors.foreground
 	theme.Muted = colors.faint
 	theme.Caret = colors.primary
-	theme.Selection = colors.primary.Alpha(0.2)
+	theme.Selection = colors.selection
 	theme.Marker = colors.mutedForeground
 	theme.QuoteBar = colors.border
 	theme.QuoteText = colors.mutedForeground

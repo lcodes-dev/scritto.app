@@ -119,9 +119,23 @@ func emailInAppColors(theme *ui.Theme) string {
 	if theme.Dark {
 		link = "#7aa5ff"
 	}
-	return fmt.Sprintf(`(function (dark, text, muted, link, card) {
+	tint := theme.Resolve(colors.selection)
+	selection := fmt.Sprintf("rgba(%d,%d,%d,%.2f)", tint.R, tint.G, tint.B, float32(tint.A)/255)
+	return fmt.Sprintf(`(function (dark, text, muted, link, card, selection) {
   const root = document.getElementById('scritto-email');
   if (!root) return;
+  let selectionStyle = document.getElementById('scritto-selection');
+  if (!selectionStyle) {
+    selectionStyle = document.createElement('style');
+    selectionStyle.id = 'scritto-selection';
+    document.head.appendChild(selectionStyle);
+    let reportAsked = null;
+    document.addEventListener('selectionchange', () => {
+      clearTimeout(reportAsked);
+      reportAsked = setTimeout(() => { location.href = 'scritto:selection'; }, 200);
+    });
+  }
+  selectionStyle.textContent = '::selection { background: ' + selection + '; }';
   const parse = (value) => {
     const numbers = (value.match(/[\d.]+/g) || []).map(Number);
     if (numbers.length < 3) return null;
@@ -188,20 +202,20 @@ func emailInAppColors(theme *ui.Theme) string {
       element.style.setProperty('color', stands ? text : muted, 'important');
     }
   }
-})(%t, %q, %q, %q, %q)`, theme.Dark, hex(colors.foreground), hex(colors.mutedForeground), link, hex(colors.card))
+})(%t, %q, %q, %q, %q, %q)`, theme.Dark, hex(colors.foreground), hex(colors.mutedForeground), link, hex(colors.card), selection)
 }
 
 const measureEmailHeight = "Math.ceil(document.getElementById('scritto-email').getBoundingClientRect().bottom)"
 
 // emailBody is the email's own page, as tall as the email: it does not scroll by itself.
-func emailBody(bodyHTML string) {
+func emailBody(messageID string, bodyHTML string) {
 	if MainWindow == nil {
-		emailBodyAsText(bodyHTML)
+		emailBodyAsText(messageID, bodyHTML)
 		return
 	}
 	view, err := MainWindow.NewWebView(mygo.WebViewOptions{Page: mygo.PageOptions{Untrusted: true}, ScrollToContainer: true})
 	if err != nil {
-		emailBodyAsText(bodyHTML)
+		emailBodyAsText(messageID, bodyHTML)
 		return
 	}
 	ui.OnCleanup(view.Destroy)
@@ -237,7 +251,23 @@ func emailBody(bodyHTML string) {
 			})
 		}()
 	}
+	readSelection := func() {
+		go func() {
+			answer, err := view.Page().Eval("String(window.getSelection() || '')")
+			text, ok := answer.(string)
+			if err != nil || !ok {
+				return
+			}
+			context.Post(func() { showSelectionInEmail(messageID, text) })
+		}()
+	}
+	ui.OnCleanup(func() { showSelectionInEmail(messageID, "") })
 	view.Page().OnWillNavigate(func(event *mygo.NavigateEvent) {
+		if event.URL == "scritto:selection" {
+			event.PreventDefault()
+			readSelection()
+			return
+		}
 		if strings.HasPrefix(event.URL, "scritto:") {
 			event.PreventDefault()
 			context.Post(measure)
@@ -279,11 +309,20 @@ func emailBody(bodyHTML string) {
 }
 
 // emailBodyAsText shows the email as the editor reads its HTML, where no web view can be made.
-func emailBodyAsText(bodyHTML string) {
+func emailBodyAsText(messageID string, bodyHTML string) {
 	theme := editorTheme()
 	theme.Link = s.Hex("#2f6bff")
 	lineBreaks := regexp.MustCompile(`(?i)<br\s*/?>`)
-	richtext.EditorBase(richtext.NewDocument(richtext.ParseHTML(lineBreaks.ReplaceAllString(bodyHTML, "</p><p>"))), richtext.EditorOptions{
+	document := richtext.NewDocument(richtext.ParseHTML(lineBreaks.ReplaceAllString(bodyHTML, "</p><p>")))
+	ui.Effect(func() {
+		anchor, caret := document.Selection()
+		ui.Untrack(func() bool {
+			showSelectionInEmail(messageID, document.Text().Slice(min(anchor, caret), max(anchor, caret)).String())
+			return true
+		})
+	})
+	ui.OnCleanup(func() { showSelectionInEmail(messageID, "") })
+	richtext.EditorBase(document, richtext.EditorOptions{
 		Label: "Email", ReadOnly: true, Font: sansFont, FontSize: emailTextSize, LineHeight: 1.6, NoScrollbar: true, Theme: theme,
 		OnLink: func(url string) { ui.Current().OpenURL(url) },
 	}).Style(s.Width(s.Fill), s.Padding(2, 0, 6, 0))

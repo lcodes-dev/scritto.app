@@ -207,7 +207,7 @@ func openMessageView(message core.ShownMessage) {
 			})
 		}
 		ui.Show(func() bool { return message.HasRemoteImages && !imagesAreLoadedIn(message.MessageID) }, func() { remoteImagesBar(message) })
-		ui.DynamicOn(func() string { return withSearchWordsMarked(bodyHTMLOf(message)) }, emailBody)
+		ui.DynamicOn(func() string { return withSearchWordsMarked(bodyHTMLOf(message)) }, func(bodyHTML string) { emailBody(message.MessageID, bodyHTML) })
 		if message.Meeting != nil {
 			meetingCard(*message.Meeting)
 		}

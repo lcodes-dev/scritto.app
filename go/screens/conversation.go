@@ -288,6 +288,7 @@ func conversationHeader() {
 				messageID := shown().ShownMessage.MessageID
 				startNote(&messageID, "")
 			})
+		ui.DynamicOn(selectedInEmail.Get, selectionActions)
 		ui.Spacer()
 		ui.Show(func() bool {
 			chosen := store.filters.Get()
