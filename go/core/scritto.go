@@ -13,8 +13,8 @@ import (
 // Scritto is the whole app behind the screens: one per profile folder.
 type Scritto struct {
 	vaultFolder string
-	// screens is read by the screens, changes is written by actions and sync;
-	// each is one connection, so the screens never wait for a long sync write.
+	// screens is read by the window and the background readers, side by side; changes is the one
+	// connection that writes, for actions and sync, so the screens never wait for a long sync write.
 	screens *sql.DB
 	changes *sql.DB
 	secrets Secrets
@@ -66,6 +66,7 @@ func OpenScritto(profileFolder string) (*Scritto, error) {
 	if err != nil {
 		return nil, err
 	}
+	screens.SetMaxOpenConns(4)
 	computer, err := thisComputer(changes)
 	if err != nil {
 		return nil, err
