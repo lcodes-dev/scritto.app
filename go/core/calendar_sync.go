@@ -7,6 +7,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,6 +75,31 @@ func recordCalendarSyncResult(runner sqlRunner, accountID string, problem *strin
 	return err
 }
 
+// findCalendarsOfAccount looks for the calendar home once and keeps it on the account. When the
+// calendars can't be read there, it is looked for again on the next pass.
+func findCalendarsOfAccount(ctx context.Context, runner sqlRunner, accountID string, serverAddress string, signIn CalendarSignIn) ([]RemoteCalendar, error) {
+	var keptHome sql.NullString
+	if err := runner.QueryRow("SELECT calendar_home_address FROM calendar_accounts WHERE id = ?1", accountID).Scan(&keptHome); err != nil {
+		return nil, err
+	}
+	var home *url.URL
+	var err error
+	if keptHome.Valid {
+		home, err = url.Parse(keptHome.String)
+	} else {
+		home, err = findCalendarHome(ctx, serverAddress, signIn)
+	}
+	if err != nil {
+		return nil, err
+	}
+	calendars, err := calendarsInHome(ctx, home, signIn)
+	keptHome = sql.NullString{String: home.String(), Valid: err == nil}
+	if _, saveError := runner.Exec("UPDATE calendar_accounts SET calendar_home_address = ?2 WHERE id = ?1", accountID, keptHome); saveError != nil {
+		return nil, saveError
+	}
+	return calendars, err
+}
+
 // syncCalendarAccount is one sync pass. Returns whether anything changed.
 func syncCalendarAccount(ctx context.Context, scritto *Scritto, accountID string, signIn CalendarSignIn, zone *time.Location) (bool, error) {
 	_, serverAddress, _, err := readCalendarAccount(scritto.changes, accountID)
@@ -84,7 +110,7 @@ func syncCalendarAccount(ctx context.Context, scritto *Scritto, accountID string
 	if err != nil {
 		return false, err
 	}
-	remoteCalendars, err := findCalendars(ctx, serverAddress, signIn)
+	remoteCalendars, err := findCalendarsOfAccount(ctx, scritto.changes, accountID, serverAddress, signIn)
 	if err != nil {
 		return false, err
 	}

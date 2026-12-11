@@ -185,3 +185,12 @@ func TestADeletedEventStaysOnTheServerWhileItCanBeUndone(t *testing.T) {
 	setup.perform(UserAction{Type: "undoLastAction"})
 	expectEqual(t, setup.titlesToday(), "Call with Kiko, Gym")
 }
+
+func TestTheCalendarHomeIsLookedForOnlyOnce(t *testing.T) {
+	setup := signedInToCalendars(t)
+	setup.sync()
+	requestsBefore := len(setup.server.requestsSoFar())
+	setup.sync()
+	requests := setup.server.requestsSoFar()[requestsBefore:]
+	expectEqual(t, strings.Join(requests, ", "), "PROPFIND /calendars/me/")
+}

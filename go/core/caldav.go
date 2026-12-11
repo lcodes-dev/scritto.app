@@ -146,6 +146,15 @@ func foundProperties(response *xmlNode) *xmlNode {
 // findCalendars finds where the account's calendars are, then the calendars themselves. The
 // address can be the server, the person's principal or their calendar home.
 func findCalendars(ctx context.Context, startAddress string, signIn CalendarSignIn) ([]RemoteCalendar, error) {
+	home, err := findCalendarHome(ctx, startAddress, signIn)
+	if err != nil {
+		return nil, err
+	}
+	return calendarsInHome(ctx, home, signIn)
+}
+
+// findCalendarHome finds the address that holds the person's calendars, through their principal.
+func findCalendarHome(ctx context.Context, startAddress string, signIn CalendarSignIn) (*url.URL, error) {
 	start, err := url.Parse(startAddress)
 	if err != nil || start.Scheme == "" || start.Host == "" {
 		return nil, fmt.Errorf("%s isn't a web address.", startAddress)
@@ -161,10 +170,11 @@ func findCalendars(ctx context.Context, startAddress string, signIn CalendarSign
 	if principal == nil {
 		return nil, fmt.Errorf("No calendars were found at %s. Check the address and the password.", startAddress)
 	}
-	home, err := findPropertyAddress(ctx, principal, signIn, caldavNamespace, "calendar-home-set")
-	if err != nil {
-		return nil, err
-	}
+	return findPropertyAddress(ctx, principal, signIn, caldavNamespace, "calendar-home-set")
+}
+
+// calendarsInHome are the calendars of events kept at the calendar home.
+func calendarsInHome(ctx context.Context, home *url.URL, signIn CalendarSignIn) ([]RemoteCalendar, error) {
 	body := `<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:a="http://apple.com/ns/ical/">
   <d:prop>
