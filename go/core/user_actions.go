@@ -103,40 +103,16 @@ func performUserAction(database *sql.DB, action UserAction) (ActionResult, error
 }
 
 func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, error) {
-	conversationMessages := func(condition string) ([]string, error) {
-		return messagesOfConversation(transaction, action.ConversationID, condition)
-	}
 	changeConversation := func(label string, condition string, kind ChangeKind, value string) (ActionResult, error) {
-		messageIDs, err := conversationMessages(condition)
-		if err != nil {
-			return ActionResult{}, err
-		}
-		return changeWithUndo(transaction, label, messageIDs, kind, value)
+		return changeMessagesOfConversation(transaction, action.ConversationID, label, condition, kind, value)
 	}
 	switch action.Type {
 	case "openConversation":
-		quietAction := newUserActionRecord("Opened", false)
-		messageIDs, err := conversationMessages("NOT is_read")
-		if err != nil {
-			return ActionResult{}, err
-		}
-		for _, messageID := range messageIDs {
-			if err := change(transaction, quietAction, messageID, SetRead, "true"); err != nil {
-				return ActionResult{}, err
-			}
-		}
-		return ActionResult{}, nil
+		return ActionResult{}, markOpenedConversationAsRead(transaction, action.ConversationID)
 	case "markConversationAsRead":
 		return changeConversation("Marked as read", "NOT is_read", SetRead, "true")
 	case "markConversationAsUnread":
-		messageIDs, err := conversationMessages("mailbox != 'sent'")
-		if err != nil {
-			return ActionResult{}, err
-		}
-		if len(messageIDs) > 1 {
-			messageIDs = messageIDs[:1]
-		}
-		return changeWithUndo(transaction, "Marked as unread", messageIDs, SetRead, "false")
+		return markNewestReceivedAsUnread(transaction, action.ConversationID)
 	case "archiveConversation":
 		return changeConversation("Archived", "mailbox = 'inbox'", MoveToMailbox, "archive")
 	case "archiveBundle":
@@ -194,37 +170,13 @@ func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, 
 		_, err := transaction.Exec("DELETE FROM follow_ups WHERE message_id = ?1", action.MessageID)
 		return ActionResult{}, err
 	case "markTodoDone":
-		done, err := changeWithUndo(transaction, "Done", []string{action.TodoID}, SetTodoDoneAt, unixNowText())
-		if err != nil {
-			return ActionResult{}, err
-		}
-		var fromMessageID sql.NullString
-		if _, err := queryOptional(transaction, "SELECT from_message_id FROM todos WHERE id = ?1 AND note_id IS NULL",
-			[]any{action.TodoID}, &fromMessageID); err != nil {
-			return ActionResult{}, err
-		}
-		done.ReplyToMessageID = fromMessageID.String
-		return done, nil
+		return markTodoDone(transaction, action.TodoID)
 	case "markTodoNotDone":
 		return changeWithUndo(transaction, "Not done", []string{action.TodoID}, SetTodoDoneAt, "")
 	case "deleteTodo":
 		return changeWithUndo(transaction, "Deleted", []string{action.TodoID}, SetTodoDeletedAt, unixNowText())
 	case "deleteNote":
-		now := unixNowText()
-		userAction := newUserActionRecord("Note deleted", true)
-		if err := change(transaction, userAction, action.NoteID, SetNoteDeletedAt, now); err != nil {
-			return ActionResult{}, err
-		}
-		todoIDs, err := queryStrings(transaction, "SELECT id FROM todos WHERE note_id = ?1 AND deleted_at IS NULL", action.NoteID)
-		if err != nil {
-			return ActionResult{}, err
-		}
-		for _, todoID := range todoIDs {
-			if err := change(transaction, userAction, todoID, SetTodoDeletedAt, now); err != nil {
-				return ActionResult{}, err
-			}
-		}
-		return ActionResult{Confirmation: userAction.label, CanBeUndone: true}, nil
+		return deleteNoteWithItsTodos(transaction, action.NoteID)
 	case "moveTodoToDay":
 		if _, err := changeWithUndo(transaction, "Moved", []string{action.TodoID}, SetTodoDueOn, action.Day); err != nil {
 			return ActionResult{}, err
@@ -241,6 +193,72 @@ func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, 
 		return undoLastAction(transaction)
 	}
 	return ActionResult{}, fmt.Errorf("unknown action %q", action.Type)
+}
+
+func changeMessagesOfConversation(runner sqlRunner, conversationID string, label string, condition string, kind ChangeKind, value string) (ActionResult, error) {
+	messageIDs, err := messagesOfConversation(runner, conversationID, condition)
+	if err != nil {
+		return ActionResult{}, err
+	}
+	return changeWithUndo(runner, label, messageIDs, kind, value)
+}
+
+// markOpenedConversationAsRead: opening isn't something to undo, but the read state syncs.
+func markOpenedConversationAsRead(runner sqlRunner, conversationID string) error {
+	messageIDs, err := messagesOfConversation(runner, conversationID, "NOT is_read")
+	if err != nil {
+		return err
+	}
+	quietAction := newUserActionRecord("Opened", false)
+	for _, messageID := range messageIDs {
+		if err := change(runner, quietAction, messageID, SetRead, "true"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// markNewestReceivedAsUnread marks only the newest email not sent by the person.
+func markNewestReceivedAsUnread(runner sqlRunner, conversationID string) (ActionResult, error) {
+	messageIDs, err := messagesOfConversation(runner, conversationID, "mailbox != 'sent'")
+	if err != nil {
+		return ActionResult{}, err
+	}
+	return changeWithUndo(runner, "Marked as unread", messageIDs[:min(len(messageIDs), 1)], SetRead, "false")
+}
+
+// markTodoDone offers to reply to the email the to-do was made from.
+func markTodoDone(runner sqlRunner, todoID string) (ActionResult, error) {
+	done, err := changeWithUndo(runner, "Done", []string{todoID}, SetTodoDoneAt, unixNowText())
+	if err != nil {
+		return ActionResult{}, err
+	}
+	var fromMessageID sql.NullString
+	if _, err := queryOptional(runner, "SELECT from_message_id FROM todos WHERE id = ?1 AND note_id IS NULL",
+		[]any{todoID}, &fromMessageID); err != nil {
+		return ActionResult{}, err
+	}
+	done.ReplyToMessageID = fromMessageID.String
+	return done, nil
+}
+
+// deleteNoteWithItsTodos: the note's to-dos go with it, and come back with it on Undo.
+func deleteNoteWithItsTodos(runner sqlRunner, noteID string) (ActionResult, error) {
+	now := unixNowText()
+	userAction := newUserActionRecord("Note deleted", true)
+	if err := change(runner, userAction, noteID, SetNoteDeletedAt, now); err != nil {
+		return ActionResult{}, err
+	}
+	todoIDs, err := queryStrings(runner, "SELECT id FROM todos WHERE note_id = ?1 AND deleted_at IS NULL", noteID)
+	if err != nil {
+		return ActionResult{}, err
+	}
+	for _, todoID := range todoIDs {
+		if err := change(runner, userAction, todoID, SetTodoDeletedAt, now); err != nil {
+			return ActionResult{}, err
+		}
+	}
+	return ActionResult{Confirmation: userAction.label, CanBeUndone: true}, nil
 }
 
 // changeByRule is a change a rule makes to a new message. Rules can't be
