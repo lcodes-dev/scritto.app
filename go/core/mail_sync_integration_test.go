@@ -282,3 +282,15 @@ func TestTickingAToDoOrFlippingASettingAsksNoServerAnything(t *testing.T) {
 	expectEqual(t, strings.Join(setup.server.takeCommands(), "; "), "")
 	expectEqual(t, len(calendarServer.requestsSoFar()), calendarRequestsBefore)
 }
+
+func TestTheSameMailDeliveredTwiceIsSavedOnce(t *testing.T) {
+	setup := signedInToFakeServer(t, true)
+	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+	setup.sync()
+	var savedCopies int
+	if err := setup.scritto.changes.QueryRow("SELECT count(*) FROM messages WHERE message_id_header = 'first@example.com'").Scan(&savedCopies); err != nil {
+		t.Fatal(err)
+	}
+	expectEqual(t, savedCopies, 1)
+}

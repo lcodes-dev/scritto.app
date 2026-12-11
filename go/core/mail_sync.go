@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"scritto/imap"
+	"scritto/mailmessage"
 )
 
 const (
@@ -505,16 +506,22 @@ func placeKnownMessages(runner sqlRunner, accountID string, folder ServerFolder,
 			uidsToDownload = append(uidsToDownload, uid)
 			continue
 		}
-		followsTheServer := !folder.KeepsCopiesOfOtherFolders
-		if _, err := runner.Exec(`UPDATE messages SET server_folder = ?2, server_uid = ?3,
-                    mailbox = CASE WHEN ?4 AND NOT EXISTS (SELECT 1 FROM pending_changes
-                                                           WHERE target = ?1 AND state = 'waiting')
-                                   THEN ?5 ELSE mailbox END
-             WHERE id = ?1 AND server_uid IS NULL`, messageID, folder.Name, uid, followsTheServer, folder.Mailbox); err != nil {
+		if err := placeSavedMessage(runner, messageID, folder, uid); err != nil {
 			return nil, err
 		}
 	}
 	return uidsToDownload, nil
+}
+
+// placeSavedMessage gives a saved message whose server copy was unknown its place in this folder.
+func placeSavedMessage(runner sqlRunner, messageID string, folder ServerFolder, uid uint32) error {
+	followsTheServer := !folder.KeepsCopiesOfOtherFolders
+	_, err := runner.Exec(`UPDATE messages SET server_folder = ?2, server_uid = ?3,
+                mailbox = CASE WHEN ?4 AND NOT EXISTS (SELECT 1 FROM pending_changes
+                                                       WHERE target = ?1 AND state = 'waiting')
+                               THEN ?5 ELSE mailbox END
+         WHERE id = ?1 AND server_uid IS NULL`, messageID, folder.Name, uid, followsTheServer, folder.Mailbox)
+	return err
 }
 
 func saveDownloadedMessages(scritto *Scritto, accountID string, folder ServerFolder, messages []imap.Fetched) error {
@@ -524,6 +531,20 @@ func saveDownloadedMessages(scritto *Scritto, accountID string, folder ServerFol
 			rawMessage, hasBody := fetched.Body()
 			if !hasUID || !hasBody {
 				continue
+			}
+			// The same mail can come twice in one download, or be saved from another folder
+			// since its headers were looked at (Gmail shows new mail in the inbox and in All Mail).
+			if parsed, found := mailmessage.Parse(rawMessage); found {
+				savedMessageID, err := findSavedMessage(transaction, accountID, parsed.MessageID())
+				if err != nil {
+					return err
+				}
+				if savedMessageID != "" {
+					if err := placeSavedMessage(transaction, savedMessageID, folder, uid); err != nil {
+						return err
+					}
+					continue
+				}
 			}
 			folderName := folder.Name
 			if _, err := saveNewMessage(transaction, scritto.savedMessages.folder, newMessage{
