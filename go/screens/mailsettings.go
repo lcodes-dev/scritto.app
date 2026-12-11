@@ -110,13 +110,7 @@ func newRuleForm(rules *ui.Signal[core.RulesScreen], readRules func()) {
 	contains := ui.NewSignal("")
 	chosenAction := ui.NewSignal("archive")
 	problem := ui.NewSignal("")
-	add := func() {
-		changed, err := store.scritto.AddRule(core.NewRule{Field: chosenField.Peek(), Contains: contains.Peek(), Action: chosenAction.Peek()})
-		if err != nil {
-			problem.Set(err.Error())
-			return
-		}
-		problem.Set("")
+	ruleAdded := func(changed int) {
 		contains.Set("")
 		switch changed {
 		case 0:
@@ -129,6 +123,20 @@ func newRuleForm(rules *ui.Signal[core.RulesScreen], readRules func()) {
 		readRules()
 		readSettings()
 		store.readScreensOnDisplay()
+	}
+	add := func() {
+		newRule := core.NewRule{Field: chosenField.Peek(), Contains: contains.Peek(), Action: chosenAction.Peek()}
+		var changed int
+		store.inBackground(func() error {
+			var err error
+			changed, err = store.scritto.AddRule(newRule)
+			return err
+		}, func(addProblem string) {
+			problem.Set(addProblem)
+			if addProblem == "" {
+				ruleAdded(changed)
+			}
+		})
 	}
 	ui.Column().Style(s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(8), s.Radius(12), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(12)).Children(func() {

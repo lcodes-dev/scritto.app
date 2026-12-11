@@ -23,6 +23,8 @@ const (
 	largestImageInBytes = 5_000_000
 )
 
+const imagesFetchedAtOnce = 6
+
 var remoteAddressStarts = []string{`src="http`, `background="http`}
 
 func hasRemoteImages(html string) bool {
@@ -41,11 +43,14 @@ func putRemoteImagesInHTML(safeHTML string) string {
 	addresses := remoteImageAddresses(safeHTML)
 	client := publicInternetClient()
 	images := make([]string, len(addresses))
+	fetchingNow := make(chan struct{}, imagesFetchedAtOnce)
 	var waitGroup sync.WaitGroup
 	for index, address := range addresses {
 		waitGroup.Add(1)
 		go func() {
 			defer waitGroup.Done()
+			fetchingNow <- struct{}{}
+			defer func() { <-fetchingNow }()
 			if image, err := fetchImage(client, address); err == nil {
 				images[index] = image
 			}

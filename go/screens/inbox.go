@@ -81,12 +81,19 @@ func loadMoreInboxRows() {
 
 func exportAccountAsMbox(accountID string) {
 	home, _ := os.UserHomeDir()
-	mboxFile, err := store.scritto.ExportAccountAsMbox(accountID, filepath.Join(home, "Downloads"))
-	if err != nil {
-		store.showConfirmation(err.Error())
-		return
-	}
-	store.showConfirmation("Saved to " + mboxFile)
+	var mboxFile string
+	store.showConfirmation("Exporting…")
+	store.inBackground(func() error {
+		var err error
+		mboxFile, err = store.scritto.ExportAccountAsMbox(accountID, filepath.Join(home, "Downloads"))
+		return err
+	}, func(problem string) {
+		if problem != "" {
+			store.showConfirmation(problem)
+			return
+		}
+		store.showConfirmation("Saved to " + mboxFile)
+	})
 }
 
 func accountWithID(id *string) *core.SidebarAccount {
