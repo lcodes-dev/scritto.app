@@ -96,7 +96,7 @@ func (scritto *Scritto) announceTimedChanges(ctx context.Context) {
 		seenChange := scritto.LatestChangeNumber()
 		var nextChange *int64
 		var nextReturn *int64
-		scritto.screens.QueryRow("SELECT min(later_until) FROM conversations WHERE later_until > unixepoch()").Scan(&nextReturn)
+		scritto.screens.QueryRow("SELECT min(later_until) FROM conversations WHERE later_until > ?1", scritto.now().Unix()).Scan(&nextReturn)
 		nextNotification, _ := nextNotificationAt(scritto.screens, scritto.now())
 		for _, candidate := range []*int64{nextReturn, nextNotification} {
 			if candidate != nil && (nextChange == nil || *candidate < *nextChange) {

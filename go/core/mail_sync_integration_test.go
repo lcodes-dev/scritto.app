@@ -135,6 +135,19 @@ func TestUndoAfterTheChangeWasSentMovesTheMessageBackOnTheServer(t *testing.T) {
 	expectEqual(t, setup.inboxSubjects(), "Dinner on Friday")
 }
 
+func TestUndoDoesNotReachBackPastAFewMinutes(t *testing.T) {
+	setup := signedInToFakeServer(t, false)
+	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+	setup.sync()
+	setup.perform(UserAction{Type: "archiveConversation", ConversationID: setup.conversationWithSubject("Dinner")})
+	if _, err := setup.scritto.changes.Exec("UPDATE pending_changes SET created_at = created_at - 301"); err != nil {
+		t.Fatal(err)
+	}
+	undone := must[ActionResult](t)(setup.scritto.PerformUserAction(UserAction{Type: "undoLastAction"}))
+	expectEqual(t, undone.Confirmation, "Nothing to undo")
+	expectEqual(t, setup.inboxSubjects(), "")
+}
+
 func TestGmailArchivingKeepsTheMessageInAllMail(t *testing.T) {
 	setup := signedInToFakeServer(t, true)
 	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")

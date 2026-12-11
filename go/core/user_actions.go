@@ -352,6 +352,9 @@ func applyChangeLocally(runner sqlRunner, target string, kind ChangeKind, value 
 	return err
 }
 
+// secondsUndoReachesBack: Undo takes back only what the person did in the last few minutes.
+const secondsUndoReachesBack = 300
+
 type changeToUndo struct {
 	changeID    string
 	target      string
@@ -363,7 +366,8 @@ type changeToUndo struct {
 func undoLastAction(runner sqlRunner) (ActionResult, error) {
 	var userActionID, label string
 	found, err := queryOptional(runner, `SELECT user_action_id, user_action_label FROM pending_changes
-             WHERE can_be_undone ORDER BY id DESC LIMIT 1`, nil, &userActionID, &label)
+             WHERE can_be_undone AND created_at >= unixepoch() - ?1 ORDER BY id DESC LIMIT 1`,
+		[]any{secondsUndoReachesBack}, &userActionID, &label)
 	if err != nil {
 		return ActionResult{}, err
 	}
