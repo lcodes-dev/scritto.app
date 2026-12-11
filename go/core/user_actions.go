@@ -121,6 +121,14 @@ func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, 
 			return ActionResult{}, err
 		}
 		return changeWithUndo(transaction, "Archived", messageIDs, MoveToMailbox, "archive")
+	case "markBundleAsRead":
+		messageIDs, err := queryStrings(transaction, `SELECT messages.id FROM messages
+             JOIN conversations ON conversations.id = messages.conversation_id
+             WHERE messages.mailbox = 'inbox' AND NOT messages.is_read AND conversations.bundle = ?1`, action.Bundle)
+		if err != nil {
+			return ActionResult{}, err
+		}
+		return changeWithUndo(transaction, "Marked as read", messageIDs, SetRead, "true")
 	case "moveConversationToInbox":
 		return changeConversation("Moved to Inbox", "mailbox IN ('archive', 'trash', 'spam')", MoveToMailbox, "inbox")
 	case "moveConversationToSpam":

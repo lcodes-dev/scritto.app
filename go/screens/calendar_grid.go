@@ -26,10 +26,14 @@ func weekGrid() {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Row().Style(s.Align(s.Stretch), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.border), s.Background(colors.card), s.PaddingLeft(48)).Children(func() {
 			ui.For(days, wholeKey[core.CalendarDay], func(day core.CalendarDay) {
-				ui.Column().Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(1), s.BorderWidth(0, 0, 0, 1), s.BorderColor(colors.border), s.Padding(6, 0)).Children(func() {
-					weekdayColour := colors.faint
+				todayTint := s.Of()
+				if day.IsToday {
+					todayTint = s.Background(colors.muted)
+				}
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.Align(s.Center), s.Gap(1), s.BorderWidth(0, 0, 0, 1), s.BorderColor(colors.border), s.Padding(6, 0), todayTint).Children(func() {
+					weekdayColour := colors.mutedForeground
 					if day.IsToday {
-						weekdayColour = colors.primary
+						weekdayColour = colors.foreground
 					}
 					ui.Text(day.WeekdayLabel).Style(textStyle(11, weekdayColour), s.When(func() bool { return day.IsToday }, s.FontWeight(s.Semibold)))
 					numberColour := colors.foreground
@@ -37,8 +41,6 @@ func weekGrid() {
 					if day.IsToday {
 						numberColour = colors.primaryForeground
 						circle = s.Background(colors.primary)
-					} else if day.IsPast {
-						numberColour = colors.faint
 					}
 					ui.Box().Style(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), circle).Children(func() {
 						ui.Text(day.NumberLabel).Style(textStyle(15, numberColour), s.FontWeight(s.Semibold))
@@ -87,8 +89,8 @@ func weekGrid() {
 // dayColumn is one day of the week: an empty hour adds an event there when pressed.
 func dayColumn(day core.CalendarDay) {
 	background := s.Of()
-	if day.IsPast {
-		background = s.Background(colors.sidebar)
+	if day.IsToday {
+		background = s.Background(colors.muted)
 	}
 	ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.BorderWidth(0, 0, 0, 1), s.BorderColor(colors.border), background).Children(func() {
 		for hour := 0; hour < 24; hour++ {
@@ -231,8 +233,8 @@ func monthDay(day core.CalendarDay, isFirst bool) {
 		border = 0
 	}
 	background := s.Of()
-	if !day.IsInMonth {
-		background = s.Background(colors.sidebar)
+	if day.IsToday {
+		background = s.Background(colors.muted)
 	}
 	view := core.CalendarView{Kind: "week", Day: day.Day}
 	ui.ButtonBase().Label(fmt.Sprintf("%s %s, %d events", day.WeekdayLabel, day.NumberLabel, len(events))).Description("Opens its week").

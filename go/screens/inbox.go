@@ -151,7 +151,8 @@ func inboxItems(screen core.InboxScreen) []inboxItem {
 		items = append(items, inboxItem{kind: "row", row: row, isFirst: startsSection, isLast: endsSection})
 	}
 	if len(screen.Rows) == 0 {
-		items = append(items, inboxItem{kind: "empty"})
+		filters := store.filters.Peek()
+		items = append(items, inboxItem{kind: "empty", label: screen.Title + "|" + filters.SearchText + "|" + itoa(len(filters.Tags)) + boolText(filters.ShowsDone) + boolText(filters.ShowsSpam)})
 	}
 	return append(items, inboxItem{kind: "bottom"})
 }
@@ -178,6 +179,33 @@ func inboxTitle() string {
 	return screen.Title
 }
 
+// bundleHeaderActions switch between the bundles, go back to the inbox, and read or clear the bundle.
+func bundleHeaderActions() {
+	bundle := func() string {
+		if chosen := store.filters.Get().Bundle; chosen != nil {
+			return *chosen
+		}
+		return ""
+	}
+	ui.Row().Style(s.Height(32), s.Radius(radius), s.Background(colors.muted), s.Padding(2), s.MarginRight(6)).Children(func() {
+		for _, choice := range []struct{ id, name string }{{"newsletters", "Newsletters"}, {"notifications", "Notifications"}} {
+			isChosen := func() bool { return bundle() == choice.id }
+			ui.ButtonBase().Label(choice.name).AccessSelected(isChosen).OnClick(func() { id := choice.id; showBundle(&id) }).Style(
+				s.Height(28), s.Padding(0, 10), s.Radius(6), s.Justify(s.Center), s.Hover(s.Background(colors.hover)),
+				s.When(isChosen, s.Of(s.Background(colors.control), s.BorderWidth(1), s.BorderColor(colors.input))),
+			).Children(func() {
+				ui.Text(choice.name).Style(textStyle(13, colors.mutedForeground), s.When(isChosen, s.Of(s.TextColor(colors.foreground), s.FontWeight(s.Medium))))
+			})
+		}
+	})
+	button("Back to the inbox", func() { showBundle(nil) }, buttonOptions{icon: "back", shortLabel: "Inbox"})
+	button("Mark all read", func() { store.perform(core.UserAction{Type: "markBundleAsRead", Bundle: bundle()}) }, buttonOptions{icon: "done"})
+	button("Clear all", func() {
+		store.perform(core.UserAction{Type: "archiveBundle", Bundle: bundle()})
+		showBundle(nil)
+	}, buttonOptions{icon: "archive", look: primary, hint: "Marks everything in it as done"})
+}
+
 // inboxCounts is "37 · 12 unread" under a mail list's title.
 func inboxCounts() string {
 	screen := inboxScreen.Get()
@@ -197,12 +225,11 @@ func inboxColumn(content func()) ui.Element {
 // inboxView is Inbox and Later: new senders first, then the mail in cards by day, then the bundles.
 func inboxView() {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		isBundle := func() bool { return store.page.Get() == inboxPage && store.filters.Get().Bundle != nil }
 		pageHeader(inboxTitle, inboxCounts, func() {
-			ui.Show(func() bool { return store.page.Get() == inboxPage && store.filters.Get().Bundle != nil }, func() {
-				button("Back to the inbox", func() { showBundle(nil) }, buttonOptions{icon: "back", look: quiet})
-			})
+			ui.Show(isBundle, bundleHeaderActions)
 		})
-		ui.Show(func() bool { return store.page.Get() == inboxPage }, filterBar)
+		ui.Show(func() bool { return store.page.Get() == inboxPage && !isBundle() }, filterBar)
 		ui.List(func() []inboxItem { return inboxItems(inboxScreen.Get()) }, inboxItemKey, func(item inboxItem, _ ui.ListRow) {
 			switch item.kind {
 			case "top":
@@ -212,15 +239,22 @@ func inboxView() {
 			case "row":
 				inboxColumn(func() { inboxRowButton(item.row, item.isFirst, item.isLast) })
 			case "empty":
-				text := "Nothing matches. Remove a filter to widen the search."
-				if store.page.Peek() == laterPage {
-					text = "Nothing put off for later."
-				} else if store.filters.Peek().ShowsSpam && store.filters.Peek().SearchText == "" {
-					text = "No spam."
-				} else if store.filters.Peek().ShowsDone && store.filters.Peek().SearchText == "" {
-					text = "Nothing done yet."
+				filters := store.filters.Peek()
+				isFiltered := filters.SearchText != "" || len(filters.Tags) > 0
+				switch {
+				case store.page.Peek() == laterPage:
+					emptyState("later", "Nothing put off for later", "Put an email off with Later and it comes back to the inbox when you said.")
+				case isFiltered:
+					emptyState("filter", "Nothing matches", "Remove a filter to widen the search.")
+				case filters.ShowsSpam:
+					emptyState("spam", "No spam", "Mail Scritto or your provider thinks is spam lands here for 30 days.")
+				case filters.ShowsDone:
+					emptyState("done", "Nothing done yet", "Mail you mark as done leaves the inbox and waits here.")
+				case filters.Bundle != nil:
+					emptyState("inbox", "Nothing here", "")
+				default:
+					emptyState("inbox", "Inbox zero", "Nothing waiting for you. New mail shows up here.")
 				}
-				ui.Text(text).Style(s.Padding(32), s.TextAlign(s.Center), s.TextColor(colors.mutedForeground))
 			case "bottom":
 				inboxColumn(inboxBottom).Style(s.PaddingBottom(40))
 			}
