@@ -107,14 +107,14 @@ logos are looked up at the end of each sync pass.
 
 `go test -run '^$' -bench ScreenReads ./core` (60,000 demo messages, cloud box, ms per read):
 
-| Screen    | at 0882f44 | now  |
-|-----------|-----------:|-----:|
-| Sidebar   | 241        | 8.4  |
-| Today     | 231        | 5.2  |
-| Inbox     | 300        | 16.1 |
-| All mail  | –          | 8.8  |
-| Search    | –          | 52   |
-| Filter choices (person typed) | – | 113 |
+| Screen    | at 0882f44 | after phase 2 | after phase 6 |
+|-----------|-----------:|-----:|-----:|
+| Sidebar   | 241        | 8.4  | 7.7  |
+| Today     | 231        | 5.2  | 5.2  |
+| Inbox     | 300        | 16.1 | 14.6 |
+| All mail  | –          | 8.8  | 8.2  |
+| Search    | –          | 52   | 49   |
+| Filter choices (person typed) | – | 113 | 109 |
 
 Phase 3, quiet sync. A loop woken by the person first asks the database whether the change is
 for it: an IMAP account leaves IDLE only for its own waiting changes or Check for new mail, and
@@ -155,6 +155,18 @@ core/test_helpers_test.go. Ported from the Rust tests: licence (fake licence ser
 connections (fake work server for GitHub, Jira, Linear, Todoist) and the Thunderbird import.
 The two time parsers stay (see improvements.md). `deadcode` lists nothing. Checked under sway:
 every page draws; a to-do's email opens with "Back to <the to-do>", which reopens the to-do.
+
+Phase 6, readability review. `staticcheck` is clean (`staticcheck.conf` turns off only the rule
+about capitalised error texts, as they are shown to the person as sentences), `deadcode` lists
+nothing, `go test -race` passes on core, imap and mailmessage, and core has 149 tests. The IMAP
+and JMAP passes use the same step names (find folders, save them, send pending changes, note
+messages that left, save new messages and read states). The longer user actions are named
+functions; each connected service has its own fetch; the inbox query is built apart from
+reading its rows. Every loop stops with Scritto (the account loop didn't); waits end when it
+stops. A send problem or a Keychain entry that can't be kept or forgotten goes to the log.
+Left as they are: errors are not wrapped with what was being done (most reach the person as
+written), and a few long readers (calendar, Today, the demo mailbox) stay one function each,
+as they read top to bottom.
 
 ### For Lorenzo to confirm on the Mac
 
