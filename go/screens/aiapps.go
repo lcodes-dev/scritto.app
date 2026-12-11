@@ -28,7 +28,7 @@ func aiAppsView() {
 	screen := aiAppsScreen.Get
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Claude Code and Codex", nil, nil)
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("aiapps")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
 				ui.Text("Ask Claude Code or Codex to handle your mail from the terminal. What they make waits here for you to review.").Style(
 					textStyle(13.5, colors.mutedForeground), s.Padding(0, 4, 4, 4))

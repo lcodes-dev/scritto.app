@@ -38,7 +38,7 @@ func newSendersView() {
 			}
 			return itoa(sendersDecided.Get()+1) + " of " + itoa(total())
 		}, nil)
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("newsenders")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
 				ui.DynamicOn(func() string {
 					if found := senders(); len(found) > 0 {

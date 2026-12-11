@@ -241,7 +241,7 @@ func conversationView() {
 				return
 			}
 			conversationHeader()
-			ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			ui.ScrollView().TrackScroll(keptScroll("conversation")).Style(s.Grow(1)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(readingWidth+64), s.AlignSelf(s.Center), s.Gap(12), s.Padding(24, 32, 40, 32)).Children(conversationContent)
 			})
 		})

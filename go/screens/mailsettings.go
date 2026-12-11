@@ -19,7 +19,7 @@ func blockedSendersView() {
 	blocked := func() []string { return store.settings.Get().BlockedSenders }
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Blocked senders", nil, nil)
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("mailsettings-1")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
 				card(func() {
 					ui.For(blocked, func(address string) string { return address }, func(address string) {
@@ -64,7 +64,7 @@ func rulesView() {
 	readRules()
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Rules", nil, nil)
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("mailsettings-2")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
 				ui.Text("Rules run on new mail as soon as Scritto downloads it, while the app is open.").Style(textStyle(13, colors.mutedForeground), s.Padding(8, 4, 0, 4))
 				sectionLabel("New rule", nil, "")
@@ -184,7 +184,7 @@ func senderAddressesView() {
 	readAddresses()
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Addresses and signatures", nil, nil)
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("mailsettings-3")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
 				ui.For(func() []core.AccountSenderAddresses { return addresses.Get().Accounts }, wholeKey[core.AccountSenderAddresses], func(account core.AccountSenderAddresses) {
 					accountAddresses(account, readAddresses)

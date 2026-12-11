@@ -220,7 +220,7 @@ func inboxView() {
 			case "bottom":
 				inboxColumn(inboxBottom).Style(s.PaddingBottom(40))
 			}
-		}).EstimatedRowHeight(50).NearEnd(20).EndReached(func(int) { loadMoreInboxRows() }).Style(s.Grow(1))
+		}).EstimatedRowHeight(50).NearEnd(20).EndReached(func(int) { loadMoreInboxRows() }).Style(s.Grow(1)).TrackScroll(keptScroll("inbox"))
 	})
 }
 

@@ -115,7 +115,7 @@ func settingsView() {
 	}
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Settings", nil, nil)
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("settings")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
 				ui.Text("Mail, to-dos, calendar and notes all live on this computer. Nothing here needs an internet connection.").Style(
 					textStyle(13.5, colors.mutedForeground), s.LineHeight(1.5), s.Padding(0, 4, 4, 4))
@@ -186,10 +186,10 @@ func settingsView() {
 						})
 					})
 					ui.Row().Style(rowBorder(), s.Gap(12), s.Padding(10, 16)).Children(func() {
-						rowNameAndDetail("App icon", "In the Dock or your app list; Theme follows the theme, light or dark")
+						rowNameAndDetail("App icon", "In the Dock or your app list. Your theme changes with the theme and with light or dark")
 						ui.Dynamic(func() {
 							chosen := store.settings.Get()
-							appIconChoice("theme", "Theme", ThemeAppIconDrawing(paperLogo, chosen.Theme, ui.Current().Theme().Dark))
+							appIconChoice("theme", "Your theme", ThemeAppIconDrawing(paperLogo, chosen.Theme, ui.Current().Theme().Dark))
 						})
 						appIconChoice("paper", "Paper", paperLogo)
 						appIconChoice("plum", "Plum", plumLogo)
@@ -316,9 +316,10 @@ func appearanceToggle(label string, appearance string) {
 func appIconChoice(appIcon string, name string, picture []byte) {
 	isChosen := func() bool { return store.settings.Get().AppIcon == appIcon }
 	ui.ButtonBase().Label(name+" app icon").AccessSelected(isChosen).OnClick(func() { chooseAppIcon(appIcon) }).Style(
-		s.Radius(12), s.BorderWidth(2), s.BorderColor(s.Transparent), s.Padding(2), s.Hover(s.Background(colors.hover)),
-		s.When(isChosen, s.BorderColor(colors.primary))).Children(func() {
+		s.Direction(s.Vertical), s.Align(s.Center), s.Gap(3), s.Radius(12), s.BorderWidth(2), s.BorderColor(s.Transparent),
+		s.Padding(4, 6), s.Hover(s.Background(colors.hover)), s.When(isChosen, s.BorderColor(colors.primary))).Children(func() {
 		ui.Image(ui.MustParseSVG(picture)).Style(s.Width(40), s.Height(40))
+		ui.Text(name).Style(textStyle(11.5, colors.mutedForeground))
 	})
 }
 

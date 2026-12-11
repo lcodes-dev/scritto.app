@@ -118,7 +118,7 @@ func todoView() {
 			})
 		})
 		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			ui.ScrollView().TrackScroll(keptScroll("todo")).Style(s.Grow(1)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(664), s.AlignSelf(s.Center), s.Padding(24, 28, 40, 28)).Children(func() {
 					addTodoField()
 					ui.For(func() []core.TodoGroup { return screen().Groups }, wholeKey[core.TodoGroup], func(group core.TodoGroup) {

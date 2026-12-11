@@ -37,6 +37,7 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		store.ctx = ctx
 		store.keepScreensUpToDate(ctx)
 		bindKeys()
+		forgetScrollsWhenThePageChanges()
 		themedWindow(colorsBackground, func() {
 			showChosenAppIcon()
 			withLetterKeys(appContent)
@@ -49,12 +50,12 @@ func colorsBackground() s.Color { return colors.background }
 
 // themedWindow draws a window's content in the chosen theme and appearance, again as they change.
 func themedWindow(background func() s.Color, content func()) {
-	ui.DynamicOn(func() string {
-		chosen := store.settings.Get()
-		return chosen.Theme + " " + chosen.Appearance
-	}, func(string) {
-		chosen := store.settings.Peek()
-		showLook(chosen.Theme, chosen.Appearance)
+	ui.DynamicOn(func() string { return store.settings.Get().Theme }, func(themeID string) {
+		useTheme(themeID)
+		ui.Effect(func() {
+			chosen := store.settings.Get()
+			showLook(chosen.Theme, chosen.Appearance)
+		})
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(background()), s.Font(sansFont),
 			s.FontSize(bodyFontSize), s.TextColor(colors.foreground)).Children(content)
 	})

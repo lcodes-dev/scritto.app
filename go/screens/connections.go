@@ -19,7 +19,7 @@ var serviceColours = map[string]string{
 func connectionsView() {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("Connections", nil, nil)
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("connections")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
 				ui.Text("Let Claude Code and Codex help with your mail, and import work from the tools you use into To-do. Imports go one way for now: items come in with a link that opens them in their own app, and nothing is written back.").Style(
 					textStyle(13.5, colors.mutedForeground), s.LineHeight(1.5), s.Padding(0, 4, 4, 4))

@@ -86,7 +86,7 @@ func notesView() {
 			button("New note", func() { startNote(nil, "") }, buttonOptions{shortLabel: "Note", icon: "add"})
 		})
 		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			ui.ScrollView().Style(s.Width(300), s.NoShrink(true), s.BorderWidth(0, 1, 0, 0), s.BorderColor(colors.border),
+			ui.ScrollView().TrackScroll(keptScroll("notes-list")).Style(s.Width(300), s.NoShrink(true), s.BorderWidth(0, 1, 0, 0), s.BorderColor(colors.border),
 				s.When(isNarrow, s.Of(s.Grow(1), s.BorderWidth(0)))).Children(func() {
 				ui.Column().Style(s.Gap(2), s.Padding(12, 10, 40, 10)).Children(func() {
 					noteSearchField()
@@ -123,7 +123,7 @@ func notesView() {
 							})
 							return
 						}
-						ui.ScrollView().Style(s.Grow(1)).Children(func() {
+						ui.ScrollView().TrackScroll(keptScroll("note")).Style(s.Grow(1)).Children(func() {
 							ui.Column().Style(s.Width(s.Fill), s.MaxWidth(740), s.AlignSelf(s.Center), s.Gap(12), s.Padding(28, 32, 40, 32)).Children(func() {
 								ui.Dynamic(func() {
 									note := shownNote.Get()

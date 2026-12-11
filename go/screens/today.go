@@ -46,7 +46,7 @@ func todayView() {
 		pageHeader(func() string { return store.today.Get().DateTitle },
 			func() string { return store.today.Get().Greeting + " · " + store.today.Get().Summary }, nil)
 		size := ui.Current().Size()
-		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(keptScroll("today")).Style(s.Grow(1)).Children(func() {
 			ui.Row().Style(s.Wrap(true), s.Align(s.Start), s.Gap(16), s.Padding(20, 20, 40, 20)).Children(func() {
 				ui.Column().Style(s.MinWidth(380), s.MaxWidth(680), s.Grow(1), s.Basis(460)).Children(upNext)
 				ui.Column().Style(s.MinWidth(280), s.Grow(1), s.Basis(280), s.Gap(16), s.Dynamic(func() s.Attr {
