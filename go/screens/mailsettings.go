@@ -9,12 +9,6 @@ import (
 	"scritto/core"
 )
 
-func init() {
-	pageViews[blockedSendersPage] = blockedSendersView
-	pageViews[rulesPage] = rulesView
-	pageViews[senderAddressesPage] = senderAddressesView
-}
-
 func inputLook() s.Attr {
 	return s.Of(s.Height(32), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.background), s.Padding(0, 8),
 		s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))

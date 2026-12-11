@@ -17,10 +17,6 @@ type permissionColumn struct {
 // The last column, Send, has no permission: it is off everywhere.
 var permissionColumns = []permissionColumn{{"read", "Read"}, {"draft", "Drafts"}, {"plan", "To-dos, notes"}, {"", "Send"}}
 
-func init() {
-	pageViews[claudeCodeAndCodexPage] = aiAppsView
-}
-
 func afterAiAppsChange(err error) {
 	reportProblem(err)
 	readConnectionsAndAiApps()

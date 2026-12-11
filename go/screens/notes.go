@@ -24,34 +24,17 @@ func resetNotesState() {
 	followUpsPutOff = screenSignal([]string{})
 }
 
-func init() {
-	pageViews[notesPage] = notesView
-	pageRefreshers = append(pageRefreshers, func(shown page) {
-		if shown != notesPage {
-			return
+func readNotesPageAgain() {
+	readNotesScreen()
+	if note := shownNote.Peek(); note != nil {
+		if detail, err := store.scritto.ReadNoteDetail(note.NoteID); err == nil && detail != nil {
+			// The editor keeps its own text; only what is around it is read again.
+			detail.Document = note.Document
+			shownNote.Set(detail)
+		} else {
+			closeNote()
 		}
-		readNotesScreen()
-		if note := shownNote.Peek(); note != nil {
-			if detail, err := store.scritto.ReadNoteDetail(note.NoteID); err == nil && detail != nil {
-				// The editor keeps its own text; only what is around it is read again.
-				detail.Document = note.Document
-				shownNote.Set(detail)
-			} else {
-				closeNote()
-			}
-		}
-	})
-	itemNames = append(itemNames, func(shown page) string {
-		if note := shownNote.Get(); shown == notesPage && note != nil {
-			return note.Title
-		}
-		return ""
-	})
-	placeOpeners = append(placeOpeners, func(target place) {
-		if target.noteID != "" {
-			showNote(target.noteID)
-		}
-	})
+	}
 }
 
 func readNotesScreen() {

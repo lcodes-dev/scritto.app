@@ -12,10 +12,6 @@ import (
 // sendersDecided is how many senders were let in or blocked since the page opened, for "2 of 4".
 var sendersDecided *ui.Signal[int]
 
-func init() {
-	pageViews[newSendersPage] = newSendersView
-}
-
 func decideFirstNewSender(actionType string) {
 	senders := store.today.Peek().NewSenders
 	if len(senders) == 0 {

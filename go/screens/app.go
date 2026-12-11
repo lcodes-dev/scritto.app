@@ -88,11 +88,90 @@ func mailApp() {
 	})
 }
 
-// pageViews are the pages by name; each page's file adds its own.
-var pageViews = map[page]func(){
-	todayPage: todayView,
+// pageParts is what the window knows about a page: its name, how to draw it, how to read it
+// again after a change, the name of the to-do, event or note it shows open (for the back
+// arrow), and how to open one of those again.
+type pageParts struct {
+	name         string
+	view         func()
+	readAgain    func()
+	openItemName func() string
+	openAgain    func(target place)
 }
 
+func partsOf(shown page) pageParts {
+	switch shown {
+	case todayPage:
+		return pageParts{name: "Today", view: todayView, readAgain: readToday}
+	case newSendersPage:
+		return pageParts{name: "New senders", view: newSendersView, readAgain: readToday}
+	case inboxPage:
+		return pageParts{name: "Inbox", view: inboxView, readAgain: readInboxRowsAgain}
+	case laterPage:
+		return pageParts{name: "Later", view: inboxView, readAgain: readInboxRowsAgain}
+	case archivedAccountPage:
+		return pageParts{view: inboxView, readAgain: readInboxRowsAgain}
+	case todoPage:
+		return pageParts{name: "To-do", view: todoView, readAgain: readTodoPageAgain,
+			openItemName: func() string {
+				return titleOf(shownTodo.Get(), func(todo core.TodoDetail) string { return todo.Title })
+			},
+			openAgain: func(target place) {
+				if target.todoID != "" {
+					showTodo(target.todoID)
+				}
+			}}
+	case calendarPage:
+		return pageParts{name: "Calendar", view: calendarView, readAgain: readCalendarScreen,
+			openItemName: func() string {
+				return titleOf(shownEvent.Get(), func(event core.EventDetail) string { return event.Title })
+			},
+			openAgain: func(target place) {
+				if target.eventID != "" {
+					showEvent(target.eventID)
+				}
+			}}
+	case notesPage:
+		return pageParts{name: "Notes", view: notesView, readAgain: readNotesPageAgain,
+			openItemName: func() string {
+				return titleOf(shownNote.Get(), func(note core.NoteDetail) string { return note.Title })
+			},
+			openAgain: func(target place) {
+				if target.noteID != "" {
+					showNote(target.noteID)
+				}
+			}}
+	case settingsPage:
+		return pageParts{view: settingsView, readAgain: func() { readSettings(); readConnectionsAndAiApps() }}
+	case connectionsPage:
+		return pageParts{view: connectionsView, readAgain: readConnectionsAndAiApps}
+	case claudeCodeAndCodexPage:
+		return pageParts{view: aiAppsView, readAgain: readConnectionsAndAiApps}
+	case blockedSendersPage:
+		return pageParts{view: blockedSendersView, readAgain: readSettings}
+	case rulesPage:
+		return pageParts{name: "Rules", view: rulesView}
+	case senderAddressesPage:
+		return pageParts{view: senderAddressesView}
+	}
+	return pageParts{}
+}
+
+func titleOf[Item any](shown *Item, title func(Item) string) string {
+	if shown == nil {
+		return ""
+	}
+	return title(*shown)
+}
+
+func readToday() {
+	if today, err := store.scritto.ReadTodayScreen(); err == nil {
+		store.today.Set(today)
+	}
+}
+
+// currentPage draws the page shown; Later and an archived account are the Inbox's view, kept
+// as it is when switching between them.
 func currentPage() {
 	ui.DynamicOn(func() page {
 		shown := store.page.Get()
@@ -101,12 +180,13 @@ func currentPage() {
 		}
 		return shown
 	}, func(shown page) {
-		if view, ok := pageViews[shown]; ok {
-			view()
+		parts := partsOf(shown)
+		if parts.view != nil {
+			parts.view()
 			return
 		}
 		ui.Column().Style(s.Grow(1)).Children(func() {
-			pageHeader(pageNames[shown], nil, nil)
+			pageHeader(parts.name, nil, nil)
 		})
 	})
 }

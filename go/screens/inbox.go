@@ -21,14 +21,10 @@ var inboxScreen *ui.Signal[core.InboxScreen]
 // chosenPeopleNames are the names of the people chosen, by address, for the People chip.
 var chosenPeopleNames = map[string]string{}
 
-func init() {
-	pageViews[inboxPage] = inboxView
-	pageRefreshers = append(pageRefreshers, func(shown page) {
-		if shown == inboxPage || shown == laterPage || shown == archivedAccountPage {
-			rowsOnScreen := max(len(inboxScreen.Peek().Rows), inboxRowsPerRead)
-			inboxScreen.Set(readInboxScreen(0, rowsOnScreen))
-		}
-	})
+// readInboxRowsAgain reads as many rows as are loaded, so the list doesn't jump back.
+func readInboxRowsAgain() {
+	rowsOnScreen := max(len(inboxScreen.Peek().Rows), inboxRowsPerRead)
+	inboxScreen.Set(readInboxScreen(0, rowsOnScreen))
 }
 
 func readInboxScreen(firstRowNumber int, rowCount int) core.InboxScreen {

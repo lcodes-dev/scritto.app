@@ -21,28 +21,11 @@ func resetTodoState() {
 	shownTodo = screenSignal[*core.TodoDetail](nil)
 }
 
-func init() {
-	pageViews[todoPage] = todoView
-	pageRefreshers = append(pageRefreshers, func(shown page) {
-		if shown != todoPage {
-			return
-		}
-		readTodoScreen()
-		if todo := shownTodo.Peek(); todo != nil {
-			readTodoDetail(todo.TodoID)
-		}
-	})
-	itemNames = append(itemNames, func(shown page) string {
-		if todo := shownTodo.Get(); shown == todoPage && todo != nil {
-			return todo.Title
-		}
-		return ""
-	})
-	placeOpeners = append(placeOpeners, func(target place) {
-		if target.todoID != "" {
-			showTodo(target.todoID)
-		}
-	})
+func readTodoPageAgain() {
+	readTodoScreen()
+	if todo := shownTodo.Peek(); todo != nil {
+		readTodoDetail(todo.TodoID)
+	}
 }
 
 func readTodoScreen() {

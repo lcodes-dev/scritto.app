@@ -14,10 +14,6 @@ var serviceColours = map[string]string{
 	"todoist": "#e44332",
 }
 
-func init() {
-	pageViews[connectionsPage] = connectionsView
-}
-
 // connectionsView: Claude Code and Codex, and GitHub, Jira, Linear and Todoist, whose open work comes into
 // To-do, one line each. Imports go one way; each to-do opens its item in its own app.
 func connectionsView() {

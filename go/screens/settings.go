@@ -19,15 +19,6 @@ func resetSettingsState() {
 	aiAppsScreen = screenSignal(core.ClaudeCodeAndCodexScreen{})
 }
 
-func init() {
-	pageViews[settingsPage] = settingsView
-	pageRefreshers = append(pageRefreshers, func(shown page) {
-		if shown == settingsPage || shown == connectionsPage || shown == claudeCodeAndCodexPage {
-			readConnectionsAndAiApps()
-		}
-	})
-}
-
 func readConnectionsAndAiApps() {
 	if screen, err := store.scritto.ReadConnectionsScreen(); err == nil {
 		connectionsScreen.Set(screen)

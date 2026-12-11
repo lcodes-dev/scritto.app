@@ -35,26 +35,6 @@ func resetCalendarState() {
 	joinedEvent = screenSignal[*core.ShownEvent](nil)
 }
 
-func init() {
-	pageViews[calendarPage] = calendarView
-	pageRefreshers = append(pageRefreshers, func(shown page) {
-		if shown == calendarPage {
-			readCalendarScreen()
-		}
-	})
-	itemNames = append(itemNames, func(shown page) string {
-		if event := shownEvent.Get(); shown == calendarPage && event != nil {
-			return event.Title
-		}
-		return ""
-	})
-	placeOpeners = append(placeOpeners, func(target place) {
-		if target.eventID != "" {
-			showEvent(target.eventID)
-		}
-	})
-}
-
 func readCalendarScreen() {
 	screen, err := store.scritto.ReadCalendarScreen(chosenCalendarView.Peek())
 	if err != nil {

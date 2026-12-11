@@ -25,11 +25,6 @@ const emailTextSize = 13.5
 // readingWidth is a little wider than the lists, for reading.
 const readingWidth = columnWidth + 160
 
-var backLabels = map[page]string{
-	todayPage: "Today", newSendersPage: "New senders", inboxPage: "Inbox", laterPage: "Later", todoPage: "To-do",
-	calendarPage: "Calendar", notesPage: "Notes", rulesPage: "Rules",
-}
-
 var bundleNames = map[string]string{"newsletters": "Newsletters", "notifications": "Notifications"}
 
 // draftingReply is the conversation Claude Code or Codex is drafting a reply for, and which of
@@ -62,11 +57,6 @@ func resetConversationState() {
 	replyBeingDrafted = screenSignal[*draftingReply](nil)
 }
 
-func init() {
-	conversationOpener = showConversationNow
-	pageRefreshers = append(pageRefreshers, func(page) { readOpenConversationAgain() })
-}
-
 func shownConversation() *core.ConversationScreen {
 	if store.conversationID.Peek() == "" {
 		return nil
@@ -83,8 +73,8 @@ func readConversationScreen(conversationID string) *core.ConversationScreen {
 	return screen
 }
 
-// showConversationNow opens the conversation with its newest email and the unread ones open.
-func showConversationNow(conversationID string) {
+// showConversation opens the conversation with its newest email and the unread ones open.
+func (store *appStore) showConversation(conversationID string) {
 	screen := readConversationScreen(conversationID)
 	readMessages.Set(map[string]core.ShownMessage{})
 	bodiesWithImages.Set(map[string]string{})
@@ -401,7 +391,7 @@ func conversationHeader() {
 				button("Back to "+previous.name, store.goBackToPreviousPlace, buttonOptions{icon: "back", look: quiet})
 				return
 			}
-			label := backLabels[store.page.Get()]
+			label := partsOf(store.page.Get()).name
 			if label == "" {
 				label = "Back"
 			}

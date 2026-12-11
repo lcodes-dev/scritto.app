@@ -161,24 +161,11 @@ func (store *appStore) readScreensOnDisplay() {
 	if sidebar, err := store.scritto.ReadSidebarScreen(); err == nil {
 		store.sidebar.Set(sidebar)
 	}
-	shown := store.page.Peek()
-	if shown == todayPage || shown == newSendersPage {
-		if today, err := store.scritto.ReadTodayScreen(); err == nil {
-			store.today.Set(today)
-		}
+	if readAgain := partsOf(store.page.Peek()).readAgain; readAgain != nil {
+		readAgain()
 	}
-	if shown == settingsPage || shown == blockedSendersPage {
-		if settings, err := store.scritto.ReadSettingsScreen(); err == nil {
-			store.settings.Set(settings)
-		}
-	}
-	for _, refresh := range pageRefreshers {
-		refresh(shown)
-	}
+	readOpenConversationAgain()
 }
-
-// pageRefreshers read the screens of pages kept in their own files again.
-var pageRefreshers []func(shown page)
 
 func (store *appStore) goToPage(target page) {
 	store.closeConversation()
@@ -262,11 +249,6 @@ func (store *appStore) pauseSyncing(accountID string, paused bool) {
 func (store *appStore) openCommandPalette()  { store.paletteIsOpen.Set(true) }
 func (store *appStore) closeCommandPalette() { store.paletteIsOpen.Set(false) }
 
-var pageNames = map[page]string{
-	todayPage: "Today", inboxPage: "Inbox", todoPage: "To-do", calendarPage: "Calendar",
-	notesPage: "Notes", laterPage: "Later", newSendersPage: "New senders",
-}
-
 func shortened(name string) string {
 	runes := []rune(name)
 	if len(runes) > 40 {
@@ -274,9 +256,6 @@ func shortened(name string) string {
 	}
 	return name
 }
-
-// itemNames give the name of what a page shows open, for the back arrow.
-var itemNames []func(shown page) string
 
 func (store *appStore) currentPlace() place {
 	shown := store.page.Get()
@@ -290,14 +269,13 @@ func (store *appStore) currentPlace() place {
 	if shown == notesPage {
 		current.noteID = store.shownNoteID.Get()
 	}
+	parts := partsOf(shown)
 	name := store.conversationName.Get()
-	for _, itemName := range itemNames {
-		if name == "" {
-			name = itemName(shown)
-		}
+	if name == "" && parts.openItemName != nil {
+		name = parts.openItemName()
 	}
 	if name == "" {
-		name = pageNames[shown]
+		name = parts.name
 	}
 	if name == "" {
 		name = "the last page"
@@ -331,9 +309,6 @@ func (store *appStore) previousPlace() *place {
 	return &last.before
 }
 
-// placeOpeners open a to-do, event or note again, from the pages that show them.
-var placeOpeners []func(target place)
-
 func (store *appStore) goBackToPreviousPlace() {
 	previous := store.previousPlace()
 	if previous == nil {
@@ -342,22 +317,13 @@ func (store *appStore) goBackToPreviousPlace() {
 	changes := store.placesBefore.Peek()
 	store.placesBefore.Set(changes[:len(changes)-1])
 	store.goToPage(previous.page)
-	for _, open := range placeOpeners {
-		open(*previous)
+	if openAgain := partsOf(previous.page).openAgain; openAgain != nil {
+		openAgain(*previous)
 	}
 	if previous.conversationID != "" {
 		store.showConversation(previous.conversationID)
 	}
 }
-
-// showConversation is set by the conversation page.
-func (store *appStore) showConversation(conversationID string) {
-	if conversationOpener != nil {
-		conversationOpener(conversationID)
-	}
-}
-
-var conversationOpener func(conversationID string)
 
 // screenSignal holds a screen read from the core, and tells only when it changed.
 func screenSignal[T any](value T) *ui.Signal[T] {
