@@ -213,6 +213,8 @@ func inboxView() {
 					text = "Nothing put off for later."
 				} else if store.filters.Peek().ShowsSpam && store.filters.Peek().SearchText == "" {
 					text = "No spam."
+				} else if store.filters.Peek().ShowsDone && store.filters.Peek().SearchText == "" {
+					text = "Nothing done yet."
 				}
 				ui.Text(text).Style(s.Padding(32), s.TextAlign(s.Center), s.TextColor(colors.mutedForeground))
 			case "bottom":
@@ -239,7 +241,7 @@ func inboxBottom() {
 	ui.Dynamic(func() {
 		screen := inboxScreen.Get()
 		filters := store.filters.Get()
-		showsAllMailLink := store.page.Get() == inboxPage && filters.Bundle == nil && filters.SearchText == "" && !filters.ShowsSpam &&
+		showsAllMailLink := store.page.Get() == inboxPage && filters.Bundle == nil && filters.SearchText == "" && !filters.ShowsSpam && !filters.ShowsDone &&
 			filters.Year == nil && len(filters.People) == 0 && screen.FirstRowNumber+len(screen.Rows) >= screen.ConversationCount
 		if showsAllMailLink {
 			ui.Row().Style(s.Gap(12), s.Justify(s.Center), s.PaddingTop(24)).Children(func() {
@@ -531,19 +533,18 @@ func filterBar() {
 		filterToggleChip("Attachment", "attachment", "Only with attachments",
 			func() bool { return store.filters.Get().OnlyWithAttachments },
 			func(filters *core.InboxFilters) { filters.OnlyWithAttachments = !filters.OnlyWithAttachments })
-		ui.Show(func() bool { return !store.filters.Get().ShowsSpam }, func() {
-			filterToggleChip("Done", "done", "Show done mail",
-				func() bool { return store.filters.Get().ShowsDone },
-				func(filters *core.InboxFilters) {
-					filters.ShowsDone = !filters.ShowsDone
-					filters.HidesDone = !filters.ShowsDone
-				})
-		})
 		ui.Spacer()
 		ui.Row().Style(s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.card), s.Padding(2)).Children(func() {
 			isSpam := func() bool { return store.filters.Get().ShowsSpam }
-			mailToggle("Mail", func() bool { return !isSpam() }, func() { changeFilters(func(filters *core.InboxFilters) { filters.ShowsSpam = false }) })
-			mailToggle("Spam", isSpam, func() { changeFilters(func(filters *core.InboxFilters) { filters.ShowsSpam = true }) })
+			isDone := func() bool { return store.filters.Get().ShowsDone }
+			show := func(done bool, spam bool) func() {
+				return func() {
+					changeFilters(func(filters *core.InboxFilters) { filters.ShowsDone, filters.ShowsSpam = done, spam })
+				}
+			}
+			mailToggle("Mail", func() bool { return !isSpam() && !isDone() }, show(false, false))
+			mailToggle("Done", isDone, show(true, false))
+			mailToggle("Spam", isSpam, show(false, true))
 		})
 	})
 }
@@ -571,6 +572,9 @@ func filterBox(searchText *ui.Signal[string], anyFilterIsOn func() bool) {
 		ui.TextInputBase(searchText).Placeholder(func() string {
 			if store.filters.Get().ShowsSpam {
 				return "Filter spam"
+			}
+			if store.filters.Get().ShowsDone {
+				return "Filter done mail"
 			}
 			return "Filter inbox"
 		}).Label("Filter by words").Style(s.Height(28), s.Grow(1),
