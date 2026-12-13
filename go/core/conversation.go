@@ -68,6 +68,37 @@ type ConversationMessage struct {
 	IsUnread        bool     `json:"isUnread"`
 	IsShown         bool     `json:"isShown"`
 	AttachmentNames []string `json:"attachmentNames"`
+	ReceivedAt      int64    `json:"receivedAt"`
+}
+
+// MatchesFilter: the email is what a typed filter asks for: from:, to:, is:unread, has:attachment, on:, after: or before:.
+func (message ConversationMessage) MatchesFilter(tag FilterTag, now time.Time) bool {
+	value := strings.ToLower(tag.Value)
+	contains := func(text string) bool { return strings.Contains(strings.ToLower(text), value) }
+	switch tag.Key {
+	case "from":
+		return contains(message.SenderName) || contains(message.SenderAddress)
+	case "to":
+		return contains(message.Recipients) || slices.ContainsFunc(message.Addresses[1:], contains)
+	case "is":
+		return value == "unread" && message.IsUnread || value == "read" && !message.IsUnread
+	case "has":
+		return len(message.AttachmentNames) > 0
+	case "on", "after", "before":
+		date, ok := ReadFilterDate(tag.Value, now)
+		if !ok {
+			return true
+		}
+		day := dateOf(localTime(message.ReceivedAt, now)).String()
+		switch tag.Key {
+		case "on":
+			return day >= date.First.String() && day < date.AfterLast.String()
+		case "after":
+			return day >= date.First.String()
+		}
+		return day < date.AfterLast.String()
+	}
+	return true
 }
 
 type ShownMessage struct {
@@ -206,6 +237,7 @@ func readConversationScreen(runner sqlRunner, savedMessages *savedMessageFiles, 
 			IsUnread:        message.isUnread,
 			IsShown:         message.messageID == shown.messageID,
 			AttachmentNames: attachmentNames,
+			ReceivedAt:      message.receivedAt,
 		})
 		screen.IsUnread = screen.IsUnread || message.isUnread
 		screen.IsInInbox = screen.IsInInbox || message.mailbox == "inbox"

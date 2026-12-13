@@ -2,6 +2,7 @@ package screens
 
 import (
 	_ "embed"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -22,7 +23,7 @@ type palette struct {
 	background, foreground, card, muted, mutedForeground, faint, border, input, ring      s.Color
 	hover, selected, primary, primaryForeground, primarySoft, primarySoftForeground       s.Color
 	ok, okSoft, warn, warnSoft, destructive, toast, toastForeground, confirm, confirmText s.Color
-	popover, popoverForeground, control, selection                                        s.Color
+	popover, popoverForeground, control, selection, link                                  s.Color
 	sidebar, sidebarForeground, sidebarMuted, sidebarFaint, sidebarBorder                 s.Color
 	sidebarHover, sidebarSelected, sidebarSelectedForeground, sidebarControl              s.Color
 }
@@ -60,6 +61,13 @@ func useTheme(id string) {
 	pair := func(token string) s.Color {
 		return s.LightDark(s.Hex(theme.Light[token]), s.Hex(theme.Dark[token]))
 	}
+	// Links are in the theme's main colour; where that is the text's own colour, in its warm one.
+	linkToken := func(tokens map[string]string) string {
+		if strings.EqualFold(tokens["primary"], tokens["foreground"]) {
+			return tokens["warn"]
+		}
+		return tokens["primary"]
+	}
 	colors = palette{
 		background: pair("background"), foreground: pair("foreground"), card: pair("card"),
 		muted: pair("muted"), mutedForeground: pair("muted-foreground"), faint: pair("faint"),
@@ -71,6 +79,7 @@ func useTheme(id string) {
 		destructive: pair("destructive"), toast: pair("toast"), toastForeground: pair("toast-foreground"),
 		confirm: pair("confirm"), confirmText: pair("confirm-foreground"),
 		popover: pair("popover"), popoverForeground: pair("popover-foreground"), control: pair("control"), selection: pair("selection"),
+		link:    s.LightDark(s.Hex(linkToken(theme.Light)), s.Hex(linkToken(theme.Dark))),
 		sidebar: pair("sidebar"), sidebarForeground: pair("sidebar-foreground"),
 		sidebarMuted: pair("sidebar-muted"), sidebarFaint: pair("sidebar-faint"),
 		sidebarBorder: pair("sidebar-border"), sidebarHover: pair("sidebar-hover"),

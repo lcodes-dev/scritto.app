@@ -170,10 +170,8 @@ func upNextItem(row upNextRow) {
 		s.Hover(s.Background(colors.hover))).Children(func() {
 		ui.Column().Style(s.Width(28), s.Align(s.Center)).Children(row.lead)
 		ui.ButtonBase().Label(label).OnClick(row.onOpen).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Grow(1), s.MinWidth(0), s.Gap(2), s.Radius(6)).Children(func() {
-			ui.Spans([]ui.Span{
-				{Text: row.title, Style: s.Of(s.FontWeight(s.Medium))},
-				{Text: noteText(row.titleNote), Style: s.Of(s.FontWeight(s.Regular), s.TextColor(colors.mutedForeground))},
-			}).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(colors.foreground), s.SingleLine(true))
+			ui.Spans(append(titleSpans(row.title),
+				ui.Span{Text: noteText(row.titleNote), Style: s.Of(s.FontWeight(s.Regular), s.TextColor(colors.mutedForeground))})).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(colors.foreground), s.SingleLine(true))
 			ui.Text(row.detail).Style(textStyle(12.5, detailColor), s.SingleLine(true))
 		})
 		if row.timeLabel != "" {
@@ -260,7 +258,7 @@ func planItem(plan core.PlanRow, today core.TodayScreen) {
 				doneCheck(false, "#a59d91", "Tick off "+plan.Title, func(bool) { markDone() }, 18)
 			}
 		},
-		title:           shownTitle(plan.Title),
+		title:           plan.Title,
 		detail:          detail,
 		detailIsProblem: plan.IsOverdue,
 		timeLabel:       timeLabel,

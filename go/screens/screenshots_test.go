@@ -169,6 +169,15 @@ func TestTakeScreenshots(t *testing.T) {
 		tt.Type("sounds")
 		tt.Advance(300 * time.Millisecond)
 		save("09-conversation-find")
+		for range "sounds" {
+			tt.Key(0, ui.KeyBackspace)
+		}
+		tt.Type("from:")
+		tt.Advance(300 * time.Millisecond)
+		save("09-conversation-find-typed-filter")
+		tt.Key(0, ui.KeyEnter)
+		tt.Advance(300 * time.Millisecond)
+		save("09-conversation-find-filter-chip")
 		tt.Key(0, ui.KeyEscape)
 		tt.Key(0, ui.KeyEscape)
 		tt.Key(ui.Cmd, ui.Key3)

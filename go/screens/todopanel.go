@@ -57,7 +57,7 @@ func todoPanel() {
 					doneCheck(todo().IsDone, todo().Colour, title.Peek(), func(isDone bool) { markTodo(todoID, isDone) }, 22)
 				})
 			})
-			ui.TextAreaBase(title).Lines(1, 6).OnChange(saveText).Label("Title").Style(s.Grow(1), s.Radius(6), s.Padding(2, 4), heading(nil, 22),
+			ui.TextAreaBase(title).Lines(1, 6).TextRanges(func() []ui.TextRange { return addressRanges(title.Get()) }).OnChange(saveText).Label("Title").Style(s.Grow(1), s.Radius(6), s.Padding(2, 4), heading(nil, 22),
 				s.Dynamic(func() s.Attr { return s.FontSize(titleSize(title.Get(), 22)) }), s.LineHeight(1.25), s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 			button("Close", closeTodo, buttonOptions{icon: "close", look: quiet, hideLabel: true})
 		})

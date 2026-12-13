@@ -77,7 +77,7 @@ func eventPanel() {
 		ui.Row().Style(s.Align(s.Start), s.Gap(8)).Children(func() {
 			ui.Box().Style(s.Width(12), s.Height(12), s.Radius(4), s.MarginTop(9), s.Background(s.Hex(first.Colour)))
 			if first.CanBeChanged {
-				titleInput := ui.TextAreaBase(title).Lines(1, 6).OnChange(func() { typeInto(func(f *core.EventChanges) { f.Title = title.Peek() }) }).Label("Title").Style(
+				titleInput := ui.TextAreaBase(title).Lines(1, 6).TextRanges(func() []ui.TextRange { return addressRanges(title.Get()) }).OnChange(func() { typeInto(func(f *core.EventChanges) { f.Title = title.Peek() }) }).Label("Title").Style(
 					s.Grow(1), s.Radius(6), s.Padding(2, 4), s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(colors.foreground),
 					s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 				if first.Title == "New event" {

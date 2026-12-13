@@ -218,7 +218,7 @@ func noteRowView(row core.NoteRow, isFirst bool, isLast bool) {
 		}),
 	).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Text(row.Title).Style(textStyle(14, colors.foreground), s.FontWeight(s.Medium), s.SingleLine(true))
+			ui.Spans(titleSpans(row.Title)).Style(textStyle(14, colors.foreground), s.FontWeight(s.Medium), s.SingleLine(true))
 			if row.Preview != "" {
 				ui.Text(row.Preview).Style(textStyle(13, colors.mutedForeground), s.SingleLine(true))
 			}

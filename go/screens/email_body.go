@@ -122,10 +122,7 @@ func emailInAppColors(theme *ui.Theme) string {
 		resolved := theme.Resolve(color)
 		return fmt.Sprintf("#%02x%02x%02x", resolved.R, resolved.G, resolved.B)
 	}
-	link := hex(colors.primary)
-	if link == hex(colors.foreground) {
-		link = hex(colors.warn)
-	}
+	link := hex(colors.link)
 	selection := cssColor(theme.Resolve(colors.selection))
 	tint := theme.Resolve(colors.selection)
 	found := cssColor(tint.Alpha(0.5))

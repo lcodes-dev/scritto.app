@@ -272,6 +272,9 @@ func conversationHeader() {
 			button(label, store.closeConversation, buttonOptions{icon: "back", look: quiet, hint: "Back to the list (Esc)"})
 		})
 		toolbarDivider()
+		ui.Box().Style(s.Width(8))
+		conversationFindField()
+		ui.Spacer()
 		ui.Show(func() bool { return shown().IsInInbox }, func() {
 			button("Done", func() {
 				store.performAndClose(core.UserAction{Type: "archiveConversation", ConversationID: conversationID})
@@ -303,7 +306,6 @@ func conversationHeader() {
 			}
 			linkPickedPassageTo("note", startNote(&messageID, selection.text))
 		})
-		ui.Spacer()
 		ui.Show(func() bool {
 			chosen := store.filters.Get()
 			return len(inboxSearchWords()) > 0 || len(chosen.People) > 0 || chosen.OnlyWithAttachments
@@ -350,7 +352,6 @@ func conversationContent() {
 		ui.Show(func() bool { return len(shown().Linked) > 0 }, func() {
 			linkedLine(func() []core.LinkedItem { return shown().Linked })
 		})
-		ui.Show(func() bool { return len(shown().Messages) > 1 }, conversationFindBar)
 	})
 	ui.Show(func() bool {
 		message := shown().ShownMessage

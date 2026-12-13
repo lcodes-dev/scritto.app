@@ -393,7 +393,7 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 			if row.IsDone {
 				titleStyle = s.Of(s.TextColor(colors.faint), s.Strikethrough(true))
 			}
-			ui.Text(shownTitle(row.Title)).Style(s.FontSize(13.5), titleStyle, s.MaxLines(2))
+			ui.Spans(titleSpans(row.Title)).Style(s.FontSize(13.5), titleStyle, s.MaxLines(2))
 			if row.FromSender != "" || row.Note != nil || row.Imported != nil {
 				ui.Row().Style(s.Wrap(true), s.GapX(8)).Children(func() {
 					if row.Imported != nil {

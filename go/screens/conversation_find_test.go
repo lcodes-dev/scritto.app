@@ -55,10 +55,13 @@ func TestFindingInAConversationGreysOutWhatDoesNotMatch(t *testing.T) {
 	if matching() != all || store.conversationID.Peek() == "" {
 		t.Fatal("Esc should clear the find and leave the conversation open")
 	}
-	if err := tt.Click("Only emails with attachments"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Type("has:attachment")
+	tt.Key(0, ui.KeyEnter)
 	tt.Advance(300 * time.Millisecond)
+	if tags := conversationFind.Peek().tags; len(tags) != 1 || tags[0].Key != "has" {
+		t.Fatalf("typing has:attachment should make a filter, not %v", tags)
+	}
 	if matching() != 0 {
 		t.Fatal("no email here has an attachment, so none should match")
 	}

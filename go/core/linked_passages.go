@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // LinkedPassage is a passage of an email a to-do, note or event was made from.
@@ -52,6 +53,15 @@ var addressInText = regexp.MustCompile(`https?://\S+|www\.\S+`)
 // TitleFromPassage is a short title for what is made from a passage: its words without web
 // addresses, and the site an address goes to: "Prenota qui · prenota.zerocoda.it".
 func TitleFromPassage(passage string) string {
+	text, site := TitleAndSite(passage)
+	if text != "" && site != "" {
+		return text + " · " + site
+	}
+	return text + site
+}
+
+// TitleAndSite are a passage's words without web addresses, shortened, and the site its first address goes to.
+func TitleAndSite(passage string) (string, string) {
 	site := ""
 	for _, address := range addressInText.FindAllString(passage, -1) {
 		if host := siteOf(address); host != "" && site == "" {
@@ -60,14 +70,20 @@ func TitleFromPassage(passage string) string {
 	}
 	words := strings.Fields(addressInText.ReplaceAllString(passage, " "))
 	text := strings.TrimRight(strings.Join(words, " "), ":;,.-–— ")
-	text = shortenedAtAWord(text, 60)
-	switch {
-	case text == "":
-		return site
-	case site != "":
-		return text + " · " + site
+	return shortenedAtAWord(text, 60), site
+}
+
+// AddressPlaces are where the web addresses in a text start and end, counted in letters.
+func AddressPlaces(text string) [][2]int {
+	places := [][2]int{}
+	for _, place := range addressInText.FindAllStringIndex(text, -1) {
+		end := place[1]
+		for end > place[0] && strings.ContainsRune(".,;:!?)]", rune(text[end-1])) {
+			end--
+		}
+		places = append(places, [2]int{utf8.RuneCountInString(text[:place[0]]), utf8.RuneCountInString(text[:end])})
 	}
-	return text
+	return places
 }
 
 // siteOf is where an address goes, without "www.", looking through Google's redirects.

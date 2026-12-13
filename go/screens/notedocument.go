@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/richtext"
+
+	"scritto/core"
 )
 
 // documentNode is one node of a saved note: the document, a block, or a piece of text with its marks.
@@ -26,6 +28,22 @@ type documentMark struct {
 func highlightColour() s.Color { return colors.warnSoft }
 
 const highlightTag = "highlight"
+
+// withAddressesLinked makes the web addresses typed in a note links, which open in the browser.
+func withAddressesLinked(text richtext.Text) richtext.Text {
+	plain := text.String()
+	for _, place := range core.AddressPlaces(plain) {
+		if text.AttributesAt(place[0]).Link != "" {
+			continue
+		}
+		address := string([]rune(plain)[place[0]:place[1]])
+		if strings.HasPrefix(address, "www.") {
+			address = "https://" + address
+		}
+		text = text.Format(place[0], place[1], func(attributes *richtext.Attributes) { attributes.Link = address })
+	}
+	return text
+}
 
 // noteText turns a saved note into the editor's text: one paragraph per line of the note.
 func noteEditorText(document string) richtext.Text {
@@ -68,7 +86,7 @@ func noteEditorText(document string) richtext.Text {
 	if len(paragraphs) == 0 {
 		return richtext.NewText("")
 	}
-	return richtext.TextOf(paragraphs...)
+	return withAddressesLinked(richtext.TextOf(paragraphs...))
 }
 
 func intAttribute(attributes map[string]any, name string, fallback int) int {

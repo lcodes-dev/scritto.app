@@ -59,6 +59,39 @@ func shownTitle(title string) string {
 	return title
 }
 
+// titleSpans is a title as lists show it, its site styled as a link: "Prenota qui · prenota.zerocoda.it".
+func titleSpans(title string) []ui.Span {
+	if !strings.Contains(title, "://") && !strings.Contains(title, "www.") {
+		return []ui.Span{{Text: title}}
+	}
+	text, site := core.TitleAndSite(title)
+	spans := []ui.Span{}
+	if text != "" {
+		spans = append(spans, ui.Span{Text: text})
+	}
+	if site != "" {
+		if text != "" {
+			spans = append(spans, ui.Span{Text: " · ", Style: s.Of(s.TextColor(colors.faint))})
+		}
+		spans = append(spans, ui.Span{Text: site, Style: linkStyle()})
+	}
+	return spans
+}
+
+// linkStyle is how a link looks in the app's text: the theme's link colour with a soft underline.
+func linkStyle() s.Attr {
+	return s.Of(s.TextColor(colors.link), s.Underline(true), s.DecorationColor(colors.link.Alpha(0.45)), s.UnderlineOffset(2))
+}
+
+// addressRanges colour the web addresses in a field's text as links.
+func addressRanges(text string) []ui.TextRange {
+	ranges := []ui.TextRange{}
+	for _, place := range core.AddressPlaces(text) {
+		ranges = append(ranges, ui.TextRange{Start: place[0], End: place[1], Color: colors.link})
+	}
+	return ranges
+}
+
 // titleSize is smaller for a long title, or one in capitals, so it takes fewer lines.
 func titleSize(title string, size float32) float32 {
 	length := len([]rune(title))
