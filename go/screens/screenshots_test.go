@@ -157,7 +157,7 @@ func TestTakeScreenshots(t *testing.T) {
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
 		for _, text := range tt.Texts() {
-			if strings.HasPrefix(text, "Me, Anna, Website quote") {
+			if strings.HasPrefix(text, "Francesca, Me") || strings.HasPrefix(text, "Elena, Me") {
 				if err := tt.Click(text); err != nil {
 					t.Fatal(err)
 				}
@@ -166,7 +166,8 @@ func TestTakeScreenshots(t *testing.T) {
 		}
 		tt.Advance(300 * time.Millisecond)
 		tt.Key(ui.Cmd, ui.KeyF)
-		tt.Type("invoices")
+		tt.Type("sounds")
+		tt.Advance(300 * time.Millisecond)
 		save("09-conversation-find")
 		tt.Key(0, ui.KeyEscape)
 		tt.Key(0, ui.KeyEscape)
@@ -176,6 +177,17 @@ func TestTakeScreenshots(t *testing.T) {
 			showTodo(screen.Groups[0].Rows[0].TodoID)
 		}
 		save("03-todo-open")
+		today := time.Now().Format(time.DateOnly)
+		longTitled, err := scritto.AddTodo(core.NewTodo{DueOn: &today, Typed: "Prenota qui: https://www.google.com/url?q=https://prenota.zerocoda.it/prenotazione/?zc_f%3DScelta%2B/%2BRevoca%26zc_l%3DViale%2BMonza&source=gmail&sa=E"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		readTodoScreen()
+		closeTodo()
+		tt.Advance(200 * time.Millisecond)
+		save("03-todo-long-title")
+		showTodo(longTitled)
+		save("03-todo-open-long-title")
 		store.goToPage(newSendersPage)
 		save("07-new-senders")
 		store.goToPage(settingsPage)

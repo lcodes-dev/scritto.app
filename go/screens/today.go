@@ -260,7 +260,7 @@ func planItem(plan core.PlanRow, today core.TodayScreen) {
 				doneCheck(false, "#a59d91", "Tick off "+plan.Title, func(bool) { markDone() }, 18)
 			}
 		},
-		title:           plan.Title,
+		title:           shownTitle(plan.Title),
 		detail:          detail,
 		detailIsProblem: plan.IsOverdue,
 		timeLabel:       timeLabel,

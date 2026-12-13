@@ -24,7 +24,6 @@ func messageBox(message core.ConversationMessage) {
 		return nil
 	}
 	dimmed := func() bool { return !matchesFilters(message) }
-	isSearchMatch := func() bool { return len(searchWords()) > 0 && !dimmed() }
 	showsAddresses := func() bool { return open() != nil && slices.Contains(messagesWithAddresses.Get(), message.MessageID) }
 	sender := func() string {
 		if shownMessage := open(); shownMessage != nil {
@@ -48,10 +47,7 @@ func messageBox(message core.ConversationMessage) {
 		messagesWithAddresses.Set(append(slices.Clone(messagesWithAddresses.Peek()), id))
 	}
 	fold := func() { toggleMessage(message.MessageID) }
-	ui.Column().Style(cardStyle(), s.Align(s.Stretch), s.When(dimmed, s.Opacity(0.4))).Children(func() {
-		ui.Show(isSearchMatch, func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(3), s.Background(colors.warn))
-		})
+	ui.Column().Style(cardStyle(), s.Align(s.Stretch), s.When(dimmed, s.Opacity(0.35))).Children(func() {
 		ui.Row().Style(s.Align(s.Stretch)).Children(func() {
 			ui.ButtonBase().Label(func() string {
 				label := message.SenderName + ", " + message.TimeLabel

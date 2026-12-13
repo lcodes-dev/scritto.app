@@ -110,7 +110,7 @@ func dayColumn(day core.CalendarDay) {
 				s.Position(s.Absolute), s.Left(2), s.Right(2), s.Top(float32(reminder.Minute)*minuteHeight-8), s.Direction(s.Horizontal),
 				s.Align(s.Center), s.Gap(4), s.Radius(999), s.Background(colors.warnSoft), s.Padding(1, 6)).Children(func() {
 				icon("bell", 11, colors.warn)
-				ui.Text(reminder.TimeLabel+" "+reminder.Title).Style(textStyle(10.5, colors.warn), s.FontWeight(s.Medium), s.SingleLine(true), s.Grow(1))
+				ui.Text(reminder.TimeLabel+" "+shownTitle(reminder.Title)).Style(textStyle(10.5, colors.warn), s.FontWeight(s.Medium), s.SingleLine(true), s.Grow(1))
 			})
 		}
 		if day.NowMinute != nil {
@@ -265,7 +265,7 @@ func monthDay(day core.CalendarDay, isFirst bool) {
 			}
 			ui.Row().Style(s.Gap(4)).Children(func() {
 				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.BorderWidth(1), s.BorderColor(s.Hex(todo.Colour)))
-				ui.Text(todo.Title).Style(textStyle(11, colors.mutedForeground), s.SingleLine(true), s.Grow(1))
+				ui.Text(shownTitle(todo.Title)).Style(textStyle(11, colors.mutedForeground), s.SingleLine(true), s.Grow(1))
 			})
 		}
 		if hiddenCount > 0 {

@@ -12,8 +12,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
+	"unicode"
 
 	"scritto/mailmessage"
 )
@@ -832,13 +834,46 @@ func showInFileManager(path string) error {
 	return exec.Command("xdg-open", filepath.Dir(path)).Start()
 }
 
-// FindInConversation are the conversation's messages whose sender, subject or text has every word
-// typed, each word also as the start of a longer one.
+// FindInConversation are the conversation's messages whose sender, subject or own text has every word
+// typed, each word also as the start of a longer one. Earlier mail quoted in a reply doesn't count.
 func (scritto *Scritto) FindInConversation(conversationID string, text string) ([]string, error) {
 	query := fullTextSearchQuery(text)
 	if query == nil {
 		return nil, nil
 	}
-	return queryStrings(scritto.screens, `SELECT id FROM messages WHERE conversation_id = ?1
-         AND id IN (SELECT message_id FROM message_search WHERE message_search MATCH ?2)`, conversationID, *query)
+	type foundMessage struct{ id, searchedText string }
+	found, err := queryAll(scritto.screens, func(rows *sql.Rows) (foundMessage, error) {
+		var message foundMessage
+		var sender, subject, bodyText string
+		err := rows.Scan(&message.id, &sender, &subject, &bodyText)
+		message.searchedText = sender + " " + subject + " " + beforeQuotedMail(bodyText)
+		return message, err
+	}, `SELECT message_search.message_id, message_search.sender, message_search.subject, message_search.body_text
+         FROM message_search JOIN messages ON messages.id = message_search.message_id
+         WHERE messages.conversation_id = ?1 AND message_search MATCH ?2`, conversationID, *query)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, message := range found {
+		if HasEveryWord(message.searchedText, text) {
+			ids = append(ids, message.id)
+		}
+	}
+	return ids, nil
+}
+
+// HasEveryWord: each typed word starts a word of the text, whatever the case and accents.
+func HasEveryWord(text string, typed string) bool {
+	words := strings.FieldsFunc(withoutAccents(strings.ToLower(text)), func(letter rune) bool {
+		return !unicode.IsLetter(letter) && !unicode.IsNumber(letter)
+	})
+	for _, wanted := range strings.FieldsFunc(withoutAccents(strings.ToLower(typed)), func(letter rune) bool {
+		return !unicode.IsLetter(letter) && !unicode.IsNumber(letter)
+	}) {
+		if !slices.ContainsFunc(words, func(word string) bool { return strings.HasPrefix(word, wanted) }) {
+			return false
+		}
+	}
+	return true
 }

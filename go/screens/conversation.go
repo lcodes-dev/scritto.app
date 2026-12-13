@@ -331,7 +331,8 @@ func conversationContent() {
 			})
 		})
 		ui.Row().Style(s.Align(s.End), s.Gap(12)).Children(func() {
-			ui.Text(func() string { return shown().Subject }).Role(ui.RoleHeading).Style(heading(nil, 28), s.LineHeight(1.25), s.Grow(1), s.Shrink(1))
+			ui.Text(func() string { return shown().Subject }).Role(ui.RoleHeading).Style(heading(nil, 28), s.LineHeight(1.25), s.Grow(1), s.Shrink(1),
+				s.Dynamic(func() s.Attr { return s.FontSize(titleSize(shown().Subject, 28)) }))
 			ui.Show(func() bool { return len(shown().Messages) > 1 }, func() {
 				ui.Dynamic(func() {
 					allOpen := true
@@ -381,7 +382,7 @@ func linkedLine(items func() []core.LinkedItem) {
 					}
 				})
 			}
-			label := item.Title
+			label := shownTitle(item.Title)
 			if item.Detail != "" {
 				label += ", " + item.Detail
 			}

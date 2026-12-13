@@ -380,20 +380,20 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 		bottom = 1
 		corners[2], corners[3] = 14, 14
 	}
-	ui.Row().Style(s.Gap(12), s.Height(56), s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
-		s.Background(colors.card), s.Padding(0, 16), s.Hover(s.Background(colors.muted)), s.Dynamic(func() s.Attr {
+	ui.Row().Style(s.Gap(12), s.MinHeight(56), s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
+		s.Background(colors.card), s.Padding(8, 16), s.Hover(s.Background(colors.muted)), s.Dynamic(func() s.Attr {
 			if shownTodo.Get() != nil {
 				return s.Opacity(0.6)
 			}
 			return s.Opacity(1)
 		})).Children(func() {
 		doneCheck(row.IsDone, row.Colour, row.Title, func(isDone bool) { markTodo(row.TodoID, isDone) }, 18)
-		ui.ButtonBase().Label(row.Title).OnClick(func() { showTodo(row.TodoID) }).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Grow(1), s.Gap(2)).Children(func() {
+		ui.ButtonBase().Label(row.Title).OnClick(func() { showTodo(row.TodoID) }).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			titleStyle := s.TextColor(colors.foreground)
 			if row.IsDone {
 				titleStyle = s.Of(s.TextColor(colors.faint), s.Strikethrough(true))
 			}
-			ui.Text(row.Title).Style(s.FontSize(13.5), titleStyle)
+			ui.Text(shownTitle(row.Title)).Style(s.FontSize(13.5), titleStyle, s.MaxLines(2))
 			if row.FromSender != "" || row.Note != nil || row.Imported != nil {
 				ui.Row().Style(s.Wrap(true), s.GapX(8)).Children(func() {
 					if row.Imported != nil {

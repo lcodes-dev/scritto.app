@@ -66,7 +66,7 @@ func withSearchWordsMarked(bodyHTML string) string {
 	}
 	wordPattern := regexp.MustCompile("(?i)(" + strings.Join(escaped, "|") + ")")
 	return tagText.ReplaceAllStringFunc(bodyHTML, func(text string) string {
-		return wordPattern.ReplaceAllString(text, `<mark style="background:#f6dfa0;color:inherit;border-radius:3px">$1</mark>`)
+		return wordPattern.ReplaceAllString(text, `<mark class="scritto-found">$1</mark>`)
 	})
 }
 
@@ -99,10 +99,12 @@ func pageForEmailBody(bodyHTML string) string {
     color: var(--scritto-muted); background: var(--scritto-line); }
   #scritto-email details.scritto-quote > summary::-webkit-details-marker { display: none; }
   #scritto-email details.scritto-quote[open] > summary { margin-bottom: 8px; }
-  #scritto-email details.scritto-quote.scritto-has-match > summary { background: #f6dfa0; color: #3a2a00; }
   img { max-width: 100%; height: auto; }
   table { max-width: 100%; }
-  a { color: var(--scritto-link); }
+  a { color: var(--scritto-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); overflow-wrap: anywhere; }
+  a:hover { text-decoration-color: currentColor; }
+  mark.scritto-found { color: inherit; border-radius: 2px; background: var(--scritto-found); box-shadow: inset 0 -1.5px 0 var(--scritto-found-line); }
 </style></head><body><div id="scritto-email">` + withQuotesCollapsed(bodyHTML) + `</div></body></html>`
 }
 
@@ -120,12 +122,18 @@ func emailInAppColors(theme *ui.Theme) string {
 		resolved := theme.Resolve(color)
 		return fmt.Sprintf("#%02x%02x%02x", resolved.R, resolved.G, resolved.B)
 	}
-	link := "#2f6bff"
-	if theme.Dark {
-		link = "#7aa5ff"
+	link := hex(colors.primary)
+	if link == hex(colors.foreground) {
+		link = hex(colors.warn)
 	}
 	selection := cssColor(theme.Resolve(colors.selection))
-	return fmt.Sprintf(`(function (dark, text, muted, link, card, selection) {
+	tint := theme.Resolve(colors.selection)
+	found := cssColor(tint.Alpha(0.5))
+	if theme.Dark {
+		found = cssColor(tint.Alpha(0.62))
+	}
+	foundLine := cssColor(tint.Alpha(1))
+	return fmt.Sprintf(`(function (dark, text, muted, link, card, selection, found, foundLine) {
   const root = document.getElementById('scritto-email');
   if (!root) return;
   let selectionStyle = document.getElementById('scritto-selection');
@@ -148,6 +156,33 @@ func emailInAppColors(theme *ui.Theme) string {
   const lightness = (c) => (Math.max(c.r, c.g, c.b) + Math.min(c.r, c.g, c.b)) / 510;
   const isColored = (c) => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) > 40;
   if (!window.scrittoOriginalColors) {
+    for (const quoted of root.querySelectorAll('details.scritto-quote mark.scritto-found, blockquote mark.scritto-found')) {
+      quoted.replaceWith(...quoted.childNodes);
+    }
+    const address = /\b(?:https?:\/\/|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]]/gi;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const withAddresses = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      address.lastIndex = 0;
+      if (!node.parentElement.closest('a, style, script') && address.test(node.nodeValue)) withAddresses.push(node);
+    }
+    for (const node of withAddresses) {
+      const value = node.nodeValue;
+      const pieces = document.createDocumentFragment();
+      let last = 0;
+      address.lastIndex = 0;
+      for (const match of value.matchAll(address)) {
+        pieces.append(value.slice(last, match.index));
+        const anchor = document.createElement('a');
+        anchor.href = match[0].toLowerCase().startsWith("www.") ? "https://" + match[0] : match[0];
+        anchor.textContent = match[0];
+        pieces.append(anchor);
+        last = match.index + match[0].length;
+      }
+      pieces.append(value.slice(last));
+      node.replaceWith(pieces);
+    }
     window.scrittoOriginalColors = [...root.querySelectorAll('*')].map((element) => {
       const style = getComputedStyle(element);
       return { element, inline: element.getAttribute('style'), color: parse(style.color), background: parse(style.backgroundColor), hasImage: style.backgroundImage !== 'none',
@@ -159,13 +194,12 @@ func emailInAppColors(theme *ui.Theme) string {
       measureAsked = true;
       requestAnimationFrame(() => { measureAsked = false; location.href = 'scritto:measure'; });
     }).observe(root);
-    for (const quote of root.querySelectorAll('details.scritto-quote')) {
-      if (quote.querySelector('mark')) quote.classList.add('scritto-has-match');
-    }
   }
   root.style.setProperty('--scritto-text', text);
   root.style.setProperty('--scritto-muted', muted);
   root.style.setProperty('--scritto-link', link);
+  root.style.setProperty('--scritto-found', found);
+  root.style.setProperty('--scritto-found-line', foundLine);
   const backgroundOf = new Map();
   const inColoredBox = new Set();
   const withLightness = (c, wanted) => {
@@ -197,16 +231,16 @@ func emailInAppColors(theme *ui.Theme) string {
     if (keepsOwnColors) { inColoredBox.add(element); continue; }
     const color = original.color;
     if (!color || element.closest('mark')) continue;
-    if (isColored(color)) {
-      element.style.setProperty('color', withLightness(color, dark ? [0.6, 0.9] : [0.12, 0.5]), 'important');
-    } else if (element.tagName === 'A') {
+    if (element.closest('a')) {
       element.style.setProperty('color', link, 'important');
+    } else if (isColored(color)) {
+      element.style.setProperty('color', withLightness(color, dark ? [0.6, 0.9] : [0.12, 0.5]), 'important');
     } else {
       const stands = Math.abs(lightness(color) - lightness(background)) >= 0.45;
       element.style.setProperty('color', stands ? text : muted, 'important');
     }
   }
-})(%t, %q, %q, %q, %q, %q)`, theme.Dark, hex(colors.foreground), hex(colors.mutedForeground), link, hex(colors.card), selection)
+})(%t, %q, %q, %q, %q, %q, %q, %q)`, theme.Dark, hex(colors.foreground), hex(colors.mutedForeground), link, hex(colors.card), selection, found, foundLine)
 }
 
 // markPassagesScript marks passages in the email: those linked to a to-do, note or event (pressing one opens

@@ -24,7 +24,7 @@ func (finding conversationFinding) isOn() bool {
 
 var conversationFind *ui.Signal[conversationFinding]
 
-// foundMessageIDs are the conversation's emails with the find bar's words, searched in all their text.
+// foundMessageIDs are the conversation's emails with the find bar's words in their own text, not in what they quote.
 var foundMessageIDs *ui.Signal[[]string]
 
 // conversationFindInput is the find bar's field, which Cmd+F focuses.
@@ -52,7 +52,7 @@ func matchesConversationFind(message core.ConversationMessage) bool {
 		return false
 	}
 	if strings.TrimSpace(finding.text) != "" {
-		return slices.Contains(foundMessageIDs.Get(), message.MessageID) || hasSearchWords(message, wordsOf(finding.text))
+		return slices.Contains(foundMessageIDs.Get(), message.MessageID)
 	}
 	return true
 }
@@ -68,6 +68,7 @@ func conversationFindBar() {
 		found, err := store.scritto.FindInConversation(shown().ConversationID, text)
 		reportProblem(err)
 		foundMessageIDs.Set(append([]string{}, found...))
+		ui.Untrack(func() bool { openFoundMessages(found); return true })
 	})
 	ui.Effect(func() {
 		if !conversationFind.Get().isOn() && typed.Peek() != "" {
@@ -76,15 +77,24 @@ func conversationFindBar() {
 	})
 	closeWithEscape(func() bool { return conversationFind.Peek().isOn() }, func() { conversationFind.Set(conversationFinding{}) })
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-		ui.Row().Style(s.Height(30), s.Width(300), s.Shrink(1), s.Align(s.Center), s.Gap(8), s.Radius(radius), s.BorderWidth(1),
-			s.BorderColor(colors.border), s.Background(colors.card), s.Padding(0, 4, 0, 10)).Children(func() {
-			icon("search", 13, colors.mutedForeground)
+		ui.Row().Style(s.Height(36), s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(0, 8, 0, 10), s.Radius(radius),
+			s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Overflow(s.Clip)).Children(func() {
+			icon("search", 14, colors.mutedForeground)
 			conversationFindInput = ui.TextInputBase(typed).Placeholder("Find in this conversation").Label("Find in this conversation").
-				Style(s.Height(26), s.Grow(1), s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
+				Style(s.Height(28), s.Grow(1), s.MinWidth(60), s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 			ui.Show(func() bool { return conversationFind.Get().isOn() }, func() {
+				ui.Text(func() string {
+					matching := 0
+					for _, message := range shown().Messages {
+						if matchesFilters(message) {
+							matching++
+						}
+					}
+					return itoa(matching) + " of " + itoa(len(shown().Messages))
+				}).Style(textStyle(12.5, colors.faint), s.NoWrap(true))
 				ui.ButtonBase().Label("Clear the find").OnClick(func() { conversationFind.Set(conversationFinding{}) }).Style(s.Width(22), s.Height(22),
-					s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(colors.hover))).Children(func() {
-					icon("close", 11, colors.mutedForeground)
+					s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Hover(s.Background(colors.muted))).Children(func() {
+					icon("close", 12, colors.mutedForeground)
 				})
 			})
 		})
@@ -93,24 +103,38 @@ func conversationFindBar() {
 			finding := conversationFind.Peek()
 			finding.onlyWithAttachments = !finding.onlyWithAttachments
 			conversationFind.Set(finding)
-		}).Style(chipFaceStyle(attachmentsOn), s.Height(30)).Children(func() {
+		}).Style(findChipStyle(attachmentsOn)).Children(func() {
 			chipIcon("attachment", attachmentsOn)
 			chipFaceText(func() string { return "Attachment" }, attachmentsOn)
 		})
 		senderChip()
-		ui.Spacer()
-		ui.Show(func() bool { return conversationFind.Get().isOn() }, func() {
-			ui.Text(func() string {
-				matching := 0
-				for _, message := range shown().Messages {
-					if matchesFilters(message) {
-						matching++
-					}
-				}
-				return itoa(matching) + " of " + itoa(len(shown().Messages)) + " match"
-			}).Style(textStyle(12.5, colors.mutedForeground))
-		})
 	})
+}
+
+// findChipStyle is the inbox's filter field look, for the toggles beside the find field.
+func findChipStyle(isOn func() bool) s.Attr {
+	return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Height(36), s.Gap(6), s.Radius(radius), s.BorderWidth(1), s.Padding(0, 12),
+		s.NoShrink(true), s.Dynamic(func() s.Attr {
+			if isOn() {
+				return s.Of(s.Background(colors.selected), s.BorderColor(colors.input))
+			}
+			return s.Of(s.Background(colors.control), s.BorderColor(colors.input), s.Hover(s.Background(colors.hover)))
+		}))
+}
+
+// openFoundMessages opens the emails the find bar's words are in, so the words show.
+func openFoundMessages(found []string) {
+	if len(found) == 0 {
+		return
+	}
+	ids := slices.Clone(openMessageIDs.Peek())
+	for _, id := range found {
+		if !slices.Contains(ids, id) {
+			readMessage(id)
+			ids = append(ids, id)
+		}
+	}
+	openMessageIDs.Set(ids)
 }
 
 // senderChip picks one of the conversation's senders.
@@ -126,8 +150,11 @@ func senderChip() {
 		}
 		return "From"
 	}
-	trigger := chipFace(label, "people", isOn, isOpen)
-	trigger.Style(s.Height(30))
+	trigger := ui.ButtonBase().Label(label).OnClick(func() { isOpen.Set(!isOpen.Peek()) }).Style(findChipStyle(isOn)).Children(func() {
+		chipIcon("people", isOn)
+		chipFaceText(label, isOn)
+		icon("chevronDown", 13, colors.mutedForeground)
+	})
 	menuPopover(trigger, isOpen, 240, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 4}, func(close func()) {
 		choose := func(address string) func() {
 			return func() {

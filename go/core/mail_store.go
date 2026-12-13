@@ -303,6 +303,24 @@ func withoutQuotedMail(text string) string {
 	return strings.TrimSpace(quotedMailStart.ReplaceAllString(text, ""))
 }
 
+// BeforeQuotedMail is the text of a reply before the earlier mail it quotes, from its "On … wrote:" line
+// or the first line starting with ">".
+func BeforeQuotedMail(text string) string {
+	return beforeQuotedMail(text)
+}
+
+func beforeQuotedMail(text string) string {
+	if place := quotedMailStart.FindStringIndex(text); place != nil {
+		text = text[:place[0]]
+	}
+	if place := quotedLine.FindStringIndex(text); place != nil {
+		text = text[:place[0]]
+	}
+	return text
+}
+
+var quotedLine = regexp.MustCompile(`(?m)^[ \t]*>`)
+
 // cutOffHTMLCode is an HTML code that an older preview cut in half at its end.
 var cutOffHTMLCode = regexp.MustCompile(`&#?[a-zA-Z0-9]{0,8}$`)
 

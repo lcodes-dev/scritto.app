@@ -8,6 +8,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"scritto/core"
 )
 
 const columnWidth = 800
@@ -47,6 +49,29 @@ func icon(name string, size float32, color s.Color) ui.Element {
 
 func heading(text any, size float32) s.Attr {
 	return s.Of(s.Font(headingFont), s.FontSize(size), s.FontWeight(s.Semibold), s.TextColor(colors.foreground))
+}
+
+// shownTitle is a title as lists show it: one pasted with web addresses shows its words and the site.
+func shownTitle(title string) string {
+	if strings.Contains(title, "://") || strings.Contains(title, "www.") {
+		return core.TitleFromPassage(title)
+	}
+	return title
+}
+
+// titleSize is smaller for a long title, or one in capitals, so it takes fewer lines.
+func titleSize(title string, size float32) float32 {
+	length := len([]rune(title))
+	if strings.ToUpper(title) == title && strings.ToLower(title) != title {
+		length = length * 3 / 2
+	}
+	switch {
+	case length > 110:
+		return size * 0.72
+	case length > 60:
+		return size * 0.82
+	}
+	return size
 }
 
 func textStyle(size float32, color s.Color) s.Attr {
