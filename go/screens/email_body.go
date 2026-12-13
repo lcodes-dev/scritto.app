@@ -104,7 +104,8 @@ func pageForEmailBody(bodyHTML string) string {
   a { color: var(--scritto-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px;
     text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); overflow-wrap: anywhere; }
   a:hover { text-decoration-color: currentColor; }
-  mark.scritto-found { color: inherit; border-radius: 2px; background: var(--scritto-found); box-shadow: inset 0 -1.5px 0 var(--scritto-found-line); }
+  mark.scritto-found { color: var(--scritto-found-line) !important; border-radius: 3px; padding: 0 2px; margin: 0 -2px;
+    background: var(--scritto-found); font-weight: 600 !important; }
 </style></head><body><div id="scritto-email">` + withQuotesCollapsed(bodyHTML) + `</div></body></html>`
 }
 
@@ -124,12 +125,13 @@ func emailInAppColors(theme *ui.Theme) string {
 	}
 	link := hex(colors.link)
 	selection := cssColor(theme.Resolve(colors.selection))
-	tint := theme.Resolve(colors.selection)
-	found := cssColor(tint.Alpha(0.5))
-	if theme.Dark {
-		found = cssColor(tint.Alpha(0.62))
+	// Found words are on the theme's link colour, a bright and full one, with text that reads on it.
+	found := hex(colors.link)
+	bright := theme.Resolve(colors.link)
+	foundLine := "#ffffff"
+	if 0.2126*float64(bright.R)+0.7152*float64(bright.G)+0.0722*float64(bright.B) > 150 {
+		foundLine = "#14110f"
 	}
-	foundLine := cssColor(tint.Alpha(1))
 	return fmt.Sprintf(`(function (dark, text, muted, link, card, selection, found, foundLine) {
   const root = document.getElementById('scritto-email');
   if (!root) return;
