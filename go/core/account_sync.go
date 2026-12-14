@@ -193,6 +193,9 @@ func (scritto *Scritto) finishSyncPass(accountID string) error {
 	if err := recordAccountSyncResult(scritto.changes, accountID, nil); err != nil {
 		return err
 	}
+	if err := scritto.checkSendersOfOlderMail(); err != nil {
+		return err
+	}
 	if err := scritto.lookUpMissingBrandLogos(); err != nil {
 		return err
 	}

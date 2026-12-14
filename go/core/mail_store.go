@@ -86,8 +86,8 @@ func saveNewMessage(runner sqlRunner, vaultFolder string, message newMessage) (s
 	if _, err := runner.Exec(`INSERT INTO messages (id, account_id, conversation_id, mailbox, server_folder, server_uid, message_id_header,
                                replied_to_message_ids, sender_name, sender_address, recipients, recipient_addresses,
                                subject, preview, received_at, is_read, has_attachments, has_remote_images,
-                               raw_message_file, bundle_guess, sender_is_verified)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)`,
+                               raw_message_file, bundle_guess, sender_is_verified, sender_was_checked)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, 1)`,
 		messageID, message.accountID, conversationID, message.mailbox, message.serverFolder, message.serverUID, messageIDHeader,
 		strings.Join(repliedTo, " "), senderName, senderAddress, allNames(parsed.To()), recipientAddresses,
 		subject, previewOf(bodyText), receivedAt, message.isRead, parsed.HasAttachments(), hasRemoteImages(bodyHTML),
