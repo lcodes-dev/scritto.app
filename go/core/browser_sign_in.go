@@ -319,7 +319,9 @@ func freshAccessToken(ctx context.Context, provider *BrowserSignInProvider, refr
 	if err != nil {
 		return FreshToken{}, err
 	}
-	fresh := FreshToken{AccessToken: tokens.AccessToken, ExpiresAt: time.Now().Add(time.Duration(tokens.ExpiresIn) * time.Second)}
+	// Round(0) keeps only the wall clock: Go's own clock stops while a Mac sleeps, so a token kept
+	// overnight would still look fresh by it.
+	fresh := FreshToken{AccessToken: tokens.AccessToken, ExpiresAt: time.Now().Round(0).Add(time.Duration(tokens.ExpiresIn) * time.Second)}
 	if tokens.RefreshToken != nil && *tokens.RefreshToken != refreshToken {
 		fresh.NewRefreshToken = tokens.RefreshToken
 	}

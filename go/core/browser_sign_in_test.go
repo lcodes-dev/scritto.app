@@ -71,6 +71,9 @@ func TestAnAccessTokenIsUsedUntilAMinuteBeforeItExpires(t *testing.T) {
 	}
 	expectEqual(t, fresh(), "token-1")
 	expectEqual(t, fresh(), "token-1")
+	if expiry := scritto.accessTokens["account"].ExpiresAt.String(); strings.Contains(expiry, "m=") {
+		t.Errorf("the expiry %s goes by Go's own clock, which stops while the computer sleeps", expiry)
+	}
 	scritto.accessTokens["account"] = FreshToken{AccessToken: "token-1", ExpiresAt: time.Now().Add(50 * time.Second)}
 	expectEqual(t, fresh(), "token-2")
 	expectEqual(t, fresh(), "token-3")

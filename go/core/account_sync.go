@@ -6,7 +6,9 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"scritto/imap"
@@ -234,8 +236,25 @@ func (scritto *Scritto) signInToServer(ctx context.Context, accountID string) (*
 	if err != nil {
 		return nil, err
 	}
-	return connectAndSignIn(ctx, server, signIn)
+	client, err := connectAndSignIn(ctx, server, signIn)
+	if err != nil && signIn.IsAccessToken && errors.Is(err, errSignInRefused) {
+		// The provider may have ended the access token early: sign in once more with a new one.
+		scritto.forgetAccessToken(accountID)
+		if signIn, err = scritto.signInFor(ctx, accountID, server.Provider); err != nil {
+			return nil, err
+		}
+		client, err = connectAndSignIn(ctx, server, signIn)
+	}
+	return client, err
 }
+
+func (scritto *Scritto) forgetAccessToken(accountID string) {
+	scritto.lock.Lock()
+	delete(scritto.accessTokens, accountID)
+	scritto.lock.Unlock()
+}
+
+var errSignInRefused = errors.New("The server didn't accept the sign-in")
 
 // connectAndSignIn reaches a server on this computer (a bridge app, or a test server) with
 // STARTTLS when it offers it, else without TLS; every other server with TLS.
@@ -251,7 +270,7 @@ func connectAndSignIn(ctx context.Context, server MailServer, signIn SignIn) (*i
 	}
 	if err != nil {
 		client.Close()
-		return nil, errors.New("The server didn't accept the sign-in: " + err.Error())
+		return nil, fmt.Errorf("%w: %s", errSignInRefused, strings.TrimPrefix(err.Error(), errSignInRefused.Error()+": "))
 	}
 	return client, nil
 }
@@ -272,7 +291,7 @@ func (scritto *Scritto) freshAccessToken(ctx context.Context, provider *BrowserS
 	scritto.lock.Lock()
 	kept, isKept := scritto.accessTokens[accountID]
 	scritto.lock.Unlock()
-	if isKept && time.Until(kept.ExpiresAt) > time.Minute {
+	if isKept && kept.ExpiresAt.Round(0).Sub(time.Now().Round(0)) > time.Minute {
 		return kept.AccessToken, nil
 	}
 	refreshToken, err := scritto.secrets.Read(accountID)
