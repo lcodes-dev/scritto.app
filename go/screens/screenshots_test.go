@@ -226,6 +226,14 @@ func TestTakeScreenshots(t *testing.T) {
 		store.goToPage(settingsPage)
 		save("07-settings")
 		store.goToPage(connectionsPage)
+		tt.Frame()
+		withSignIn := connectionsScreen.Peek()
+		withSignIn.ServicesToAdd = append([]core.ServiceToAdd{}, withSignIn.ServicesToAdd...)
+		for index := range withSignIn.ServicesToAdd {
+			withSignIn.ServicesToAdd[index].CanSignIn = withSignIn.ServicesToAdd[index].Service != "jira"
+		}
+		connectionsScreen.Set(withSignIn)
+		tt.Frame()
 		save("07-settings-connections")
 		store.goToPage(claudeCodeAndCodexPage)
 		save("07-settings-claude-code")

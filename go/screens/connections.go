@@ -33,7 +33,7 @@ func connectionsView() {
 				})
 				ui.Show(func() bool { return len(connectionsScreen.Get().ServicesToAdd) > 0 }, func() {
 					sectionLabel("Add a connection", nil, "")
-					ui.Row().Style(s.Wrap(true), s.Gap(12)).Children(func() {
+					ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Start)).Children(func() {
 						ui.For(func() []core.ServiceToAdd { return connectionsScreen.Get().ServicesToAdd }, wholeKey[core.ServiceToAdd], serviceToConnect)
 					})
 				})
@@ -133,6 +133,40 @@ func serviceToConnect(service core.ServiceToAdd) {
 			store.readScreensOnDisplay()
 		})
 	}
+	userCode := ui.NewSignal("")
+	isWaiting := ui.NewSignal(false)
+	signIn := func() {
+		if isWaiting.Peek() {
+			return
+		}
+		isWaiting.Set(true)
+		problem.Set("")
+		context := ui.Current()
+		go func() {
+			started, err := store.scritto.StartConnectionSignIn(store.ctx, service.Service)
+			if err != nil {
+				context.Post(func() { isWaiting.Set(false); problem.Set(err.Error()) })
+				return
+			}
+			context.Post(func() {
+				userCode.Set(started.UserCode)
+				if started.UserCode != "" {
+					context.Clipboard().SetText(started.UserCode)
+				}
+				context.OpenURL(started.Page)
+			})
+			err = store.scritto.FinishConnectionSignIn(store.ctx, started)
+			context.Post(func() {
+				isWaiting.Set(false)
+				userCode.Set("")
+				if err != nil {
+					problem.Set(err.Error())
+				}
+				readConnectionsAndAiApps()
+				store.readScreensOnDisplay()
+			})
+		}()
+	}
 	ui.Column().Style(s.MinWidth(300), s.Grow(1), s.Basis(0), s.Overflow(s.Clip), s.Radius(16), s.BorderWidth(1), s.BorderColor(colors.border),
 		s.Background(colors.card)).Children(func() {
 		ui.Row().Style(s.Gap(12), s.Padding(12, 16)).Children(func() {
@@ -140,10 +174,36 @@ func serviceToConnect(service core.ServiceToAdd) {
 			ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
 				ui.Text(service.Name).Style(textStyle(14, colors.foreground), s.FontWeight(s.Semibold))
 				ui.Text(service.Imports).Style(textStyle(12.5, colors.mutedForeground))
+				if service.CanSignIn {
+					ui.Show(func() bool { return !isOpen.Get() }, func() {
+						ui.ButtonBase().Label("Use a token instead").OnClick(func() { isOpen.Set(true) }).Style(s.AlignSelf(s.Start), s.MarginTop(2)).Children(func() {
+							ui.Text("Use a token instead").Style(textStyle(12.5, colors.faint), s.Underline(true))
+						})
+					})
+				}
 			})
 			ui.Show(func() bool { return !isOpen.Get() }, func() {
-				button("Connect "+service.Name, func() { isOpen.Set(true) }, buttonOptions{shortLabel: "Connect"})
+				if !service.CanSignIn {
+					button("Connect "+service.Name, func() { isOpen.Set(true) }, buttonOptions{shortLabel: "Connect"})
+					return
+				}
+				ui.Dynamic(func() {
+					label := "Sign in"
+					if isWaiting.Get() {
+						label = "Waiting…"
+					}
+					button(label, signIn, buttonOptions{hint: "Sign in with " + service.Name + " in your browser"})
+				})
 			})
+		})
+		ui.Show(func() bool { return userCode.Get() != "" && !isOpen.Get() }, func() {
+			ui.Column().Style(rowBorder(), s.Gap(4), s.Padding(12, 16)).Children(func() {
+				ui.Text("Type this code on GitHub's page. It's copied, so you can paste it.").Style(textStyle(12.5, colors.mutedForeground))
+				ui.Text(userCode.Get).Style(s.FontSize(22), s.FontWeight(s.Semibold), s.TextColor(colors.foreground), s.LetterSpacing(2))
+			})
+		})
+		ui.Show(func() bool { return problem.Get() != "" && !isOpen.Get() }, func() {
+			ui.Column().Style(rowBorder(), s.Padding(12, 16)).Children(func() { problemText(problem, s.Of()) })
 		})
 		ui.Show(isOpen.Get, func() {
 			ui.Column().Style(rowBorder(), s.Gap(12), s.Padding(12, 16)).Children(func() {
@@ -170,3 +230,4 @@ func serviceToConnect(service core.ServiceToAdd) {
 		})
 	})
 }
+

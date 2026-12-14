@@ -82,6 +82,8 @@ type ServiceToAdd struct {
 	TokenPage string `json:"tokenPage"`
 	// NeedsSite: Jira asks for the site and the account's email address too.
 	NeedsSite bool `json:"needsSite"`
+	// CanSignIn: it connects by signing in in the browser, with the token as the other way.
+	CanSignIn bool `json:"canSignIn"`
 }
 
 type NewConnection struct {
@@ -157,6 +159,7 @@ func readConnectionsScreen(runner sqlRunner, now time.Time) (ConnectionsScreen, 
 				Imports:   service.Imports,
 				TokenPage: service.TokenPage,
 				NeedsSite: service.APIAddress == "",
+				CanSignIn: CanSignInTo(service.ID),
 			})
 		}
 	}

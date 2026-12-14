@@ -5,6 +5,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -518,14 +519,34 @@ func (scritto *Scritto) ReadConnectionsScreen() (ConnectionsScreen, error) {
 	return readConnectionsScreen(scritto.screens, scritto.now())
 }
 
+// StartConnectionSignIn begins signing in to GitHub, Linear or Todoist: the browser opens Page.
+func (scritto *Scritto) StartConnectionSignIn(ctx context.Context, service string) (*ConnectionSignIn, error) {
+	return startConnectionSignIn(ctx, service)
+}
+
+// FinishConnectionSignIn waits for the person in the browser, then imports the open items and keeps the connection.
+func (scritto *Scritto) FinishConnectionSignIn(ctx context.Context, signIn *ConnectionSignIn) error {
+	tokens, err := signIn.finish(ctx)
+	if err != nil {
+		return err
+	}
+	return scritto.addConnectionWith(ctx, NewConnection{Service: signIn.Service}, authorizationOf(signIn.Service, tokens), tokens.kept())
+}
+
 // AddConnection checks the token by importing the open items, then keeps the connection.
 func (scritto *Scritto) AddConnection(ctx context.Context, newConnection NewConnection) error {
+	token := strings.TrimSpace(newConnection.Token)
+	return scritto.addConnectionWith(ctx, newConnection, token, token)
+}
+
+// addConnectionWith imports with authorization, then keeps the connection with secret.
+func (scritto *Scritto) addConnectionWith(ctx context.Context, newConnection NewConnection, authorization string, secret string) error {
 	serverAddress, err := serverAddressOf(newConnection)
 	if err != nil {
 		return err
 	}
 	items, err := fetchOpenItems(ctx, newConnection.Service, serverAddress, newConnection.UserName,
-		strings.TrimSpace(newConnection.Token), dateOf(scritto.now()).String())
+		authorization, dateOf(scritto.now()).String())
 	if err != nil {
 		return err
 	}
@@ -533,7 +554,7 @@ func (scritto *Scritto) AddConnection(ctx context.Context, newConnection NewConn
 	if err != nil {
 		return err
 	}
-	if err := scritto.secrets.Save(connectionID, newConnection.Token); err != nil {
+	if err := scritto.secrets.Save(connectionID, secret); err != nil {
 		return err
 	}
 	if err := keepImportedTodos(scritto.changes, connectionID, items, scritto.now()); err != nil {
@@ -557,11 +578,12 @@ func (scritto *Scritto) SyncConnection(ctx context.Context, connectionID string)
 	if err != nil {
 		return err
 	}
-	token, err := scritto.secrets.Read(connectionID)
-	if err != nil {
-		return err
+	token, err := scritto.connectionAuthorization(ctx, connectionID, service)
+	var items []ImportedItem
+	fetchError := err
+	if err == nil {
+		items, fetchError = fetchOpenItems(ctx, service, serverAddress, userName, token, dateOf(scritto.now()).String())
 	}
-	items, fetchError := fetchOpenItems(ctx, service, serverAddress, userName, strings.TrimSpace(token), dateOf(scritto.now()).String())
 	var problem *string
 	if fetchError != nil {
 		text := fetchError.Error()
@@ -574,6 +596,31 @@ func (scritto *Scritto) SyncConnection(ctx context.Context, connectionID string)
 	}
 	scritto.announceChange()
 	return fetchError
+}
+
+// connectionAuthorization is the pasted token, or the signed-in one, refreshed when it's about to run out.
+func (scritto *Scritto) connectionAuthorization(ctx context.Context, connectionID string, service string) (string, error) {
+	secret, err := scritto.secrets.Read(connectionID)
+	if err != nil {
+		return "", err
+	}
+	kept, isSignedIn := strings.CutPrefix(secret, signedInTokenPrefix)
+	if !isSignedIn {
+		return strings.TrimSpace(secret), nil
+	}
+	var tokens connectionTokens
+	if err := json.Unmarshal([]byte(kept), &tokens); err != nil {
+		return "", err
+	}
+	if tokens.ExpiresAt != 0 && tokens.ExpiresAt-scritto.now().Unix() < 300 {
+		if tokens, err = refreshConnectionTokens(ctx, service, tokens); err != nil {
+			return "", err
+		}
+		if err := scritto.secrets.Save(connectionID, tokens.kept()); err != nil {
+			return "", err
+		}
+	}
+	return authorizationOf(service, tokens), nil
 }
 
 func (scritto *Scritto) ReadTodoScreen(listID *string) (TodoScreen, error) {

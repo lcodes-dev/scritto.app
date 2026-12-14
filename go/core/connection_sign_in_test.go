@@ -1,0 +1,37 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+)
+
+func TestSigningInToAServiceWithPKCEKeepsItsTokens(t *testing.T) {
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		request.ParseForm()
+		if request.Form.Get("code") != "the-code" || request.Form.Get("code_verifier") == "" || request.Form.Has("client_secret") {
+			response.WriteHeader(400)
+			fmt.Fprint(response, `{"error":"invalid_grant"}`)
+			return
+		}
+		fmt.Fprint(response, `{"access_token":"access","refresh_token":"refresh","expires_in":86399}`)
+	}))
+	defer tokenServer.Close()
+	signIn, err := startPKCESignIn("linear", "Linear", "https://linear.example/authorize", tokenServer.URL, "client", url.Values{"scope": {"read"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := url.Parse(signIn.Page)
+	expectEqual(t, page.Query().Get("redirect_uri"), connectionRedirectAddress)
+	go http.Get(connectionRedirectAddress + "?code=the-code&state=" + page.Query().Get("state"))
+	tokens, err := signIn.finish(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectEqual(t, tokens.RefreshToken, "refresh")
+	expectEqual(t, authorizationOf("linear", tokens), "Bearer access")
+	expectEqual(t, authorizationOf("todoist", tokens), "access")
+}

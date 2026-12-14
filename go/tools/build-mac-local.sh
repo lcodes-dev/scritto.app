@@ -16,6 +16,9 @@ set +a
 MYGO_LDFLAGS="-X scritto/core.googleClientID=${SCRITTO_GOOGLE_CLIENT_ID:-}\
  -X scritto/core.googleClientSecret=${SCRITTO_GOOGLE_CLIENT_SECRET:-}\
  -X scritto/core.microsoftClientID=${SCRITTO_MICROSOFT_CLIENT_ID:-}\
+ -X scritto/core.githubClientID=${SCRITTO_GITHUB_CLIENT_ID:-}\
+ -X scritto/core.linearClientID=${SCRITTO_LINEAR_CLIENT_ID:-}\
+ -X scritto/core.todoistClientID=${SCRITTO_TODOIST_CLIENT_ID:-}\
  -X scritto/core.licencePublicKey=6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw\
  -X scritto/core.licenceServer=http://localhost:8000" \
 	go run github.com/egoist/mygo/cmd/mygo build -skip-dmg -skip-notarize
