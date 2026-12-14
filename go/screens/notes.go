@@ -123,7 +123,8 @@ func noteItems(groups []core.NoteGroup, openNoteID string) []noteItem {
 		items = append(items, noteItem{kind: "label", title: group.Title, count: len(group.Rows)})
 		for index, row := range group.Rows {
 			if row.NoteID == openNoteID {
-				items = append(items, noteItem{kind: "open", row: row})
+				// Only the id: a row changed by the note's own saving would make the editor anew and lose what is typed.
+				items = append(items, noteItem{kind: "open", row: core.NoteRow{NoteID: row.NoteID}})
 				continue
 			}
 			isFirst := index == 0 || group.Rows[index-1].NoteID == openNoteID
@@ -282,12 +283,43 @@ func noteEditor() {
 	}
 	separator := func() { ui.Box().Style(s.Width(1), s.Height(16), s.Margin(0, 4), s.Background(colors.border)) }
 	ui.Column().Style(s.Gap(12), s.Padding(20, 24, 20, 32)).Children(func() {
+		// The header: the formatting buttons in the middle, as in the email editor, and Close; below it, what the note is tied to.
 		ui.Row().Style(s.Gap(8)).Children(func() {
-			ui.Dynamic(func() {
-				note := shownNote.Get()
-				if note == nil {
-					return
-				}
+			ui.Box().Style(s.Grow(1), s.Basis(0))
+			ui.Row().Style(s.Gap(2)).Children(func() {
+				editorButton("Bold (⌘B)", "B", "", s.FontWeight(s.Bold), func() bool { return formatting.Get().Bold == richtext.FormatOn }, run(doc.ToggleBold))
+				editorButton("Italic (⌘I)", "I", "", s.Italic(true), func() bool { return formatting.Get().Italic == richtext.FormatOn }, run(doc.ToggleItalic))
+				editorButton("Highlight", "H", "", s.Of(s.FontWeight(s.Semibold), s.Background(colors.warnSoft), s.Radius(3), s.Padding(0, 4)),
+					func() bool { return formatting.Get().Attributes.Tag == highlightTag }, run(toggleHighlight))
+				separator()
+				editorButton("Heading", "H", "", s.FontWeight(s.Semibold), func() bool { return paragraph().Heading == 2 }, run(func() {
+					if paragraph().Heading == 2 {
+						doc.SetHeading(0)
+					} else {
+						doc.SetHeading(2)
+					}
+				}))
+				editorButton("Body text", "Aa", "", s.FontWeight(s.Semibold), func() bool { return paragraph().Heading == 0 && paragraph().List == richtext.NoList },
+					run(func() {
+						doc.SetHeading(0)
+						if list := paragraph().List; list != richtext.NoList {
+							doc.ToggleList(list)
+						}
+					}))
+				separator()
+				editorButton("Bullets", "", "list", s.Of(), func() bool { return paragraph().List == richtext.Bullets }, run(func() { doc.ToggleList(richtext.Bullets) }))
+				editorButton("Checklist", "", "todo", s.Of(), func() bool { return paragraph().List == richtext.Tasks }, run(func() { doc.ToggleList(richtext.Tasks) }))
+			})
+			ui.Row().Style(s.Grow(1), s.Basis(0), s.Justify(s.End)).Children(func() {
+				button("Close", closeNote, buttonOptions{icon: "close", look: quiet, hideLabel: true})
+			})
+		})
+		ui.Dynamic(func() {
+			note := shownNote.Get()
+			if note == nil || (note.Email == nil && len(note.Events) == 0) {
+				return
+			}
+			ui.Row().Style(s.Gap(8), s.Wrap(true), s.GapY(6)).Children(func() {
 				for _, event := range note.Events {
 					linkedPart("calendar", event.Title+" "+event.Detail, func() { store.openLinked(func() { showEvent(event.ID) }) })
 				}
@@ -295,35 +327,9 @@ func noteEditor() {
 					linkedPart("mail", email.Subject, func() { store.openLinked(func() { store.showConversation(email.ConversationID) }) })
 				}
 			})
-			ui.Spacer()
-			button("Close", closeNote, buttonOptions{icon: "close", look: quiet, hideLabel: true})
-		})
-		ui.Row().Style(s.AlignSelf(s.End), s.Gap(2), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.background), s.Padding(2)).Children(func() {
-			editorButton("Heading", "H", "", s.FontWeight(s.Semibold), func() bool { return paragraph().Heading == 2 }, run(func() {
-				if paragraph().Heading == 2 {
-					doc.SetHeading(0)
-				} else {
-					doc.SetHeading(2)
-				}
-			}))
-			editorButton("Body text", "Aa", "", s.FontWeight(s.Semibold), func() bool { return paragraph().Heading == 0 && paragraph().List == richtext.NoList },
-				run(func() {
-					doc.SetHeading(0)
-					if list := paragraph().List; list != richtext.NoList {
-						doc.ToggleList(list)
-					}
-				}))
-			separator()
-			editorButton("Bullets", "", "list", s.Of(), func() bool { return paragraph().List == richtext.Bullets }, run(func() { doc.ToggleList(richtext.Bullets) }))
-			editorButton("Checklist", "", "todo", s.Of(), func() bool { return paragraph().List == richtext.Tasks }, run(func() { doc.ToggleList(richtext.Tasks) }))
-			separator()
-			editorButton("Bold", "B", "", s.FontWeight(s.Bold), func() bool { return formatting.Get().Bold == richtext.FormatOn }, run(doc.ToggleBold))
-			editorButton("Italic", "I", "", s.Italic(true), func() bool { return formatting.Get().Italic == richtext.FormatOn }, run(doc.ToggleItalic))
-			editorButton("Highlight", "H", "", s.Of(s.FontWeight(s.Semibold), s.Background(colors.warnSoft), s.Radius(3), s.Padding(0, 4)),
-				func() bool { return formatting.Get().Attributes.Tag == highlightTag }, run(toggleHighlight))
 		})
 		ui.Box().Style(s.MinHeight(160)).Children(func() {
-			richtext.EditorBase(doc, richtext.EditorOptions{Label: "Note", Placeholder: "Write, or start a line with “TODO:”", Font: sansFont,
+			richtext.EditorBase(doc, richtext.EditorOptions{Label: "Note text", Placeholder: "Write, or start a line with “TODO:”", Font: sansFont,
 				FontSize: 14.5, LineHeight: 22.0 / 14.5, Theme: noteEditorTheme(), OnChange: saveSoon,
 				OnLink: func(address string) { ui.Current().OpenURL(address) }}).Style(s.PaddingBottom(24)).OnFocusLeave(saveNow)
 		})

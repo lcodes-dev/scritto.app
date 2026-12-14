@@ -189,7 +189,8 @@ func todoItems(groups []core.TodoGroup, openTodoID string) []todoItem {
 		items = append(items, todoItem{kind: "label", group: group})
 		for index, row := range group.Rows {
 			if row.TodoID == openTodoID {
-				items = append(items, todoItem{kind: "open", row: row})
+				// Only the id: a row changed by the to-do's own saving would make the panel anew and lose what is typed.
+				items = append(items, todoItem{kind: "open", row: core.TodoRow{TodoID: row.TodoID}})
 				continue
 			}
 			isFirst := index == 0 || group.Rows[index-1].TodoID == openTodoID

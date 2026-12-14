@@ -76,7 +76,7 @@ func todoPanel() {
 				}).Tooltip("Puts an hour for it in the calendar")
 			})
 		})
-		ui.TextAreaBase(notes).Lines(2, 20).OnChange(saveText).Placeholder("Add notes").Label("Notes").Style(s.MarginLeft(32), s.MinHeight(44), s.Radius(8),
+		ui.TextAreaBase(notes).Lines(2, 20).OnChange(saveText).Placeholder("Add notes").Label("To-do notes").Style(s.MarginLeft(32), s.MinHeight(44), s.Radius(8),
 			s.Padding(6, 8), s.FontSize(14), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint),
 			s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 		ui.Box().Style(s.MarginLeft(32)).Children(func() { todoSteps(todo) })
