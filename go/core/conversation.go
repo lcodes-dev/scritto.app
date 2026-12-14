@@ -552,7 +552,9 @@ func readMeetingInEmail(runner sqlRunner, messageID string, now time.Time) (*Mee
 	}
 	if meeting.IsInCalendar {
 		_, err = queryOptional(runner, `SELECT events.id, calendars.name FROM events JOIN calendars ON calendars.id = events.calendar_id
-                 WHERE events.uid = (SELECT uid FROM invitations WHERE id = ?1) AND events.deleted_at IS NULL LIMIT 1`,
+                 WHERE (events.uid = (SELECT uid FROM invitations WHERE id = ?1)
+                        OR events.from_message_id = (SELECT message_id FROM invitations WHERE id = ?1))
+                   AND events.deleted_at IS NULL LIMIT 1`,
 			[]any{meeting.InvitationID}, &meeting.EventID, &meeting.CalendarName)
 		if err != nil {
 			return nil, err

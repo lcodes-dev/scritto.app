@@ -199,7 +199,8 @@ func insertEvent(runner sqlRunner, calendarID string, title string, startsAt int
 func insertEventFromInvitation(runner sqlRunner, invitation eventFromInvitation) (string, error) {
 	// An event already there with the same UID is the one this invitation is: no second copy.
 	var eventID string
-	found, err := queryOptional(runner, "SELECT id FROM events WHERE uid = ?1 AND deleted_at IS NULL", []any{invitation.uid}, &eventID)
+	found, err := queryOptional(runner, "SELECT id FROM events WHERE (uid = ?1 OR from_message_id = ?2) AND deleted_at IS NULL",
+		[]any{invitation.uid, invitation.messageID}, &eventID)
 	if err != nil || found {
 		return eventID, err
 	}

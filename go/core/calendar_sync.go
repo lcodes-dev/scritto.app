@@ -315,6 +315,21 @@ func uploadCalendarChanges(ctx context.Context, scritto *Scritto, accountID stri
 		}
 		icalText := calendarTextFor(upload.event, upload.icalText, time.Now())
 		newETag, changedOnTheServer, err := uploadEvent(ctx, address, icalText, etag, signIn)
+		if errors.As(err, &refused) && upload.remoteAddress == nil && upload.icalText == "" {
+			// Google keeps the meetings Gmail found in mail under their own ID, out of sight, and refuses a second
+			// event with it: the event goes up with an ID of its own.
+			upload.event.uid = newUlid() + "@scritto.app"
+			if address, err = newEventAddress(upload.calendarAddress, upload.event.uid); err != nil {
+				return false, err
+			}
+			icalText = calendarTextFor(upload.event, upload.icalText, time.Now())
+			newETag, changedOnTheServer, err = uploadEvent(ctx, address, icalText, etag, signIn)
+			if err == nil {
+				if _, err = scritto.changes.Exec("UPDATE events SET uid = ?2 WHERE id = ?1", upload.eventID, upload.event.uid); err != nil {
+					return false, err
+				}
+			}
+		}
 		if errors.As(err, &refused) {
 			_, err = scritto.changes.Exec("UPDATE events SET needs_upload = 0, upload_problem = ?2 WHERE id = ?1", upload.eventID, refused.Error())
 			if err != nil {

@@ -13,6 +13,7 @@ import (
 // notInACalendarYet is an SQL condition on an invitation called invitations.
 const notInACalendarYet = `
     invitations.uid NOT IN (SELECT uid FROM events WHERE deleted_at IS NULL)
+    AND invitations.message_id NOT IN (SELECT from_message_id FROM events WHERE deleted_at IS NULL AND from_message_id IS NOT NULL)
     AND (SELECT mailbox FROM messages WHERE id = invitations.message_id) != 'trash'`
 
 func saveInvitations(runner sqlRunner, messageID string, parsed *mailmessage.Message) error {

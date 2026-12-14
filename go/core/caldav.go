@@ -325,7 +325,9 @@ func refusalOf(response *http.Response) error {
 	if response.StatusCode == http.StatusUnauthorized {
 		return errors.New("The calendar server didn't accept the sign-in. Check the password.")
 	}
-	return eventRefusedError{status: response.Status}
+	answer, _ := io.ReadAll(io.LimitReader(response.Body, 8192))
+	log.Printf("calendar server refused a change: %s %s", response.Status, strings.Join(strings.Fields(string(answer)), " "))
+	return eventRefusedError{status: response.Status + calendarServerReason(answer)}
 }
 
 // uploadEvent saves an event: over the version Scritto has (etag), or as a new one.
