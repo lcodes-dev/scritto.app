@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"testing"
+	"time"
 )
 
 func typedLaterLabel(t *testing.T, words string) string {
@@ -50,5 +51,19 @@ func TestTypedAmountsCountFromNow(t *testing.T) {
 func TestWordsThatAreNotAFutureTimeGiveNothing(t *testing.T) {
 	for _, typed := range []string{"someday", "25:00", "in 2 fortnights", ""} {
 		expectEqual(t, typedLaterLabel(t, typed), "")
+	}
+}
+
+func TestLaterUnderstandsOtherLanguages(t *testing.T) {
+	now := thursdayMorning(t)
+	for typed, after := range map[string]time.Duration{"tra 2 minuti": 2 * time.Minute, "in 2 hours": 2 * time.Hour, "dans 3 heures": 3 * time.Hour} {
+		choice := typedLaterTime(typed, now)
+		if choice == nil {
+			t.Fatalf("%q not understood", typed)
+		}
+		expectEqual(t, choice.Until, now.Add(after).Truncate(time.Minute).Unix())
+	}
+	if typedLaterTime("domani alle 15", now) == nil || typedLaterTime("banana", now) != nil {
+		t.Fatal("domani alle 15 or banana read wrongly")
 	}
 }

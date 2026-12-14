@@ -279,6 +279,15 @@ func TestTakeScreenshots(t *testing.T) {
 		if !tt.HasText("Open") {
 			t.Fatal("adding the meeting shows no Open")
 		}
+		if err := tt.Click("Later"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		save("02-later-menu")
+		tt.Type("tra 2 minuti")
+		tt.Advance(100 * time.Millisecond)
+		save("02-later-typed")
+		tt.Key(0, ui.KeyEscape)
 		tt.Key(0, ui.KeyEscape)
 		tt.Key(0, ui.KeyEscape)
 		tt.Key(ui.Cmd, ui.Key4)

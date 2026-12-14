@@ -43,6 +43,9 @@ func typedLaterTime(typed string, now time.Time) *LaterChoice {
 	typed = strings.ToLower(strings.TrimSpace(typed))
 	words := strings.Fields(typed)
 	moment, found := laterMomentOf(words, now)
+	if !found {
+		moment, found = momentInAnyLanguage(typed, now)
+	}
 	if !found || !moment.After(now) {
 		return nil
 	}
@@ -74,6 +77,27 @@ func laterMomentOf(words []string, now time.Time) (time.Time, bool) {
 		return atClockTime(nextWeekday(today, 5), laterMorning, now), true
 	}
 	return dayAndTime(words, now)
+}
+
+// momentInAnyLanguage reads times as typed in the languages Scritto knows: "tra 2 minuti", "domani alle 15".
+func momentInAnyLanguage(typed string, now time.Time) (time.Time, bool) {
+	when := readTypedWhen(typed, now)
+	if strings.TrimSpace(when.wordsLeft) != "" || (when.day == nil && when.time == nil) {
+		return time.Time{}, false
+	}
+	day := dateOf(now)
+	if when.day != nil {
+		day = *when.day
+	}
+	clock := laterMorning
+	if when.time != nil {
+		clock = *when.time
+	}
+	moment := atClockTime(day, clock, now)
+	if when.day == nil && !moment.After(now) {
+		moment = atClockTime(day.addDays(1), clock, now)
+	}
+	return moment, true
 }
 
 func laterChoice(name string, moment time.Time, now time.Time) LaterChoice {

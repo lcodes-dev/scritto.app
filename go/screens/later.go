@@ -93,11 +93,32 @@ func laterPopover(conversationID string, look buttonLook) {
 	trigger := popupTrigger("Later", "later", look, isOpen, false)
 	ui.Popover(trigger, isOpen, func(panel ui.Element) {
 		keepLetterKeysOutOf(panel)
-		panel.Style(popoverPanelStyle(300))
-		typedTimeChoices("Type when it comes back", choose)
-		popoverDivider()
-		pickedDayAndTime("Time it comes back", choose)
+		panel.Style(popoverPanelStyle(280))
+		typed := ui.NewSignal("")
+		ui.TextInput(typed).Placeholder("tomorrow 3pm, in 2 hours, tra 2 minuti").
+			OnSubmit(func() {
+				if choice := typedChoice(typed.Peek()); choice != nil {
+					choose(*choice)
+				}
+			}).Label("Type when it comes back").AutoFocus().Style(s.MarginBottom(4), s.Height(32), s.Radius(radius), s.BorderWidth(1),
+			s.BorderColor(colors.border), s.Background(colors.background), s.Padding(0, 8), s.FontSize(13), s.TextColor(colors.foreground),
+			s.PlaceholderColor(colors.faint))
+		ui.For(func() []core.LaterChoice { return laterMenuChoices(typed.Get()) }, wholeKey[core.LaterChoice], func(choice core.LaterChoice) {
+			popoverRow(choice.Name, choice.TimeLabel, "", func() { choose(choice) })
+		})
 	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 6})
+}
+
+// laterMenuChoices: the typed time when the words make one, otherwise Later today and Tomorrow.
+func laterMenuChoices(typed string) []core.LaterChoice {
+	choices := store.scritto.ReadLaterChoices(typed)
+	if strings.TrimSpace(typed) != "" {
+		if choice := typedChoice(typed); choice != nil {
+			return []core.LaterChoice{*choice}
+		}
+		return nil
+	}
+	return choices[:min(2, len(choices))]
 }
 
 func (store *appStore) putConversationOff(conversationID string, choice core.LaterChoice) {
