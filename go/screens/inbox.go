@@ -413,7 +413,7 @@ func inboxRowContent(row core.InboxRow, label string, unread bool) {
 	).Children(func() {
 		// Which account it came to, as a bar in the account's colour, when there is more than one.
 		ui.Show(func() bool { return store.filters.Get().AccountID == nil && len(store.sidebar.Get().Accounts) > 1 }, func() {
-			ui.Box().Style(s.Width(4), s.Height(30), s.Radius(2), s.Background(s.Hex(row.AccountColor)))
+			ui.Box().Style(s.Width(2), s.Height(24), s.Radius(1), s.Background(s.Hex(row.AccountColor).Alpha(0.85)))
 		})
 		ui.Box().Style(s.Width(8), s.Align(s.Center)).Children(func() {
 			if unread {
