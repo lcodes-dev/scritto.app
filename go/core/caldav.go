@@ -5,10 +5,12 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -161,16 +163,30 @@ func findCalendarHome(ctx context.Context, startAddress string, signIn CalendarS
 	}
 	wellKnown := start.ResolveReference(&url.URL{Path: "/.well-known/caldav"})
 	var principal *url.URL
+	var firstProblem error
 	for _, candidate := range []*url.URL{start, wellKnown} {
-		if found, err := findPropertyAddress(ctx, candidate, signIn, davNamespace, "current-user-principal"); err == nil {
+		found, err := findPropertyAddress(ctx, candidate, signIn, davNamespace, "current-user-principal")
+		if err == nil {
 			principal = found
 			break
 		}
+		if firstProblem == nil {
+			firstProblem = err
+		}
 	}
+	if errors.Is(firstProblem, errCalendarSignInRefused) {
+		return nil, firstProblem
+	}
+	// Google answers at its start address without naming a principal: that address is the principal.
 	if principal == nil {
-		return nil, fmt.Errorf("No calendars were found at %s. Check the address and the password.", startAddress)
+		principal = start
 	}
-	return findPropertyAddress(ctx, principal, signIn, caldavNamespace, "calendar-home-set")
+	home, err := findPropertyAddress(ctx, principal, signIn, caldavNamespace, "calendar-home-set")
+	if err != nil {
+		log.Printf("no calendars found at %s: %v, then %v", startAddress, firstProblem, err)
+		return nil, errors.New("No calendars were found for this account.")
+	}
+	return home, nil
 }
 
 // calendarsInHome are the calendars of events kept at the calendar home.
@@ -447,14 +463,29 @@ func sendDav(ctx context.Context, method string, address *url.URL, signIn Calend
 			continue
 		}
 		if response.StatusCode == http.StatusUnauthorized {
-			return nil, "", errors.New("The calendar server didn't accept the sign-in. Check the password.")
+			return nil, "", errCalendarSignInRefused
 		}
 		if response.StatusCode >= 400 {
-			return nil, "", fmt.Errorf("the calendar server answered %s", response.Status)
+			return nil, "", fmt.Errorf("The calendar server answered %s%s", response.Status, calendarServerReason(text))
 		}
 		return address, string(text), readError
 	}
 	return nil, "", fmt.Errorf("%s sends to other addresses too many times.", address)
+}
+
+var errCalendarSignInRefused = errors.New("The calendar server didn't accept the sign-in.")
+
+// calendarServerReason is the message in a server's error answer, as ": message", or "".
+func calendarServerReason(answer []byte) string {
+	var googleError struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(answer, &googleError) == nil && googleError.Error.Message != "" {
+		return ": " + googleError.Error.Message
+	}
+	return ""
 }
 
 func signInRequest(request *http.Request, signIn CalendarSignIn) {
