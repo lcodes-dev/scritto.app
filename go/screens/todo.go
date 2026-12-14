@@ -380,7 +380,7 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 		bottom = 1
 		corners[2], corners[3] = 14, 14
 	}
-	ui.Row().Style(s.Gap(12), s.MinHeight(56), s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
+	ui.Row().Group().Style(s.Gap(12), s.MinHeight(56), s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
 		s.Background(colors.card), s.Padding(8, 16), s.Hover(s.Background(colors.muted)), s.Dynamic(func() s.Attr {
 			if shownTodo.Get() != nil {
 				return s.Opacity(0.6)
@@ -415,7 +415,16 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 			}
 			ui.Text(whenLabel).Style(textStyle(12.5, colour))
 		}
+		ui.Row().Style(s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1))).Children(func() {
+			deleteTodoButton(row.TodoID, row.Title)
+		})
 	})
+}
+
+// deleteTodoButton deletes a to-do or reminder; Undo brings it back.
+func deleteTodoButton(todoID string, title string) {
+	button("Delete "+title, func() { store.perform(core.UserAction{Type: "deleteTodo", TodoID: todoID}) },
+		buttonOptions{icon: "trash", look: quiet, hideLabel: true})
 }
 
 func sourcePart(iconName string, text string, isLink bool) {

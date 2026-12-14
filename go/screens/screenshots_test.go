@@ -59,6 +59,19 @@ func TestTakeScreenshots(t *testing.T) {
 			}
 		}
 		save("01-today")
+		if err := tt.Hover("Delete Call mum"); err != nil {
+			t.Fatal(err)
+		}
+		save("01-today-row-actions")
+		if err := tt.Click("Delete Call mum"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(200 * time.Millisecond)
+		save("01-today-deleted")
+		if err := tt.Click("Undo"); err != nil {
+			t.Fatal(err)
+		}
+		tt.MoveTo(ui.Point{})
 		pages := []struct {
 			key  ui.Key
 			name string
@@ -67,6 +80,13 @@ func TestTakeScreenshots(t *testing.T) {
 			tt.Key(ui.Cmd, shown.key)
 			save(shown.name)
 		}
+		tt.Key(ui.Cmd, ui.Key3)
+		tt.Frame()
+		if err := tt.Hover("Delete Renew the domain"); err != nil {
+			t.Fatal(err)
+		}
+		save("03-todo-row-actions")
+		tt.MoveTo(ui.Point{})
 		tt.Key(ui.Cmd, ui.Key2)
 		tt.Frame()
 		if err := tt.Hover("Sara Monti"); err != nil {

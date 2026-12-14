@@ -264,6 +264,7 @@ func planItem(plan core.PlanRow, today core.TodayScreen) {
 		timeLabel:       timeLabel,
 		onOpen:          func() { showTodo(plan.ID) },
 		actions: func() {
+			deleteTodoButton(plan.ID, plan.Title)
 			button(moveLabel, moveOn, buttonOptions{look: quiet})
 			button("Done", markDone, buttonOptions{look: primary})
 		},
