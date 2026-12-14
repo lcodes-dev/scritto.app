@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -36,6 +37,13 @@ type ConnectionSignIn struct {
 	// UserCode is what the person types on GitHub's page.
 	UserCode string
 	finish   func(ctx context.Context) (connectionTokens, error)
+}
+
+// finishTimeout ends a sign-in nobody will finish, freeing the address it listens on.
+func (signIn *ConnectionSignIn) finishTimeout() {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	signIn.finish(ctx)
 }
 
 // connectionTokens are kept as the connection's secret, after "oauth:", when they came from a sign-in.
@@ -243,4 +251,46 @@ func jsonNumber(value any) int {
 	var number int
 	fmt.Sscan(jsonText(value), &number)
 	return number
+}
+
+// ProbeConnectionSignIns starts each sign-in as far as it goes without the person: GitHub hands out a
+// code, Linear and Todoist show their sign-in page or say what's wrong with the app's registration.
+func ProbeConnectionSignIns(ctx context.Context) []string {
+	results := []string{}
+	for _, service := range []string{"github", "linear", "todoist"} {
+		if !CanSignInTo(service) {
+			results = append(results, service+": no client id in this build")
+			continue
+		}
+		signIn, err := startConnectionSignIn(ctx, service)
+		if err != nil {
+			results = append(results, service+": "+err.Error())
+			continue
+		}
+		if service == "github" {
+			results = append(results, fmt.Sprintf("github: device code given, page %s", signIn.Page))
+			continue
+		}
+		request, _ := http.NewRequestWithContext(ctx, "GET", signIn.Page, nil)
+		request.Header.Set("User-Agent", browserUserAgent)
+		client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		response, err := client.Do(request)
+		if err != nil {
+			results = append(results, service+": can't be reached")
+		} else {
+			body := make([]byte, 4000)
+			read, _ := io.ReadFull(response.Body, body)
+			response.Body.Close()
+			text := strings.ToLower(string(body[:read]))
+			hint := ""
+			for _, word := range []string{"invalid", "redirect", "client", "error", "not found"} {
+				if index := strings.Index(text, word); index >= 0 && hint == "" {
+					hint = strings.Join(strings.Fields(string(body[max(0, index-60):min(read, index+120)])), " ")
+				}
+			}
+			results = append(results, fmt.Sprintf("%s: %d %s %s", service, response.StatusCode, response.Header.Get("Location"), hint))
+		}
+		signIn.finishTimeout()
+	}
+	return results
 }

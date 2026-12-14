@@ -105,6 +105,13 @@ func newStore(scritto *core.Scritto) *appStore {
 func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 	c := ui.Current()
 	c.Post(store.readScreensOnDisplay)
+	if os.Getenv("SCRITTO_PROBE_SIGN_IN") != "" {
+		go func() {
+			for _, line := range core.ProbeConnectionSignIns(ctx) {
+				log.Print("sign-in probe: " + line)
+			}
+		}()
+	}
 	if opens := os.Getenv("SCRITTO_TEST_NOTIFICATION"); opens != "" {
 		go func() {
 			if err := showNotification(opens, "Scritto", "Notifications work: press to open "+opens); err == nil {
