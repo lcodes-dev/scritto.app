@@ -7,8 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -217,13 +220,65 @@ func (scritto *Scritto) AddPasswordAccount(ctx context.Context, newAccount NewPa
 	}
 	scritto.announceChange()
 	scritto.startSyncingAccount(accountID)
+	if newAccount.AddCalendar && newAccount.Provider == "icloud" {
+		go scritto.addCalendarOfMailAccount(ctx, NewCalendarAccount{Provider: "icloud", UserName: server.SignInName, Password: newAccount.Password})
+	}
 	return nil
+}
+
+// addCalendarOfMailAccount brings in the calendar that comes with a mail account. When it can't, the
+// mail is there all the same, and the calendar can still be added on the Calendar page.
+func (scritto *Scritto) addCalendarOfMailAccount(ctx context.Context, newAccount NewCalendarAccount) {
+	if known, err := findCalendarAccount(scritto.changes, newAccount.Provider, newAccount.UserName); err != nil || known != "" {
+		return
+	}
+	if err := scritto.AddCalendarAccount(ctx, newAccount); err != nil {
+		log.Printf("the calendar of %s didn't come in: %v", newAccount.UserName, err)
+	}
+}
+
+// addGoogleCalendarAccount keeps the Google calendar of this address with the refresh token that opens it, and syncs it.
+func (scritto *Scritto) addGoogleCalendarAccount(ctx context.Context, emailAddress string, refreshToken string) error {
+	accountID, err := findCalendarAccount(scritto.changes, "google", emailAddress)
+	if err != nil {
+		return err
+	}
+	if accountID == "" {
+		serverAddress := calendarStartAddress("google", emailAddress, "")
+		if accountID, err = insertCalendarAccount(scritto.changes, "google", serverAddress, emailAddress); err != nil {
+			return err
+		}
+	}
+	if err := scritto.secrets.Save(accountID, refreshToken); err != nil {
+		return err
+	}
+	scritto.forgetAccessToken(accountID)
+	return scritto.SyncCalendarAccountOnce(ctx, accountID)
 }
 
 // StartBrowserSignIn returns the address of the provider's sign-in page ("gmail", "outlook" or
 // "google-calendar"), to open in the browser.
 func (scritto *Scritto) StartBrowserSignIn(provider string) (string, error) {
 	return scritto.startSignInWith(provider, nil)
+}
+
+// StartBrowserSignInWithCalendar is StartBrowserSignIn for a mail account that also brings in its
+// calendar, where the provider has one (Gmail).
+func (scritto *Scritto) StartBrowserSignInWithCalendar(provider string, withCalendar bool) (string, error) {
+	if provider != gmailSignIn.Provider || !withCalendar {
+		return scritto.StartBrowserSignIn(provider)
+	}
+	signIn, err := startSignIn(&gmailWithCalendarSignIn, nil)
+	if err != nil {
+		return "", err
+	}
+	scritto.lock.Lock()
+	if scritto.browserSignIn != nil {
+		scritto.browserSignIn.replace()
+	}
+	scritto.browserSignIn = signIn
+	scritto.lock.Unlock()
+	return signIn.SignInPage, nil
 }
 
 func (scritto *Scritto) startSignInWith(provider string, emailAddress *string) (string, error) {
@@ -263,20 +318,7 @@ func (scritto *Scritto) FinishBrowserSignIn(ctx context.Context) error {
 		return err
 	}
 	if provider.Provider == googleCalendarSignIn.Provider {
-		accountID, err := findCalendarAccount(scritto.changes, "google", account.EmailAddress)
-		if err != nil {
-			return err
-		}
-		if accountID == "" {
-			serverAddress := calendarStartAddress("google", account.EmailAddress, "")
-			if accountID, err = insertCalendarAccount(scritto.changes, "google", serverAddress, account.EmailAddress); err != nil {
-				return err
-			}
-		}
-		if err := scritto.secrets.Save(accountID, account.RefreshToken); err != nil {
-			return err
-		}
-		return scritto.SyncCalendarAccountOnce(ctx, accountID)
+		return scritto.addGoogleCalendarAccount(ctx, account.EmailAddress, account.RefreshToken)
 	}
 	// Signing in again to an account already here gives it the new token.
 	known, err := findAccount(scritto.changes, account.EmailAddress, provider.Provider)
@@ -297,6 +339,13 @@ func (scritto *Scritto) FinishBrowserSignIn(ctx context.Context) error {
 	}
 	scritto.announceChangeByPerson()
 	scritto.startSyncingAccount(accountID)
+	if slices.Contains(strings.Fields(account.GrantedScopes), googleCalendarSignIn.neededScope) {
+		go func() {
+			if err := scritto.addGoogleCalendarAccount(ctx, account.EmailAddress, account.RefreshToken); err != nil {
+				log.Printf("the Google calendar of %s didn't come in: %v", account.EmailAddress, err)
+			}
+		}()
+	}
 	return nil
 }
 

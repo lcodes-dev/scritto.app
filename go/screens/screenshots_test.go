@@ -209,11 +209,26 @@ func TestTakeScreenshots(t *testing.T) {
 		save("07-settings-rules")
 		store.goToPage(senderAddressesPage)
 		save("07-settings-addresses")
+		store.goToPage(addAccountPage)
+		save("07-add-account")
+		for _, provider := range []string{"Gmail", "iCloud"} {
+			if err := tt.Click(provider); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			save("07-add-account-" + strings.ToLower(provider))
+			if err := tt.Click("Back"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+		}
+		store.goToPage(senderAddressesPage)
+		tt.Frame()
 		opened := []struct {
 			key   ui.Key
 			click string
 			name  string
-		}{{ui.Key4, "Design review, 10:00–11:00", "04-calendar-event"}, {ui.Key5, "Call with Kiko", "05-notes-open"}}
+		}{{ui.Key4, "Call with Kiko, 15:00–15:45, Google Meet", "04-calendar-event"}, {ui.Key5, "Call with Kiko", "05-notes-open"}}
 		for _, shown := range opened {
 			tt.Key(ui.Cmd, shown.key)
 			tt.Frame()

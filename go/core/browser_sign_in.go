@@ -94,6 +94,13 @@ var googleCalendarSignIn = func() BrowserSignInProvider {
 	return provider
 }()
 
+// gmailWithCalendarSignIn also asks for the Google calendar, which comes in with the mail.
+var gmailWithCalendarSignIn = func() BrowserSignInProvider {
+	provider := gmailSignIn
+	provider.scopes = gmailSignIn.scopes + " " + googleCalendarSignIn.neededScope
+	return provider
+}()
+
 func browserSignInProviderNamed(provider string) *BrowserSignInProvider {
 	for _, known := range []*BrowserSignInProvider{&gmailSignIn, &outlookSignIn, &googleCalendarSignIn} {
 		if known.Provider == provider {
@@ -130,6 +137,8 @@ func (signIn *SignInInProgress) replace() {
 type SignedInAccount struct {
 	EmailAddress string
 	RefreshToken string
+	// GrantedScopes are those the person allowed, separated by spaces.
+	GrantedScopes string
 }
 
 type FreshToken struct {
@@ -307,7 +316,11 @@ func finishSignIn(ctx context.Context, signIn *SignInInProgress) (SignedInAccoun
 	if tokens.RefreshToken == nil {
 		return SignedInAccount{}, errors.New("The sign-in didn't allow Scritto to keep reading the mail.")
 	}
-	return SignedInAccount{EmailAddress: *emailAddress, RefreshToken: *tokens.RefreshToken}, nil
+	granted := signIn.Provider.scopes
+	if tokens.Scope != nil {
+		granted = *tokens.Scope
+	}
+	return SignedInAccount{EmailAddress: *emailAddress, RefreshToken: *tokens.RefreshToken, GrantedScopes: granted}, nil
 }
 
 func freshAccessToken(ctx context.Context, provider *BrowserSignInProvider, refreshToken string) (FreshToken, error) {

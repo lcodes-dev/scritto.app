@@ -240,7 +240,7 @@ func addDemoPlans(runner sqlRunner, now time.Time) error {
 	for _, event := range events {
 		if _, err := runner.Exec(`INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, time_zone, location, repeat_rule,
                                  from_message_id, alert_minutes_before, updated_at)
-             VALUES (?1, ?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 10, unixepoch())`,
+             VALUES (?1, ?2, 'demo-' || ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 10, unixepoch())`,
 			newUlid(), event.calendarID, event.title, event.startsAt, event.startsAt+event.minutes*60, zoneName(now),
 			event.location, event.repeatRule, event.fromMessageID); err != nil {
 			return err

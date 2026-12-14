@@ -24,6 +24,8 @@ type NewPasswordAccount struct {
 	// SMTPHost is only for "imap".
 	SMTPHost string `json:"smtpHost"`
 	SMTPPort int    `json:"smtpPort"`
+	// AddCalendar also brings in the account's calendar, where the provider has one on the same password.
+	AddCalendar bool `json:"addCalendar"`
 }
 
 // MailServer is where an account's mail is and how to sign in to it.
@@ -114,6 +116,9 @@ func removeAccount(database *sql.DB, accountID string) ([]string, error) {
 			return err
 		}
 		const ofItsMessages = "IN (SELECT id FROM messages WHERE account_id = ?1)"
+		if err := removeSampleEventsWithTheDemo(transaction, accountID); err != nil {
+			return err
+		}
 		for _, statement := range []string{
 			"DELETE FROM message_search WHERE message_id " + ofItsMessages,
 			"DELETE FROM pending_changes WHERE target " + ofItsMessages,
@@ -129,6 +134,25 @@ func removeAccount(database *sql.DB, accountID string) ([]string, error) {
 		return nil
 	})
 	return rawMessageFiles, err
+}
+
+// removeSampleEventsWithTheDemo: removing the demo mail also takes its sample events, and its
+// calendars where nothing else was put in them.
+func removeSampleEventsWithTheDemo(runner sqlRunner, accountID string) error {
+	var isDemo bool
+	if _, err := queryOptional(runner, "SELECT provider = 'demo' FROM accounts WHERE id = ?1", []any{accountID}, &isDemo); err != nil || !isDemo {
+		return err
+	}
+	for _, statement := range []string{
+		"DELETE FROM events WHERE uid LIKE 'demo-%' AND remote_address IS NULL",
+		`DELETE FROM calendars WHERE calendar_account_id IS NULL AND ((name = 'Work' AND colour = '#2f6bff') OR (name = 'Personal' AND colour = '#16a34a'))
+           AND NOT EXISTS (SELECT 1 FROM events WHERE events.calendar_id = calendars.id)`,
+	} {
+		if _, err := runner.Exec(statement); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bringBackAccount: after signing in again, the account syncs again, its problem cleared.

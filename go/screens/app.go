@@ -160,6 +160,8 @@ func partsOf(shown page) pageParts {
 		return pageParts{name: "Rules", view: rulesView}
 	case senderAddressesPage:
 		return pageParts{view: senderAddressesView}
+	case addAccountPage:
+		return pageParts{view: func() { addAccountView(false) }}
 	}
 	return pageParts{}
 }

@@ -324,6 +324,7 @@ func passwordForm(providerID string, onBack func()) {
 	smtpPort := ui.NewSignal("465")
 	isChecking := ui.NewSignal(false)
 	problem := ui.NewSignal("")
+	withCalendar := ui.NewSignal(true)
 	addAccount := func() {
 		if isChecking.Peek() {
 			return
@@ -334,6 +335,7 @@ func passwordForm(providerID string, onBack func()) {
 			Provider: providerID, EmailAddress: emailAddress.Peek(), Password: password.Peek(),
 			IMAPHost: imapHost.Peek(), IMAPPort: portOr(imapPort.Peek(), 993),
 			SMTPHost: smtpHost.Peek(), SMTPPort: portOr(smtpPort.Peek(), 465),
+			AddCalendar: providerID == "icloud" && withCalendar.Peek(),
 		}
 		store.inBackground(func() error { return store.scritto.AddPasswordAccount(store.ctx, newAccount) }, func(found string) {
 			isChecking.Set(false)
@@ -362,6 +364,9 @@ func passwordForm(providerID string, onBack func()) {
 			serverRow("SMTP server", smtpHost, "smtp.example.com", "SMTP port", smtpPort)
 		}
 		ui.Text(passwordHints[providerID]).Style(textStyle(12.5, colors.mutedForeground))
+		if providerID == "icloud" {
+			calendarTooRow(withCalendar, "Also add the iCloud calendar")
+		}
 		problemText(problem, s.Of())
 		ui.Row().Style(s.Gap(8), s.Justify(s.End), s.PaddingTop(8)).Children(func() {
 			button("Back", onBack, buttonOptions{})
@@ -372,6 +377,18 @@ func passwordForm(providerID string, onBack func()) {
 				}
 				button(label, addAccount, buttonOptions{look: confirm})
 			})
+		})
+	})
+}
+
+// calendarTooRow is the switch that brings in the account's calendar with its mail. The calendar can
+// be hidden or removed later on the Calendar page, and the mail stays.
+func calendarTooRow(isOn *ui.Signal[bool], label string) {
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.PaddingTop(4)).Children(func() {
+		smallSwitch(isOn, label)
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Text(label).Style(textStyle(13, colors.foreground))
+			ui.Text("You can hide or remove it later on the Calendar page; the mail stays.").Style(textStyle(12, colors.mutedForeground))
 		})
 	})
 }
@@ -392,7 +409,11 @@ func portOr(typed string, otherwise int) int {
 
 // signInInBrowser opens the provider's sign-in page and waits for the browser to come back.
 func (store *appStore) signInInBrowser(providerID string, done func(problem string)) {
-	address, err := store.scritto.StartBrowserSignIn(providerID)
+	store.signInInBrowserWithCalendar(providerID, false, done)
+}
+
+func (store *appStore) signInInBrowserWithCalendar(providerID string, withCalendar bool, done func(problem string)) {
+	address, err := store.scritto.StartBrowserSignInWithCalendar(providerID, withCalendar)
 	if err != nil {
 		done(err.Error())
 		return
@@ -412,6 +433,7 @@ func (store *appStore) signInInBrowser(providerID string, done func(problem stri
 func browserSignIn(providerID string, onBack func()) {
 	isWaiting := ui.NewSignal(false)
 	problem := ui.NewSignal("")
+	withCalendar := ui.NewSignal(true)
 	company := "Microsoft"
 	name := "Outlook"
 	if providerID == "gmail" {
@@ -420,7 +442,7 @@ func browserSignIn(providerID string, onBack func()) {
 	}
 	signIn := func() {
 		isWaiting.Set(true)
-		store.signInInBrowser(providerID, func(found string) {
+		store.signInInBrowserWithCalendar(providerID, withCalendar.Peek(), func(found string) {
 			problem.Set(found)
 			isWaiting.Set(false)
 		})
@@ -433,6 +455,9 @@ func browserSignIn(providerID string, onBack func()) {
 			}
 			return company + "'s sign-in page opens in your browser. Scritto never sees your password."
 		}).Style(textStyle(13.5, colors.foreground))
+		if providerID == "gmail" {
+			calendarTooRow(withCalendar, "Also add the Google calendar")
+		}
 		problemText(problem, s.Of())
 		ui.Row().Style(s.Gap(8), s.Justify(s.End), s.PaddingTop(8)).Children(func() {
 			button("Back", onBack, buttonOptions{})
