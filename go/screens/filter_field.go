@@ -68,8 +68,6 @@ func filterPlaceholder() string {
 	switch {
 	case filters.ShowsSpam:
 		return "Filter spam…"
-	case filters.ShowsDone:
-		return "Filter done mail…"
 	case filters.Bundle != nil:
 		return "Filter " + strings.ToLower(inboxScreen.Get().Title) + "…"
 	case filters.AccountID != nil:
@@ -78,14 +76,15 @@ func filterPlaceholder() string {
 	return "Filter inbox… try from:anna or is:unread"
 }
 
-// filterBar is under a mail list's title: the filter field, the Unread toggle and the switch
-// between the mail, the done mail and the spam.
+// filterBar is under a mail list's title: the filter field, then toggles for unread mail only,
+// done mail too, and spam instead.
 func filterBar() {
 	ui.Row().Style(s.Height(64), s.NoShrink(true), s.Justify(s.Center), s.BorderWidth(1, 0, 1, 0), s.BorderColor(colors.input)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MaxWidth(columnWidth+48), s.Padding(0, 24), s.Align(s.Center), s.Gap(8)).Children(func() {
 			filterField()
 			unreadToggle()
-			mailSwitch()
+			doneToggle()
+			spamToggle()
 		})
 	})
 }
@@ -108,26 +107,40 @@ func unreadToggle() {
 	})
 }
 
-func mailSwitch() {
-	ui.Row().Style(s.Height(36), s.NoShrink(true), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Padding(3)).Children(func() {
-		isSpam := func() bool { return store.filters.Get().ShowsSpam }
-		isDone := func() bool { return store.filters.Get().ShowsDone }
-		show := func(done bool, spam bool) func() {
-			return func() {
-				changeFilters(func(filters *core.InboxFilters) { filters.ShowsDone, filters.ShowsSpam = done, spam })
-			}
-		}
-		mailToggle("Mail", func() bool { return !isSpam() && !isDone() }, show(false, false))
-		mailToggle("Done", isDone, show(true, false))
-		mailToggle("Spam", isSpam, show(false, true))
+// doneToggle shows the done mail too, in the inbox, its bundles and searches alike; the choice is kept.
+func doneToggle() {
+	isOn := func() bool { return store.filters.Get().ShowsDone && !store.filters.Get().ShowsSpam }
+	filterToggle("Done", "done", "Show done mail too", isOn, func() { showDoneMail(!isOn()) })
+}
+
+func showDoneMail(showsDone bool) {
+	reportProblem(store.scritto.KeepInboxShowsDone(showsDone))
+	changeFilters(func(filters *core.InboxFilters) { filters.ShowsDone, filters.ShowsSpam = showsDone, false })
+}
+
+// spamToggle lists the spam instead of the rest.
+func spamToggle() {
+	isOn := func() bool { return store.filters.Get().ShowsSpam }
+	filterToggle("Spam", "spam", "Show spam instead", isOn, func() {
+		changeFilters(func(filters *core.InboxFilters) { filters.ShowsSpam = !filters.ShowsSpam })
 	})
 }
 
-func mailToggle(label string, isChosen func() bool, onPress func()) {
-	ui.ButtonBase().Label("Show "+strings.ToLower(label)).AccessSelected(isChosen).OnClick(onPress).Style(s.Height(28), s.Justify(s.Center), s.Radius(6),
-		s.Padding(0, 11), s.Hover(s.Background(colors.hover)), s.When(isChosen, s.Background(colors.primarySoft))).Children(func() {
+func filterToggle(label string, iconName string, hint string, isOn func() bool, onPress func()) {
+	ui.ButtonBase().Label(hint).Tooltip(hint).AccessSelected(isOn).OnClick(onPress).Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(36), s.Gap(6), s.Padding(0, 11), s.NoShrink(true), s.Radius(radius),
+		s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Hover(s.Background(colors.muted)),
+		s.When(isOn, s.Of(s.Background(colors.primarySoft), s.BorderColor(colors.primarySoft))),
+	).Children(func() {
+		ui.Dynamic(func() {
+			colour := colors.mutedForeground
+			if isOn() {
+				colour = colors.primarySoftForeground
+			}
+			icon(iconName, 15, colour)
+		})
 		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(colors.mutedForeground),
-			s.When(isChosen, s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.primarySoftForeground))))
+			s.When(isOn, s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.primarySoftForeground))))
 	})
 }
 

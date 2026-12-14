@@ -69,14 +69,15 @@ type BundleLine struct {
 
 const linesOnABundleCard = 3
 
-// readBundleCards are the bundles with mail in the inbox, of one account or all, with their senders, newest first.
-func readBundleCards(runner sqlRunner, now time.Time, accountID *string) ([]BundleCard, error) {
+// readBundleCards are the bundles with mail in the inbox (and done mail, when it shows), of one account or all,
+// with their senders, newest first.
+func readBundleCards(runner sqlRunner, now time.Time, accountID *string, showsDone bool) ([]BundleCard, error) {
 	rows, err := runner.Query(fmt.Sprintf(`SELECT bundle, newest_sender_name, count(*), sum(unread_count > 0), max(shown_at)
          FROM conversations
-         WHERE is_in_inbox = 1 AND shown_at <= ?1 AND bundle IS NOT NULL AND NOT is_from_blocked_sender AND %s
+         WHERE (is_in_inbox = 1 AND shown_at <= ?1 OR ?3 AND is_in_inbox = 0 AND has_mail_outside_spam) AND bundle IS NOT NULL AND NOT is_from_blocked_sender AND %s
            AND (?2 IS NULL OR account_id = ?2)
          GROUP BY bundle, newest_sender_name
-         ORDER BY bundle, max(shown_at) DESC`, notInAnArchivedAccount), now.Unix(), accountID)
+         ORDER BY bundle, max(shown_at) DESC`, notInAnArchivedAccount), now.Unix(), accountID, showsDone)
 	if err != nil {
 		return nil, err
 	}

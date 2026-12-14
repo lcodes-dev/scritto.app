@@ -37,10 +37,9 @@ type InboxFilters struct {
 	Bundle *string `json:"bundle"`
 	// ShowsSpam lists the mail marked as spam instead of the rest, which leaves spam out.
 	ShowsSpam bool `json:"showsSpam"`
-	// ShowsDone lists only the done mail: what left the inbox, but not for the trash or spam.
+	// ShowsDone also lists the done mail, what left the inbox but not for the trash or spam: in the
+	// inbox, in bundles and in searches alike. Without it they list only mail still to deal with.
 	ShowsDone bool `json:"showsDone"`
-	// HidesDone leaves done mail out where a search, a year or a person would also find it.
-	HidesDone bool `json:"hidesDone"`
 	// Tags are the filters typed in the filter field: from:anna, is:unread, before:1 dec.
 	Tags []FilterTag `json:"tags"`
 }
@@ -112,7 +111,7 @@ func readInboxScreen(runner sqlRunner, filters InboxFilters, firstRowNumber int,
 		if screen.NewSenders, err = readNewSenders(runner, now); err != nil {
 			return screen, err
 		}
-		if screen.Bundles, err = readBundleCards(runner, now, filters.AccountID); err != nil {
+		if screen.Bundles, err = readBundleCards(runner, now, filters.AccountID, filters.ShowsDone); err != nil {
 			return screen, err
 		}
 	}
@@ -142,7 +141,7 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 		(filters.Year != nil || len(filters.People) > 0 || tagsSearchAllMail(filters.Tags))
 	showsSpam := filters.ShowsSpam && view == InboxViewInbox
 	showsDone := filters.ShowsDone && view == InboxViewInbox && !showsSpam
-	isWholeInbox := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil && !searchesAllMail && !showsSpam && !showsDone
+	isWholeInbox := searchQuery == nil && view == InboxViewInbox && filters.Bundle == nil && !searchesAllMail && !showsSpam
 	nowInSeconds := now.Unix()
 	query := inboxQuery{conditions: []string{"NOT conversations.is_from_blocked_sender"}, order: "conversations.shown_at DESC", isWholeInbox: isWholeInbox}
 	switch {
@@ -154,17 +153,6 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 		}
 		query.title = "Spam"
 		query.order = "conversations.newest_received_at DESC"
-	case showsDone:
-		query.add("conversations.has_mail_outside_spam AND conversations.is_in_inbox = 0 AND " + notInAnArchivedAccount)
-		if searchQuery != nil {
-			query.add(`conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
-                     SELECT message_id FROM message_search WHERE message_search MATCH ?))`, *searchQuery)
-		}
-		if filters.Bundle != nil {
-			query.add("conversations.bundle = ?", *filters.Bundle)
-		}
-		query.title = "Done"
-		query.order = "conversations.newest_received_at DESC"
 	case searchQuery != nil:
 		query.add(`conversations.has_mail_outside_spam AND conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
                      SELECT message_id FROM message_search WHERE message_search MATCH ?))`, *searchQuery)
@@ -174,7 +162,12 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 		query.title = "All mail"
 		query.order = "conversations.newest_received_at DESC"
 	case view == InboxViewInbox:
-		query.add("conversations.is_in_inbox = 1 AND conversations.shown_at <= ? AND "+notInAnArchivedAccount, nowInSeconds)
+		if showsDone {
+			// Mail put off until later stays out until it comes back.
+			query.add("conversations.has_mail_outside_spam AND (conversations.is_in_inbox = 0 OR conversations.shown_at <= ?) AND "+notInAnArchivedAccount, nowInSeconds)
+		} else {
+			query.add("conversations.is_in_inbox = 1 AND conversations.shown_at <= ? AND "+notInAnArchivedAccount, nowInSeconds)
+		}
 		if filters.Bundle != nil {
 			query.add("conversations.bundle = ?", *filters.Bundle)
 			query.title = bundleName(*filters.Bundle)
@@ -219,7 +212,7 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 		query.add("conversations.newest_received_at >= ? AND conversations.newest_received_at < ?", start, end)
 	}
 	query.addTags(filters.Tags, now)
-	if filters.HidesDone && !showsDone && !showsSpam && view == InboxViewInbox && (searchQuery != nil || searchesAllMail) {
+	if !showsDone && !showsSpam && view == InboxViewInbox && (searchQuery != nil || searchesAllMail) {
 		query.add("conversations.is_in_inbox = 1")
 	}
 	if filters.OnlyUnread {

@@ -80,7 +80,7 @@ func readInboxInBackground() {
 func clearFilters() {
 	changeFilters(func(filters *core.InboxFilters) {
 		*filters = core.InboxFilters{Bundle: filters.Bundle, AccountID: filters.AccountID, ShowsSpam: filters.ShowsSpam,
-			ShowsDone: filters.ShowsDone, HidesDone: filters.HidesDone}
+			ShowsDone: filters.ShowsDone}
 	})
 }
 
@@ -248,8 +248,6 @@ func inboxView() {
 					emptyState("filter", "Nothing matches", "Remove a filter to widen the search.")
 				case filters.ShowsSpam:
 					emptyState("spam", "No spam", "Mail Scritto or your provider thinks is spam lands here for 30 days.")
-				case filters.ShowsDone:
-					emptyState("done", "Nothing done yet", "Mail you mark as done leaves the inbox and waits here.")
 				case filters.Bundle != nil:
 					emptyState("inbox", "Nothing here", "")
 				default:
@@ -289,12 +287,12 @@ func inboxBottom() {
 	ui.Dynamic(func() {
 		screen := inboxScreen.Get()
 		filters := store.filters.Get()
-		showsAllMailLink := store.page.Get() == inboxPage && filters.Bundle == nil && filters.SearchText == "" && !filters.ShowsSpam && !filters.ShowsDone &&
-			filters.Year == nil && len(filters.People) == 0 && len(filters.Tags) == 0 && screen.FirstRowNumber+len(screen.Rows) >= screen.ConversationCount
-		if showsAllMailLink {
+		offersDoneMail := store.page.Get() == inboxPage && !filters.ShowsSpam && !filters.ShowsDone &&
+			screen.FirstRowNumber+len(screen.Rows) >= screen.ConversationCount
+		if offersDoneMail {
 			ui.Row().Style(s.Gap(12), s.Justify(s.Center), s.PaddingTop(24)).Children(func() {
-				ui.Text("That's all of your inbox. What you archived is in All mail.").Style(textStyle(13, colors.mutedForeground))
-				button("All mail", func() { store.showAllMail(store.filters.Peek().AccountID) }, buttonOptions{icon: "archive"})
+				ui.Text("Done mail is hidden.").Style(textStyle(13, colors.mutedForeground))
+				button("Show done mail too", func() { showDoneMail(true) }, buttonOptions{icon: "done", shortLabel: "Show done"})
 			})
 		}
 	})

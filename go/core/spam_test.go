@@ -52,10 +52,8 @@ func TestSpamAndDoneMailAreLeftOutUnlessAskedFor(t *testing.T) {
 		}
 		return strings.Join(found, ",")
 	}
-	expectEqual(t, subjects(InboxFilters{SearchText: "Offer"}), "Offer kept@x,Offer done@x")
-	expectEqual(t, subjects(InboxFilters{SearchText: "Offer", HidesDone: true}), "Offer kept@x")
-	expectEqual(t, subjects(InboxFilters{ShowsDone: true}), "Offer done@x")
-	expectEqual(t, subjects(InboxFilters{ShowsDone: true, SearchText: "Offer"}), "Offer done@x")
+	expectEqual(t, subjects(InboxFilters{SearchText: "Offer"}), "Offer kept@x")
+	expectEqual(t, subjects(InboxFilters{ShowsDone: true, SearchText: "Offer"}), "Offer kept@x,Offer done@x")
 	expectEqual(t, subjects(InboxFilters{ShowsSpam: true}), "Offer junk@x")
 	expectEqual(t, subjects(InboxFilters{ShowsSpam: true, SearchText: "Offer"}), "Offer junk@x")
 }

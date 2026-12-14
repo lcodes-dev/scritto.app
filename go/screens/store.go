@@ -81,7 +81,7 @@ func newStore(scritto *core.Scritto) *appStore {
 	made.licence = screenSignal(licence)
 	made.hasAccounts = ui.NewSignal(hasAccounts)
 	made.page = ui.NewSignal(todayPage)
-	made.filters = screenSignal(core.InboxFilters{HidesDone: true})
+	made.filters = screenSignal(core.InboxFilters{ShowsDone: scritto.InboxShowsDone()})
 	made.archivedAccount = ui.NewSignal[*string](nil)
 	made.sidebar = screenSignal(core.SidebarScreen{})
 	made.today = screenSignal(core.TodayScreen{})

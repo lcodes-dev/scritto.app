@@ -788,6 +788,20 @@ func (scritto *Scritto) ReadSettingsScreen() (SettingsScreen, error) {
 	return screen, err
 }
 
+// InboxShowsDone is whether mail lists show done mail too, as the person left it.
+func (scritto *Scritto) InboxShowsDone() bool {
+	value, _, _ := readSettingText(scritto.screens, "inbox_shows_done")
+	return value == "on"
+}
+
+func (scritto *Scritto) KeepInboxShowsDone(showsDone bool) error {
+	value := "off"
+	if showsDone {
+		value = "on"
+	}
+	return saveSettingText(scritto.changes, "inbox_shows_done", value)
+}
+
 func (scritto *Scritto) SwitchSetting(setting string, isOn bool) error {
 	return scritto.changedByPerson(switchSetting(scritto.changes, setting, isOn))
 }

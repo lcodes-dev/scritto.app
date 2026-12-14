@@ -74,7 +74,20 @@ type demoMessage struct {
 // createDemoMailbox fills a new database with demo accounts and messageCount messages,
 // newest first in time from now backwards. Messages older than two days
 // are read. Every seventh message is my reply to the message before it.
+// createDemoMailbox keeps the range of ids its sample items got, so removing the demo mail removes them.
 func createDemoMailbox(database *sql.DB, vaultFolder string, messageCount int, now time.Time) error {
+	firstID := newUlid()
+	if err := fillDemoMailbox(database, vaultFolder, messageCount, now); err != nil {
+		return err
+	}
+	// Ids start with the moment they were made, so whole moments are kept: from the first to the last.
+	if err := saveSettingText(database, "demo_first_id", firstID[:10]); err != nil {
+		return err
+	}
+	return saveSettingText(database, "demo_last_id", newUlid()[:10]+"~")
+}
+
+func fillDemoMailbox(database *sql.DB, vaultFolder string, messageCount int, now time.Time) error {
 	return inTransaction(database, func(transaction *sql.Tx) error {
 		for _, account := range demoAccounts {
 			if _, err := transaction.Exec(`INSERT INTO accounts (id, email_address, display_name, provider, color, created_at)
