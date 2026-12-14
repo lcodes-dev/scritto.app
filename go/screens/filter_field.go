@@ -130,17 +130,17 @@ func filterToggle(label string, iconName string, hint string, isOn func() bool, 
 	ui.ButtonBase().Label(hint).Tooltip(hint).AccessSelected(isOn).OnClick(onPress).Style(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Height(36), s.Gap(6), s.Padding(0, 11), s.NoShrink(true), s.Radius(radius),
 		s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Hover(s.Background(colors.muted)),
-		s.When(isOn, s.Of(s.Background(colors.primarySoft), s.BorderColor(colors.primarySoft))),
+		s.When(isOn, s.Of(s.Background(colors.primarySoft), s.BorderColor(colors.primary.Alpha(0.55)))),
 	).Children(func() {
 		ui.Dynamic(func() {
 			colour := colors.mutedForeground
 			if isOn() {
-				colour = colors.primarySoftForeground
+				colour = colors.primary
 			}
 			icon(iconName, 15, colour)
 		})
 		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(colors.mutedForeground),
-			s.When(isOn, s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.primarySoftForeground))))
+			s.When(isOn, s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.foreground))))
 	})
 }
 
