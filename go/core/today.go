@@ -105,8 +105,10 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	}
 
 	oneWeekAgo := now.AddDate(0, 0, -7).Unix()
-	// The mail of the inbox's own list, bundles left out: what is still to deal with, read or not.
-	toRead, err := readTodayRows(runner, "conversations.shown_at >= ?2 AND conversations.bundle IS NULL", "newest.subject", 0, now)
+	// Unread mail of the inbox's own list, bundles left out. Mail set for Later or to follow up comes back
+	// in its own sections when it's due.
+	toRead, err := readTodayRows(runner, "conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND conversations.bundle IS NULL",
+		"newest.subject", 0, now)
 	if err != nil {
 		return today, err
 	}
@@ -140,6 +142,14 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 		return today, err
 	}
 
+	toRead = keepRows(toRead, func(row TodayRow) bool {
+		for _, back := range backFromLater {
+			if back.ConversationID == row.ConversationID {
+				return false
+			}
+		}
+		return true
+	})
 	today.NeedsYou = []TodaySection{}
 	for _, section := range []TodaySection{{"To reply", toReply}, {"To read", toRead}, {"Back from Later", backFromLater}} {
 		if len(section.Rows) > 0 {

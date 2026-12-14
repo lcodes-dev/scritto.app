@@ -127,7 +127,7 @@ func upNext() {
 				}
 			}
 			if rows := mailToRead(today); len(rows) > 0 {
-				groupLabel("In the inbox", len(rows))
+				groupLabel("Unread", len(rows))
 				for _, row := range rows {
 					mailItem(row, "read")
 				}
