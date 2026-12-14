@@ -388,8 +388,16 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 			}
 			return s.Opacity(1)
 		})).Children(func() {
-		doneCheck(row.IsDone, row.Colour, row.Title, func(isDone bool) { markTodo(row.TodoID, isDone) }, 18)
-		ui.ButtonBase().Label(row.Title).OnClick(func() { showTodo(row.TodoID) }).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+		hasItsOwnPage := row.Imported != nil && opensOnItsOwnPage(row.Imported.Service)
+		open := func() { showTodo(row.TodoID) }
+		if hasItsOwnPage {
+			// Done in its own app, from its page: the badge says where it lives.
+			ui.Box().Style(s.Width(18), s.Align(s.Center)).Children(func() { serviceBadge(row.Imported.Service, 20) })
+			open = func() { showWorkItem(row.TodoID) }
+		} else {
+			doneCheck(row.IsDone, row.Colour, row.Title, func(isDone bool) { markTodo(row.TodoID, isDone) }, 18)
+		}
+		ui.ButtonBase().Label(row.Title).OnClick(open).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			titleStyle := s.TextColor(colors.foreground)
 			if row.IsDone {
 				titleStyle = s.Of(s.TextColor(colors.faint), s.Strikethrough(true))
@@ -399,7 +407,9 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 				ui.Row().Style(s.Wrap(true), s.GapX(8)).Children(func() {
 					if row.Imported != nil {
 						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-							serviceBadge(row.Imported.Service, 16)
+							if !hasItsOwnPage {
+								serviceBadge(row.Imported.Service, 16)
+							}
 							ui.Text(row.Imported.Description).Style(textStyle(12, colors.mutedForeground))
 						})
 					}
@@ -422,6 +432,9 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 		ui.Row().Style(s.Opacity(0), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1))).Children(func() {
 			deleteTodoButton(row.TodoID, row.Title)
 		})
+		if hasItsOwnPage {
+			icon("next", 14, colors.faint)
+		}
 	})
 }
 

@@ -286,6 +286,22 @@ func planItem(plan core.PlanRow, today core.TodayScreen) {
 	if plan.IsReminder {
 		moveLabel = "In 1 hour"
 	}
+	if opensOnItsOwnPage(plan.Source) {
+		// Done in its own app, from its page: the badge says where it lives.
+		upNextItem(upNextRow{
+			lead:            func() { serviceBadge(plan.Source, 28) },
+			title:           plan.Title,
+			detail:          detail,
+			detailIsProblem: plan.IsOverdue,
+			timeLabel:       timeLabel,
+			onOpen:          func() { showWorkItem(plan.ID) },
+			actions: func() {
+				button(moveLabel, moveOn, buttonOptions{look: quiet})
+				button("Open", func() { showWorkItem(plan.ID) }, buttonOptions{look: primary})
+			},
+		})
+		return
+	}
 	upNextItem(upNextRow{
 		lead: func() {
 			if plan.IsReminder {

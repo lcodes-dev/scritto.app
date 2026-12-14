@@ -1,9 +1,8 @@
 package core
 
 // Connections import the person's open work from GitHub, Jira, Linear and
-// Todoist into To-do. Imports go one way: each item becomes a to-do with a
-// link to it in its own app, and nothing is written back. An item that is no
-// longer open there is ticked off here.
+// Todoist into To-do. Each item becomes a to-do; an item that is no longer
+// open there is ticked off here. Work on the items goes back: see work_items.go.
 
 import (
 	"bytes"
@@ -73,6 +72,10 @@ type ConnectionRow struct {
 	Detail string `json:"detail"`
 	// SyncProblem is what went wrong in the last sync; empty when it worked.
 	SyncProblem string `json:"syncProblem"`
+	// IsDemo: one of the demo's, which never syncs.
+	IsDemo bool `json:"isDemo"`
+	// NeedsSignIn: it can only read, so ticks and comments can't go back until the person signs in again.
+	NeedsSignIn bool `json:"needsSignIn"`
 }
 
 type ServiceToAdd struct {
@@ -122,7 +125,7 @@ func readConnectionsScreen(runner sqlRunner, now time.Time) (ConnectionsScreen, 
 		var row ConnectionRow
 		var syncedAt sql.NullInt64
 		var openCount int
-		if err := rows.Scan(&row.ConnectionID, &row.Service, &syncedAt, &row.SyncProblem, &openCount); err != nil {
+		if err := rows.Scan(&row.ConnectionID, &row.Service, &syncedAt, &row.SyncProblem, &openCount, &row.IsDemo); err != nil {
 			return row, err
 		}
 		service, err := serviceWithID(row.Service)
@@ -143,7 +146,7 @@ func readConnectionsScreen(runner sqlRunner, now time.Time) (ConnectionsScreen, 
 		return row, nil
 	}, `SELECT id, service, synced_at, coalesce(sync_problem, ''),
                 (SELECT count(*) FROM todos WHERE connection_id = connections.id
-                   AND done_at IS NULL AND deleted_at IS NULL)
+                   AND done_at IS NULL AND deleted_at IS NULL), server_address = 'demo'
          FROM connections ORDER BY created_at`)
 	if err != nil {
 		return ConnectionsScreen{}, err
@@ -201,8 +204,9 @@ func readConnection(runner sqlRunner, connectionID string) (service string, serv
 	return
 }
 
+// connectionIDs are the connections to sync: all but the demo's.
 func connectionIDs(runner sqlRunner) ([]string, error) {
-	return queryStrings(runner, "SELECT id FROM connections ORDER BY created_at")
+	return queryStrings(runner, "SELECT id FROM connections WHERE server_address != 'demo' ORDER BY created_at")
 }
 
 // removeConnection removes the connection and the to-dos it imported.
@@ -252,7 +256,9 @@ func keepImportedTodos(database *sql.DB, connectionID string, items []ImportedIt
 		}
 		for importedID, todoID := range todoOfItem {
 			if !isOpen[importedID] {
-				if _, err := transaction.Exec("UPDATE todos SET done_at = ?2 WHERE id = ?1 AND done_at IS NULL", todoID, now.Unix()); err != nil {
+				// One brought back here is open again once Todoist is told.
+				if _, err := transaction.Exec("UPDATE todos SET done_at = ?2 WHERE id = ?1 AND done_at IS NULL AND imported_state_to_send IS NULL",
+					todoID, now.Unix()); err != nil {
 					return err
 				}
 			}
@@ -526,12 +532,15 @@ func answerOf(ctx context.Context, call serviceRequest) (any, error) {
 	}
 	response, err := serviceClient.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("%s can't be reached.", call.serviceName)
+		return nil, serviceUnreachable{call.serviceName}
 	}
 	defer response.Body.Close()
 	answer, decodeErr := decodeJSONKeepingNumbers(response.Body)
 	status := response.StatusCode
 	if status >= 200 && status <= 299 {
+		if decodeErr == io.EOF {
+			return nil, nil
+		}
 		return answer, decodeErr
 	}
 	if status == 401 || status == 403 || jsonAt(answer, "errors", 0, "extensions", "code") == "AUTHENTICATION_ERROR" {
@@ -542,6 +551,11 @@ func answerOf(ctx context.Context, call serviceRequest) (any, error) {
 	}
 	return nil, fmt.Errorf("%s answered with an error (%d).", call.serviceName, status)
 }
+
+// serviceUnreachable: the service didn't answer, so its item page shows what was saved and comments wait.
+type serviceUnreachable struct{ serviceName string }
+
+func (problem serviceUnreachable) Error() string { return problem.serviceName + " can't be reached." }
 
 // serviceErrorMessage is what the service says went wrong: GitHub's message, Jira's errorMessages, Linear's errors.
 func serviceErrorMessage(answer any) (string, bool) {

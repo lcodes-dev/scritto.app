@@ -30,6 +30,7 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		inboxReadNumber = 0
 		resetConversationState()
 		resetTodoState()
+		resetWorkItemState()
 		resetCalendarState()
 		resetNotesState()
 		sendersDecided = screenSignal(0)
@@ -89,6 +90,7 @@ func mailApp() {
 		sidebarView()
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Selectable().Children(func() {
 			currentPage()
+			ui.Show(func() bool { return shownWorkItemTodoID.Get() != "" }, workItemView)
 			ui.Show(func() bool { return store.conversationID.Get() != "" }, conversationView)
 			confirmationToast()
 			commandPalette()
@@ -216,6 +218,9 @@ func confirmationToast() {
 		ui.Row().PassThrough(true).Style(s.Position(s.Absolute), s.Bottom(20), s.Left(0), s.Right(0), s.Justify(s.Center)).Children(func() {
 			ui.Row().Role(ui.RoleAlert).PassThrough(false).Style(s.Gap(12), s.Radius(10), s.Background(colors.toast), s.Padding(8, 16),
 				s.Shadow(s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)})).Children(func() {
+				if shown.Service != "" {
+					serviceBadge(shown.Service, 16)
+				}
 				ui.Text(shown.Confirmation).Style(textStyle(13, colors.toastForeground))
 				if shown.CanBeUndone {
 					toastAction("Undo", func() {
@@ -384,6 +389,8 @@ func (store *appStore) goBack() {
 	switch {
 	case store.conversationID.Peek() != "":
 		store.closeConversation()
+	case shownWorkItemTodoID.Peek() != "":
+		closeWorkItem()
 	case store.shownEventID.Peek() != "" && store.page.Peek() == calendarPage:
 		closeEvent()
 	case store.shownTodoID.Peek() != "" && store.page.Peek() == todoPage:

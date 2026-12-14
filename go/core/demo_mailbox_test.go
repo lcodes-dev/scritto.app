@@ -23,7 +23,7 @@ func TestTheDemoMailboxFillsTheInboxAndThePlans(t *testing.T) {
 	database.QueryRow("SELECT count(*) FROM todos").Scan(&todos)
 	database.QueryRow("SELECT count(*) FROM events").Scan(&events)
 	database.QueryRow("SELECT count(*) FROM notes").Scan(&notes)
-	expectEqual(t, [4]int{messages, todos, events, notes}, [4]int{300 + 5 + 1 + 2, 15, 8, 2})
+	expectEqual(t, [4]int{messages, todos, events, notes}, [4]int{300 + 5 + 1 + 2, 17, 8, 2})
 }
 
 func TestTheDemoInboxShowsTheSameNewestConversationsAsTheRustApp(t *testing.T) {

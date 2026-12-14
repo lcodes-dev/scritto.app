@@ -516,12 +516,21 @@ func (scritto *Scritto) SaveNote(noteID string, document string) error {
 }
 
 func (scritto *Scritto) ReadConnectionsScreen() (ConnectionsScreen, error) {
-	return readConnectionsScreen(scritto.screens, scritto.now())
+	screen, err := readConnectionsScreen(scritto.screens, scritto.now())
+	for index, row := range screen.Connected {
+		screen.Connected[index].NeedsSignIn = !row.IsDemo && !scritto.canWriteWith(row.ConnectionID, row.Service)
+	}
+	return screen, err
 }
 
 // StartConnectionSignIn begins signing in to GitHub, Linear or Todoist: the browser opens Page.
-func (scritto *Scritto) StartConnectionSignIn(ctx context.Context, service string) (*ConnectionSignIn, error) {
-	return startConnectionSignIn(ctx, service)
+// With a connection's id, it signs that connection in again, asking for permission to write.
+func (scritto *Scritto) StartConnectionSignIn(ctx context.Context, service string, connectionID string) (*ConnectionSignIn, error) {
+	signIn, err := startConnectionSignIn(ctx, service)
+	if signIn != nil {
+		signIn.ConnectionID = connectionID
+	}
+	return signIn, err
 }
 
 // FinishConnectionSignIn waits for the person in the browser, then imports the open items and keeps the connection.
@@ -529,6 +538,13 @@ func (scritto *Scritto) FinishConnectionSignIn(ctx context.Context, signIn *Conn
 	tokens, err := signIn.finish(ctx)
 	if err != nil {
 		return err
+	}
+	tokens.CanWrite = true
+	if signIn.ConnectionID != "" {
+		if err := scritto.secrets.Save(signIn.ConnectionID, tokens.kept()); err != nil {
+			return err
+		}
+		return scritto.SyncConnection(ctx, signIn.ConnectionID)
 	}
 	return scritto.addConnectionWith(ctx, NewConnection{Service: signIn.Service}, authorizationOf(signIn.Service, tokens), tokens.kept())
 }
@@ -582,6 +598,9 @@ func (scritto *Scritto) SyncConnection(ctx context.Context, connectionID string)
 	var items []ImportedItem
 	fetchError := err
 	if err == nil {
+		fetchError = scritto.sendWhatWaits(ctx, connectionID, service, token)
+	}
+	if fetchError == nil {
 		items, fetchError = fetchOpenItems(ctx, service, serverAddress, userName, token, dateOf(scritto.now()).String())
 	}
 	var problem *string
@@ -596,6 +615,27 @@ func (scritto *Scritto) SyncConnection(ctx context.Context, connectionID string)
 	}
 	scritto.announceChange()
 	return fetchError
+}
+
+// sendWhatWaits sends what the person did to the connection's items while it couldn't be sent.
+func (scritto *Scritto) sendWhatWaits(ctx context.Context, connectionID string, service string, authorization string) error {
+	if err := scritto.sendImportedStates(ctx, connectionID, service, authorization); err != nil {
+		return err
+	}
+	return scritto.sendWaitingComments(ctx, connectionID, service, authorization)
+}
+
+// SendWhatWaitsForConnection sends the ticks and comments waiting for the connection's service.
+func (scritto *Scritto) SendWhatWaitsForConnection(ctx context.Context, connectionID string) error {
+	service, _, _, err := readConnection(scritto.changes, connectionID)
+	if err != nil {
+		return err
+	}
+	authorization, err := scritto.connectionAuthorization(ctx, connectionID, service)
+	if err != nil {
+		return err
+	}
+	return scritto.changed(scritto.sendWhatWaits(ctx, connectionID, service, authorization))
 }
 
 // connectionAuthorization is the pasted token, or the signed-in one, refreshed when it's about to run out.

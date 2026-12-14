@@ -112,6 +112,13 @@ func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 			}
 		}()
 	}
+	if os.Getenv("SCRITTO_PROBE_WORK_ITEMS") != "" {
+		go func() {
+			for _, line := range store.scritto.ProbeWorkItems(ctx) {
+				log.Print("work item probe: " + line)
+			}
+		}()
+	}
 	if opens := os.Getenv("SCRITTO_TEST_NOTIFICATION"); opens != "" {
 		go func() {
 			if err := showNotification(opens, "Scritto", "Notifications work: press to open "+opens); err == nil {
@@ -188,6 +195,7 @@ func (store *appStore) readScreensOnDisplay() {
 
 func (store *appStore) goToPage(target page) {
 	store.closeConversation()
+	closeWorkItem()
 	if target == inboxPage {
 		filters := store.filters.Peek()
 		filters.Bundle = nil

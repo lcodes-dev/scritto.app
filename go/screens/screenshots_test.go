@@ -97,6 +97,34 @@ func TestTakeScreenshots(t *testing.T) {
 		save("01-today-imported")
 		tt.Resize(1280, 860)
 		tt.Key(ui.Cmd, ui.Key3)
+		openItem := func(title string) {
+			if err := tt.Click(title); err != nil {
+				t.Fatal(err)
+			}
+			for range 200 {
+				tt.Advance(20 * time.Millisecond)
+				if !tt.HasText("Reading it…") {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		tt.Resize(1280, 1500)
+		openItem("Faster checkout on Safari")
+		tt.Resize(1280, 1000)
+		save("13-work-item-pull-request")
+		if err := tt.Click("Merge"); err != nil {
+			t.Fatal(err)
+		}
+		save("13-work-item-merge")
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(0, ui.KeyEscape)
+		tt.Resize(1280, 1500)
+		openItem("Launch checklist for January")
+		tt.Resize(1280, 1000)
+		save("13-work-item-linear")
+		tt.Key(0, ui.KeyEscape)
+		tt.Resize(1280, 860)
 		tt.Key(ui.Cmd, ui.Key2)
 		tt.Frame()
 		if err := tt.Hover("Sara Monti"); err != nil {

@@ -276,21 +276,30 @@ https://meet.google.com/kfr-wqzt-bnd'
 	return addDemoNotes(runner, newestEmail, now)
 }
 
-// addDemoImports adds open work from GitHub and Linear; the launch checklist is linked to the newest email.
+// demoServerAddress marks the demo's connections, which never sync and have no sign-in.
+const demoServerAddress = "demo"
+
+// addDemoImports adds open work from GitHub, Linear and Todoist; the launch checklist is linked to the newest email.
+// The GitHub and Linear items keep a saved copy of their page, which the demo shows.
 func addDemoImports(runner sqlRunner, newestEmail string, now time.Time) error {
 	type demoImport struct {
 		service, serverAddress, itemAddresses string
 		items                                 [][3]string
 	}
 	imports := []demoImport{
-		{"github", "https://api.github.com", "https://github.com/studio/kiko-shop/issues", [][3]string{
+		{"github", demoServerAddress, "https://github.com/studio/kiko-shop/issues", [][3]string{
+			{"234", "Review: faster checkout on Safari", "kiko-shop#234"},
 			{"231", "Safari: payment page stays blank", "kiko-shop#231"},
 			{"228", "Import B2B price lists from CSV", "kiko-shop#228"},
 		}},
-		{"linear", "https://api.linear.app", "https://linear.app/studio/issue", [][3]string{
+		{"linear", demoServerAddress, "https://linear.app/studio/issue", [][3]string{
 			{"ENG-219", "Launch checklist for January", "ENG-219"},
 		}},
+		{"todoist", demoServerAddress, "https://app.todoist.com/app/task", [][3]string{
+			{"8812", "Pay the gym membership", "Personal"},
+		}},
 	}
+	pages := demoWorkItemPages(now)
 	for _, imported := range imports {
 		connectionID := newUlid()
 		if _, err := runner.Exec(`INSERT INTO connections (id, service, server_address, synced_at, created_at)
@@ -302,15 +311,29 @@ func addDemoImports(runner sqlRunner, newestEmail string, now time.Time) error {
 			if item[0] == "ENG-219" {
 				fromMessageID = &newestEmail
 			}
-			kind := "issue"
-			if imported.service == "github" && strings.Contains(item[1], "Review") {
-				kind = "pull request"
+			kind, title, address, dueOn := "issue", item[1], imported.itemAddresses+"/"+item[0], (*string)(nil)
+			if imported.service == "github" && strings.HasPrefix(item[1], "Review: ") {
+				kind, title = "review requested", "Faster checkout on Safari"
+				address = "https://github.com/studio/kiko-shop/pull/" + item[0]
 			}
-			if _, err := runner.Exec(`INSERT INTO todos (id, title, connection_id, imported_id, imported_address, imported_label,
+			if imported.service == "todoist" {
+				today := dateOf(now).String()
+				kind, dueOn = "task", &today
+			}
+			todoID := newUlid()
+			if _, err := runner.Exec(`INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label,
                                     imported_kind, from_message_id, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-				newUlid(), item[1], connectionID, item[0], imported.itemAddresses+"/"+item[0], item[2], kind, fromMessageID, now.Unix()); err != nil {
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+				todoID, title, dueOn, connectionID, item[0], address, item[2], kind, fromMessageID, now.Unix()); err != nil {
 				return err
+			}
+			if page, found := pages[item[0]]; found {
+				page.Address = address
+				page.SavedAt = now.Unix() - 120
+				if _, err := runner.Exec("INSERT INTO work_item_copies (todo_id, item, saved_at) VALUES (?1, ?2, ?3)",
+					todoID, encodeJSON(page), page.SavedAt); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -570,3 +593,39 @@ const newsletterHTML = `<html><head><style>
 </tr></table></td></tr>
 <tr><td style="font-size:12px;color:#6e6e73">You get this because you subscribed. <a href="https://weeklydesk.example/unsubscribe">Unsubscribe</a></td></tr>
 </table></td></tr></table></body></html>`
+
+// demoWorkItemPages are the saved pages of the demo's GitHub and Linear items, by their id.
+func demoWorkItemPages(now time.Time) map[string]*WorkItem {
+	at := func(daysAgo int, hour int, minute int) int64 {
+		day := now.AddDate(0, 0, -daysAgo)
+		return time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, now.Location()).Unix()
+	}
+	return map[string]*WorkItem{
+		"234": {Heading: "kiko-shop#234", Label: "kiko-shop#234", Title: "Faster checkout on Safari", IsOpen: true, CanClose: true,
+			Facts: []WorkItemFact{{Icon: "dot", Text: "Open", Tone: "good"}, {Icon: "eye", Text: "Review requested from you"},
+				{Icon: "done", Text: "Checks passed"}, {Icon: "branch", Text: "Marco Bassi wants to merge 3 commits into main"}},
+			Entries: []WorkItemEntry{
+				{Author: "Marco Bassi", Verb: "opened this pull request", At: at(3, 10, 12),
+					Body: "Moves the payment iframe out of the shadow root so Safari draws it. Fixes #231. Tested on Safari 18 and iOS."},
+				{Author: "Elena Costa", Verb: "commented", At: at(3, 16, 40), Body: "Works for me on the staging site."},
+				{Author: "Tommaso Gallo", Verb: "reviewed", Review: "Approved", ReviewTone: "good", At: at(0, 9, 5), Body: "Looks good, one nit on the CSS, see the code."},
+			},
+			Changes: &PullRequestChanges{Files: 4, Added: 120, Removed: 38, CodeComments: 2, Address: "https://github.com/studio/kiko-shop/pull/234/files"},
+			Merge: &MergeChoice{Question: "Merge kiko-shop#234 into main?", Branch: "marco/safari-checkout", Commits: 3,
+				Summary: "Checks passed · Approved by Tommaso Gallo.", Methods: []string{"merge", "squash", "rebase"}, CanDeleteBranch: true}},
+		"231": {Heading: "kiko-shop#231", Label: "kiko-shop#231", Title: "Safari: payment page stays blank", IsOpen: true, CanClose: true,
+			Facts:   []WorkItemFact{{Icon: "dot", Text: "Open", Tone: "good"}, {Icon: "person", Text: "Assigned to you"}, {Icon: "tag", Text: "bug"}},
+			Entries: []WorkItemEntry{{Author: "You", Verb: "opened this issue", At: at(4, 17, 48)}}},
+		"228": {Heading: "kiko-shop#228", Label: "kiko-shop#228", Title: "Import B2B price lists from CSV", IsOpen: true, CanClose: true,
+			Facts: []WorkItemFact{{Icon: "dot", Text: "Open", Tone: "good"}, {Icon: "person", Text: "Assigned to you"}, {Icon: "tag", Text: "feature"}},
+			Entries: []WorkItemEntry{{Author: "Sara Monti", Verb: "opened this issue", At: at(6, 11, 20),
+				Body: "Resellers send their price lists from their ERP as CSV. One file per customer, columns for SKU, price and VAT."}}},
+		"ENG-219": {Heading: "ENG-219 · Studio team", Label: "ENG-219", Title: "Launch checklist for January", IsOpen: true, CanComplete: true,
+			Facts: []WorkItemFact{{Icon: "dot", Text: "In progress", Tone: "warn"}, {Icon: "priority", Text: "High priority"}},
+			Entries: []WorkItemEntry{
+				{Author: "Sara Monti", Verb: "created this issue", At: at(4, 9, 30),
+					Body: "Everything that has to be ready before the January launch: price lists, VAT for resellers, the Safari fix, the newsletter."},
+				{Author: "Marco Bassi", Verb: "commented", At: at(3, 15, 20), Body: "Safari fix is in review, kiko-shop#234."},
+			}},
+	}
+}

@@ -44,6 +44,8 @@ type ActionResult struct {
 	DraftToReopen string `json:"draftToReopen,omitempty"`
 	// ReplyToMessageID is set when a to-do made from an email was ticked off.
 	ReplyToMessageID string `json:"replyToMessageId,omitempty"`
+	// Service is the service a ticked-off imported to-do came from, whose badge the confirmation shows.
+	Service string `json:"service,omitempty"`
 }
 
 type ChangeKind string
@@ -246,10 +248,20 @@ func markNewestReceivedAsUnread(runner sqlRunner, conversationID string) (Action
 
 // markTodoDone offers to reply to the email the to-do was made from.
 func markTodoDone(runner sqlRunner, todoID string) (ActionResult, error) {
-	done, err := changeWithUndo(runner, "Done", []string{todoID}, SetTodoDoneAt, unixNowText())
+	var service string
+	if _, err := queryOptional(runner, `SELECT connections.service FROM todos JOIN connections ON connections.id = todos.connection_id
+             WHERE todos.id = ?1`, []any{todoID}, &service); err != nil {
+		return ActionResult{}, err
+	}
+	label := "Done"
+	if service == "todoist" {
+		label = "Done in Todoist"
+	}
+	done, err := changeWithUndo(runner, label, []string{todoID}, SetTodoDoneAt, unixNowText())
 	if err != nil {
 		return ActionResult{}, err
 	}
+	done.Service = service
 	var fromMessageID sql.NullString
 	if _, err := queryOptional(runner, "SELECT from_message_id FROM todos WHERE id = ?1 AND note_id IS NULL",
 		[]any{todoID}, &fromMessageID); err != nil {
@@ -371,6 +383,12 @@ func applyChangeLocally(runner sqlRunner, target string, kind ChangeKind, value 
 		statement = "UPDATE messages SET later_until = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1"
 	case SetSendAt:
 		statement = "UPDATE drafts SET send_at = CAST(nullif(?2, '') AS INTEGER) WHERE id = ?1"
+	case SetTodoDoneAt:
+		// A Todoist task ticked off, or brought back, here is sent to Todoist by the connections' sync.
+		statement = `UPDATE todos SET done_at = nullif(?2, ''),
+                               imported_state_to_send = CASE WHEN connection_id IN (SELECT id FROM connections WHERE service = 'todoist')
+                                   THEN CASE WHEN ?2 = '' THEN 'open' ELSE 'done' END ELSE imported_state_to_send END
+             WHERE id = ?1`
 	case SetEventDeletedAt:
 		// A deleted event of a calendar on a server is deleted there by the calendar sync.
 		statement = `UPDATE events SET deleted_at = nullif(?2, ''),

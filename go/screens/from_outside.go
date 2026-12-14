@@ -51,6 +51,11 @@ func OpenNotification(opens string) {
 			newSenderToShowFirst.Set(id)
 			store.goToPage(newSendersPage)
 		case "todo":
+			if detail, err := store.scritto.ReadTodoDetail(id); err == nil && detail != nil && detail.Imported != nil && opensOnItsOwnPage(detail.Imported.Service) {
+				store.goToPage(todoPage)
+				showWorkItem(id)
+				return
+			}
 			showTodo(id)
 		case "event":
 			showEvent(id)

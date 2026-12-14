@@ -32,6 +32,8 @@ const connectionRedirectAddress = "http://127.0.0.1:47615/callback"
 // ConnectionSignIn is a sign-in waiting for the person in the browser.
 type ConnectionSignIn struct {
 	Service string
+	// ConnectionID is the connection signing in again, for permission to write; empty for a new one.
+	ConnectionID string
 	// Page is what the browser opens.
 	Page string
 	// UserCode is what the person types on GitHub's page.
@@ -52,6 +54,8 @@ type connectionTokens struct {
 	RefreshToken string `json:"refreshToken,omitempty"`
 	// ExpiresAt is in Unix seconds; 0 when the token doesn't expire.
 	ExpiresAt int64 `json:"expiresAt,omitempty"`
+	// CanWrite: the sign-in asked for permission to write, which the first Linear and Todoist sign-ins didn't.
+	CanWrite bool `json:"canWrite,omitempty"`
 }
 
 const signedInTokenPrefix = "oauth:"
@@ -75,10 +79,10 @@ func startConnectionSignIn(ctx context.Context, service string) (*ConnectionSign
 		return startGitHubDeviceSignIn(ctx)
 	case "linear":
 		return startPKCESignIn(service, "Linear", "https://linear.app/oauth/authorize", "https://api.linear.app/oauth/token",
-			linearClientID, url.Values{"scope": {"read"}, "prompt": {"consent"}})
+			linearClientID, url.Values{"scope": {"read,write"}, "prompt": {"consent"}})
 	case "todoist":
 		return startPKCESignIn(service, "Todoist", "https://app.todoist.com/oauth/authorize", "https://api.todoist.com/oauth/access_token",
-			todoistClientID, url.Values{"scope": {"data:read"}})
+			todoistClientID, url.Values{"scope": {"data:read_write"}})
 	}
 	return nil, fmt.Errorf("%s connects with a token.", service)
 }
@@ -207,6 +211,7 @@ func refreshConnectionTokens(ctx context.Context, service string, tokens connect
 	if fresh.RefreshToken == "" {
 		fresh.RefreshToken = tokens.RefreshToken
 	}
+	fresh.CanWrite = tokens.CanWrite
 	return fresh, nil
 }
 

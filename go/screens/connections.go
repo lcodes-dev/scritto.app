@@ -23,7 +23,7 @@ func connectionsView() {
 		pageHeader("Connections", nil, nil)
 		ui.ScrollView().TrackScroll(keptScroll("connections")).Style(s.Grow(1)).Children(func() {
 			pageColumn(func() {
-				ui.Text("Let Claude Code and Codex help with your mail, and import work from the tools you use into To-do. Imports go one way for now: items come in with a link that opens them in their own app, and nothing is written back.").Style(
+				ui.Text("Let Claude Code and Codex help with your mail, and bring work from the tools you use into To-do. Ticking off a Todoist task ticks it off in Todoist; GitHub, Jira and Linear items open on their own page, where you can comment, close, merge or complete them.").Style(
 					textStyle(13.5, colors.mutedForeground), s.LineHeight(1.5), s.Padding(0, 4, 4, 4))
 				ui.Dynamic(func() {
 					count := len(connectionsScreen.Get().Connected) + 1
@@ -115,6 +115,9 @@ func aiAppsRow() {
 // connectedService: one line on what it is and where its items go, with Sync now and Disconnect in its menu.
 func connectedService(row core.ConnectionRow) {
 	isMenuOpen := ui.NewSignal(false)
+	isSigningIn := ui.NewSignal(false)
+	userCode := ui.NewSignal("")
+	signInProblem := ui.NewSignal("")
 	ui.Row().Style(rowBorder(), s.Gap(12), s.Padding(12, 16)).Children(func() {
 		serviceTile(row.Service, row.Name)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
@@ -123,9 +126,25 @@ func connectedService(row core.ConnectionRow) {
 			if row.SyncProblem != "" {
 				ui.Text(row.SyncProblem).Style(textStyle(12.5, colors.destructive))
 			}
+			if row.NeedsSignIn {
+				ui.Text("Sign in again to let Scritto tick off, comment and complete items in " + row.Name + ".").Style(textStyle(12.5, colors.warn))
+				problemText(signInProblem, s.Of())
+			}
 		})
+		if row.NeedsSignIn {
+			ui.Dynamic(func() {
+				label := "Sign in again"
+				if isSigningIn.Get() {
+					label = "Waiting…"
+				}
+				button(label, func() {
+					signInInBrowser(row.Service, row.ConnectionID, isSigningIn, userCode, signInProblem, func() {})
+				},
+					buttonOptions{hint: "Sign in with " + row.Name + " in your browser, allowing Scritto to write"})
+			})
+		}
 		trigger := popupTrigger("More for "+row.Name, "more", bordered, isMenuOpen, true)
-		menuPopover(trigger, isMenuOpen, 180, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4}, func(close func()) {
+		menuPopover(trigger, isMenuOpen, 280, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4}, func(close func()) {
 			menuRow("Sync now", func() {
 				close()
 				store.inBackground(func() error { return store.scritto.SyncConnection(store.ctx, row.ConnectionID) }, func(string) {
@@ -133,6 +152,12 @@ func connectedService(row core.ConnectionRow) {
 					store.readScreensOnDisplay()
 				})
 			})
+			if row.Service == "jira" {
+				menuRow("Ask again which step completes issues", func() {
+					close()
+					reportProblem(store.scritto.ForgetJiraSteps())
+				})
+			}
 			menuRow("Disconnect", func() {
 				close()
 				reportProblem(store.scritto.RemoveConnection(row.ConnectionID))
@@ -141,6 +166,42 @@ func connectedService(row core.ConnectionRow) {
 			})
 		})
 	})
+}
+
+// signInInBrowser signs in to the service in the browser: a new connection, or the connection again
+// for permission to write. GitHub's code is copied for pasting on its page.
+func signInInBrowser(service string, connectionID string, isWaiting *ui.Signal[bool], userCode *ui.Signal[string], problem *ui.Signal[string], afterwards func()) {
+	if isWaiting.Peek() {
+		return
+	}
+	isWaiting.Set(true)
+	problem.Set("")
+	context := ui.Current()
+	go func() {
+		started, err := store.scritto.StartConnectionSignIn(store.ctx, service, connectionID)
+		if err != nil {
+			context.Post(func() { isWaiting.Set(false); problem.Set(err.Error()) })
+			return
+		}
+		context.Post(func() {
+			userCode.Set(started.UserCode)
+			if started.UserCode != "" {
+				context.Clipboard().SetText(started.UserCode)
+			}
+			context.OpenURL(started.Page)
+		})
+		err = store.scritto.FinishConnectionSignIn(store.ctx, started)
+		context.Post(func() {
+			isWaiting.Set(false)
+			userCode.Set("")
+			if err != nil {
+				problem.Set(err.Error())
+			}
+			readConnectionsAndAiApps()
+			store.readScreensOnDisplay()
+			afterwards()
+		})
+	}()
 }
 
 // serviceToConnect: a service not connected yet; Connect opens the token form in its card.
@@ -166,38 +227,7 @@ func serviceToConnect(service core.ServiceToAdd) {
 	}
 	userCode := ui.NewSignal("")
 	isWaiting := ui.NewSignal(false)
-	signIn := func() {
-		if isWaiting.Peek() {
-			return
-		}
-		isWaiting.Set(true)
-		problem.Set("")
-		context := ui.Current()
-		go func() {
-			started, err := store.scritto.StartConnectionSignIn(store.ctx, service.Service)
-			if err != nil {
-				context.Post(func() { isWaiting.Set(false); problem.Set(err.Error()) })
-				return
-			}
-			context.Post(func() {
-				userCode.Set(started.UserCode)
-				if started.UserCode != "" {
-					context.Clipboard().SetText(started.UserCode)
-				}
-				context.OpenURL(started.Page)
-			})
-			err = store.scritto.FinishConnectionSignIn(store.ctx, started)
-			context.Post(func() {
-				isWaiting.Set(false)
-				userCode.Set("")
-				if err != nil {
-					problem.Set(err.Error())
-				}
-				readConnectionsAndAiApps()
-				store.readScreensOnDisplay()
-			})
-		}()
-	}
+	signIn := func() { signInInBrowser(service.Service, "", isWaiting, userCode, problem, func() {}) }
 	ui.Column().Style(s.MinWidth(300), s.Grow(1), s.Basis(0), s.Overflow(s.Clip), s.Radius(16), s.BorderWidth(1), s.BorderColor(colors.border),
 		s.Background(colors.card)).Children(func() {
 		ui.Row().Style(s.Gap(12), s.Padding(12, 16)).Children(func() {

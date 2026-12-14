@@ -132,13 +132,27 @@ func (scritto *Scritto) keepCalendarsInSync(ctx context.Context) {
 	}
 }
 
+// keepConnectionsInSync imports every few minutes, and soon sends a Todoist task the person ticked off.
 func (scritto *Scritto) keepConnectionsInSync(ctx context.Context) {
+	nextImport := time.Now()
 	for ctx.Err() == nil {
+		seenUserChange := scritto.userChangeNumber.current()
+		isImportDue := !time.Now().Before(nextImport)
 		connectionIDs, _ := connectionIDs(scritto.screens)
 		for _, connectionID := range connectionIDs {
-			scritto.SyncConnection(ctx, connectionID)
+			if isImportDue {
+				scritto.SyncConnection(ctx, connectionID)
+			} else {
+				scritto.SendWhatWaitsForConnection(ctx, connectionID)
+			}
 		}
-		waitFor(ctx, syncConnectionsEvery)
+		if isImportDue {
+			nextImport = time.Now().Add(syncConnectionsEvery)
+		}
+		scritto.waitForWorkFromThePersonOr(ctx, seenUserChange, time.Until(nextImport), func() bool {
+			waiting, _ := importedStatesWait(scritto.screens)
+			return waiting
+		})
 	}
 }
 
