@@ -105,11 +105,14 @@ func newStore(scritto *core.Scritto) *appStore {
 func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 	c := ui.Current()
 	c.Post(store.readScreensOnDisplay)
-	if os.Getenv("SCRITTO_TEST_NOTIFICATION") != "" {
+	if opens := os.Getenv("SCRITTO_TEST_NOTIFICATION"); opens != "" {
 		go func() {
-			if err := showNotification("", "Scritto", "Notifications work."); err == nil {
+			if err := showNotification(opens, "Scritto", "Notifications work: press to open "+opens); err == nil {
 				log.Print("test notification shown")
 			}
+			time.Sleep(3 * time.Second)
+			OpenNotification(opens)
+			log.Print("opened " + opens)
 		}()
 	}
 	go func() {

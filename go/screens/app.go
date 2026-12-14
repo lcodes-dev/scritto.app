@@ -33,6 +33,7 @@ func AppView(ctx context.Context, scritto *core.Scritto) func() {
 		resetCalendarState()
 		resetNotesState()
 		sendersDecided = screenSignal(0)
+		newSenderToShowFirst = screenSignal("")
 		resetSettingsState()
 		store.ctx = ctx
 		store.keepScreensUpToDate(ctx)

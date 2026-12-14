@@ -33,7 +33,7 @@ func TestNewMailOfTheInboxIsNotifiedButNotBundledMail(t *testing.T) {
 	due := must[[]DueNotification](t)(takeDueNotifications(database, justAfter))
 	expectEqual(t, len(due), 1)
 	expectEqual(t, due[0].Title, "Anna Ferri")
-	expectEqual(t, due[0].Opens, "conversation:"+anna)
+	expectEqual(t, due[0].Opens, "inbox:"+anna)
 	expectEqual(t, len(must[[]DueNotification](t)(takeDueNotifications(database, justAfter.Add(time.Minute)))), 0)
 	later := time.Date(2026, 12, 3, 11, 0, 0, 0, time.UTC)
 	saveSortingTestEmail(t, database, "inbox", "From: Anna Ferri <anna@kiko.example>\r\nSubject: Again\r\n")
@@ -54,4 +54,13 @@ func TestMailBackFromLaterAndDueFollowUpsAreNotified(t *testing.T) {
 	due := must[[]DueNotification](t)(takeDueNotifications(database, backAt.Add(time.Minute)))
 	expectEqual(t, len(due), 1)
 	expectEqual(t, due[0].Body, "Back from Later · Plans")
+}
+
+func TestANewSendersNotificationOpensNewSenders(t *testing.T) {
+	database := newMailStoreDatabase(t)
+	mustExec(t, database, "INSERT OR REPLACE INTO settings (name, value) VALUES ('hold_new_senders', 'on')")
+	saveSortingTestEmail(t, database, "inbox", "From: Nuovo Mittente <Nuovo@Example.org>\r\nSubject: Hello\r\n")
+	due := must[[]DueNotification](t)(takeDueNotifications(database, time.Date(2026, 12, 3, 10, 1, 0, 0, time.UTC)))
+	expectEqual(t, len(due), 1)
+	expectEqual(t, due[0].Opens, "newsender:nuovo@example.org")
 }

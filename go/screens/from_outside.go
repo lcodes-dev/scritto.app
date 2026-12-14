@@ -38,12 +38,18 @@ func BringTheWindowForward() {
 // "todo:<id>" or "event:<id>".
 func OpenNotification(opens string) {
 	kind, id, _ := strings.Cut(opens, ":")
-	whenTheAppShows(func() {
+	inTheWindow(func() {
 		BringTheWindowForward()
 		switch kind {
 		case "conversation":
 			store.goToPage(todayPage)
 			store.showConversation(id)
+		case "inbox":
+			store.goToPage(inboxPage)
+			store.showConversation(id)
+		case "newsender":
+			newSenderToShowFirst.Set(id)
+			store.goToPage(newSendersPage)
 		case "todo":
 			showTodo(id)
 		case "event":
@@ -52,9 +58,21 @@ func OpenNotification(opens string) {
 	})
 }
 
+// inTheWindow runs open where the window's views can be changed, once the app shows: a notification's
+// press and a link from another app come from outside it.
+func inTheWindow(open func()) {
+	whenTheAppShows(func() {
+		if MainWindow == nil {
+			open()
+			return
+		}
+		MainWindow.Update(open)
+	})
+}
+
 // WriteEmailFromMailtoLink opens a composer for a mailto: link, once Scritto has a licence and an account.
 func WriteEmailFromMailtoLink(link string) {
-	whenTheAppShows(func() {
+	inTheWindow(func() {
 		if !store.licence.Peek().IsLicensed || !store.hasAccounts.Peek() {
 			return
 		}

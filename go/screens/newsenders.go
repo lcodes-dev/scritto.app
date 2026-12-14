@@ -12,8 +12,23 @@ import (
 // sendersDecided is how many senders were let in or blocked since the page opened, for "2 of 4".
 var sendersDecided *ui.Signal[int]
 
+// newSenderToShowFirst is the sender a pressed notification is about.
+var newSenderToShowFirst *ui.Signal[string]
+
+// newSendersInOrder puts the sender a notification is about first.
+func newSendersInOrder() []core.NewSender {
+	senders := store.today.Get().NewSenders
+	wanted := strings.ToLower(newSenderToShowFirst.Get())
+	for index, sender := range senders {
+		if index > 0 && strings.ToLower(sender.SenderAddress) == wanted {
+			return append([]core.NewSender{sender}, append(senders[:index:index], senders[index+1:]...)...)
+		}
+	}
+	return senders
+}
+
 func decideFirstNewSender(actionType string) {
-	senders := store.today.Peek().NewSenders
+	senders := newSendersInOrder()
 	if len(senders) == 0 {
 		return
 	}
@@ -29,7 +44,7 @@ func blockFirstNewSender() { decideFirstNewSender("blockSender") }
 // The rest wait below; ⌘Z takes the last choice back.
 func newSendersView() {
 	sendersDecided.Set(0)
-	senders := func() []core.NewSender { return store.today.Get().NewSenders }
+	senders := newSendersInOrder
 	total := func() int { return sendersDecided.Get() + len(senders()) }
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		pageHeader("New senders", func() string {

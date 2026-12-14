@@ -17,7 +17,7 @@ type DueNotification struct {
 	NotificationID string `json:"notificationId"`
 	Title          string `json:"title"`
 	Body           string `json:"body"`
-	// Opens is what pressing it opens: "conversation:<id>", "todo:<id>" or "event:<id>".
+	// Opens is what pressing it opens: "conversation:<id>", "newsender:<address>", "todo:<id>" or "event:<id>".
 	Opens string `json:"opens"`
 }
 
@@ -115,9 +115,9 @@ func newMailToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, 
 	}
 	return queryAll(runner, func(rows *sql.Rows) (notificationCandidate, error) {
 		var candidate notificationCandidate
-		var messageID, conversationID, senderName, subject, preview string
+		var messageID, conversationID, senderName, subject, preview, senderAddress string
 		var isNewSender bool
-		if err := rows.Scan(&messageID, &conversationID, &senderName, &subject, &preview, &candidate.dueAt, &isNewSender); err != nil {
+		if err := rows.Scan(&messageID, &conversationID, &senderName, &subject, &preview, &candidate.dueAt, &isNewSender, &senderAddress); err != nil {
 			return candidate, err
 		}
 		candidate.notificationID = "mail:" + messageID
@@ -129,13 +129,17 @@ func newMailToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, 
 			body += "\n" + preview
 		}
 		candidate.notification = DueNotification{NotificationID: "mail:" + messageID, Title: senderName, Body: body,
-			Opens: "conversation:" + conversationID}
+			Opens: "inbox:" + conversationID}
+		if isNewSender {
+			candidate.notification.Opens = "newsender:" + senderAddress
+		}
 		return candidate, nil
 	}, fmt.Sprintf(`SELECT messages.id, conversations.id, coalesce(nullif(messages.sender_name, ''), messages.sender_address),
                 messages.subject, messages.preview, messages.received_at,
                 ?3 AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM people_i_wrote_to)
                 AND NOT EXISTS (SELECT 1 FROM sender_decisions WHERE decision = 'allowed' AND sender_or_domain IN
-                     (lower(messages.sender_address), substr(lower(messages.sender_address), instr(messages.sender_address, '@') + 1)))
+                     (lower(messages.sender_address), substr(lower(messages.sender_address), instr(messages.sender_address, '@') + 1))),
+                lower(messages.sender_address)
          FROM messages JOIN conversations ON conversations.id = messages.conversation_id
          WHERE messages.received_at > ?1 AND NOT messages.is_read AND messages.mailbox = 'inbox'
            AND conversations.is_in_inbox = 1 AND conversations.bundle IS NULL AND conversations.shown_at <= ?2
@@ -157,7 +161,7 @@ func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCand
 		candidate.notification.Body = "Reminder"
 		return candidate, nil
 	}, `SELECT todos.id, todos.title, todos.remind_at,
-                coalesce('conversation:' || messages.conversation_id, 'todo:' || todos.id)
+                'todo:' || todos.id
          FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
          WHERE todos.remind_at > ?1 AND todos.done_at IS NULL AND todos.deleted_at IS NULL`, nowSeconds-86_400)
 	if err != nil {
@@ -176,7 +180,7 @@ func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCand
 		candidate.notification.NotificationID = "todo:" + todoID
 		candidate.notification.Body = "To-do for today"
 		return candidate, nil
-	}, `SELECT todos.id, todos.title, coalesce('conversation:' || messages.conversation_id, 'todo:' || todos.id)
+	}, `SELECT todos.id, todos.title, 'todo:' || todos.id
          FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
          WHERE todos.due_on = ?1 AND todos.remind_at IS NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL`, today.String())
 	if err != nil {
