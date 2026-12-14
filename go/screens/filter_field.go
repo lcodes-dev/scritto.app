@@ -109,8 +109,25 @@ func unreadToggle() {
 
 // doneToggle shows the done mail too, in the inbox, its bundles and searches alike; the choice is kept.
 func doneToggle() {
-	isOn := func() bool { return store.filters.Get().ShowsDone && !store.filters.Get().ShowsSpam }
-	filterToggle("Done", "done", "Show done mail too", isOn, func() { showDoneMail(!isOn()) })
+	// A search finds the done mail too, so Done shows on while something is typed.
+	isOn := func() bool {
+		filters := store.filters.Get()
+		return (filters.ShowsDone || isSearching(filters)) && !filters.ShowsSpam
+	}
+	filterToggle("Done", "done", "Show done mail too", isOn, func() { showDoneMail(!store.filters.Peek().ShowsDone) })
+}
+
+func isSearching(filters core.InboxFilters) bool {
+	if filters.SearchText != "" {
+		return true
+	}
+	for _, tag := range filters.Tags {
+		switch tag.Key {
+		case "from", "to", "before", "after", "on":
+			return true
+		}
+	}
+	return false
 }
 
 func showDoneMail(showsDone bool) {

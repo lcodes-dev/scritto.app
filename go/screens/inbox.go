@@ -287,7 +287,7 @@ func inboxBottom() {
 	ui.Dynamic(func() {
 		screen := inboxScreen.Get()
 		filters := store.filters.Get()
-		offersDoneMail := store.page.Get() == inboxPage && !filters.ShowsSpam && !filters.ShowsDone &&
+		offersDoneMail := store.page.Get() == inboxPage && !filters.ShowsSpam && !filters.ShowsDone && !isSearching(filters) &&
 			screen.FirstRowNumber+len(screen.Rows) >= screen.ConversationCount
 		if offersDoneMail {
 			ui.Row().Style(s.Gap(12), s.Justify(s.Center), s.PaddingTop(24)).Children(func() {

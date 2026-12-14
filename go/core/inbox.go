@@ -114,6 +114,10 @@ func readInboxScreen(runner sqlRunner, filters InboxFilters, firstRowNumber int,
 		if screen.Bundles, err = readBundleCards(runner, now, filters.AccountID, filters.ShowsDone); err != nil {
 			return screen, err
 		}
+		// The unread count is the inbox's, bundles included, as the sidebar's is.
+		for _, card := range screen.Bundles {
+			screen.UnreadConversationCount += card.UnreadCount
+		}
 	}
 	return screen, nil
 }
@@ -212,7 +216,9 @@ func inboxQueryFor(runner sqlRunner, filters InboxFilters, view InboxView, now t
 		query.add("conversations.newest_received_at >= ? AND conversations.newest_received_at < ?", start, end)
 	}
 	query.addTags(filters.Tags, now)
-	if !showsDone && !showsSpam && view == InboxViewInbox && (searchQuery != nil || searchesAllMail) {
+	// A search finds everything; done mail stays out only where a year or a person is picked.
+	searches := searchQuery != nil || tagsSearchAllMail(filters.Tags)
+	if !showsDone && !showsSpam && view == InboxViewInbox && searchesAllMail && !searches {
 		query.add("conversations.is_in_inbox = 1")
 	}
 	if filters.OnlyUnread {

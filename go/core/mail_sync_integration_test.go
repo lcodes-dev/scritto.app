@@ -42,7 +42,7 @@ func (setup mailSyncSetup) inboxSubjects() string {
 }
 
 func (setup mailSyncSetup) found(search string) InboxScreen {
-	return must[InboxScreen](setup.t)(setup.scritto.ReadInboxScreen(InboxFilters{SearchText: search, ShowsDone: true}, 0, 10))
+	return must[InboxScreen](setup.t)(setup.scritto.ReadInboxScreen(InboxFilters{SearchText: search}, 0, 10))
 }
 
 func (setup mailSyncSetup) conversationWithSubject(subject string) string {

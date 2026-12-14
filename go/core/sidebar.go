@@ -42,7 +42,7 @@ func readSidebarScreen(runner sqlRunner, now time.Time) (SidebarScreen, error) {
 	screen.TodosDueByToday = len(today.TodosAndReminders)
 	unreadInInboxByAccount := map[string]int{}
 	rows, err := runner.Query(fmt.Sprintf(`SELECT account_id, count(*) FROM conversations
-         WHERE is_in_inbox = 1 AND shown_at <= ?1 AND unread_count > 0 AND NOT is_from_blocked_sender AND bundle IS NULL AND %s
+         WHERE is_in_inbox = 1 AND shown_at <= ?1 AND unread_count > 0 AND NOT is_from_blocked_sender AND %s
          GROUP BY account_id`, notInAnArchivedAccount), now.Unix())
 	if err != nil {
 		return screen, err
