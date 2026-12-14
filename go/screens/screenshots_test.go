@@ -244,6 +244,13 @@ func TestTakeScreenshots(t *testing.T) {
 		offered.CalendarOffers = []core.CalendarOffer{{AccountID: "gmail-account", EmailAddress: "lorenzo@gmail.com", Provider: "gmail"}}
 		calendarScreen.Set(offered)
 		save("04-calendar-offer")
+		teamsNotes := "________________________________________________\nRiunione di Microsoft Teams\nPartecipa a: https://teams.microsoft.com/meet/39246163394474?p=fnvcWafy\nID riunione: 392 461 633 944 74\nPasscode: aQ2fL2gz\n________________________________\nServe aiuto?<https://aka.ms/JoinTeamsMeeting?omkt=it-IT> | Riferimento di sistema<https://teams.microsoft.com/l/meetup-join/19%3ameeting>\nPer gli organizzatori: Opzioni riunione<https://teams.microsoft.com/meetingOptions/?organizerId=a9e6>\n[https://static.example.it/firma%20mail.jpg]\n________________________________________________\n[http://static.example.it/firma_2023.jpg] <https://www.example.it/uc/5xmille>"
+		teamsAddress := "https://teams.microsoft.com/meet/39246163394474?p=fnvcWafy"
+		shownEvent.Set(&core.EventDetail{EventID: "teams", Title: "Team DEV update", Colour: "#7cc4a4", DayLabel: "Tue 9 Jun", Starts: "10:00", Ends: "11:00",
+			RepeatLabel: "Every week on Tue", Location: "Riunione Microsoft Teams", Notes: teamsNotes, TidyNotes: core.TidyEventNotes(teamsNotes),
+			JoinAddress: &teamsAddress, MeetingService: "Microsoft Teams"})
+		save("04-calendar-teams")
+		shownEvent.Set(nil)
 		tt.Key(ui.Cmd, ui.Key1)
 		tt.Key(ui.Cmd, ui.KeyK)
 		save("08-palette")

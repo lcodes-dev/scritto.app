@@ -132,6 +132,10 @@ type ComingUpEvent struct {
 	Title      string `json:"title"`
 	Detail     string `json:"detail"`
 	Colour     string `json:"colour"`
+	// JoinAddress joins its online meeting; MeetingService is "Zoom", "Microsoft Teams" and so on.
+	JoinAddress    *string `json:"joinAddress"`
+	MeetingService string  `json:"meetingService"`
+	IsStarting     bool    `json:"isStarting"`
 }
 
 // occurrence is one time an event happens: the event's row with this time's start and end.
@@ -339,32 +343,26 @@ func shownEvent(item occurrence, topMinute int, bottomMinute int, now time.Time)
 	if !item.isAllDay {
 		timeLabel = localTime(item.startsAt, now).Format("15:04") + "–" + localTime(item.endsAt, now).Format("15:04")
 	}
-	nowSeconds := now.Unix()
 	return ShownEvent{
 		EventID: item.eventID, Title: item.title, TimeLabel: timeLabel, Location: item.location, Colour: item.colour,
 		TopMinute: topMinute, BottomMinute: bottomMinute, Lane: 0, LaneCount: 1,
 		IsFromEmail: item.isFromEmail, Repeats: item.repeats,
-		JoinAddress: joinAddress(item.location + " " + item.notes),
-		IsStarting:  !item.isAllDay && nowSeconds >= item.startsAt-15*60 && nowSeconds < item.endsAt,
+		JoinAddress: joinAddress(item.location, item.notes),
+		IsStarting:  isStarting(item.startsAt, item.endsAt, item.isAllDay, now),
 	}
 }
 
-var callHosts = []string{"meet.google.com", "zoom.us", "teams.microsoft.com", "whereby.com", "meet.jit.si", "facetime.apple.com"}
-
-// joinAddress is the first web address in the text that looks like a video call.
-func joinAddress(text string) *string {
-	for _, word := range strings.Fields(text) {
-		word = strings.Trim(word, `<>()[]"',;`)
-		if !strings.HasPrefix(word, "https://") {
-			continue
-		}
-		for _, host := range callHosts {
-			if strings.Contains(word, host) {
-				return &word
-			}
-		}
+// joinAddress is the address that joins the online meeting in the event's place or notes, or nil.
+func joinAddress(location string, notes string) *string {
+	if address, _ := findMeeting(location, notes); address != "" {
+		return &address
 	}
 	return nil
+}
+
+// isStarting: starts within 15 minutes or is on now, the time Join stands out.
+func isStarting(startsAt int64, endsAt int64, isAllDay bool, now time.Time) bool {
+	return !isAllDay && now.Unix() >= startsAt-15*60 && now.Unix() < endsAt
 }
 
 // putOverlappingEventsSideBySide: events that overlap share the day's width,
@@ -655,6 +653,10 @@ func readComingUp(runner sqlRunner, now time.Time, most int) ([]ComingUpEvent, e
 		}
 		row := comingUpRow(item.title, item.startsAt, item.isAllDay, details, item.colour, now)
 		row.EventID = item.eventID
+		if address, service := findMeeting(item.location, item.notes); address != "" {
+			row.JoinAddress, row.MeetingService = &address, service
+		}
+		row.IsStarting = isStarting(item.startsAt, item.endsAt, item.isAllDay, now)
 		comingUp = append(comingUp, startAndRow{item.startsAt, row})
 	}
 

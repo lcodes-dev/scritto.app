@@ -34,6 +34,10 @@ type EventDetail struct {
 	SourceEmail   *SourceEmail     `json:"sourceEmail"`
 	Todo          *EventTodo       `json:"todo"`
 	Calendars     []CalendarChoice `json:"calendars"`
+	// JoinAddress joins its online meeting; MeetingService is "Zoom", "Microsoft Teams" and so on.
+	JoinAddress    *string    `json:"joinAddress"`
+	MeetingService string     `json:"meetingService"`
+	TidyNotes      []NotePart `json:"tidyNotes"`
 }
 
 type EventTodo struct {
@@ -69,14 +73,15 @@ func readEventDetail(runner sqlRunner, eventID string, now time.Time) (*EventDet
 	var repeatRule string
 	var isChangedRepeat, isReadOnly bool
 	var fromMessageID, todoID sql.NullString
+	var icalText string
 	found, err := queryOptional(runner, `SELECT events.calendar_id, calendars.name, calendars.colour, events.title, events.starts_at,
                     events.ends_at, events.is_all_day, events.location, events.notes, events.alert_minutes_before,
                     events.repeat_rule, events.is_changed_repeat, calendars.is_read_only, events.from_message_id,
-                    events.todo_id, events.upload_problem
+                    events.todo_id, events.upload_problem, events.ical_text
              FROM events JOIN calendars ON calendars.id = events.calendar_id
              WHERE events.id = ?1 AND events.deleted_at IS NULL`, []any{eventID},
 		&detail.CalendarID, &detail.CalendarName, &detail.Colour, &detail.Title, &startsAt, &endsAt, &detail.IsAllDay,
-		&detail.Location, &detail.Notes, &alert, &repeatRule, &isChangedRepeat, &isReadOnly, &fromMessageID, &todoID, &detail.UploadProblem)
+		&detail.Location, &detail.Notes, &alert, &repeatRule, &isChangedRepeat, &isReadOnly, &fromMessageID, &todoID, &detail.UploadProblem, &icalText)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -93,6 +98,10 @@ func readEventDetail(runner sqlRunner, eventID string, now time.Time) (*EventDet
 	if isChangedRepeat {
 		detail.RepeatLabel = "Changed on this day only"
 	}
+	if address, service := findMeeting(detail.Location, detail.Notes, icalText); address != "" {
+		detail.JoinAddress, detail.MeetingService = &address, service
+	}
+	detail.TidyNotes = TidyEventNotes(detail.Notes)
 	detail.CanBeChanged = !isReadOnly && repeatRule == "" && !isChangedRepeat
 	if fromMessageID.Valid {
 		if detail.SourceEmail, err = readSourceEmail(runner, fromMessageID.String, now); err != nil {

@@ -122,7 +122,8 @@ func eventPanel() {
 					Placeholder("Add a place or video link").Label("Place").Style(s.Height(28), s.Grow(1), s.FontSize(14),
 					s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 			})
-			ui.TextAreaBase(notes).Lines(2, 20).OnChange(func() { typeInto(func(f *core.EventChanges) { f.Notes = notes.Peek() }) }).Placeholder("Add notes").Label("Notes").Style(
+			ui.Dynamic(func() { meetingRow(event(), s.MarginLeft(22)) })
+			ui.TextAreaBase(notes).Lines(2, 20).TextRanges(func() []ui.TextRange { return addressRanges(notes.Get()) }).OnChange(func() { typeInto(func(f *core.EventChanges) { f.Notes = notes.Peek() }) }).Placeholder("Add notes").Label("Notes").Style(
 				s.MarginLeft(22), s.MinHeight(44), s.Radius(8), s.Padding(6, 8), s.FontSize(14), s.TextColor(colors.foreground),
 				s.PlaceholderColor(colors.faint), s.Hover(s.Background(colors.hover)), s.Focused(s.Background(colors.background)))
 		}
@@ -185,8 +186,9 @@ func readOnlyEvent(event core.EventDetail) {
 				ui.Text(event.Location).Style(textStyle(13, colors.foreground))
 			})
 		}
-		if event.Notes != "" {
-			ui.Text(event.Notes).Style(textStyle(13, colors.foreground))
+		meetingRow(event, s.Of())
+		if len(event.TidyNotes) > 0 {
+			eventNotesText(event.TidyNotes)
 		}
 		note := "This calendar can only be read."
 		if event.RepeatLabel != "" {
@@ -194,6 +196,36 @@ func readOnlyEvent(event core.EventDetail) {
 		}
 		ui.Text(note).Style(textStyle(12, colors.faint))
 	})
+}
+
+// meetingRow is the online meeting the event has, with Join.
+func meetingRow(event core.EventDetail, extra s.Attr) {
+	if event.JoinAddress == nil {
+		return
+	}
+	shown := core.ShownEvent{EventID: event.EventID, Title: event.Title, JoinAddress: event.JoinAddress}
+	ui.Row().Style(extra, s.Gap(10), s.Align(s.Center), s.Radius(10), s.Padding(8, 8, 8, 12), s.Background(colors.primary.Alpha(0.07)),
+		s.BorderWidth(1), s.BorderColor(colors.primary.Alpha(0.14))).Children(func() {
+		icon("join", 15, colors.primary)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			ui.Text(event.MeetingService+" meeting").Style(textStyle(13, colors.foreground), s.FontWeight(s.Medium), s.SingleLine(true))
+			ui.Text(core.ShortAddress(*event.JoinAddress)).Style(textStyle(11.5, colors.mutedForeground), s.SingleLine(true))
+		})
+		button("Join "+event.Title, func() { join(shown) }, buttonOptions{look: primary, shortLabel: "Join"})
+	})
+}
+
+// eventNotesText is an event's notes, tidied, with their links in the theme's link colour.
+func eventNotesText(parts []core.NotePart) {
+	ui.RichText(func() {
+		for _, part := range parts {
+			if part.Address == "" {
+				ui.Text(part.Text)
+			} else {
+				ui.Link(part.Text, part.Address).Style(linkStyle())
+			}
+		}
+	}).Style(textStyle(13, colors.foreground), s.LineHeight(1.45))
 }
 
 func eventDayChip(event core.EventDetail, onChange func(day string)) {

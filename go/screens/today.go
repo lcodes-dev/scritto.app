@@ -315,7 +315,11 @@ func agendaItem(event core.ComingUpEvent) {
 			}
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 				ui.Text(event.Title).Style(textStyle(13.5, colors.foreground), s.FontWeight(s.Medium), s.SingleLine(true))
-				ui.Text(event.Detail).Style(textStyle(12, colors.mutedForeground), s.SingleLine(true))
+				detail := event.Detail
+				if event.MeetingService != "" && !strings.Contains(detail, event.MeetingService) {
+					detail = strings.TrimPrefix(detail+" · "+event.MeetingService, " · ")
+				}
+				ui.Text(detail).Style(textStyle(12, colors.mutedForeground), s.SingleLine(true))
 				if event.InvitationID != nil {
 					invitationID := *event.InvitationID
 					ui.Row().Style(s.PaddingTop(6)).Children(func() {
@@ -325,6 +329,14 @@ func agendaItem(event core.ComingUpEvent) {
 				}
 			})
 		})
+		if event.JoinAddress != nil && event.DayHeading == "Today" {
+			look := soft
+			if event.IsStarting {
+				look = primary
+			}
+			shown := core.ShownEvent{EventID: event.EventID, Title: event.Title, JoinAddress: event.JoinAddress}
+			button("Join "+event.Title, func() { join(shown) }, buttonOptions{look: look, shortLabel: "Join"})
+		}
 	})
 }
 
