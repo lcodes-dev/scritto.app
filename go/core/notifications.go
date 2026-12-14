@@ -66,6 +66,43 @@ func nextNotificationAt(runner sqlRunner, now time.Time) (*int64, error) {
 	return next, nil
 }
 
+// backFromLaterToNotify: mail set for Later, when it comes back.
+func backFromLaterToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, error) {
+	return queryAll(runner, func(rows *sql.Rows) (notificationCandidate, error) {
+		var candidate notificationCandidate
+		var conversationID, senderName, subject string
+		if err := rows.Scan(&conversationID, &senderName, &subject, &candidate.dueAt); err != nil {
+			return candidate, err
+		}
+		candidate.notificationID = fmt.Sprintf("later:%s:%d", conversationID, candidate.dueAt)
+		candidate.notification = DueNotification{NotificationID: "later:" + conversationID, Title: senderName,
+			Body: "Back from Later · " + shownSubject(subject), Opens: "conversation:" + conversationID}
+		return candidate, nil
+	}, `SELECT conversations.id, coalesce(nullif(newest.sender_name, ''), newest.sender_address), newest.subject, conversations.later_until
+         FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+         WHERE conversations.later_until > ?1 AND conversations.is_in_inbox = 1`, now.Unix()-86_400)
+}
+
+// followUpsToNotify: a sent email nobody replied to, on the day its follow-up comes due.
+func followUpsToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, error) {
+	return queryAll(runner, func(rows *sql.Rows) (notificationCandidate, error) {
+		var candidate notificationCandidate
+		var messageID, conversationID, recipients, subject string
+		if err := rows.Scan(&messageID, &conversationID, &recipients, &subject, &candidate.dueAt); err != nil {
+			return candidate, err
+		}
+		candidate.notificationID = fmt.Sprintf("followup:%s:%d", messageID, candidate.dueAt)
+		candidate.notification = DueNotification{NotificationID: "followup:" + messageID, Title: "No reply yet from " + recipients,
+			Body: shownSubject(subject), Opens: "conversation:" + conversationID}
+		return candidate, nil
+	}, `SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, follow_ups.due_at
+         FROM follow_ups JOIN messages AS sent ON sent.id = follow_ups.message_id
+         WHERE follow_ups.due_at > ?1
+           AND NOT EXISTS (SELECT 1 FROM messages AS reply WHERE reply.conversation_id = sent.conversation_id
+                AND reply.received_at > sent.received_at
+                AND reply.sender_address NOT IN (SELECT lower(email_address) FROM sender_addresses))`, now.Unix()-86_400)
+}
+
 // newestMailToNotify: only mail from the last few minutes, so opening Scritto after a while doesn't bring a pile.
 const newestMailToNotify = 10 * 60
 
@@ -79,11 +116,15 @@ func newMailToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, 
 	return queryAll(runner, func(rows *sql.Rows) (notificationCandidate, error) {
 		var candidate notificationCandidate
 		var messageID, conversationID, senderName, subject, preview string
-		if err := rows.Scan(&messageID, &conversationID, &senderName, &subject, &preview, &candidate.dueAt); err != nil {
+		var isNewSender bool
+		if err := rows.Scan(&messageID, &conversationID, &senderName, &subject, &preview, &candidate.dueAt, &isNewSender); err != nil {
 			return candidate, err
 		}
 		candidate.notificationID = "mail:" + messageID
 		body := subject
+		if isNewSender {
+			body = "New sender, waiting to be let in · " + subject
+		}
 		if preview != "" {
 			body += "\n" + preview
 		}
@@ -91,15 +132,15 @@ func newMailToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, 
 			Opens: "conversation:" + conversationID}
 		return candidate, nil
 	}, fmt.Sprintf(`SELECT messages.id, conversations.id, coalesce(nullif(messages.sender_name, ''), messages.sender_address),
-                messages.subject, messages.preview, messages.received_at
+                messages.subject, messages.preview, messages.received_at,
+                ?3 AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM people_i_wrote_to)
+                AND NOT EXISTS (SELECT 1 FROM sender_decisions WHERE decision = 'allowed' AND sender_or_domain IN
+                     (lower(messages.sender_address), substr(lower(messages.sender_address), instr(messages.sender_address, '@') + 1)))
          FROM messages JOIN conversations ON conversations.id = messages.conversation_id
          WHERE messages.received_at > ?1 AND NOT messages.is_read AND messages.mailbox = 'inbox'
            AND conversations.is_in_inbox = 1 AND conversations.bundle IS NULL AND conversations.shown_at <= ?2
            AND NOT conversations.is_from_blocked_sender AND %s
-           AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)
-           AND (NOT ?3 OR lower(messages.sender_address) IN (SELECT lower(email_address) FROM people_i_wrote_to)
-                OR EXISTS (SELECT 1 FROM sender_decisions WHERE decision = 'allowed' AND sender_or_domain IN
-                     (lower(messages.sender_address), substr(lower(messages.sender_address), instr(messages.sender_address, '@') + 1))))`,
+           AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)`,
 		notInAnArchivedAccount), now.Unix()-newestMailToNotify, now.Unix(), holdsNewSenders)
 }
 
@@ -142,11 +183,13 @@ func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCand
 		return nil, err
 	}
 	candidates = append(candidates, dueToday...)
-	newMail, err := newMailToNotify(runner, now)
-	if err != nil {
-		return nil, err
+	for _, read := range []func(sqlRunner, time.Time) ([]notificationCandidate, error){newMailToNotify, backFromLaterToNotify, followUpsToNotify} {
+		more, err := read(runner, now)
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, more...)
 	}
-	candidates = append(candidates, newMail...)
 	occurrences, err := readOccurrences(runner, nowSeconds-3_600, nowSeconds+longestAlert, now)
 	if err != nil {
 		return nil, err

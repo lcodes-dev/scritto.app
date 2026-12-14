@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"errors"
+	"github.com/egoist/mygo"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -162,6 +164,7 @@ func settingsView() {
 				sectionLabel("Mail", nil, "")
 				card(func() {
 					switchRow(switchNamed("notifications"), true)
+					notificationTestRow()
 					pageRow("Sender addresses and signatures", "The addresses you write from, each with its own signature", "", senderAddressesPage, false)
 					ui.Dynamic(func() { pageRow("Rules", "", countLabel(settings().RuleCount, "rule", "rules"), rulesPage, false) })
 				})
@@ -522,4 +525,41 @@ func settingIsOn(setting string) bool {
 		}
 	}
 	return false
+}
+
+// notificationTestRow sends a notification to see that macOS lets them through, and says what to do when it doesn't.
+func notificationTestRow() {
+	answer := ui.NewSignal("")
+	ui.Row().Style(rowBorder(), s.Gap(12), s.Padding(10, 16)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text("Test notifications").Style(textStyle(13.5, colors.foreground))
+			ui.Text(func() string {
+				if answer.Get() != "" {
+					return answer.Get()
+				}
+				return "Sends one now, to see that macOS shows them"
+			}).Style(textStyle(12.5, colors.mutedForeground))
+		})
+		ui.Show(func() bool { return strings.HasPrefix(answer.Get(), "macOS") }, func() {
+			button("Open System Settings", func() {
+				ui.Current().OpenURL("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+			}, buttonOptions{look: quiet})
+		})
+		button("Send", func() {
+			context := ui.Current()
+			go func() {
+				err := showNotification("", "Scritto", "Notifications work. New mail and things that need you show like this.")
+				context.Post(func() {
+					switch {
+					case errors.Is(err, mygo.ErrNotificationsDenied):
+						answer.Set("macOS keeps Scritto's notifications off: turn them on in System Settings → Notifications → Scritto")
+					case err != nil:
+						answer.Set("It couldn't be sent: " + err.Error())
+					default:
+						answer.Set("Sent. If none showed, check Focus and System Settings → Notifications → Scritto")
+					}
+				})
+			}()
+		}, buttonOptions{})
+	})
 }

@@ -39,3 +39,19 @@ func TestNewMailOfTheInboxIsNotifiedButNotBundledMail(t *testing.T) {
 	saveSortingTestEmail(t, database, "inbox", "From: Anna Ferri <anna@kiko.example>\r\nSubject: Again\r\n")
 	expectEqual(t, len(must[[]DueNotification](t)(takeDueNotifications(database, later))), 0)
 }
+
+func TestMailBackFromLaterAndDueFollowUpsAreNotified(t *testing.T) {
+	database := newMailStoreDatabase(t)
+	conversation := saveSortingTestEmail(t, database, "inbox", "From: Anna Ferri <anna@kiko.example>\r\nSubject: Plans\r\n")
+	backAt := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
+	mustExec(t, database, "UPDATE messages SET later_until = ?2 WHERE conversation_id = ?1", conversation, backAt.Unix())
+	before := must[[]DueNotification](t)(takeDueNotifications(database, backAt.Add(-time.Minute)))
+	for _, notification := range before {
+		if notification.Opens == "conversation:"+conversation && notification.Body != "" && notification.NotificationID == "later:"+conversation {
+			t.Fatal("notified before it came back")
+		}
+	}
+	due := must[[]DueNotification](t)(takeDueNotifications(database, backAt.Add(time.Minute)))
+	expectEqual(t, len(due), 1)
+	expectEqual(t, due[0].Body, "Back from Later · Plans")
+}

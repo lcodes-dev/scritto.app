@@ -2,6 +2,8 @@ package screens
 
 import (
 	"context"
+	"log"
+	"os"
 	"reflect"
 	"time"
 
@@ -103,6 +105,13 @@ func newStore(scritto *core.Scritto) *appStore {
 func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 	c := ui.Current()
 	c.Post(store.readScreensOnDisplay)
+	if os.Getenv("SCRITTO_TEST_NOTIFICATION") != "" {
+		go func() {
+			if err := showNotification("", "Scritto", "Notifications work."); err == nil {
+				log.Print("test notification shown")
+			}
+		}()
+	}
 	go func() {
 		seen := store.scritto.LatestChangeNumber()
 		for ctx.Err() == nil {

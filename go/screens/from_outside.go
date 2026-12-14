@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"log"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -68,6 +69,15 @@ func (store *appStore) showDueNotifications() {
 		return
 	}
 	for _, notification := range due {
-		mygo.NewNotification(mygo.NotificationOptions{ID: notification.Opens, Title: notification.Title, Body: notification.Body}).Show()
+		showNotification(notification.Opens, notification.Title, notification.Body)
 	}
+}
+
+// showNotification shows a system notification and notes why one couldn't be shown.
+func showNotification(opens string, title string, body string) error {
+	err := mygo.NewNotification(mygo.NotificationOptions{ID: opens, Title: title, Body: body}).Show()
+	if err != nil {
+		log.Printf("notification %q not shown: %v", title, err)
+	}
+	return err
 }
