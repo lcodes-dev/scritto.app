@@ -14,7 +14,7 @@ type settingSwitchInfo struct{ setting, name, detail string }
 
 // settingSwitches are (setting name, name shown, what it allows).
 var settingSwitches = []settingSwitchInfo{
-	{"notifications", "Notifications", "Reminders, to-dos and events that are due"},
+	{"notifications", "Notifications", "New mail in your inbox, reminders, to-dos and events that are due"},
 	{"hold_new_senders", "Hold mail from new senders for review", "Allow or block first-time senders before they reach the inbox"},
 	{"mcp", "On this computer", "Claude Code and Codex can use Scritto, as far as allowed for each account"},
 	{"ai_read_plans", "Read to-dos and notes", "Shared across all accounts, with the calendar"},

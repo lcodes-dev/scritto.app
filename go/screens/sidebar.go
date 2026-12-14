@@ -231,7 +231,7 @@ func sidebarView() {
 		pageItem("Overview", "today", todayPage, func() int { return store.sidebar.Get().ThingsNeedingYou }, true)
 		sidebarItem("Inbox", "inbox", func() bool { return store.page.Get() == inboxPage && store.filters.Get().AccountID == nil },
 			func() int { return store.sidebar.Get().UnreadConversationsInInbox }, false, func() { store.showInboxOf(nil) })
-		pageItem("To-do", "todo", todoPage, func() int { return store.sidebar.Get().TodosDueByToday }, false)
+		pageItem("To-do", "todo", todoPage, func() int { return store.sidebar.Get().OpenTodos }, false)
 		pageItem("Calendar", "calendar", calendarPage, nil, false)
 		pageItem("Notes", "note", notesPage, nil, false)
 		ui.Text("Accounts").Style(s.Padding(24, 10, 4, 10), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.sidebarMuted))

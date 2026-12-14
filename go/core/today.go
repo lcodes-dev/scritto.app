@@ -26,6 +26,8 @@ type TodayScreen struct {
 	ComingUp          []ComingUpEvent `json:"comingUp"`
 	// ComingDays are the to-dos and reminders of the coming week, day by day after today.
 	ComingDays []ComingDay `json:"comingDays"`
+	// WithoutADate are the open to-dos with no day and no time.
+	WithoutADate []PlanRow `json:"withoutADate"`
 	// Bundles are newsletters and notifications, kept out of the sections above.
 	Bundles []BundleCard `json:"bundles"`
 	// Tomorrow is where "Tomorrow" moves a to-do: 2026-12-04.
@@ -85,7 +87,7 @@ type TodayRow struct {
 	SenderLogo *string `json:"senderLogo"`
 }
 
-const mostRowsPerSection = 20
+const MostRowsPerSection = 20
 
 func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	var today TodayScreen
@@ -103,9 +105,8 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	}
 
 	oneWeekAgo := now.AddDate(0, 0, -7).Unix()
-	toRead, err := readTodayRows(runner,
-		"conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND conversations.bundle IS NULL",
-		"newest.subject", oneWeekAgo, now)
+	// The mail of the inbox's own list, bundles left out: what is still to deal with, read or not.
+	toRead, err := readTodayRows(runner, "conversations.shown_at >= ?2 AND conversations.bundle IS NULL", "newest.subject", 0, now)
 	if err != nil {
 		return today, err
 	}
@@ -159,6 +160,9 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	}
 	today.NewSenders = newSenders
 	if today.TodosAndReminders, err = readTodosAndReminders(runner, now); err != nil {
+		return today, err
+	}
+	if today.WithoutADate, err = readTodosWithoutADate(runner); err != nil {
 		return today, err
 	}
 	if today.ComingDays, err = readComingDays(runner, now); err != nil {
@@ -240,6 +244,24 @@ func readTodosAndReminders(runner sqlRunner, now time.Time) ([]PlanRow, error) {
          WHERE (todos.due_on <= ?1 OR todos.remind_at < ?2) AND todos.done_at IS NULL AND todos.deleted_at IS NULL
          ORDER BY todos.remind_at IS NOT NULL, todos.due_on, todos.remind_at, todos.created_at`,
 		today.String(), endOfToday.Unix())
+}
+
+func readTodosWithoutADate(runner sqlRunner) ([]PlanRow, error) {
+	return queryAll(runner, func(rows *sql.Rows) (PlanRow, error) {
+		var row PlanRow
+		var senderName sql.NullString
+		if err := rows.Scan(&row.ID, &row.Title, &senderName, &row.ConversationID); err != nil {
+			return row, err
+		}
+		row.Detail = "To-do"
+		if senderName.Valid {
+			row.Detail += " · from " + senderName.String
+		}
+		return row, nil
+	}, `SELECT todos.id, todos.title, messages.sender_name, messages.conversation_id
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE todos.done_at IS NULL AND todos.deleted_at IS NULL AND todos.due_on IS NULL AND todos.remind_at IS NULL
+         ORDER BY todos.created_at DESC LIMIT ?1`, MostRowsPerSection)
 }
 
 // readComingDays are the open to-dos and reminders from tomorrow to a week from today, by day.
@@ -378,5 +400,5 @@ func readTodayRows(runner sqlRunner, condition string, detail string, since int6
          WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND NOT conversations.is_from_blocked_sender
            AND %s AND %s
          ORDER BY conversations.shown_at DESC LIMIT ?3`, detail, logoOfVerifiedSender, notInAnArchivedAccount, condition),
-		now.Unix(), since, mostRowsPerSection)
+		now.Unix(), since, MostRowsPerSection)
 }

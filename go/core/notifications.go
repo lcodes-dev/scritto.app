@@ -1,6 +1,6 @@
 package core
 
-// System notifications for reminders (to-dos with a time) and event alerts.
+// System notifications for new mail of the inbox's own list, reminders (to-dos with a time) and event alerts.
 // Each is shown once; one that is a day late (an event: an hour after it
 // started) is not shown any more.
 
@@ -66,6 +66,43 @@ func nextNotificationAt(runner sqlRunner, now time.Time) (*int64, error) {
 	return next, nil
 }
 
+// newestMailToNotify: only mail from the last few minutes, so opening Scritto after a while doesn't bring a pile.
+const newestMailToNotify = 10 * 60
+
+// newMailToNotify are unread emails that just came to the inbox's own list: not bundled, not spam,
+// not from a blocked sender, and not from a new sender waiting to be let in.
+func newMailToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, error) {
+	holdsNewSenders, err := isSettingOn(runner, "hold_new_senders")
+	if err != nil {
+		return nil, err
+	}
+	return queryAll(runner, func(rows *sql.Rows) (notificationCandidate, error) {
+		var candidate notificationCandidate
+		var messageID, conversationID, senderName, subject, preview string
+		if err := rows.Scan(&messageID, &conversationID, &senderName, &subject, &preview, &candidate.dueAt); err != nil {
+			return candidate, err
+		}
+		candidate.notificationID = "mail:" + messageID
+		body := subject
+		if preview != "" {
+			body += "\n" + preview
+		}
+		candidate.notification = DueNotification{NotificationID: "mail:" + messageID, Title: senderName, Body: body,
+			Opens: "conversation:" + conversationID}
+		return candidate, nil
+	}, fmt.Sprintf(`SELECT messages.id, conversations.id, coalesce(nullif(messages.sender_name, ''), messages.sender_address),
+                messages.subject, messages.preview, messages.received_at
+         FROM messages JOIN conversations ON conversations.id = messages.conversation_id
+         WHERE messages.received_at > ?1 AND NOT messages.is_read AND messages.mailbox = 'inbox'
+           AND conversations.is_in_inbox = 1 AND conversations.bundle IS NULL AND conversations.shown_at <= ?2
+           AND NOT conversations.is_from_blocked_sender AND %s
+           AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)
+           AND (NOT ?3 OR lower(messages.sender_address) IN (SELECT lower(email_address) FROM people_i_wrote_to)
+                OR EXISTS (SELECT 1 FROM sender_decisions WHERE decision = 'allowed' AND sender_or_domain IN
+                     (lower(messages.sender_address), substr(lower(messages.sender_address), instr(messages.sender_address, '@') + 1))))`,
+		notInAnArchivedAccount), now.Unix()-newestMailToNotify, now.Unix(), holdsNewSenders)
+}
+
 func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCandidate, error) {
 	nowSeconds := now.Unix()
 	candidates, err := queryAll(runner, func(rows *sql.Rows) (notificationCandidate, error) {
@@ -85,6 +122,31 @@ func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCand
 	if err != nil {
 		return nil, err
 	}
+	// A to-do due on a day, without a time, is called at 9:00 that day.
+	today := dateOf(now)
+	nineToday := time.Date(today.Year, today.Month, today.Day, 9, 0, 0, 0, now.Location()).Unix()
+	dueToday, err := queryAll(runner, func(rows *sql.Rows) (notificationCandidate, error) {
+		var todoID string
+		candidate := notificationCandidate{dueAt: nineToday}
+		if err := rows.Scan(&todoID, &candidate.notification.Title, &candidate.notification.Opens); err != nil {
+			return candidate, err
+		}
+		candidate.notificationID = fmt.Sprintf("todo:%s:%s", todoID, today.String())
+		candidate.notification.NotificationID = "todo:" + todoID
+		candidate.notification.Body = "To-do for today"
+		return candidate, nil
+	}, `SELECT todos.id, todos.title, coalesce('conversation:' || messages.conversation_id, 'todo:' || todos.id)
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE todos.due_on = ?1 AND todos.remind_at IS NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL`, today.String())
+	if err != nil {
+		return nil, err
+	}
+	candidates = append(candidates, dueToday...)
+	newMail, err := newMailToNotify(runner, now)
+	if err != nil {
+		return nil, err
+	}
+	candidates = append(candidates, newMail...)
 	occurrences, err := readOccurrences(runner, nowSeconds-3_600, nowSeconds+longestAlert, now)
 	if err != nil {
 		return nil, err

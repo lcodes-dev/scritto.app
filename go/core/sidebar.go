@@ -10,6 +10,7 @@ type SidebarScreen struct {
 	ThingsNeedingYou           int              `json:"thingsNeedingYou"`
 	UnreadConversationsInInbox int              `json:"unreadConversationsInInbox"`
 	TodosDueByToday            int              `json:"todosDueByToday"`
+	OpenTodos                  int              `json:"openTodos"`
 	ConversationsInLater       int              `json:"conversationsInLater"`
 	Accounts                   []SidebarAccount `json:"accounts"`
 }
@@ -40,6 +41,9 @@ func readSidebarScreen(runner sqlRunner, now time.Time) (SidebarScreen, error) {
 	}
 	screen.ThingsNeedingYou = today.thingsNeedingYou()
 	screen.TodosDueByToday = len(today.TodosAndReminders)
+	if err := runner.QueryRow("SELECT count(*) FROM todos WHERE done_at IS NULL AND deleted_at IS NULL").Scan(&screen.OpenTodos); err != nil {
+		return screen, err
+	}
 	unreadInInboxByAccount := map[string]int{}
 	rows, err := runner.Query(fmt.Sprintf(`SELECT account_id, count(*) FROM conversations
          WHERE is_in_inbox = 1 AND shown_at <= ?1 AND unread_count > 0 AND NOT is_from_blocked_sender AND %s

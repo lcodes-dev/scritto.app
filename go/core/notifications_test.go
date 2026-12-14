@@ -23,3 +23,19 @@ func TestRemindersAndEventAlertsAreShownOnceWhenDue(t *testing.T) {
 	expectEqual(t, due[0].Body, "Starts at 15:00")
 	expectEqual(t, due[0].Opens, "event:"+eventID)
 }
+
+func TestNewMailOfTheInboxIsNotifiedButNotBundledMail(t *testing.T) {
+	database := newMailStoreDatabase(t)
+	justAfter := time.Date(2026, 12, 3, 10, 2, 0, 0, time.UTC)
+	anna := saveSortingTestEmail(t, database, "inbox", "From: Anna Ferri <anna@kiko.example>\r\nSubject: Plans for January\r\n")
+	saveSortingTestEmail(t, database, "inbox", newsletterHeaders)
+	expectEqual(t, decideAboutSender(database, "anna@kiko.example", "allowed"), error(nil))
+	due := must[[]DueNotification](t)(takeDueNotifications(database, justAfter))
+	expectEqual(t, len(due), 1)
+	expectEqual(t, due[0].Title, "Anna Ferri")
+	expectEqual(t, due[0].Opens, "conversation:"+anna)
+	expectEqual(t, len(must[[]DueNotification](t)(takeDueNotifications(database, justAfter.Add(time.Minute)))), 0)
+	later := time.Date(2026, 12, 3, 11, 0, 0, 0, time.UTC)
+	saveSortingTestEmail(t, database, "inbox", "From: Anna Ferri <anna@kiko.example>\r\nSubject: Again\r\n")
+	expectEqual(t, len(must[[]DueNotification](t)(takeDueNotifications(database, later))), 0)
+}

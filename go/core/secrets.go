@@ -77,6 +77,9 @@ func (keychain *KeychainSecrets) Remove(accountID string) error {
 	keychain.lock.Lock()
 	defer keychain.lock.Unlock()
 	_ = mygo.Secrets.Service(keychainService).Delete(accountID)
+	if _, err := os.Stat(keychain.file); errors.Is(err, os.ErrNotExist) && keychain.secrets == nil {
+		return nil
+	}
 	if err := keychain.load(); err != nil {
 		return err
 	}

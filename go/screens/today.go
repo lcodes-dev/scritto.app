@@ -120,14 +120,26 @@ func upNext() {
 					planItem(plan, today)
 				}
 			}
+			if len(today.WithoutADate) > 0 {
+				groupLabel("No date", len(today.WithoutADate))
+				for _, plan := range today.WithoutADate {
+					planItem(plan, today)
+				}
+			}
 			if rows := mailToRead(today); len(rows) > 0 {
-				groupLabel("Later", len(rows))
+				groupLabel("In the inbox", len(rows))
 				for _, row := range rows {
 					mailItem(row, "read")
 				}
+				if len(rows) == core.MostRowsPerSection {
+					ui.ButtonBase().Label("Open the inbox").OnClick(func() { store.goToPage(inboxPage) }).Style(s.Padding(10, 16),
+						s.Hover(s.Background(colors.hover))).Children(func() {
+						ui.Text("Open the inbox for the rest").Style(textStyle(13, colors.mutedForeground))
+					})
+				}
 			}
 
-			if today.Summary == "Nothing needs you right now" && len(today.ComingDays) == 0 {
+			if today.Summary == "Nothing needs you right now" && len(today.ComingDays) == 0 && len(today.WithoutADate) == 0 {
 				ui.Text("All done. Enjoy the quiet.").Style(s.Padding(32), s.TextAlign(s.Center), s.TextColor(colors.mutedForeground))
 			}
 		})
