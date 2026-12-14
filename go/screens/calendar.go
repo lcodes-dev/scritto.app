@@ -158,6 +158,7 @@ func calendarView() {
 			calendarsMenu(func() { isAddingCalendar.Set(true) })
 			button("Event", func() { addEventAt(chosenCalendarView.Peek().Day, "09:00") }, buttonOptions{icon: "add", look: primary})
 		})
+		ui.For(func() []core.CalendarOffer { return screen().CalendarOffers }, wholeKey[core.CalendarOffer], calendarOfferRow)
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Background(colors.card)).Children(func() {
 			ui.DynamicOn(isWeek, func(week bool) {
 				if week {
@@ -250,6 +251,75 @@ func smallSwitch(isOn *ui.Signal[bool], label string) {
 				}
 				return s.MarginLeft(0)
 			}))
+	})
+}
+
+// calendarOfferRow offers the calendar of a mail account added before calendars came in with the mail.
+func calendarOfferRow(offer core.CalendarOffer) {
+	isAdding := ui.NewSignal(false)
+	problem := ui.NewSignal("")
+	company := "Google"
+	if offer.Provider == "icloud" {
+		company = "iCloud"
+	}
+	finished := func(found string) {
+		isAdding.Set(false)
+		problem.Set(found)
+		readCalendarScreen()
+	}
+	add := func() {
+		if isAdding.Peek() {
+			return
+		}
+		isAdding.Set(true)
+		problem.Set("")
+		if offer.Provider == "icloud" {
+			store.inBackground(func() error { return store.scritto.AcceptICloudCalendarOffer(store.ctx, offer.AccountID) }, finished)
+			return
+		}
+		address, err := store.scritto.StartGoogleCalendarSignInFor(offer.EmailAddress)
+		if err != nil {
+			finished(err.Error())
+			return
+		}
+		ui.Current().OpenURL(address)
+		store.inBackground(func() error { return store.scritto.FinishBrowserSignIn(store.ctx) }, func(found string) {
+			if found != core.ErrSignInReplaced.Error() {
+				finished(found)
+			}
+		})
+	}
+	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(8, 16), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.Background(colors.card)).Children(func() {
+		icon("calendar", 15, colors.mutedForeground)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			ui.Text("Bring in the "+company+" calendar of "+offer.EmailAddress+"?").Style(textStyle(13, colors.foreground), s.FontWeight(s.Medium), s.SingleLine(true))
+			ui.Text(func() string {
+				switch {
+				case problem.Get() != "":
+					return problem.Get()
+				case isAdding.Get() && offer.Provider == "gmail":
+					return "Waiting for you to allow calendar access in your browser…"
+				case isAdding.Get():
+					return "Adding the calendar…"
+				case offer.Provider == "gmail":
+					return "Google asks once to let Scritto see your calendar. Your mail stays as it is."
+				}
+				return "It uses the password your mail already has."
+			}).Style(textStyle(12, colors.mutedForeground), s.Dynamic(func() s.Attr {
+				if problem.Get() != "" {
+					return s.TextColor(colors.destructive)
+				}
+				return s.Of()
+			}))
+		})
+		button("Not now", func() { reportProblem(store.scritto.DeclineCalendarOffer(offer.AccountID)); readCalendarScreen() }, buttonOptions{look: quiet})
+		ui.Dynamic(func() {
+			label := "Add calendar"
+			if isAdding.Get() {
+				label = "Adding…"
+			}
+			button(label, add, buttonOptions{look: primary})
+		})
 	})
 }
 

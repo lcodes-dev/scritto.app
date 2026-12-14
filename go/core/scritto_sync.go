@@ -262,6 +262,29 @@ func (scritto *Scritto) StartBrowserSignIn(provider string) (string, error) {
 	return scritto.startSignInWith(provider, nil)
 }
 
+// DeclineCalendarOffer stops offering the calendar of this mail account.
+func (scritto *Scritto) DeclineCalendarOffer(accountID string) error {
+	return scritto.changed(saveSettingText(scritto.changes, "no_calendar_offer_"+accountID, "1"))
+}
+
+// AcceptICloudCalendarOffer brings in the iCloud calendar with the password the mail account already has.
+func (scritto *Scritto) AcceptICloudCalendarOffer(ctx context.Context, accountID string) error {
+	server, err := readMailServer(scritto.changes, accountID)
+	if err != nil {
+		return err
+	}
+	password, err := scritto.secrets.Read(accountID)
+	if err != nil {
+		return err
+	}
+	return scritto.AddCalendarAccount(ctx, NewCalendarAccount{Provider: "icloud", UserName: server.SignInName, Password: password})
+}
+
+// StartGoogleCalendarSignInFor opens Google's sign-in for the calendar of this Gmail address; FinishBrowserSignIn adds it.
+func (scritto *Scritto) StartGoogleCalendarSignInFor(emailAddress string) (string, error) {
+	return scritto.startSignInWith(googleCalendarSignIn.Provider, &emailAddress)
+}
+
 // StartBrowserSignInWithCalendar is StartBrowserSignIn for a mail account that also brings in its
 // calendar, where the provider has one (Gmail).
 func (scritto *Scritto) StartBrowserSignInWithCalendar(provider string, withCalendar bool) (string, error) {

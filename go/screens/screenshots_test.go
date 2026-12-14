@@ -238,6 +238,12 @@ func TestTakeScreenshots(t *testing.T) {
 			save(shown.name)
 		}
 		tt.Key(0, ui.KeyEscape)
+		tt.Key(ui.Cmd, ui.Key4)
+		tt.Frame()
+		offered := calendarScreen.Peek()
+		offered.CalendarOffers = []core.CalendarOffer{{AccountID: "gmail-account", EmailAddress: "lorenzo@gmail.com", Provider: "gmail"}}
+		calendarScreen.Set(offered)
+		save("04-calendar-offer")
 		tt.Key(ui.Cmd, ui.Key1)
 		tt.Key(ui.Cmd, ui.KeyK)
 		save("08-palette")

@@ -25,3 +25,23 @@ func TestRemovingTheDemoMailTakesItsSampleEvents(t *testing.T) {
 		t.Errorf("only the calendar with my event should stay, not %v", calendars)
 	}
 }
+
+func TestCalendarIsOfferedForGmailWithoutOne(t *testing.T) {
+	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
+	accountID := must[string](t)(insertAccount(scritto.changes, mailServerSignedInInBrowser(&gmailSignIn, "me@gmail.com")))
+	offers := must[[]CalendarOffer](t)(readCalendarOffers(scritto.changes))
+	if len(offers) != 1 || offers[0].EmailAddress != "me@gmail.com" {
+		t.Fatalf("the Gmail calendar should be offered, not %v", offers)
+	}
+	must[string](t)(insertCalendarAccount(scritto.changes, "google", "", "Me@gmail.com"))
+	if offers := must[[]CalendarOffer](t)(readCalendarOffers(scritto.changes)); len(offers) != 0 {
+		t.Errorf("a calendar already in Scritto isn't offered again: %v", offers)
+	}
+	scritto.changes.Exec("DELETE FROM calendar_accounts")
+	if err := scritto.DeclineCalendarOffer(accountID); err != nil {
+		t.Fatal(err)
+	}
+	if offers := must[[]CalendarOffer](t)(readCalendarOffers(scritto.changes)); len(offers) != 0 {
+		t.Errorf("a declined offer stays away: %v", offers)
+	}
+}

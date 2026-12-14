@@ -30,6 +30,8 @@ type CalendarScreen struct {
 	Days             []CalendarDay        `json:"days"`
 	Calendars        []CalendarChoice     `json:"calendars"`
 	CalendarAccounts []CalendarAccountRow `json:"calendarAccounts"`
+	// CalendarOffers are mail accounts whose calendar could come in too.
+	CalendarOffers []CalendarOffer `json:"calendarOffers"`
 	// ShowsTodos and ShowsReminders are what the View menu switches on.
 	ShowsTodos     bool `json:"showsTodos"`
 	ShowsReminders bool `json:"showsReminders"`
@@ -282,8 +284,13 @@ func readCalendarScreen(runner sqlRunner, view CalendarView, now time.Time) (Cal
 	if err != nil {
 		return CalendarScreen{}, err
 	}
+	offers, err := readCalendarOffers(runner)
+	if err != nil {
+		return CalendarScreen{}, err
+	}
 	return CalendarScreen{
-		Title: title, PreviousDay: previousDay.String(), NextDay: nextDay.String(), Today: today.String(),
+		CalendarOffers: offers,
+		Title:          title, PreviousDay: previousDay.String(), NextDay: nextDay.String(), Today: today.String(),
 		Days: days, Calendars: calendars, CalendarAccounts: accounts, ShowsTodos: showsTodos, ShowsReminders: showsReminders,
 	}, nil
 }
@@ -561,6 +568,38 @@ func readCalendarChoices(runner sqlRunner) ([]CalendarChoice, error) {
 		calendars = append(calendars, choice)
 	}
 	return calendars, rows.Err()
+}
+
+type CalendarOffer struct {
+	AccountID    string `json:"accountId"`
+	EmailAddress string `json:"emailAddress"`
+	// Provider is "gmail" or "icloud".
+	Provider string `json:"provider"`
+}
+
+// readCalendarOffers are Gmail and iCloud accounts whose calendar isn't in Scritto, unless the person said no.
+func readCalendarOffers(runner sqlRunner) ([]CalendarOffer, error) {
+	rows, err := runner.Query(`SELECT id, email_address, provider FROM accounts
+         WHERE archived_at IS NULL AND provider IN ('gmail', 'icloud')
+           AND NOT EXISTS (SELECT 1 FROM settings WHERE settings.name = 'no_calendar_offer_' || accounts.id)
+           AND NOT EXISTS (SELECT 1 FROM calendar_accounts WHERE
+                 (calendar_accounts.provider = 'google' AND accounts.provider = 'gmail' AND calendar_accounts.user_name = accounts.email_address COLLATE NOCASE)
+              OR (calendar_accounts.provider = 'icloud' AND accounts.provider = 'icloud'
+                  AND calendar_accounts.user_name IN (accounts.sign_in_name, accounts.email_address) COLLATE NOCASE))
+         ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	offers := []CalendarOffer{}
+	for rows.Next() {
+		var offer CalendarOffer
+		if err := rows.Scan(&offer.AccountID, &offer.EmailAddress, &offer.Provider); err != nil {
+			return nil, err
+		}
+		offers = append(offers, offer)
+	}
+	return offers, rows.Err()
 }
 
 func readCalendarAccounts(runner sqlRunner) ([]CalendarAccountRow, error) {
