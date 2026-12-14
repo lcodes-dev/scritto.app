@@ -28,7 +28,9 @@ func TestNewMailOfTheInboxIsNotifiedButNotBundledMail(t *testing.T) {
 	database := newMailStoreDatabase(t)
 	justAfter := time.Date(2026, 12, 3, 10, 2, 0, 0, time.UTC)
 	anna := saveSortingTestEmail(t, database, "inbox", "From: Anna Ferri <anna@kiko.example>\r\nSubject: Plans for January\r\n")
-	saveSortingTestEmail(t, database, "inbox", newsletterHeaders)
+	mustExec(t, database, "INSERT INTO people_i_wrote_to (email_address) VALUES ('letters@news.example')")
+	newsletter := saveSortingTestEmail(t, database, "inbox", newsletterHeaders)
+	mustExec(t, database, "UPDATE conversations SET bundle = 'newsletters' WHERE id = ?1", newsletter)
 	expectEqual(t, decideAboutSender(database, "anna@kiko.example", "allowed"), error(nil))
 	due := must[[]DueNotification](t)(takeDueNotifications(database, justAfter))
 	expectEqual(t, len(due), 1)
@@ -63,4 +65,16 @@ func TestANewSendersNotificationOpensNewSenders(t *testing.T) {
 	due := must[[]DueNotification](t)(takeDueNotifications(database, time.Date(2026, 12, 3, 10, 1, 0, 0, time.UTC)))
 	expectEqual(t, len(due), 1)
 	expectEqual(t, due[0].Opens, "newsender:nuovo@example.org")
+}
+
+func TestABundledNewSenderIsStillANewSender(t *testing.T) {
+	database := newMailStoreDatabase(t)
+	mustExec(t, database, "INSERT OR REPLACE INTO settings (name, value) VALUES ('hold_new_senders', 'on')")
+	saveSortingTestEmail(t, database, "inbox", newsletterHeaders)
+	now := time.Date(2026, 12, 3, 10, 1, 0, 0, time.UTC)
+	senders := must[[]NewSender](t)(readNewSenders(database, now))
+	expectEqual(t, len(senders), 1)
+	due := must[[]DueNotification](t)(takeDueNotifications(database, now))
+	expectEqual(t, len(due), 1)
+	expectEqual(t, due[0].Opens, "newsender:letters@news.example")
 }

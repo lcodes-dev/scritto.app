@@ -136,16 +136,13 @@ func newMailToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, 
 		return candidate, nil
 	}, fmt.Sprintf(`SELECT messages.id, conversations.id, coalesce(nullif(messages.sender_name, ''), messages.sender_address),
                 messages.subject, messages.preview, messages.received_at,
-                ?3 AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM people_i_wrote_to)
-                AND NOT EXISTS (SELECT 1 FROM sender_decisions WHERE decision = 'allowed' AND sender_or_domain IN
-                     (lower(messages.sender_address), substr(lower(messages.sender_address), instr(messages.sender_address, '@') + 1))),
-                lower(messages.sender_address)
+                ?3 AND %[2]s AS is_new_sender, lower(messages.sender_address)
          FROM messages JOIN conversations ON conversations.id = messages.conversation_id
          WHERE messages.received_at > ?1 AND NOT messages.is_read AND messages.mailbox = 'inbox'
-           AND conversations.is_in_inbox = 1 AND conversations.bundle IS NULL AND conversations.shown_at <= ?2
-           AND NOT conversations.is_from_blocked_sender AND %s
+           AND conversations.is_in_inbox = 1 AND (conversations.bundle IS NULL OR (?3 AND %[2]s)) AND conversations.shown_at <= ?2
+           AND NOT conversations.is_from_blocked_sender AND %[1]s
            AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)`,
-		notInAnArchivedAccount), now.Unix()-newestMailToNotify, now.Unix(), holdsNewSenders)
+		notInAnArchivedAccount, "("+fromANewSender(now)+")"), now.Unix()-newestMailToNotify, now.Unix(), holdsNewSenders)
 }
 
 func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCandidate, error) {

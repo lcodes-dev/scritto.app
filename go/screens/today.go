@@ -32,7 +32,7 @@ func mailToRead(today core.TodayScreen) []core.TodayRow {
 }
 
 func countForNow(today core.TodayScreen) int {
-	count := len(today.NotSent) + len(today.NoReplyYet) + len(today.TodosAndReminders)
+	count := len(today.NotSent) + len(today.NoReplyYet) + len(today.TodosAndReminders) + min(len(today.NewSenders), newSendersInUpNext+1)
 	for _, section := range sectionsForNow(today) {
 		count += len(section.Rows)
 	}
@@ -56,7 +56,6 @@ func todayView() {
 					return s.MaxWidth(680)
 				})).Children(func() {
 					agenda()
-					ui.Show(func() bool { return len(store.today.Get().NewSenders) > 0 }, newSendersCard)
 					ui.Show(func() bool { return len(store.today.Get().Bundles) > 0 }, func() {
 						titledCard("Bundles", nil, nil, func() {
 							ui.For(func() []core.BundleCard { return store.today.Get().Bundles }, wholeKey[core.BundleCard], bundleItem)
@@ -86,6 +85,22 @@ func upNext() {
 							button("Open", func() { openComposer(draftID) }, buttonOptions{look: primary})
 						},
 					})
+				}
+				for index, sender := range today.NewSenders {
+					if index == newSendersInUpNext {
+						more := len(today.NewSenders) - index
+						upNextItem(upNextRow{
+							lead:   func() { kindMark("people", colors.warnSoft, colors.warn) },
+							title:  itoa(more) + " more new senders",
+							detail: "Waiting to be let in",
+							onOpen: func() { store.goToPage(newSendersPage) },
+							actions: func() {
+								button("Review", func() { store.goToPage(newSendersPage) }, buttonOptions{look: primary})
+							},
+						})
+						break
+					}
+					newSenderItem(sender)
 				}
 				for _, section := range sectionsForNow(today) {
 					for _, row := range section.Rows {
@@ -354,42 +369,29 @@ func agendaItem(event core.ComingUpEvent) {
 }
 
 // newSendersCard is who wrote for the first time, in one line, and Review to let them in or block them.
-func newSendersCard() {
-	ui.Dynamic(func() {
-		senders := store.today.Get().NewSenders
-		count := len(senders)
-		titledCard("New senders", &count, func() {
-			button("Review new senders", func() { store.goToPage(newSendersPage) }, buttonOptions{shortLabel: "Review"})
-		}, func() {
-			shown := []string{}
-			for index, sender := range senders {
-				if index == 2 {
-					break
-				}
-				shown = append(shown, sender.SenderName)
-			}
-			names := strings.Join(shown, " and ")
-			if more := len(senders) - len(shown); more > 0 {
-				names = strings.Join(shown, ", ") + " and " + itoa(more) + " more"
-			}
-			ui.Row().Style(s.Gap(12), s.Padding(12, 16)).Children(func() {
-				ui.Row().Children(func() {
-					for index, sender := range senders {
-						if index == 3 {
-							break
-						}
-						margin := float32(0)
-						if index > 0 {
-							margin = -8
-						}
-						ui.Box().Style(s.Radius(14), s.BorderWidth(2), s.BorderColor(colors.card), s.MarginLeft(margin)).Children(func() {
-							avatar(sender.SenderName, 24, "")
-						})
-					}
-				})
-				ui.Text(names).Style(textStyle(12.5, colors.mutedForeground), s.MaxLines(2), s.Grow(1))
-			})
-		})
+// newSendersInUpNext: more new senders than this show as one row that opens New senders.
+const newSendersInUpNext = 3
+
+// newSenderItem is someone writing for the first time, to let in or block; opening it shows them in New senders.
+func newSenderItem(sender core.NewSender) {
+	address := sender.SenderAddress
+	upNextItem(upNextRow{
+		lead:            func() { avatar(sender.SenderName, 28, "") },
+		title:           sender.SenderName,
+		titleNote:       sender.Subject,
+		detail:          "New sender, waiting to be let in",
+		detailIsWaiting: true,
+		timeLabel:       sender.TimeLabel,
+		onOpen: func() {
+			newSenderToShowFirst.Set(address)
+			store.goToPage(newSendersPage)
+		},
+		actions: func() {
+			button("Block", func() { store.perform(core.UserAction{Type: "blockSender", SenderAddress: address}) },
+				buttonOptions{look: quiet, hint: "Hides all their mail"})
+			button("Allow", func() { store.perform(core.UserAction{Type: "allowSender", SenderAddress: address}) },
+				buttonOptions{look: primary, hint: "Their mail goes to the inbox"})
+		},
 	})
 }
 

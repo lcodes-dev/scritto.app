@@ -73,7 +73,7 @@ func readNewSenders(runner sqlRunner, now time.Time) ([]NewSender, error) {
                 max(conversations.shown_at) AS shown_at
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
          WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND newest.mailbox = 'inbox'
-           AND NOT conversations.is_from_blocked_sender AND conversations.bundle IS NULL AND %s
+           AND NOT conversations.is_from_blocked_sender AND %s
            AND %s
          GROUP BY newest.sender_address
          ORDER BY shown_at DESC
