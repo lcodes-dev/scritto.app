@@ -7,13 +7,19 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"scritto/mailmessage"
 )
 
 const largestLogoInBytes = 32 * 1024
+const largestIconInBytes = 96 * 1024
 
 // logoOfVerifiedSender is the logo of the sender's domain as a list shows it:
 // only for an email that passed DMARC.
@@ -50,8 +56,107 @@ func saveBrandLogo(runner sqlRunner, domain string, logo string) error {
 	return err
 }
 
-// lookUpBrandLogo returns the logo as a data address, or "" when the domain publishes none.
+// lookUpBrandLogo returns the logo as a data address, or "" when there is none: the BIMI logo of the
+// domain or of the domain it belongs to, or else the icon the website gives phones.
 func lookUpBrandLogo(domain string) (string, error) {
+	for _, owner := range []string{domain, mainDomain(domain)} {
+		if logo, err := lookUpBIMILogo(owner); err != nil || logo != "" {
+			return logo, err
+		}
+	}
+	return lookUpWebsiteIcon(mainDomain(domain))
+}
+
+// lookUpWebsiteIcon is the icon the domain's website names for phones (apple-touch-icon), or its largest
+// PNG or SVG icon, a square picture most brands publish.
+func lookUpWebsiteIcon(domain string) (string, error) {
+	for _, home := range []string{"https://www." + domain + "/", "https://" + domain + "/"} {
+		addresses := iconAddressesOnPage(home)
+		addresses = append(addresses, home+"apple-touch-icon.png")
+		for _, address := range addresses {
+			if icon := downloadIcon(address); icon != "" {
+				return icon, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+var iconLinkPattern = regexp.MustCompile(`(?is)<link\b[^>]*>`)
+var attributePattern = regexp.MustCompile(`(?is)\b(rel|href|sizes|type)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
+
+// iconAddressesOnPage are the icons a page links to, the best first: apple-touch-icon, then by size.
+func iconAddressesOnPage(page string) []string {
+	request, err := http.NewRequest(http.MethodGet, page, nil)
+	if err != nil {
+		return nil
+	}
+	request.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")
+	response, err := publicInternetClient().Do(request)
+	if err != nil {
+		return nil
+	}
+	defer response.Body.Close()
+	html, _ := io.ReadAll(io.LimitReader(response.Body, 512*1024))
+	base := response.Request.URL
+	type icon struct {
+		address string
+		score   int
+	}
+	var icons []icon
+	for _, link := range iconLinkPattern.FindAllString(string(html), -1) {
+		attributes := map[string]string{}
+		for _, match := range attributePattern.FindAllStringSubmatch(link, -1) {
+			attributes[strings.ToLower(match[1])] = strings.Trim(match[2], `"'`)
+		}
+		rel := strings.ToLower(attributes["rel"])
+		if !strings.Contains(rel, "icon") || attributes["href"] == "" || strings.HasSuffix(strings.ToLower(attributes["href"]), ".ico") {
+			continue
+		}
+		address, err := base.Parse(attributes["href"])
+		if err != nil || address.Scheme != "https" {
+			continue
+		}
+		score := 0
+		if strings.Contains(rel, "apple-touch-icon") {
+			score = 1000
+		}
+		if size, _, found := strings.Cut(attributes["sizes"], "x"); found {
+			if pixels, err := strconv.Atoi(size); err == nil {
+				score += pixels
+			}
+		}
+		icons = append(icons, icon{address.String(), score})
+	}
+	slices.SortStableFunc(icons, func(one, other icon) int { return other.score - one.score })
+	addresses := []string{}
+	for _, icon := range icons {
+		addresses = append(addresses, icon.address)
+	}
+	return addresses
+}
+
+// downloadIcon is the icon at address as a data address, or "" when it isn't a PNG or SVG picture.
+func downloadIcon(address string) string {
+	response, err := publicInternetClient().Get(address)
+	if err != nil {
+		return ""
+	}
+	defer response.Body.Close()
+	icon, err := readAtMost(response.Body, largestIconInBytes)
+	if err != nil || response.StatusCode >= 400 {
+		return ""
+	}
+	switch {
+	case strings.HasPrefix(string(icon), "\x89PNG"):
+		return "data:image/png;base64," + base64.StdEncoding.EncodeToString(icon)
+	case strings.Contains(string(icon), "<svg"):
+		return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(icon)
+	}
+	return ""
+}
+
+func lookUpBIMILogo(domain string) (string, error) {
 	records, err := net.LookupTXT("default._bimi." + domain + ".")
 	if err != nil {
 		return "", nil

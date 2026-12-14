@@ -302,8 +302,10 @@ var avatarColors = []string{"#D9480F", "#0C8599", "#7048E8", "#C2255C", "#1C7ED6
 // avatar is a sender's initials on a color picked from their name, or their brand's logo.
 func avatar(name string, size float32, logo string) ui.Element {
 	if logo != "" {
-		if bitmap := logoBitmap(logo); bitmap != nil {
-			return ui.Image(bitmap).Style(s.Width(size), s.Height(size), s.Radius(size/2), s.NoShrink(true))
+		if image := logoImage(logo); image != nil {
+			// A white round under the logo, as BIMI logos are drawn for a light background.
+			return ui.Box().Style(s.Width(size), s.Height(size), s.Radius(size/2), s.Background(s.Hex("#ffffff")), s.Overflow(s.Clip), s.NoShrink(true)).
+				Children(func() { ui.Image(func() ui.ImageSource { return image }).Style(s.Width(size), s.Height(size)) })
 		}
 	}
 	initials := ""
@@ -396,21 +398,27 @@ func itoa(number int) string {
 	return strconv.Itoa(number)
 }
 
-var logoBitmaps = map[string]*ui.Bitmap{}
+var logoImages = map[string]ui.ImageSource{}
 
-// logoBitmap decodes a brand logo given as a data: address, once.
-func logoBitmap(address string) *ui.Bitmap {
-	if bitmap, ok := logoBitmaps[address]; ok {
-		return bitmap
+// logoImage is a brand's logo from its data address: an SVG, as BIMI logos are, or a PNG or JPEG.
+func logoImage(address string) ui.ImageSource {
+	if image, ok := logoImages[address]; ok {
+		return image
 	}
-	var bitmap *ui.Bitmap
+	var image ui.ImageSource
 	if comma := strings.Index(address, ","); strings.HasPrefix(address, "data:") && comma > 0 {
 		if data, err := base64.StdEncoding.DecodeString(address[comma+1:]); err == nil {
-			bitmap, _ = ui.DecodeBitmap(data)
+			if strings.HasPrefix(address, "data:image/svg") {
+				if svg, err := ui.ParseSVG(data); err == nil {
+					image = svg
+				}
+			} else if bitmap, err := ui.DecodeBitmap(data); err == nil {
+				image = bitmap
+			}
 		}
 	}
-	logoBitmaps[address] = bitmap
-	return bitmap
+	logoImages[address] = image
+	return image
 }
 
 // emptyState sits on the page's background where a list has nothing in it.

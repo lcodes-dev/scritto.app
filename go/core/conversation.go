@@ -508,6 +508,10 @@ func readShownMessage(runner sqlRunner, savedMessages *savedMessageFiles, shown 
 	if logo.Valid && message.SenderIsVerified {
 		message.BrandLogo = &logo.String
 	}
+	// A sender whose domain vouched for the email shows its pictures without asking.
+	if message.SenderIsVerified {
+		message.AlwaysLoadImagesFromSender = true
+	}
 	err = runner.QueryRow("SELECT bundle FROM message_sorting WHERE message_id = ?1", shown.messageID).Scan(&message.Bundle)
 	if err != nil {
 		return message, err

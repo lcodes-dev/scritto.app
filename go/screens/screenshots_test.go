@@ -280,6 +280,7 @@ func TestTakeScreenshots(t *testing.T) {
 			t.Fatal("adding the meeting shows no Open")
 		}
 		tt.Key(0, ui.KeyEscape)
+		tt.Key(0, ui.KeyEscape)
 		tt.Key(ui.Cmd, ui.Key4)
 		tt.Frame()
 		offered := calendarScreen.Peek()

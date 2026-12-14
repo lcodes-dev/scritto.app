@@ -85,7 +85,7 @@ func OpenScritto(profileFolder string) (*Scritto, error) {
 		savedMessages:     newSavedMessageFiles(filepath.Join(profileFolder, "messages")),
 		screens:           screens,
 		changes:           changes,
-		secrets:           KeychainSecrets{},
+		secrets:           newKeychainSecrets(profileFolder),
 		changeNumber:      newChangeCounter(),
 		userChangeNumber:  newChangeCounter(),
 		syncingNow:        map[string]bool{},
