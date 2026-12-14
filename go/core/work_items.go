@@ -615,8 +615,12 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 	}
 	commits := jsonNumber(jsonAt(pull, "commits"))
 	if item.IsOpen {
+		author, wants := authorOf(jsonAt(pull, "user")), "wants"
+		if author == "You" {
+			wants = "want"
+		}
 		item.Facts = append(item.Facts, WorkItemFact{Icon: "branch",
-			Text: fmt.Sprintf("%s wants to merge %s into %s", authorOf(jsonAt(pull, "user")), plural(commits, "commit", "commits"), base)})
+			Text: fmt.Sprintf("%s %s to merge %s into %s", author, wants, plural(commits, "commit", "commits"), base)})
 	}
 	item.Changes = &PullRequestChanges{Files: jsonNumber(jsonAt(pull, "changed_files")), Added: jsonNumber(jsonAt(pull, "additions")),
 		Removed: jsonNumber(jsonAt(pull, "deletions")), CodeComments: jsonNumber(jsonAt(pull, "review_comments")),
