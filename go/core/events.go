@@ -197,11 +197,17 @@ func insertEvent(runner sqlRunner, calendarID string, title string, startsAt int
 }
 
 func insertEventFromInvitation(runner sqlRunner, invitation eventFromInvitation) (string, error) {
-	calendarID, err := calendarForNewEvents(runner)
+	// An event already there with the same UID is the one this invitation is: no second copy.
+	var eventID string
+	found, err := queryOptional(runner, "SELECT id FROM events WHERE uid = ?1 AND deleted_at IS NULL", []any{invitation.uid}, &eventID)
+	if err != nil || found {
+		return eventID, err
+	}
+	calendarID, err := calendarOfTheAccountThatGot(runner, invitation.messageID)
 	if err != nil {
 		return "", err
 	}
-	eventID := newUlid()
+	eventID = newUlid()
 	_, err = runner.Exec(`INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, location, from_message_id,
                              needs_upload, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
@@ -211,9 +217,25 @@ func insertEventFromInvitation(runner sqlRunner, invitation eventFromInvitation)
 	return eventID, err
 }
 
+// calendarOfTheAccountThatGot is the calendar of the mail account the email came to, as its calendar is named
+// after the address; without one, the calendar new events go to.
+func calendarOfTheAccountThatGot(runner sqlRunner, messageID string) (string, error) {
+	var calendarID string
+	found, err := queryOptional(runner, `SELECT calendars.id FROM calendars
+         JOIN accounts ON lower(accounts.email_address) = lower(calendars.name)
+         JOIN messages ON messages.account_id = accounts.id
+         WHERE messages.id = ?1 AND NOT calendars.is_read_only AND calendars.calendar_account_id IS NOT NULL
+         ORDER BY calendars.created_at LIMIT 1`, []any{messageID}, &calendarID)
+	if err != nil || found {
+		return calendarID, err
+	}
+	return calendarForNewEvents(runner)
+}
+
+// calendarForNewEvents is the first calendar that can be changed, one kept on a server before one on this computer.
 func calendarForNewEvents(runner sqlRunner) (string, error) {
 	var calendarID string
-	found, err := queryOptional(runner, "SELECT id FROM calendars WHERE NOT is_read_only ORDER BY created_at LIMIT 1", nil, &calendarID)
+	found, err := queryOptional(runner, "SELECT id FROM calendars WHERE NOT is_read_only ORDER BY calendar_account_id IS NULL, created_at LIMIT 1", nil, &calendarID)
 	if err != nil || found {
 		return calendarID, err
 	}

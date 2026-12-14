@@ -205,7 +205,7 @@ func openMessageView(message core.ShownMessage) {
 		ui.Show(func() bool { return message.HasRemoteImages && !imagesAreLoadedIn(message.MessageID) }, func() { remoteImagesBar(message) })
 		ui.DynamicOn(func() string { return withSearchWordsMarked(bodyHTMLOf(message)) }, func(bodyHTML string) { emailBody(message.MessageID, bodyHTML) })
 		if message.Meeting != nil {
-			meetingCard(*message.Meeting)
+			meetingCard(message.MessageID, *message.Meeting)
 		}
 		ui.Row().Style(s.Gap(4), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.PaddingTop(10)).Children(func() {
 			button("Reply to this email", func() { writeEmail(core.NewDraft{Type: "reply", MessageID: message.MessageID}) },
@@ -294,7 +294,7 @@ func loadImagesIn(messageID string) {
 }
 
 // meetingCard is a meeting the email invites to, found on this computer: Add puts it in the calendar.
-func meetingCard(meeting core.MeetingInEmail) {
+func meetingCard(messageID string, meeting core.MeetingInEmail) {
 	ui.Row().Style(s.AlignSelf(s.Start), s.Gap(12), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
 		s.Background(colors.background), s.Padding(8, 8, 8, 12)).Children(func() {
 		icon("calendar", 15, colors.primary)
@@ -307,10 +307,23 @@ func meetingCard(meeting core.MeetingInEmail) {
 			ui.Text(detail).Style(textStyle(12, colors.mutedForeground))
 		})
 		if meeting.IsInCalendar {
-			ui.Text("In your calendar").Style(textStyle(12, colors.ok), s.Padding(0, 8))
+			ui.Row().Style(s.Gap(6), s.Padding(0, 4, 0, 8)).Children(func() {
+				icon("done", 14, colors.ok)
+				label := "In your calendar"
+				if meeting.CalendarName != "" {
+					label = "In " + meeting.CalendarName
+				}
+				ui.Text(label).Style(textStyle(12.5, colors.ok), s.SingleLine(true))
+			})
+			if meeting.EventID != "" {
+				button("Open", func() { store.openLinked(func() { showEvent(meeting.EventID) }) }, buttonOptions{look: quiet})
+			}
 			return
 		}
-		button("Add to calendar", func() { addInvitationToCalendar(meeting.InvitationID) }, buttonOptions{shortLabel: "Add", icon: "add", look: primary})
+		button("Add to calendar", func() {
+			addInvitationToCalendar(meeting.InvitationID)
+			readMessageAgain(messageID)
+		}, buttonOptions{shortLabel: "Add", icon: "add", look: primary})
 		button("Ignore", func() {
 			if err := store.scritto.IgnoreInvitation(meeting.InvitationID); err != nil {
 				store.showConfirmation(err.Error())

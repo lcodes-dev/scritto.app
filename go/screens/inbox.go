@@ -411,6 +411,10 @@ func inboxRowContent(row core.InboxRow, label string, unread bool) {
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Grow(1), s.MinWidth(0), s.Gap(10), s.Radius(14),
 		s.Padding(7, 16, 7, 8), s.FocusVisible(s.Background(colors.selected)),
 	).Children(func() {
+		// Which account it came to, as a bar in the account's colour, when there is more than one.
+		ui.Show(func() bool { return store.filters.Get().AccountID == nil && len(store.sidebar.Get().Accounts) > 1 }, func() {
+			ui.Box().Style(s.Width(4), s.Height(30), s.Radius(2), s.Background(s.Hex(row.AccountColor)))
+		})
 		ui.Box().Style(s.Width(8), s.Align(s.Center)).Children(func() {
 			if unread {
 				dot(8, colors.primary)
@@ -445,9 +449,6 @@ func inboxRowContent(row core.InboxRow, label string, unread bool) {
 					timeStyle = s.Of(s.FontWeight(s.Semibold), s.TextColor(colors.primary))
 				}
 				ui.Text(row.TimeLabel).Style(s.FontSize(12), timeStyle, s.NoWrap(true), s.GroupHover(s.Opacity(0)))
-				ui.Show(func() bool { return store.filters.Get().AccountID == nil && len(store.sidebar.Get().Accounts) > 1 }, func() {
-					dot(6, s.Hex(row.AccountColor))
-				})
 			})
 			subjectStyle := s.TextColor(colors.mutedForeground)
 			if unread {

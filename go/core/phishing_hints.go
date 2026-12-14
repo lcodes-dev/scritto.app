@@ -70,7 +70,7 @@ func phishingHints(sender senderToCheck) []string {
 
 	senderMainDomain := mainDomain(domain)
 	for _, brand := range imitatedBrands {
-		if senderMainDomain == brand.domain {
+		if senderMainDomain == brand.domain || isCountryDomainOf(senderMainDomain, brand.domain) {
 			continue
 		}
 		brandLabel := strings.Split(brand.domain, ".")[0]
@@ -84,6 +84,15 @@ func phishingHints(sender senderToCheck) []string {
 		}
 	}
 	return hints
+}
+
+// isCountryDomainOf: amazon.it, amazon.de and amazon.co.uk are Amazon's own, as amazon.com is.
+func isCountryDomainOf(domain string, brandDomain string) bool {
+	label, ending, _ := strings.Cut(domain, ".")
+	brandLabel, _, _ := strings.Cut(brandDomain, ".")
+	countryCode := ending[strings.LastIndex(ending, ".")+1:]
+	return label == brandLabel && len(countryCode) == 2 && !strings.Contains(strings.TrimSuffix(ending, "."+countryCode), ".") &&
+		(ending == countryCode || strings.HasPrefix(ending, "co.") || strings.HasPrefix(ending, "com."))
 }
 
 func isAlphanumeric(character rune) bool {

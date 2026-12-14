@@ -42,3 +42,11 @@ func TestRepliesToAnotherDomainAndFailedDMARCArePointedOut(t *testing.T) {
 		"acme.example couldn't confirm that this email really comes from it.",
 		"Replies go to marco@elsewhere.example, not to marco@acme.example.")
 }
+
+func TestABrandsCountryDomainsAreItsOwn(t *testing.T) {
+	expectStrings(t, hintsFor("Amazon.it", "order-update@amazon.it"))
+	expectStrings(t, hintsFor("Amazon", "shipment@amazon.co.uk"))
+	expectStrings(t, hintsFor("PayPal", "service@mail.paypal.de"))
+	expectStrings(t, hintsFor("Amazon", "deals@amazon.shop.example"),
+		"The name says Amazon, but the email doesn't come from amazon.com.")
+}

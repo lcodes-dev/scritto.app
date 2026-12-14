@@ -139,6 +139,9 @@ type MeetingInEmail struct {
 	WhenLabel    string `json:"whenLabel"`
 	Location     string `json:"location"`
 	IsInCalendar bool   `json:"isInCalendar"`
+	// EventID and CalendarName are the event once it's in a calendar.
+	EventID      string `json:"eventId"`
+	CalendarName string `json:"calendarName"`
 }
 
 type AddressLine struct {
@@ -546,6 +549,14 @@ func readMeetingInEmail(runner sqlRunner, messageID string, now time.Time) (*Mee
 		&meeting.InvitationID, &meeting.Title, &startsAt, &endsAt, &isAllDay, &meeting.Location, &meeting.IsInCalendar)
 	if err != nil || !found {
 		return nil, err
+	}
+	if meeting.IsInCalendar {
+		_, err = queryOptional(runner, `SELECT events.id, calendars.name FROM events JOIN calendars ON calendars.id = events.calendar_id
+                 WHERE events.uid = (SELECT uid FROM invitations WHERE id = ?1) AND events.deleted_at IS NULL LIMIT 1`,
+			[]any{meeting.InvitationID}, &meeting.EventID, &meeting.CalendarName)
+		if err != nil {
+			return nil, err
+		}
 	}
 	starts := localTime(startsAt, now)
 	if isAllDay {

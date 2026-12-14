@@ -88,8 +88,13 @@ func addEventAt(day string, starts string) {
 
 // addInvitationToCalendar puts an event invited to by email in the calendar.
 func addInvitationToCalendar(invitationID string) {
-	_, err := store.scritto.AddInvitationToCalendar(invitationID)
+	eventID, err := store.scritto.AddInvitationToCalendar(invitationID)
 	reportProblem(err)
+	if err == nil {
+		if event, _ := store.scritto.ReadEventDetail(eventID); event != nil {
+			store.showConfirmation("Added to " + event.CalendarName)
+		}
+	}
 	store.readScreensOnDisplay()
 }
 

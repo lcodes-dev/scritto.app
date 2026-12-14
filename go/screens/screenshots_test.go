@@ -262,6 +262,24 @@ func TestTakeScreenshots(t *testing.T) {
 			save(shown.name)
 		}
 		tt.Key(0, ui.KeyEscape)
+		dinner, err := scritto.ReadInboxScreen(core.InboxFilters{SearchText: "Dinner in Isola"}, 0, 1)
+		if err != nil || len(dinner.Rows) == 0 {
+			t.Fatal("no demo invitation", err)
+		}
+		store.showConversation(dinner.Rows[0].ConversationID)
+		tt.Advance(300 * time.Millisecond)
+		if _, offered := tt.Find("Add to calendar"); offered {
+			save("02-meeting-offered")
+			if err := tt.Click("Add to calendar"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(300 * time.Millisecond)
+		}
+		save("02-meeting-added")
+		if !tt.HasText("Open") {
+			t.Fatal("adding the meeting shows no Open")
+		}
+		tt.Key(0, ui.KeyEscape)
 		tt.Key(ui.Cmd, ui.Key4)
 		tt.Frame()
 		offered := calendarScreen.Peek()

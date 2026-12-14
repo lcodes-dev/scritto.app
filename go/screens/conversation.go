@@ -142,6 +142,18 @@ func readMessage(messageID string) {
 	}
 }
 
+// readMessageAgain reads an open email again, as after something on it changed.
+func readMessageAgain(messageID string) {
+	read := map[string]core.ShownMessage{}
+	for id, other := range readMessages.Peek() {
+		if id != messageID {
+			read[id] = other
+		}
+	}
+	readMessages.Set(read)
+	readMessage(messageID)
+}
+
 // toggleMessage opens an email of the conversation, or folds it again; the others stay as they are.
 func toggleMessage(messageID string) {
 	ids := openMessageIDs.Peek()
