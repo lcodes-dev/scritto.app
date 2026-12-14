@@ -87,10 +87,12 @@ func (server *fakeWorkServer) answer(response http.ResponseWriter, request *http
 	case request.URL.Path == "/api/v1/tasks" && authorization == "Bearer "+fakeWorkToken:
 		tasks := []any{}
 		for _, item := range items {
-			tasks = append(tasks, map[string]any{"id": item.id, "content": item.title,
+			tasks = append(tasks, map[string]any{"id": item.id, "content": item.title, "project_id": "inbox",
 				"due": dueOrNil(item, func(day string) any { return map[string]any{"date": day} })})
 		}
 		answer = map[string]any{"results": tasks, "next_cursor": nil}
+	case request.URL.Path == "/api/v1/projects" && authorization == "Bearer "+fakeWorkToken:
+		answer = map[string]any{"results": []any{map[string]any{"id": "inbox", "name": "Inbox"}}, "next_cursor": nil}
 	default:
 		response.WriteHeader(http.StatusUnauthorized)
 		return

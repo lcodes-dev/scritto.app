@@ -62,8 +62,12 @@ type NoteLink struct {
 }
 
 type ImportedLink struct {
+	// Service is "github".
+	Service string `json:"service"`
 	// ServiceName is "GitHub".
 	ServiceName string `json:"serviceName"`
+	// Description is "GitHub issue · kiko-shop#231".
+	Description string `json:"description"`
 	// Label is "kiko-shop#231".
 	Label string `json:"label"`
 	// Address is where it opens in its own app.
@@ -71,16 +75,16 @@ type ImportedLink struct {
 }
 
 // The note and imported item of a to-do: todoOrigin reads these columns.
-const originColumns = "notes.id, notes.title, connections.service, todos.imported_label, todos.imported_address"
+const originColumns = "notes.id, notes.title, connections.service, todos.imported_label, todos.imported_address, todos.imported_kind"
 const originJoins = `LEFT JOIN notes ON notes.id = todos.note_id
          LEFT JOIN connections ON connections.id = todos.connection_id`
 
 type todoOrigin struct {
-	noteID, noteTitle, service, importedLabel, importedAddress sql.NullString
+	noteID, noteTitle, service, importedLabel, importedAddress, importedKind sql.NullString
 }
 
 func (origin *todoOrigin) targets() []any {
-	return []any{&origin.noteID, &origin.noteTitle, &origin.service, &origin.importedLabel, &origin.importedAddress}
+	return []any{&origin.noteID, &origin.noteTitle, &origin.service, &origin.importedLabel, &origin.importedAddress, &origin.importedKind}
 }
 
 func (origin todoOrigin) links() (*NoteLink, *ImportedLink) {
@@ -94,7 +98,9 @@ func (origin todoOrigin) links() (*NoteLink, *ImportedLink) {
 		if service, err := serviceWithID(serviceName); err == nil {
 			serviceName = service.Name
 		}
-		imported = &ImportedLink{ServiceName: serviceName, Label: origin.importedLabel.String, Address: origin.importedAddress.String}
+		imported = &ImportedLink{Service: origin.service.String, ServiceName: serviceName, Label: origin.importedLabel.String,
+			Address:     origin.importedAddress.String,
+			Description: importedDescription(origin.service.String, origin.importedKind.String, origin.importedLabel.String)}
 	}
 	return note, imported
 }

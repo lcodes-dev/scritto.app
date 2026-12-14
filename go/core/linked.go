@@ -102,19 +102,14 @@ func readLinkedIssues(runner sqlRunner, condition string, id string) ([]LinkedIt
 	return queryAll(runner, func(rows *sql.Rows) (LinkedItem, error) {
 		item := LinkedItem{Kind: "issue"}
 		var serviceID, label string
-		if err := rows.Scan(&item.ID, &item.Title, &serviceID, &label, &item.IsDone); err != nil {
+		var kind string
+		if err := rows.Scan(&item.ID, &item.Title, &serviceID, &label, &item.IsDone, &kind); err != nil {
 			return item, err
 		}
-		serviceName := serviceID
-		if service, err := serviceWithID(serviceID); err == nil {
-			serviceName = service.Name
-		}
-		item.Detail = serviceName + " " + label
-		if label == serviceName {
-			item.Detail = label
-		}
+		item.Detail = importedDescription(serviceID, kind, label)
 		return item, nil
-	}, fmt.Sprintf(`SELECT todos.id, todos.title, connections.service, coalesce(todos.imported_label, ''), todos.done_at IS NOT NULL
+	}, fmt.Sprintf(`SELECT todos.id, todos.title, connections.service, coalesce(todos.imported_label, ''), todos.done_at IS NOT NULL,
+                coalesce(todos.imported_kind, '')
          FROM todos JOIN connections ON connections.id = todos.connection_id
          WHERE todos.deleted_at IS NULL AND %s
          ORDER BY todos.done_at IS NOT NULL, connections.service, todos.created_at`, condition), id)

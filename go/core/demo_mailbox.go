@@ -302,10 +302,14 @@ func addDemoImports(runner sqlRunner, newestEmail string, now time.Time) error {
 			if item[0] == "ENG-219" {
 				fromMessageID = &newestEmail
 			}
+			kind := "issue"
+			if imported.service == "github" && strings.Contains(item[1], "Review") {
+				kind = "pull request"
+			}
 			if _, err := runner.Exec(`INSERT INTO todos (id, title, connection_id, imported_id, imported_address, imported_label,
-                                    from_message_id, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-				newUlid(), item[1], connectionID, item[0], imported.itemAddresses+"/"+item[0], item[2], fromMessageID, now.Unix()); err != nil {
+                                    imported_kind, from_message_id, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+				newUlid(), item[1], connectionID, item[0], imported.itemAddresses+"/"+item[0], item[2], kind, fromMessageID, now.Unix()); err != nil {
 				return err
 			}
 		}

@@ -398,7 +398,10 @@ func todoRowView(row core.TodoRow, groupTitle string, isFirst bool, isLast bool)
 			if row.FromSender != "" || row.Note != nil || row.Imported != nil {
 				ui.Row().Style(s.Wrap(true), s.GapX(8)).Children(func() {
 					if row.Imported != nil {
-						sourcePart("link", row.Imported.ServiceName+" "+row.Imported.Label, false)
+						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+							serviceBadge(row.Imported.Service, 16)
+							ui.Text(row.Imported.Description).Style(textStyle(12, colors.mutedForeground))
+						})
 					}
 					if row.FromSender != "" {
 						sourcePart("mail", row.FromSender, true)

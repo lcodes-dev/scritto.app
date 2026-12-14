@@ -175,10 +175,12 @@ type upNextRow struct {
 	detail          string
 	detailIsProblem bool
 	detailIsWaiting bool
-	timeLabel       string
-	timeIsOverdue   bool
-	onOpen          func()
-	actions         func()
+	// source is the service an imported to-do came from, shown as its badge before the detail.
+	source        string
+	timeLabel     string
+	timeIsOverdue bool
+	onOpen        func()
+	actions       func()
 }
 
 // upNextItem is a row of Up next. Its buttons show while the pointer is over it, in place of its time.
@@ -199,7 +201,14 @@ func upNextItem(row upNextRow) {
 		ui.ButtonBase().Label(label).OnClick(row.onOpen).Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Grow(1), s.MinWidth(0), s.Gap(2), s.Radius(6)).Children(func() {
 			ui.Spans(append(titleSpans(row.title),
 				ui.Span{Text: noteText(row.titleNote), Style: s.Of(s.FontWeight(s.Regular), s.TextColor(colors.mutedForeground))})).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(colors.foreground), s.SingleLine(true))
-			ui.Text(row.detail).Style(textStyle(12.5, detailColor), s.SingleLine(true))
+			if row.source == "" {
+				ui.Text(row.detail).Style(textStyle(12.5, detailColor), s.SingleLine(true))
+			} else {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					serviceBadge(row.source, 16)
+					ui.Text(row.detail).Style(textStyle(12.5, detailColor), s.SingleLine(true))
+				})
+			}
 		})
 		if row.timeLabel != "" {
 			timeColor := colors.faint
@@ -287,6 +296,7 @@ func planItem(plan core.PlanRow, today core.TodayScreen) {
 		},
 		title:           plan.Title,
 		detail:          detail,
+		source:          plan.Source,
 		detailIsProblem: plan.IsOverdue,
 		timeLabel:       timeLabel,
 		onOpen:          func() { showTodo(plan.ID) },

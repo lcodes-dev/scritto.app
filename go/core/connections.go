@@ -100,8 +100,10 @@ type ImportedItem struct {
 	ImportedID string
 	Title      string
 	Address    string
-	// Label is "kiko-shop#231" or "ENG-418".
+	// Label is "kiko-shop#231", "ENG-418" or the Todoist project.
 	Label string
+	// Kind is "issue", "pull request", "review requested" or "task".
+	Kind string
 	// DueOn is a day, as 2026-12-24.
 	DueOn *string
 }
@@ -236,13 +238,13 @@ func keepImportedTodos(database *sql.DB, connectionID string, items []ImportedIt
 			isOpen[item.ImportedID] = true
 			if todoID, found := todoOfItem[item.ImportedID]; found {
 				_, err = transaction.Exec(`UPDATE todos SET title = ?2, imported_address = ?3, imported_label = ?4,
-	                        due_on = coalesce(?5, due_on)
-	                 WHERE id = ?1`, todoID, item.Title, item.Address, item.Label, item.DueOn)
+	                        due_on = coalesce(?5, due_on), imported_kind = ?6
+	                 WHERE id = ?1`, todoID, item.Title, item.Address, item.Label, item.DueOn, item.Kind)
 			} else {
 				_, err = transaction.Exec(`INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label,
-	                                    created_at)
-	                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-					newUlid(), item.Title, item.DueOn, connectionID, item.ImportedID, item.Address, item.Label, now.Unix())
+	                                    imported_kind, created_at)
+	                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+					newUlid(), item.Title, item.DueOn, connectionID, item.ImportedID, item.Address, item.Label, item.Kind, now.Unix())
 			}
 			if err != nil {
 				return err
@@ -301,7 +303,7 @@ func fetchGitHubItems(ctx context.Context, serverAddress string, token string, t
 			isAssigned = isAssigned || assigned.ImportedID == item.ImportedID
 		}
 		if !isAssigned {
-			item.DueOn = &today
+			item.Kind = "review requested"
 			items = append(items, item)
 		}
 	}
@@ -361,6 +363,7 @@ func fetchLinearIssues(ctx context.Context, serverAddress string, token string) 
 			Title:      jsonText(jsonAt(issue, "title")),
 			Address:    jsonText(jsonAt(issue, "url")),
 			Label:      jsonText(jsonAt(issue, "identifier")),
+			Kind:       "issue",
 			DueOn:      jsonDay(jsonAt(issue, "dueDate")),
 		})
 	}
@@ -368,6 +371,10 @@ func fetchLinearIssues(ctx context.Context, serverAddress string, token string) 
 }
 
 func fetchTodoistTasks(ctx context.Context, serverAddress string, token string) ([]ImportedItem, error) {
+	projects, err := todoistProjectNames(ctx, serverAddress, token)
+	if err != nil {
+		return nil, err
+	}
 	items := []ImportedItem{}
 	cursor := ""
 	for {
@@ -391,7 +398,8 @@ func fetchTodoistTasks(ctx context.Context, serverAddress string, token string) 
 				ImportedID: taskID,
 				Title:      jsonText(jsonAt(task, "content")),
 				Address:    "https://app.todoist.com/app/task/" + taskID,
-				Label:      "Todoist",
+				Label:      projects[jsonText(jsonAt(task, "project_id"))],
+				Kind:       "task",
 				DueOn:      jsonDay(jsonAt(task, "due", "date")),
 			})
 		}
@@ -401,6 +409,56 @@ func fetchTodoistTasks(ctx context.Context, serverAddress string, token string) 
 		}
 		cursor = next
 	}
+}
+
+// todoistProjectNames are the person's Todoist projects by id, for the label of their tasks.
+func todoistProjectNames(ctx context.Context, serverAddress string, token string) (map[string]string, error) {
+	names := map[string]string{}
+	cursor := ""
+	for {
+		query := url.Values{"limit": {"200"}}
+		if cursor != "" {
+			query.Set("cursor", cursor)
+		}
+		answer, err := answerOf(ctx, serviceRequest{
+			method:      "GET",
+			address:     serverAddress + "/api/v1/projects",
+			query:       query,
+			headers:     map[string]string{"Authorization": "Bearer " + token},
+			serviceName: "Todoist",
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, project := range jsonList(jsonAt(answer, "results")) {
+			names[jsonText(jsonAt(project, "id"))] = jsonText(jsonAt(project, "name"))
+		}
+		next, isText := jsonAt(answer, "next_cursor").(string)
+		if !isText || next == "" {
+			return names, nil
+		}
+		cursor = next
+	}
+}
+
+// importedDescription is "GitHub issue · kiko-shop#231" or "Todoist task · Inbox".
+func importedDescription(serviceID string, kind string, label string) string {
+	name := serviceID
+	if service, err := serviceWithID(serviceID); err == nil {
+		name = service.Name
+	}
+	description := name
+	switch kind {
+	case "":
+	case "review requested":
+		description = "Review requested on " + name
+	default:
+		description = name + " " + kind
+	}
+	if label != "" && label != name {
+		description += " · " + label
+	}
+	return description
 }
 
 func githubSearch(ctx context.Context, serverAddress string, token string, query string) ([]ImportedItem, error) {
@@ -418,11 +476,16 @@ func githubSearch(ctx context.Context, serverAddress string, token string, query
 	for _, item := range jsonList(jsonAt(answer, "items")) {
 		repositoryAddress := jsonText(jsonAt(item, "repository_url"))
 		repository := repositoryAddress[strings.LastIndex(repositoryAddress, "/")+1:]
+		kind := "issue"
+		if jsonAt(item, "pull_request") != nil {
+			kind = "pull request"
+		}
 		items = append(items, ImportedItem{
 			ImportedID: jsonText(jsonAt(item, "id")),
 			Title:      jsonText(jsonAt(item, "title")),
 			Address:    jsonText(jsonAt(item, "html_url")),
 			Label:      repository + "#" + jsonText(jsonAt(item, "number")),
+			Kind:       kind,
 			DueOn:      jsonDay(jsonAt(item, "milestone", "due_on")),
 		})
 	}

@@ -38,7 +38,7 @@ func TestEachServiceImportsTheOpenItemsWithALinkToOpenThem(t *testing.T) {
 		{"github", "kiko-shop#230", "https://github.com/studio/kiko-shop/issues/7"},
 		{"jira", "KIKO-7", "/browse/KIKO-7"},
 		{"linear", "ENG-7", "https://linear.app/studio/issue/ENG-7"},
-		{"todoist", "Todoist", "https://app.todoist.com/app/task/7"},
+		{"todoist", "Inbox", "https://app.todoist.com/app/task/7"},
 	} {
 		server := startFakeWorkServer(t, openWorkItem{"7", "Fix rounding in invoice PDFs", "2026-12-04"})
 		scritto := connectedTo(t, service.name, server)
@@ -57,11 +57,12 @@ func TestEachServiceImportsTheOpenItemsWithALinkToOpenThem(t *testing.T) {
 	}
 }
 
-func TestGitHubReviewRequestsAreDueTheDayTheyArrive(t *testing.T) {
+func TestGitHubReviewRequestsSayWhatTheyAre(t *testing.T) {
 	server := startFakeWorkServer(t, openWorkItem{"review-1", "Review the price list API", ""})
 	todos := openTodos(t, connectedTo(t, "github", server))
 	expectEqual(t, todos[0].Title, "Review the price list API")
-	expectEqual(t, todos[0].DueLabel, "Today")
+	expectEqual(t, todos[0].DueLabel, "")
+	expectEqual(t, strings.HasPrefix(todos[0].Imported.Description, "Review requested on GitHub · "), true)
 }
 
 func TestAnItemClosedInItsAppIsTickedOffAtTheNextSync(t *testing.T) {
@@ -89,7 +90,7 @@ func TestAnIssueLinkedToAnEmailShowsOnBothSidesAndClosesWithItsApp(t *testing.T)
 	}
 	conversation := readConversation()
 	fixRounding := conversation.IssuesToLink[slices.IndexFunc(conversation.IssuesToLink, func(issue LinkedItem) bool { return issue.Title == "Fix rounding" })]
-	expectEqual(t, fixRounding.Detail, "Linear ENG-1")
+	expectEqual(t, fixRounding.Detail, "Linear issue · ENG-1")
 
 	if err := scritto.LinkIssueToEmail(fixRounding.ID, conversation.ShownMessage.MessageID); err != nil {
 		t.Fatal(err)

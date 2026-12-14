@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"errors"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -50,6 +52,35 @@ func serviceTile(service string, name string) {
 	ui.Box().Style(s.Width(36), s.Height(36), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Hex(colour))).Children(func() {
 		ui.Text(name[:1]).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(s.RGB(255, 255, 255)))
 	})
+}
+
+// serviceBadge is the service's colour with its first letter, small, beside an imported to-do.
+func serviceBadge(service string, side float32) {
+	colour, found := serviceColours[service]
+	if !found {
+		colour = "#888888"
+	}
+	name := service
+	if found, err := serviceNamed(service); err == nil {
+		name = found
+	}
+	background, letter := s.Hex(colour), s.RGB(255, 255, 255)
+	if service == "github" {
+		// GitHub's near-black disappears on the dark theme.
+		background, letter = colors.foreground, colors.background
+	}
+	ui.Box().Style(s.Width(side), s.Height(side), s.Radius(side/4), s.Align(s.Center), s.Justify(s.Center), s.Background(background)).Children(func() {
+		ui.Text(name[:1]).Style(s.FontSize(side*0.62), s.FontWeight(s.Bold), s.TextColor(letter))
+	})
+}
+
+func serviceNamed(service string) (string, error) {
+	for _, known := range core.Services {
+		if known.ID == service {
+			return known.Name, nil
+		}
+	}
+	return "", errors.New("no such service")
 }
 
 func nameAndDetailLine(name string, detail string) {
@@ -230,4 +261,3 @@ func serviceToConnect(service core.ServiceToAdd) {
 		})
 	})
 }
-

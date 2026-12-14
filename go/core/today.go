@@ -55,6 +55,25 @@ type PlanRow struct {
 	TimeLabel      string  `json:"timeLabel"`
 	IsOverdue      bool    `json:"isOverdue"`
 	ConversationID *string `json:"conversationId"`
+	// Source is the service an imported to-do came from, as "github"; empty for Scritto's own.
+	Source string `json:"source"`
+}
+
+// planSourceColumns and planSourceJoin read where a to-do came from, for planDetail.
+const planSourceColumns = "coalesce(connections.service, ''), coalesce(todos.imported_kind, ''), coalesce(todos.imported_label, '')"
+const planSourceJoin = "LEFT JOIN connections ON connections.id = todos.connection_id"
+
+// planDetail is "To-do · from Anna Ferri", "Reminder", or "GitHub issue · kiko-shop#231" for an imported one.
+func planDetail(row *PlanRow, kind string, senderName sql.NullString, service string, importedKind string, importedLabel string) {
+	row.Source = service
+	if service != "" {
+		row.Detail = importedDescription(service, importedKind, importedLabel)
+		return
+	}
+	row.Detail = kind
+	if senderName.Valid {
+		row.Detail += " · from " + senderName.String
+	}
 }
 
 type NotSentEmail struct {
@@ -217,6 +236,10 @@ func (today TodayScreen) thingsNeedingYou() int {
 }
 
 // readTodosAndReminders are open to-dos due today or before, and those with a time before the end of today (reminders).
+// importedOverdueDays: an imported item overdue longer than this stays in To-do, out of Up next;
+// tasks forgotten in another app for years shouldn't fill it.
+const importedOverdueDays = 7
+
 func readTodosAndReminders(runner sqlRunner, now time.Time) ([]PlanRow, error) {
 	today := dateOf(now)
 	tomorrow := today.addDays(1)
@@ -225,7 +248,8 @@ func readTodosAndReminders(runner sqlRunner, now time.Time) ([]PlanRow, error) {
 		var row PlanRow
 		var dueOn, senderName sql.NullString
 		var remindAt sql.NullInt64
-		if err := rows.Scan(&row.ID, &row.Title, &dueOn, &remindAt, &senderName, &row.ConversationID); err != nil {
+		var service, importedKind, importedLabel string
+		if err := rows.Scan(&row.ID, &row.Title, &dueOn, &remindAt, &senderName, &row.ConversationID, &service, &importedKind, &importedLabel); err != nil {
 			return row, err
 		}
 		if remindAt.Valid {
@@ -238,10 +262,7 @@ func readTodosAndReminders(runner sqlRunner, now time.Time) ([]PlanRow, error) {
 			kind = "Reminder"
 		}
 		row.IsReminder = remindAt.Valid
-		row.Detail = kind
-		if senderName.Valid {
-			row.Detail = kind + " · from " + senderName.String
-		}
+		planDetail(&row, kind, senderName, service, importedKind, importedLabel)
 		switch {
 		case row.IsOverdue:
 			row.TimeLabel = "Overdue"
@@ -249,27 +270,26 @@ func readTodosAndReminders(runner sqlRunner, now time.Time) ([]PlanRow, error) {
 			row.TimeLabel = localTime(remindAt.Int64, now).Format("15:04")
 		}
 		return row, nil
-	}, `SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id
-         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+	}, `SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id, `+planSourceColumns+`
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id `+planSourceJoin+`
          WHERE (todos.due_on <= ?1 OR todos.remind_at < ?2) AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+           AND (todos.connection_id IS NULL OR todos.due_on >= ?3)
          ORDER BY todos.remind_at IS NOT NULL, todos.due_on, todos.remind_at, todos.created_at`,
-		today.String(), endOfToday.Unix())
+		today.String(), endOfToday.Unix(), today.addDays(-importedOverdueDays).String())
 }
 
 func readTodosWithoutADate(runner sqlRunner) ([]PlanRow, error) {
 	return queryAll(runner, func(rows *sql.Rows) (PlanRow, error) {
 		var row PlanRow
 		var senderName sql.NullString
-		if err := rows.Scan(&row.ID, &row.Title, &senderName, &row.ConversationID); err != nil {
+		var service, importedKind, importedLabel string
+		if err := rows.Scan(&row.ID, &row.Title, &senderName, &row.ConversationID, &service, &importedKind, &importedLabel); err != nil {
 			return row, err
 		}
-		row.Detail = "To-do"
-		if senderName.Valid {
-			row.Detail += " · from " + senderName.String
-		}
+		planDetail(&row, "To-do", senderName, service, importedKind, importedLabel)
 		return row, nil
-	}, `SELECT todos.id, todos.title, messages.sender_name, messages.conversation_id
-         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+	}, `SELECT todos.id, todos.title, messages.sender_name, messages.conversation_id, `+planSourceColumns+`
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id `+planSourceJoin+`
          WHERE todos.done_at IS NULL AND todos.deleted_at IS NULL AND todos.due_on IS NULL AND todos.remind_at IS NULL
          ORDER BY todos.created_at DESC LIMIT ?1`, MostRowsPerSection)
 }
@@ -288,7 +308,8 @@ func readComingDays(runner sqlRunner, now time.Time) ([]ComingDay, error) {
 		var row PlanRow
 		var dueOn, senderName sql.NullString
 		var remindAt sql.NullInt64
-		if err := rows.Scan(&row.ID, &row.Title, &dueOn, &remindAt, &senderName, &row.ConversationID); err != nil {
+		var service, importedKind, importedLabel string
+		if err := rows.Scan(&row.ID, &row.Title, &dueOn, &remindAt, &senderName, &row.ConversationID, &service, &importedKind, &importedLabel); err != nil {
 			return dayAndPlan{}, err
 		}
 		day := today
@@ -299,16 +320,14 @@ func readComingDays(runner sqlRunner, now time.Time) ([]ComingDay, error) {
 		} else if parsed, err := time.Parse(time.DateOnly, dueOn.String); err == nil {
 			day = dateOf(parsed)
 		}
-		row.Detail = "To-do"
+		kind := "To-do"
 		if row.IsReminder {
-			row.Detail = "Reminder"
+			kind = "Reminder"
 		}
-		if senderName.Valid {
-			row.Detail += " · from " + senderName.String
-		}
+		planDetail(&row, kind, senderName, service, importedKind, importedLabel)
 		return dayAndPlan{day, row}, nil
-	}, `SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id
-         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+	}, `SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id, `+planSourceColumns+`
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id `+planSourceJoin+`
          WHERE todos.done_at IS NULL AND todos.deleted_at IS NULL
            AND ((todos.remind_at IS NULL AND todos.due_on >= ?1 AND todos.due_on <= ?2) OR todos.remind_at >= ?3)
          ORDER BY COALESCE(todos.remind_at, unixepoch(todos.due_on)), todos.created_at`,

@@ -220,7 +220,7 @@ func todoLinks(todo core.TodoDetail) {
 	}
 	if todo.Imported != nil {
 		imported := *todo.Imported
-		linkLine("link", imported.ServiceName, imported.Label, "", func() { ui.Current().OpenURL(imported.Address) }, nil)
+		linkLine("link", imported.ServiceName, imported.Description, "", func() { ui.Current().OpenURL(imported.Address) }, nil)
 	}
 }
 

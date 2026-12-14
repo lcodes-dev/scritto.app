@@ -87,6 +87,16 @@ func TestTakeScreenshots(t *testing.T) {
 		}
 		save("03-todo-row-actions")
 		tt.MoveTo(ui.Point{})
+		tt.Resize(1280, 1500)
+		tt.Advance(200 * time.Millisecond)
+		save("03-todo-imported")
+		tt.Resize(1280, 860)
+		tt.Key(ui.Cmd, ui.Key1)
+		tt.Resize(1280, 2200)
+		tt.Advance(200 * time.Millisecond)
+		save("01-today-imported")
+		tt.Resize(1280, 860)
+		tt.Key(ui.Cmd, ui.Key3)
 		tt.Key(ui.Cmd, ui.Key2)
 		tt.Frame()
 		if err := tt.Hover("Sara Monti"); err != nil {
