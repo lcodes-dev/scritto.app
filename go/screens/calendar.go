@@ -246,7 +246,7 @@ func smallSwitch(isOn *ui.Signal[bool], label string) {
 		ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(s.RGB(255, 255, 255)), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: s.RGBA(0, 0, 0, 0.15)}),
 			s.Dynamic(func() s.Attr {
 				if isOn.Get() {
-					return s.MarginLeft(12)
+					return s.Of(s.MarginLeft(12), s.Background(colors.primaryForeground))
 				}
 				return s.MarginLeft(0)
 			}))
