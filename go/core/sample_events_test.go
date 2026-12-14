@@ -12,9 +12,21 @@ func TestRemovingTheDemoMailTakesItsSampleEvents(t *testing.T) {
          VALUES ('mine', ?1, 'mine-uid', 'My own event', 0, 3600, 0)`, personal); err != nil {
 		t.Fatal(err)
 	}
-	demo := must[[]string](t)(queryStrings(scritto.changes, "SELECT id FROM accounts WHERE provider = 'demo'"))[0]
-	if err := scritto.RemoveAccount(demo); err != nil {
+	if _, err := scritto.changes.Exec(`INSERT INTO todos (id, title, created_at) VALUES ('my-todo', 'My own to-do', 0)`); err != nil {
 		t.Fatal(err)
+	}
+	for _, demo := range must[[]string](t)(queryStrings(scritto.changes, "SELECT id FROM accounts WHERE provider = 'demo'")) {
+		if err := scritto.RemoveAccount(demo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, table := range []string{"notes", "connections", "todo_lists"} {
+		if left := must[[]string](t)(queryStrings(scritto.changes, "SELECT id FROM "+table)); len(left) != 0 {
+			t.Errorf("the sample %s should go, %d are left", table, len(left))
+		}
+	}
+	if todos := must[[]string](t)(queryStrings(scritto.changes, "SELECT title FROM todos")); len(todos) != 1 || todos[0] != "My own to-do" {
+		t.Errorf("only my own to-do should stay, not %v", todos)
 	}
 	titles := must[[]string](t)(queryStrings(scritto.changes, "SELECT title FROM events"))
 	if len(titles) != 1 || titles[0] != "My own event" {
