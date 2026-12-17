@@ -302,26 +302,16 @@ func (scritto *Scritto) AcceptICloudCalendarOffer(ctx context.Context, accountID
 
 // StartGoogleCalendarSignInFor opens Google's sign-in for the calendar of this Gmail address; FinishBrowserSignIn adds it.
 func (scritto *Scritto) StartGoogleCalendarSignInFor(emailAddress string) (string, error) {
-	return scritto.startSignInWith(googleCalendarSignIn.Provider, &emailAddress)
+	return scritto.beginSignIn(&googleCalendarSignIn, &emailAddress)
 }
 
 // StartBrowserSignInWithCalendar is StartBrowserSignIn for a mail account that also brings in its
 // calendar, where the provider has one (Gmail).
 func (scritto *Scritto) StartBrowserSignInWithCalendar(provider string, withCalendar bool) (string, error) {
-	if provider != gmailSignIn.Provider || !withCalendar {
-		return scritto.StartBrowserSignIn(provider)
+	if provider == gmailSignIn.Provider && withCalendar {
+		return scritto.beginSignIn(&gmailWithCalendarSignIn, nil)
 	}
-	signIn, err := startSignIn(&gmailWithCalendarSignIn, nil)
-	if err != nil {
-		return "", err
-	}
-	scritto.lock.Lock()
-	if scritto.browserSignIn != nil {
-		scritto.browserSignIn.replace()
-	}
-	scritto.browserSignIn = signIn
-	scritto.lock.Unlock()
-	return signIn.SignInPage, nil
+	return scritto.StartBrowserSignIn(provider)
 }
 
 func (scritto *Scritto) startSignInWith(provider string, emailAddress *string) (string, error) {
@@ -329,7 +319,12 @@ func (scritto *Scritto) startSignInWith(provider string, emailAddress *string) (
 	if browserProvider == nil {
 		return "", errors.New(provider + " doesn't sign in in the browser.")
 	}
-	signIn, err := startSignIn(browserProvider, emailAddress)
+	return scritto.beginSignIn(browserProvider, emailAddress)
+}
+
+// beginSignIn replaces any sign-in still waiting, and returns the new one's page.
+func (scritto *Scritto) beginSignIn(provider *BrowserSignInProvider, emailAddress *string) (string, error) {
+	signIn, err := startSignIn(provider, emailAddress)
 	if err != nil {
 		return "", err
 	}
