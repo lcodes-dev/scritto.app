@@ -239,53 +239,16 @@ func peopleToSendTo(addresses string) ([]mailmessage.Address, error) {
 	return people, nil
 }
 
-// sendWithSMTP uses TLS from the start on port 465, STARTTLS on other ports. A server on this
-// computer (a bridge app, or a test server) gets STARTTLS when it offers it,
-// with the certificate it made itself, as the connection never leaves the computer.
+// sendWithSMTP sends the email through the account's SMTP server.
 func sendWithSMTP(ctx context.Context, server MailServer, signIn SignIn, email mailmessage.OutgoingEmail) error {
-	host := server.SMTPHost
-	failed := func(err error) error { return fmt.Errorf("%s didn't send it: %v", host, err) }
+	failed := func(err error) error { return fmt.Errorf("%s didn't send it: %v", server.SMTPHost, err) }
 	ctx, cancel := context.WithTimeout(ctx, smtpTimeout)
 	defer cancel()
-	isThisComputer := host == "localhost" || host == "127.0.0.1" || host == "::1"
-	address := net.JoinHostPort(host, strconv.Itoa(server.SMTPPort))
-	tlsConfig := &tls.Config{ServerName: host, InsecureSkipVerify: isThisComputer}
-	dialer := &net.Dialer{}
-	var connection net.Conn
-	var err error
-	if server.SMTPPort == 465 && !isThisComputer {
-		connection, err = (&tls.Dialer{NetDialer: dialer, Config: tlsConfig}).DialContext(ctx, "tcp", address)
-	} else {
-		connection, err = dialer.DialContext(ctx, "tcp", address)
-	}
+	client, err := openSMTP(ctx, server, signIn)
 	if err != nil {
-		return failed(err)
-	}
-	if deadline, hasDeadline := ctx.Deadline(); hasDeadline {
-		connection.SetDeadline(deadline)
-	}
-	client, err := smtp.NewClient(connection, host)
-	if err != nil {
-		connection.Close()
 		return failed(err)
 	}
 	defer client.Close()
-	if err := client.Hello("localhost"); err != nil {
-		return failed(err)
-	}
-	if _, isTLS := connection.(*tls.Conn); !isTLS {
-		offersStartTLS, _ := client.Extension("STARTTLS")
-		if offersStartTLS {
-			if err := client.StartTLS(tlsConfig); err != nil {
-				return failed(err)
-			}
-		} else if !isThisComputer {
-			return failed(errors.New("the server doesn't offer STARTTLS"))
-		}
-	}
-	if err := client.Auth(smtpSignIn(client, server.SignInName, signIn)); err != nil {
-		return failed(err)
-	}
 	if err := client.Mail(email.From.Address); err != nil {
 		return failed(err)
 	}
@@ -305,6 +268,68 @@ func sendWithSMTP(ctx context.Context, server MailServer, signIn SignIn, email m
 		return failed(err)
 	}
 	return client.Quit()
+}
+
+// checkSMTPSignIn signs in to the SMTP server and out again, sending nothing.
+func checkSMTPSignIn(ctx context.Context, server MailServer, signIn SignIn) error {
+	ctx, cancel := context.WithTimeout(ctx, smtpTimeout)
+	defer cancel()
+	client, err := openSMTP(ctx, server, signIn)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	return client.Quit()
+}
+
+// openSMTP connects and signs in, with TLS from the start on port 465, STARTTLS on other ports. A
+// server on this computer (a bridge app, or a test server) gets STARTTLS when it offers it, with the
+// certificate it made itself, as the connection never leaves the computer.
+func openSMTP(ctx context.Context, server MailServer, signIn SignIn) (*smtp.Client, error) {
+	host := server.SMTPHost
+	isThisComputer := host == "localhost" || host == "127.0.0.1" || host == "::1"
+	address := net.JoinHostPort(host, strconv.Itoa(server.SMTPPort))
+	tlsConfig := &tls.Config{ServerName: host, InsecureSkipVerify: isThisComputer}
+	dialer := &net.Dialer{}
+	var connection net.Conn
+	var err error
+	if server.SMTPPort == 465 && !isThisComputer {
+		connection, err = (&tls.Dialer{NetDialer: dialer, Config: tlsConfig}).DialContext(ctx, "tcp", address)
+	} else {
+		connection, err = dialer.DialContext(ctx, "tcp", address)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if deadline, hasDeadline := ctx.Deadline(); hasDeadline {
+		connection.SetDeadline(deadline)
+	}
+	client, err := smtp.NewClient(connection, host)
+	if err != nil {
+		connection.Close()
+		return nil, err
+	}
+	failed := func(err error) (*smtp.Client, error) {
+		client.Close()
+		return nil, err
+	}
+	if err := client.Hello("localhost"); err != nil {
+		return failed(err)
+	}
+	if _, isTLS := connection.(*tls.Conn); !isTLS {
+		offersStartTLS, _ := client.Extension("STARTTLS")
+		if offersStartTLS {
+			if err := client.StartTLS(tlsConfig); err != nil {
+				return failed(err)
+			}
+		} else if !isThisComputer {
+			return failed(errors.New("the server doesn't offer STARTTLS"))
+		}
+	}
+	if err := client.Auth(smtpSignIn(client, server.SignInName, signIn)); err != nil {
+		return failed(err)
+	}
+	return client, nil
 }
 
 // smtpSignIn picks XOAUTH2 for a token, else PLAIN, or LOGIN when the server only offers that.

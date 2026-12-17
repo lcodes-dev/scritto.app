@@ -79,9 +79,9 @@ func IsOnThisComputer(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
-// Connect connects with TLS. A server on this computer is reached with STARTTLS when it
-// offers it, else without TLS; its certificate is accepted as it is, as the connection
-// never leaves the computer.
+// Connect connects with TLS from the start, or on port 143 with STARTTLS, which the server must
+// offer. A server on this computer is reached with STARTTLS when it offers it, else without TLS;
+// its certificate is accepted as it is, as the connection never leaves the computer.
 func Connect(ctx context.Context, host string, port int) (*Client, error) {
 	dialContext, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
@@ -89,16 +89,17 @@ func Connect(ctx context.Context, host string, port int) (*Client, error) {
 	connection, err := (&net.Dialer{}).DialContext(dialContext, "tcp", address)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, fmt.Errorf("%s didn't answer.", host)
+			return nil, fmt.Errorf("%s didn't answer on port %d.", host, port)
 		}
-		return nil, fmt.Errorf("Couldn't reach %s.", host)
+		return nil, fmt.Errorf("Couldn't reach %s on port %d.", host, port)
 	}
 	client := &Client{connection: connection, reader: bufio.NewReader(connection)}
-	if !IsOnThisComputer(host) {
+	isThisComputer := IsOnThisComputer(host)
+	if !isThisComputer && port != 143 {
 		secure := tls.Client(connection, &tls.Config{ServerName: host})
 		if err := secure.HandshakeContext(dialContext); err != nil {
 			connection.Close()
-			return nil, fmt.Errorf("Couldn't open a secure connection to %s.", host)
+			return nil, fmt.Errorf("Couldn't open a secure connection to %s on port %d.", host, port)
 		}
 		client.useConnection(secure)
 		if _, err := client.readGreeting(host); err != nil {
@@ -112,14 +113,22 @@ func Connect(ctx context.Context, host string, port int) (*Client, error) {
 		connection.Close()
 		return nil, err
 	}
-	if !GreetingOffersStartTLS(greeting) {
-		return client, nil
+	offersStartTLS := GreetingOffersStartTLS(greeting)
+	if !offersStartTLS && !isThisComputer {
+		offersStartTLS, _ = client.Has("STARTTLS")
+	}
+	if !offersStartTLS {
+		if isThisComputer {
+			return client, nil
+		}
+		connection.Close()
+		return nil, fmt.Errorf("%s doesn't offer STARTTLS on port %d, so Scritto won't send the password there.", host, port)
 	}
 	if _, err := client.Run("STARTTLS"); err != nil {
 		connection.Close()
 		return nil, err
 	}
-	secure := tls.Client(connection, &tls.Config{ServerName: host, InsecureSkipVerify: true})
+	secure := tls.Client(connection, &tls.Config{ServerName: host, InsecureSkipVerify: isThisComputer})
 	if err := secure.HandshakeContext(dialContext); err != nil {
 		connection.Close()
 		return nil, fmt.Errorf("Couldn't open a secure connection to %s.", host)

@@ -1,7 +1,9 @@
 package screens
 
 import (
+	"errors"
 	"os"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -177,7 +179,6 @@ var passwordHints = map[string]string{
 	"icloud":   "Type your iCloud Mail address (…@icloud.com or @me.com). Make an app-specific password at account.apple.com, under Sign-In and Security.",
 	"fastmail": "Make an API token in Fastmail under Settings, Privacy & Security, API tokens. Give it access to mail and to sending email.",
 	"proton":   "Open Proton Mail Bridge, pick your account and copy the password it shows for mail apps. Bridge must keep running for Scritto to get your mail.",
-	"imap":     "Your mail provider can tell you its IMAP and SMTP servers. Scritto always connects securely.",
 }
 
 func providerNamed(id string) provider {
@@ -200,6 +201,8 @@ func addAccountView(isWelcome bool) {
 				providerList(func(id string) { chosen.Set(id) }, isWelcome)
 			case "gmail", "outlook":
 				browserSignIn(id, func() { chosen.Set("") })
+			case "imap":
+				otherAccountForm(func() { chosen.Set("") })
 			default:
 				passwordForm(id, func() { chosen.Set("") })
 			}
@@ -318,10 +321,6 @@ func choiceRow(name string, detail func() string, badge func(), onPress func(), 
 func passwordForm(providerID string, onBack func()) {
 	emailAddress := ui.NewSignal("")
 	password := ui.NewSignal("")
-	imapHost := ui.NewSignal("")
-	imapPort := ui.NewSignal("993")
-	smtpHost := ui.NewSignal("")
-	smtpPort := ui.NewSignal("465")
 	isChecking := ui.NewSignal(false)
 	problem := ui.NewSignal("")
 	withCalendar := ui.NewSignal(true)
@@ -333,8 +332,6 @@ func passwordForm(providerID string, onBack func()) {
 		problem.Set("")
 		newAccount := core.NewPasswordAccount{
 			Provider: providerID, EmailAddress: emailAddress.Peek(), Password: password.Peek(),
-			IMAPHost: imapHost.Peek(), IMAPPort: portOr(imapPort.Peek(), 993),
-			SMTPHost: smtpHost.Peek(), SMTPPort: portOr(smtpPort.Peek(), 465),
 			AddCalendar: providerID == "icloud" && withCalendar.Peek(),
 		}
 		store.inBackground(func() error { return store.scritto.AddPasswordAccount(store.ctx, newAccount) }, func(found string) {
@@ -353,16 +350,6 @@ func passwordForm(providerID string, onBack func()) {
 		sectionLabel(providerNamed(providerID).name, nil, "")
 		field("Email address", emailAddress, "you@example.com", false, nil)
 		field(passwordLabel, password, "", true, addAccount)
-		if providerID == "imap" {
-			serverRow := func(hostLabel string, host *ui.Signal[string], placeholder string, portLabel string, port *ui.Signal[string]) {
-				ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
-					ui.Column().Style(s.Grow(1)).Children(func() { field(hostLabel, host, placeholder, false, nil) })
-					ui.Column().Style(s.Width(96)).Children(func() { field(portLabel, port, "", false, nil) })
-				})
-			}
-			serverRow("IMAP server", imapHost, "imap.example.com", "IMAP port", imapPort)
-			serverRow("SMTP server", smtpHost, "smtp.example.com", "SMTP port", smtpPort)
-		}
 		ui.Text(passwordHints[providerID]).Style(textStyle(12.5, colors.mutedForeground))
 		if providerID == "icloud" {
 			calendarTooRow(withCalendar, "Also add the iCloud calendar")
@@ -376,6 +363,193 @@ func passwordForm(providerID string, onBack func()) {
 					label = "Checking…"
 				}
 				button(label, addAccount, buttonOptions{look: confirm})
+			})
+		})
+	})
+}
+
+// otherAccountForm asks for the address and password first and looks up the servers itself. The
+// server fields show when it found none, when signing in failed, or when the person asks for them;
+// nothing is saved until Scritto has signed in to both servers.
+func otherAccountForm(onBack func()) {
+	emailAddress := ui.NewSignal("")
+	password := ui.NewSignal("")
+	signInName := ui.NewSignal("")
+	imapHost := ui.NewSignal("")
+	imapPort := ui.NewSignal("993")
+	smtpHost := ui.NewSignal("")
+	smtpPort := ui.NewSignal("465")
+	showsServers := ui.NewSignal(false)
+	working := ui.NewSignal("")
+	problem := ui.NewSignal("")
+	imapProblem := ui.NewSignal("")
+	smtpProblem := ui.NewSignal("")
+	hasChecked := ui.NewSignal(false)
+	domainOf := func(address string) string {
+		_, domain, _ := strings.Cut(strings.TrimSpace(address), "@")
+		return domain
+	}
+	showProblems := func(err error) {
+		var problems *core.MailServerProblems
+		if errors.As(err, &problems) {
+			imapProblem.Set(problems.IMAP)
+			smtpProblem.Set(problems.SMTP)
+			hasChecked.Set(true)
+			showsServers.Set(true)
+			return
+		}
+		problem.Set(err.Error())
+	}
+	newAccount := func() core.NewPasswordAccount {
+		return core.NewPasswordAccount{
+			Provider: "imap", EmailAddress: emailAddress.Peek(), Password: password.Peek(), SignInName: signInName.Peek(),
+			IMAPHost: imapHost.Peek(), IMAPPort: portOr(imapPort.Peek(), 993),
+			SMTPHost: smtpHost.Peek(), SMTPPort: portOr(smtpPort.Peek(), 465),
+		}
+	}
+	isReady := func() bool {
+		switch {
+		case !strings.Contains(strings.TrimSpace(emailAddress.Peek()), "@") || domainOf(emailAddress.Peek()) == "":
+			problem.Set("Please type the whole email address.")
+		case password.Peek() == "":
+			problem.Set("Please type the password.")
+		case showsServers.Peek() && strings.TrimSpace(imapHost.Peek()) == "":
+			problem.Set("Please type the IMAP server.")
+		case showsServers.Peek() && strings.TrimSpace(smtpHost.Peek()) == "":
+			problem.Set("Please type the SMTP server.")
+		default:
+			return true
+		}
+		return false
+	}
+	c := ui.Current()
+	start := func() {
+		if working.Peek() != "" {
+			return
+		}
+		problem.Set("")
+		imapProblem.Set("")
+		smtpProblem.Set("")
+		hasChecked.Set(false)
+		if !isReady() {
+			return
+		}
+		account := newAccount()
+		lookUp := !showsServers.Peek()
+		domain := domainOf(account.EmailAddress)
+		if lookUp {
+			working.Set("Looking up the settings for " + domain + "…")
+		} else {
+			working.Set("Signing in to " + strings.TrimSpace(account.IMAPHost) + " and " + strings.TrimSpace(account.SMTPHost) + "…")
+		}
+		go func() {
+			if lookUp {
+				settings, found := core.FindMailSettings(store.ctx, account.EmailAddress)
+				c.Post(func() {
+					if !found {
+						working.Set("")
+						showsServers.Set(true)
+						problem.Set("Scritto couldn't find the settings for " + domain + ". Type them below: your mail provider's help pages have them.")
+						return
+					}
+					imapHost.Set(settings.IMAPHost)
+					imapPort.Set(itoa(settings.IMAPPort))
+					smtpHost.Set(settings.SMTPHost)
+					smtpPort.Set(itoa(settings.SMTPPort))
+					if signInName.Peek() == "" {
+						signInName.Set(settings.SignInName)
+					}
+					working.Set("Signing in to " + settings.IMAPHost + " and " + settings.SMTPHost + "…")
+				})
+				if !found {
+					return
+				}
+				account.IMAPHost, account.IMAPPort, account.SMTPHost, account.SMTPPort = settings.IMAPHost, settings.IMAPPort, settings.SMTPHost, settings.SMTPPort
+				if account.SignInName == "" {
+					account.SignInName = settings.SignInName
+				}
+			}
+			err := store.scritto.AddPasswordAccount(store.ctx, account)
+			c.Post(func() {
+				working.Set("")
+				if err != nil {
+					showProblems(err)
+					return
+				}
+				store.accountsAdded()
+			})
+		}()
+	}
+	securityChoice := func(port *ui.Signal[string], startTLSPort string, tlsPort string) {
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Text("Security").Style(textStyle(12, colors.mutedForeground), s.FontWeight(s.Semibold))
+			ui.Row().Style(s.Gap(4), s.Height(32), s.Align(s.Center)).Children(func() {
+				ui.Dynamic(func() {
+					usesStartTLS := port.Get() == startTLSPort || (startTLSPort == "587" && port.Get() != tlsPort)
+					look := func(isChosen bool) buttonLook {
+						if isChosen {
+							return soft
+						}
+						return quiet
+					}
+					button("SSL/TLS", func() { port.Set(tlsPort) }, buttonOptions{look: look(!usesStartTLS)})
+					button("STARTTLS", func() { port.Set(startTLSPort) }, buttonOptions{look: look(usesStartTLS)})
+				})
+			})
+		})
+	}
+	serverSection := func(title string, host *ui.Signal[string], placeholder string, port *ui.Signal[string],
+		startTLSPort string, tlsPort string, serverProblem *ui.Signal[string]) {
+		ui.Column().Style(s.Gap(8), s.PaddingTop(8)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(title).Style(textStyle(13, colors.foreground), s.FontWeight(s.Semibold))
+				ui.Show(func() bool { return hasChecked.Get() && serverProblem.Get() == "" }, func() {
+					icon("done", 13, colors.ok)
+					ui.Text("Signed in").Style(textStyle(12.5, colors.ok))
+				})
+			})
+			ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
+				ui.Column().Style(s.Grow(1)).Children(func() { field("Server", host, placeholder, false, start) })
+				ui.Column().Style(s.Width(80)).Children(func() { field("Port", port, "", false, start) })
+				securityChoice(port, startTLSPort, tlsPort)
+			})
+			problemText(serverProblem, s.Of())
+		})
+	}
+	ui.Column().Style(s.Gap(12)).Children(func() {
+		sectionLabel(providerNamed("imap").name, nil, "")
+		field("Email address", emailAddress, "you@example.com", false, start)
+		field("Password", password, "", true, start)
+		ui.Show(showsServers.Get, func() {
+			field("User name", signInName, "The email address, unless your provider says otherwise", false, start)
+			serverSection("Incoming mail (IMAP)", imapHost, "imap.example.com", imapPort, "143", "993", imapProblem)
+			serverSection("Outgoing mail (SMTP)", smtpHost, "smtp.example.com", smtpPort, "587", "465", smtpProblem)
+		})
+		ui.Text(func() string {
+			if showsServers.Get() {
+				return "Scritto signs in to both servers before adding the account, and always connects securely."
+			}
+			return "Scritto finds your provider's servers and signs in to check them before adding the account. Your password stays in this computer's keychain."
+		}).Style(textStyle(12.5, colors.mutedForeground))
+		problemText(problem, s.Of())
+		ui.Show(func() bool { return working.Get() != "" }, func() {
+			ui.Text(working.Get).Style(textStyle(13, colors.mutedForeground))
+		})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.PaddingTop(8)).Children(func() {
+			ui.Show(func() bool { return !showsServers.Get() }, func() {
+				button("Set up manually", func() { showsServers.Set(true) }, buttonOptions{look: quiet})
+			})
+			ui.Spacer()
+			button("Back", onBack, buttonOptions{})
+			ui.Dynamic(func() {
+				label := "Continue"
+				switch {
+				case working.Get() != "":
+					label = "Checking…"
+				case showsServers.Get():
+					label = "Check and add"
+				}
+				button(label, start, buttonOptions{look: confirm})
 			})
 		})
 	})

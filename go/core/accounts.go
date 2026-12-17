@@ -24,6 +24,8 @@ type NewPasswordAccount struct {
 	// SMTPHost is only for "imap".
 	SMTPHost string `json:"smtpHost"`
 	SMTPPort int    `json:"smtpPort"`
+	// SignInName is only for "imap": the user name, when it is not the email address.
+	SignInName string `json:"signInName"`
 	// AddCalendar also brings in the account's calendar, where the provider has one on the same password.
 	AddCalendar bool `json:"addCalendar"`
 }
@@ -64,6 +66,9 @@ func mailServerForNewAccount(newAccount NewPasswordAccount) (MailServer, error) 
 		}
 		server.IMAPHost, server.IMAPPort = strings.TrimSpace(newAccount.IMAPHost), newAccount.IMAPPort
 		server.SMTPHost, server.SMTPPort = strings.TrimSpace(newAccount.SMTPHost), newAccount.SMTPPort
+		if signInName := strings.TrimSpace(newAccount.SignInName); signInName != "" {
+			server.SignInName = signInName
+		}
 	default:
 		return MailServer{}, fmt.Errorf("unknown provider %q", newAccount.Provider)
 	}

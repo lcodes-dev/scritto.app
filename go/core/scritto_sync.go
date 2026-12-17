@@ -209,13 +209,19 @@ func checkPassword(ctx context.Context, server MailServer, password string) erro
 	return nil
 }
 
-// AddPasswordAccount checks the password with the server before saving the account.
+// AddPasswordAccount checks the password with the server before saving the account. For an IMAP
+// account it signs in to both servers, and a *MailServerProblems says which didn't work.
 func (scritto *Scritto) AddPasswordAccount(ctx context.Context, newAccount NewPasswordAccount) error {
 	server, err := mailServerForNewAccount(newAccount)
 	if err != nil {
 		return err
 	}
-	if err := checkPassword(ctx, server, newAccount.Password); err != nil {
+	if newAccount.Provider == "imap" {
+		err = checkMailServers(ctx, server, newAccount.Password)
+	} else {
+		err = checkPassword(ctx, server, newAccount.Password)
+	}
+	if err != nil {
 		return err
 	}
 	known, err := findAccount(scritto.changes, server.EmailAddress, server.Provider)
