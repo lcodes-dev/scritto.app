@@ -6,6 +6,7 @@ package core
 // tick (or its Undo) is sent by the connections' sync.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -485,27 +487,21 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 	if repository == "" {
 		return nil, errors.New("This item's address isn't a GitHub issue or pull request.")
 	}
-	get := func(path string) (any, error) {
+	github := gitHubReader{get: func(path string) (any, error) {
 		return answerOf(ctx, githubCall(imported.serverAddress, authorization, "GET", path, nil))
-	}
-	viewer, err := get("/user")
+	}, repository: repository, number: number}
+	viewer, err := github.get("/user")
 	if err != nil {
 		return nil, err
 	}
-	me := jsonText(jsonAt(viewer, "login"))
-	issue, err := get("/repos/" + repository + "/issues/" + number)
+	github.me = jsonText(jsonAt(viewer, "login"))
+	issue, err := github.get("/repos/" + repository + "/issues/" + number)
 	if err != nil {
 		return nil, err
 	}
-	comments, err := get("/repos/" + repository + "/issues/" + number + "/comments?per_page=100")
+	comments, err := github.get("/repos/" + repository + "/issues/" + number + "/comments?per_page=100")
 	if err != nil {
 		return nil, err
-	}
-	authorOf := func(user any) string {
-		if login := jsonText(jsonAt(user, "login")); login != me {
-			return login
-		}
-		return "You"
 	}
 	isPullRequest := jsonAt(issue, "pull_request") != nil
 	label := repository[strings.Index(repository, "/")+1:] + "#" + number
@@ -516,41 +512,68 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 	if isPullRequest {
 		opened = "opened this pull request"
 	}
-	item.Entries = append(item.Entries, WorkItemEntry{Author: authorOf(jsonAt(issue, "user")), Verb: opened,
+	item.Entries = append(item.Entries, WorkItemEntry{Author: github.authorOf(jsonAt(issue, "user")), Verb: opened,
 		At: unixOf(jsonAt(issue, "created_at")), Body: strings.TrimSpace(jsonText(jsonAt(issue, "body")))})
 	for _, comment := range jsonList(comments) {
-		item.Entries = append(item.Entries, WorkItemEntry{Author: authorOf(jsonAt(comment, "user")), Verb: "commented",
+		item.Entries = append(item.Entries, WorkItemEntry{Author: github.authorOf(jsonAt(comment, "user")), Verb: "commented",
 			At: unixOf(jsonAt(comment, "created_at")), Body: strings.TrimSpace(jsonText(jsonAt(comment, "body")))})
 	}
-	state := "Open"
-	stateTone := "good"
-	if !item.IsOpen {
-		state, stateTone = "Closed", ""
+	if isPullRequest {
+		return item, github.addPullRequest(item, label)
 	}
-	if !isPullRequest {
-		item.Facts = append(item.Facts, WorkItemFact{Icon: "dot", Text: state, Tone: stateTone})
-		for _, assignee := range jsonList(jsonAt(issue, "assignees")) {
-			if jsonText(jsonAt(assignee, "login")) == me {
-				item.Facts = append(item.Facts, WorkItemFact{Icon: "person", Text: "Assigned to you"})
-			}
+	item.Facts = append(item.Facts, gitHubStateFact(item.IsOpen, false, false))
+	for _, assignee := range jsonList(jsonAt(issue, "assignees")) {
+		if jsonText(jsonAt(assignee, "login")) == github.me {
+			item.Facts = append(item.Facts, WorkItemFact{Icon: "person", Text: "Assigned to you"})
 		}
-		for _, tag := range jsonList(jsonAt(issue, "labels")) {
-			item.Facts = append(item.Facts, WorkItemFact{Icon: "tag", Text: jsonText(jsonAt(tag, "name"))})
-		}
-		return item, nil
 	}
+	for _, tag := range jsonList(jsonAt(issue, "labels")) {
+		item.Facts = append(item.Facts, WorkItemFact{Icon: "tag", Text: jsonText(jsonAt(tag, "name"))})
+	}
+	return item, nil
+}
 
-	pull, err := get("/repos/" + repository + "/pulls/" + number)
-	if err != nil {
-		return nil, err
+// gitHubReader reads one issue or pull request, for the person signed in as me.
+type gitHubReader struct {
+	get        func(path string) (any, error)
+	repository string
+	number     string
+	me         string
+}
+
+func (github gitHubReader) authorOf(user any) string {
+	if login := jsonText(jsonAt(user, "login")); login != github.me {
+		return login
 	}
-	reviews, err := get("/repos/" + repository + "/pulls/" + number + "/reviews?per_page=100")
+	return "You"
+}
+
+func gitHubStateFact(isOpen bool, isMerged bool, isDraft bool) WorkItemFact {
+	switch {
+	case isMerged:
+		return WorkItemFact{Icon: "dot", Text: "Merged"}
+	case !isOpen:
+		return WorkItemFact{Icon: "dot", Text: "Closed"}
+	case isDraft:
+		return WorkItemFact{Icon: "dot", Text: "Draft"}
+	}
+	return WorkItemFact{Icon: "dot", Text: "Open", Tone: "good"}
+}
+
+// addPullRequest adds a pull request's reviews, checks, changes and, when it can be merged now, the merge choice.
+func (github gitHubReader) addPullRequest(item *WorkItem, label string) error {
+	repository, number := github.repository, github.number
+	pull, err := github.get("/repos/" + repository + "/pulls/" + number)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	reviews, err := github.get("/repos/" + repository + "/pulls/" + number + "/reviews?per_page=100")
+	if err != nil {
+		return err
 	}
 	approvedBy := []string{}
 	for _, review := range jsonList(reviews) {
-		entry := WorkItemEntry{Author: authorOf(jsonAt(review, "user")), Verb: "reviewed", At: unixOf(jsonAt(review, "submitted_at")),
+		entry := WorkItemEntry{Author: github.authorOf(jsonAt(review, "user")), Verb: "reviewed", At: unixOf(jsonAt(review, "submitted_at")),
 			Body: strings.TrimSpace(jsonText(jsonAt(review, "body")))}
 		switch jsonText(jsonAt(review, "state")) {
 		case "APPROVED":
@@ -568,45 +591,20 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 		item.Entries = append(item.Entries, entry)
 	}
 	sortEntriesByTime(item.Entries)
-	isMerged := jsonText(jsonAt(pull, "merged")) == "true"
 	isDraft := jsonText(jsonAt(pull, "draft")) == "true"
-	switch {
-	case isMerged:
-		state, stateTone = "Merged", ""
-	case isDraft && item.IsOpen:
-		state, stateTone = "Draft", ""
-	}
-	item.Facts = append(item.Facts, WorkItemFact{Icon: "dot", Text: state, Tone: stateTone})
+	item.Facts = append(item.Facts, gitHubStateFact(item.IsOpen, jsonText(jsonAt(pull, "merged")) == "true", isDraft))
 	for _, reviewer := range jsonList(jsonAt(pull, "requested_reviewers")) {
-		if jsonText(jsonAt(reviewer, "login")) == me {
+		if jsonText(jsonAt(reviewer, "login")) == github.me {
 			item.Facts = append(item.Facts, WorkItemFact{Icon: "eye", Text: "Review requested from you"})
 		}
 	}
-	checks, err := get("/repos/" + repository + "/commits/" + jsonText(jsonAt(pull, "head", "sha")) + "/check-runs?per_page=100")
+	checks, err := github.get("/repos/" + repository + "/commits/" + jsonText(jsonAt(pull, "head", "sha")) + "/check-runs?per_page=100")
 	if err != nil {
-		return nil, err
+		return err
 	}
-	failed, running, total := 0, 0, 0
-	for _, run := range jsonList(jsonAt(checks, "check_runs")) {
-		total++
-		switch {
-		case jsonText(jsonAt(run, "status")) != "completed":
-			running++
-		case jsonText(jsonAt(run, "conclusion")) == "failure" || jsonText(jsonAt(run, "conclusion")) == "timed_out":
-			failed++
-		}
-	}
-	checksText := ""
-	switch {
-	case failed > 0:
-		checksText = plural(failed, "check failed", "checks failed")
-		item.Facts = append(item.Facts, WorkItemFact{Icon: "failed", Text: checksText, Tone: "bad"})
-	case running > 0:
-		checksText = "Checks running"
-		item.Facts = append(item.Facts, WorkItemFact{Icon: "later", Text: checksText, Tone: "warn"})
-	case total > 0:
-		checksText = "Checks passed"
-		item.Facts = append(item.Facts, WorkItemFact{Icon: "done", Text: checksText})
+	checksFact, checksFailed := gitHubChecksFact(checks)
+	if checksFact != nil {
+		item.Facts = append(item.Facts, *checksFact)
 	}
 	base := jsonText(jsonAt(pull, "base", "ref"))
 	hasConflicts := jsonText(jsonAt(pull, "mergeable")) == "false" || jsonText(jsonAt(pull, "mergeable_state")) == "dirty"
@@ -615,7 +613,7 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 	}
 	commits := jsonNumber(jsonAt(pull, "commits"))
 	if item.IsOpen {
-		author, wants := authorOf(jsonAt(pull, "user")), "wants"
+		author, wants := github.authorOf(jsonAt(pull, "user")), "wants"
 		if author == "You" {
 			wants = "want"
 		}
@@ -624,12 +622,12 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 	}
 	item.Changes = &PullRequestChanges{Files: jsonNumber(jsonAt(pull, "changed_files")), Added: jsonNumber(jsonAt(pull, "additions")),
 		Removed: jsonNumber(jsonAt(pull, "deletions")), CodeComments: jsonNumber(jsonAt(pull, "review_comments")),
-		Address: imported.address + "/files"}
+		Address: item.Address + "/files"}
 	if !item.IsOpen {
-		return item, nil
+		return nil
 	}
 	waitsFor := []string{}
-	if failed > 0 {
+	if checksFailed {
 		waitsFor = append(waitsFor, "the checks pass")
 	}
 	if hasConflicts {
@@ -643,25 +641,15 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 	}
 	if len(waitsFor) > 0 {
 		item.Problem = "It can be merged once " + strings.Join(waitsFor, " and ") + ", on GitHub."
-		return item, nil
+		return nil
 	}
-	repositoryAnswer, err := get("/repos/" + repository)
+	repositoryAnswer, err := github.get("/repos/" + repository)
 	if err != nil {
-		return nil, err
-	}
-	methods := []string{}
-	for _, method := range []string{"merge", "squash", "rebase"} {
-		key := "allow_" + method + "_merge"
-		if method == "merge" {
-			key = "allow_merge_commit"
-		}
-		if jsonText(jsonAt(repositoryAnswer, key)) != "false" {
-			methods = append(methods, method)
-		}
+		return err
 	}
 	summary := []string{}
-	if checksText != "" {
-		summary = append(summary, checksText)
+	if checksFact != nil {
+		summary = append(summary, checksFact.Text)
 	}
 	if len(approvedBy) > 0 {
 		summary = append(summary, "Approved by "+strings.Join(approvedBy, ", "))
@@ -671,17 +659,54 @@ func fetchGitHubItem(ctx context.Context, imported importedTodo, authorization s
 		summaryText += "."
 	}
 	item.Merge = &MergeChoice{Question: "Merge " + label + " into " + base + "?", Branch: jsonText(jsonAt(pull, "head", "label")),
-		Commits: commits, Summary: summaryText, Methods: methods,
+		Commits: commits, Summary: summaryText, Methods: gitHubMergeMethods(repositoryAnswer),
 		CanDeleteBranch:     jsonText(jsonAt(pull, "head", "repo", "full_name")) == repository,
 		DeletesBranchItself: jsonText(jsonAt(repositoryAnswer, "delete_branch_on_merge")) == "true"}
-	return item, nil
+	return nil
 }
 
-func sortEntriesByTime(entries []WorkItemEntry) {
-	for index := 1; index < len(entries); index++ {
-		for back := index; back > 1 && entries[back].At < entries[back-1].At; back-- {
-			entries[back], entries[back-1] = entries[back-1], entries[back]
+// gitHubChecksFact says how a commit's checks went; nil when it has none.
+func gitHubChecksFact(checks any) (fact *WorkItemFact, failed bool) {
+	failures, running, total := 0, 0, 0
+	for _, run := range jsonList(jsonAt(checks, "check_runs")) {
+		total++
+		switch {
+		case jsonText(jsonAt(run, "status")) != "completed":
+			running++
+		case jsonText(jsonAt(run, "conclusion")) == "failure" || jsonText(jsonAt(run, "conclusion")) == "timed_out":
+			failures++
 		}
+	}
+	switch {
+	case failures > 0:
+		return &WorkItemFact{Icon: "failed", Text: plural(failures, "check failed", "checks failed"), Tone: "bad"}, true
+	case running > 0:
+		return &WorkItemFact{Icon: "later", Text: "Checks running", Tone: "warn"}, false
+	case total > 0:
+		return &WorkItemFact{Icon: "done", Text: "Checks passed"}, false
+	}
+	return nil, false
+}
+
+// gitHubMergeMethods are the ways of merging the repository allows.
+func gitHubMergeMethods(repository any) []string {
+	methods := []string{}
+	for _, method := range []string{"merge", "squash", "rebase"} {
+		key := "allow_" + method + "_merge"
+		if method == "merge" {
+			key = "allow_merge_commit"
+		}
+		if jsonText(jsonAt(repository, key)) != "false" {
+			methods = append(methods, method)
+		}
+	}
+	return methods
+}
+
+// sortEntriesByTime keeps the first entry, the item's own text, first.
+func sortEntriesByTime(entries []WorkItemEntry) {
+	if len(entries) > 1 {
+		slices.SortStableFunc(entries[1:], func(one WorkItemEntry, other WorkItemEntry) int { return cmp.Compare(one.At, other.At) })
 	}
 }
 
