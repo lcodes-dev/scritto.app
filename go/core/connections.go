@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -503,9 +504,7 @@ func githubSearch(ctx context.Context, serverAddress string, token string, query
 }
 
 func basicCredentials(userName string, password string) string {
-	request, _ := http.NewRequest("GET", "http://localhost", nil)
-	request.SetBasicAuth(userName, password)
-	return strings.TrimPrefix(request.Header.Get("Authorization"), "Basic ")
+	return base64.StdEncoding.EncodeToString([]byte(userName + ":" + password))
 }
 
 var serviceClient = &http.Client{Timeout: 60 * time.Second}
