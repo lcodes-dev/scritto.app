@@ -303,8 +303,18 @@ func attachmentNamesOf(savedMessages *savedMessageFiles, rawMessageFile string) 
 	return contents.attachmentNames
 }
 
+// filedAttachments are the attachments not shown as pictures in the body. Many mail apps give
+// every attachment a Content-ID, so only one the HTML body points at (cid:) is a picture.
 func filedAttachments(parsed *mailmessage.Message) []*mailmessage.Part {
-	return keepRows(parsed.Attachments(), func(part *mailmessage.Part) bool { return part.ContentID == "" })
+	var bodyHTML strings.Builder
+	for _, part := range parsed.HTMLBodyParts() {
+		if part.ContentType.Is("text", "html") {
+			bodyHTML.WriteString(part.Text())
+		}
+	}
+	return keepRows(parsed.Attachments(), func(part *mailmessage.Part) bool {
+		return part.ContentID == "" || !strings.Contains(bodyHTML.String(), "cid:"+part.ContentID)
+	})
 }
 
 func attachmentNameOrDefault(part *mailmessage.Part) string {

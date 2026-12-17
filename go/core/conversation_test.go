@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+
+	"scritto/mailmessage"
 )
 
 func TestAnAttachmentIsSavedBesideOthersOfTheSameName(t *testing.T) {
@@ -20,6 +23,18 @@ func TestAnAttachmentIsSavedBesideOthersOfTheSameName(t *testing.T) {
 	_, found = sameFileIn(folder, "report.pdf", []byte("other"))
 	expectEqual(t, found, false)
 	expectEqual(t, safeFileName("../a/b:c.pdf"), "-a-b-c.pdf")
+}
+
+func TestOnlyPicturesShownInTheBodyAreLeftOutOfTheAttachments(t *testing.T) {
+	email := "From: a@example.com\r\nSubject: Fwd: Plan\r\nMIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/mixed; boundary=b\r\n\r\n" +
+		"--b\r\nContent-Type: multipart/related; boundary=r\r\n\r\n" +
+		"--r\r\nContent-Type: text/html\r\n\r\n<p>Plan <img src=\"cid:logo@x\"></p>\r\n" +
+		"--r\r\nContent-Type: image/png; name=logo.png\r\nContent-Disposition: inline; filename=logo.png\r\nContent-ID: <logo@x>\r\n\r\nPNG\r\n--r--\r\n" +
+		"--b\r\nContent-Type: application/pdf; name=plan.pdf\r\nContent-Disposition: attachment; filename=plan.pdf\r\nContent-ID: <f_plan>\r\n\r\nPDF\r\n--b--\r\n"
+	parsed, _ := mailmessage.Parse([]byte(email))
+
+	expectEqual(t, strings.Join(attachmentNames(parsed), ", "), "plan.pdf")
 }
 
 func TestAllAttachmentsGoInOneZipNamedAfterTheSubject(t *testing.T) {
