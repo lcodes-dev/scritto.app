@@ -6,8 +6,6 @@ package core
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -136,51 +134,19 @@ func startPKCESignIn(service string, name string, signInPage string, tokenAddres
 	if err != nil {
 		return nil, errors.New("Another sign-in is open. Finish or close it, then try again.")
 	}
-	codeVerifier := randomText(64)
-	state := randomText(24)
-	challenge := sha256.Sum256([]byte(codeVerifier))
-	parameters := url.Values{
-		"client_id":             {clientID},
-		"redirect_uri":          {connectionRedirectAddress},
-		"response_type":         {"code"},
-		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
-		"code_challenge_method": {"S256"},
-		"state":                 {state},
-	}
+	redirect := listenForBrowserRedirect(listener, connectionRedirectAddress, name+" is connected")
+	parameters := redirect.pageParameters(clientID)
 	for key, values := range extra {
 		parameters[key] = values
 	}
-	redirects := make(chan codeOrProblem, 1)
-	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		code, found, err := codeFromRedirect(request.URL.Query(), state)
-		if !found {
-			http.NotFound(response, request)
-			return
-		}
-		response.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(response, `<html><body style="font-family: sans-serif; padding: 40px"><h2>%s is connected</h2>`+
-			`<p>You can close this tab and go back to Scritto.</p></body></html>`, name)
-		select {
-		case redirects <- codeOrProblem{code: code, problem: err}:
-		default:
-		}
-	})}
-	go server.Serve(listener)
 	finish := func(ctx context.Context) (connectionTokens, error) {
-		defer server.Close()
 		ctx, cancel := context.WithTimeout(ctx, longestSignIn)
 		defer cancel()
-		var code string
-		select {
-		case redirect := <-redirects:
-			if redirect.problem != nil {
-				return connectionTokens{}, redirect.problem
-			}
-			code = redirect.code
-		case <-ctx.Done():
-			return connectionTokens{}, errors.New("The sign-in took too long. Please try again.")
+		code, err := redirect.waitForCode(ctx, nil)
+		if err != nil {
+			return connectionTokens{}, err
 		}
-		answer, err := postForm(ctx, tokenAddress, url.Values{"client_id": {clientID}, "code": {code}, "code_verifier": {codeVerifier},
+		answer, err := postForm(ctx, tokenAddress, url.Values{"client_id": {clientID}, "code": {code}, "code_verifier": {redirect.codeVerifier},
 			"grant_type": {"authorization_code"}, "redirect_uri": {connectionRedirectAddress}})
 		if err != nil {
 			return connectionTokens{}, fmt.Errorf("%s can't be reached.", name)
