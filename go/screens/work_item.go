@@ -1,10 +1,14 @@
 package screens
 
 import (
+	"regexp"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"golang.org/x/net/html"
 
 	"scritto/core"
 )
@@ -195,8 +199,9 @@ func workItemContent(item core.WorkItem) {
 		ui.Text(item.Problem).Style(textStyle(13, colors.mutedForeground))
 	}
 	ui.Column().Style(s.Gap(12), s.PaddingTop(8)).Children(func() {
+		markdownLook := workItemMarkdownLook(item)
 		for _, entry := range item.Entries {
-			workItemEntry(entry)
+			workItemEntry(entry, markdownLook)
 		}
 		if len(item.Entries) <= 1 {
 			ui.Text("No comments yet").Style(textStyle(13, colors.mutedForeground), s.AlignSelf(s.Center), s.Padding(8, 0))
@@ -255,7 +260,7 @@ func factChip(fact core.WorkItemFact) {
 	})
 }
 
-func workItemEntry(entry core.WorkItemEntry) {
+func workItemEntry(entry core.WorkItemEntry, markdownLook *markdown.Options) {
 	ui.Column().Style(cardStyle(), s.Gap(10), s.Padding(16, 20), s.When(func() bool { return entry.IsWaiting }, s.Opacity(0.7))).Children(func() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			avatar(avatarNameOf(entry.Author), 32, "")
@@ -282,8 +287,82 @@ func workItemEntry(entry core.WorkItemEntry) {
 			ui.Text("No description.").Style(textStyle(13.5, colors.faint), s.MarginLeft(44))
 			return
 		}
-		ui.Text(body).Style(textStyle(13.5, colors.foreground), s.LineHeight(1.55), s.MarginLeft(44))
+		ui.Column().Style(s.MarginLeft(44)).Children(func() {
+			markdown.View(withoutHTMLComments(body), markdownLook)
+		})
 	})
+}
+
+// workItemMarkdownLook shows descriptions and comments in the page's fonts and colours. On GitHub,
+// @someone and #12 link to that person and that issue or pull request.
+func workItemMarkdownLook(item core.WorkItem) *markdown.Options {
+	look := &markdown.Options{
+		Theme: &markdown.Theme{
+			FontSize: 13.5, Font: sansFont, LineHeight: 1.55, Text: colors.foreground, Muted: colors.mutedForeground,
+			Strong: colors.foreground, Link: colors.link, Code: colors.foreground, CodeBackground: colors.muted,
+			QuoteBar: colors.border, QuoteText: colors.mutedForeground, Rule: colors.border,
+			CodeBlockBackground: colors.muted, CodeBlockBorder: colors.border, TableBorder: colors.border, TableHeader: colors.muted,
+			Checkbox: colors.primary,
+			Headings: [6]markdown.HeadingStyle{
+				{Size: 1.3, Weight: s.Semibold, Top: 1, Bottom: 0.4}, {Size: 1.15, Weight: s.Semibold, Top: 1, Bottom: 0.4},
+				{Size: 1.05, Weight: s.Semibold, Top: 1, Bottom: 0.4}, {Size: 1, Weight: s.Semibold, Top: 1, Bottom: 0.4},
+				{Size: 1, Weight: s.Semibold, Top: 1, Bottom: 0.4}, {Size: 1, Weight: s.Semibold, Top: 1, Bottom: 0.4},
+			},
+		},
+		HTML: func(html string) {
+			if text := textOfHTML(html); text != "" {
+				ui.Text(text).Style(textStyle(13.5, colors.foreground), s.LineHeight(1.55))
+			}
+		},
+	}
+	repository, isGitHubItem := gitHubRepositoryAddress(item)
+	if isGitHubItem {
+		look.Resolve = func(inline parser.Inline) (string, bool) {
+			if login := inline.Login(); login != "" {
+				return "https://github.com/" + login, true
+			}
+			otherRepository, number := inline.Ref()
+			if number == 0 {
+				return "", false
+			}
+			if otherRepository != "" {
+				return "https://github.com/" + otherRepository + "/issues/" + itoa(number), true
+			}
+			return repository + "/issues/" + itoa(number), true
+		}
+	}
+	return look
+}
+
+// gitHubRepositoryAddress: https://github.com/owner/name/pull/7 is in https://github.com/owner/name.
+func gitHubRepositoryAddress(item core.WorkItem) (string, bool) {
+	if item.Service != "github" {
+		return "", false
+	}
+	parts := strings.SplitN(strings.TrimPrefix(item.Address, "https://github.com/"), "/", 3)
+	if len(parts) < 2 {
+		return "", false
+	}
+	return "https://github.com/" + parts[0] + "/" + parts[1], true
+}
+
+var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// withoutHTMLComments: notes left for tools, as a pull request template's, aren't shown on GitHub either.
+func withoutHTMLComments(markdownText string) string {
+	return strings.TrimSpace(htmlComment.ReplaceAllString(markdownText, ""))
+}
+
+// textOfHTML is the words of an HTML block, as <details> and <summary>; an image alone has none.
+func textOfHTML(fragment string) string {
+	words := strings.Builder{}
+	tokens := html.NewTokenizer(strings.NewReader(fragment))
+	for tokens.Next() != html.ErrorToken {
+		if token := tokens.Token(); token.Type == html.TextToken {
+			words.WriteString(token.Data)
+		}
+	}
+	return strings.TrimSpace(words.String())
 }
 
 // avatarNameOf: "You" shows the person's own initial, from the greeting.
