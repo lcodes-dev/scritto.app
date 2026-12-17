@@ -119,6 +119,11 @@ func accountItem(account core.SidebarAccount) {
 				pauseLabel = "Resume syncing"
 			}
 			menu.Item(pauseLabel).OnClick(func() { store.pauseSyncing(account.AccountID, !account.IsPaused) })
+			notificationsLabel := "Turn off notifications"
+			if account.NotificationsOff {
+				notificationsLabel = "Turn on notifications"
+			}
+			menu.Item(notificationsLabel).OnClick(func() { store.setAccountNotifications(account.AccountID, account.NotificationsOff) })
 		})
 	}
 }

@@ -78,3 +78,20 @@ func TestABundledNewSenderIsStillANewSender(t *testing.T) {
 	expectEqual(t, len(due), 1)
 	expectEqual(t, due[0].Opens, "newsender:letters@news.example")
 }
+
+func TestAnAccountWithNotificationsOffBringsNoneForItsMailOrItsToDos(t *testing.T) {
+	database := newMailStoreDatabase(t)
+	expectEqual(t, setAccountNotifications(database, "account", false), error(nil))
+	conversation := saveSortingTestEmail(t, database, "inbox", "From: Anna Ferri <anna@kiko.example>\r\nSubject: Plans\r\n")
+	expectEqual(t, decideAboutSender(database, "anna@kiko.example", "allowed"), error(nil))
+	var messageID string
+	if err := database.QueryRow("SELECT id FROM messages WHERE conversation_id = ?1", conversation).Scan(&messageID); err != nil {
+		t.Fatal(err)
+	}
+	justAfter := time.Date(2026, 12, 3, 10, 2, 0, 0, time.UTC)
+	must[string](t)(addTodoWithTime(database, "Answer Anna", justAfter.Unix(), &messageID, justAfter))
+	expectEqual(t, len(must[[]DueNotification](t)(takeDueNotifications(database, justAfter))), 0)
+
+	expectEqual(t, setAccountNotifications(database, "account", true), error(nil))
+	expectEqual(t, len(must[[]DueNotification](t)(takeDueNotifications(database, justAfter.Add(time.Minute)))), 2)
+}

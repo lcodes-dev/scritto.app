@@ -345,6 +345,16 @@ func (scritto *Scritto) PauseSyncing(accountID string, paused bool) error {
 	return nil
 }
 
+// SetAccountNotifications turns on or off notifications for the account's mail and for the to-dos
+// and events that came of it.
+func (scritto *Scritto) SetAccountNotifications(accountID string, on bool) error {
+	if err := setAccountNotifications(scritto.changes, accountID, on); err != nil {
+		return err
+	}
+	scritto.announceChangeByPerson()
+	return nil
+}
+
 // RemoveAccount deletes the account and its mail from this computer, and forgets its password.
 // forgetSecret: a password or token left in the Keychain is never used again, so a failure
 // only goes to the log.

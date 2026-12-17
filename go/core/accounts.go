@@ -208,6 +208,12 @@ func pauseSyncing(runner sqlRunner, accountID string, paused bool) error {
 	return err
 }
 
+// setAccountNotifications turns notifications for the account's mail on or off.
+func setAccountNotifications(runner sqlRunner, accountID string, on bool) error {
+	_, err := runner.Exec("UPDATE accounts SET notifications_off = ?2 WHERE id = ?1", accountID, !on)
+	return err
+}
+
 func recordAccountSyncResult(runner sqlRunner, accountID string, problem *string) error {
 	var err error
 	if problem == nil {

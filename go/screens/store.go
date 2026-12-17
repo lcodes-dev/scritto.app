@@ -282,6 +282,18 @@ func (store *appStore) checkForNewMail() {
 	store.showConfirmation("Checking for new mail…")
 }
 
+func (store *appStore) setAccountNotifications(accountID string, on bool) {
+	if err := store.scritto.SetAccountNotifications(accountID, on); err != nil {
+		store.showConfirmation(err.Error())
+		return
+	}
+	if on {
+		store.showConfirmation("Notifications on")
+	} else {
+		store.showConfirmation("Notifications off")
+	}
+}
+
 func (store *appStore) pauseSyncing(accountID string, paused bool) {
 	if err := store.scritto.PauseSyncing(accountID, paused); err != nil {
 		store.showConfirmation(err.Error())

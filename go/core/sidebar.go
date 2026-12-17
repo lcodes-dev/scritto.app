@@ -28,6 +28,8 @@ type SidebarAccount struct {
 	// IsPaused: the person paused syncing it.
 	IsPaused   bool `json:"isPaused"`
 	IsArchived bool `json:"isArchived"`
+	// NotificationsOff: its mail, and what came of it, shows no notifications.
+	NotificationsOff bool `json:"notificationsOff"`
 	// SignIn is "browser", "password", or "" when it doesn't sign in (demo mail).
 	SignIn                     string `json:"signIn"`
 	UnreadConversationsInInbox int    `json:"unreadConversationsInInbox"`
@@ -72,7 +74,7 @@ func readSidebarScreen(runner sqlRunner, now time.Time) (SidebarScreen, error) {
 		var syncProblem, provider string
 		var lastSyncedAt sql.NullInt64
 		err := rows.Scan(&account.AccountID, &account.Name, &account.EmailAddress, &account.Color, &syncProblem,
-			&lastSyncedAt, &provider, &account.IsArchived, &account.IsPaused)
+			&lastSyncedAt, &provider, &account.IsArchived, &account.IsPaused, &account.NotificationsOff)
 		switch {
 		case account.IsArchived:
 			account.SyncStatus = "Archived, kept on this computer"
@@ -91,7 +93,7 @@ func readSidebarScreen(runner sqlRunner, now time.Time) (SidebarScreen, error) {
 		account.SignIn = signInKind(provider)
 		return account, err
 	}, `SELECT id, display_name, email_address, color, sync_problem, last_synced_at, provider, archived_at IS NOT NULL,
-                sync_paused
+                sync_paused, notifications_off
          FROM accounts ORDER BY archived_at IS NOT NULL, created_at, display_name`)
 	if err != nil {
 		return screen, err

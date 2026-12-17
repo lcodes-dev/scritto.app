@@ -335,8 +335,9 @@ const (
 	signInAgainDialog    accountDialog = "signIn"
 )
 
-// accountRow is an account in Settings, with what it is doing. Its menu signs in to it again, archives it,
-// removes it with its mail, or, once archived, opens its mail and exports it as an mbox file.
+// accountRow is an account in Settings, with what it is doing. Its menu signs in to it again, turns its
+// notifications on or off, archives it, removes it with its mail, or, once archived, opens its mail and
+// exports it as an mbox file.
 func accountRow(account core.SidebarAccount) {
 	openDialog := ui.NewSignal(noAccountDialog)
 	isMenuOpen := ui.NewSignal(false)
@@ -349,7 +350,11 @@ func accountRow(account core.SidebarAccount) {
 			if account.HasSyncProblem {
 				statusColour = colors.destructive
 			}
-			ui.Text(account.Name+" · "+account.SyncStatus).Style(textStyle(12.5, statusColour), s.MaxLines(2))
+			status := account.Name + " · " + account.SyncStatus
+			if account.NotificationsOff && !account.IsArchived {
+				status += " · Notifications off"
+			}
+			ui.Text(status).Style(textStyle(12.5, statusColour), s.MaxLines(2))
 		})
 		if account.HasSyncProblem && account.SignIn != "" {
 			button("Sign in again", func() { openDialog.Set(signInAgainDialog) }, buttonOptions{})
@@ -374,6 +379,13 @@ func accountRow(account core.SidebarAccount) {
 					label = "Resume syncing"
 				}
 				menuRow(label, choose(func() { store.pauseSyncing(account.AccountID, !account.IsPaused) }))
+			}
+			if !account.IsArchived {
+				label := "Turn off notifications"
+				if account.NotificationsOff {
+					label = "Turn on notifications"
+				}
+				menuRow(label, choose(func() { store.setAccountNotifications(account.AccountID, account.NotificationsOff) }))
 			}
 			if account.IsArchived {
 				menuRow("Open its mail", choose(func() { store.showArchivedAccount(account.AccountID) }))

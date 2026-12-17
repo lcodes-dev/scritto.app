@@ -7,6 +7,7 @@ package core
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -80,7 +81,8 @@ func backFromLaterToNotify(runner sqlRunner, now time.Time) ([]notificationCandi
 		return candidate, nil
 	}, `SELECT conversations.id, coalesce(nullif(newest.sender_name, ''), newest.sender_address), newest.subject, conversations.later_until
          FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
-         WHERE conversations.later_until > ?1 AND conversations.is_in_inbox = 1`, now.Unix()-86_400)
+         WHERE conversations.later_until > ?1 AND conversations.is_in_inbox = 1
+           AND conversations.account_id NOT IN (`+quietAccounts+`)`, now.Unix()-86_400)
 }
 
 // followUpsToNotify: a sent email nobody replied to, on the day its follow-up comes due.
@@ -97,7 +99,7 @@ func followUpsToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate
 		return candidate, nil
 	}, `SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, follow_ups.due_at
          FROM follow_ups JOIN messages AS sent ON sent.id = follow_ups.message_id
-         WHERE follow_ups.due_at > ?1
+         WHERE follow_ups.due_at > ?1 AND sent.account_id NOT IN (`+quietAccounts+`)
            AND NOT EXISTS (SELECT 1 FROM messages AS reply WHERE reply.conversation_id = sent.conversation_id
                 AND reply.received_at > sent.received_at
                 AND reply.sender_address NOT IN (SELECT lower(email_address) FROM sender_addresses))`, now.Unix()-86_400)
@@ -140,9 +142,9 @@ func newMailToNotify(runner sqlRunner, now time.Time) ([]notificationCandidate, 
          FROM messages JOIN conversations ON conversations.id = messages.conversation_id
          WHERE messages.received_at > ?1 AND NOT messages.is_read AND messages.mailbox = 'inbox'
            AND conversations.is_in_inbox = 1 AND (conversations.bundle IS NULL OR (?3 AND %[2]s)) AND conversations.shown_at <= ?2
-           AND NOT conversations.is_from_blocked_sender AND %[1]s
+           AND NOT conversations.is_from_blocked_sender AND %[1]s AND conversations.account_id NOT IN (%[3]s)
            AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)`,
-		notInAnArchivedAccount, "("+fromANewSender(now)+")"), now.Unix()-newestMailToNotify, now.Unix(), holdsNewSenders)
+		notInAnArchivedAccount, "("+fromANewSender(now)+")", quietAccounts), now.Unix()-newestMailToNotify, now.Unix(), holdsNewSenders)
 }
 
 func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCandidate, error) {
@@ -160,7 +162,8 @@ func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCand
 	}, `SELECT todos.id, todos.title, todos.remind_at,
                 'todo:' || todos.id
          FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
-         WHERE todos.remind_at > ?1 AND todos.done_at IS NULL AND todos.deleted_at IS NULL`, nowSeconds-86_400)
+         WHERE todos.remind_at > ?1 AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+           AND (messages.account_id IS NULL OR messages.account_id NOT IN (`+quietAccounts+`))`, nowSeconds-86_400)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +182,8 @@ func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCand
 		return candidate, nil
 	}, `SELECT todos.id, todos.title, 'todo:' || todos.id
          FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
-         WHERE todos.due_on = ?1 AND todos.remind_at IS NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL`, today.String())
+         WHERE todos.due_on = ?1 AND todos.remind_at IS NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+           AND (messages.account_id IS NULL OR messages.account_id NOT IN (`+quietAccounts+`))`, today.String())
 	if err != nil {
 		return nil, err
 	}
@@ -195,8 +199,18 @@ func notificationCandidates(runner sqlRunner, now time.Time) ([]notificationCand
 	if err != nil {
 		return nil, err
 	}
+	// An event is quiet when it came of a quiet account's email, or is in that account's own calendar.
+	quietEvents, err := queryStrings(runner, `SELECT events.id FROM events
+         LEFT JOIN messages ON messages.id = events.from_message_id
+         JOIN calendars ON calendars.id = events.calendar_id
+         LEFT JOIN calendar_accounts ON calendar_accounts.id = calendars.calendar_account_id
+         WHERE messages.account_id IN (`+quietAccounts+`)
+            OR lower(calendar_accounts.user_name) IN (SELECT lower(email_address) FROM accounts WHERE notifications_off)`)
+	if err != nil {
+		return nil, err
+	}
 	for _, occurrence := range occurrences {
-		if occurrence.alertMinutesBefore == nil || occurrence.isAllDay {
+		if occurrence.alertMinutesBefore == nil || occurrence.isAllDay || slices.Contains(quietEvents, occurrence.eventID) {
 			continue
 		}
 		starts := localTime(occurrence.startsAt, now).Format("15:04")
