@@ -5,6 +5,9 @@
 # the mail profile is never touched.
 set -eu
 cd "$(dirname "$0")/.."
+if git rev-parse -q --verify origin/main >/dev/null && ! git merge-base --is-ancestor origin/main HEAD; then
+	echo "Warning: this checkout is behind origin/main (as of the last fetch), so this build may be older than one you ran before." >&2
+fi
 rm -rf build
 cache="$(go env GOCACHE)"
 if [ -d "$cache" ] && [ "$(du -sk "$cache" | cut -f1)" -gt 10485760 ]; then

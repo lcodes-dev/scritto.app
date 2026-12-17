@@ -194,19 +194,27 @@ func startPKCESignIn(service string, name string, signInPage string, tokenAddres
 	return &ConnectionSignIn{Service: service, Page: signInPage + "?" + parameters.Encode(), finish: finish}, nil
 }
 
-// refreshConnectionTokens asks Linear for a new access token; its tokens last a day.
+// refreshConnectionTokens asks the service for a new access token: Linear's last a day, GitHub's eight hours.
+// GitHub needs no client secret here because its tokens come from the device sign-in.
 func refreshConnectionTokens(ctx context.Context, service string, tokens connectionTokens) (connectionTokens, error) {
-	if service != "linear" || tokens.RefreshToken == "" {
+	var name, tokenAddress, clientID string
+	switch service {
+	case "linear":
+		name, tokenAddress, clientID = "Linear", "https://api.linear.app/oauth/token", linearClientID
+	case "github":
+		name, tokenAddress, clientID = "GitHub", "https://github.com/login/oauth/access_token", githubClientID
+	}
+	if name == "" || tokens.RefreshToken == "" {
 		return tokens, errors.New("The sign-in ran out. Connect again.")
 	}
-	answer, err := postForm(ctx, "https://api.linear.app/oauth/token", url.Values{"client_id": {linearClientID},
+	answer, err := postForm(ctx, refreshAddresses(tokenAddress), url.Values{"client_id": {clientID},
 		"refresh_token": {tokens.RefreshToken}, "grant_type": {"refresh_token"}})
 	if err != nil {
-		return tokens, errors.New("Linear can't be reached.")
+		return tokens, fmt.Errorf("%s can't be reached.", name)
 	}
 	fresh := tokensIn(answer)
 	if fresh.AccessToken == "" {
-		return tokens, errors.New("Linear ended the sign-in. Connect again.")
+		return tokens, fmt.Errorf("%s ended the sign-in. Connect again.", name)
 	}
 	if fresh.RefreshToken == "" {
 		fresh.RefreshToken = tokens.RefreshToken
@@ -214,6 +222,9 @@ func refreshConnectionTokens(ctx context.Context, service string, tokens connect
 	fresh.CanWrite = tokens.CanWrite
 	return fresh, nil
 }
+
+// refreshAddresses lets tests send token refreshes to a fake server.
+var refreshAddresses = func(address string) string { return address }
 
 func tokensIn(answer any) connectionTokens {
 	tokens := connectionTokens{AccessToken: jsonText(jsonAt(answer, "access_token")), RefreshToken: jsonText(jsonAt(answer, "refresh_token"))}

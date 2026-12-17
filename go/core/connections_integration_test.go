@@ -65,6 +65,16 @@ func TestGitHubReviewRequestsSayWhatTheyAre(t *testing.T) {
 	expectEqual(t, strings.HasPrefix(todos[0].Imported.Description, "Review requested on GitHub · "), true)
 }
 
+func TestGitHubBringsInPullRequestsThePersonOpened(t *testing.T) {
+	server := startFakeWorkServer(t, openWorkItem{"7", "Fix rounding", ""}, openWorkItem{"authored-1", "Add the price list API", ""})
+	var titles []string
+	for _, todo := range openTodos(t, connectedTo(t, "github", server)) {
+		titles = append(titles, todo.Title)
+	}
+	slices.Sort(titles)
+	expectEqual(t, strings.Join(titles, ","), "Add the price list API,Fix rounding")
+}
+
 func TestAnItemClosedInItsAppIsTickedOffAtTheNextSync(t *testing.T) {
 	server := startFakeWorkServer(t, openWorkItem{"1", "Fix rounding", ""}, openWorkItem{"2", "Write the changelog", ""})
 	scritto := connectedTo(t, "linear", server)

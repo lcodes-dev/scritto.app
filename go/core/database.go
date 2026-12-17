@@ -62,6 +62,9 @@ func bringSchemaUpToDate(database *sql.DB) error {
 	if err := database.QueryRow("PRAGMA user_version").Scan(&applied); err != nil {
 		return err
 	}
+	if applied > len(migrations) {
+		return fmt.Errorf("This profile was last opened by a newer Scritto (database version %d, this build knows %d). Open it with the newer build.", applied, len(migrations))
+	}
 	return inTransaction(database, func(transaction *sql.Tx) error {
 		for index := applied; index < len(migrations); index++ {
 			if _, err := transaction.Exec(migrations[index]); err != nil {

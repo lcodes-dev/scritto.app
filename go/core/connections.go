@@ -292,24 +292,28 @@ func fetchOpenItems(ctx context.Context, service string, serverAddress string, u
 	return nil, fmt.Errorf("There is no connection to %s.", service)
 }
 
-// fetchGitHubItems: the issues and pull requests assigned to the person, and the pull requests
-// waiting for their review, due the day they arrive.
+// fetchGitHubItems: the open issues and pull requests assigned to the person or opened by them, and the
+// pull requests waiting for their review.
 func fetchGitHubItems(ctx context.Context, serverAddress string, token string, today string) ([]ImportedItem, error) {
-	items, err := githubSearch(ctx, serverAddress, token, "is:open assignee:@me archived:false")
-	if err != nil {
-		return nil, err
-	}
-	toReview, err := githubSearch(ctx, serverAddress, token, "is:open is:pr review-requested:@me")
-	if err != nil {
-		return nil, err
-	}
-	for _, item := range toReview {
-		isAssigned := false
-		for _, assigned := range items {
-			isAssigned = isAssigned || assigned.ImportedID == item.ImportedID
+	items := []ImportedItem{}
+	seen := map[string]bool{}
+	for _, search := range []struct{ query, kind string }{
+		{"is:open assignee:@me archived:false", ""},
+		{"is:open author:@me archived:false", ""},
+		{"is:open is:pr review-requested:@me", "review requested"},
+	} {
+		found, err := githubSearch(ctx, serverAddress, token, search.query)
+		if err != nil {
+			return nil, err
 		}
-		if !isAssigned {
-			item.Kind = "review requested"
+		for _, item := range found {
+			if seen[item.ImportedID] {
+				continue
+			}
+			seen[item.ImportedID] = true
+			if search.kind != "" {
+				item.Kind = search.kind
+			}
 			items = append(items, item)
 		}
 	}

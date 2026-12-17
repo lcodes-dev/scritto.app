@@ -101,10 +101,22 @@ func (server *fakeWorkServer) answer(response http.ResponseWriter, request *http
 	var answer any
 	switch {
 	case request.URL.Path == "/search/issues" && authorization == "Bearer "+fakeWorkToken:
-		isReviewSearch := strings.Contains(request.URL.Query().Get("q"), "review-requested")
+		query := request.URL.Query().Get("q")
+		search := "assignee"
+		if strings.Contains(query, "review-requested") {
+			search = "review"
+		} else if strings.Contains(query, "author:") {
+			search = "authored"
+		}
 		found := []any{}
 		for _, item := range items {
-			if strings.HasPrefix(item.id, "review") != isReviewSearch {
+			itemSearch := "assignee"
+			if strings.HasPrefix(item.id, "review") {
+				itemSearch = "review"
+			} else if strings.HasPrefix(item.id, "authored") {
+				itemSearch = "authored"
+			}
+			if itemSearch != search {
 				continue
 			}
 			found = append(found, map[string]any{
