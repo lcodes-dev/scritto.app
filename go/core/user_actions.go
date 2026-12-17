@@ -136,12 +136,7 @@ func performUserActionIn(transaction *sql.Tx, action UserAction) (ActionResult, 
 	case "moveConversationToSpam":
 		return changeConversation("Marked as spam", "mailbox != 'spam' AND mailbox != 'trash'", MoveToMailbox, "spam")
 	case "markConversationNotSpam":
-		// Mail from this sender stays out of spam from now on.
-		if _, err := transaction.Exec(`INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (lower(?1), 'allowed')
-             ON CONFLICT (sender_or_domain) DO NOTHING`, action.SenderAddress); err != nil {
-			return ActionResult{}, err
-		}
-		return changeConversation("Not spam", "mailbox = 'spam'", MoveToMailbox, "inbox")
+		return markConversationNotSpam(transaction, action.ConversationID, action.SenderAddress)
 	case "moveConversationToTrash":
 		return changeConversation("Moved to Trash", "mailbox != 'trash'", MoveToMailbox, "trash")
 	case "putConversationOffUntil":
@@ -220,6 +215,34 @@ func changeMessagesOfConversation(runner sqlRunner, conversationID string, label
 		return ActionResult{}, err
 	}
 	return changeWithUndo(runner, label, messageIDs, kind, value)
+}
+
+// markConversationNotSpam moves it back to the inbox and keeps the sender's mail out of spam
+// from now on, unless a decision about the sender was made already; Undo takes back both.
+func markConversationNotSpam(runner sqlRunner, conversationID string, senderAddress string) (ActionResult, error) {
+	messageIDs, err := messagesOfConversation(runner, conversationID, "mailbox = 'spam'")
+	if err != nil {
+		return ActionResult{}, err
+	}
+	userAction := newUserActionRecord("Not spam", true)
+	for _, messageID := range messageIDs {
+		if err := change(runner, userAction, messageID, MoveToMailbox, "inbox"); err != nil {
+			return ActionResult{}, err
+		}
+	}
+	sender := strings.ToLower(senderAddress)
+	if sender != "" {
+		decision, err := currentValue(runner, sender, SetSenderDecision)
+		if err != nil {
+			return ActionResult{}, err
+		}
+		if decision == "" {
+			if err := change(runner, userAction, sender, SetSenderDecision, "allowed"); err != nil {
+				return ActionResult{}, err
+			}
+		}
+	}
+	return ActionResult{Confirmation: userAction.label, CanBeUndone: true}, nil
 }
 
 // markOpenedConversationAsRead: opening isn't something to undo, but the read state syncs.

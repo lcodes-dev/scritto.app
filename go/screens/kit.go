@@ -167,6 +167,8 @@ type buttonOptions struct {
 	hideLabel  bool
 	shortLabel string
 	hint       string
+	// key is a letter that does the same while the pointer is over the row the button is on.
+	key ui.Key
 }
 
 // button is the app's button: plain and bordered unless a look is given.
@@ -198,8 +200,15 @@ func button(label string, onPress func(), options buttonOptions) ui.Element {
 			ui.Text(shown).Style(s.FontSize(13), s.FontWeight(weight), s.TextColor(labelColor), s.NoWrap(true), hover)
 		}
 	}).Group()
+	if options.key != 0 {
+		element.KeyShortcuts(0, options.key)
+	}
 	if options.hideLabel {
-		element.Tooltip(label)
+		tip := label
+		if options.key != 0 {
+			tip += "  " + ui.ShortcutText(0, options.key)
+		}
+		element.Tooltip(tip)
 	}
 	return element
 }

@@ -57,3 +57,22 @@ func TestSpamAndDoneMailAreLeftOutUnlessAskedFor(t *testing.T) {
 	expectEqual(t, subjects(InboxFilters{ShowsSpam: true}), "Offer junk@x")
 	expectEqual(t, subjects(InboxFilters{ShowsSpam: true, SearchText: "Offer"}), "Offer junk@x")
 }
+
+func TestUndoOfNotSpamPutsTheMailBackInSpamAndForgetsTheSender(t *testing.T) {
+	setup := signedInToFakeServer(t, false)
+	setup.server.deliver("INBOX", "deals@shop.example", "Weekly offers")
+	setup.sync()
+	conversation := setup.conversationWithSubject("Weekly")
+	decision := func() string {
+		var found string
+		setup.scritto.changes.QueryRow("SELECT coalesce((SELECT decision FROM sender_decisions WHERE sender_or_domain = 'deals@shop.example'), '')").Scan(&found)
+		return found
+	}
+	setup.perform(UserAction{Type: "moveConversationToSpam", ConversationID: conversation})
+	setup.perform(UserAction{Type: "markConversationNotSpam", ConversationID: conversation, SenderAddress: "Deals@shop.example"})
+	expectEqual(t, setup.inboxSubjects(), "Weekly offers")
+	expectEqual(t, decision(), "allowed")
+	setup.perform(UserAction{Type: "undoLastAction"})
+	expectEqual(t, setup.inboxSubjects(), "")
+	expectEqual(t, decision(), "")
+}

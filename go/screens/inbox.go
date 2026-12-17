@@ -224,7 +224,8 @@ func inboxColumn(content func()) ui.Element {
 
 // inboxView is Inbox and Later: new senders first, then the mail in cards by day, then the bundles.
 func inboxView() {
-	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+	var list ui.Element
+	ui.Column().Ref(&list).Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		isBundle := func() bool { return store.page.Get() == inboxPage && store.filters.Get().Bundle != nil }
 		pageHeader(inboxTitle, inboxCounts, func() {
 			ui.Show(isBundle, bundleHeaderActions)
@@ -258,6 +259,7 @@ func inboxView() {
 			}
 		}).EstimatedRowHeight(50).NearEnd(20).EndReached(func(int) { loadMoreInboxRows() }).Style(s.Grow(1)).TrackScroll(keptScroll("inbox"))
 	})
+	followPointer(&list)
 }
 
 func inboxTop() {
@@ -373,7 +375,10 @@ func inboxRowButton(row core.InboxRow, isFirst bool, isLast bool) {
 		bottom = 1
 		corners = []float32{0, 0, 14, 14}
 	}
-	ui.Row().Group().Style(s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
+	shown := &shownRow{row: row}
+	shownRows[shown] = struct{}{}
+	ui.OnCleanup(func() { delete(shownRows, shown) })
+	ui.Row().Group().Ref(&shown.element).Style(s.BorderWidth(top, 1, bottom, 1), s.BorderColor(colors.border), s.Radius(corners[0], corners[1:]...),
 		s.Background(colors.card), s.Hover(s.Background(colors.hover))).Children(func() {
 		inboxRowContent(row, label, unread)
 		ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Right(10), s.Align(s.Center), s.Opacity(0),
@@ -384,26 +389,95 @@ func inboxRowButton(row core.InboxRow, isFirst bool, isLast bool) {
 	})
 }
 
-// inboxRowActions are Done, Spam (or Not spam) and Delete, shown over a row while the pointer is on it.
-func inboxRowActions(row core.InboxRow) {
+// rowAction is one of the actions shown over a mail row, with the letter that does it while the pointer is on the row.
+type rowAction struct {
+	label  string
+	icon   string
+	hint   string
+	key    ui.Key
+	action core.UserAction
+}
+
+// rowActionsOf are Done (or Back to the inbox), Spam (or Not spam) and Delete.
+func rowActionsOf(row core.InboxRow) []rowAction {
 	conversation := row.ConversationID
+	var actions []rowAction
 	if row.IsInInbox && !row.IsSpam {
-		button("Done", func() { store.perform(core.UserAction{Type: "archiveConversation", ConversationID: conversation}) },
-			buttonOptions{icon: "done", look: quiet, hideLabel: true, hint: "Done"})
+		actions = append(actions, rowAction{"Done", "done", "Done", ui.KeyE,
+			core.UserAction{Type: "archiveConversation", ConversationID: conversation}})
 	} else if !row.IsSpam {
-		button("Back to the inbox", func() { store.perform(core.UserAction{Type: "moveConversationToInbox", ConversationID: conversation}) },
-			buttonOptions{icon: "inbox", look: quiet, hideLabel: true, hint: "Not done: back to the inbox"})
+		actions = append(actions, rowAction{"Back to the inbox", "inbox", "Not done: back to the inbox", ui.KeyE,
+			core.UserAction{Type: "moveConversationToInbox", ConversationID: conversation}})
 	}
 	if row.IsSpam {
-		button("Not spam", func() {
-			store.perform(core.UserAction{Type: "markConversationNotSpam", ConversationID: conversation, SenderAddress: row.SenderAddress})
-		}, buttonOptions{icon: "inbox", look: quiet, hideLabel: true, hint: "Not spam: back to the inbox, and this sender's mail stays out of spam"})
+		actions = append(actions, rowAction{"Not spam", "inbox", "Not spam: back to the inbox, and this sender's mail stays out of spam", ui.KeyS,
+			core.UserAction{Type: "markConversationNotSpam", ConversationID: conversation, SenderAddress: row.SenderAddress}})
 	} else {
-		button("Spam", func() { store.perform(core.UserAction{Type: "moveConversationToSpam", ConversationID: conversation}) },
-			buttonOptions{icon: "spam", look: quiet, hideLabel: true, hint: "Spam"})
+		actions = append(actions, rowAction{"Spam", "spam", "Spam", ui.KeyS,
+			core.UserAction{Type: "moveConversationToSpam", ConversationID: conversation}})
 	}
-	button("Delete", func() { store.perform(core.UserAction{Type: "moveConversationToTrash", ConversationID: conversation}) },
-		buttonOptions{icon: "trash", look: quiet, hideLabel: true, hint: "Delete: moves it to the trash"})
+	return append(actions, rowAction{"Delete", "trash", "Delete: moves it to the trash", ui.KeyD,
+		core.UserAction{Type: "moveConversationToTrash", ConversationID: conversation}})
+}
+
+// The letters E, S and D act on the mail row under the pointer. Rows are found by where the pointer
+// is, not by hover events: those don't come when a row slides under a pointer that stays still.
+type shownRow struct {
+	row     core.InboxRow
+	element ui.Element
+}
+
+var (
+	shownRows = map[*shownRow]struct{}{}
+	// pointerOverList is where the pointer is in the window, while it is over the mail list.
+	pointerOverList *ui.Point
+)
+
+func rowUnderPointer() *core.InboxRow {
+	if pointerOverList == nil {
+		return nil
+	}
+	for shown := range shownRows {
+		if shown.element.Bounds().Contains(*pointerOverList) {
+			return &shown.row
+		}
+	}
+	return nil
+}
+
+// performOnHoveredRow does the action for key of the row under the pointer, and says whether there was one.
+func performOnHoveredRow(key ui.Key) bool {
+	row := rowUnderPointer()
+	if row == nil {
+		return false
+	}
+	for _, action := range rowActionsOf(*row) {
+		if action.key == key {
+			store.perform(action.action)
+			return true
+		}
+	}
+	return false
+}
+
+// followPointer keeps pointerOverList while the pointer is over list.
+func followPointer(list *ui.Element) {
+	list.OnPointerMove(func(x, y float32) {
+		box := list.Bounds()
+		pointerOverList = &ui.Point{X: box.X + x, Y: box.Y + y}
+	}).OnHover(func(in bool) {
+		if !in {
+			pointerOverList = nil
+		}
+	})
+	ui.OnCleanup(func() { pointerOverList = nil })
+}
+
+func inboxRowActions(row core.InboxRow) {
+	for _, action := range rowActionsOf(row) {
+		button(action.label, func() { store.perform(action.action) },
+			buttonOptions{icon: action.icon, look: quiet, hideLabel: true, hint: action.hint, key: action.key})
+	}
 }
 
 func inboxRowContent(row core.InboxRow, label string, unread bool) {

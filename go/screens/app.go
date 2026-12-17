@@ -262,12 +262,18 @@ func bindKeys() {
 	ui.Shortcut(ui.Cmd, ui.KeyF, focusConversationFind)
 }
 
-// letterKeys are the shortcuts of a letter alone: c, e, u, r, a, b and f.
+// letterKeys are the shortcuts of a letter alone: c, e, u, r, a, b, f, s and d. E, S and D act on the
+// mail row under the pointer first.
 func letterKeys() map[ui.Key]func() {
 	shown := func() string { return store.conversationID.Peek() }
 	return map[ui.Key]func(){
 		ui.KeyC: func() { writeEmail(core.NewDraft{Type: "new"}) },
+		ui.KeyS: func() { performOnHoveredRow(ui.KeyS) },
+		ui.KeyD: func() { performOnHoveredRow(ui.KeyD) },
 		ui.KeyE: func() {
+			if performOnHoveredRow(ui.KeyE) {
+				return
+			}
 			if conversation := shownConversation(); conversation != nil && conversation.IsInInbox {
 				store.performAndClose(core.UserAction{Type: "archiveConversation", ConversationID: conversation.ConversationID})
 			}
