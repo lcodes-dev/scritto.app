@@ -43,11 +43,6 @@ func readTodoDetail(todoID string) {
 		store.showConfirmation(err.Error())
 	}
 	shownTodo.Set(detail)
-	if detail == nil {
-		store.shownTodoID.Set("")
-	} else {
-		store.shownTodoID.Set(detail.TodoID)
-	}
 }
 
 func chooseTodoList(listID *string) {
@@ -65,7 +60,6 @@ func showTodo(todoID string) {
 
 func closeTodo() {
 	shownTodo.Set(nil)
-	store.shownTodoID.Set("")
 }
 
 func addTodoList(name string) string {

@@ -53,9 +53,6 @@ type appStore struct {
 	paletteIsOpen    *ui.Signal[bool]
 	conversationID   *ui.Signal[string]
 	placesBefore     *ui.Signal[[]placeChange]
-	shownTodoID      *ui.Signal[string]
-	shownEventID     *ui.Signal[string]
-	shownNoteID      *ui.Signal[string]
 	conversationName *ui.Signal[string]
 }
 
@@ -93,9 +90,6 @@ func newStore(scritto *core.Scritto) *appStore {
 	made.conversationID = ui.NewSignal("")
 	made.conversationName = ui.NewSignal("")
 	made.placesBefore = screenSignal[[]placeChange](nil)
-	made.shownTodoID = ui.NewSignal("")
-	made.shownEventID = ui.NewSignal("")
-	made.shownNoteID = ui.NewSignal("")
 	return made
 }
 
@@ -325,13 +319,13 @@ func (store *appStore) currentPlace() place {
 	shown := store.page.Get()
 	current := place{page: shown, conversationID: store.conversationID.Get()}
 	if shown == todoPage {
-		current.todoID = store.shownTodoID.Get()
+		current.todoID = shownTodoIDOrEmpty()
 	}
 	if shown == calendarPage {
-		current.eventID = store.shownEventID.Get()
+		current.eventID = shownEventIDOrEmpty()
 	}
 	if shown == notesPage {
-		current.noteID = store.shownNoteID.Get()
+		current.noteID = shownNoteIDOrEmpty()
 	}
 	parts := partsOf(shown)
 	name := store.conversationName.Get()

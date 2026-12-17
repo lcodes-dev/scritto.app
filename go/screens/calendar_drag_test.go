@@ -44,7 +44,7 @@ func TestDraggingDownAnEmptyDayAddsAnEventInQuarterHours(t *testing.T) {
 	tt.Drag(from, ui.Point{X: x, Y: from.Y + 60*minuteHeight})
 	tt.Advance(300 * time.Millisecond)
 
-	eventID := store.shownEventID.Peek()
+	eventID := shownEventIDOrEmpty()
 	if eventID == "" {
 		t.Fatal("the new event didn't open")
 	}
@@ -71,7 +71,7 @@ func TestDraggingDownAnEmptyDayAddsAnEventInQuarterHours(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	detail, err = scritto.ReadEventDetail(store.shownEventID.Peek())
+	detail, err = scritto.ReadEventDetail(shownEventIDOrEmpty())
 	if err != nil {
 		t.Fatal(err)
 	}

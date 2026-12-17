@@ -33,12 +33,12 @@ func TestEscapeClosesWhatIsOnTopOnePressAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	if store.shownEventID.Peek() == "" {
+	if shownEventIDOrEmpty() == "" {
 		t.Fatal("the new event didn't open")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(300 * time.Millisecond)
-	if store.shownEventID.Peek() != "" {
+	if shownEventIDOrEmpty() != "" {
 		t.Fatal("Esc didn't close the event")
 	}
 

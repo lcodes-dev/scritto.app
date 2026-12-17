@@ -59,16 +59,10 @@ func showNote(noteID string) {
 	detail, err := store.scritto.ReadNoteDetail(noteID)
 	reportProblem(err)
 	shownNote.Set(detail)
-	if detail == nil {
-		store.shownNoteID.Set("")
-	} else {
-		store.shownNoteID.Set(detail.NoteID)
-	}
 }
 
 func closeNote() {
 	shownNote.Set(nil)
-	store.shownNoteID.Set("")
 }
 
 func saveNote(noteID string, document string) {

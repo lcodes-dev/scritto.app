@@ -62,12 +62,17 @@ func showEvent(eventID string) {
 	view.Day = detail.Day
 	changeCalendarView(view)
 	shownEvent.Set(detail)
-	store.shownEventID.Set(eventID)
 }
 
 func closeEvent() {
 	shownEvent.Set(nil)
-	store.shownEventID.Set("")
+}
+
+func shownEventIDOrEmpty() string {
+	if event := shownEvent.Get(); event != nil {
+		return event.EventID
+	}
+	return ""
 }
 
 func addEvent(newEvent core.NewEvent) {

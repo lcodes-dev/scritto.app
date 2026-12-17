@@ -397,11 +397,11 @@ func (store *appStore) goBack() {
 		store.closeConversation()
 	case shownWorkItemTodoID.Peek() != "":
 		closeWorkItem()
-	case store.shownEventID.Peek() != "" && store.page.Peek() == calendarPage:
+	case shownEvent.Peek() != nil && store.page.Peek() == calendarPage:
 		closeEvent()
-	case store.shownTodoID.Peek() != "" && store.page.Peek() == todoPage:
+	case shownTodo.Peek() != nil && store.page.Peek() == todoPage:
 		closeTodo()
-	case store.shownNoteID.Peek() != "" && store.page.Peek() == notesPage:
+	case shownNote.Peek() != nil && store.page.Peek() == notesPage:
 		closeNote()
 	case store.page.Peek() == inboxPage && store.filters.Peek().Bundle != nil:
 		showBundle(nil)
