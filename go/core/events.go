@@ -62,7 +62,9 @@ type NewEvent struct {
 	Title string `json:"title"`
 	Day   string `json:"day"`
 	// Starts is "15:00", or empty for an all-day event.
-	Starts        string  `json:"starts"`
+	Starts string `json:"starts"`
+	// Ends is "16:15", "24:00" for midnight, or empty for an hour after Starts.
+	Ends          string  `json:"ends"`
 	FromMessageID *string `json:"fromMessageId"`
 }
 
@@ -149,6 +151,17 @@ func addEvent(runner sqlRunner, newEvent NewEvent, now time.Time) (string, error
 			return "", err
 		}
 		endsAt = startsAt + 3_600
+		if newEvent.Ends == "24:00" {
+			endsAt, err = localMoment(day.addDays(1), "00:00", now)
+		} else if newEvent.Ends != "" {
+			endsAt, err = localMoment(day, newEvent.Ends, now)
+		}
+		if err != nil {
+			return "", err
+		}
+		if endsAt <= startsAt {
+			return "", fmt.Errorf("An event has to end after it starts.")
+		}
 	}
 	calendarID, err := calendarForNewEvents(runner)
 	if err != nil {

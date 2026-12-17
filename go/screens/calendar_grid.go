@@ -86,17 +86,76 @@ func weekGrid() {
 	})
 }
 
-// dayColumn is one day of the week: an empty hour adds an event there when pressed.
+// eventDraft is the span a drag down an empty part of a day marks out, in minutes from midnight.
+type eventDraft struct {
+	isShown    bool
+	start, end int
+}
+
+const draftStep = 15
+
+// draftBetween is the quarter hours from one minute to another, in either order.
+func draftBetween(from, to int) eventDraft {
+	low, high := max(min(from, to), 0), min(max(from, to), 24*60)
+	start := min(low/draftStep*draftStep, 24*60-draftStep)
+	end := max((high+draftStep-1)/draftStep*draftStep, start+draftStep)
+	return eventDraft{isShown: true, start: start, end: end}
+}
+
+func minuteClock(minute int) string { return twoDigits(minute/60) + ":" + twoDigits(minute%60) }
+
+// dayColumn is one day of the week: pressing an empty hour adds an event there, and dragging
+// down marks out its start and end in quarter hours.
 func dayColumn(day core.CalendarDay) {
 	background := s.Of()
 	if day.IsToday {
 		background = s.Background(colors.muted)
 	}
+	draft := ui.NewSignal(eventDraft{})
+	pressedMinute, pressedY := -1, float32(0)
+	var addedByPointer time.Time
+	onPointer := func(hour int) func(ui.PointerEvent) {
+		return func(pointer ui.PointerEvent) {
+			switch pointer.Kind {
+			case ui.PointerPress:
+				if pointer.Button == 0 {
+					pressedMinute, pressedY = hour*60+int(pointer.Y/minuteHeight), pointer.Window.Y
+				}
+			case ui.PointerMove:
+				// Within a few points of the press it is still a click, not a drag.
+				if pressedMinute >= 0 && (draft.Peek().isShown || max(pointer.Window.Y-pressedY, pressedY-pointer.Window.Y) > 4) {
+					draft.Set(draftBetween(pressedMinute, pressedMinute+int((pointer.Window.Y-pressedY)/minuteHeight)))
+				}
+			case ui.PointerRelease:
+				if pressedMinute < 0 {
+					return
+				}
+				marked := draft.Peek()
+				if !marked.isShown {
+					marked = draftBetween(pressedMinute, pressedMinute)
+					marked.end = min(marked.start+60, 24*60)
+				}
+				pressedMinute = -1
+				draft.Set(eventDraft{})
+				// The click that follows this release must not add a second event.
+				addedByPointer = time.Now()
+				addEvent(core.NewEvent{Title: "New event", Day: day.Day, Starts: minuteClock(marked.start), Ends: minuteClock(marked.end)})
+			case ui.PointerCancel:
+				pressedMinute = -1
+				draft.Set(eventDraft{})
+			}
+		}
+	}
 	ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.BorderWidth(0, 0, 0, 1), s.BorderColor(colors.border), background).Children(func() {
 		for hour := 0; hour < 24; hour++ {
 			starts := twoDigits(hour) + ":00"
 			ui.ButtonBase().Label(fmt.Sprintf("Add an event on %s %s at %d:00", day.WeekdayLabel, day.NumberLabel, hour)).
-				OnClick(func() { addEventAt(day.Day, starts) }).
+				OnPointer(onPointer(hour)).
+				OnClick(func() {
+					if time.Since(addedByPointer) > time.Second {
+						addEventAt(day.Day, starts)
+					}
+				}).
 				Style(s.Height(hourHeight), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border), s.Hover(s.Background(colors.hover)))
 		}
 		for _, event := range day.TimedEvents {
@@ -113,6 +172,17 @@ func dayColumn(day core.CalendarDay) {
 				ui.Text(reminder.TimeLabel+" "+shownTitle(reminder.Title)).Style(textStyle(10.5, colors.warn), s.FontWeight(s.Medium), s.SingleLine(true), s.Grow(1))
 			})
 		}
+		ui.Show(func() bool { return draft.Get().isShown }, func() {
+			ui.Dynamic(func() {
+				marked := draft.Get()
+				ui.Column().Style(s.Position(s.Absolute), s.Left(2), s.Right(2), s.Top(float32(marked.start)*minuteHeight+1),
+					s.Height(float32(marked.end-marked.start)*minuteHeight-2), s.Overflow(s.Clip), s.Radius(6), s.BorderWidth(1),
+					s.BorderColor(colors.primary), s.Background(colors.primary.Alpha(0.15)), s.Padding(2, 6)).Children(func() {
+					ui.Text("New event").Style(textStyle(11.5, colors.foreground), s.FontWeight(s.Semibold), s.SingleLine(true))
+					ui.Text(minuteClock(marked.start)+" – "+minuteClock(marked.end)).Style(textStyle(10.5, colors.mutedForeground), s.SingleLine(true))
+				})
+			})
+		})
 		if day.NowMinute != nil {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(float32(*day.NowMinute)*minuteHeight), s.Height(2),
 				s.Background(colors.destructive)).Children(func() {

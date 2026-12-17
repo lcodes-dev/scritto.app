@@ -39,3 +39,18 @@ func TestBlockTimePutsTheTodoInTheCalendarAtTheNextHour(t *testing.T) {
 	expectEqual(t, detail.Ends, "12:00")
 	expectEqual(t, detail.Todo.Title, "Estimate the B2B area")
 }
+
+func TestAddingAnEventKeepsTheEndItWasGiven(t *testing.T) {
+	database := newTestDatabase(t)
+	standup := must[string](t)(addEvent(database, NewEvent{Title: "Standup", Day: "2026-12-03", Starts: "09:15", Ends: "09:45"}, thursdayMorning(t)))
+	detail := must[*EventDetail](t)(readEventDetail(database, standup, thursdayMorning(t)))
+	expectEqual(t, detail.Starts, "09:15")
+	expectEqual(t, detail.Ends, "09:45")
+	late := must[string](t)(addEvent(database, NewEvent{Title: "Late", Day: "2026-12-03", Starts: "23:30", Ends: "24:00"}, thursdayMorning(t)))
+	var endsAt int64
+	database.QueryRow("SELECT ends_at FROM events WHERE id = ?1", late).Scan(&endsAt)
+	expectEqual(t, endsAt, zoned(t, "2026-12-04T00:00:00").Unix())
+	if _, err := addEvent(database, NewEvent{Title: "Backwards", Day: "2026-12-03", Starts: "10:00", Ends: "09:00"}, thursdayMorning(t)); err == nil {
+		t.Fatal("an event ending before it starts was added")
+	}
+}
