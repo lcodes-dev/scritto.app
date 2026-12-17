@@ -108,19 +108,15 @@ func conversationFindSuggestions(typed string) []core.FilterSuggestion {
 // conversationFindField is in the conversation's header, like the inbox's filter field: words to find,
 // and typed filters that become chips.
 func conversationFindField() {
-	typed := ui.NewSignal("")
-	suggestions := ui.NewSignalFunc([]core.FilterSuggestion{}, func(one, other []core.FilterSuggestion) bool { return slices.Equal(one, other) })
-	highlighted := ui.NewSignal(0)
-	suggestionsOpen := ui.NewSignal(false)
+	tags := newSuggestedTags("")
+	typed := tags.typed
 	ui.Effect(func() {
 		text := typed.Get()
 		found := []core.FilterSuggestion{}
 		if strings.TrimSpace(text) != "" {
 			found = ui.Untrack(func() []core.FilterSuggestion { return conversationFindSuggestions(text) })
 		}
-		suggestions.Set(found)
-		highlighted.Set(0)
-		suggestionsOpen.Set(len(found) > 0)
+		tags.show(found)
 		words := text
 		if isTypingAKey(text) {
 			words = ""
@@ -139,14 +135,14 @@ func conversationFindField() {
 	closeWithEscape(func() bool { return conversationFind.Peek().isOn() }, func() { conversationFind.Set(conversationFinding{}) })
 	addTag := func(tag core.FilterTag) {
 		typed.Set("")
-		suggestionsOpen.Set(false)
+		tags.isOpen.Set(false)
 		changeConversationFind(func(finding *conversationFinding) {
-			if !slices.ContainsFunc(finding.tags, func(other core.FilterTag) bool { return other.Key == tag.Key && other.Value == tag.Value }) {
+			if !slices.ContainsFunc(finding.tags, func(other core.FilterTag) bool { return sameTag(other, tag) }) {
 				finding.tags = append(finding.tags, tag)
 			}
 		})
 	}
-	apply := func(suggestion core.FilterSuggestion) {
+	tags.apply = func(suggestion core.FilterSuggestion) {
 		if suggestion.Value == "" {
 			typed.Set(suggestion.Key + ":")
 			return
@@ -157,22 +153,10 @@ func conversationFindField() {
 	field := ui.Row().Style(s.Height(34), s.Grow(1), s.MinWidth(160), s.MaxWidth(520), s.Align(s.Center), s.Gap(6), s.Padding(0, 6, 0, 10),
 		s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.control), s.Overflow(s.Clip)).Children(func() {
 		icon("search", 14, colors.mutedForeground)
-		ui.For(func() []core.FilterTag { return conversationFind.Get().tags }, func(tag core.FilterTag) string { return tag.Key + ":" + tag.Value }, func(tag core.FilterTag) {
-			shownValue := tag.Shown
-			if shownValue == "" {
-				shownValue = tag.Value
-			}
-			ui.Row().Style(s.Height(24), s.Align(s.Center), s.Gap(4), s.Padding(0, 3, 0, 8), s.Radius(6), s.Background(colors.muted), s.NoShrink(true)).Children(func() {
-				ui.Spans([]ui.Span{
-					{Text: tag.Key + ": ", Style: s.Of(s.FontWeight(s.Regular), s.TextColor(colors.mutedForeground))},
-					{Text: shownValue},
-				}).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colors.foreground), s.NoWrap(true))
-				ui.ButtonBase().Label("Remove "+tag.Key+": "+shownValue).OnClick(func() {
-					changeConversationFind(func(finding *conversationFinding) {
-						finding.tags = slices.DeleteFunc(finding.tags, func(other core.FilterTag) bool { return other.Key == tag.Key && other.Value == tag.Value })
-					})
-				}).Style(s.Width(18), s.Height(18), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(colors.hover))).Children(func() {
-					icon("close", 11, colors.mutedForeground)
+		ui.For(func() []core.FilterTag { return conversationFind.Get().tags }, tagKey, func(tag core.FilterTag) {
+			tagChip(tag, func() {
+				changeConversationFind(func(finding *conversationFinding) {
+					finding.tags = slices.DeleteFunc(finding.tags, func(other core.FilterTag) bool { return sameTag(other, tag) })
 				})
 			})
 		})
@@ -184,28 +168,13 @@ func conversationFindField() {
 		}).Label("Find in this conversation").Style(s.Height(28), s.Grow(1), s.MinWidth(60), s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 		conversationFindInput = input
 		input.OnKey(func(key ui.KeyEvent) bool {
-			shownSuggestions := suggestions.Peek()
-			switch {
-			case key.Key == ui.KeyDown && key.Mods == 0 && suggestionsOpen.Peek() && len(shownSuggestions) > 0:
-				highlighted.Set((highlighted.Peek() + 1) % len(shownSuggestions))
-			case key.Key == ui.KeyUp && key.Mods == 0 && suggestionsOpen.Peek() && len(shownSuggestions) > 0:
-				highlighted.Set((highlighted.Peek() - 1 + len(shownSuggestions)) % len(shownSuggestions))
-			case key.Key == ui.KeyEnter && key.Mods == 0 && suggestionsOpen.Peek() && highlighted.Peek() < len(shownSuggestions):
-				apply(shownSuggestions[highlighted.Peek()])
-			case key.Key == ui.KeyEnter && key.Mods == 0:
-				tag, ok := tagForTyped(typed.Peek())
-				if !ok {
+			return tags.onKey(key, addTag, func() bool {
+				if len(conversationFind.Peek().tags) == 0 {
 					return false
 				}
-				addTag(tag)
-			case key.Key == ui.KeyBackspace && key.Mods == 0 && typed.Peek() == "" && len(conversationFind.Peek().tags) > 0:
 				changeConversationFind(func(finding *conversationFinding) { finding.tags = finding.tags[:len(finding.tags)-1] })
-			case key.Key == ui.KeyEscape && suggestionsOpen.Peek():
-				suggestionsOpen.Set(false)
-			default:
-				return false
-			}
-			return true
+				return true
+			})
 		})
 		ui.Show(func() bool { return conversationFind.Get().isOn() }, func() {
 			ui.Text(func() string {
@@ -226,23 +195,7 @@ func conversationFindField() {
 			})
 		})
 	})
-	ui.PopoverBase(field, suggestionsOpen, func(panel ui.Element) {
-		panel.Style(s.Width(400), s.Gap(1), s.Radius(12), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.popover), s.Padding(6),
-			s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)}), s.Font(sansFont), s.TextColor(colors.foreground))
-		ui.Dynamic(func() {
-			group := ""
-			for index, suggestion := range suggestions.Get() {
-				if suggestion.Group != group {
-					group = suggestion.Group
-					ui.Text(group).Style(s.Padding(6, 8, 4, 8), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.mutedForeground))
-				}
-				suggestionRow(suggestion, func() bool { return highlighted.Get() == index }, func() {
-					apply(suggestion)
-					input.Focus()
-				})
-			}
-		})
-	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 6})
+	tags.popover(field, 400, &input, nil)
 }
 
 // openFoundMessages opens the emails the find field's words are in, so the words show.

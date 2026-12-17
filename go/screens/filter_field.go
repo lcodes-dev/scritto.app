@@ -164,11 +164,9 @@ func filterToggle(label string, iconName string, hint string, isOn func() bool, 
 // filterField holds the applied filters as tags, then what is being typed. Plain words filter
 // the list as they are typed; "key:" words and dates offer suggestions, picked with ↑ ↓ and ↵.
 func filterField() {
-	typed := ui.NewSignal(store.filters.Peek().SearchText)
-	highlighted := ui.NewSignal(0)
-	suggestionsOpen := ui.NewSignal(false)
+	tags := newSuggestedTags(store.filters.Peek().SearchText)
+	typed := tags.typed
 	keysOpen := ui.NewSignal(false)
-	suggestions := ui.NewSignalFunc([]core.FilterSuggestion(nil), slices.Equal[[]core.FilterSuggestion])
 	var waitingToSearch *time.Timer
 	ui.OnCleanup(func() {
 		if waitingToSearch != nil {
@@ -180,9 +178,7 @@ func filterField() {
 		text := typed.Get()
 		found, err := store.scritto.SuggestFilters(text)
 		reportProblem(err)
-		suggestions.Set(found)
-		highlighted.Set(0)
-		suggestionsOpen.Set(len(found) > 0)
+		tags.show(found)
 		if waitingToSearch != nil {
 			waitingToSearch.Stop()
 		}
@@ -201,13 +197,13 @@ func filterField() {
 			})
 		})
 	})
-	apply := func(suggestion core.FilterSuggestion) {
+	tags.apply = func(suggestion core.FilterSuggestion) {
 		if suggestion.Value == "" {
 			typed.Set(suggestion.Key + ":")
 			return
 		}
 		typed.Set("")
-		suggestionsOpen.Set(false)
+		tags.isOpen.Set(false)
 		addFilterTag(suggestion.Tag())
 	}
 	var input ui.Element
@@ -225,13 +221,15 @@ func filterField() {
 			for _, known := range core.FilterKeys {
 				suggestionRow(known, func() bool { return false }, func() {
 					close()
-					apply(known)
+					tags.apply(known)
 					input.Focus()
 				})
 			}
 		})
-		ui.For(func() []core.FilterTag { return store.filters.Get().Tags }, func(tag core.FilterTag) string { return tag.Key + ":" + tag.Value }, func(tag core.FilterTag) {
-			filterTagChip(tag)
+		ui.For(func() []core.FilterTag { return store.filters.Get().Tags }, tagKey, func(tag core.FilterTag) {
+			tagChip(tag, func() {
+				removeFilterTag(slices.IndexFunc(store.filters.Peek().Tags, func(other core.FilterTag) bool { return sameTag(other, tag) }))
+			})
 		})
 		input = ui.TextInputBase(typed).Placeholder(func() string {
 			if len(store.filters.Get().Tags) > 0 {
@@ -240,29 +238,16 @@ func filterField() {
 			return filterPlaceholder()
 		}).Label("Filter").Style(s.Height(28), s.Grow(1), s.MinWidth(60), s.FontSize(13), s.TextColor(colors.foreground), s.PlaceholderColor(colors.faint))
 		input.OnKey(func(key ui.KeyEvent) bool {
-			shown := suggestions.Peek()
-			switch {
-			case key.Key == ui.KeyDown && key.Mods == 0 && suggestionsOpen.Peek() && len(shown) > 0:
-				highlighted.Set((highlighted.Peek() + 1) % len(shown))
-			case key.Key == ui.KeyUp && key.Mods == 0 && suggestionsOpen.Peek() && len(shown) > 0:
-				highlighted.Set((highlighted.Peek() - 1 + len(shown)) % len(shown))
-			case key.Key == ui.KeyEnter && key.Mods == 0 && suggestionsOpen.Peek() && highlighted.Peek() < len(shown):
-				apply(shown[highlighted.Peek()])
-			case key.Key == ui.KeyEnter && key.Mods == 0:
-				tag, ok := tagForTyped(typed.Peek())
-				if !ok {
-					return false
-				}
+			return tags.onKey(key, func(tag core.FilterTag) {
 				typed.Set("")
 				addFilterTag(tag)
-			case key.Key == ui.KeyBackspace && key.Mods == 0 && typed.Peek() == "" && len(store.filters.Peek().Tags) > 0:
+			}, func() bool {
+				if len(store.filters.Peek().Tags) == 0 {
+					return false
+				}
 				removeFilterTag(len(store.filters.Peek().Tags) - 1)
-			case key.Key == ui.KeyEscape && suggestionsOpen.Peek():
-				suggestionsOpen.Set(false)
-			default:
-				return false
-			}
-			return true
+				return true
+			})
 		})
 		ui.Box().Style(s.Width(22), s.Height(22), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Show(isReadingInbox.Get, func() {
@@ -280,38 +265,94 @@ func filterField() {
 			})
 		})
 	})
-	ui.PopoverBase(field, suggestionsOpen, func(panel ui.Element) {
-		panel.Style(s.Width(440), s.Gap(1), s.Radius(12), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.popover), s.Padding(6),
+	tags.popover(field, 440, &input, func(shown []core.FilterSuggestion) string {
+		if slices.ContainsFunc(shown, func(suggestion core.FilterSuggestion) bool { return suggestion.Group == "Dates" }) {
+			return core.FilterDateHint
+		}
+		return "Filters you can type: is:unread · has:attachment · before: · after:"
+	})
+}
+
+// suggestedTags is a field where typed filters become tags, with suggestions under it.
+type suggestedTags struct {
+	typed       *ui.Signal[string]
+	suggestions *ui.Signal[[]core.FilterSuggestion]
+	highlighted *ui.Signal[int]
+	isOpen      *ui.Signal[bool]
+	apply       func(core.FilterSuggestion)
+}
+
+func newSuggestedTags(typed string) *suggestedTags {
+	return &suggestedTags{typed: ui.NewSignal(typed), suggestions: ui.NewSignalFunc([]core.FilterSuggestion(nil), slices.Equal[[]core.FilterSuggestion]),
+		highlighted: ui.NewSignal(0), isOpen: ui.NewSignal(false)}
+}
+
+func (field *suggestedTags) show(found []core.FilterSuggestion) {
+	field.suggestions.Set(found)
+	field.highlighted.Set(0)
+	field.isOpen.Set(len(found) > 0)
+}
+
+// onKey: the arrows move through the suggestions and Enter takes one; otherwise Enter makes what was
+// typed a tag with addTyped, and Backspace in an empty field calls removeLast, false when there's no tag.
+func (field *suggestedTags) onKey(key ui.KeyEvent, addTyped func(core.FilterTag), removeLast func() bool) bool {
+	shown := field.suggestions.Peek()
+	isOpen := field.isOpen.Peek()
+	switch {
+	case key.Key == ui.KeyDown && key.Mods == 0 && isOpen && len(shown) > 0:
+		field.highlighted.Set((field.highlighted.Peek() + 1) % len(shown))
+	case key.Key == ui.KeyUp && key.Mods == 0 && isOpen && len(shown) > 0:
+		field.highlighted.Set((field.highlighted.Peek() - 1 + len(shown)) % len(shown))
+	case key.Key == ui.KeyEnter && key.Mods == 0 && isOpen && field.highlighted.Peek() < len(shown):
+		field.apply(shown[field.highlighted.Peek()])
+	case key.Key == ui.KeyEnter && key.Mods == 0:
+		tag, ok := tagForTyped(field.typed.Peek())
+		if !ok {
+			return false
+		}
+		addTyped(tag)
+	case key.Key == ui.KeyBackspace && key.Mods == 0 && field.typed.Peek() == "" && removeLast():
+	case key.Key == ui.KeyEscape && isOpen:
+		field.isOpen.Set(false)
+	default:
+		return false
+	}
+	return true
+}
+
+// popover lists the suggestions under anchor, in groups; footer, if any, is the line under them.
+func (field *suggestedTags) popover(anchor ui.Element, width float32, input *ui.Element, footer func(shown []core.FilterSuggestion) string) {
+	ui.PopoverBase(anchor, field.isOpen, func(panel ui.Element) {
+		panel.Style(s.Width(width), s.Gap(1), s.Radius(12), s.BorderWidth(1), s.BorderColor(colors.input), s.Background(colors.popover), s.Padding(6),
 			s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.08)}), s.Font(sansFont), s.TextColor(colors.foreground))
 		ui.Dynamic(func() {
-			shown := suggestions.Get()
+			shown := field.suggestions.Get()
 			group := ""
-			showsDates := false
 			for index, suggestion := range shown {
 				if suggestion.Group != group {
 					group = suggestion.Group
 					ui.Text(group).Style(s.Padding(6, 8, 4, 8), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colors.mutedForeground))
 				}
-				showsDates = showsDates || suggestion.Group == "Dates"
-				suggestionRow(suggestion, func() bool { return highlighted.Get() == index }, func() {
-					apply(suggestion)
+				suggestionRow(suggestion, func() bool { return field.highlighted.Get() == index }, func() {
+					field.apply(suggestion)
 					input.Focus()
 				})
 			}
-			footer := "Filters you can type: is:unread · has:attachment · before: · after:"
-			if showsDates {
-				footer = core.FilterDateHint
+			if footer != nil {
+				ui.Text(footer(shown)).Style(s.MarginTop(4), s.Padding(8, 8, 4, 8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border),
+					s.FontSize(12), s.TextColor(colors.mutedForeground), s.SingleLine(true))
 			}
-			ui.Text(footer).Style(s.MarginTop(4), s.Padding(8, 8, 4, 8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.border),
-				s.FontSize(12), s.TextColor(colors.mutedForeground), s.SingleLine(true))
 		})
 	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 6})
 }
 
-func filterTagChip(tag core.FilterTag) {
-	index := func() int {
-		return slices.IndexFunc(store.filters.Peek().Tags, func(other core.FilterTag) bool { return other.Key == tag.Key && other.Value == tag.Value })
-	}
+func tagKey(tag core.FilterTag) string { return tag.Key + ":" + tag.Value }
+
+func sameTag(one core.FilterTag, other core.FilterTag) bool {
+	return one.Key == other.Key && one.Value == other.Value
+}
+
+func tagChip(tag core.FilterTag, remove func()) {
 	shown := tag.Shown
 	if shown == "" {
 		shown = tag.Value
@@ -321,7 +362,7 @@ func filterTagChip(tag core.FilterTag) {
 			{Text: tag.Key + ": ", Style: s.Of(s.FontWeight(s.Regular), s.TextColor(colors.mutedForeground))},
 			{Text: shown},
 		}).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colors.foreground), s.NoWrap(true))
-		ui.ButtonBase().Label("Remove "+tag.Key+": "+shown).OnClick(func() { removeFilterTag(index()) }).Style(
+		ui.ButtonBase().Label("Remove "+tag.Key+": "+shown).OnClick(remove).Style(
 			s.Width(18), s.Height(18), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(colors.hover)),
 		).Children(func() { icon("close", 11, colors.mutedForeground) })
 	})
