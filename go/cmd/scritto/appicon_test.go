@@ -38,3 +38,12 @@ func TestDrawThemeAppIcons(t *testing.T) {
 		}
 	}
 }
+
+// themeAppIconNames are the theme icons, as "sage-dark".
+func themeAppIconNames() []string {
+	names := []string{}
+	for _, themeID := range themeIDs {
+		names = append(names, themeID+"-light", themeID+"-dark")
+	}
+	return names
+}

@@ -32,15 +32,6 @@ var (
 
 var themeIDs = []string{"paper", "night", "sage", "harbour", "clay", "lilac"}
 
-// themeAppIconNames are the theme icons, as "sage-dark".
-func themeAppIconNames() []string {
-	names := []string{}
-	for _, themeID := range themeIDs {
-		names = append(names, themeID+"-light", themeID+"-dark")
-	}
-	return names
-}
-
 func themeAndLookOf(name string) (string, bool) {
 	themeID, look, _ := strings.Cut(name, "-")
 	return themeID, look == "dark"

@@ -303,12 +303,8 @@ func withoutQuotedMail(text string) string {
 	return strings.TrimSpace(quotedMailStart.ReplaceAllString(text, ""))
 }
 
-// BeforeQuotedMail is the text of a reply before the earlier mail it quotes, from its "On … wrote:" line
+// beforeQuotedMail is the text of a reply before the earlier mail it quotes, from its "On … wrote:" line
 // or the first line starting with ">".
-func BeforeQuotedMail(text string) string {
-	return beforeQuotedMail(text)
-}
-
 func beforeQuotedMail(text string) string {
 	if place := quotedMailStart.FindStringIndex(text); place != nil {
 		text = text[:place[0]]

@@ -62,10 +62,6 @@ func (scritto *Scritto) ReadInboxScreen(filters InboxFilters, firstRowNumber int
 	return readInboxScreen(scritto.screens, filters, firstRowNumber, rowCount, scritto.now())
 }
 
-func (scritto *Scritto) ReadFilterChoices(typedPerson string) (FilterChoices, error) {
-	return readFilterChoices(scritto.screens, typedPerson, scritto.now())
-}
-
 // SuggestFilters are the filters the text typed in a filter field could be.
 func (scritto *Scritto) SuggestFilters(typed string) ([]FilterSuggestion, error) {
 	return filterSuggestions(scritto.screens, typed, scritto.now())

@@ -146,9 +146,7 @@ func iconAddressesOnPage(page string) []string {
 		rel := strings.ToLower(attributes["rel"])
 		if rel == "manifest" && attributes["href"] != "" {
 			if manifest, err := base.Parse(attributes["href"]); err == nil {
-				for _, icon := range iconsOfManifest(manifest) {
-					icons = append(icons, icon)
-				}
+				icons = append(icons, iconsOfManifest(manifest)...)
 			}
 			continue
 		}

@@ -56,7 +56,6 @@ func TestTypingInANoteOrATodoKeepsWhatIsTypedAfterItSaves(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	tt.Type(" the card")
 	tt.Advance(2 * time.Second)
-	todo, err := scritto.ReadTodoDetail(todoID)
 	if err := tt.Focus("Title"); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +64,7 @@ func TestTypingInANoteOrATodoKeepsWhatIsTypedAfterItSaves(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	tt.Type(" please")
 	tt.Advance(2 * time.Second)
-	todo, err = scritto.ReadTodoDetail(todoID)
+	todo, err := scritto.ReadTodoDetail(todoID)
 	if err != nil || todo == nil || todo.Notes != "Ask about the card" || todo.Title != "Call the bank today please" {
 		t.Fatalf("the to-do lost what was typed after it saved: %+v", todo)
 	}
