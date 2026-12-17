@@ -804,31 +804,6 @@ func jiraDocument(text string) map[string]any {
 	return map[string]any{"type": "doc", "version": 1, "content": paragraphs}
 }
 
-// jiraText is the plain text of a Jira document.
-func jiraText(document any) string {
-	var text strings.Builder
-	var walk func(node any)
-	walk = func(node any) {
-		switch jsonText(jsonAt(node, "type")) {
-		case "text":
-			text.WriteString(jsonText(jsonAt(node, "text")))
-		case "hardBreak":
-			text.WriteString("\n")
-		case "mention":
-			text.WriteString(jsonText(jsonAt(node, "attrs", "text")))
-		}
-		for _, child := range jsonList(jsonAt(node, "content")) {
-			walk(child)
-		}
-		switch jsonText(jsonAt(node, "type")) {
-		case "paragraph", "heading", "listItem", "codeBlock":
-			text.WriteString("\n")
-		}
-	}
-	walk(document)
-	return strings.TrimSpace(text.String())
-}
-
 func fetchJiraItem(ctx context.Context, imported importedTodo, authorization string) (*WorkItem, error) {
 	issue, err := answerOf(ctx, jiraCall(imported, authorization, "GET",
 		"/rest/api/3/issue/"+imported.importedID+"?fields=summary,description,status,duedate,issuetype,project,creator,created,comment,priority", nil))
@@ -864,10 +839,10 @@ func fetchJiraItem(ctx context.Context, imported importedTodo, authorization str
 		item.Facts = append(item.Facts, WorkItemFact{Icon: "todo", Text: kind})
 	}
 	item.Entries = append(item.Entries, WorkItemEntry{Author: authorOf(jsonAt(fields, "creator")), Verb: "created this issue",
-		At: unixOf(jsonAt(fields, "created")), Body: jiraText(jsonAt(fields, "description"))})
+		At: unixOf(jsonAt(fields, "created")), Body: jiraMarkdown(jsonAt(fields, "description"))})
 	for _, comment := range jsonList(jsonAt(fields, "comment", "comments")) {
 		item.Entries = append(item.Entries, WorkItemEntry{Author: authorOf(jsonAt(comment, "author")), Verb: "commented",
-			At: unixOf(jsonAt(comment, "created")), Body: jiraText(jsonAt(comment, "body"))})
+			At: unixOf(jsonAt(comment, "created")), Body: jiraMarkdown(jsonAt(comment, "body"))})
 	}
 	return item, nil
 }
