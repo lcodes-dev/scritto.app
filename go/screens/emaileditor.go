@@ -137,9 +137,7 @@ func pickFiles(onlyPictures bool, done func([]emailFile)) {
 
 func addFilesToDraft(draftID string, files []emailFile) {
 	for _, file := range files {
-		if err := store.scritto.AddAttachmentToDraft(draftID, file.name, file.contentType, file.data); err != nil {
-			store.showConfirmation(err.Error())
-		}
+		reportProblem(store.scritto.AddAttachmentToDraft(draftID, file.name, file.contentType, file.data))
 	}
 }
 

@@ -80,9 +80,7 @@ func composerView(draftID string) {
 	save := func() {
 		fields.SenderAddressID, fields.FollowUpAfterDays = senderID.Peek(), followUpAfterDays.Peek()
 		fields.To, fields.Cc, fields.Bcc, fields.Subject = to.Peek(), cc.Peek(), bcc.Peek(), subject.Peek()
-		if err := store.scritto.SaveDraft(draftID, fields); err != nil {
-			store.showConfirmation(err.Error())
-		}
+		reportProblem(store.scritto.SaveDraft(draftID, fields))
 	}
 	// A reply's signature and quote stay out of the text, folded below it.
 	below := ui.NewSignal(draft.Below)

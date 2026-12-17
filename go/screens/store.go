@@ -105,30 +105,7 @@ func newStore(scritto *core.Scritto) *appStore {
 func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 	c := ui.Current()
 	c.Post(store.readScreensOnDisplay)
-	if os.Getenv("SCRITTO_PROBE_SIGN_IN") != "" {
-		go func() {
-			for _, line := range core.ProbeConnectionSignIns(ctx) {
-				log.Print("sign-in probe: " + line)
-			}
-		}()
-	}
-	if os.Getenv("SCRITTO_PROBE_WORK_ITEMS") != "" {
-		go func() {
-			for _, line := range store.scritto.ProbeWorkItems(ctx) {
-				log.Print("work item probe: " + line)
-			}
-		}()
-	}
-	if opens := os.Getenv("SCRITTO_TEST_NOTIFICATION"); opens != "" {
-		go func() {
-			if err := showNotification(opens, "Scritto", "Notifications work: press to open "+opens); err == nil {
-				log.Print("test notification shown")
-			}
-			time.Sleep(3 * time.Second)
-			OpenNotification(opens)
-			log.Print("opened " + opens)
-		}()
-	}
+	store.startProbes(ctx)
 	go func() {
 		seen := store.scritto.LatestChangeNumber()
 		for ctx.Err() == nil {
@@ -160,6 +137,34 @@ func (store *appStore) keepScreensUpToDate(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// startProbes runs the checks asked for by environment variables, writing what they find to the log.
+func (store *appStore) startProbes(ctx context.Context) {
+	if os.Getenv("SCRITTO_PROBE_SIGN_IN") != "" {
+		go func() {
+			for _, line := range core.ProbeConnectionSignIns(ctx) {
+				log.Print("sign-in probe: " + line)
+			}
+		}()
+	}
+	if os.Getenv("SCRITTO_PROBE_WORK_ITEMS") != "" {
+		go func() {
+			for _, line := range store.scritto.ProbeWorkItems(ctx) {
+				log.Print("work item probe: " + line)
+			}
+		}()
+	}
+	if opens := os.Getenv("SCRITTO_TEST_NOTIFICATION"); opens != "" {
+		go func() {
+			if err := showNotification(opens, "Scritto", "Notifications work: press to open "+opens); err == nil {
+				log.Print("test notification shown")
+			}
+			time.Sleep(3 * time.Second)
+			OpenNotification(opens)
+			log.Print("opened " + opens)
+		}()
+	}
 }
 
 func restFor(ctx context.Context, duration time.Duration) {
@@ -213,8 +218,7 @@ func (store *appStore) showInboxOf(accountID *string) {
 }
 
 func (store *appStore) showArchivedAccount(accountID string) {
-	store.archivedAccount.Set(&accountID)
-	store.goToPage(archivedAccountPage)
+	store.showAllMail(&accountID)
 }
 
 func (store *appStore) showAllMail(accountID *string) {

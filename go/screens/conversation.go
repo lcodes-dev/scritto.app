@@ -434,9 +434,7 @@ func linkedLine(items func() []core.LinkedItem) {
 				})
 				if item.Kind == "issue" {
 					ui.ButtonBase().Label("Unlink "+item.Title).Tooltip("Unlink from this email").OnClick(func() {
-						if err := store.scritto.UnlinkIssueFromEmail(item.ID); err != nil {
-							store.showConfirmation(err.Error())
-						}
+						reportProblem(store.scritto.UnlinkIssueFromEmail(item.ID))
 					}).Style(s.Radius(6), s.Padding(2), s.Opacity(0), s.Hover(s.Background(colors.hover)), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1))).
 						Children(func() { icon("close", 11, colors.faint) })
 				}

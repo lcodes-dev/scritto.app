@@ -325,9 +325,7 @@ func meetingCard(messageID string, meeting core.MeetingInEmail) {
 			readMessageAgain(messageID)
 		}, buttonOptions{shortLabel: "Add", icon: "add", look: primary})
 		button("Ignore", func() {
-			if err := store.scritto.IgnoreInvitation(meeting.InvitationID); err != nil {
-				store.showConfirmation(err.Error())
-			}
+			reportProblem(store.scritto.IgnoreInvitation(meeting.InvitationID))
 		}, buttonOptions{look: quiet})
 	})
 }

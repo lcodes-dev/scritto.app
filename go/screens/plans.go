@@ -53,9 +53,7 @@ func addFromEmailPopover(label string, messageID func() string, subject func() s
 				}
 			case "issue":
 				issuePicker(issuesToLink(), func(todoID string) {
-					if err := store.scritto.LinkIssueToEmail(todoID, messageID()); err != nil {
-						store.showConfirmation(err.Error())
-					}
+					reportProblem(store.scritto.LinkIssueToEmail(todoID, messageID()))
 					close()
 				})
 			case "todo":
