@@ -14,6 +14,11 @@
   permissions `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access`, `openid` and `email`. Build with its id in
   `SCRITTO_MICROSOFT_CLIENT_ID`. Sending uses `smtp-mail.outlook.com`; check it with a work (Microsoft 365) account
   too, which may need `smtp.office365.com` and SMTP sign-in turned on by its admin.
+- **Answering invitations with a Gmail account.** Accept, Maybe and Decline on an invite email send the organizer an
+  iCalendar REPLY by email and put the meeting in the calendar (or take it out). Google Calendar usually adds
+  invitations sent to Gmail by itself, and may tell the organizer itself when the answer changes there. Try it with a
+  real invite to the Gmail account: check the organizer gets one answer (not two) and that Google Calendar shows the
+  answer. If Google keeps "no answer", answer through the Google Calendar API too.
 - **Apple signing and notarization (M6).** A Developer ID certificate and an App Store Connect API key for `notarytool`.
 - **Bundle model on real mail.** Mail the headers don't settle is read by multilingual-e5-small (MIT licence,
   about 100 languages), the 118 MB quantized ONNX from `Xenova/multilingual-e5-small` on Hugging Face plus its
@@ -94,6 +99,10 @@
   break its signature. On Linux the icon is saved in the person's own icon folder, so docks and launchers show it,
   some only after the next login; the Flatpak can't write there and keeps Paper.
 
+- Invitations: Today and Calendar still offer Add (no answer sent) for invites that ask for an answer; the email's
+  card has Accept, Maybe and Decline. Not done yet: a note with the answer, proposing a new time, answering one
+  occurrence of a repeating meeting, answering without telling the organizer, and showing others' answers to the
+  person's own meetings.
 - The MCP server always uses port 47823. If another app holds it, the server doesn't start and the Claude Code and
   Codex page doesn't say so yet. It answers with plain JSON (no event stream), which current MCP clients accept.
 - Note lines starting with "TODO:" become to-dos, but the editor shows them as plain text; the design shows them

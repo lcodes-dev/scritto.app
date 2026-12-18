@@ -313,7 +313,7 @@ func readTimedInvitations(runner sqlRunner, from int64, until int64) ([]timedInv
                 invitations.location, messages.sender_name
          FROM invitations JOIN messages ON messages.id = invitations.message_id
          WHERE NOT invitations.is_all_day AND invitations.starts_at < ?2 AND invitations.ends_at > ?1
-           AND `+notInACalendarYet+`
+           AND `+notInACalendarYet+` AND `+stillOffered+`
          ORDER BY invitations.starts_at`, from, until)
 	if err != nil {
 		return nil, err
@@ -667,7 +667,7 @@ func readComingUp(runner sqlRunner, now time.Time, most int) ([]ComingUpEvent, e
 	rows, err := runner.Query(`SELECT invitations.id, invitations.title, invitations.starts_at, invitations.ends_at, invitations.is_all_day,
                 invitations.location, messages.sender_name
          FROM invitations JOIN messages ON messages.id = invitations.message_id
-         WHERE ?3 AND invitations.starts_at < ?2 AND invitations.ends_at >= ?1 AND `+notInACalendarYet+`
+         WHERE ?3 AND invitations.starts_at < ?2 AND invitations.ends_at >= ?1 AND `+notInACalendarYet+` AND `+stillOffered+`
          ORDER BY invitations.starts_at`, todayStart, until, findsMeetings)
 	if err != nil {
 		return nil, err

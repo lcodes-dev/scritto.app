@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unicode"
 
 	"scritto/mailmessage"
@@ -750,6 +751,18 @@ func (scritto *Scritto) AddTodoWithTime(title string, remindAt int64, fromMessag
 func (scritto *Scritto) AddInvitationToCalendar(invitationID string) (string, error) {
 	eventID, err := addInvitationToCalendar(scritto.changes, invitationID)
 	return eventID, scritto.changedByPerson(err)
+}
+
+// AnswerInvitation is Accept ("accepted"), Maybe ("tentative") or Decline ("declined") on a
+// meeting found in mail. Returns what to confirm to the person.
+func (scritto *Scritto) AnswerInvitation(invitationID string, answer string) (string, error) {
+	var confirmation string
+	err := inTransaction(scritto.changes, func(transaction *sql.Tx) error {
+		var err error
+		confirmation, err = answerInvitation(transaction, invitationID, answer, time.Now())
+		return err
+	})
+	return confirmation, scritto.changedByPerson(err)
 }
 
 // IgnoreInvitation is Ignore on a meeting found in mail: it is no longer offered.

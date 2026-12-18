@@ -139,6 +139,12 @@ type MeetingInEmail struct {
 	WhenLabel    string `json:"whenLabel"`
 	Location     string `json:"location"`
 	IsInCalendar bool   `json:"isInCalendar"`
+	// CanAnswer: the person is among the attendees, so the card offers Accept, Maybe and Decline.
+	CanAnswer bool `json:"canAnswer"`
+	// Answer is "accepted", "tentative", "declined", or "" before the person answers.
+	Answer string `json:"answer"`
+	// IsCancelled: the email cancels the meeting.
+	IsCancelled bool `json:"isCancelled"`
 	// EventID and CalendarName are the event once it's in a calendar.
 	EventID      string `json:"eventId"`
 	CalendarName string `json:"calendarName"`
@@ -558,9 +564,12 @@ func readMeetingInEmail(runner sqlRunner, messageID string, now time.Time) (*Mee
 	var meeting MeetingInEmail
 	var startsAt, endsAt int64
 	var isAllDay bool
-	found, err := queryOptional(runner, fmt.Sprintf(`SELECT id, title, starts_at, ends_at, is_all_day, location, NOT (%s) FROM invitations
-                 WHERE message_id = ?1 ORDER BY starts_at LIMIT 1`, notInACalendarYet), []any{messageID},
-		&meeting.InvitationID, &meeting.Title, &startsAt, &endsAt, &isAllDay, &meeting.Location, &meeting.IsInCalendar)
+	found, err := queryOptional(runner, fmt.Sprintf(`SELECT id, title, starts_at, ends_at, is_all_day, location, NOT (%s),
+                    my_address != '' AND organizer_address != '' AND lower(organizer_address) != lower(my_address),
+                    coalesce(answer, ''), method = 'CANCEL'
+                 FROM invitations WHERE message_id = ?1 ORDER BY starts_at LIMIT 1`, notInACalendarYet), []any{messageID},
+		&meeting.InvitationID, &meeting.Title, &startsAt, &endsAt, &isAllDay, &meeting.Location, &meeting.IsInCalendar,
+		&meeting.CanAnswer, &meeting.Answer, &meeting.IsCancelled)
 	if err != nil || !found {
 		return nil, err
 	}

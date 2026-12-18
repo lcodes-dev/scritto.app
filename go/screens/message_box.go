@@ -293,7 +293,8 @@ func loadImagesIn(messageID string) {
 	})
 }
 
-// meetingCard is a meeting the email invites to, found on this computer: Add puts it in the calendar.
+// meetingCard is a meeting the email invites to, found on this computer. When the person is among
+// the attendees it is answered with Accept, Maybe or Decline; otherwise Add puts it in the calendar.
 func meetingCard(messageID string, meeting core.MeetingInEmail) {
 	ui.Row().Style(s.AlignSelf(s.Start), s.Gap(12), s.Radius(radius), s.BorderWidth(1), s.BorderColor(colors.border),
 		s.Background(colors.background), s.Padding(8, 8, 8, 12)).Children(func() {
@@ -306,7 +307,28 @@ func meetingCard(messageID string, meeting core.MeetingInEmail) {
 			}
 			ui.Text(detail).Style(textStyle(12, colors.mutedForeground))
 		})
-		if meeting.IsInCalendar {
+		switch {
+		case meeting.IsCancelled:
+			ui.Text("Cancelled").Style(textStyle(12.5, colors.destructive), s.SingleLine(true), s.Padding(0, 4, 0, 8))
+			if meeting.EventID != "" {
+				button("Remove from calendar", func() {
+					store.perform(core.UserAction{Type: "deleteEvent", EventID: meeting.EventID})
+					readMessageAgain(messageID)
+				}, buttonOptions{look: quiet})
+			}
+		case meeting.CanAnswer:
+			answers := []struct{ label, answer string }{{"Accept", "accepted"}, {"Maybe", "tentative"}, {"Decline", "declined"}}
+			for _, choice := range answers {
+				options := buttonOptions{}
+				if choice.answer == meeting.Answer {
+					options = buttonOptions{look: soft, icon: "done"}
+				}
+				button(choice.label, func() { answerInvitation(messageID, meeting.InvitationID, choice.answer) }, options)
+			}
+			if meeting.IsInCalendar && meeting.EventID != "" {
+				button("Open", func() { store.openLinked(func() { showEvent(meeting.EventID) }) }, buttonOptions{look: quiet})
+			}
+		case meeting.IsInCalendar:
 			ui.Row().Style(s.Gap(6), s.Padding(0, 4, 0, 8)).Children(func() {
 				icon("done", 14, colors.ok)
 				label := "In your calendar"
@@ -318,16 +340,26 @@ func meetingCard(messageID string, meeting core.MeetingInEmail) {
 			if meeting.EventID != "" {
 				button("Open", func() { store.openLinked(func() { showEvent(meeting.EventID) }) }, buttonOptions{look: quiet})
 			}
-			return
+		default:
+			button("Add to calendar", func() {
+				addInvitationToCalendar(meeting.InvitationID)
+				readMessageAgain(messageID)
+			}, buttonOptions{shortLabel: "Add", icon: "add", look: primary})
+			button("Ignore", func() {
+				reportProblem(store.scritto.IgnoreInvitation(meeting.InvitationID))
+			}, buttonOptions{look: quiet})
 		}
-		button("Add to calendar", func() {
-			addInvitationToCalendar(meeting.InvitationID)
-			readMessageAgain(messageID)
-		}, buttonOptions{shortLabel: "Add", icon: "add", look: primary})
-		button("Ignore", func() {
-			reportProblem(store.scritto.IgnoreInvitation(meeting.InvitationID))
-		}, buttonOptions{look: quiet})
 	})
+}
+
+// answerInvitation sends the answer to the organizer, when the invitation asks for one.
+func answerInvitation(messageID string, invitationID string, answer string) {
+	confirmation, err := store.scritto.AnswerInvitation(invitationID, answer)
+	reportProblem(err)
+	if err == nil {
+		store.showConfirmation(confirmation)
+	}
+	readMessageAgain(messageID)
 }
 
 // outgoingBox is a reply whose Send was pressed, shown in the conversation right away:

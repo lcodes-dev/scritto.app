@@ -526,7 +526,9 @@ func dinnerInvitationEmail(now time.Time) string {
 		"Booked the place in Isola for four. Tell me if Marco comes.\r\n" +
 		"--mixed\r\nContent-Type: text/calendar; charset=utf-8; method=REQUEST\r\n\r\n" +
 		"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n" +
-		"UID:dinner-isola@example.org\r\nSUMMARY:Dinner in Isola\r\nLOCATION:Via Borsieri\r\n" +
+		"UID:dinner-isola@example.org\r\nSEQUENCE:0\r\nSUMMARY:Dinner in Isola\r\nLOCATION:Via Borsieri\r\n" +
+		"ORGANIZER;CN=Sara Monti:mailto:sara.m@example.org\r\n" +
+		"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Lorenzo:mailto:lorenzo@example.com\r\n" +
 		"DTSTART:" + icalTime(dinner) + "\r\nDTEND:" + icalTime(dinner.Add(2*time.Hour)) + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n" +
 		"--mixed--\r\n"
 }

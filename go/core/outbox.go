@@ -83,12 +83,12 @@ func markDraftsStillBeingSent(runner sqlRunner) error {
 
 func buildEmail(runner sqlRunner, vaultFolder string, draftID string, now time.Time) (EmailToSend, error) {
 	toSend := EmailToSend{DraftID: draftID}
-	var senderAddressID, to, cc, bcc, subject, body, bodyHTML string
+	var senderAddressID, to, cc, bcc, subject, body, bodyHTML, calendarReply string
 	var replyingToMessageID sql.NullString
 	err := runner.QueryRow(`SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body,
-                replying_to_message_id, follow_up_after_days, body_html
+                replying_to_message_id, follow_up_after_days, body_html, calendar_reply
          FROM drafts WHERE id = ?1`, draftID).Scan(&senderAddressID, &to, &cc, &bcc, &subject, &body,
-		&replyingToMessageID, &toSend.FollowUpAfterDays, &bodyHTML)
+		&replyingToMessageID, &toSend.FollowUpAfterDays, &bodyHTML, &calendarReply)
 	if err != nil {
 		return toSend, err
 	}
@@ -139,6 +139,10 @@ func buildEmail(runner sqlRunner, vaultFolder string, draftID string, now time.T
 	text := mailmessage.PlainText(body)
 	if bodyHTML != "" {
 		text = styledBody(body, bodyHTML, domain)
+	}
+	if calendarReply != "" {
+		reply := mailmessage.OutgoingPart{ContentType: "text/calendar; method=REPLY", Body: []byte(calendarReply)}
+		text = mailmessage.OutgoingPart{Multipart: "alternative", Parts: []mailmessage.OutgoingPart{text, reply}}
 	}
 	if len(attachments) == 0 {
 		email.Body = text

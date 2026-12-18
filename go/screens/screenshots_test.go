@@ -314,14 +314,14 @@ func TestTakeScreenshots(t *testing.T) {
 		}
 		store.showConversation(dinner.Rows[0].ConversationID)
 		tt.Advance(300 * time.Millisecond)
-		if _, offered := tt.Find("Add to calendar"); offered {
+		if _, offered := tt.Find("Accept"); offered {
 			save("02-meeting-offered")
-			if err := tt.Click("Add to calendar"); err != nil {
+			if err := tt.Click("Accept"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Advance(300 * time.Millisecond)
 		}
-		save("02-meeting-added")
+		save("02-meeting-accepted")
 		if !tt.HasText("Open") {
 			t.Fatal("adding the meeting shows no Open")
 		}
