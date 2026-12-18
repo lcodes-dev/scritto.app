@@ -77,6 +77,10 @@ type ConnectionRow struct {
 	IsDemo bool `json:"isDemo"`
 	// NeedsSignIn: it can only read, so ticks and comments can't go back until the person signs in again.
 	NeedsSignIn bool `json:"needsSignIn"`
+	// NeedsReconnecting: the sign-in ended or the token was refused, so nothing syncs until it's connected again.
+	NeedsReconnecting bool `json:"needsReconnecting"`
+	// CanSignIn: it reconnects by signing in in the browser; otherwise with a new token.
+	CanSignIn bool `json:"canSignIn"`
 }
 
 type ServiceToAdd struct {
@@ -135,6 +139,7 @@ func readConnectionsScreen(runner sqlRunner, now time.Time) (ConnectionsScreen, 
 		}
 		row.Name = service.Name
 		row.Imports = service.Imports
+		row.NeedsReconnecting = !row.IsDemo && NeedsReconnecting(row.SyncProblem)
 		items := "open items"
 		if openCount == 1 {
 			items = "open item"

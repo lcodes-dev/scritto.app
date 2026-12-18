@@ -31,6 +31,9 @@ type Scritto struct {
 	accountNewMailRequests sync.Map
 
 	lock sync.Mutex
+	// connectionTokensLock lets one renewal of a signed-in connection's tokens happen at a time: GitHub
+	// and Linear take back the refresh token once it's used, so two renewals at once lose the sign-in.
+	connectionTokensLock sync.Mutex
 	// syncingAccounts are the accounts with a sync loop, once syncing started (nil before).
 	syncingAccounts map[string]bool
 	// accessTokens are the fresh access tokens of accounts that signed in in the browser, by account.

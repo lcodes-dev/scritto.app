@@ -32,7 +32,7 @@ func mailToRead(today core.TodayScreen) []core.TodayRow {
 }
 
 func countForNow(today core.TodayScreen) int {
-	count := len(today.NotSent) + len(today.NoReplyYet) + len(today.TodosAndReminders) + min(len(today.NewSenders), newSendersInUpNext+1)
+	count := len(today.NotSent) + len(today.SignedOut) + len(today.NoReplyYet) + len(today.TodosAndReminders) + min(len(today.NewSenders), newSendersInUpNext+1)
 	for _, section := range sectionsForNow(today) {
 		count += len(section.Rows)
 	}
@@ -83,6 +83,19 @@ func upNext() {
 						onOpen:          func() { openComposer(draftID) },
 						actions: func() {
 							button("Open", func() { openComposer(draftID) }, buttonOptions{look: primary})
+						},
+					})
+				}
+				for _, connection := range today.SignedOut {
+					upNextItem(upNextRow{
+						lead:            func() { kindMark("warning", colors.destructive.Alpha(0.1), colors.destructive) },
+						title:           connection.Name + " is disconnected",
+						detail:          connection.Problem,
+						detailIsProblem: true,
+						onOpen:          func() { store.goToPage(connectionsPage) },
+						actions: func() {
+							button("Reconnect", func() { store.goToPage(connectionsPage) }, buttonOptions{look: primary,
+								hint: "Open Connections to connect " + connection.Name + " again"})
 						},
 					})
 				}

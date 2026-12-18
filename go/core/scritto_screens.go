@@ -525,7 +525,9 @@ func (scritto *Scritto) SaveNote(noteID string, document string) error {
 func (scritto *Scritto) ReadConnectionsScreen() (ConnectionsScreen, error) {
 	screen, err := readConnectionsScreen(scritto.screens, scritto.now())
 	for index, row := range screen.Connected {
-		screen.Connected[index].NeedsSignIn = !row.IsDemo && !scritto.canWriteWith(row.ConnectionID, row.Service)
+		_, isSignedIn, _, _ := scritto.readConnectionTokens(row.ConnectionID)
+		screen.Connected[index].CanSignIn = CanSignInTo(row.Service) && (isSignedIn || row.Service != "jira")
+		screen.Connected[index].NeedsSignIn = !row.IsDemo && !row.NeedsReconnecting && !scritto.canWriteWith(row.ConnectionID, row.Service)
 	}
 	return screen, err
 }
@@ -554,6 +556,22 @@ func (scritto *Scritto) FinishConnectionSignIn(ctx context.Context, signIn *Conn
 		return scritto.SyncConnection(ctx, signIn.ConnectionID)
 	}
 	return scritto.addConnectionWith(ctx, NewConnection{Service: signIn.Service}, authorizationOf(signIn.Service, tokens), tokens.kept())
+}
+
+// ReconnectWithToken gives the connection a new token, once it imports with it, and syncs it.
+func (scritto *Scritto) ReconnectWithToken(ctx context.Context, connectionID string, token string) error {
+	token = strings.TrimSpace(token)
+	service, serverAddress, userName, err := readConnection(scritto.changes, connectionID)
+	if err != nil {
+		return err
+	}
+	if _, err := fetchOpenItems(ctx, service, serverAddress, userName, token, dateOf(scritto.now()).String()); err != nil {
+		return err
+	}
+	if err := scritto.secrets.Save(connectionID, token); err != nil {
+		return err
+	}
+	return scritto.SyncConnection(ctx, connectionID)
 }
 
 // AddConnection checks the token by importing the open items, then keeps the connection.
@@ -645,29 +663,54 @@ func (scritto *Scritto) SendWhatWaitsForConnection(ctx context.Context, connecti
 	return scritto.changed(scritto.sendWhatWaits(ctx, connectionID, service, authorization))
 }
 
-// connectionAuthorization is the pasted token, or the signed-in one, refreshed when it's about to run out.
+// connectionAuthorization is the pasted token, or the signed-in one, renewed when it's about to run out.
+// Renewals take turns and read the secret again, since each one makes the last refresh token useless.
 func (scritto *Scritto) connectionAuthorization(ctx context.Context, connectionID string, service string) (string, error) {
+	tokens, isSignedIn, secret, err := scritto.readConnectionTokens(connectionID)
+	if err != nil || !isSignedIn {
+		return strings.TrimSpace(secret), err
+	}
+	if !tokens.needRenewing(scritto.now()) {
+		return authorizationOf(service, tokens), nil
+	}
+	scritto.connectionTokensLock.Lock()
+	defer scritto.connectionTokensLock.Unlock()
+	if tokens, _, _, err = scritto.readConnectionTokens(connectionID); err != nil {
+		return "", err
+	}
+	if !tokens.needRenewing(scritto.now()) {
+		return authorizationOf(service, tokens), nil
+	}
+	// The renewal finishes even when the sync that asked is stopped: an answer lost on the way holds
+	// the only refresh token that still works.
+	renewal, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	fresh, err := refreshConnectionTokens(renewal, service, tokens)
+	if err != nil {
+		if tokens.ExpiresAt > scritto.now().Unix() {
+			// Still good for a few minutes; the next sync tries the renewal again.
+			return authorizationOf(service, tokens), nil
+		}
+		return "", err
+	}
+	if err := scritto.secrets.Save(connectionID, fresh.kept()); err != nil {
+		return "", err
+	}
+	return authorizationOf(service, fresh), nil
+}
+
+// readConnectionTokens is the connection's secret, and its tokens when it signed in in the browser.
+func (scritto *Scritto) readConnectionTokens(connectionID string) (connectionTokens, bool, string, error) {
+	var tokens connectionTokens
 	secret, err := scritto.secrets.Read(connectionID)
 	if err != nil {
-		return "", err
+		return tokens, false, "", err
 	}
 	kept, isSignedIn := strings.CutPrefix(secret, signedInTokenPrefix)
 	if !isSignedIn {
-		return strings.TrimSpace(secret), nil
+		return tokens, false, secret, nil
 	}
-	var tokens connectionTokens
-	if err := json.Unmarshal([]byte(kept), &tokens); err != nil {
-		return "", err
-	}
-	if tokens.ExpiresAt != 0 && tokens.ExpiresAt-scritto.now().Unix() < 300 {
-		if tokens, err = refreshConnectionTokens(ctx, service, tokens); err != nil {
-			return "", err
-		}
-		if err := scritto.secrets.Save(connectionID, tokens.kept()); err != nil {
-			return "", err
-		}
-	}
-	return authorizationOf(service, tokens), nil
+	return tokens, true, secret, json.Unmarshal([]byte(kept), &tokens)
 }
 
 func (scritto *Scritto) ReadTodoScreen(listID *string) (TodoScreen, error) {

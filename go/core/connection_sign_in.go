@@ -58,6 +58,19 @@ type connectionTokens struct {
 
 const signedInTokenPrefix = "oauth:"
 
+// needRenewing: the access token runs out in less than five minutes.
+func (tokens connectionTokens) needRenewing(now time.Time) bool {
+	return tokens.ExpiresAt != 0 && tokens.ExpiresAt-now.Unix() < 300
+}
+
+// connectAgain ends what Scritto says when only signing in again (or a new token) brings the connection back.
+const connectAgain = "Connect again."
+
+// NeedsReconnecting: the connection's last problem is one only signing in again, or a new token, fixes.
+func NeedsReconnecting(problem string) bool {
+	return strings.HasSuffix(strings.ToLower(problem), strings.ToLower(connectAgain))
+}
+
 // CanSignInTo is whether this build can sign in to the service in the browser.
 func CanSignInTo(service string) bool {
 	switch service {
@@ -171,16 +184,16 @@ func refreshConnectionTokens(ctx context.Context, service string, tokens connect
 		name, tokenAddress, clientID = "GitHub", "https://github.com/login/oauth/access_token", githubClientID
 	}
 	if name == "" || tokens.RefreshToken == "" {
-		return tokens, errors.New("The sign-in ran out. Connect again.")
+		return tokens, errors.New("The sign-in ran out. " + connectAgain)
 	}
 	answer, err := postForm(ctx, refreshAddresses(tokenAddress), url.Values{"client_id": {clientID},
 		"refresh_token": {tokens.RefreshToken}, "grant_type": {"refresh_token"}})
 	if err != nil {
-		return tokens, fmt.Errorf("%s can't be reached.", name)
+		return tokens, serviceUnreachable{name}
 	}
 	fresh := tokensIn(answer)
 	if fresh.AccessToken == "" {
-		return tokens, fmt.Errorf("%s ended the sign-in. Connect again.", name)
+		return tokens, fmt.Errorf("%s ended the sign-in. %s", name, connectAgain)
 	}
 	if fresh.RefreshToken == "" {
 		fresh.RefreshToken = tokens.RefreshToken

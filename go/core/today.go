@@ -15,8 +15,10 @@ type TodayScreen struct {
 	DateTitle string `json:"dateTitle"`
 	Summary   string `json:"summary"`
 	// NotSent are emails that couldn't be sent, shown first.
-	NotSent  []NotSentEmail `json:"notSent"`
-	NeedsYou []TodaySection `json:"needsYou"`
+	NotSent []NotSentEmail `json:"notSent"`
+	// SignedOut are connections that need signing in again (or a new token), shown after NotSent.
+	SignedOut []SignedOutConnection `json:"signedOut"`
+	NeedsYou  []TodaySection        `json:"needsYou"`
 	// NoReplyYet are sent emails nobody replied to in the days the person chose.
 	NoReplyYet []NoReplyYet `json:"noReplyYet"`
 	// NewSenders are senders to allow or block, shown after the other sections.
@@ -74,6 +76,14 @@ func planDetail(row *PlanRow, kind string, senderName sql.NullString, service st
 	if senderName.Valid {
 		row.Detail += " · from " + senderName.String
 	}
+}
+
+type SignedOutConnection struct {
+	ConnectionID string `json:"connectionId"`
+	Service      string `json:"service"`
+	// Name is "GitHub".
+	Name    string `json:"name"`
+	Problem string `json:"problem"`
 }
 
 type NotSentEmail struct {
@@ -184,6 +194,9 @@ func readTodayScreen(runner sqlRunner, now time.Time) (TodayScreen, error) {
 	if today.NotSent, err = readNotSentEmails(runner); err != nil {
 		return today, err
 	}
+	if today.SignedOut, err = readSignedOutConnections(runner); err != nil {
+		return today, err
+	}
 	if today.NoReplyYet, err = readNoReplyYet(runner, now.Unix(), now); err != nil {
 		return today, err
 	}
@@ -228,7 +241,7 @@ func keepRows[Row any](rows []Row, keep func(Row) bool) []Row {
 }
 
 func (today TodayScreen) thingsNeedingYou() int {
-	count := len(today.NotSent) + len(today.NoReplyYet) + len(today.NewSenders) + len(today.TodosAndReminders)
+	count := len(today.NotSent) + len(today.SignedOut) + len(today.NoReplyYet) + len(today.NewSenders) + len(today.TodosAndReminders)
 	for _, section := range today.NeedsYou {
 		count += len(section.Rows)
 	}
@@ -371,6 +384,20 @@ func greeting(runner sqlRunner, now time.Time) (string, error) {
 		return partOfDay + ", " + words[0], nil
 	}
 	return partOfDay, nil
+}
+
+// readSignedOutConnections are the connections whose last sync ended in a problem only reconnecting fixes.
+func readSignedOutConnections(runner sqlRunner) ([]SignedOutConnection, error) {
+	connections, err := queryAll(runner, func(rows *sql.Rows) (SignedOutConnection, error) {
+		var connection SignedOutConnection
+		err := rows.Scan(&connection.ConnectionID, &connection.Service, &connection.Problem)
+		if service, found := serviceWithID(connection.Service); found == nil {
+			connection.Name = service.Name
+		}
+		return connection, err
+	}, `SELECT id, service, sync_problem FROM connections
+         WHERE sync_problem IS NOT NULL AND server_address != 'demo' ORDER BY created_at`)
+	return keepRows(connections, func(connection SignedOutConnection) bool { return NeedsReconnecting(connection.Problem) }), err
 }
 
 func readNotSentEmails(runner sqlRunner) ([]NotSentEmail, error) {

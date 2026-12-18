@@ -151,6 +151,7 @@ func (scritto *Scritto) ReadWorkItem(ctx context.Context, todoID string) (*WorkI
 	}
 	authorization, canWrite, err := scritto.connectionAccess(ctx, imported.connectionID, imported.service)
 	if err != nil {
+		scritto.noteSignedOut(imported.connectionID, err)
 		return nil, err
 	}
 	item, err := fetchWorkItem(ctx, imported, authorization)
@@ -226,6 +227,15 @@ func readWorkItemCopy(runner sqlRunner, todoID string) (*WorkItem, error) {
 	return &item, json.Unmarshal([]byte(kept), &item)
 }
 
+// noteSignedOut keeps on the connection a problem only reconnecting fixes, so Overview and Connections show it.
+func (scritto *Scritto) noteSignedOut(connectionID string, err error) {
+	if text := err.Error(); NeedsReconnecting(text) {
+		if recordSyncResult(scritto.changes, connectionID, &text) == nil {
+			scritto.announceChange()
+		}
+	}
+}
+
 // connectionAccess is the connection's authorization, and whether it may write.
 func (scritto *Scritto) connectionAccess(ctx context.Context, connectionID string, service string) (string, bool, error) {
 	authorization, err := scritto.connectionAuthorization(ctx, connectionID, service)
@@ -290,6 +300,7 @@ func (scritto *Scritto) importedWithWriteAccess(ctx context.Context, todoID stri
 	}
 	authorization, canWrite, err := scritto.connectionAccess(ctx, imported.connectionID, imported.service)
 	if err != nil {
+		scritto.noteSignedOut(imported.connectionID, err)
 		return imported, "", err
 	}
 	if !canWrite {

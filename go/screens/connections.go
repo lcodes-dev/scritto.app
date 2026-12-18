@@ -112,60 +112,136 @@ func aiAppsRow() {
 	})
 }
 
-// connectedService: one line on what it is and where its items go, with Sync now and Disconnect in its menu.
+// connectedService: one line on what it is and where its items go, with Sync now, Reconnect and Disconnect
+// in its menu. When the sign-in ended or the token was refused, Reconnect shows beside the menu too.
 func connectedService(row core.ConnectionRow) {
 	isMenuOpen := ui.NewSignal(false)
 	isSigningIn := ui.NewSignal(false)
 	userCode := ui.NewSignal("")
 	signInProblem := ui.NewSignal("")
-	ui.Row().Style(rowBorder(), s.Gap(12), s.Padding(12, 16)).Children(func() {
-		serviceTile(row.Service, row.Name)
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-			nameAndDetailLine(row.Name, row.Detail)
-			ui.Text(row.Imports+" → To-do").Style(textStyle(12.5, colors.mutedForeground), s.SingleLine(true))
-			if row.SyncProblem != "" {
-				ui.Text(row.SyncProblem).Style(textStyle(12.5, colors.destructive))
-			}
-			if row.NeedsSignIn {
-				ui.Text("Sign in again to let Scritto tick off, comment and complete items in " + row.Name + ".").Style(textStyle(12.5, colors.warn))
-				problemText(signInProblem, s.Of())
-			}
-		})
-		if row.NeedsSignIn {
-			ui.Dynamic(func() {
-				label := "Sign in again"
-				if isSigningIn.Get() {
-					label = "Waiting…"
-				}
-				button(label, func() {
-					signInInBrowser(row.Service, row.ConnectionID, isSigningIn, userCode, signInProblem, func() {})
-				},
-					buttonOptions{hint: "Sign in with " + row.Name + " in your browser, allowing Scritto to write"})
-			})
+	isTokenOpen := ui.NewSignal(false)
+	token := ui.NewSignal("")
+	isChecking := ui.NewSignal(false)
+	tokenProblem := ui.NewSignal("")
+	afterChange := func() {
+		readConnectionsAndAiApps()
+		store.readScreensOnDisplay()
+	}
+	reconnect := func() {
+		if row.CanSignIn {
+			signInInBrowser(row.Service, row.ConnectionID, isSigningIn, userCode, signInProblem, func() {})
+		} else {
+			isTokenOpen.Set(true)
 		}
-		trigger := popupTrigger("More for "+row.Name, "more", bordered, isMenuOpen, true)
-		menuPopover(trigger, isMenuOpen, 280, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4}, func(close func()) {
-			menuRow("Sync now", func() {
-				close()
-				store.inBackground(func() error { return store.scritto.SyncConnection(store.ctx, row.ConnectionID) }, func(string) {
-					readConnectionsAndAiApps()
-					store.readScreensOnDisplay()
-				})
+	}
+	reconnectWithToken := func() {
+		if isChecking.Peek() {
+			return
+		}
+		isChecking.Set(true)
+		typed := token.Peek()
+		store.inBackground(func() error { return store.scritto.ReconnectWithToken(store.ctx, row.ConnectionID, typed) }, func(found string) {
+			isChecking.Set(false)
+			tokenProblem.Set(found)
+			if found == "" {
+				isTokenOpen.Set(false)
+				token.Set("")
+			}
+			afterChange()
+		})
+	}
+	ui.Column().Style(rowBorder()).Children(func() {
+		ui.Row().Style(s.Gap(12), s.Padding(12, 16)).Children(func() {
+			serviceTile(row.Service, row.Name)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+				nameAndDetailLine(row.Name, row.Detail)
+				ui.Text(row.Imports+" → To-do").Style(textStyle(12.5, colors.mutedForeground), s.SingleLine(true))
+				if row.SyncProblem != "" {
+					ui.Text(row.SyncProblem).Style(textStyle(12.5, colors.destructive))
+				}
+				if row.NeedsSignIn {
+					ui.Text("Sign in again to let Scritto tick off, comment and complete items in " + row.Name + ".").Style(textStyle(12.5, colors.warn))
+				}
+				problemText(signInProblem, s.Of())
 			})
-			if row.Service == "jira" {
-				menuRow("Ask again which step completes issues", func() {
-					close()
-					reportProblem(store.scritto.ForgetJiraSteps())
+			if row.NeedsSignIn || row.NeedsReconnecting {
+				ui.Dynamic(func() {
+					label, hint := "Reconnect", "Sign in with "+row.Name+" in your browser again"
+					if row.NeedsSignIn {
+						label, hint = "Sign in again", "Sign in with "+row.Name+" in your browser, allowing Scritto to write"
+					}
+					if !row.CanSignIn {
+						hint = "Paste a new " + row.Name + " token"
+					}
+					if isSigningIn.Get() {
+						label = "Waiting…"
+					}
+					button(label, reconnect, buttonOptions{look: primary, hint: hint})
 				})
 			}
-			menuRow("Disconnect", func() {
-				close()
-				reportProblem(store.scritto.RemoveConnection(row.ConnectionID))
-				readConnectionsAndAiApps()
-				store.readScreensOnDisplay()
+			trigger := popupTrigger("More for "+row.Name, "more", bordered, isMenuOpen, true)
+			menuPopover(trigger, isMenuOpen, 280, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 4}, func(close func()) {
+				menuRow("Sync now", func() {
+					close()
+					store.inBackground(func() error { return store.scritto.SyncConnection(store.ctx, row.ConnectionID) }, func(string) { afterChange() })
+				})
+				if !row.IsDemo {
+					menuRow("Reconnect", func() {
+						close()
+						reconnect()
+					})
+				}
+				if row.Service == "jira" {
+					menuRow("Ask again which step completes issues", func() {
+						close()
+						reportProblem(store.scritto.ForgetJiraSteps())
+					})
+				}
+				menuRow("Disconnect", func() {
+					close()
+					reportProblem(store.scritto.RemoveConnection(row.ConnectionID))
+					afterChange()
+				})
+			})
+		})
+		ui.Show(func() bool { return userCode.Get() != "" }, func() {
+			ui.Column().Style(rowBorder(), s.Gap(4), s.Padding(12, 16)).Children(func() {
+				ui.Text("Type this code on GitHub's page. It's copied, so you can paste it.").Style(textStyle(12.5, colors.mutedForeground))
+				ui.Text(userCode.Get).Style(s.FontSize(22), s.FontWeight(s.Semibold), s.TextColor(colors.foreground), s.LetterSpacing(2))
+			})
+		})
+		ui.Show(isTokenOpen.Get, func() {
+			ui.Column().Style(rowBorder(), s.Gap(12), s.Padding(12, 16)).Children(func() {
+				field("New "+row.Name+" token", token, "", true, reconnectWithToken)
+				if service, found := serviceToAddFor(row.Service); found {
+					ui.Row().Children(func() {
+						button("Make a token in your "+row.Name+" settings", func() { ui.Current().OpenURL(service.TokenPage) }, buttonOptions{look: quiet, icon: "arrow"})
+					})
+				}
+				problemText(tokenProblem, s.Of())
+				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+					button("Cancel", func() { isTokenOpen.Set(false); tokenProblem.Set("") }, buttonOptions{})
+					ui.Dynamic(func() {
+						label := "Reconnect"
+						if isChecking.Get() {
+							label = "Checking…"
+						}
+						button(label, reconnectWithToken, buttonOptions{look: confirm})
+					})
+				})
 			})
 		})
 	})
+}
+
+// serviceToAddFor is the service's token page and the rest, for a token asked again.
+func serviceToAddFor(service string) (core.Service, bool) {
+	for _, known := range core.Services {
+		if known.ID == service {
+			return known, true
+		}
+	}
+	return core.Service{}, false
 }
 
 // signInInBrowser signs in to the service in the browser: a new connection, or the connection again
