@@ -8,11 +8,12 @@ Read `blood/PLAN.md` first. Commit and push all work, designs and plans to `bloo
 A new session may open on another branch and has no Blood compiler. Run:
 
 ```sh
-git fetch origin blood && git checkout -B blood --track origin/blood
+git fetch origin blood && git checkout -B blood FETCH_HEAD
 blood/tools/setup-linux.sh
 ```
 
 Do the checkout only in a fresh clone: it replaces a local `blood` branch.
+Push with `git push origin blood`, and pull first, since several sessions may work on the branch.
 
 The script installs the pinned Blood version, Clang 19, wgpu-native and a software Vulkan driver, then
 compiles, tests and renders a small window. It is safe to run again. `--check` only runs the checks.
