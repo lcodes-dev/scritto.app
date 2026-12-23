@@ -1,0 +1,5 @@
+Package {
+    name: "smoke"
+    entry: "smoke.main"
+    deps: [Dep { name: "ui", allow_ffi: true }]
+}

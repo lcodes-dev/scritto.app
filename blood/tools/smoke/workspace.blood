@@ -1,0 +1,7 @@
+/// Not part of Scritto: setup-linux.sh builds this to prove the toolchain and the ui library work.
+/// The script puts Blood's own packages in pkg/. As a fetched dependency, ui 0.0.19 does not build
+/// on Linux: https://github.com/anomalyco/blood/issues/229
+Workspace {
+    toolchain: "0.0.19"
+    members: ["app", "pkg/abi", "pkg/verify", "pkg/ui", "pkg/ui/authority", "pkg/ui/doc", "pkg/ui/handoff", "pkg/ui/render_plan", "pkg/ui/tokens"]
+}
