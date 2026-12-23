@@ -1,0 +1,56 @@
+[
+ {
+  "id": "01m93ygcdq02q57xjgg8c5vm5z",
+  "number": 1,
+  "label": "Captured",
+  "saved_at": "2026-12-05T20:32:09.143Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93ygcdq02q57xjgg8c5vm5z/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93ygcdq02q57xjgg8c5vm5z/screenshot"
+ },
+ {
+  "id": "01m93zq6qwx8e3ahhdn9efesza",
+  "number": 2,
+  "label": "Changed Hide the TODO parser wording in Notes",
+  "saved_at": "2026-12-05T20:53:21.276Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93zq6qwx8e3ahhdn9efesza/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93zq6qwx8e3ahhdn9efesza/screenshot"
+ },
+ {
+  "id": "01m943998cfqgvqwmfwrzanr48",
+  "number": 3,
+  "label": "yes match them",
+  "saved_at": "2026-12-05T21:55:39.404Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m943998cfqgvqwmfwrzanr48/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m943998cfqgvqwmfwrzanr48/screenshot"
+ },
+ {
+  "id": "01m944npn27ee2npx76sa8axep",
+  "number": 4,
+  "label": "Changed Use one linked-items panel on every detail view",
+  "saved_at": "2026-12-05T22:19:54.914Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944npn27ee2npx76sa8axep/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944npn27ee2npx76sa8axep/screenshot"
+ },
+ {
+  "id": "01m944v0awmy4swygsxnkyyd05",
+  "number": 5,
+  "label": "Changed Show counts only on Today and Inbox",
+  "saved_at": "2026-12-05T22:22:48.668Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944v0awmy4swygsxnkyyd05/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944v0awmy4swygsxnkyyd05/screenshot"
+ },
+ {
+  "id": "01m944wk23r6g6qgbh9w61mbk6",
+  "number": 6,
+  "label": "Changed Keep one compose button in the shell",
+  "saved_at": "2026-12-05T22:23:40.611Z",
+  "current": true,
+  "html": "http://127.0.0.1:35890/versions/01m944wk23r6g6qgbh9w61mbk6/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944wk23r6g6qgbh9w61mbk6/screenshot"
+ }
+]

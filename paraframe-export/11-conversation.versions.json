@@ -1,0 +1,101 @@
+[
+ {
+  "id": "01m93yftdeh6f1s9wbhk95686b",
+  "number": 1,
+  "label": "Captured",
+  "saved_at": "2026-12-05T20:31:50.702Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93yftdeh6f1s9wbhk95686b/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93yftdeh6f1s9wbhk95686b/screenshot"
+ },
+ {
+  "id": "01m93zkcjeec3d5n91eykhv0m3",
+  "number": 2,
+  "label": "Changed Put the thread on one surface",
+  "saved_at": "2026-12-05T20:51:16.174Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93zkcjeec3d5n91eykhv0m3/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93zkcjeec3d5n91eykhv0m3/screenshot"
+ },
+ {
+  "id": "01m93zkyg93q0qjxxwftjjvhzy",
+  "number": 3,
+  "label": "Changed Make the conversation toolbar neutral",
+  "saved_at": "2026-12-05T20:51:34.537Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93zkyg93q0qjxxwftjjvhzy/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93zkyg93q0qjxxwftjjvhzy/screenshot"
+ },
+ {
+  "id": "01m93zmv1hvc7sp1ker2r14ebs",
+  "number": 4,
+  "label": "Changed Enlarge collapsed message previews",
+  "saved_at": "2026-12-05T20:52:03.761Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93zmv1hvc7sp1ker2r14ebs/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93zmv1hvc7sp1ker2r14ebs/screenshot"
+ },
+ {
+  "id": "01m94399897kx82gpx22we04fw",
+  "number": 5,
+  "label": "yes match them",
+  "saved_at": "2026-12-05T21:55:39.401Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m94399897kx82gpx22we04fw/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m94399897kx82gpx22we04fw/screenshot"
+ },
+ {
+  "id": "01m944npkm5cf7f86ry3ckvmjv",
+  "number": 6,
+  "label": "Changed Use one linked-items panel on every detail view",
+  "saved_at": "2026-12-05T22:19:54.868Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944npkm5cf7f86ry3ckvmjv/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944npkm5cf7f86ry3ckvmjv/screenshot"
+ },
+ {
+  "id": "01m944pcndw51k5j7was0h9xkx",
+  "number": 7,
+  "label": "Changed Cut the conversation toolbar to Done, Later, Add",
+  "saved_at": "2026-12-05T22:20:17.453Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944pcndw51k5j7was0h9xkx/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944pcndw51k5j7was0h9xkx/screenshot"
+ },
+ {
+  "id": "01m944v099qev7q6fbvndn7vb0",
+  "number": 8,
+  "label": "Changed Show counts only on Today and Inbox",
+  "saved_at": "2026-12-05T22:22:48.617Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944v099qev7q6fbvndn7vb0/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944v099qev7q6fbvndn7vb0/screenshot"
+ },
+ {
+  "id": "01m944wk0fysqkzvfea9j07dsx",
+  "number": 9,
+  "label": "Changed Keep one compose button in the shell",
+  "saved_at": "2026-12-05T22:23:40.559Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944wk0fysqkzvfea9j07dsx/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944wk0fysqkzvfea9j07dsx/screenshot"
+ },
+ {
+  "id": "01m945ejw5gmaa2m20j3eqw6jt",
+  "number": 10,
+  "label": "Changed Give Conversation its own header",
+  "saved_at": "2026-12-05T22:33:30.245Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m945ejw5gmaa2m20j3eqw6jt/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m945ejw5gmaa2m20j3eqw6jt/screenshot"
+ },
+ {
+  "id": "01m945fq5eqy4tdna7swfd7asw",
+  "number": 11,
+  "label": "Changed Place the composer under the last message",
+  "saved_at": "2026-12-05T22:34:07.406Z",
+  "current": true,
+  "html": "http://127.0.0.1:35890/versions/01m945fq5eqy4tdna7swfd7asw/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m945fq5eqy4tdna7swfd7asw/screenshot"
+ }
+]

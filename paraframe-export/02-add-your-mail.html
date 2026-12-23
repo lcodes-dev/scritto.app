@@ -1,0 +1,78 @@
+<style>
+@namespace svg url("http://www.w3.org/2000/svg");
+@layer paraframe-browser-defaults {
+:not(svg, svg *, svg|*), :not(svg *)::before, :not(svg *)::after { all: revert; }
+svg:not(svg *) { display: revert; max-width: revert; flex-shrink: revert; box-sizing: revert; margin: revert; padding: revert; border: revert; }
+}
+
+
+
+
+
+
+:is(:root, [data-pf-html]) { color-scheme: light dark; --wall: light-dark(#d9e1ea,#07080a); --panel: light-dark(#f6f7f9,#141518); --card: light-dark(#ffffff,#1b1d21); --ink: light-dark(#111318,#eceef2); --mute: light-dark(#6b717c,#8d939e); --faint: light-dark(#9aa0aa,#5f656f); --line: light-dark(rgba(17,19,24,.08),rgba(255,255,255,.08)); --hov: light-dark(rgba(17,19,24,.045),rgba(255,255,255,.055)); --acc: #2f6bff; --accs: light-dark(#ebf1ff,#18223d); --acct: light-dark(#1f56e0,#8fb0ff); --sh: 0 1px 2px rgba(0,0,0,.05),0 4px 14px -6px rgba(0,0,0,.08); }
+:is(:root, [data-pf-html])[data-theme="light"] { color-scheme: light; }
+* { box-sizing: border-box; min-width: 0px; }
+[data-pf-body] { background: var(--wall); margin: 0px; background-image: radial-gradient(1200px 600px at 10% -10%, light-dark(rgb(238, 243, 249), rgb(19, 35, 61)), transparent 60%), radial-gradient(900px 600px at 100% 110%, light-dark(rgb(227, 236, 240), rgb(15, 42, 42)), transparent 60%); color: var(--ink); font: 13.5px / 1.5 Geist, Inter, -apple-system, "Segoe UI", Ubuntu, sans-serif; overflow-x: clip; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0px; background: none; padding: 0px; }
+:is(:focus-visible, [data-pf-focus-visible]) { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 6px; }
+svg.i { width: 17px; height: 17px; flex: 0 0 auto; stroke: currentcolor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 14px max(3vw, 14px); }
+.stage { padding: 0px max(3vw, 14px) 28px; }
+.win { max-width: 1360px; margin: 0px auto; height: min(840px, -84px + 100vh); min-height: 600px; border-radius: 14px; border: 1px solid light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.1)); box-shadow: rgba(0, 0, 0, 0.35) 0px 30px 80px -24px, rgba(0, 0, 0, 0.05) 0px 0px 0px 0.5px; display: grid; grid-template-columns: 236px minmax(0px, 1fr); overflow: hidden; position: relative; background: var(--panel); }
+.b { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0px 12px; border-radius: 8px; font-weight: 500; white-space: nowrap; background: var(--card); border: 1px solid var(--line); box-shadow: rgba(0, 0, 0, 0.03) 0px 1px 1px; }
+.b:is(:hover, [data-pf-hover]) { background: var(--hov); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
+.lbl { font-size: 12.5px; font-weight: 600; color: var(--faint); margin: 0px 4px 8px; display: flex; gap: 8px; align-items: center; }
+.pv { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0px 8px; border-radius: 6px; background: var(--accs); color: var(--acct); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.pv svg { width: 13px; height: 13px; }
+.lbl { font-size: 12px; font-weight: 600; color: var(--faint); margin: 0px 4px 8px; min-height: 20px; }
+:is(:root, [data-pf-html]) { --wall: light-dark(#ebe4da,#0c0b0a); --panel: light-dark(#f8f5f0,#161513); --card: light-dark(#fffdf9,#1f1d1a); --ink: light-dark(#201d19,#f1ece5); --mute: light-dark(#6f685e,#a69e93); --faint: light-dark(#a59d91,#6f685f); --line: light-dark(rgba(80,55,25,.10),rgba(255,240,220,.08)); --hov: light-dark(rgba(110,80,40,.05),rgba(255,240,220,.05)); --acc: light-dark(#3d5bd6,#6f8cf0); --accs: light-dark(#edf0fb,#1d2238); --acct: light-dark(#2f49b8,#aebcf6); --note: light-dark(#8b5fbf,#b996e6); --sh: 0 1px 1px rgba(70,45,15,.04),0 8px 24px -14px rgba(70,45,15,.22); --fh: Newsreader,Georgia,serif; --fb: Geist,Inter,-apple-system,"Segoe UI",Ubuntu,sans-serif; --fhw: 600; --g1: light-dark(#f6dcc4,#2a1a14); --g2: light-dark(#d6e3d4,#0f2220); --g3: light-dark(#e9e1f3,#1a1426); --rad: 18px; }
+[data-pf-body] { background: var(--wall); background-image: radial-gradient(900px 520px at 8% -8%,var(--g1),transparent 62%),radial-gradient(800px 600px at 100% 105%,var(--g2),transparent 60%),radial-gradient(700px 500px at 70% 0%,var(--g3),transparent 60%); font-family: var(--fb); letter-spacing: -0.003em; }
+.win { border-radius: var(--rad); border-color: light-dark(rgba(60, 40, 15, 0.14), rgba(255, 240, 220, 0.1)); box-shadow: rgba(70, 40, 10, 0.42) 0px 50px 110px -40px, rgba(70, 40, 10, 0.2) 0px 12px 30px -18px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0px 8px 12px; font: 600 18px/1 var(--fh); letter-spacing: -0.01em; }
+.brand i { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(140deg,var(--acc),var(--note)); display: grid; place-items: center; color: rgb(255, 255, 255); font: italic 600 14px/1 var(--fh); }
+.lbl { font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); margin: 0px 6px 9px; }
+.card { border-radius: 16px; border-color: var(--line); box-shadow: var(--sh); background: var(--card); }
+.b { border-radius: 9px; border-color: var(--line); background: var(--card); }
+.hd h2, .hero2 h1, .rdh h1, .nttl, .plan h2, .nedit h2, .brand { font-weight: var(--fhw) !important; }
+.top { gap: 10px; }
+[data-pf-html].cap .top { display: none !important; }
+[data-pf-html].cap .stage { padding: 0px !important; }
+[data-pf-html].cap .win { max-width: none !important; height: 100vh !important; min-height: 0px !important; border: 0px !important; border-radius: 0px !important; box-shadow: none !important; }
+[data-pf-html].cap [data-pf-body] { overflow: hidden; }
+.fr { height: 100%; overflow: auto; background: var(--panel); display: flex; justify-content: center; }
+.fr .in { width: min(560px, 100%); padding: clamp(40px, 12vh, 110px) 24px 40px; }
+.fr .brand { margin-bottom: 26px; }
+.fr h1 { font-family: var(--serif,inherit); font-size: 34px; line-height: 1.1; margin: 0px 0px 10px; letter-spacing: -0.01em; }
+.fr .sub { font-size: 15px; }
+.fr .row2 { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.fr .row2 .sp { flex: 1 1 0%; }
+.fr .pv { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.fr .pv:first-child { border-top: 0px; }
+.fr .pv b { font-weight: 600; display: block; }
+.fr .pv small { color: var(--mute); font-size: 13px; }
+.fr .pv .i { width: 18px; height: 18px; color: var(--mute); }
+.fr .pv .chev { margin-left: auto; transform: rotate(-90deg); }
+.fr .foot { color: var(--mute); font-size: 13.5px; }
+html { font-size: 16px; }
+body { margin: 0px; background-color: rgb(235, 228, 218); }
+html, body { height: 100%; }
+html { scrollbar-width: none; }
+</style>
+<div data-pf-html="" lang="en" class="cap" data-theme="light"><div data-pf-body="">
+<div class="top" style="; display: none !important;"></div>
+<div class="stage" id="stage"><style style="; display: none !important;"></style><div class="win" style="grid-template-columns:1fr"><div class="fr"><div class="in"><div class="brand"><i>s</i>Scritto</div><h1>Add your mail</h1><p class="sub">Your mail stays on this computer, searchable and readable offline. Add an account to start.</p><div class="lbl">Choose your mail provider</div><section class="card"><div class="pv"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6"></path></svg><div><b>Gmail</b><small>Sign in with Google in your browser</small></div><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></div><div class="pv"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6"></path></svg><div><b>Outlook</b><small>Sign in with Microsoft in your browser</small></div><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></div><div class="pv"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6"></path></svg><div><b>iCloud</b><small>With an app-specific password</small></div><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></div><div class="pv"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6"></path></svg><div><b>Fastmail</b><small>With an app password</small></div><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></div><div class="pv"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5zM4 7l8 6 8-6"></path></svg><div><b>Other mail account</b><small>Any provider with IMAP</small></div><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></div></section><div class="row2" style="margin-top:22px"><span class="foot">Just looking around? Try Scritto with made-up mail.</span><span class="sp"></span><button class="b">Try with demo mail</button></div></div></div></div></div>
+
+
+
+</div></div>
+<style data-pf-fonts>
+@font-face { font-family: Geist; font-style: normal; font-weight: 400; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Geist; font-style: normal; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Geist; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Geist; font-style: normal; font-weight: 700; font-display: swap; src: url("http://localhost:52710/assets/9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Newsreader; font-style: italic; font-weight: 500; font-display: swap; src: url("http://localhost:52710/assets/fe65f59a337809f2045ab68da309d4d8b26a1eb637de4dc366a96b557f46ecac.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 600; font-display: swap; src: url("http://localhost:52710/assets/01817351be3edfc1714fe6d60ddea6a22a169a5ebd033b50c7f9495e5d9c386a.woff2") format("woff2"); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+</style>

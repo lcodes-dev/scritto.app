@@ -1,0 +1,74 @@
+[
+ {
+  "id": "01m93yg5eb30ktrwthgg2p28rx",
+  "number": 1,
+  "label": "Captured",
+  "saved_at": "2026-12-05T20:32:01.995Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93yg5eb30ktrwthgg2p28rx/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93yg5eb30ktrwthgg2p28rx/screenshot"
+ },
+ {
+  "id": "01m93zn2xm5gyzkgg87pmmg450",
+  "number": 2,
+  "label": "Changed Match the to-do and note detail titles",
+  "saved_at": "2026-12-05T20:52:11.828Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m93zn2xm5gyzkgg87pmmg450/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m93zn2xm5gyzkgg87pmmg450/screenshot"
+ },
+ {
+  "id": "01m943998b4xk42br95trr2gh9",
+  "number": 3,
+  "label": "yes match them",
+  "saved_at": "2026-12-05T21:55:39.403Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m943998b4xk42br95trr2gh9/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m943998b4xk42br95trr2gh9/screenshot"
+ },
+ {
+  "id": "01m944nabr2tttszpq3hd438zb",
+  "number": 4,
+  "label": "Changed Merge reminders and snooze into to-dos",
+  "saved_at": "2026-12-05T22:19:42.328Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944nabr2tttszpq3hd438zb/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944nabr2tttszpq3hd438zb/screenshot"
+ },
+ {
+  "id": "01m944npmh5t042c783nrs1mg2",
+  "number": 5,
+  "label": "Changed Use one linked-items panel on every detail view",
+  "saved_at": "2026-12-05T22:19:54.897Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944npmh5t042c783nrs1mg2/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944npmh5t042c783nrs1mg2/screenshot"
+ },
+ {
+  "id": "01m944p5qdheqjp7mhjnaycp9a",
+  "number": 6,
+  "label": "Changed Show one source per to-do row",
+  "saved_at": "2026-12-05T22:20:10.349Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944p5qdheqjp7mhjnaycp9a/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944p5qdheqjp7mhjnaycp9a/screenshot"
+ },
+ {
+  "id": "01m944v0acy1944t883n6bk702",
+  "number": 7,
+  "label": "Changed Show counts only on Today and Inbox",
+  "saved_at": "2026-12-05T22:22:48.652Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m944v0acy1944t883n6bk702/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944v0acy1944t883n6bk702/screenshot"
+ },
+ {
+  "id": "01m944wk1g0p8rzkyvmrx03rs6",
+  "number": 8,
+  "label": "Changed Keep one compose button in the shell",
+  "saved_at": "2026-12-05T22:23:40.592Z",
+  "current": true,
+  "html": "http://127.0.0.1:35890/versions/01m944wk1g0p8rzkyvmrx03rs6/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m944wk1g0p8rzkyvmrx03rs6/screenshot"
+ }
+]

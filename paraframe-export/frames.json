@@ -1,0 +1,2927 @@
+{
+ "board": {
+  "id": "01m93yf3n2eetp5s7s3pxkbf8f",
+  "name": "Scritto",
+  "team": "Personal",
+  "link": "https://paraframe.app/boards/01m93yf3n2eetp5s7s3pxkbf8f",
+  "style": {
+   "id": "board",
+   "name": "Automatic"
+  }
+ },
+ "stacks": [
+  {
+   "id": "01m941rx3375hrbhk6dfp7qjpb",
+   "name": "To-dos, notes and mail connected, alternatives",
+   "x": 6080,
+   "y": 12289,
+   "width": 1280,
+   "height": 800,
+   "frames": [
+    "frame:8bh28zaf35",
+    "frame:wb81112s04",
+    "frame:f2xxikk3k4",
+    "frame:93z4pk42y3",
+    "frame:r9zc95skjh",
+    "frame:ityzz1zbxc"
+   ],
+   "top": "frame:wb81112s04"
+  }
+ ],
+ "board_notes": [],
+ "frames": [
+  {
+   "n": 1,
+   "file": "01-licence.html",
+   "screenshot": "01-licence.png",
+   "id": "01m93yfgc8h1ye7dz7x5kt0e7c",
+   "reference": "frame:9k0yp3omaz",
+   "title": "Licence",
+   "x": 0,
+   "y": 0,
+   "width": 1280,
+   "height": 800,
+   "row_index": 0,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=light&screen=licence"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:40.482Z",
+   "updated_at": "2026-12-05T20:31:40.482Z",
+   "version_count": 1,
+   "versions": [
+    {
+     "id": "01m93yfge24n36jk93t2am6a2d",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:40.482Z",
+     "current": true
+    }
+   ],
+   "current_version": 1,
+   "edited_after_import": false,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 2,
+   "file": "02-add-your-mail.html",
+   "screenshot": "02-add-your-mail.png",
+   "id": "01m93yfh6dtx5771n0wvbmrx4p",
+   "reference": "frame:77k76i9tdb",
+   "title": "Add your mail",
+   "x": 1440,
+   "y": 0,
+   "width": 1280,
+   "height": 800,
+   "row_index": 0,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=light&screen=welcome"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:41.316Z",
+   "updated_at": "2026-12-05T20:31:41.316Z",
+   "version_count": 1,
+   "versions": [
+    {
+     "id": "01m93yfh847xfs25jggazrhrd3",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:41.316Z",
+     "current": true
+    }
+   ],
+   "current_version": 1,
+   "edited_after_import": false,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 3,
+   "file": "03-licence-incomplete-code.html",
+   "screenshot": "03-licence-incomplete-code.png",
+   "id": "01m93ykn8phhphfaa6wndrxx0b",
+   "reference": "frame:m0zshsba1m",
+   "title": "Licence, incomplete code",
+   "x": 2880,
+   "y": 0,
+   "width": 1280,
+   "height": 800,
+   "row_index": 0,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=light&screen=licence&bad=1"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:33:56.561Z",
+   "updated_at": "2026-12-05T20:33:56.561Z",
+   "version_count": 1,
+   "versions": [
+    {
+     "id": "01m93yknahz41g3141fqemxe1w",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:33:56.561Z",
+     "current": true
+    }
+   ],
+   "current_version": 1,
+   "edited_after_import": false,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 4,
+   "file": "04-today.html",
+   "screenshot": "04-today.png",
+   "id": "01m93yfj1k3wcabnzap0mxj066",
+   "reference": "frame:h2ndlzzabg",
+   "title": "Today",
+   "x": 0,
+   "y": 1280,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 1,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:42.970Z",
+   "updated_at": "2026-12-05T22:34:19.996Z",
+   "version_count": 12,
+   "versions": [
+    {
+     "id": "01m93yfjvt5bc759rfgj5s0knx",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:42.970Z",
+     "current": false
+    },
+    {
+     "id": "01m93zmknamq5bj8hg7zz0w0q7",
+     "number": 2,
+     "label": "Changed Set the greeting in sentence case",
+     "saved_at": "2026-12-05T20:51:56.202Z",
+     "current": false
+    },
+    {
+     "id": "01m93zp5sjqr3jd1a4bwj7wyjy",
+     "number": 3,
+     "label": "Changed Keep Today's right column to times",
+     "saved_at": "2026-12-05T20:52:47.538Z",
+     "current": false
+    },
+    {
+     "id": "01m93zpmys4jftfnazsdz8w2dt",
+     "number": 4,
+     "label": "Changed Sort Coming up by time and merge the duplicate",
+     "saved_at": "2026-12-05T20:53:03.065Z",
+     "current": false
+    },
+    {
+     "id": "01m93zqrxah4pqhh8haer4btdg",
+     "number": 5,
+     "label": "Changed Use sentence-case section labels everywhere",
+     "saved_at": "2026-12-05T20:53:39.882Z",
+     "current": false
+    },
+    {
+     "id": "01m94399889c8egmr5a1mdxtv3",
+     "number": 6,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.400Z",
+     "current": false
+    },
+    {
+     "id": "01m944v088289eyq6pe9bec3y8",
+     "number": 7,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.584Z",
+     "current": false
+    },
+    {
+     "id": "01m944wjzav9h1621qdfxfh2gh",
+     "number": 8,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.522Z",
+     "current": false
+    },
+    {
+     "id": "01m9452a5t10mv8y0ad6dr0qnj",
+     "number": 9,
+     "label": "Changed Collapse new senders into one row on Today",
+     "saved_at": "2026-12-05T22:26:48.122Z",
+     "current": false
+    },
+    {
+     "id": "01m945f3dpdebsg4rcp85tkn59",
+     "number": 10,
+     "label": "Changed Make section labels outrank card sub-labels",
+     "saved_at": "2026-12-05T22:33:47.190Z",
+     "current": false
+    },
+    {
+     "id": "01m945fb4q454yyy3rbqdb172y",
+     "number": 11,
+     "label": "Changed Replace the to-do tiles with checkboxes",
+     "saved_at": "2026-12-05T22:33:55.095Z",
+     "current": false
+    },
+    {
+     "id": "01m945g3ewhdp9y8qe5e2tth9n",
+     "number": 12,
+     "label": "Changed Add day subheadings to Coming up",
+     "saved_at": "2026-12-05T22:34:19.996Z",
+     "current": true
+    }
+   ],
+   "current_version": 12,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 10,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 5,
+   "file": "05-today-medium-window.html",
+   "screenshot": "05-today-medium-window.png",
+   "id": "01m93yfkpsfg2ctjy9h5q1sgv6",
+   "reference": "frame:lnops54iji",
+   "title": "Today, medium window",
+   "x": 1440,
+   "y": 1280,
+   "width": 834,
+   "height": 1907,
+   "row_index": 1,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:44.687Z",
+   "updated_at": "2026-12-05T21:55:39.400Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfmhfd9x37ybpcppnnxbr",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:44.687Z",
+     "current": false
+    },
+    {
+     "id": "01m94399889c8egmr5a1mdxtv4",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.400Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 6,
+   "file": "06-today-narrow-window.html",
+   "screenshot": "06-today-narrow-window.png",
+   "id": "01m93yfna374s0gez5gsafzhab",
+   "reference": "frame:37mc0dolbk",
+   "title": "Today, narrow window",
+   "x": 2434,
+   "y": 1280,
+   "width": 390,
+   "height": 2014,
+   "row_index": 1,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:46.322Z",
+   "updated_at": "2026-12-05T20:31:46.322Z",
+   "version_count": 1,
+   "versions": [
+    {
+     "id": "01m93yfp4jqp3dk5ab4kejg4t6",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:46.322Z",
+     "current": true
+    }
+   ],
+   "current_version": 1,
+   "edited_after_import": false,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 7,
+   "file": "07-today-dark.html",
+   "screenshot": "07-today-dark.png",
+   "id": "01m93yfpx8xdr80crrm14vgqbw",
+   "reference": "frame:7dlhaj8p6u",
+   "title": "Today, dark",
+   "x": 2984,
+   "y": 1280,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 1,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=dark"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:48.014Z",
+   "updated_at": "2026-12-05T21:55:39.401Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfqsecq393waq48jzdwbf",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:48.014Z",
+     "current": false
+    },
+    {
+     "id": "01m94399897kx82gpx22we04fs",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.401Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 8,
+   "file": "08-today-all-clear.html",
+   "screenshot": "08-today-all-clear.png",
+   "id": "01m93ykp2z435m3kc2qqgs4dd9",
+   "reference": "frame:a5yhg6ptkh",
+   "title": "Today, all clear",
+   "x": 4424,
+   "y": 1280,
+   "width": 1280,
+   "height": 939,
+   "row_index": 1,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22today%22%7D&js=THREADS.forEach%28t%3D%3E%7Bif%28t.g%3D%3D%3D%22new%22%29t.g%3D%22people%22%3BS.done.add%28t.id%29%3BS.replied.add%28t.id%29%3Bt.unread%3D0%3BmarkHandled%28t.id%29%7D%29%3BS.todos.forEach%28x%3D%3Ex.done%3Dtrue%29%3BS.rems%3D%5B%5D%3B&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:33:57.494Z",
+   "updated_at": "2026-12-05T21:55:39.405Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykp7p8yn7e2tkqp7vjs6k",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:33:57.494Z",
+     "current": false
+    },
+    {
+     "id": "01m943998dq9z6ek259nx38kst",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.405Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 9,
+   "file": "09-inbox.html",
+   "screenshot": "09-inbox.png",
+   "id": "01m93yfrjbek07raqsfp5hh5nn",
+   "reference": "frame:xjf1zzxcua",
+   "title": "Inbox",
+   "x": 0,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:48.877Z",
+   "updated_at": "2026-12-05T22:34:58.862Z",
+   "version_count": 13,
+   "versions": [
+    {
+     "id": "01m93yfrmdj882eyh91r1c2fvf",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:48.877Z",
+     "current": false
+    },
+    {
+     "id": "01m93zncqdezc8wjybhja96x95",
+     "number": 2,
+     "label": "Changed Space the inbox subject separator",
+     "saved_at": "2026-12-05T20:52:21.869Z",
+     "current": false
+    },
+    {
+     "id": "01m93znmg8dxwhqjhx8red6hmy",
+     "number": 3,
+     "label": "Changed Use one verb for bundle actions",
+     "saved_at": "2026-12-05T20:52:29.832Z",
+     "current": false
+    },
+    {
+     "id": "01m93zqmdtaert8vbsj8b1qvwz",
+     "number": 4,
+     "label": "Changed Replace the pin emoji with the line icon",
+     "saved_at": "2026-12-05T20:53:35.290Z",
+     "current": false
+    },
+    {
+     "id": "01m93zqrxs367cpe5agj05dd8z",
+     "number": 5,
+     "label": "Changed Use sentence-case section labels everywhere",
+     "saved_at": "2026-12-05T20:53:39.897Z",
+     "current": false
+    },
+    {
+     "id": "01m94399897kx82gpx22we04ft",
+     "number": 6,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.401Z",
+     "current": false
+    },
+    {
+     "id": "01m944v08thq9mz46zrpkas41d",
+     "number": 7,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.602Z",
+     "current": false
+    },
+    {
+     "id": "01m944wjzyz3krwxmcjfztsydr",
+     "number": 8,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.542Z",
+     "current": false
+    },
+    {
+     "id": "01m9452a6axf7w12kch4z43kkg",
+     "number": 9,
+     "label": "Changed Collapse new senders into one row on Today",
+     "saved_at": "2026-12-05T22:26:48.138Z",
+     "current": false
+    },
+    {
+     "id": "01m945evesv8yea5knkd6svsd5",
+     "number": 10,
+     "label": "Changed Drop the duplicate header search",
+     "saved_at": "2026-12-05T22:33:39.033Z",
+     "current": false
+    },
+    {
+     "id": "01m945f3ejgx61kye8xk124rh8",
+     "number": 11,
+     "label": "Changed Make section labels outrank card sub-labels",
+     "saved_at": "2026-12-05T22:33:47.218Z",
+     "current": false
+    },
+    {
+     "id": "01m945gh8aw0yg5h1bvp73d1z3",
+     "number": 12,
+     "label": "Changed Use one name for bundles",
+     "saved_at": "2026-12-05T22:34:34.122Z",
+     "current": false
+    },
+    {
+     "id": "01m945h9de4eegyjt2f8xptwdq",
+     "number": 13,
+     "label": "Changed Separate the unread dot from account dots",
+     "saved_at": "2026-12-05T22:34:58.862Z",
+     "current": true
+    }
+   ],
+   "current_version": 13,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 11,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 10,
+   "file": "10-inbox-bundles-open.html",
+   "screenshot": "10-inbox-bundles-open.png",
+   "id": "01m93yfsdr65qpx8meb09e14ce",
+   "reference": "frame:jdx8qiggnh",
+   "title": "Inbox, bundles open",
+   "x": 1440,
+   "y": 3774,
+   "width": 1280,
+   "height": 832,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22showN%22%3A+true%2C+%22showL%22%3A+true%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:49.757Z",
+   "updated_at": "2026-12-05T21:55:39.401Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfsfx3jgj7k9pm57j16jh",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:49.757Z",
+     "current": false
+    },
+    {
+     "id": "01m94399897kx82gpx22we04fv",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.401Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 11,
+   "file": "11-conversation.html",
+   "screenshot": "11-conversation.png",
+   "id": "01m93yftbm2by48fm6kkscd5dp",
+   "reference": "frame:m586yx3s7b",
+   "title": "Conversation",
+   "x": 2880,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22det%22%3A+true%2C+%22sel%22%3A+%22t1%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:50.702Z",
+   "updated_at": "2026-12-05T22:34:07.406Z",
+   "version_count": 11,
+   "versions": [
+    {
+     "id": "01m93yftdeh6f1s9wbhk95686b",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:50.702Z",
+     "current": false
+    },
+    {
+     "id": "01m93zkcjeec3d5n91eykhv0m3",
+     "number": 2,
+     "label": "Changed Put the thread on one surface",
+     "saved_at": "2026-12-05T20:51:16.174Z",
+     "current": false
+    },
+    {
+     "id": "01m93zkyg93q0qjxxwftjjvhzy",
+     "number": 3,
+     "label": "Changed Make the conversation toolbar neutral",
+     "saved_at": "2026-12-05T20:51:34.537Z",
+     "current": false
+    },
+    {
+     "id": "01m93zmv1hvc7sp1ker2r14ebs",
+     "number": 4,
+     "label": "Changed Enlarge collapsed message previews",
+     "saved_at": "2026-12-05T20:52:03.761Z",
+     "current": false
+    },
+    {
+     "id": "01m94399897kx82gpx22we04fw",
+     "number": 5,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.401Z",
+     "current": false
+    },
+    {
+     "id": "01m944npkm5cf7f86ry3ckvmjv",
+     "number": 6,
+     "label": "Changed Use one linked-items panel on every detail view",
+     "saved_at": "2026-12-05T22:19:54.868Z",
+     "current": false
+    },
+    {
+     "id": "01m944pcndw51k5j7was0h9xkx",
+     "number": 7,
+     "label": "Changed Cut the conversation toolbar to Done, Later, Add",
+     "saved_at": "2026-12-05T22:20:17.453Z",
+     "current": false
+    },
+    {
+     "id": "01m944v099qev7q6fbvndn7vb0",
+     "number": 8,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.617Z",
+     "current": false
+    },
+    {
+     "id": "01m944wk0fysqkzvfea9j07dsx",
+     "number": 9,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.559Z",
+     "current": false
+    },
+    {
+     "id": "01m945ejw5gmaa2m20j3eqw6jt",
+     "number": 10,
+     "label": "Changed Give Conversation its own header",
+     "saved_at": "2026-12-05T22:33:30.245Z",
+     "current": false
+    },
+    {
+     "id": "01m945fq5eqy4tdna7swfd7asw",
+     "number": 11,
+     "label": "Changed Place the composer under the last message",
+     "saved_at": "2026-12-05T22:34:07.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 11,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 9,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 12,
+   "file": "12-conversation-snooze-menu.html",
+   "screenshot": "12-conversation-snooze-menu.png",
+   "id": "01m93yfv6247v71g5vd4xqb7dh",
+   "reference": "frame:p3sx0jy0bs",
+   "title": "Conversation, snooze menu",
+   "x": 4320,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22det%22%3A+true%2C+%22sel%22%3A+%22t1%22%2C+%22menu%22%3A+%22rsnz%3At1%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:51.547Z",
+   "updated_at": "2026-12-05T21:55:39.401Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfv7vtpye995yv1wgq010",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:51.547Z",
+     "current": false
+    },
+    {
+     "id": "01m94399897kx82gpx22we04fx",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.401Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 13,
+   "file": "13-search-filtered-by-person-and-year.html",
+   "screenshot": "13-search-filtered-by-person-and-year.png",
+   "id": "01m93yfw0pxpyxbgf0k9j1nmqb",
+   "reference": "frame:cyv51rrsdn",
+   "title": "Search, filtered by person and year",
+   "x": 5760,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22f%22%3A+%7B%22people%22%3A+%5B%22Anna+Ferri%22%5D%2C+%22att%22%3A+false%2C+%22year%22%3A+%222025%22%2C+%22month%22%3A+%22%22%2C+%22acct%22%3A+%22%22%2C+%22unread%22%3A+false%2C+%22date%22%3A+%22%22%7D%2C+%22cp%22%3A+%22from%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:52.403Z",
+   "updated_at": "2026-12-05T21:55:39.401Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfw2kh5dagy738n3d0dbn",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:52.403Z",
+     "current": false
+    },
+    {
+     "id": "01m94399897kx82gpx22we04fy",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.401Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 14,
+   "file": "14-new-senders.html",
+   "screenshot": "14-new-senders.png",
+   "id": "01m93yfwxjkvmygbfywwmhjy38",
+   "reference": "frame:w8ctlmlmt8",
+   "title": "New senders",
+   "x": 7200,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22screener%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:53.329Z",
+   "updated_at": "2026-12-05T21:55:39.401Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfwzh3d6h94rv6js3qde4",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:53.329Z",
+     "current": false
+    },
+    {
+     "id": "01m94399897kx82gpx22we04fz",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.401Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 15,
+   "file": "15-conversation-add-to-do-menu.html",
+   "screenshot": "15-conversation-add-to-do-menu.png",
+   "id": "01m93ykq1hvs5b4ty8vcr4r7w8",
+   "reference": "frame:yvhbv8136v",
+   "title": "Conversation, add to-do menu",
+   "x": 8640,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22det%22%3A+true%2C+%22sel%22%3A+%22t1%22%2C+%22menu%22%3A+%22rtodo%3At1%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:33:58.385Z",
+   "updated_at": "2026-12-05T21:55:39.405Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykq3ha1j6fgw0bkd5s1g4",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:33:58.385Z",
+     "current": false
+    },
+    {
+     "id": "01m943998dq9z6ek259nx38ksv",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.405Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 16,
+   "file": "16-conversation-add-to-calendar-menu.html",
+   "screenshot": "16-conversation-add-to-calendar-menu.png",
+   "id": "01m93ykqvr26msvqez5a0gt3g0",
+   "reference": "frame:x4ddi91px6",
+   "title": "Conversation, add to calendar menu",
+   "x": 10080,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22det%22%3A+true%2C+%22sel%22%3A+%22t1%22%2C+%22menu%22%3A+%22rcal%3At1%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:33:59.218Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykqxjv116ewf49yvq01sm",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:33:59.218Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44p",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 17,
+   "file": "17-search-no-results.html",
+   "screenshot": "17-search-no-results.png",
+   "id": "01m93ykrp1776s13b2nnm9mnc1",
+   "reference": "frame:6fysoprp76",
+   "title": "Search, no results",
+   "x": 11520,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22q%22%3A+%22invoice+from+figma+2019%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:00.134Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykrt6btgh42p4tmg0abwm",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:00.134Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44q",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 18,
+   "file": "18-account-inbox-empty.html",
+   "screenshot": "18-account-inbox-empty.png",
+   "id": "01m93ykskej9jqqjasekqf57e1",
+   "reference": "frame:gzg1kzcr3f",
+   "title": "Account inbox, empty",
+   "x": 12960,
+   "y": 3774,
+   "width": 1280,
+   "height": 800,
+   "row_index": 2,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22box%22%3A+%22w%22%7D&js=THREADS.filter%28t%3D%3Et.a%3D%3D%3D%27w%27%29.forEach%28t%3D%3ES.done.add%28t.id%29%29&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:01.003Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yksnb197bqf6p0z52sv78",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:01.003Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44r",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 19,
+   "file": "19-inbox-dark.html",
+   "screenshot": "19-inbox-dark.png",
+   "id": "01m93yfxrmadxqhf27m2p58ky9",
+   "reference": "frame:2nkw2o3t9a",
+   "title": "Inbox, dark",
+   "x": 0,
+   "y": 4846,
+   "width": 1280,
+   "height": 800,
+   "row_index": 3,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%7D&theme=dark"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:54.291Z",
+   "updated_at": "2026-12-05T21:55:39.402Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfxxknvp531rwdn475n4d",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:54.291Z",
+     "current": false
+    },
+    {
+     "id": "01m943998a5zgfgb8w28wz9h4x",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.402Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 20,
+   "file": "20-conversation-dark.html",
+   "screenshot": "20-conversation-dark.png",
+   "id": "01m93yfypjfch7cwccmc1m2sb9",
+   "reference": "frame:5ufn35k236",
+   "title": "Conversation, dark",
+   "x": 1440,
+   "y": 4846,
+   "width": 1280,
+   "height": 800,
+   "row_index": 3,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22det%22%3A+true%2C+%22sel%22%3A+%22t1%22%7D&theme=dark"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:55.150Z",
+   "updated_at": "2026-12-05T21:55:39.402Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfyrermf7k4y19jw7k6sa",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:55.150Z",
+     "current": false
+    },
+    {
+     "id": "01m943998a5zgfgb8w28wz9h4y",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.402Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 21,
+   "file": "21-inbox-medium-window.html",
+   "screenshot": "21-inbox-medium-window.png",
+   "id": "01m93yfzh9bfbz3raks9qset1g",
+   "reference": "frame:tkoj4ddnav",
+   "title": "Inbox, medium window",
+   "x": 2880,
+   "y": 4846,
+   "width": 834,
+   "height": 1112,
+   "row_index": 3,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:56.006Z",
+   "updated_at": "2026-12-05T21:55:39.402Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yfzk6jryn9s6t4b3mjj2e",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:56.006Z",
+     "current": false
+    },
+    {
+     "id": "01m943998a5zgfgb8w28wz9h4z",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.402Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 22,
+   "file": "22-inbox-narrow-window.html",
+   "screenshot": "22-inbox-narrow-window.png",
+   "id": "01m93yg0b9d5dss44tr8tpzrqn",
+   "reference": "frame:luwt7rhqtv",
+   "title": "Inbox, narrow window",
+   "x": 3874,
+   "y": 4846,
+   "width": 390,
+   "height": 844,
+   "row_index": 3,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:56.925Z",
+   "updated_at": "2026-12-05T20:31:56.925Z",
+   "version_count": 1,
+   "versions": [
+    {
+     "id": "01m93yg0fxktnpg67ntheg6xn7",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:56.925Z",
+     "current": true
+    }
+   ],
+   "current_version": 1,
+   "edited_after_import": false,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 23,
+   "file": "23-conversation-narrow-window.html",
+   "screenshot": "23-conversation-narrow-window.png",
+   "id": "01m93yg17v5fcwk32wsjagm7qw",
+   "reference": "frame:grv43riwqd",
+   "title": "Conversation, narrow window",
+   "x": 4424,
+   "y": 4846,
+   "width": 390,
+   "height": 844,
+   "row_index": 3,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22det%22%3A+true%2C+%22sel%22%3A+%22t1%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:57.748Z",
+   "updated_at": "2026-12-05T20:31:57.748Z",
+   "version_count": 1,
+   "versions": [
+    {
+     "id": "01m93yg19m6808xkzzn5fxeyrd",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:57.748Z",
+     "current": true
+    }
+   ],
+   "current_version": 1,
+   "edited_after_import": false,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 24,
+   "file": "24-narrow-window-sidebar-open.html",
+   "screenshot": "24-narrow-window-sidebar-open.png",
+   "id": "01m93yktdx01zkkfgz0vhdmrz6",
+   "reference": "frame:adaaatec1g",
+   "title": "Narrow window, sidebar open",
+   "x": 4974,
+   "y": 4846,
+   "width": 390,
+   "height": 844,
+   "row_index": 3,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%7D&theme=light&post=%24%28%27%23sb%27%29.classList.add%28%27open%27%29"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:01.849Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yktfsqvps32s0f9nwra27",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:01.849Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44s",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 25,
+   "file": "25-new-message.html",
+   "screenshot": "25-new-message.png",
+   "id": "01m93yg23ft7t21rprya8j4y5g",
+   "reference": "frame:w230vuwd3n",
+   "title": "New message",
+   "x": 0,
+   "y": 6438,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 4,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22today%22%2C+%22compose%22%3A+true%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:31:59.424Z",
+   "updated_at": "2026-12-05T21:55:39.402Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yg2y0y09v28k12es1kvzb",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:31:59.424Z",
+     "current": false
+    },
+    {
+     "id": "01m943998a5zgfgb8w28wz9h50",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.402Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 26,
+   "file": "26-command-palette.html",
+   "screenshot": "26-command-palette.png",
+   "id": "01m93yg3pxw0dsz2456p5ch90p",
+   "reference": "frame:jtr7gzktep",
+   "title": "Command palette",
+   "x": 1440,
+   "y": 6438,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 4,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22today%22%2C+%22pal%22%3A+true%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:01.128Z",
+   "updated_at": "2026-12-05T21:55:39.403Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yg4k8a0p195ks9kkky3j3",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:01.128Z",
+     "current": false
+    },
+    {
+     "id": "01m943998b4xk42br95trr2gh8",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.403Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 27,
+   "file": "27-to-do.html",
+   "screenshot": "27-to-do.png",
+   "id": "01m93yg5cbvdryx0qz6rpb1v67",
+   "reference": "frame:k2bzh5tdfq",
+   "title": "To-do",
+   "x": 0,
+   "y": 8816,
+   "width": 1280,
+   "height": 1324,
+   "row_index": 5,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22todo%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:01.995Z",
+   "updated_at": "2026-12-05T22:23:40.592Z",
+   "version_count": 8,
+   "versions": [
+    {
+     "id": "01m93yg5eb30ktrwthgg2p28rx",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:01.995Z",
+     "current": false
+    },
+    {
+     "id": "01m93zn2xm5gyzkgg87pmmg450",
+     "number": 2,
+     "label": "Changed Match the to-do and note detail titles",
+     "saved_at": "2026-12-05T20:52:11.828Z",
+     "current": false
+    },
+    {
+     "id": "01m943998b4xk42br95trr2gh9",
+     "number": 3,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.403Z",
+     "current": false
+    },
+    {
+     "id": "01m944nabr2tttszpq3hd438zb",
+     "number": 4,
+     "label": "Changed Merge reminders and snooze into to-dos",
+     "saved_at": "2026-12-05T22:19:42.328Z",
+     "current": false
+    },
+    {
+     "id": "01m944npmh5t042c783nrs1mg2",
+     "number": 5,
+     "label": "Changed Use one linked-items panel on every detail view",
+     "saved_at": "2026-12-05T22:19:54.897Z",
+     "current": false
+    },
+    {
+     "id": "01m944p5qdheqjp7mhjnaycp9a",
+     "number": 6,
+     "label": "Changed Show one source per to-do row",
+     "saved_at": "2026-12-05T22:20:10.349Z",
+     "current": false
+    },
+    {
+     "id": "01m944v0acy1944t883n6bk702",
+     "number": 7,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.652Z",
+     "current": false
+    },
+    {
+     "id": "01m944wk1g0p8rzkyvmrx03rs6",
+     "number": 8,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.592Z",
+     "current": true
+    }
+   ],
+   "current_version": 8,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 6,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 28,
+   "file": "28-to-do-dark.html",
+   "screenshot": "28-to-do-dark.png",
+   "id": "01m93yg66nrencvn31rdp4pca5",
+   "reference": "frame:xl9woshjr5",
+   "title": "To-do, dark",
+   "x": 1440,
+   "y": 8816,
+   "width": 1280,
+   "height": 1324,
+   "row_index": 5,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22todo%22%7D&theme=dark"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:02.826Z",
+   "updated_at": "2026-12-05T21:55:39.403Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yg68ab55d69rj1d4qhtjp",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:02.826Z",
+     "current": false
+    },
+    {
+     "id": "01m943998b4xk42br95trr2gha",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.403Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 29,
+   "file": "29-to-do-empty.html",
+   "screenshot": "29-to-do-empty.png",
+   "id": "01m93ykv7nnankbmcvcyeqmw0b",
+   "reference": "frame:wp5rem904j",
+   "title": "To-do, empty",
+   "x": 2880,
+   "y": 8816,
+   "width": 1280,
+   "height": 800,
+   "row_index": 5,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22todo%22%2C+%22todos%22%3A+%5B%5D%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:02.759Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykvc7yhbxehney8vrnayn",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:02.759Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44t",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 30,
+   "file": "30-to-do-lists-menu.html",
+   "screenshot": "30-to-do-lists-menu.png",
+   "id": "01m93ykw6s7540yjksqecx1fvc",
+   "reference": "frame:8o9622lxxc",
+   "title": "To-do, lists menu",
+   "x": 4320,
+   "y": 8816,
+   "width": 1280,
+   "height": 1324,
+   "row_index": 5,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22todo%22%2C+%22menu%22%3A+%22tc%3Alists%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:03.690Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykw9af3wkj1ca42ccqw0m",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:03.690Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44v",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 31,
+   "file": "31-calendar-week.html",
+   "screenshot": "31-calendar-week.png",
+   "id": "01m93yg70zaf703tw4nxkxw9fz",
+   "reference": "frame:lufl6xb9p9",
+   "title": "Calendar, week",
+   "x": 0,
+   "y": 10620,
+   "width": 1280,
+   "height": 1189,
+   "row_index": 6,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22calendar%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:04.339Z",
+   "updated_at": "2026-12-05T22:34:00.976Z",
+   "version_count": 6,
+   "versions": [
+    {
+     "id": "01m93yg7qkh9fv8etbqaq5qpjx",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:04.339Z",
+     "current": false
+    },
+    {
+     "id": "01m943998b4xk42br95trr2ghb",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.403Z",
+     "current": false
+    },
+    {
+     "id": "01m944v0bp5acr4t0g2annx72d",
+     "number": 3,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.694Z",
+     "current": false
+    },
+    {
+     "id": "01m944vacrwh8r9bkbghxpy7rg",
+     "number": 4,
+     "label": "Changed Slim the calendar side rail",
+     "saved_at": "2026-12-05T22:22:58.968Z",
+     "current": false
+    },
+    {
+     "id": "01m944wk33fyatwhmn31ftq1gz",
+     "number": 5,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.643Z",
+     "current": false
+    },
+    {
+     "id": "01m945fgwgfzvzdc6t0c0fzvkw",
+     "number": 6,
+     "label": "Changed Move to-dos out of the all-day lane",
+     "saved_at": "2026-12-05T22:34:00.976Z",
+     "current": true
+    }
+   ],
+   "current_version": 6,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 4,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 32,
+   "file": "32-calendar-event-open.html",
+   "screenshot": "32-calendar-event-open.png",
+   "id": "01m93yg8gn8xvxeyn1v5sdg23x",
+   "reference": "frame:dpfvdkv86b",
+   "title": "Calendar, event open",
+   "x": 1440,
+   "y": 10620,
+   "width": 1280,
+   "height": 1189,
+   "row_index": 6,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22calendar%22%2C+%22ev%22%3A+%22e1%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:05.881Z",
+   "updated_at": "2026-12-05T21:55:39.403Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yg97s9ctwe1j5s0zyjevn",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:05.881Z",
+     "current": false
+    },
+    {
+     "id": "01m943998b4xk42br95trr2ghc",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.403Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 33,
+   "file": "33-calendar-month.html",
+   "screenshot": "33-calendar-month.png",
+   "id": "01m93yga0kpy05qwv3g1arjdxd",
+   "reference": "frame:exnch4zme4",
+   "title": "Calendar, month",
+   "x": 2880,
+   "y": 10620,
+   "width": 1280,
+   "height": 800,
+   "row_index": 6,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22calendar%22%2C+%22calV%22%3A+%22month%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:06.736Z",
+   "updated_at": "2026-12-05T21:55:39.403Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yga2gfvnk0ak62ffc4y22",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:06.736Z",
+     "current": false
+    },
+    {
+     "id": "01m943998b4xk42br95trr2ghd",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.403Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 34,
+   "file": "34-calendar-dark.html",
+   "screenshot": "34-calendar-dark.png",
+   "id": "01m93ygavk4ygd6nahyczwvbp2",
+   "reference": "frame:ytcxstd1nb",
+   "title": "Calendar, dark",
+   "x": 4320,
+   "y": 10620,
+   "width": 1280,
+   "height": 1189,
+   "row_index": 6,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22calendar%22%7D&theme=dark"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:08.257Z",
+   "updated_at": "2026-12-05T21:55:39.404Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ygbj1w76kwwx3tz42540x",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:08.257Z",
+     "current": false
+    },
+    {
+     "id": "01m943998cfqgvqwmfwrzanr47",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.404Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 35,
+   "file": "35-calendar-add-calendar.html",
+   "screenshot": "35-calendar-add-calendar.png",
+   "id": "01m93ykx2ypz9nvd3qa8chvfk8",
+   "reference": "frame:awxpkfdfru",
+   "title": "Calendar, add calendar",
+   "x": 5760,
+   "y": 10620,
+   "width": 1280,
+   "height": 1189,
+   "row_index": 6,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22calendar%22%2C+%22menu%22%3A+%22ec%3Acaladd%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:05.230Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykxse2t6jdax5exfk16r7",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:05.230Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44w",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 36,
+   "file": "36-notes.html",
+   "screenshot": "36-notes.png",
+   "id": "01m93ygcbqhhb4q7bqv8x3kzrd",
+   "reference": "frame:69bb7dj1p5",
+   "title": "Notes",
+   "x": 0,
+   "y": 12289,
+   "width": 1280,
+   "height": 972,
+   "row_index": 7,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22notes%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:09.143Z",
+   "updated_at": "2026-12-05T22:23:40.611Z",
+   "version_count": 6,
+   "versions": [
+    {
+     "id": "01m93ygcdq02q57xjgg8c5vm5z",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:09.143Z",
+     "current": false
+    },
+    {
+     "id": "01m93zq6qwx8e3ahhdn9efesza",
+     "number": 2,
+     "label": "Changed Hide the TODO parser wording in Notes",
+     "saved_at": "2026-12-05T20:53:21.276Z",
+     "current": false
+    },
+    {
+     "id": "01m943998cfqgvqwmfwrzanr48",
+     "number": 3,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.404Z",
+     "current": false
+    },
+    {
+     "id": "01m944npn27ee2npx76sa8axep",
+     "number": 4,
+     "label": "Changed Use one linked-items panel on every detail view",
+     "saved_at": "2026-12-05T22:19:54.914Z",
+     "current": false
+    },
+    {
+     "id": "01m944v0awmy4swygsxnkyyd05",
+     "number": 5,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.668Z",
+     "current": false
+    },
+    {
+     "id": "01m944wk23r6g6qgbh9w61mbk6",
+     "number": 6,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.611Z",
+     "current": true
+    }
+   ],
+   "current_version": 6,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 4,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 37,
+   "file": "37-notes-dark.html",
+   "screenshot": "37-notes-dark.png",
+   "id": "01m93ygda3z19w5fgq3te4g0h7",
+   "reference": "frame:n4z4nwb1cw",
+   "title": "Notes, dark",
+   "x": 1440,
+   "y": 12289,
+   "width": 1280,
+   "height": 972,
+   "row_index": 7,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22notes%22%7D&theme=dark"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:10.100Z",
+   "updated_at": "2026-12-05T21:55:39.404Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ygdbmx699aywcxd7rqcsk",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:10.100Z",
+     "current": false
+    },
+    {
+     "id": "01m943998cfqgvqwmfwrzanr49",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.404Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 38,
+   "file": "38-notes-empty.html",
+   "screenshot": "38-notes-empty.png",
+   "id": "01m93ykyjdstfmtj5a4zen3qn9",
+   "reference": "frame:smplucifnj",
+   "title": "Notes, empty",
+   "x": 2880,
+   "y": 12289,
+   "width": 1280,
+   "height": 800,
+   "row_index": 7,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22notes%22%2C+%22notes%22%3A+%5B%5D%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:06.098Z",
+   "updated_at": "2026-12-05T21:55:39.406Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ykymj2z7cw8gdh1pahheb",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:06.098Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ejnt8njvn6myyt44x",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.406Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 39,
+   "file": "39-to-do-ticking-off-leads-to-reply.html",
+   "screenshot": "39-to-do-ticking-off-leads-to-reply.png",
+   "id": "01m941rx340pv7edw5bhwag840",
+   "reference": "frame:8bh28zaf35",
+   "title": "To-do, ticking off leads to reply",
+   "x": 6080,
+   "y": 12289,
+   "width": 1280,
+   "height": 1400,
+   "row_index": 7,
+   "stack": {
+    "id": "01m941rx3375hrbhk6dfp7qjpb",
+    "name": "To-dos, notes and mail connected, alternatives",
+    "top": false
+   },
+   "origin": {
+    "kind": "generated"
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T21:31:01.223Z",
+   "updated_at": "2026-12-05T21:54:09.831Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m941w5q78k1pqbvpc7sbmxv3",
+     "number": 1,
+     "label": "The person wrote: \"to-dos, notes, and mails are all interconnected. A done to-do...",
+     "saved_at": "2026-12-05T21:31:01.223Z",
+     "current": false
+    },
+    {
+     "id": "01m9436hs7gzwhy96v836nv9wz",
+     "number": 2,
+     "label": "Bring what you just changed here to the other frames on the board that share it,...",
+     "saved_at": "2026-12-05T21:54:09.831Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": false,
+   "added_after_import": true,
+   "conversation_messages": 2,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 40,
+   "file": "40-conversation-the-hub.html",
+   "screenshot": "40-conversation-the-hub.png",
+   "id": "01m941rz7rebc4tvg7frgck4yj",
+   "reference": "frame:wb81112s04",
+   "title": "Conversation, the hub",
+   "x": 6080,
+   "y": 12289,
+   "width": 1280,
+   "height": 800,
+   "row_index": 7,
+   "stack": {
+    "id": "01m941rx3375hrbhk6dfp7qjpb",
+    "name": "To-dos, notes and mail connected, alternatives",
+    "top": true
+   },
+   "origin": {
+    "kind": "generated"
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T21:31:02.130Z",
+   "updated_at": "2026-12-05T22:25:16.974Z",
+   "version_count": 7,
+   "versions": [
+    {
+     "id": "01m941w6kjfy4ek9fp0cf49pby",
+     "number": 1,
+     "label": "The person wrote: \"to-dos, notes, and mails are all interconnected. A done to-do...",
+     "saved_at": "2026-12-05T21:31:02.130Z",
+     "current": false
+    },
+    {
+     "id": "01m9436hs8abdmbsvxq99bxwjb",
+     "number": 2,
+     "label": "Bring what you just changed here to the other frames on the board that share it,...",
+     "saved_at": "2026-12-05T21:54:09.832Z",
+     "current": false
+    },
+    {
+     "id": "01m944nach3mnfsbys5b12ykba",
+     "number": 3,
+     "label": "Changed Merge reminders and snooze into to-dos",
+     "saved_at": "2026-12-05T22:19:42.353Z",
+     "current": false
+    },
+    {
+     "id": "01m944pcp4zj6dxd5rtgtymg0g",
+     "number": 4,
+     "label": "Changed Cut the conversation toolbar to Done, Later, Add",
+     "saved_at": "2026-12-05T22:20:17.476Z",
+     "current": false
+    },
+    {
+     "id": "01m944v09vye09nbvfrc7nkv7z",
+     "number": 5,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.635Z",
+     "current": false
+    },
+    {
+     "id": "01m944wk0y7byaw3zdv308rsv7",
+     "number": 6,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.574Z",
+     "current": false
+    },
+    {
+     "id": "01m944zh5ek8v9stvm40a7w3f5",
+     "number": 7,
+     "label": "Changed Move AI drafts into the composer",
+     "saved_at": "2026-12-05T22:25:16.974Z",
+     "current": true
+    }
+   ],
+   "current_version": 7,
+   "edited_after_import": false,
+   "added_after_import": true,
+   "conversation_messages": 7,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 41,
+   "file": "41-follow-ups-one-concept.html",
+   "screenshot": "41-follow-ups-one-concept.png",
+   "id": "01m941s1ck0jmnrp22qkb8ghzp",
+   "reference": "frame:f2xxikk3k4",
+   "title": "Follow-ups, one concept",
+   "x": 6080,
+   "y": 12289,
+   "width": 1280,
+   "height": 900,
+   "row_index": 7,
+   "stack": {
+    "id": "01m941rx3375hrbhk6dfp7qjpb",
+    "name": "To-dos, notes and mail connected, alternatives",
+    "top": false
+   },
+   "origin": {
+    "kind": "generated"
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T21:31:16.213Z",
+   "updated_at": "2026-12-05T22:19:42.369Z",
+   "version_count": 3,
+   "versions": [
+    {
+     "id": "01m941wmbnp7hzkq7fra2b9f0x",
+     "number": 1,
+     "label": "The person wrote: \"to-dos, notes, and mails are all interconnected. A done to-do...",
+     "saved_at": "2026-12-05T21:31:16.213Z",
+     "current": false
+    },
+    {
+     "id": "01m9436hs8abdmbsvxq99bxwjc",
+     "number": 2,
+     "label": "Bring what you just changed here to the other frames on the board that share it,...",
+     "saved_at": "2026-12-05T21:54:09.832Z",
+     "current": false
+    },
+    {
+     "id": "01m944nad1pyqqb2fke3b8cesb",
+     "number": 3,
+     "label": "Changed Merge reminders and snooze into to-dos",
+     "saved_at": "2026-12-05T22:19:42.369Z",
+     "current": true
+    }
+   ],
+   "current_version": 3,
+   "edited_after_import": false,
+   "added_after_import": true,
+   "conversation_messages": 3,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 42,
+   "file": "42-today-loops-closed.html",
+   "screenshot": "42-today-loops-closed.png",
+   "id": "01m941s3p2pntsdpvkc0e2azdq",
+   "reference": "frame:93z4pk42y3",
+   "title": "Today, loops closed",
+   "x": 6080,
+   "y": 12289,
+   "width": 1280,
+   "height": 2080,
+   "row_index": 7,
+   "stack": {
+    "id": "01m941rx3375hrbhk6dfp7qjpb",
+    "name": "To-dos, notes and mail connected, alternatives",
+    "top": false
+   },
+   "origin": {
+    "kind": "generated"
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T21:31:00.477Z",
+   "updated_at": "2026-12-05T21:54:09.832Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m941w4zxeaj7q7k9paps85sx",
+     "number": 1,
+     "label": "The person wrote: \"to-dos, notes, and mails are all interconnected. A done to-do...",
+     "saved_at": "2026-12-05T21:31:00.477Z",
+     "current": false
+    },
+    {
+     "id": "01m9436hs8abdmbsvxq99bxwjd",
+     "number": 2,
+     "label": "Bring what you just changed here to the other frames on the board that share it,...",
+     "saved_at": "2026-12-05T21:54:09.832Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": false,
+   "added_after_import": true,
+   "conversation_messages": 2,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 43,
+   "file": "43-conversation-note-becomes-the-reply.html",
+   "screenshot": "43-conversation-note-becomes-the-reply.png",
+   "id": "01m941s5fytqyyy589rdrsbn4t",
+   "reference": "frame:r9zc95skjh",
+   "title": "Conversation, note becomes the reply",
+   "x": 6080,
+   "y": 12289,
+   "width": 1280,
+   "height": 800,
+   "row_index": 7,
+   "stack": {
+    "id": "01m941rx3375hrbhk6dfp7qjpb",
+    "name": "To-dos, notes and mail connected, alternatives",
+    "top": false
+   },
+   "origin": {
+    "kind": "generated"
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T21:31:08.271Z",
+   "updated_at": "2026-12-05T21:54:09.832Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m941wckga2a42m9qaz5rcn2n",
+     "number": 1,
+     "label": "The person wrote: \"to-dos, notes, and mails are all interconnected. A done to-do...",
+     "saved_at": "2026-12-05T21:31:08.271Z",
+     "current": false
+    },
+    {
+     "id": "01m9436hs8abdmbsvxq99bxwje",
+     "number": 2,
+     "label": "Bring what you just changed here to the other frames on the board that share it,...",
+     "saved_at": "2026-12-05T21:54:09.832Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": false,
+   "added_after_import": true,
+   "conversation_messages": 2,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 44,
+   "file": "44-to-do-done-and-reminder-toasts.html",
+   "screenshot": "44-to-do-done-and-reminder-toasts.png",
+   "id": "01m941s7k4bh7bved1yzmdkewv",
+   "reference": "frame:ityzz1zbxc",
+   "title": "To-do, done and reminder toasts",
+   "x": 6080,
+   "y": 12289,
+   "width": 1280,
+   "height": 800,
+   "row_index": 7,
+   "stack": {
+    "id": "01m941rx3375hrbhk6dfp7qjpb",
+    "name": "To-dos, notes and mail connected, alternatives",
+    "top": false
+   },
+   "origin": {
+    "kind": "generated"
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T21:30:26.565Z",
+   "updated_at": "2026-12-05T21:54:09.832Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m941v3w5d26dbc10d8s7gcj5",
+     "number": 1,
+     "label": "The person wrote: \"to-dos, notes, and mails are all interconnected. A done to-do...",
+     "saved_at": "2026-12-05T21:30:26.565Z",
+     "current": false
+    },
+    {
+     "id": "01m9436hs8abdmbsvxq99bxwjf",
+     "number": 2,
+     "label": "Bring what you just changed here to the other frames on the board that share it,...",
+     "saved_at": "2026-12-05T21:54:09.832Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": false,
+   "added_after_import": true,
+   "conversation_messages": 2,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 45,
+   "file": "45-connections-claude-code-and-codex.html",
+   "screenshot": "45-connections-claude-code-and-codex.png",
+   "id": "01m942qsd3fxgpmfv8ra9szk1w",
+   "reference": "frame:gr99v7td1m",
+   "title": "Connections: Claude Code and Codex",
+   "x": 7520,
+   "y": 12289,
+   "width": 1280,
+   "height": 1900,
+   "row_index": 7,
+   "stack": null,
+   "origin": {
+    "kind": "generated"
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T21:47:40.708Z",
+   "updated_at": "2026-12-05T22:10:03.790Z",
+   "version_count": 7,
+   "versions": [
+    {
+     "id": "01m942tns4a99ttaewc9wa2rf7",
+     "number": 1,
+     "label": "The person asked: \"Design the Claude Code and Codex connection\". Context from ou...",
+     "saved_at": "2026-12-05T21:47:40.708Z",
+     "current": false
+    },
+    {
+     "id": "01m9441cye8wan7qg31khcm9yn",
+     "number": 2,
+     "label": "Changed Keep one way to turn it off",
+     "saved_at": "2026-12-05T22:08:49.614Z",
+     "current": false
+    },
+    {
+     "id": "01m9441z1hkav7tpeaykhzqcqe",
+     "number": 3,
+     "label": "Changed Fold setup into the tool rows",
+     "saved_at": "2026-12-05T22:09:08.145Z",
+     "current": false
+    },
+    {
+     "id": "01m94436pm7w4k6ars34v5pwd7",
+     "number": 4,
+     "label": "Changed Show only changes in Activity",
+     "saved_at": "2026-12-05T22:09:48.756Z",
+     "current": false
+    },
+    {
+     "id": "01m9443aa7n7tj18301s9q7nnw",
+     "number": 5,
+     "label": "Changed Shorten the intro to one sentence",
+     "saved_at": "2026-12-05T22:09:52.455Z",
+     "current": false
+    },
+    {
+     "id": "01m9443dw2hmrrs6b333ampw5g",
+     "number": 6,
+     "label": "Changed Use sentence-case section labels",
+     "saved_at": "2026-12-05T22:09:56.098Z",
+     "current": false
+    },
+    {
+     "id": "01m9443nce51tgrb894jh4b7tq",
+     "number": 7,
+     "label": "Changed Cut permissions down to four choices",
+     "saved_at": "2026-12-05T22:10:03.790Z",
+     "current": true
+    }
+   ],
+   "current_version": 7,
+   "edited_after_import": false,
+   "added_after_import": true,
+   "conversation_messages": 14,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 46,
+   "file": "46-connections.html",
+   "screenshot": "46-connections.png",
+   "id": "01m93yge4ab06wy1kq7zm698ry",
+   "reference": "frame:2f2iq6uwwe",
+   "title": "Connections",
+   "x": 0,
+   "y": 13741,
+   "width": 1280,
+   "height": 1007,
+   "row_index": 8,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22connections%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:10.956Z",
+   "updated_at": "2026-12-05T22:23:40.657Z",
+   "version_count": 5,
+   "versions": [
+    {
+     "id": "01m93yge6cyxbq6vdrh1vyhc62",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:10.956Z",
+     "current": false
+    },
+    {
+     "id": "01m9436hs1qgg1fyf9b8t2hnt7",
+     "number": 2,
+     "label": "Bring what you just changed here to the other frames on the board that share it,...",
+     "saved_at": "2026-12-05T21:54:09.825Z",
+     "current": false
+    },
+    {
+     "id": "01m944v0c32c4hp2d1s6ad33mc",
+     "number": 3,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.707Z",
+     "current": false
+    },
+    {
+     "id": "01m944w119zvpr83z9w30dgs67",
+     "number": 4,
+     "label": "Changed Summarise each connection in one line",
+     "saved_at": "2026-12-05T22:23:22.153Z",
+     "current": false
+    },
+    {
+     "id": "01m944wk3h5gytd9ebnygxs8ac",
+     "number": 5,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.657Z",
+     "current": true
+    }
+   ],
+   "current_version": 5,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 3,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 47,
+   "file": "47-add-account-choose-provider.html",
+   "screenshot": "47-add-account-choose-provider.png",
+   "id": "01m93ygezd64k4xcwe3zc1pd79",
+   "reference": "frame:4ke6g5mhbe",
+   "title": "Add account: choose provider",
+   "x": 0,
+   "y": 15228,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 9,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22today%22%2C+%22sheet%22%3A+1%2C+%22prov%22%3A+%22Fastmail%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:12.660Z",
+   "updated_at": "2026-12-05T21:55:39.404Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ygfvm155rmz3ydg8fjh3g",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:12.660Z",
+     "current": false
+    },
+    {
+     "id": "01m943998cfqgvqwmfwrzanr4a",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.404Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 48,
+   "file": "48-add-account-sign-in.html",
+   "screenshot": "48-add-account-sign-in.png",
+   "id": "01m93yggn6senyhawg5dbed63m",
+   "reference": "frame:99w5nc47eg",
+   "title": "Add account: sign in",
+   "x": 1440,
+   "y": 15228,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 9,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22today%22%2C+%22sheet%22%3A+2%2C+%22prov%22%3A+%22Fastmail%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:14.339Z",
+   "updated_at": "2026-12-05T21:55:39.404Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93yghg3mzxcb499gy9hmt76",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:14.339Z",
+     "current": false
+    },
+    {
+     "id": "01m943998cfqgvqwmfwrzanr4b",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.404Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 49,
+   "file": "49-add-account-connected.html",
+   "screenshot": "49-add-account-connected.png",
+   "id": "01m93ygj8s8fc08ef9v6dm9zkh",
+   "reference": "frame:as5eusggh9",
+   "title": "Add account: connected",
+   "x": 2880,
+   "y": 15228,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 9,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22today%22%2C+%22sheet%22%3A+3%2C+%22prov%22%3A+%22Fastmail%22%2C+%22newMail%22%3A+%22me%40fastmail.com%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:15.969Z",
+   "updated_at": "2026-12-05T21:55:39.404Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ygk31bj2nfk9tscn68fzr",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:15.969Z",
+     "current": false
+    },
+    {
+     "id": "01m943998cfqgvqwmfwrzanr4c",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.404Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 50,
+   "file": "50-archived-account.html",
+   "screenshot": "50-archived-account.png",
+   "id": "01m93ygkxsd1dmf512f7st637c",
+   "reference": "frame:ebfp08nczl",
+   "title": "Archived account",
+   "x": 4320,
+   "y": 15228,
+   "width": 1280,
+   "height": 922,
+   "row_index": 9,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22inbox%22%2C+%22box%22%3A+%22o%22%2C+%22sel%22%3A+%22o1%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:16.888Z",
+   "updated_at": "2026-12-05T21:55:39.405Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ygkzr6mmdqe4jchgqhcyp",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:16.888Z",
+     "current": false
+    },
+    {
+     "id": "01m943998dq9z6ek259nx38ksp",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.405Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 51,
+   "file": "51-add-account-sign-in-failed.html",
+   "screenshot": "51-add-account-sign-in-failed.png",
+   "id": "01m93ykzfpzk9pfy5j20ka47pk",
+   "reference": "frame:s3tsdz8pgl",
+   "title": "Add account: sign-in failed",
+   "x": 5760,
+   "y": 15228,
+   "width": 1280,
+   "height": 1898,
+   "row_index": 9,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22today%22%2C+%22sheet%22%3A+2%2C+%22prov%22%3A+%22Fastmail%22%7D&theme=light&post=document.querySelector%28%27.sheet+.form%27%29.insertAdjacentHTML%28%27beforeend%27%2C%27%3Cdiv+style%3D%22display%3Aflex%3Bgap%3A8px%3Bpadding%3A10px+12px%3Bborder-radius%3A10px%3Bbackground%3Argba%28217%2C72%2C15%2C.08%29%3Bcolor%3A%23b5400c%3Bfont-size%3A13px%22%3EFastmail+didn%E2%80%99t+accept+that+password.+Make+an+app+password+in+Fastmail+under+Settings%2C+Privacy+%26amp%3B+Security%2C+then+paste+it+here.%3C%2Fdiv%3E%27%29%3Bdocument.querySelector%28%27.sheet+input%5Btype%3Dpassword%5D%27%29.style.borderColor%3D%27%23d9480f%27"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:34:07.805Z",
+   "updated_at": "2026-12-05T21:55:39.407Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ym09xa4w84fpw51whyfcc",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:34:07.805Z",
+     "current": false
+    },
+    {
+     "id": "01m943998ftp39rewrg8rw9zvj",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.407Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 52,
+   "file": "52-settings.html",
+   "screenshot": "52-settings.png",
+   "id": "01m93ygmr6py2dmvp8ykw2bvwp",
+   "reference": "frame:v3e1hklgcs",
+   "title": "Settings",
+   "x": 0,
+   "y": 17606,
+   "width": 1280,
+   "height": 1378,
+   "row_index": 10,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22settings%22%7D&theme=light"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:18.496Z",
+   "updated_at": "2026-12-05T22:34:26.270Z",
+   "version_count": 8,
+   "versions": [
+    {
+     "id": "01m93ygnj07c9ttb2zkzwckt6k",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:18.496Z",
+     "current": false
+    },
+    {
+     "id": "01m93zqry2v6xyb9t4jz671qg1",
+     "number": 2,
+     "label": "Changed Use sentence-case section labels everywhere",
+     "saved_at": "2026-12-05T20:53:39.906Z",
+     "current": false
+    },
+    {
+     "id": "01m943998dq9z6ek259nx38ksq",
+     "number": 3,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.405Z",
+     "current": false
+    },
+    {
+     "id": "01m944v0csdmpphjjcvv4h10hp",
+     "number": 4,
+     "label": "Changed Show counts only on Today and Inbox",
+     "saved_at": "2026-12-05T22:22:48.729Z",
+     "current": false
+    },
+    {
+     "id": "01m944vk8g2hbb1fkbn9wq31sv",
+     "number": 5,
+     "label": "Changed Put AI assistant settings in Connections only",
+     "saved_at": "2026-12-05T22:23:08.048Z",
+     "current": false
+    },
+    {
+     "id": "01m944vs4b4wayeh024dg5pm5q",
+     "number": 6,
+     "label": "Changed Group rules, blocked and new senders under Filtering",
+     "saved_at": "2026-12-05T22:23:14.059Z",
+     "current": false
+    },
+    {
+     "id": "01m944wk43a3gxkwf4ja80924v",
+     "number": 7,
+     "label": "Changed Keep one compose button in the shell",
+     "saved_at": "2026-12-05T22:23:40.675Z",
+     "current": false
+    },
+    {
+     "id": "01m945g9jy1gq4f7x4g8a3ynyv",
+     "number": 8,
+     "label": "Changed Lay out the theme cards in three columns",
+     "saved_at": "2026-12-05T22:34:26.270Z",
+     "current": true
+    }
+   ],
+   "current_version": 8,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 6,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 53,
+   "file": "53-rules.html",
+   "screenshot": "53-rules.png",
+   "id": "01m93ygpa73v0zmkt8nntpzry3",
+   "reference": "frame:e6aso51wav",
+   "title": "Rules",
+   "x": 1440,
+   "y": 17606,
+   "width": 1280,
+   "height": 800,
+   "row_index": 10,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&theme=light&screen=rules"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:19.445Z",
+   "updated_at": "2026-12-05T21:55:39.405Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ygpfnna8753n7q85vhphe",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:19.445Z",
+     "current": false
+    },
+    {
+     "id": "01m943998dq9z6ek259nx38ksr",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.405Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  },
+  {
+   "n": 54,
+   "file": "54-settings-dark.html",
+   "screenshot": "54-settings-dark.png",
+   "id": "01m93ygq7v9vhfxywpxkxtq4fd",
+   "reference": "frame:nt7ranlul7",
+   "title": "Settings, dark",
+   "x": 2880,
+   "y": 17606,
+   "width": 1280,
+   "height": 1378,
+   "row_index": 10,
+   "stack": null,
+   "origin": {
+    "kind": "imported",
+    "screen": {
+     "url": "http://127.0.0.1:8765/index.html?cap=1&s=%7B%22view%22%3A+%22settings%22%7D&theme=dark"
+    }
+   },
+   "status": "ready",
+   "created_at": "2026-12-05T20:32:21.050Z",
+   "updated_at": "2026-12-05T21:55:39.405Z",
+   "version_count": 2,
+   "versions": [
+    {
+     "id": "01m93ygr1tv3dpn881rqrw9vp3",
+     "number": 1,
+     "label": "Captured",
+     "saved_at": "2026-12-05T20:32:21.050Z",
+     "current": false
+    },
+    {
+     "id": "01m943998dq9z6ek259nx38kss",
+     "number": 2,
+     "label": "yes match them",
+     "saved_at": "2026-12-05T21:55:39.405Z",
+     "current": true
+    }
+   ],
+   "current_version": 2,
+   "edited_after_import": true,
+   "added_after_import": false,
+   "conversation_messages": 0,
+   "notes": 0,
+   "related": []
+  }
+ ]
+}

@@ -1,0 +1,65 @@
+[
+ {
+  "id": "01m942tns4a99ttaewc9wa2rf7",
+  "number": 1,
+  "label": "The person asked: \"Design the Claude Code and Codex connection\". Context from ou...",
+  "saved_at": "2026-12-05T21:47:40.708Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m942tns4a99ttaewc9wa2rf7/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m942tns4a99ttaewc9wa2rf7/screenshot"
+ },
+ {
+  "id": "01m9441cye8wan7qg31khcm9yn",
+  "number": 2,
+  "label": "Changed Keep one way to turn it off",
+  "saved_at": "2026-12-05T22:08:49.614Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m9441cye8wan7qg31khcm9yn/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m9441cye8wan7qg31khcm9yn/screenshot"
+ },
+ {
+  "id": "01m9441z1hkav7tpeaykhzqcqe",
+  "number": 3,
+  "label": "Changed Fold setup into the tool rows",
+  "saved_at": "2026-12-05T22:09:08.145Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m9441z1hkav7tpeaykhzqcqe/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m9441z1hkav7tpeaykhzqcqe/screenshot"
+ },
+ {
+  "id": "01m94436pm7w4k6ars34v5pwd7",
+  "number": 4,
+  "label": "Changed Show only changes in Activity",
+  "saved_at": "2026-12-05T22:09:48.756Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m94436pm7w4k6ars34v5pwd7/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m94436pm7w4k6ars34v5pwd7/screenshot"
+ },
+ {
+  "id": "01m9443aa7n7tj18301s9q7nnw",
+  "number": 5,
+  "label": "Changed Shorten the intro to one sentence",
+  "saved_at": "2026-12-05T22:09:52.455Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m9443aa7n7tj18301s9q7nnw/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m9443aa7n7tj18301s9q7nnw/screenshot"
+ },
+ {
+  "id": "01m9443dw2hmrrs6b333ampw5g",
+  "number": 6,
+  "label": "Changed Use sentence-case section labels",
+  "saved_at": "2026-12-05T22:09:56.098Z",
+  "current": false,
+  "html": "http://127.0.0.1:35890/versions/01m9443dw2hmrrs6b333ampw5g/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m9443dw2hmrrs6b333ampw5g/screenshot"
+ },
+ {
+  "id": "01m9443nce51tgrb894jh4b7tq",
+  "number": 7,
+  "label": "Changed Cut permissions down to four choices",
+  "saved_at": "2026-12-05T22:10:03.790Z",
+  "current": true,
+  "html": "http://127.0.0.1:35890/versions/01m9443nce51tgrb894jh4b7tq/html",
+  "screenshot": "http://127.0.0.1:35890/versions/01m9443nce51tgrb894jh4b7tq/screenshot"
+ }
+]
