@@ -159,7 +159,7 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 | 2 | HTML email on the Mac | A real newsletter shows in a scrolling conversation, its links work, its scripts and remote images don't | **Mac** |
 | 3 | HTML email on Linux | The same newsletter is readable and its links work | Cloud |
 | 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text | Cloud, then **Mac** |
-| 5 | One real page | Today, with demo data, matches the Go screenshot in light and dark | Cloud |
+| 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
 For proof 3, I would first try a small helper program that draws the email with WebKitGTK and hands the
 picture and link positions to Scritto. Emails are already shown at full height without their own
@@ -195,10 +195,13 @@ draw a simple subset of HTML ourselves, which will break many newsletters.
 
 ### Phase 4: the window
 
-- Shared controls and theme first, then pages in this order: Today, Inbox, conversation, composer,
+- Shared controls and theme first, then pages in this order: Overview, Inbox, conversation, composer,
   To-do, Calendar, Notes, Settings and Connections, sign-in and licence, ⌘K.
-- Every page is compared with the Go screenshots and Paraframe designs, which another thread is adding
-  to this branch.
+- **The target is the Go app as it looks now.** Every page has to match its pictures in
+  `reference/go-app/`; `reference/README.md` lists them. Paraframe and the older design files aren't used.
+- The pictures were taken on Linux, so pages can be compared in a cloud session.
+- That README also lists problems seen in the Go app. Whether the port fixes or keeps each one is
+  settled when its page is ported.
 - Done when every page matches in light and dark, and the ported window tests pass.
 
 ### Phase 5: desktop and packaging

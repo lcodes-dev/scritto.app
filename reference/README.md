@@ -10,16 +10,11 @@ A name ending in `-staged` is a state demo mail can't reach, so its values were 
 
 ## Which design to follow
 
-The three Paraframe exports were already in the repository and are on this branch. Paraframe itself can't be
-reached from a cloud session, so edits made on the boards after these dates are not here.
+The pictures here. Lorenzo decided on 23 December 2026 that the Blood app should match the Go app as it
+looks in `go-app/`, and that Paraframe isn't needed.
 
-| Folder | What | Exported |
-| --- | --- | --- |
-| `design/scritto-new/` | The approved redesign of the app, with `SPEC.md` and `design-guide.md`. Follow this one first | 11 December 2026 |
-| `paraframe-export/` | The earlier app board, 54 frames. Use it for screens the redesign doesn't have | 6 December 2026 |
-| `paraframe-export-website-v2/` | The website, 22 pictures | Added 23 December 2026 |
-
-Where a design and a picture here differ, the picture shows what the Go app does now.
+`design/scritto-new/`, `paraframe-export/` and `paraframe-export-website-v2/` are older designs, kept for
+history. Where one of them differs from a picture here, the picture wins.
 
 ## Pictures
 
