@@ -1,8 +1,8 @@
 # Porting Scritto to Blood: preliminary plan
 
 Written 23 December 2026, against Scritto at `2fec050`, Blood 0.0.19 and Blood's `dev` branch of the
-same day. No Blood code has been compiled or run for this plan: what it says about Blood comes from
-reading its site, docs, source and issue tracker. "Inferred" marks what is my judgement.
+same day. What it says about Blood comes from reading its site, docs, source and issue tracker, except
+that a small test window has been built and run on Linux (see "Working from the cloud").
 
 ## Summary
 
@@ -122,12 +122,21 @@ and all queries stay as they are.
 A Linux cloud session can do all of `core`, and can draw pages to PNG without a screen by using a
 software graphics driver.
 
-**The first obstacle is that `ui` 0.0.19 doesn't build on Linux as a normal dependency**
-([#229](https://github.com/anomalyco/blood/issues/229)). The line that causes it is still on `dev`. The
-plan is to keep a pinned copy of `ui` in this repository, which should avoid the restriction (inferred)
-and gives us a place for the file-drop patch. A small patch in the issue is the alternative.
+`blood/tools/setup-linux.sh` prepares a session: it installs Blood 0.0.19, Clang 19, `wgpu-native` and a
+software graphics driver, then checks them with the small app in `blood/tools/smoke/`. `CLAUDE.md` says
+how a new session starts.
 
-`ui` on Linux also needs Clang 19+, `wgpu-native` v29, a Vulkan driver and several development packages.
+**`ui` 0.0.19 doesn't build on Linux as a fetched dependency**
+([#229](https://github.com/anomalyco/blood/issues/229)), so it has to be a member of our own workspace. The
+cloud setup thread tested this: the small app compiles, passes its test and renders to a PNG in a cloud
+container. It needs:
+
+- Blood's `abi` and `verify` packages in the workspace too, besides the parts of `ui` itself.
+- `allow_ffi: true` on the app's `ui` dependency, without `allow_callbacks`.
+- `lld` as the linker.
+
+For the port, a pinned copy of these packages goes in this repository, which also gives us a place for
+the file-drop patch.
 
 **These need a Mac:**
 
