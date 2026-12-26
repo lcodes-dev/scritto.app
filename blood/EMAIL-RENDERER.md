@@ -3,7 +3,7 @@
 Decided by Lorenzo on 26 December 2026: Scritto draws emails with a lean renderer of our own, written in
 Blood. Crypt, the email app by Blood's makers, is the example to learn from.
 
-**The first version is built and passes.** See [Results](#results-of-the-first-version).
+**Settled: Lorenzo approved the first version on 26 December. It is built and passes.** See [Results](#results-of-the-first-version).
 
 ## Rules
 
@@ -129,13 +129,6 @@ The numbers are my starting point. If one turns out wrong, change it here and sa
 6. Drawing, colours, links, quotes and selection.
 7. Samples 10 to 12, limits and speed. Then a page here with the results and side-by-side pictures.
 
-## If it doesn't pass
-
-- A few CSS features missing: add them and compare again.
-- Tables or speed don't work out: go to the GTK window described in `PLAN.md`, on Linux. The Mac has `WKWebView`.
-
-If it does pass, Lorenzo decides whether the Mac uses it too.
-
 ## Results of the first version
 
 Measured on 26 December 2026 in a cloud session, with a release build. Every condition is met.
@@ -168,7 +161,7 @@ like. All end within about 100 ms. `page_tests.blood` has eleven of them.
 
 **Not known yet:**
 
-- WebKit. The pictures in `reference/` only have emails of plain text, so there was nothing to compare tables
+- WebKit. Proof 2 in `PLAN.md` compares with it on a Mac. The pictures in `reference/` only have emails of plain text, so there was nothing to compare tables
   and quotes with. It needs these samples in the Go app itself.
 - Real emails. Only written samples were used, as agreed.
 
