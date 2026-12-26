@@ -23,7 +23,8 @@ BLOOD_SRC=$HOME/.blood/src/v$BLOOD_VERSION
 WGPU_STAMP=$WGPU_DIR/lib/libwgpu_native.sha256
 PACKAGES=(clang-19 lld-19 pkg-config unzip libwayland-dev libfreetype-dev
   libharfbuzz-dev libfontconfig-dev libxkbcommon-dev libxcb1-dev
-  libxcb-randr0-dev libvulkan1 mesa-vulkan-drivers)
+  libxcb-randr0-dev libvulkan1 mesa-vulkan-drivers
+  fonts-inter fonts-dejavu-core fonts-dejavu-mono fonts-dejavu-extra)
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 

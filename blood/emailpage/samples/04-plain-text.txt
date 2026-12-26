@@ -1,0 +1,20 @@
+Hello,
+
+the new timetable is online: https://trains.example/timetable/2027?line=S7&from=lakeside
+
+What changes from 10 January:
+
+  - the first train leaves at 5:42 instead of 5:55
+  - trains stop at Mill Street again
+  - on Sundays there is one train every 30 minutes
+
+You can also find it at www.trains.example/help, or call us on 555 0134 between 8 and 18. Questions about <tickets> & passes go to https://trains.example/tickets.
+
+    Line   Weekdays   Sundays
+    S7     every 15   every 30
+    S8     every 20   every 60
+
+A very long address: https://trains.example/a/really/long/path/that/does/not/fit/on/one/line/of/the/window/because/it/never/ends/and/has/no/spaces/in/it?and=some&more=parameters
+
+Kind regards,
+Lakeside Trains
