@@ -1,0 +1,59 @@
+/// The tests of go/screens/email_quotes_test.go, and the samples as the Go app folds them.
+namespace emailpage
+
+priv fn folded(body: str) -> str {
+    let tree = try { html.parse_inside("div", .Html, body, html.Options {})? } catch { _ => { return "" } }
+    if fold_quote(mut tree) { tree.html_in(0) } else { body.clone() }
+}
+
+priv fn expect_folded(body: str, shown: str, hidden: str) {
+    let got = folded(body)
+    let at = got.find("<details class=\"scritto-quote\">") ?? 0
+    assert at > 0
+    assert got[..at].contains(shown)
+    assert got[at..].contains(hidden)
+}
+
+test "quoted mail is folded" {
+    expect_folded("<div dir=\"ltr\">Sounds good, see you then.</div><br><div class=\"gmail_quote\"><div class=\"gmail_attr\">On Mon, 3 Nov 2026 at 10:00, Anna &lt;anna@example.com&gt; wrote:<br></div><blockquote class=\"gmail_quote\">Lunch on Friday?</blockquote></div>", "Sounds good", "Lunch on Friday?")
+    expect_folded("<div>Perfetto, grazie.</div><div><br><blockquote><div>Il giorno 3 nov 2026, alle ore 10:00, Anna ha scritto:</div><div>Ti mando il preventivo.</div></blockquote></div>", "Perfetto", "Ti mando il preventivo.")
+    expect_folded("<p>Yes.</p><p>On Mon, 3 Nov 2026, Anna wrote:</p><blockquote>Can we meet?</blockquote>", "Yes.", "On Mon, 3 Nov 2026, Anna wrote:")
+    expect_folded("<p>Ok, procediamo.</p><hr><div style=\"border-top:solid #E1E1E1 1pt\"><p><b>Da:</b> Mario Rossi<br><b>Inviato:</b> lunedì 3 novembre 2026<br><b>Oggetto:</b> Preventivo</p></div><p>Ecco il preventivo.</p>", "Ok, procediamo.", "Ecco il preventivo.")
+    expect_folded("<div style=\"white-space: pre-wrap\">Thanks, that works.\n\nOn Mon, 3 Nov 2026 at 10:00, Anna &lt;anna@example.com&gt; wrote:\n&gt; Shall we say 11?\n&gt; Anna</div>", "Thanks, that works.", "Shall we say 11?")
+    expect_folded("<div>Danke!\nAm 3. Nov. 2026 schrieb Anna Braun &lt;anna@example.com&gt;:\n\n&gt; Passt 11 Uhr?</div>", "Danke!", "Passt 11 Uhr?")
+    expect_folded("<div>Ok\n-- Original Message --\nHello</div>", "Ok", "Hello")
+}
+
+test "emails that are not replies stay as they are" {
+    for body in [
+        "<blockquote>A quote opening a newsletter</blockquote><p>And the rest of it, which is long enough to be the email itself and not a quote of earlier mail at all, as it goes on.</p>"
+        "<div class=\"gmail_quote\">Only forwarded text</div>"
+        "<p>Hello</p><p>> not a quote, just a line</p>"
+        "<div style=\"white-space: pre-wrap\">Ciao,\nthe meeting is at 10.</div>"
+    ] {
+        assert !folded(body).contains("details")
+    }
+}
+
+test "samples are folded as in Go" {
+    provide { std.sys.Host } {
+        for name in SAMPLES {
+            let got = folded(std.sys.Fs.read_text("emailpage/samples/cleaned/$name.html")?)
+            let want = std.sys.Fs.read_text("emailpage/samples/folded/$name.html")?
+            if got != want { std.sys.Stdio.eprintln("$name:\n$got") }
+            assert got == want
+        }
+    }
+}
+
+priv fn after_preparing(body: str, words: [str]) -> str fails { html.Refused } { prepared(body, words)?.html_in(0) }
+
+test "addresses become links" {
+    assert after_preparing("See https://a.test/x?y=1, or (www.b.test). <a href=\"/\">http://c.test</a>", [])?
+        == "See <a href=\"https://a.test/x?y=1\">https://a.test/x?y=1</a>, or (<a href=\"https://www.b.test\">www.b.test</a>). <a href=\"/\">http://c.test</a>"
+}
+
+test "searched words are marked, but not in quotes" {
+    assert after_preparing("<p>Perché La LETTERA?</p><blockquote>lettera</blockquote>", ["lettera", "perché"])?
+        == "<p><mark class=\"scritto-found\">Perché</mark> La <mark class=\"scritto-found\">LETTERA</mark>?</p><blockquote>lettera</blockquote>"
+}
