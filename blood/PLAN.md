@@ -116,7 +116,7 @@ and all queries stay as they are.
 | Need | State in Blood | Plan |
 |---|---|---|
 | **HTML email, Mac** | No web view. `ui` can reserve a place for a native view, and its Mac code expects `WKWebView` there | Our own `WKWebView` code in Objective-C. See "Showing emails" and proof 2 |
-| **HTML email, Linux** | No web view and nowhere to put one | An HTML renderer made in Blood, or else a GTK window. See "Showing emails" and proof 3 |
+| **HTML email, Linux** | No web view and nowhere to put one | Our own renderer in Blood, or else a GTK window. See "Showing emails" and proof 3 |
 | **Rich text editing** (composer, notes, quick reply) | The editor uses one font for the whole text. There is layout for mixed styles, but no editing on top | Build our own editor. Proof 4 |
 | HTML parsing and cleaning | No parser. Releases after 0.0.19 have an `html` package, but it writes HTML and doesn't read it | Port Go's parser and our allowlist. See "Showing emails" |
 | Old text encodings | Only Windows-1252 | `iconv`, present on Mac and Linux |
@@ -170,49 +170,24 @@ missing is a call that gives us the window
 ### On Linux
 
 MyGo's window is a GTK window, so WebKitGTK fits inside it. Blood draws its own window without GTK, so the
-web view can't go in. Lorenzo turned down a helper program that sends pictures of the email (26 December).
-What I found instead, on the same day:
+web view can't go in. A helper program that sends pictures of the email was turned down.
 
-| Way | Verdict |
-|---|---|
-| An HTML renderer made in Blood | **First choice.** Several exist; see below |
-| Our own lean renderer | Possible but large. The one in Crypt, below, is about 15,700 lines |
-| Blood's window made with GTK | **Second choice.** Emails would look as they do in Go |
-| A GTK web view inside Blood's present window | No. GTK 4 [removed](https://discourse.gnome.org/t/replacement-for-gtksocket/6268) the way to do that, which only ever worked on X11 |
+**Decided by Lorenzo on 26 December: a lean renderer of our own, written in Blood.** Crypt, an email app by
+Blood's makers, is the example to learn from. It has no licence, so its code can't be used.
+[EMAIL-RENDERER.md](EMAIL-RENDERER.md) has the design, the first version and how it is judged.
 
-**Renderers in Blood.** I read their code and documents, and ran none of them.
+Also looked at, and not chosen: [Blood Browser](https://github.com/context-dot-dev/blood-browser) and
+[blood-web](https://github.com/adonm/blood-web), whole browser engines with free licences, and a GTK web view inside
+Blood's present window, which GTK 4 [doesn't allow](https://discourse.gnome.org/t/replacement-for-gtksocket/6268).
 
-| Project | Licence | Notes |
-|---|---|---|
-| [Blood Browser](https://github.com/context-dot-dev/blood-browser) | MIT | HTML, CSS, layout, fonts and drawing are separate packages without C code or access to files and network. Draws tables, and text with a selection. Most active of the four. Public since 25 December |
-| [blood-web](https://github.com/adonm/blood-web) | Apache 2.0 | Also separate packages. One author. Public since 24 December |
-| [Napkin Canvas](https://github.com/rassul-red/napkin-canvas) | MIT | Made for designs without scripts; its authors count 98% of 18,184 chosen browser tests as passed. Some of its packages use C interfaces |
-| [Crypt](https://github.com/anomalyco/crypt), `libs/page` | **None** | An email app by Blood's own makers. Its renderer is made for email, draws straight into `ui`, and has selection. Without a licence we can't use the code. [Someone asked](https://github.com/anomalyco/crypt/issues/86) on 21 December and has no answer yet |
-
-[Hemoglobin](https://github.com/G-man3207/Hemoglobin) is left out because its GPL licence would extend to Scritto.
-
-**First choice: Blood Browser's packages inside Scritto,** at a pinned commit, without its JavaScript or network
-parts. That is about 84,000 lines, tests not counted. Scritto cleans the email as now, the packages lay it out and
-draw it in Scritto's own process, and `ui` shows the result. There is no second program, and a selection is
-redrawn in place. We write:
-
-- The mouse: which link or letter is under it, and selecting and copying.
-- What `email_body.go` does in JavaScript today: app colours, plain addresses made into links, marked passages.
-- Folding quotes, and limits on time and memory for a hostile email.
-
-Its HTML parser may also replace the port of Go's. We compare both on the same emails before choosing.
-
-The risk is that this code is days old and nobody has audited it. Some newsletters will look different from
-WebKit. It is pinned to Blood 0.0.21, so our own pin has to move up first.
-
-**Second choice: a GTK host in our copy of `ui`.** `ui` can already draw without a window and hand over the
+**If our renderer isn't good enough: a GTK host in our copy of `ui`.** `ui` can already draw without a window and hand over the
 pixels. A GTK window would show them with the web view underneath, which is how MyGo does it. We would write the
 window, mouse and keyboard part again; Blood's present one is about 3,500 lines of C for Wayland and X11.
 [blood-gtk](https://github.com/nskier/blood-gtk) (MIT) may help. In return, GTK could also give us file dialogs,
 input methods and dropped files on Linux, which the port lacks today.
 
-**On the Mac, `WKWebView` stays the plan.** If the Blood renderer turns out good enough, it could draw emails there
-too, and both systems would share one piece of code. That is a decision for after proof 3.
+**On the Mac, `WKWebView` stays the plan.** If our renderer turns out good enough, it could draw emails there
+too, and both systems would share one piece of code. Lorenzo decides that after proof 3.
 
 ## Working from the cloud
 
@@ -254,12 +229,13 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 |---|---|---|---|
 | 1 | SQLite, and Blood's TLS | All 36 migrations and a search run; an IMAP greeting arrives over TLS 1.3, directly and after STARTTLS; a bad certificate and a server with only 1.2 are refused with a clear error | Cloud |
 | 2 | HTML email on the Mac | A real newsletter shows in a scrolling conversation, its links work, its scripts and remote images don't | **Mac** |
-| 3 | HTML email on Linux, with Blood Browser's packages | Ten emails of different kinds look right beside the Go app's pictures of them; links, folded quotes, selecting and copying work; a hostile email can't hang the app | Cloud |
+| 3 | HTML email on Linux: first version of our own renderer | What [EMAIL-RENDERER.md](EMAIL-RENDERER.md) lists under "It passes when" | Cloud |
 | 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text | Cloud, then **Mac** |
 | 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
-Proof 2 uses the Go app's own page and JavaScript. Proofs 2 and 3 use emails the Go app has already cleaned, made
-up or public ones and never Lorenzo's. If proof 3 fails, try the GTK window before giving up on Linux.
+Proof 3 goes first; Lorenzo gave the go-ahead for it on 26 December. The others still wait for his. Proof 2 uses the
+Go app's own page and JavaScript, with an email the Go app has already cleaned. If proof 3 fails, try the GTK window
+before giving up on Linux.
 
 **Decision after phase 0:**
 
@@ -278,7 +254,7 @@ up or public ones and never Lorenzo's. If proof 3 fails, try the GTK window befo
 
 ### Phase 2: mail
 
-- The HTML parser and cleaning, `mailmessage`, `imap`, sending, mail store, conversations, mail sync,
+- `mailmessage`, `imap`, sending, mail store, conversations, mail sync,
   JMAP, rules and bundles.
 - Done when the ported tests pass against the fake servers.
 
