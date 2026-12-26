@@ -1,0 +1,212 @@
+/// Makes the HTML of an email safe to show. A port of go/core/html_mail.go.
+namespace emailpage
+
+/// The most nodes in an email that is laid out. The longest real emails have some thousands.
+pub const MOST_NODES: u64 = 40_000
+
+/// What is shown above an email that is too complex.
+pub const TOO_COMPLEX: str = "This email is too complex to show as designed, so here is its text."
+
+/// Keeps the layout and styling of an HTML email and drops everything that could run code or reach the network
+/// on its own (scripts, forms, frames, event handlers). An email beyond the limits becomes its plain text.
+/// Remote pictures stay in the HTML; nothing here loads them.
+pub fn make_safe_to_show(unsafe_html: str) -> str {
+    let tree = try { html.parse_inside("body", .Html, unsafe_html, html.Options { most_nodes: MOST_NODES })? } catch {
+        _ => { return text_instead(unsafe_html) }
+    }
+    clean(mut tree)
+    tree.html_in(0)
+}
+
+/// Takes everything out of the tree that isn't allowed.
+fn clean(mut t: html.Tree) {
+    let node = t.nodes[0].first
+    while node != html.NONE {
+        let at = node.to_u64()
+        let kind = t.nodes[at].kind
+        if kind == .Text {
+            node = t.after_all_of(0, node)
+            continue
+        }
+        if kind != .Element || t.nodes[at].space != .Html || t.nodes[at].tag == .Script {
+            let next = t.after_all_of(0, node)
+            t.remove(node)
+            node = next
+            continue
+        }
+        let next = t.after(0, node)
+        if is_allowed(t.nodes[at].tag) { clean_attributes(mut t.nodes[at]) } else { t.unwrap(node) }
+        node = next
+    }
+}
+
+/// The ammonia crate's defaults, plus what HTML email layouts use. Other tags leave their content in place.
+priv fn is_allowed(tag: html.Tag) -> bool {
+    match tag {
+        .A | .Abbr | .Acronym | .Area | .Article | .Aside | .B | .Bdi | .Bdo | .Blockquote | .Br | .Caption | .Center | .Cite
+            | .Code | .Col | .Colgroup | .Data | .Dd | .Del | .Details | .Dfn | .Div | .Dl | .Dt | .Em | .Figcaption | .Figure
+            | .Font | .Footer | .H1 | .H2 | .H3 | .H4 | .H5 | .H6 | .Header | .Hgroup | .Hr | .I | .Img | .Ins | .Kbd | .Li
+            | .Map | .Mark | .Nav | .Ol | .P | .Pre | .Q | .Rp | .Rt | .Rtc | .Ruby | .S | .Samp | .Small | .Span | .Strike
+            | .Strong | .Style | .Sub | .Summary | .Sup | .Table | .Tbody | .Td | .Th | .Thead | .Time | .Tr | .Tt | .U | .Ul
+            | .Var | .Wbr => true
+        _ => false
+    }
+}
+
+priv fn clean_attributes(mut node: html.Node) {
+    let tag = node.tag
+    let kept: Vec<html.Attribute> = []
+    for attribute in move std.mem.take(mut node.attributes) {
+        if attribute.prefix == "" && is_allowed_attribute(tag, attribute.key, attribute.value) { kept.push(move attribute) }
+    }
+    if tag == .A { kept.push(html.Attribute { key: "rel", value: "noopener noreferrer" }) }
+    node.attributes = move kept
+}
+
+priv fn is_allowed_attribute(tag: html.Tag, key: str, value: str) -> bool {
+    let known = match key {
+        "lang" | "title" | "style" | "class" | "align" | "valign" | "width" | "height" | "bgcolor" | "dir" => true
+        "href" | "hreflang" => tag == .A
+        "cite" => tag == .Blockquote || tag == .Del || tag == .Ins || tag == .Q
+        "datetime" => tag == .Del || tag == .Ins
+        "span" => tag == .Col || tag == .Colgroup
+        "char" | "charoff" => match tag { .Col | .Colgroup | .Table | .Tbody | .Thead | .Td | .Th | .Tr => true, _ => false }
+        "color" | "face" => tag == .Font
+        "size" => tag == .Font || tag == .Hr
+        "alt" | "src" => tag == .Img
+        "border" => tag == .Img || tag == .Table
+        "start" => tag == .Ol
+        "summary" | "cellpadding" | "cellspacing" | "role" => tag == .Table
+        "colspan" | "headers" | "rowspan" => tag == .Td || tag == .Th
+        "nowrap" => tag == .Td
+        _ => false
+    }
+    if !known { return false }
+    match key {
+        "href" | "src" | "cite" => is_safe_address(value)
+        _ => true
+    }
+}
+
+/// Relative addresses stay; absolute ones only with a safe scheme.
+priv fn is_safe_address(address: str) -> bool {
+    let bytes: [u8] = address.trim()
+    let at: u64 = 0
+    while at < bytes.len() {
+        let c = html.lower(bytes[at])
+        let letter = c >= 'a' && c <= 'z'
+        if c == ':' && at > 0 {
+            match html.lowered(html.text_of(bytes[..at])) {
+                "http" | "https" | "mailto" | "cid" | "data" => return true
+                _ => return false
+            }
+        }
+        if !letter && (at == 0 || !(c >= '0' && c <= '9' || c == '+' || c == '.' || c == '-')) { return true }
+        at += 1
+    }
+    true
+}
+
+/// Shows a plain-text email as HTML: escaped, line breaks kept, links clickable.
+pub fn plain_text_as_html(text: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(text.len() + text.len() / 4 + 64)
+    out.push_str("<div style=\"white-space: pre-wrap; word-wrap: break-word\">")
+    push_lines(mut out, text)
+    out.push_str("</div>")
+    html.text_of(out)
+}
+
+priv fn push_lines(mut out: std.bytes.Bytes, text: str) {
+    let bytes: [u8] = text
+    let end = bytes.len()
+    if end > 0 && bytes[end - 1] == '\n' { end -= 1 }
+    let start: u64 = 0
+    while start <= end {
+        let stop = start
+        while stop < end && bytes[stop] != '\n' { stop += 1 }
+        if start > 0 { out.push_byte('\n') }
+        let last = if stop > start && bytes[stop - 1] == '\r' { stop - 1 } else { stop }
+        push_words(mut out, html.text_of(bytes[start..last]))
+        start = stop + 1
+    }
+}
+
+/// Adds a line, with the words that are web addresses as links.
+priv fn push_words(mut out: std.bytes.Bytes, line: str) {
+    let first = true
+    for word in line.split(" ") {
+        if !first { out.push_byte(' ') }
+        first = false
+        if word.starts_with("https://") || word.starts_with("http://") {
+            out.push_str("<a href=\"")
+            push_escaped(mut out, word)
+            out.push_str("\">")
+            push_escaped(mut out, word)
+            out.push_str("</a>")
+        } else {
+            push_escaped(mut out, word)
+        }
+    }
+}
+
+priv fn push_escaped(mut out: std.bytes.Bytes, text: str) {
+    let bytes: [u8] = text
+    for c in bytes {
+        match c {
+            '&' => out.push_str("&amp;")
+            '<' => out.push_str("&lt;")
+            '>' => out.push_str("&gt;")
+            '"' => out.push_str("&quot;")
+            _ => out.push_byte(c)
+        }
+    }
+}
+
+/// The most text that is shown of an email that is too complex.
+const MOST_PLAIN_TEXT: u64 = 100_000
+
+/// The email's words without its layout, after a line that says why.
+pub fn text_instead(unsafe_html: str) -> str {
+    let tokens = html.Tokenizer.new(unsafe_html, .Body)
+    let text = std.bytes.Bytes.new()
+    let hidden: html.Tag = .Other
+    while text.len() < MOST_PLAIN_TEXT {
+        let token = tokens.next()
+        match token.kind {
+            .End => break
+            .Text => if hidden == .Other { push_joined(mut text, token.data) }
+            .StartTag | .EndTag | .SelfClosingTag => {
+                match token.tag {
+                    .Script | .Style | .Title => hidden = if token.kind == .StartTag { token.tag } else { .Other }
+                    _ => {}
+                }
+                if starts_line(token.tag) && text.len() > 0 && text.byte(text.len() - 1) != '\n' { text.push_byte('\n') }
+            }
+            _ => {}
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_str("<p><i>$TOO_COMPLEX</i></p>")
+    out.push_str(plain_text_as_html(html.text_of(text)))
+    html.text_of(out)
+}
+
+/// Adds text with each run of white space as one space.
+priv fn push_joined(mut out: std.bytes.Bytes, text: str) {
+    let bytes: [u8] = text
+    for c in bytes {
+        if out.len() >= MOST_PLAIN_TEXT && c < 128 { return }
+        if !html.is_white(c) {
+            out.push_byte(c)
+        } else if out.len() > 0 && !html.is_white(out.byte(out.len() - 1)) {
+            out.push_byte(' ')
+        }
+    }
+}
+
+priv fn starts_line(tag: html.Tag) -> bool {
+    match tag {
+        .Br | .P | .Div | .Tr | .Table | .Li | .Ul | .Ol | .Blockquote | .H1 | .H2 | .H3 | .H4 | .H5 | .H6 | .Hr | .Pre | .Dt | .Dd => true
+        _ => false
+    }
+}

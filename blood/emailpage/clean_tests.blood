@@ -1,0 +1,49 @@
+/// The tests of go/core/html_mail_test.go, and the samples as the Go app cleans them.
+namespace emailpage
+
+test "scripts and event handlers are removed" {
+    let safe = make_safe_to_show("<p onclick=\"steal()\">Hi</p><script>steal()</script><iframe src=\"https://x.test\"></iframe>")
+    assert safe == "<p>Hi</p>"
+}
+
+test "newsletter layout and styles are kept" {
+    let safe = make_safe_to_show("<style>.a{color:red}</style><table width=\"600\" cellpadding=\"0\"><tr><td class=\"a\" style=\"padding:8px\">Hi</td></tr></table>")
+    assert safe.contains("<style>.a{color:red}</style>")
+    assert safe.contains("<table width=\"600\" cellpadding=\"0\">")
+    assert safe.contains("<td class=\"a\" style=\"padding:8px\">")
+}
+
+test "plain text keeps lines and links web addresses" {
+    assert plain_text_as_html("Hi <you>\nsee https://scritto.app now")
+        == "<div style=\"white-space: pre-wrap; word-wrap: break-word\">Hi &lt;you&gt;\nsee <a href=\"https://scritto.app\">https://scritto.app</a> now</div>"
+}
+
+test "links to scripts lose their address" {
+    assert make_safe_to_show("<a href=\" javascript:steal()\">Hi</a>") == "<a rel=\"noopener noreferrer\">Hi</a>"
+}
+
+const SAMPLES: [str; 11] = [
+    "01-personal", "02-gmail-reply", "03-outlook-reply", "04-plain-text", "05-newsletter-tables", "06-newsletter-media"
+    "07-receipt", "08-invitation", "09-notification", "10-long-thread-italian", "11-broken"
+]
+
+test "samples are cleaned as in Go" {
+    provide { std.sys.Host } {
+        for name in SAMPLES {
+            let ending = if name == "04-plain-text" { "txt" } else { "html" }
+            let source = std.sys.Fs.read_text("emailpage/samples/$name.$ending")?
+            let got = if ending == "txt" { plain_text_as_html(source) } else { make_safe_to_show(source) }
+            let want = std.sys.Fs.read_text("emailpage/samples/cleaned/$name.html")?
+            if got != want { std.sys.Stdio.eprintln("$name:\n$got") }
+            assert got == want
+        }
+    }
+}
+
+test "an email beyond the limits becomes its text" {
+    let deep = "<p>Top</p>${"<div>".repeat(600)}<style>.a{}</style>Hello  <b>you</b><br>&amp; all"
+    let safe = make_safe_to_show(deep)
+    assert safe.contains(TOO_COMPLEX)
+    assert safe.contains("Top\nHello you\n&amp; all")
+    assert !safe.contains("<b>")
+}
