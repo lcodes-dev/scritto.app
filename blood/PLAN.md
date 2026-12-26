@@ -4,6 +4,8 @@ Written 23 December 2026, against Scritto at `2fec050`, Blood 0.0.19 and Blood's
 same day. What it says about Blood comes from reading its site, docs, source and issue tracker, except
 that a small test window has been built and run on Linux (see "Working from the cloud").
 
+Updated 26 December 2026: how email is shown, and Blood's own encryption instead of OpenSSL.
+
 ## Summary
 
 **Blood can't replace the Go app today, but a port is worth trying in stages.** Most of `go/core` can
@@ -11,9 +13,10 @@ be ported. The window is the hard part, because Blood's UI library lacks things 
 screen. So the plan starts with five small proofs, and the port continues only if they pass.
 
 - **Keep shipping the Go app.** Blood calls itself "early pre-alpha", promises no compatibility before
-  1.0, and says not to use its cryptography and TLS in production. Scritto holds people's mail
-  passwords.
-- **Use established C libraries** for TLS, SQLite and HTML parsing instead of Blood's own.
+  1.0. Scritto holds people's mail and mail passwords.
+- **Use Blood's own encryption and TLS as if they were ready for production.** Lorenzo decided this on 26
+  December. Blood itself still says not to.
+- **SQLite stays the C library.** The HTML parser is ported from the Go package Scritto uses.
 - **Three gaps decide the port:** showing HTML email, the rich text editor, and desktop integration
   on Linux.
 - **Most work can happen in a Linux cloud session.** The Mac parts are listed below.
@@ -72,24 +75,27 @@ These exist in Blood; we still have to test them with Scritto's data.
 | PNG, JPEG, GIF, WebP, SVG | `image`, `svg` |
 | XML for CalDAV | `xml`, which is a scanner, so we build the tree |
 | Local HTTP server for MCP and sign-in | `http` |
+| TLS for HTTPS, IMAP and SMTP | `tls`, `tls.io` and `http`; see below |
+| Licence check (Ed25519) and password file (AES-GCM) | `std.crypto` |
 | Starting Claude Code and Codex | `std.sys` processes |
 | Background work and cancelling | `std.tasks`, with `ui.inbox` to reach the window |
 | Several windows, menus, dialogs, popovers | `ui.app`, `ui.kit` |
 | Mac Keychain, notifications, file dialogs | `ui.desktop` |
 
+**TLS.** We use it as it is, by decision. Two things follow:
+
+- It speaks TLS 1.3 only ([#177](https://github.com/anomalyco/blood/issues/177)). The mail, calendar and
+  work services I tried all accept 1.3, including Gmail, Outlook, iCloud, Fastmail, Yahoo, GMX and Libero.
+  A company's own mail server that stops at 1.2 can't be added, and Scritto has to say so in plain words.
+  `https://scritto.app` answered neither version, so I couldn't check it.
+- For a mail server on the same computer, such as Proton Mail Bridge, the Go app accepts any certificate. I
+  found no such switch in Blood, but it can trust one given certificate, so we would trust the Bridge's own.
+
 ### Exists, but use something else
 
 | Need | Problem in Blood | Plan |
 |---|---|---|
-| TLS | Unaudited, 1.3 only, and accepts 21 certificate chains its test suite says to reject | OpenSSL through Blood's C interface, for HTTPS, IMAP and SMTP |
 | SQLite | See below | SQLite's own C source, compiled into the app |
-| Licence check (Ed25519) and password file (AES-GCM) | Unaudited | The same OpenSSL |
-
-**TLS.** Blood's docs themselves advise linking an audited library. The mail, calendar and work
-services I tried all accept TLS 1.3, including Gmail, Outlook, iCloud, Fastmail, Yahoo, GMX and Libero.
-A company's own mail server may only have 1.2
-([#177](https://github.com/anomalyco/blood/issues/177)). `https://scritto.app` answered neither
-version, so I couldn't check it.
 
 **SQLite.** `bsqlite` is a new implementation of SQLite. Its README rules out things Scritto's schema
 relies on, such as general correlated subqueries (used in our views and triggers) and the kind of
@@ -103,10 +109,10 @@ and all queries stay as they are.
 
 | Need | State in Blood | Plan |
 |---|---|---|
-| **HTML email, Mac** | No web view. `ui` can reserve a place for a native view, and its Mac code expects `WKWebView` there | Our own `WKWebView` code in Objective-C. Proof 2 |
-| **HTML email, Linux** | No web view and nowhere to put one | Proof 3 |
+| **HTML email, Mac** | No web view. `ui` can reserve a place for a native view, and its Mac code expects `WKWebView` there | Our own `WKWebView` code in Objective-C. See "Showing emails" and proof 2 |
+| **HTML email, Linux** | No web view and nowhere to put one | WebKitGTK in a helper program. See "Showing emails" and proof 3 |
 | **Rich text editing** (composer, notes, quick reply) | The editor uses one font for the whole text. There is layout for mixed styles, but no editing on top | Build our own editor. Proof 4 |
-| HTML parsing and cleaning | None | A C parser such as lexbor, with our allowlist ported and the same tests |
+| HTML parsing and cleaning | No parser. Releases after 0.0.19 have an `html` package, but it writes HTML and doesn't read it | Port Go's parser and our allowlist. See "Showing emails" |
 | Old text encodings | Only Windows-1252 | `iconv`, present on Mac and Linux |
 | IMAP, SMTP, email parsing | None | Port ours; replace Go's `net/smtp` |
 | Dropping files on a window | Reserved, not built ([#166](https://github.com/anomalyco/blood/issues/166)) | Patch our copy of `ui` |
@@ -116,6 +122,57 @@ and all queries stay as they are.
 | `mailto:` links from other apps | I found no support | Our own native code |
 | Linux dialogs, notifications, password storage | Every call answers "unsupported" ([#171](https://github.com/anomalyco/blood/issues/171)) | Our own code over D-Bus |
 | Linux screen readers, and input methods on Wayland | No | Accept, and say so in the release notes |
+
+## Showing emails
+
+### How the Go app does it
+
+Scritto doesn't draw emails itself. The system's browser engine does: `WKWebView` on the Mac and WebKitGTK
+on Linux.
+
+| Step | Where | Whose code |
+|---|---|---|
+| Parse the email's HTML | `golang.org/x/net/html` | Go package, BSD licence |
+| Remove scripts and anything not allowed | `go/core/html_mail.go` | Scritto |
+| Fetch remote images when asked, and put them in the page | `go/core/remote_images.go` | Scritto |
+| Fold quoted text, mark searched words, add the page's styles | `go/screens/email_quotes.go`, `email_body.go` | Scritto |
+| Put a web view in the window | MyGo, `Window.NewWebView` | Go package, MIT licence |
+| Lay out and draw the page | WebKit | Part of macOS; a system library on Linux |
+| App colours, height, links and selected text | JavaScript in `email_body.go`, `email_selection.go` | Scritto |
+
+The page blocks scripts and all remote loading. It is as tall as the email, and the conversation around it
+scrolls. Without a web view, the Go app falls back to simply formatted text.
+
+### What can be ported
+
+- **Scritto's own part: all of it.** It is about 1,100 lines of Go, and the page, its styles and its
+  JavaScript stay the same.
+- **The parser: yes.** `x/net/html` is about 5,100 lines of plain Go, besides its name tables, and has the
+  public html5lib tests. A port keeps the cleaning the same as in Go, and keeps untrusted email away from C
+  code before it is cleaned.
+- **WebKit: no, and there is no need.** Blood calls the same engine that MyGo calls.
+- **MyGo's web view code: as a guide.** It is tied to MyGo's own window, so we write a smaller version for
+  what emails need.
+
+### On the Mac
+
+Blood's window already leaves room for native views, draws menus above them and passes them the mouse. What is
+missing is a call that gives us the window
+([#159](https://github.com/anomalyco/blood/issues/159)). We add it to our copy of `ui`, then place a
+`WKWebView` there from Objective-C.
+
+### On Linux
+
+MyGo's window is a GTK window, so WebKitGTK fits inside it. Blood draws its own window without GTK, so the
+web view can't go in.
+
+A small helper program loads the same page in WebKitGTK and sends Scritto a picture of the whole email, which
+`ui` can show. Scritto sends clicks and drags back to the helper, which answers with a new picture, a link to
+open or the selected text. The costs are a second program to ship, memory for the pictures, and
+probably slower text selection.
+
+If the helper fails, the choices are simply formatted text, which exists in Go only as MyGo's rich text
+parser and would come with our own editor, or moving Blood's Linux window to GTK, which is a much larger job.
 
 ## Working from the cloud
 
@@ -155,16 +212,14 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 
 | # | Proof | Passes when | Where |
 |---|---|---|---|
-| 1 | SQLite and OpenSSL from Blood | All 36 migrations and a search run; an IMAP greeting arrives over TLS 1.2 and 1.3; a bad certificate is refused | Cloud |
+| 1 | SQLite, and Blood's TLS | All 36 migrations and a search run; an IMAP greeting arrives over TLS 1.3, directly and after STARTTLS; a bad certificate and a server with only 1.2 are refused with a clear error | Cloud |
 | 2 | HTML email on the Mac | A real newsletter shows in a scrolling conversation, its links work, its scripts and remote images don't | **Mac** |
-| 3 | HTML email on Linux | The same newsletter is readable and its links work | Cloud |
+| 3 | HTML email on Linux | The helper's picture of the same newsletter shows in the window, its links work, a quote unfolds and text can be selected | Cloud |
 | 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text | Cloud, then **Mac** |
 | 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
-For proof 3, I would first try a small helper program that draws the email with WebKitGTK and hands the
-picture and link positions to Scritto. Emails are already shown at full height without their own
-scrolling, which suits a picture, but selecting text in them would need extra work. The other way is to
-draw a simple subset of HTML ourselves, which will break many newsletters.
+Proofs 2 and 3 use the Go app's own page and JavaScript, with an email the Go app has already cleaned. The
+parser is ported in phase 2.
 
 **Decision after phase 0:**
 
@@ -176,14 +231,15 @@ draw a simple subset of HTML ourselves, which will break many newsletters.
 
 - `blood/workspace.blood` with the Blood version pinned, and one package each for `core`, `imap`,
   `mailmessage`, `screens`, `native` and the two programs.
-- `native` holds all C and Objective-C: SQLite, OpenSSL, HTML parser, `iconv`, Mac and Linux desktop code.
+- `native` holds all C and Objective-C: SQLite, `iconv`, the web view, Mac and Linux desktop code.
 - A comparison tool: the Go code writes its answers for a set of inputs to JSON, and the Blood tests
   must give the same.
 - Done when the database opens, migrates and passes its ported tests in the cloud.
 
 ### Phase 2: mail
 
-- `mailmessage`, `imap`, sending, mail store, conversations, mail sync, JMAP, rules and bundles.
+- The HTML parser and cleaning, `mailmessage`, `imap`, sending, mail store, conversations, mail sync,
+  JMAP, rules and bundles.
 - Done when the ported tests pass against the fake servers.
 
 ### Phase 3: the rest of core
@@ -229,15 +285,17 @@ draw a simple subset of HTML ourselves, which will break many newsletters.
 1. **Blood changes under us.** Each upgrade may break code, and we may have to update our copy of `ui`.
 2. **A compiler bug corrupts data without an error.** The comparison tool and test accounts reduce this
    risk but don't remove it.
-3. **The rich text editor grows.** It is the largest piece we would build from nothing.
-4. **Linux ends up behind the Mac,** because dialogs, notifications, passwords and email display are all ours
+3. **Blood's encryption is unaudited.** Its own tests list 21 certificate chains it accepts and should
+   reject. We go ahead by decision; look again before anyone's real mail goes through it.
+4. **The rich text editor grows.** It is the largest piece we would build from nothing.
+5. **Linux ends up behind the Mac,** because dialogs, notifications, passwords and email display are all ours
    to build there.
 
 ## Choices I made, for Lorenzo to change
 
 - The Go app keeps shipping, and the Blood port is an experiment until phase 5.
 - `server/` stays in Go.
-- C libraries for TLS, SQLite and HTML, instead of Blood only.
+- SQLite's C library instead of `bsqlite`, and a port of Go's HTML parser instead of a C one.
 - If email can't be shown on Linux, the port continues for the Mac.
 - Apple Silicon and macOS 15+ only, which drops Intel Macs and macOS 14.
 
