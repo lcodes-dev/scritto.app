@@ -369,7 +369,9 @@ priv fn Content.add_inline(mut c: Content, t: html.Tree, node: u32, mut m: Makin
     }
     match t.nodes[at].tag {
         .Br => {
-            m.flow.bits.push(Bit { kind: .LineEnd, node })
+            let start = c.text.len().to_u32()
+            c.text.push_byte('\n')
+            m.flow.bits.push(Bit { kind: .LineEnd, node, start, end: start + 1 })
             m.after_space = true
             m.can_end = false
             m.last = 0

@@ -37,6 +37,9 @@ pub struct Page {
     /// The element whose line goes under each node's text, and the one whose line goes through it.
     priv under: Vec<u32>
     priv through: Vec<u32>
+    /// The block, cell or box in a line that each node's text is in. Nothing for the quote's button, which isn't text
+    /// to select.
+    priv block: Vec<u32>
 }
 
 /// Lays out an email. One that takes too much work becomes plain text, so this always ends soon.
@@ -52,16 +55,20 @@ pub fn Page.new(mut email: Email, width: f32, quote_open: bool) -> Page needs { 
 }
 
 priv fn empty_page(width: f32) -> Page {
-    Page { width, height: 8.0, limits: [], layout: Layout { c: Content { styles: [] } }, under: [], through: [] }
+    Page { width, height: 8.0, limits: [], layout: Layout { c: Content { styles: [] } }, under: [], through: [], block: [] }
 }
+
+/// A page has some height, whatever margins an email has.
+priv fn shown_height(height: f32) -> f32 { std.num.clamp(height, 8.0, 1_000_000.0) }
 
 priv fn laid_out(t: html.Tree, width: f32, quote_open: bool) -> Page needs { Measure } fails { TooMuch } {
     let (styles, limits) = styles_of(t, width)?
     let content = Content.new(t, move styles, quote_open)?
     let layout = Layout { c: move content }
-    let height = layout.run(t, width)?
+    let height = shown_height(layout.run(t, width)?)
     let (under, through) = lines_of(t, layout.c.styles)
-    Page { width, height, limits: move limits, layout: move layout, under: move under, through: move through }
+    let block = blocks_of(t, layout.c.styles)
+    Page { width, height, limits: move limits, layout: move layout, under: move under, through: move through, block: move block }
 }
 
 pub fn Page.is_quote_open(page: Page) -> bool { page.layout.c.quote_open }
@@ -76,11 +83,32 @@ pub fn Page.resize(move page: Page, mut email: Email, width: f32) -> Page needs 
     page.layout.mark = .None
     page.layout.last_item = html.NONE
     page.layout.c.work = 0
-    let height = try { page.layout.run(email.tree, room)? } catch { _ => -1.0 }
-    if height < 0.0 { return Page.new(mut email, width, open) }
+    let is_done = true
+    let height = try { page.layout.run(email.tree, room)? } catch {
+        _ => {
+            is_done = false
+            0.0
+        }
+    }
+    if !is_done { return Page.new(mut email, width, open) }
     page.width = room
-    page.height = height
+    page.height = shown_height(height)
     page
+}
+
+priv fn blocks_of(t: html.Tree, styles: [Style]) -> Vec<u32> {
+    let block: Vec<u32> = Vec.filled<u32>(t.nodes.len(), 0)
+    let node = t.nodes[0].first
+    while node != html.NONE {
+        let at = node.to_u64()
+        let is_own = t.nodes[at].kind == .Element && styles[at].display != .Inline && styles[at].display != .None
+        let parent = t.nodes[at].parent
+        block[at] = if is_own { node } else { block[parent.to_u64()] }
+        if parent != html.NONE && block[parent.to_u64()] == html.NONE { block[at] = html.NONE }
+        if t.nodes[at].tag == .Summary && t.nodes[parent.to_u64()].value_of("class") == QUOTE_CLASS { block[at] = html.NONE }
+        node = t.after(0, node)
+    }
+    block
 }
 
 /// Finds which lines go under and through texts. A line of an element is on all text in it, but not on boxes in lines.
@@ -261,7 +289,7 @@ pub fn Page.spot_at(page: Page, x: f32, y: f32) -> Option<Spot> needs { Measure 
     let best_away: f32 = 0.0
     for i in 0..page.layout.out.pieces.len() {
         let p = page.layout.out.pieces[i]
-        if p.is_mark || page.is_hidden(p.node) { continue }
+        if p.is_mark || page.is_hidden(p.node) || page.is_button(p.node) { continue }
         let up = if y < p.line_top { p.line_top - y } else if y > p.line_bottom { y - p.line_bottom } else { 0.0 }
         let aside = if x < p.x { p.x - x } else if x > p.x + p.width { x - p.x - p.width } else { 0.0 }
         // The nearest line counts first, and then the nearest text on it.
@@ -332,7 +360,7 @@ pub fn Page.highlight(page: Page, one: Spot, other: Spot) -> Vec<Rect> needs { M
     if page.layout.out.pieces.len() == 0 { return rects }
     for i in from.piece..std.num.min(to.piece + 1, page.layout.out.pieces.len().to_u32()) {
         let p = page.layout.out.pieces[i.to_u64()]
-        if p.is_mark || page.is_hidden(p.node) { continue }
+        if p.is_mark || page.is_hidden(p.node) || page.is_button(p.node) { continue }
         let start = if i == from.piece { page.x_in(p, from.at) } else { 0.0 }
         let end = if i == to.piece { page.x_in(p, to.at) } else { p.width }
         if end > start { rects.push(Rect { x: p.x + start, y: p.line_top, width: end - start, height: p.line_bottom - p.line_top }) }
@@ -347,19 +375,19 @@ pub fn Page.selected_text(page: Page, one: Spot, other: Spot) -> str {
     let last: Option<Piece> = .None
     for i in from.piece..std.num.min(to.piece + 1, page.layout.out.pieces.len().to_u32()) {
         let p = page.layout.out.pieces[i.to_u64()]
-        if p.is_mark || page.is_hidden(p.node) { continue }
+        if p.is_mark || page.is_hidden(p.node) || page.is_button(p.node) { continue }
         let start = p.start + if i == from.piece { from.at } else { 0 }
         let end = if i == to.piece { p.start + to.at } else { p.end }
         if last is .Some(before) {
-            let between = if before.end <= p.start { page.text(before.end, p.start) } else { "\n" }
-            if p.line_top == before.line_top && before.end <= p.start {
-                out.push_str(between)
-            } else if p.line_top < before.line_bottom - 1.0 && p.x >= before.x + before.width {
+            let is_same_row = p.line_top < before.line_bottom - 1.0 && before.line_top < p.line_bottom - 1.0
+            if page.block[p.node.to_u64()] == page.block[before.node.to_u64()] && before.end <= p.start {
+                // The space or line end between them, or nothing in a word that takes two lines.
+                out.push_str(page.text(before.end, p.start))
+            } else if is_same_row && p.x >= before.x + before.width - 1.0 {
                 out.push_byte('\t')
-            } else if between.trim() == "" && page.is_same_block(before, p) {
-                out.push_str(if between == "" && before.end != p.start { "\n" } else { between })
             } else {
-                out.push_str(if p.line_top > before.line_bottom + 5.0 { "\n\n" } else { "\n" })
+                let are_rows = page.is_in_cell(before.node) && page.is_in_cell(p.node)
+                out.push_str(if p.line_top > before.line_bottom + 5.0 && !are_rows { "\n\n" } else { "\n" })
             }
         }
         if end > start { out.push_str(page.text(start, end)) }
@@ -368,10 +396,10 @@ pub fn Page.selected_text(page: Page, one: Spot, other: Spot) -> str {
     html.text_of(out)
 }
 
-/// Whether two pieces are lines of one paragraph.
-priv fn Page.is_same_block(page: Page, a: Piece, b: Piece) -> bool {
-    a.end <= b.start && (b.line_top - a.line_bottom).abs() < 0.5 && b.start - a.end <= 1 && page.layout.c.text.len() > 0
-}
+priv fn Page.is_in_cell(page: Page, node: u32) -> bool { page.layout.c.styles[page.block[node.to_u64()].to_u64()].display == .Cell }
+
+/// Whether the text of a node is the page's own, and not to select.
+priv fn Page.is_button(page: Page, node: u32) -> bool { page.block[node.to_u64()] == html.NONE }
 
 /// Where a passage is, found by its words whatever spaces and elements are between them.
 pub fn Page.find(page: Page, passage: str) -> Option<(Spot, Spot)> {

@@ -205,7 +205,9 @@ struct Joined { width: f32 = 0.0, color: Color = CLEAR }
 
 fn Style.joined(s: Style, side: u8) -> Joined {
     let i = side.to_u64()
-    Joined { width: s.border(side), color: if s.border_has_color[i] { s.border_color[i] } else { s.color } }
+    // Joined borders of old tables aren't raised or sunk, but have the colour of the text.
+    let is_plain = s.border_has_color[i] && s.border_color[i] != LIGHT_SIDE && s.border_color[i] != DARK_SIDE
+    Joined { width: s.border(side), color: if is_plain { s.border_color[i] } else { s.color } }
 }
 
 /// The joined border at a side of a cell: the widest of the two that meet there.

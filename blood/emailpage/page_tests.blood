@@ -1,0 +1,188 @@
+/// Tests of what an email looks like, with letters that are all half as wide as they are high.
+namespace emailpage
+
+layer Even: Measure {
+    fn width(text: str, font: Font) -> f32 { std.text.grapheme_count(text).to_f32() * font.size / 2.0 }
+    fn heights(font: Font) -> FontHeights { FontHeights { ascent: font.size, descent: font.size / 4.0, x_height: font.size / 2.0 } }
+}
+
+/// One letter in the email's normal size.
+const LETTER: f32 = 6.75
+const LINE_HEIGHT: f32 = 21.6
+
+fn paper(dark: bool) -> Theme {
+    Theme {
+        dark, text: Color.of(if dark { 0xF1ECE5 } else { 0x201D19 }), muted: Color.of(if dark { 0xA69E93 } else { 0x6F685E })
+        link: Color.of(0xBB7514), found: Color.of(0xBB7514), on_found: Color.of(0xFFFFFF)
+    }
+}
+
+fn opened(source: str) -> Email { Email.open(make_safe_to_show(source), []) }
+
+/// The lines of text on the page, from the top, with their places on the line.
+fn lines_on(page: Page, email: Email) -> Vec<str> {
+    let lines: Vec<str> = []
+    let y: f32 = -100.0
+    for t in page.draw(email, paper(false)).texts {
+        let words = page.text(t.start, t.end)
+        if lines.len() > 0 && (t.y - y).abs() < 2.0 {
+            let last = lines.len() - 1
+            lines[last] = "${lines[last]}$words"
+        } else { lines.push(words) }
+        y = t.y
+    }
+    lines
+}
+
+fn near(a: f32, b: f32) -> bool { (a - b).abs() < 0.1 }
+
+test "text breaks between words, and inside one that is too long" {
+    provide { Even } {
+        let email = opened("<p>one two three four</p><p>abcdefghijklmnopqrstuvwxyz</p>")
+        let page = Page.new(mut email, LETTER * 10.0, false)
+        assert lines_on(page, email) == ["one two", "three four", "abcdefghij", "klmnopqrst", "uvwxyz"]
+        page = page.resize(mut email, LETTER * 18.0)
+        assert lines_on(page, email) == ["one two three four", "abcdefghijklmnopqr", "stuvwxyz"]
+        page = page.resize(mut email, LETTER * 17.0)
+        assert lines_on(page, email) == ["one two three", "four", "abcdefghijklmnopq", "rstuvwxyz"]
+    }
+}
+
+test "columns share a table's width, and narrow ones keep their words whole where they can" {
+    provide { Even } {
+        let email = opened("<table width=\"400\" cellpadding=\"0\" cellspacing=\"0\"><tr><td width=\"25%\">a</td><td>b</td><td width=\"100\" align=\"right\">c</td></tr></table>")
+        let page = Page.new(mut email, 600.0, false)
+        let texts = page.draw(email, paper(false)).texts
+        assert(near(texts[0].x, 0.0))
+        assert(near(texts[1].x, 100.0))
+        assert(near(texts[2].x, 400.0 - LETTER))
+    }
+}
+
+test "a table that asks for more than the page gets the page's width" {
+    provide { Even } {
+        let email = opened("<table width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px\"><tr><td align=\"right\">end</td></tr></table>")
+        let page = Page.new(mut email, 700.0, false)
+        assert(near(page.draw(email, paper(false)).texts[0].x, 600.0 - 3.0 * LETTER))
+        page = page.resize(mut email, 300.0)
+        assert(near(page.draw(email, paper(false)).texts[0].x, 300.0 - 3.0 * LETTER))
+    }
+}
+
+test "rules for narrow windows apply when the page gets narrow" {
+    provide { Even } {
+        let email = opened("<style>@media (max-width:500px){.wide{display:none}}</style><p>always</p><p class=\"wide\">only wide</p>")
+        let page = Page.new(mut email, 600.0, false)
+        assert lines_on(page, email) == ["always", "only wide"]
+        page = page.resize(mut email, 400.0)
+        assert lines_on(page, email) == ["always"]
+        page = page.resize(mut email, 600.0)
+        assert lines_on(page, email) == ["always", "only wide"]
+    }
+}
+
+test "text takes the app's colours, and a small coloured box keeps its own" {
+    provide { Even } {
+        let email = opened("<div style=\"background:#fff\"><p style=\"color:#000\">black</p><p style=\"color:#999\">gray</p><p style=\"color:#c00\">red</p><a href=\"https://a.example\" style=\"background:#0a7;color:#fff;text-decoration:none;display:inline-block;padding:9px\">button</a></div>")
+        let page = Page.new(mut email, 600.0, false)
+        for dark in [false, true] {
+            let drawing = page.draw(email, paper(dark))
+            assert drawing.texts[0].color == paper(dark).text
+            assert drawing.texts[1].color == paper(dark).muted
+            assert(drawing.texts[2].color.r > drawing.texts[2].color.g)
+            assert drawing.texts[3].color == Color.of(0xFFFFFF)
+            assert drawing.boxes.len() == 1
+            assert drawing.boxes[0].fill == Color.of(0x00AA77)
+        }
+    }
+}
+
+test "a quote unfolds, and its button isn't part of the text" {
+    provide { Even } {
+        let email = opened("<p>Yes.</p><blockquote type=\"cite\">Shall we?</blockquote>")
+        let page = Page.new(mut email, 600.0, false)
+        let button = page.draw(email, paper(false)).texts[1]
+        assert(page.is_quote_button(email, button.x + 2.0, button.y + 5.0))
+        assert(!page.is_quote_button(email, 2.0, 5.0))
+        assert page.find("Shall we?") is .None
+        page = Page.new(mut email, 600.0, true)
+        assert lines_on(page, email).len() == 3
+        let end = page.spot_at(599.0, page.height) ?? Spot { piece: 0, at: 0 }
+        assert page.selected_text(Spot { piece: 0, at: 0 }, end) == "Yes.\n\nShall we?"
+    }
+}
+
+test "links are found where they are drawn, also on the edge of a button and on a picture" {
+    provide { Even } {
+        let email = opened("<p>go <a href=\"https://a.example/1\">there</a></p><a href=\"https://a.example/2\" style=\"display:inline-block;padding:20px;background:#0a7\">b</a>")
+        let page = Page.new(mut email, 600.0, false)
+        assert page.link_at(email, 4.0 * LETTER, 12.0) == .Some("https://a.example/1")
+        assert page.link_at(email, 1.0 * LETTER, 12.0) is .None
+        assert page.link_at(email, 3.0, page.height - 12.0) == .Some("https://a.example/2")
+    }
+}
+
+test "a selection goes over paragraphs and cells, and is copied as text" {
+    provide { Even } {
+        let email = opened("<p>one two<br>three</p><table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>")
+        let page = Page.new(mut email, 600.0, false)
+        let from = page.spot_at(4.0 * LETTER, 10.0) ?? Spot { piece: 0, at: 0 }
+        let to = page.spot_at(599.0, page.height) ?? Spot { piece: 0, at: 0 }
+        assert page.selected_text(from, to) == "two\nthree\n\na\tb\nc\td"
+        assert page.selected_text(to, from) == "two\nthree\n\na\tb\nc\td"
+        let rects = page.highlight(from, to)
+        assert rects.len() == 6
+        assert(near(rects[0].x, 4.0 * LETTER))
+        assert(near(rects[0].height, LINE_HEIGHT))
+    }
+}
+
+test "a passage is found whatever spaces and elements are in it" {
+    provide { Even } {
+        let email = opened("<p>Pay  the <b>second</b> bill, it's <i>é</i></p>")
+        let page = Page.new(mut email, 90.0, false)
+        let found = page.find("the second  bill, it's é")
+        assert(found is .Some(_))
+        if found is .Some(range) { assert page.selected_text(range.0, range.1) == "the second bill, it's é" }
+        assert page.find("third bill") is .None
+    }
+}
+
+fn repeated(piece: str, count: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    for _ in 0..count { out.push_str(piece) }
+    html.text_of(out)
+}
+
+/// Emails made to hang or fill the app. Each has to end soon, as itself or as its text.
+fn hostile() -> Vec<(str, str)> {
+    [
+        ("tables in tables", repeated("<table width=\"100%\"><tr><td>a<td>", 90)),
+        ("boxes in boxes", repeated("<span style=\"display:inline-block;width:90%\">a ", 90)),
+        ("many columns", "<table>${repeated("<tr><td colspan=\"1000\">x<td colspan=\"1000\">y", 5000)}"),
+        ("many rows over rows", "<table>${repeated("<tr><td rowspan=\"60000\">x", 3000)}"),
+        ("a long word", repeated("a", 1_000_000)),
+        ("many words on short lines", "<p style=\"width:1px\">${repeated("ab ", 50_000)}</p>"),
+        ("many rules", "<style>${repeated(".a div p{color:red}", 20_000)}</style>${repeated("<div class=\"a\"><p>x</p></div>", 3000)}"),
+        ("rules that match late", "<style>${repeated("div div div div div div div p{color:red}", 400)}</style>${repeated("<div>", 90)}${repeated("<p>x</p>", 4000)}"),
+        ("elements in elements", repeated("<span style=\"padding:1px\">a", 5000)),
+        ("many declarations", "<p style=\"${repeated("color:red;", 100_000)}\">x</p>"),
+        ("huge sizes", "<div style=\"margin:-99999999px;width:1e30px;padding:1e38px\">x</div><table cellpadding=\"1e30\"><tr><td width=\"1e39%\">x</table>"),
+    ]
+}
+
+test "an email made to hang the app ends soon" {
+    provide { std.sys.Host, Even } {
+        for made in hostile() {
+            let start = std.perf.now_ns()
+            let email = opened(made.1)
+            let page = Page.new(mut email, 380.0, true)
+            let _ = page.draw(email, paper(false))
+            let ms = (std.perf.now_ns() - start) / 1_000_000
+            std.sys.Stdio.eprintln("$ms ms for ${made.0}${if email.is_simplified { ", as plain text" } else { "" }}")
+            // About 100 ms at most on a cloud machine. The room is for slower and busier ones.
+            assert(ms < 2000)
+            assert(page.height > 0.0)
+        }
+    }
+}

@@ -39,7 +39,8 @@ function measure() {
     const node = walker.currentNode;
     if (node.parentElement.closest('style')) continue;
     // What is in a folded quote still has a place, but isn't shown.
-    if (!node.parentElement.checkVisibility()) continue;
+    const parent = node.parentElement;
+    if (!parent.checkVisibility() || (parent.tagName === 'DETAILS' && !parent.open)) continue;
     // One piece for each line the text is on.
     let piece = null;
     const range = document.createRange();

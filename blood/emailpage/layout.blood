@@ -336,7 +336,7 @@ priv struct Bitten { bit: u64, start: u32, end: u32, width: f32 }
 priv struct Opened { node: u32, shift: f32, x: f32 }
 
 /// A box or picture on the line, with its places when it has some of its own.
-priv struct OnLine { part: u64, places: Places, width: f32, height: f32, above: f32, x: f32 = 0.0 }
+priv struct OnLine { places: Places, width: f32, height: f32, above: f32, x: f32 = 0.0 }
 
 /// How high the text of a style reaches above and below the line it stands on, with the space between lines.
 priv fn Content.reach(mut c: Content, node: u32) -> (f32, f32) needs { Measure } {
@@ -367,20 +367,43 @@ priv fn Content.shift_of(mut c: Content, node: u32, parent: u32) -> f32 needs { 
 
 /// Fits as many letters of a word as there is room for, at least one if `must`. Returns where the rest starts.
 priv fn Content.letters_that_fit(mut c: Content, bit: Bit, from: u32, room: f32, must: bool) -> (u32, f32) needs { Measure } {
-    let font = c.font(bit.node)
+    let number = c.font(bit.node)
+    let font = c.fonts[number.to_u64()].font
     let spaced = c.styles[bit.node.to_u64()].spaced
-    let word = html.text_of(c.text.view_of()[from.to_u64()..bit.end.to_u64()])
-    let at: u64 = 0
-    let width: f32 = 0.0
-    while at < word.len() {
-        let next = std.text.next_grapheme(word, at)
-        let part: str = word[..next].clone()
-        let wider = c.width_of(font, part) + spaced * std.text.grapheme_count(part).to_f32()
-        if wider > room + FITS && !(must && at == 0) { break }
-        at = next
-        width = wider
+    // A word can be very long, so only as much of it is looked at as may fit.
+    let window = (std.num.max(room, 0.0) / (font.size * 0.4)).to_u64() + 8
+    let start = from.to_u64()
+    loop {
+        let end = std.num.min(start + window, bit.end.to_u64())
+        let bytes = c.text.view_of()
+        while end < bit.end.to_u64() && bytes[end] >= 128 && bytes[end] < 192 { end += 1 }
+        let word = html.text_of(bytes[start..end])
+        let ends: Vec<u64> = []
+        let at: u64 = 0
+        while at < word.len() {
+            at = std.text.next_grapheme(word, at)
+            ends.push(at)
+        }
+        // How many letters fit, by halves.
+        let fits: u64 = 0
+        let width: f32 = 0.0
+        let too_many = ends.len() + 1
+        let next = ends.len()
+        while fits + 1 < too_many {
+            let part: str = word[..ends[next - 1]].clone()
+            let wide = Measure.width(part, font) + spaced * next.to_f32()
+            if wide > room + FITS && !(must && next == 1) { too_many = next } else {
+                fits = next
+                width = wide
+            }
+            next = (fits + too_many) / 2
+        }
+        if fits == ends.len() && end < bit.end.to_u64() {
+            window *= 4
+            continue
+        }
+        return (from + if fits == 0 { 0 } else { ends[fits - 1].to_u32() }, width)
     }
-    (from + at.to_u32(), width)
 }
 
 /// Rounding must not push a word off a line that it just fits.
@@ -393,6 +416,8 @@ priv fn Layout.lines(mut l: Layout, t: html.Tree, index: u32, parent: u32, x: f3
     let opened: Vec<Opened> = []
     let bit: u64 = 0
     let cut: u32 = 0
+    // A box that didn't fit on the line, for the next one: boxes in boxes would else be laid out twice at each level.
+    let put_off: Option<(u64, OnLine)> = .None
     while bit < flow.bits.len() {
         let line: Vec<Bitten> = []
         let boxes: Vec<OnLine> = []
@@ -426,8 +451,14 @@ priv fn Layout.lines(mut l: Layout, t: html.Tree, index: u32, parent: u32, x: f3
                     bit += 1
                 }
                 .Atom => {
-                    let placed = l.atom(t, b.node, line.len(), width)?
-                    if used + placed.width > width + FITS && end_parts is .Some(_) && has_ink { break }
+                    let placed = match std.mem.replace(mut put_off, .None) {
+                        .Some((number, box)) => if number == bit { move box } else { l.atom(t, b.node, width)? }
+                        .None => l.atom(t, b.node, width)?
+                    }
+                    if used + placed.width > width + FITS && end_parts is .Some(_) && has_ink {
+                        put_off = .Some((bit, move placed))
+                        break
+                    }
                     line.push(Bitten { bit, start: 0, end: 0, width: placed.width })
                     used += placed.width
                     boxes.push(move placed)
@@ -436,7 +467,11 @@ priv fn Layout.lines(mut l: Layout, t: html.Tree, index: u32, parent: u32, x: f3
                 }
                 .Word => {
                     let from = if cut > 0 { cut } else { b.start }
-                    let word = if cut > 0 { l.c.letters_that_fit(b, from, 1000000000.0, false).1 } else { b.width }
+                    let word = b.width
+                    if cut > 0 {
+                        let (rest, part) = l.c.letters_that_fit(b, from, width - used, false)
+                        word = if rest == b.end { part } else { 1000000000.0 }
+                    }
                     let s = l.c.styles[b.node.to_u64()]
                     if used + word <= width + FITS || s.white == .Pre || s.white == .Nowrap {
                         line.push(Bitten { bit, start: from, end: b.end, width: word })
@@ -497,7 +532,7 @@ priv fn used_ink(bits: [Bit], line: [Bitten]) -> f32 {
 }
 
 /// Lays out a picture or a box that stands in a line.
-priv fn Layout.atom(mut l: Layout, t: html.Tree, node: u32, part: u64, whole: f32) -> OnLine needs { Measure } fails { TooMuch } {
+priv fn Layout.atom(mut l: Layout, t: html.Tree, node: u32, whole: f32) -> OnLine needs { Measure } fails { TooMuch } {
     let at = node.to_u64()
     let s = l.c.styles[at]
     let margin = Edges {
@@ -551,7 +586,7 @@ priv fn Layout.atom(mut l: Layout, t: html.Tree, node: u32, part: u64, whole: f3
     let places = std.mem.replace(mut l.out, move out)
     l.mark = mark
     let height = size.1 + margin.top + margin.bottom
-    OnLine { part, places: move places, width: size.0 + margin.left + margin.right, height, above: if above < 0.0 { height } else { above } }
+    OnLine { places: move places, width: size.0 + margin.left + margin.right, height, above: if above < 0.0 { height } else { above } }
 }
 
 /// Puts the parts of a line in their places.

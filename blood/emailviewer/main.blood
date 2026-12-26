@@ -38,13 +38,6 @@ layer InWindow(sh: view ui.Window): emailpage.Measure needs { ui.WindowHost } {
     }
 }
 
-/// How much higher than the page says `ui` has to start a text, so that it stands on the same line.
-/// The page rounds the height of a font to a point, as Chromium does, and `ui` rounds it up to a pixel.
-fn lift(font: emailpage.Font) -> f32 {
-    let ascent = reach_of(font).0 * font.size
-    (ascent * 2.0 + 0.999).floor() / 2.0 - (ascent + 0.5).floor()
-}
-
 /// What the person does with the pointer.
 @derive(Copy, Eq)
 enum Msg { Press { x: f32, y: f32 }, Drag { x: f32, y: f32 }, Release { x: f32, y: f32 }, Copy, Quit }
@@ -58,6 +51,9 @@ struct State {
     images: Vec<ui.ImageId> = []
     /// Where each letter of the drawing's spaced texts starts, by the text's place in the drawing.
     letters: Vec<Vec<f32>> = []
+    /// For each text of the drawing, how much higher than the page says `ui` has to start it, and how high it is there.
+    /// The page rounds the height of a font to a point, as Chromium does, and `ui` rounds it up to a pixel.
+    fits: Vec<(f32, f32)> = []
     card: ui.Color
     line: ui.Color
     selection_color: ui.Color
@@ -76,7 +72,7 @@ struct State {
 fn color_of(c: emailpage.Color) -> ui.Color { ui.Color.srgb(c.r, c.g, c.b, c.a) }
 
 fn draw(s: State, mut v: ui.View<Msg>) {
-    v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { ctrl: true }, .Copy)
+    v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true }, .Copy)
     v.key(ui.KeyIn.Escape, ui.Mods {}, .Quit)
     v.scroll("scroll", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(s.card), pad: ui.Insets.all(s.side) }) }) { mut v =>
         v.stack("email", ui.Box { w: .Fixed { pt: s.page.width }, h: .Fixed { pt: s.page.height } }) { mut v =>
@@ -92,7 +88,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             for p in s.drawing.pictures {
                 if p.is_missing && p.width > 2.0 && p.height > 2.0 { draw_missing(s, mut v, p) }
             }
-            for i in 0..s.drawing.texts.len() { draw_text(s, mut v, s.drawing.texts[i], s.letters[i]) }
+            for i in 0..s.drawing.texts.len() { draw_text(s, mut v, s.drawing.texts[i], s.letters[i], s.fits[i]) }
             for i in 0..s.drawing.pictures.len() {
                 let p = s.drawing.pictures[i].clone()
                 if p.is_missing || s.images[i].is_none() { continue }
@@ -122,13 +118,13 @@ fn on_pixels(x: f32, y: f32, width: f32, height: f32) -> ui.Rect {
     ui.Rect { x: left, y: top, w: std.num.max(on_pixel(x + width) - left, 0.5), h: std.num.max(on_pixel(y + height) - top, 0.5) }
 }
 
-fn draw_text(s: State, mut v: ui.View<Msg>, t: emailpage.DrawnText, letters: [f32]) {
+fn draw_text(s: State, mut v: ui.View<Msg>, t: emailpage.DrawnText, letters: [f32], fit: (f32, f32)) {
     let words = s.page.text(t.start, t.end)
     let font = ui.Font.sized(t.font.size, face_of(t.font))
-    let y = t.y - lift(t.font)
+    let y = t.y - fit.0
     if t.spaced == 0.0 {
         let _ = v.paint_text(words, ui.PaintText {
-            at: ui.Rect { x: t.x, y, w: t.width + 8.0, h: t.height }, color: color_of(t.color), font
+            at: ui.Rect { x: t.x, y, w: t.width + 8.0, h: fit.1 }, color: color_of(t.color), font
         })
         return
     }
@@ -136,7 +132,7 @@ fn draw_text(s: State, mut v: ui.View<Msg>, t: emailpage.DrawnText, letters: [f3
     for x in letters {
         let next = std.text.next_grapheme(words, at)
         let letter: str = words[at..next].clone()
-        let _ = v.paint_text(letter, ui.PaintText { at: ui.Rect { x, y, w: 2.0 * t.font.size, h: t.height }, color: color_of(t.color), font })
+        let _ = v.paint_text(letter, ui.PaintText { at: ui.Rect { x, y, w: 2.0 * t.font.size, h: fit.1 }, color: color_of(t.color), font })
         at = next
     }
 }
@@ -182,7 +178,11 @@ fn State.answer(mut s: State, mut sh: ui.Window) -> bool needs { ui.WindowHost, 
                 if s.to == s.from { s.click(x, y, mut sh) }
                 changed = true
             }
-            .Copy => if s.from is .Some(from) && s.to is .Some(to) { let _ = sh.clipboard_write(s.page.selected_text(from, to)) }
+            .Copy => if s.from is .Some(from) && s.to is .Some(to) {
+                let words = s.page.selected_text(from, to)
+                let _ = sh.clipboard_write(words)
+                s.said.push("copied $words")
+            }
             .Quit => {}
         }
     }
@@ -215,7 +215,16 @@ fn State.redraw(mut s: State, mut sh: ui.Window) needs { ui.WindowHost } {
     for image in s.images { if !image.is_none() { sh.release_image(image) } }
     s.images = []
     for p in s.drawing.pictures { s.images.push(uploaded(p, mut sh)) }
+    s.fits = [fit_of(t.font, sh) for t in s.drawing.texts]
     s.letters = [places_of_letters(s.page, t, sh) for t in s.drawing.texts]
+}
+
+fn fit_of(font: emailpage.Font, sh: ui.Window) -> (f32, f32) needs { ui.WindowHost } {
+    let ascent = (reach_of(font).0 * font.size + 0.5).floor()
+    match sh.font_metrics(font.size, face_of(font)) {
+        .Some(m) => (m.leading / 2.0 + m.ascent - ascent, m.ascent + m.descent + m.leading)
+        .None => (0.0, 1.3 * font.size)
+    }
 }
 
 fn places_of_letters(page: emailpage.Page, t: emailpage.DrawnText, sh: ui.Window) -> Vec<f32> needs { ui.WindowHost } {
@@ -343,7 +352,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
         let page = { provide { InWindow(sh) } { emailpage.Page.new(mut email, set.width, set.open) } }
         let first = std.perf.now_ns() - start
         start = std.perf.now_ns()
-        page = { provide { InWindow(sh) } { page.resize(mut email, set.width) } }
+        page = { provide { InWindow(sh) } { page.resize(mut email, set.width - 1.0).resize(mut email, set.width) } }
         let again = std.perf.now_ns() - start
         let s = State {
             side
@@ -352,7 +361,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
             line: ui.Color.srgb(128, 128, 128, 0.6), selection_color: ui.Color.srgb(0xC9, 0x9A, 0x52, if set.dark { 0.35 } else { 0.4 })
         }
         s.redraw(mut sh)
-        std.sys.Stdio.eprintln("${first / 1000} us from HTML to places, ${again / 1000} us for a new layout")
+        std.sys.Stdio.eprintln("${first / 1000} us from HTML to places, ${again / 1000} us for two new layouts")
         if set.select.len() == 4 {
             s.waiting = [.Press { x: set.select[0], y: set.select[1] }, .Drag { x: set.select[2], y: set.select[3] }]
             let _ = s.answer(mut sh)
@@ -373,7 +382,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
     }
 }
 
-fn show(mut s: State, mut sh: ui.Window, height: f32) needs { ui.WindowHost, ui.desktop.Host } {
+fn show(mut s: State, mut sh: ui.Window, height: f32) needs { ui.WindowHost, ui.desktop.Host, std.sys.Stdio } {
     let w = ui.Scene.open<Msg>(64, s.page.width + 2.0 * s.side, height)
     let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let text = ui.OutlineText { advance: 8.5 }
@@ -384,6 +393,8 @@ fn show(mut s: State, mut sh: ui.Window, height: f32) needs { ui.WindowHost, ui.
             sh.poll_inputs_with(12, mut into, mut w, mut s, text, draw, on)
         }
         if s.waiting.len() > 0 && s.answer(mut sh) { w.invalidate() }
+        for line in s.said { std.sys.Stdio.eprintln(line) }
+        s.said = []
         if is_open {
             let kind = w.step_with(s, mut sh, text, draw)
             if !(kind is .Idle) { let _ = sh.present(mut w, kind, w.wants_frame()) }
