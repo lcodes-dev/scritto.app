@@ -23,6 +23,7 @@ compiles, tests and renders a small window. It is safe to run again. `--check` o
 - Blood is new and changes often, so don't write it from memory. Use `blood guide`,
   and in `~/.blood/src/v<version>/`: `docs/guide/`, `examples/`, `pkg/` and `skills/`.
 - See a page without a screen: `./app --headless-render page.png --frames 2`.
-- On Linux, use Blood's `ui` package as a member of our workspace. As a fetched dependency it does not
-  build there (https://github.com/anomalyco/blood/issues/229). `blood/tools/smoke/` shows how.
+- Blood's `ui` works on Linux as a fetched dependency since 0.0.24: see `blood/emailviewer/package.blood`, and run
+  `blood pkg lock && blood pkg fetch` in `blood/` first.
+- The email renderer is `blood/emailpage`. `blood/EMAIL-RENDERER.md` says how to compare it with the Go page.
 - The Mac app, signing, the Keychain and the look on macOS can only be checked on a Mac.

@@ -174,7 +174,8 @@ web view can't go in. A helper program that sends pictures of the email was turn
 
 **Decided by Lorenzo on 26 December: a lean renderer of our own, written in Blood.** Crypt, an email app by
 Blood's makers, is the example to learn from. It has no licence, so its code can't be used.
-[EMAIL-RENDERER.md](EMAIL-RENDERER.md) has the design, the first version and how it is judged.
+[EMAIL-RENDERER.md](EMAIL-RENDERER.md) has the design, the first version and how it is judged. The first version
+is built and passes (26 December); Lorenzo still has to look at it.
 
 Also looked at, and not chosen: [Blood Browser](https://github.com/context-dot-dev/blood-browser) and
 [blood-web](https://github.com/adonm/blood-web), whole browser engines with free licences, and a GTK web view inside
@@ -198,17 +199,10 @@ software graphics driver.
 software graphics driver, then checks them with the small app in `blood/tools/smoke/`. `CLAUDE.md` says
 how a new session starts.
 
-**`ui` doesn't build on Linux as a fetched dependency**
-([#229](https://github.com/anomalyco/blood/issues/229)), so it has to be a member of our own workspace. The
-cloud setup thread tested this: the small app compiles, passes its test and renders to a PNG in a cloud
-container. It needs:
-
-- Blood's `abi` and `verify` packages in the workspace too, besides the parts of `ui` itself.
-- `allow_ffi: true` on the app's `ui` dependency, without `allow_callbacks`.
-- `lld` as the linker.
-
-For the port, a pinned copy of these packages goes in this repository, which also gives us a place for
-the file-drop patch.
+**`ui` builds on Linux as a fetched dependency since 0.0.24.** Before that it had to be a member of our own workspace
+([#229](https://github.com/anomalyco/blood/issues/229)), as `blood/tools/smoke/` still has it. `blood/emailviewer/`
+uses the fetched one, with `allow_ffi: true` and `allow_callbacks: ["blood_ui_live_relayout_cb"]`, after
+`blood pkg lock` and `blood pkg fetch`. A pinned copy in this repository is only needed for the file-drop patch.
 
 **These need a Mac:**
 
@@ -233,7 +227,7 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 | 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text | Cloud, then **Mac** |
 | 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
-Proof 3 goes first; Lorenzo gave the go-ahead for it on 26 December. The others still wait for his. Proof 2 uses the
+Proof 3 is done and passes, see [EMAIL-RENDERER.md](EMAIL-RENDERER.md#results-of-the-first-version). The others still wait for Lorenzo's go-ahead. Proof 2 uses the
 Go app's own page and JavaScript, with an email the Go app has already cleaned. If proof 3 fails, try the GTK window
 before giving up on Linux.
 

@@ -1,7 +1,9 @@
 # Our own renderer for emails
 
 Decided by Lorenzo on 26 December 2026: Scritto draws emails with a lean renderer of our own, written in
-Blood. Crypt, the email app by Blood's makers, is the example to learn from. Nothing here is built yet.
+Blood. Crypt, the email app by Blood's makers, is the example to learn from.
+
+**The first version is built and passes.** See [Results](#results-of-the-first-version).
 
 ## Rules
 
@@ -71,9 +73,9 @@ maximum, and layout counts its work. Past a limit, the email is shown as plain t
 |---|---|---|
 | Selectors | Element, class, id, inside, child, lists | Attribute, `:first-child` and similar |
 | Rules | `style` attributes, `<style>`, `!important`, `@media` with widths | |
-| Boxes | `display` block, inline, inline-block, none and table; width, height, max and min; margin, padding, border | Floats, simple flex, rounded corners |
+| Boxes | `display` block, inline, inline-block, none and table; width, height, max and min; margin, padding, border, rounded corners | Floats (also `align="left"` on pictures), simple flex, `text-indent` |
 | Text | Colour, bold, italic, underline, strike, alignment, `white-space`, letter case | Right-to-left text |
-| Tables | Tables in tables, `colspan`, percent and fixed widths, `cellpadding`, `cellspacing`, `align`, `valign` | `rowspan`, collapsed borders |
+| Tables | Tables in tables, `colspan`, percent and fixed widths, `cellpadding`, `cellspacing`, `align`, `valign`, `rowspan`, joined borders | |
 | Pictures | Embedded ones, stated or own size, never wider than the page | |
 | Other | Lists, quotes, headings, lines, code | |
 
@@ -133,3 +135,56 @@ The numbers are my starting point. If one turns out wrong, change it here and sa
 - Tables or speed don't work out: go to the GTK window described in `PLAN.md`, on Linux. The Mac has `WKWebView`.
 
 If it does pass, Lorenzo decides whether the Mac uses it too.
+
+## Results of the first version
+
+Measured on 26 December 2026 in a cloud session, with a release build. Every condition is met.
+
+| Condition | Result |
+|---|---|
+| Nothing missing, cut off or on top of another, samples 1 to 11 at 700 and 380 | Met |
+| 95 of 100 lines break at the same word, boxes within 2 points | All 970 lines, and all boxes and pictures. This counts light, dark, both widths and quotes folded and open |
+| Same colours in light and dark | Met, for text, boxes and borders |
+| Links, quote, selection, copy | Work with a real pointer and keyboard in a live window. Copied cells have tabs between them |
+| Sample 5 under 50 ms | About 3 ms, and well under 1 ms for another width |
+| Sample 12 within 200 ms, as plain text | About 45 ms |
+
+[Pictures of ours beside the Go page](emailpage/compare/results/), one for each of samples 1 to 11.
+
+**Emails it wasn't made for.** The samples were there while the renderer was written, so four more were written
+afterwards (`emailpage/samples/more/`). 222 of 230 lines break at the same word. The rest is missing on purpose or
+belongs to the font: `text-indent`, floats, and Japanese text.
+
+**Hostile emails.** Twenty more were tried: tables in tables, a word of 3 million letters, 20,000 rules and the
+like. All end within about 100 ms. `page_tests.blood` has eleven of them.
+
+**Differences from the Go page, on purpose:**
+
+- The Go page cuts off a table that asks for more than the page's width. Ours makes it as wide as the page. For
+  the comparison at 380, `measure.cjs` makes Chromium do the same.
+- The Go page lets the sender's `body` background through, so sample 5 stays cream in dark mode with text that can't be
+  read. Ours keeps the app's background.
+- A picture that isn't there is a small outlined sign and its description, not a browser's broken picture.
+
+**Not known yet:**
+
+- WebKit. The pictures in `reference/` only have emails of plain text, so there was nothing to compare tables
+  and quotes with. It needs these samples in the Go app itself.
+- Real emails. Only written samples were used, as agreed.
+
+**To solve before real use on Linux:** Blood's `ui` looks for a missing letter in one other font only (DejaVu
+Sans), so Chinese, Japanese and Korean text and emoji show as empty boxes. That is a limit of `ui` for the whole
+app, not of the renderer.
+
+**To do it again:**
+
+```sh
+cd blood
+emailpage/compare/run.sh /tmp/cmp          # the Go page in Chromium
+emailpage/compare/ours.sh /tmp/cmp         # ours; a second word limits it to some samples
+emailpage/compare/compare.py /tmp/cmp -v   # differences
+emailpage/compare/side_by_side.py /tmp/cmp # the pictures
+blood test --release emailpage
+```
+
+`emailviewer` is the throwaway window. `emailpage` is the package to keep; its public parts are in `page.blood`.
