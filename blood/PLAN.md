@@ -194,11 +194,11 @@ too, and both systems would share one piece of code. Lorenzo decides that after 
 A Linux cloud session can do all of `core`, and can draw pages to PNG without a screen by using a
 software graphics driver.
 
-`blood/tools/setup-linux.sh` prepares a session: it installs Blood 0.0.19, Clang 19, `wgpu-native` and a
+`blood/tools/setup-linux.sh` prepares a session: it installs Blood 0.0.24, Clang 19, `wgpu-native` and a
 software graphics driver, then checks them with the small app in `blood/tools/smoke/`. `CLAUDE.md` says
 how a new session starts.
 
-**`ui` 0.0.19 doesn't build on Linux as a fetched dependency**
+**`ui` doesn't build on Linux as a fetched dependency**
 ([#229](https://github.com/anomalyco/blood/issues/229)), so it has to be a member of our own workspace. The
 cloud setup thread tested this: the small app compiles, passes its test and renders to a PNG in a cloud
 container. It needs:

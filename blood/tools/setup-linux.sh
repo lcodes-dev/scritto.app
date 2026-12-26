@@ -9,10 +9,10 @@
 # Blood, change the BLOOD_* and INSTALLER_* values and smoke/workspace.blood together.
 set -euo pipefail
 
-BLOOD_VERSION=0.0.19
-INSTALLER_SHA256=2e2c0e901fda87443130bc45e69678974c581a466e645b441b3dc0d0dfe44ab8
-BLOOD_COMMIT=2d107f137191b2c89b36998034017627a48fbf34 # what the v0.0.19 tag points to
-BLOOD_ARCHIVE_SHA256=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8
+BLOOD_VERSION=0.0.24
+INSTALLER_SHA256=274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3
+BLOOD_COMMIT=41b020de0f8213cccfbd1d538d937ca0eb4b9c1a # what the v0.0.24 tag points to
+BLOOD_ARCHIVE_SHA256=e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94
 WGPU_VERSION=v29.0.1.1
 WGPU_SHA256=95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
 
@@ -99,7 +99,7 @@ check() {
   blood --version
   cp -R "$HERE/smoke" "$TMP/smoke"
   mkdir "$TMP/smoke/pkg"
-  cp -R "$BLOOD_SRC"/pkg/{abi,ui,verify} "$TMP/smoke/pkg/"
+  cp -R "$BLOOD_SRC"/pkg/{abi,color,gpu,motion,ui,verify} "$TMP/smoke/pkg/"
   cd "$TMP/smoke"
   blood test app
   blood build smoke.main -o ./smoke
