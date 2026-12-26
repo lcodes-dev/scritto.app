@@ -82,12 +82,16 @@ These exist in Blood; we still have to test them with Scritto's data.
 | Several windows, menus, dialogs, popovers | `ui.app`, `ui.kit` |
 | Mac Keychain, notifications, file dialogs | `ui.desktop` |
 
-**TLS.** We use it as it is, by decision. Two things follow:
+**TLS.** We use it as it is, by decision. What follows from that:
 
-- It speaks TLS 1.3 only ([#177](https://github.com/anomalyco/blood/issues/177)). The mail, calendar and
-  work services I tried all accept 1.3, including Gmail, Outlook, iCloud, Fastmail, Yahoo, GMX and Libero.
-  A company's own mail server that stops at 1.2 can't be added, and Scritto has to say so in plain words.
-  `https://scritto.app` answered neither version, so I couldn't check it.
+- It speaks TLS 1.3 only ([#177](https://github.com/anomalyco/blood/issues/177)). On 26 December I tried the
+  receiving and sending servers of about 30 mail providers. Gmail, Outlook, iCloud, Yahoo, AOL, Fastmail, GMX,
+  Web.de, Zoho, Libero, Virgilio, Aruba, IONOS and most others accept 1.3. **These accept only 1.2, so they
+  wouldn't work: Mail.ru, Rackspace Email, and sending through OVH** (`ssl0.ovh.net`, port 465). QQ Mail
+  accepted 1.3 only some of the time. TIM, and sending through Tiscali and Comcast, couldn't be checked.
+- A company's own mail server that stops at 1.2 can't be added either, and Scritto has to say so in plain
+  words. The calendar and work services I tried all accept 1.3. `https://scritto.app` answered neither
+  version, so I couldn't check it.
 - For a mail server on the same computer, such as Proton Mail Bridge, the Go app accepts any certificate. I
   found no such switch in Blood, but it can trust one given certificate, so we would trust the Bridge's own.
 
