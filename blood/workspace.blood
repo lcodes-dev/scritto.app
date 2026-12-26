@@ -1,0 +1,5 @@
+/// The Blood port of Scritto. Tests: `blood test emailpage` in this folder.
+Workspace {
+    toolchain: "0.0.24"
+    members: ["emailpage"]
+}

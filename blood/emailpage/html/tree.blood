@@ -1,0 +1,199 @@
+/// A parsed page: its nodes in one list, linked by their places in it.
+///
+/// This folder is a port of Go's golang.org/x/net/html (BSD licence, see LICENSE), which Scritto's Go app uses, so
+/// that both read an email the same way. Names follow the Go code where that helps to compare them.
+namespace emailpage.html
+
+/// No node.
+pub const NONE: u32 = 4294967295
+
+/// Marks a place in the list of active formatting elements.
+const MARKER: u32 = 4294967294
+
+@derive(Copy, Eq)
+pub enum Kind { Document, Element, Text, Comment, Doctype }
+
+/// The namespace of an element: HTML, MathML or SVG.
+@derive(Copy, Eq)
+pub enum Space { Html, Math, Svg }
+
+@derive(Eq)
+pub struct Attribute {
+    /// Only set in MathML and SVG, for names such as `xlink:href`.
+    pub prefix: str = ""
+    pub key: str
+    pub value: str = ""
+}
+
+pub struct Node {
+    pub kind: Kind
+    pub tag: Tag = .Other
+    /// The element's name, or the text of a text, comment or doctype node.
+    pub data: str = ""
+    pub space: Space = .Html
+    pub attributes: Vec<Attribute> = []
+    pub parent: u32 = NONE
+    pub first: u32 = NONE
+    pub last: u32 = NONE
+    pub previous: u32 = NONE
+    pub next: u32 = NONE
+}
+
+/// Node 0 is the document.
+pub struct Tree { pub nodes: Vec<Node> }
+
+pub fn Tree.new() -> Tree {
+    let nodes: Vec<Node> = []
+    nodes.push(Node { kind: .Document })
+    Tree { nodes }
+}
+
+/// Adds a node that is not in the page yet.
+pub fn Tree.add(mut t: Tree, move node: Node) -> u32 {
+    let at = t.nodes.len().to_u32()
+    t.nodes.push(move node)
+    at
+}
+
+pub fn Tree.append(mut t: Tree, parent: u32, child: u32) {
+    t.insert_before(parent, child, NONE)
+}
+
+/// Puts `child` in `parent`, before `before` or at the end when that is NONE.
+pub fn Tree.insert_before(mut t: Tree, parent: u32, child: u32, before: u32) {
+    let previous = if before == NONE { t.nodes[parent.to_u64()].last } else { t.nodes[before.to_u64()].previous }
+    if previous == NONE { t.nodes[parent.to_u64()].first = child } else { t.nodes[previous.to_u64()].next = child }
+    if before == NONE { t.nodes[parent.to_u64()].last = child } else { t.nodes[before.to_u64()].previous = child }
+    let at = child.to_u64()
+    t.nodes[at].parent = parent
+    t.nodes[at].previous = previous
+    t.nodes[at].next = before
+}
+
+/// Takes a node, with all in it, out of the page.
+pub fn Tree.remove(mut t: Tree, child: u32) {
+    let at = child.to_u64()
+    let parent = t.nodes[at].parent
+    if parent == NONE { return }
+    let previous = t.nodes[at].previous
+    let next = t.nodes[at].next
+    if previous == NONE { t.nodes[parent.to_u64()].first = next } else { t.nodes[previous.to_u64()].next = next }
+    if next == NONE { t.nodes[parent.to_u64()].last = previous } else { t.nodes[next.to_u64()].previous = previous }
+    t.nodes[at].parent = NONE
+    t.nodes[at].previous = NONE
+    t.nodes[at].next = NONE
+}
+
+/// Puts the children of a node in its place, and takes it out.
+pub fn Tree.unwrap(mut t: Tree, node: u32) {
+    let parent = t.nodes[node.to_u64()].parent
+    let child = t.nodes[node.to_u64()].first
+    while child != NONE {
+        let next = t.nodes[child.to_u64()].next
+        t.remove(child)
+        t.insert_before(parent, child, node)
+        child = next
+    }
+    t.remove(node)
+}
+
+/// The node after this one in reading order, without leaving `root`.
+pub fn Tree.after(t: Tree, root: u32, node: u32) -> u32 {
+    let first = t.nodes[node.to_u64()].first
+    if first != NONE { return first }
+    t.after_all_of(root, node)
+}
+
+/// The node after this one and everything in it, without leaving `root`.
+pub fn Tree.after_all_of(t: Tree, root: u32, node: u32) -> u32 {
+    let at = node
+    while at != root && at != NONE {
+        let next = t.nodes[at.to_u64()].next
+        if next != NONE { return next }
+        at = t.nodes[at.to_u64()].parent
+    }
+    NONE
+}
+
+/// The place of an attribute, or None.
+pub fn Node.attribute(n: Node, key: str) -> Option<u64> {
+    for i in 0..n.attributes.len() {
+        if n.attributes[i].key == key { return .Some(i) }
+    }
+    .None
+}
+
+/// The value of an attribute, or "" when it isn't there.
+pub fn Node.value_of(n: Node, key: str) -> str {
+    match n.attribute(key) {
+        .Some(i) => n.attributes[i].value.clone()
+        .None => ""
+    }
+}
+
+/// The tag with this name, or Other.
+pub fn Tag.of(name: str) -> Tag {
+    let low: u64 = 0
+    let high: u64 = TAG_NAMES.len()
+    while low < high {
+        let middle = (low + high) / 2
+        match compare_text(TAG_NAMES[middle], name) {
+            .Less => low = middle + 1
+            .Greater => high = middle
+            .Equal => return TAGS[middle]
+        }
+    }
+    .Other
+}
+
+/// The order of two texts by their bytes, as Go compares strings.
+fn compare_text(a: str, b: str) -> Ordering {
+    let x: [u8] = a
+    let y: [u8] = b
+    let shorter = std.num.min(x.len(), y.len())
+    for i in 0..shorter {
+        if x[i] < y[i] { return .Less }
+        if x[i] > y[i] { return .Greater }
+    }
+    if x.len() < y.len() { .Less } else if x.len() > y.len() { .Greater } else { .Equal }
+}
+
+/// Space, tab, line feed, carriage return and form feed.
+pub fn is_white(c: u8) -> bool { c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == 12 }
+
+pub fn lower(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+
+/// The text with A to Z as small letters. Other letters stay.
+pub fn lowered(text: str) -> str {
+    let bytes: [u8] = text
+    let changes = false
+    for c in bytes { if c >= 'A' && c <= 'Z' { changes = true } }
+    if !changes { return text.clone() }
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    for c in bytes { out.push_byte(lower(c)) }
+    text_of(out)
+}
+
+pub fn equal_ignoring_case(a: str, b: str) -> bool {
+    let x: [u8] = a
+    let y: [u8] = b
+    if x.len() != y.len() { return false }
+    for i in 0..x.len() { if lower(x[i]) != lower(y[i]) { return false } }
+    true
+}
+
+/// How many bytes of white space the text starts with.
+pub fn white_at_start(text: str) -> u64 {
+    let bytes: [u8] = text
+    let at: u64 = 0
+    while at < bytes.len() && is_white(bytes[at]) { at += 1 }
+    at
+}
+
+/// The bytes as text; bytes that aren't UTF-8 become a replacement character.
+pub fn text_of(bytes: [u8]) -> str { std.text.from_utf8_lossy(bytes) }
+
+/// The text without its NUL characters, or with each replaced.
+pub fn without_nul(text: str, replacement: str) -> str {
+    if text.contains("\0") { text.replace("\0", replacement) } else { text.clone() }
+}

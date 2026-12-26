@@ -1,0 +1,111 @@
+/// Reads a doctype, as doctype.go does. It decides whether the page is in quirks mode.
+namespace emailpage.html
+
+/// Public identifiers of old pages, which are read in quirks mode.
+const QUIRKY: [str; 55] = [
+    "+//silmaril//dtd html pro v0r11 19970101//",
+    "-//advasoft ltd//dtd html 3.0 aswedit + extensions//",
+    "-//as//dtd html 3.0 aswedit + extensions//",
+    "-//ietf//dtd html 2.0 level 1//",
+    "-//ietf//dtd html 2.0 level 2//",
+    "-//ietf//dtd html 2.0 strict level 1//",
+    "-//ietf//dtd html 2.0 strict level 2//",
+    "-//ietf//dtd html 2.0 strict//",
+    "-//ietf//dtd html 2.0//",
+    "-//ietf//dtd html 2.1e//",
+    "-//ietf//dtd html 3.0//",
+    "-//ietf//dtd html 3.2 final//",
+    "-//ietf//dtd html 3.2//",
+    "-//ietf//dtd html 3//",
+    "-//ietf//dtd html level 0//",
+    "-//ietf//dtd html level 1//",
+    "-//ietf//dtd html level 2//",
+    "-//ietf//dtd html level 3//",
+    "-//ietf//dtd html strict level 0//",
+    "-//ietf//dtd html strict level 1//",
+    "-//ietf//dtd html strict level 2//",
+    "-//ietf//dtd html strict level 3//",
+    "-//ietf//dtd html strict//",
+    "-//ietf//dtd html//",
+    "-//metrius//dtd metrius presentational//",
+    "-//microsoft//dtd internet explorer 2.0 html strict//",
+    "-//microsoft//dtd internet explorer 2.0 html//",
+    "-//microsoft//dtd internet explorer 2.0 tables//",
+    "-//microsoft//dtd internet explorer 3.0 html strict//",
+    "-//microsoft//dtd internet explorer 3.0 html//",
+    "-//microsoft//dtd internet explorer 3.0 tables//",
+    "-//netscape comm. corp.//dtd html//",
+    "-//netscape comm. corp.//dtd strict html//",
+    "-//o'reilly and associates//dtd html 2.0//",
+    "-//o'reilly and associates//dtd html extended 1.0//",
+    "-//o'reilly and associates//dtd html extended relaxed 1.0//",
+    "-//softquad software//dtd hotmetal pro 6.0::19990601::extensions to html 4.0//",
+    "-//softquad//dtd hotmetal pro 4.0::19971010::extensions to html 4.0//",
+    "-//spyglass//dtd html 2.0 extended//",
+    "-//sq//dtd html 2.0 hotmetal + extensions//",
+    "-//sun microsystems corp.//dtd hotjava html//",
+    "-//sun microsystems corp.//dtd hotjava strict html//",
+    "-//w3c//dtd html 3 1995-03-24//",
+    "-//w3c//dtd html 3.2 draft//",
+    "-//w3c//dtd html 3.2 final//",
+    "-//w3c//dtd html 3.2//",
+    "-//w3c//dtd html 3.2s draft//",
+    "-//w3c//dtd html 4.0 frameset//",
+    "-//w3c//dtd html 4.0 transitional//",
+    "-//w3c//dtd html experimental 19960712//",
+    "-//w3c//dtd html experimental 970421//",
+    "-//w3c//dtd w3 html//",
+    "-//w3o//dtd w3 html 3.0//",
+    "-//webtechs//dtd mozilla html 2.0//",
+    "-//webtechs//dtd mozilla html//",
+]
+
+priv fn is_quirky_public(public: str, has_system: bool) -> bool {
+    if public == "-//w3o//dtd w3 html strict 3.0//en//" || public == "-/w3d/dtd html 4.0 transitional/en" || public == "html" {
+        return true
+    }
+    for start in QUIRKY { if public.starts_with(start) { return true } }
+    !has_system && (public.starts_with("-//w3c//dtd html 4.01 frameset//") || public.starts_with("-//w3c//dtd html 4.01 transitional//"))
+}
+
+/// The doctype's node, and whether the page is in quirks mode.
+priv fn parse_doctype(text: str) -> (Node, bool) {
+    let bytes: [u8] = text
+    let space: u64 = 0
+    while space < bytes.len() && !is_white(bytes[space]) { space += 1 }
+    let name = text_of(bytes[..space])
+    let quirks = name != "html"
+    let node = Node { kind: .Doctype, data: lowered(name) }
+    let at = space
+    while at < bytes.len() && is_white(bytes[at]) { at += 1 }
+    if bytes.len() - at < 6 { return (move node, quirks || at < bytes.len()) }
+    let key = lowered(text_of(bytes[at..at + 6]))
+    at += 6
+    while key == "public" || key == "system" {
+        while at < bytes.len() && is_white(bytes[at]) { at += 1 }
+        if at == bytes.len() { break }
+        let quote = bytes[at]
+        if quote != '"' && quote != '\'' { break }
+        at += 1
+        let start = at
+        while at < bytes.len() && bytes[at] != quote { at += 1 }
+        let value = text_of(bytes[start..at])
+        if at < bytes.len() { at += 1 }
+        let is_public = key == "public"
+        node.attributes.push(Attribute { key: move key, value: move value })
+        key = if is_public { "system" } else { "" }
+    }
+    if key != "" || at < bytes.len() {
+        quirks = true
+    } else if node.attributes.len() > 0 {
+        if node.attributes[0].key == "public" && is_quirky_public(lowered(node.attributes[0].value), node.attributes.len() > 1) {
+            quirks = true
+        }
+        let last = node.attributes.len() - 1
+        if node.attributes[last].key == "system"
+            && equal_ignoring_case(node.attributes[last].value, "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd") {
+            quirks = true
+        }
+    }
+    (move node, quirks)
+}

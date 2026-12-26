@@ -1,0 +1,140 @@
+/// Writes nodes as HTML, as render.go does.
+namespace emailpage.html
+
+/// Elements that can't have anything in them.
+priv fn is_void(tag: Tag) -> bool {
+    match tag {
+        .Area | .Base | .Br | .Col | .Embed | .Hr | .Img | .Input | .Keygen | .Link | .Meta | .Param | .Source | .Track | .Wbr => true
+        _ => false
+    }
+}
+
+/// Whether an element's text is written as it is, without references.
+priv fn has_raw_text(t: Tree, node: u32) -> bool {
+    let at = node.to_u64()
+    if t.nodes[at].space != .Html { return false }
+    match t.nodes[at].tag {
+        .Iframe | .Noembed | .Noframes | .Noscript | .Plaintext | .Script | .Style | .Xmp => {}
+        _ => return false
+    }
+    // Text is only read back like this if no MathML or SVG element around it takes the element over.
+    let child = node
+    while true {
+        let parent = t.nodes[child.to_u64()].parent
+        if parent == NONE { return true }
+        let space = t.nodes[parent.to_u64()].space
+        if space != .Html && space != t.nodes[child.to_u64()].space && !t.nodes[parent.to_u64()].holds_html() { return false }
+        child = parent
+    }
+    true
+}
+
+priv fn push_comment(mut out: std.bytes.Bytes, text: str) {
+    let bytes: [u8] = text
+    for i in 0..bytes.len() {
+        let c = bytes[i]
+        if c == '&' {
+            out.push_str("&amp;")
+        } else if c == '>' && (i == 0 || bytes[i - 1] == '!' || bytes[i - 1] == '-') {
+            out.push_str("&gt;")
+        } else {
+            out.push_byte(c)
+        }
+    }
+}
+
+priv fn push_quoted(mut out: std.bytes.Bytes, text: str) {
+    let quote = if text.contains("\"") { "'" } else { "\"" }
+    out.push_str(quote)
+    out.push_str(text.replace(">", "&gt;"))
+    out.push_str(quote)
+}
+
+priv fn push_doctype(mut out: std.bytes.Bytes, node: Node) {
+    out.push_str("<!DOCTYPE ")
+    push_escaped(mut out, node.data)
+    let public = node.value_of("public")
+    let system = node.value_of("system")
+    if public != "" {
+        out.push_str(" PUBLIC ")
+        push_quoted(mut out, public)
+        if system != "" {
+            out.push_byte(' ')
+            push_quoted(mut out, system)
+        }
+    } else if system != "" {
+        out.push_str(" SYSTEM ")
+        push_quoted(mut out, system)
+    }
+    out.push_byte('>')
+}
+
+/// Adds a node and all in it. Returns false after a `<plaintext>`, which nothing can follow.
+priv fn push_node(mut out: std.bytes.Bytes, t: Tree, node: u32, raw_text: bool) -> bool {
+    let at = node.to_u64()
+    match t.nodes[at].kind {
+        .Text => {
+            if raw_text { out.push_str(t.nodes[at].data) } else { push_escaped(mut out, t.nodes[at].data) }
+            return true
+        }
+        .Comment => {
+            out.push_str("<!--")
+            push_comment(mut out, t.nodes[at].data)
+            out.push_str("-->")
+            return true
+        }
+        .Doctype => {
+            push_doctype(mut out, t.nodes[at])
+            return true
+        }
+        .Document => return push_children(mut out, t, node, false)
+        .Element => {}
+    }
+    out.push_byte('<')
+    out.push_str(t.nodes[at].data)
+    for attribute in t.nodes[at].attributes {
+        out.push_byte(' ')
+        if attribute.prefix != "" {
+            out.push_str(attribute.prefix)
+            out.push_byte(':')
+        }
+        out.push_str(attribute.key)
+        out.push_str("=\"")
+        push_escaped(mut out, attribute.value)
+        out.push_byte('"')
+    }
+    let tag = t.nodes[at].tag
+    if is_void(tag) {
+        out.push_str("/>")
+        return true
+    }
+    out.push_byte('>')
+    // The parser drops a line end right after these tags, so one that is part of the text is written twice.
+    let first = t.nodes[at].first
+    if first != NONE && (tag == .Pre || tag == .Listing || tag == .Textarea) {
+        if t.nodes[first.to_u64()].kind == .Text && t.nodes[first.to_u64()].data.starts_with("\n") { out.push_byte('\n') }
+    }
+    let raw = has_raw_text(t, node)
+    if !push_children(mut out, t, node, raw) { return false }
+    if raw && tag == .Plaintext { return false }
+    out.push_str("</")
+    out.push_str(t.nodes[at].data)
+    out.push_byte('>')
+    true
+}
+
+priv fn push_children(mut out: std.bytes.Bytes, t: Tree, node: u32, raw_text: bool) -> bool {
+    let child = t.nodes[node.to_u64()].first
+    while child != NONE {
+        if !push_node(mut out, t, child, raw_text) { return false }
+        child = t.nodes[child.to_u64()].next
+    }
+    true
+}
+
+/// The HTML of everything in a node, without the node itself.
+pub fn Tree.html_in(t: Tree, node: u32) -> str {
+    let out = std.bytes.Bytes.new()
+    let _ = push_children(mut out, t, node, false)
+    text_of(out)
+}

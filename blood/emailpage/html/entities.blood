@@ -1,0 +1,160 @@
+/// Character references such as `&amp;` and `&#233;`, as escape.go reads them.
+namespace emailpage.html
+
+/// What numbers 0x80 to 0x9F mean, because old pages wrote Windows-1252.
+const WINDOWS_1252: [u32; 32] = [
+    0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0x8D, 0x17D, 0x8F,
+    0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178,
+]
+
+/// Names that don't end with `;` have at most this many bytes.
+const LONGEST_WITHOUT_SEMICOLON: u64 = 6
+
+@derive(Copy)
+priv struct Reference {
+    first: u32
+    second: u32
+    /// How many bytes it takes, 0 when there is no reference.
+    size: u64
+}
+
+const NO_REFERENCE: Reference = Reference { first: 0, second: 0, size: 0 }
+
+priv fn is_letter_or_digit(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') }
+
+/// The characters a name stands for.
+priv fn named(name: [u8]) -> Option<(u32, u32)> {
+    let names: [u8] = ENTITY_NAMES
+    let low: u64 = 0
+    let high: u64 = ENTITY_STARTS.len() - 1
+    while low < high {
+        let middle = (low + high) / 2
+        let start = ENTITY_STARTS[middle].to_u64()
+        let size = ENTITY_STARTS[middle + 1].to_u64() - start
+        let i: u64 = 0
+        while i < size && i < name.len() && names[start + i] == name[i] { i += 1 }
+        if i == size && i == name.len() { return .Some((ENTITY_VALUES[middle * 2], ENTITY_VALUES[middle * 2 + 1])) }
+        if i == size || (i < name.len() && names[start + i] < name[i]) { low = middle + 1 } else { high = middle }
+    }
+    .None
+}
+
+/// Reads the reference that `s` starts with; its first byte is `&`.
+priv fn read_reference(s: [u8], in_attribute: bool) -> Reference {
+    if s.len() <= 1 { return NO_REFERENCE }
+    if s[1] == '#' { return read_number(s) }
+    let i: u64 = 1
+    while i < s.len() && is_letter_or_digit(s[i]) { i += 1 }
+    if i < s.len() && s[i] == ';' { i += 1 }
+    if i == 1 { return NO_REFERENCE }
+    let ends_properly = s[i - 1] == ';'
+    if in_attribute && !ends_properly && i < s.len() && s[i] == '=' { return NO_REFERENCE }
+    if named(s[1..i]) is .Some(found) { return Reference { first: found.0, second: found.1, size: i } }
+    if in_attribute { return NO_REFERENCE }
+    let j = std.num.min(i - 2, LONGEST_WITHOUT_SEMICOLON)
+    while j > 1 {
+        if named(s[1..1 + j]) is .Some(found) {
+            if found.1 == 0 { return Reference { first: found.0, second: 0, size: j + 1 } }
+        }
+        j -= 1
+    }
+    NO_REFERENCE
+}
+
+priv fn read_number(s: [u8]) -> Reference {
+    if s.len() <= 2 { return NO_REFERENCE }
+    let i: u64 = 2
+    let base: u32 = 10
+    if s[2] == 'x' || s[2] == 'X' {
+        base = 16
+        i = 3
+    }
+    let start = i
+    let x: u32 = 0
+    while i < s.len() {
+        let c = lower(s[i])
+        let digit: u32 = 99
+        if c >= '0' && c <= '9' { digit = (c - '0').to_u32() }
+        if base == 16 && c >= 'a' && c <= 'f' { digit = (c - 'a').to_u32() + 10 }
+        if digit == 99 { break }
+        if x <= 0x10FFFF { x = base * x + digit }
+        i += 1
+    }
+    if i == start { return NO_REFERENCE }
+    if i < s.len() && s[i] == ';' { i += 1 }
+    if x >= 0x80 && x <= 0x9F {
+        x = WINDOWS_1252[(x - 0x80).to_u64()]
+    } else if x == 0 || (x >= 0xD800 && x <= 0xDFFF) || x > 0x10FFFF {
+        x = 0xFFFD
+    }
+    Reference { first: x, second: 0, size: i }
+}
+
+pub fn push_character(mut out: std.bytes.Bytes, c: u32) {
+    if c < 0x80 {
+        out.push_byte(c.to_u8())
+    } else if c < 0x800 {
+        out.push_byte((0xC0 | (c >> 6)).to_u8())
+        out.push_byte((0x80 | (c & 63)).to_u8())
+    } else if c < 0x10000 {
+        out.push_byte((0xE0 | (c >> 12)).to_u8())
+        out.push_byte((0x80 | ((c >> 6) & 63)).to_u8())
+        out.push_byte((0x80 | (c & 63)).to_u8())
+    } else {
+        out.push_byte((0xF0 | (c >> 18)).to_u8())
+        out.push_byte((0x80 | ((c >> 12) & 63)).to_u8())
+        out.push_byte((0x80 | ((c >> 6) & 63)).to_u8())
+        out.push_byte((0x80 | (c & 63)).to_u8())
+    }
+}
+
+/// The text with its references read, line ends as `\n`, and NUL replaced when asked.
+priv fn unescaped(s: [u8], references: bool, in_attribute: bool, replace_nul: bool) -> str {
+    let plain = true
+    for c in s { if c == '&' || c == '\r' || c == 0 { plain = false } }
+    if plain { return text_of(s) }
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s[i]
+        if c == '\r' {
+            out.push_byte('\n')
+            if i + 1 < s.len() && s[i + 1] == '\n' { i += 1 }
+        } else if c == 0 && replace_nul {
+            out.push_str("\u{fffd}")
+        } else if c == '&' && references {
+            let found = read_reference(s[i..], in_attribute)
+            if found.size > 0 {
+                push_character(mut out, found.first)
+                if found.second != 0 { push_character(mut out, found.second) }
+                i += found.size
+                continue
+            }
+            out.push_byte(c)
+        } else {
+            out.push_byte(c)
+        }
+        i += 1
+    }
+    text_of(out)
+}
+
+/// Adds text to HTML, with the characters that mean something in HTML written as references.
+pub fn push_escaped(mut out: std.bytes.Bytes, text: str) {
+    let bytes: [u8] = text
+    let from: u64 = 0
+    for i in 0..bytes.len() {
+        let c = bytes[i]
+        if c == '&' || c == '\'' || c == '<' || c == '>' || c == '"' || c == '\r' {
+            out.push_bytes(bytes[from..i])
+            from = i + 1
+            if c == '&' { out.push_str("&amp;") }
+            if c == '\'' { out.push_str("&#39;") }
+            if c == '<' { out.push_str("&lt;") }
+            if c == '>' { out.push_str("&gt;") }
+            if c == '"' { out.push_str("&#34;") }
+            if c == '\r' { out.push_str("&#13;") }
+        }
+    }
+    out.push_bytes(bytes[from..])
+}

@@ -1,0 +1,237 @@
+/// The tests of html5lib and of Go's parser, read from testdata. See LICENSE.
+namespace emailpage.html
+
+/// Cases that Go's parser doesn't pass either, with its reasons in parse_test.go.
+const NOT_PARSED: [str; 6] = [
+    "<math><template><mo><template>",
+    "<template><svg><foo><template><foreignObject><div></template><div>",
+    "<select><button><selectedcontent></button><option>X",
+    "<select><button><selectedcontent></button><option>x<i>i<b>ib</i>b",
+    "<select><button><selectedcontent></button><option>X<option>Y",
+    "<select><button><selectedcontent></button><option>X<option selected>Y",
+]
+
+/// Pages that can't be the same after writing and reading them again.
+const NOT_WRITTEN: [str; 42] = [
+    "<a><table><td><a><table></table><a></tr><a></table><b>X</b>C<a>Y",
+    "<p><table></p>",
+    "<a href=\"blah\">aba<table><a href=\"foo\">br<tr><td></td></tr>x</table>aoe",
+    "<a><table><a></table><p><a><div><a>",
+    "<a><table><td><a><table></table><a></tr><a></table><a>",
+    "<template><a><table><a>",
+    "<!DOCTYPE html><body><b><nobr>1<table><nobr></b><i><nobr>2<nobr></i>3",
+    "<table><plaintext><td>",
+    "<!doctype html><table><plaintext></plaintext>",
+    "<!doctype html><table><tbody><plaintext></plaintext>",
+    "<!doctype html><table><tbody><tr><plaintext></plaintext>",
+    "<!doctype html><form><table></form><form></table></form>",
+    "<!doctype html><script><!--<script ",
+    "<!doctype html><script><!--<script <",
+    "<!doctype html><script><!--<script <a",
+    "<!doctype html><script><!--<script </",
+    "<!doctype html><script><!--<script </s",
+    "<!doctype html><script><!--<script </script",
+    "<!doctype html><script><!--<script </scripta",
+    "<!doctype html><script><!--<script -",
+    "<!doctype html><script><!--<script -a",
+    "<!doctype html><script><!--<script -<",
+    "<!doctype html><script><!--<script --",
+    "<!doctype html><script><!--<script --a",
+    "<!doctype html><script><!--<script --<",
+    "<script><!--<script ",
+    "<script><!--<script <a",
+    "<script><!--<script </script",
+    "<script><!--<script </scripta",
+    "<script><!--<script -",
+    "<script><!--<script -a",
+    "<script><!--<script --",
+    "<script><!--<script --a",
+    "<script><!--<script <",
+    "<script><!--<script </",
+    "<script><!--<script </s",
+    "<!doctype html><p><a><plaintext>b",
+    "<table><math><select><mi><select></table>",
+    "<!doctype html><table><colgroup><plaintext></plaintext>",
+    "<!doctype html><svg><plaintext>a</plaintext>b",
+    "<math><mtext><table><mglyph><style><img>",
+    "<!doctype html><table><select><plaintext>a<caption>b",
+]
+
+priv struct Case { text: str, want: str, context: str, scripting: bool }
+
+/// The lines of a file, one after the other.
+priv struct Lines { lines: Vec<str>, at: u64 = 0 }
+
+fn Lines.more(l: Lines) -> bool { l.at < l.lines.len() }
+fn Lines.is_heading(l: Lines) -> bool { l.more() && l.lines[l.at].starts_with("#") }
+fn Lines.skip(mut l: Lines) {
+    l.at += 1
+    while l.more() && !l.is_heading() { l.at += 1 }
+}
+
+/// The text without these characters at its ends.
+priv fn without(text: str, one: u8, other: u8, start: bool) -> str {
+    let bytes: [u8] = text
+    let from: u64 = 0
+    let to = bytes.len()
+    while start && from < to && (bytes[from] == one || bytes[from] == other) { from += 1 }
+    while to > from && (bytes[to - 1] == one || bytes[to - 1] == other) { to -= 1 }
+    text_of(bytes[from..to])
+}
+priv fn trimmed(line: str) -> str { without(line, '|', ' ', true) }
+
+priv fn next_case(mut l: Lines) -> Option<Case> {
+    if !l.more() || l.lines[l.at] != "#data" { return .None }
+    l.at += 1
+    let from = l.at
+    while l.more() && !l.is_heading() { l.at += 1 }
+    let text = join(l.lines, from, l.at, "\n")
+    l.skip()
+    if l.is_heading() && l.lines[l.at] == "#new-errors" { l.skip() }
+    let scripting = true
+    if l.is_heading() && l.lines[l.at].starts_with("#script-") {
+        scripting = l.lines[l.at] == "#script-on"
+        l.skip()
+    }
+    let context: str = ""
+    if l.is_heading() && l.lines[l.at] == "#document-fragment" {
+        context = l.lines[l.at + 1].trim().clone()
+        l.at += 2
+    }
+    l.at += 1
+    from = l.at
+    let in_quote = false
+    while l.more() {
+        let line = l.lines[l.at]
+        let inner = trimmed(line)
+        if inner != "" {
+            if line.starts_with("|") && inner.starts_with("\"") { in_quote = true }
+            if inner.ends_with("\"") && !(line.starts_with("|") && inner.len() == 1) { in_quote = false }
+        }
+        if line.is_empty() && !in_quote { break }
+        l.at += 1
+    }
+    let want = join(l.lines, from, l.at, "\n")
+    l.at += 1
+    .Some(Case { text, want, context, scripting })
+}
+
+priv fn join(lines: Vec<str>, from: u64, to: u64, between: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in from..to {
+        if i > from { out.push_str(between) }
+        out.push_str(lines[i])
+    }
+    text_of(out)
+}
+
+priv fn indent(mut out: std.bytes.Bytes, level: u64) {
+    out.push_str("| ")
+    for _ in 0..level { out.push_str("  ") }
+}
+
+priv fn dump(mut out: std.bytes.Bytes, t: Tree, node: u32, level: u64) {
+    let n = t.nodes[node.to_u64()].clone()
+    let inner = level + 1
+    indent(mut out, level)
+    match n.kind {
+        .Document => {}
+        .Element => {
+            let space = match n.space { .Html => "", .Math => "math ", .Svg => "svg " }
+            out.push_str("<${space}${n.data}>")
+            n.attributes.sort_by { a, b => compare_text(a.key, b.key) }
+            for a in n.attributes {
+                out.push_byte('\n')
+                indent(mut out, inner)
+                if a.prefix != "" { out.push_str("${a.prefix} ") }
+                out.push_str("${a.key}=\"${a.value}\"")
+            }
+            if n.space == .Html && n.tag == .Template {
+                out.push_byte('\n')
+                indent(mut out, inner)
+                inner += 1
+                out.push_str("content")
+            }
+        }
+        .Text => out.push_str("\"${n.data}\"")
+        .Comment => out.push_str("<!-- ${n.data} -->")
+        .Doctype => {
+            out.push_str("<!DOCTYPE ${n.data}")
+            let public = n.value_of("public")
+            let system = n.value_of("system")
+            if public != "" || system != "" { out.push_str(" \"${public}\" \"${system}\"") }
+            out.push_str(">")
+        }
+    }
+    out.push_byte('\n')
+    let child = n.first
+    while child != NONE {
+        dump(mut out, t, child, inner)
+        child = t.nodes[child.to_u64()].next
+    }
+}
+
+priv fn dumped(t: Tree) -> str {
+    let out = std.bytes.Bytes.new()
+    let child = t.nodes[0].first
+    while child != NONE {
+        dump(mut out, t, child, 0)
+        child = t.nodes[child.to_u64()].next
+    }
+    without(text_of(out), '\n', '\n', false)
+}
+
+priv fn is_in(list: [str], text: str) -> bool {
+    for one in list { if one == text { return true } }
+    false
+}
+
+/// What is wrong with how a case is parsed, or nothing.
+priv fn problem_with(c: Case) -> str {
+    let options = Options { scripting: c.scripting }
+    let tree = if c.context == "" {
+        try { parse(c.text, options)? } catch { why => { return "refused: ${why}" } }
+    } else {
+        let space: Space = .Html
+        let name = c.context.clone()
+        if name.starts_with("math ") { space = .Math }
+        if name.starts_with("svg ") { space = .Svg }
+        if space != .Html { name = name[if space == .Math { 5 } else { 4 }..].clone() }
+        try { parse_inside(name, space, c.text, options)? } catch { why => { return "refused: ${why}" } }
+    }
+    let got = dumped(tree)
+    let want = without(c.want, '\n', '\n', false)
+    if got != want { return "got:\n${got}\nwant:\n${want}" }
+    if c.context != "" || is_in(NOT_WRITTEN, c.text) { return "" }
+    let written = tree.html_in(0)
+    let again = try { parse(written, options)? } catch { why => { return "refused after writing: ${why}" } }
+    let second = dumped(again)
+    if second != got { "written as ${written}\ngot:\n${got}\nthen:\n${second}" } else { "" }
+}
+
+priv fn run_directory(directory: str, least: u64) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let failed: u64 = 0
+    let passed: u64 = 0
+    for entry in std.sys.Fs.list(directory)? {
+        let name = entry.name.clone()
+        if !name.ends_with(".dat") { continue }
+        let bytes = std.sys.Fs.read("${directory}/${name}")?
+        let l = Lines { lines: [line.clone() for line in std.text.from_utf8_lossy(bytes).split("\n")] }
+        let count: u64 = 0
+        while next_case(mut l) is .Some(c) {
+            count += 1
+            if is_in(NOT_PARSED, c.text) { continue }
+            let problem = problem_with(c)
+            if problem == "" { passed += 1 } else {
+                failed += 1
+                if failed < 6 { std.sys.Stdio.eprintln("${name} ${count}: ${c.text}\n${problem}\n") }
+            }
+        }
+    }
+    std.sys.Stdio.eprintln("${directory}: ${passed} passed, ${failed} failed")
+    assert failed == 0
+    assert passed >= least
+}
+
+test "html5lib's cases" { provide { std.sys.Host } { run_directory("emailpage/html/testdata/tree-construction", 1773)? } }
+test "Go's cases" { provide { std.sys.Host } { run_directory("emailpage/html/testdata/go", 10)? } }

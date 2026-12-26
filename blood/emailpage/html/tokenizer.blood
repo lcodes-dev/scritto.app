@@ -1,0 +1,616 @@
+/// Splits HTML into tags, text and comments, as token.go does.
+namespace emailpage.html
+
+@derive(Copy, Eq)
+pub enum TokenKind { End, Text, StartTag, EndTag, SelfClosingTag, Comment, Doctype }
+
+pub struct Token {
+    pub kind: TokenKind = .End
+    pub tag: Tag = .Other
+    pub data: str = ""
+    pub attributes: Vec<Attribute> = []
+}
+
+@derive(Copy)
+priv struct Span { start: u64 = 0, end: u64 = 0 }
+
+/// What the next piece of text is read as, until the closing tag of the element it is in.
+@derive(Copy, Eq)
+priv enum Raw { No, Script, Style, Iframe, Noembed, Noframes, Noscript, Xmp, Textarea, Title, Plaintext }
+
+pub struct Tokenizer {
+    priv buffer: Vec<u8>
+    /// The current token, with its brackets.
+    priv raw: Span = Span {}
+    /// The current token's text, or a tag's name.
+    priv data: Span = Span {}
+    priv kind: TokenKind = .End
+    priv ended: bool = false
+    priv keys: Vec<Span> = []
+    priv values: Vec<Span> = []
+    priv raw_tag: Raw = .No
+    priv text_is_raw: bool = false
+    priv replaces_nul: bool = false
+    /// Whether `<![CDATA[` starts text, which it only does in MathML and SVG.
+    pub allows_cdata: bool = false
+}
+
+priv fn Raw.name(r: Raw) -> str {
+    match r {
+        .No => ""
+        .Script => "script"
+        .Style => "style"
+        .Iframe => "iframe"
+        .Noembed => "noembed"
+        .Noframes => "noframes"
+        .Noscript => "noscript"
+        .Xmp => "xmp"
+        .Textarea => "textarea"
+        .Title => "title"
+        .Plaintext => "plaintext"
+    }
+}
+
+priv fn raw_of(tag: Tag) -> Raw {
+    match tag {
+        .Script => .Script
+        .Style => .Style
+        .Iframe => .Iframe
+        .Noembed => .Noembed
+        .Noframes => .Noframes
+        .Noscript => .Noscript
+        .Xmp => .Xmp
+        .Textarea => .Textarea
+        .Title => .Title
+        .Plaintext => .Plaintext
+        _ => .No
+    }
+}
+
+/// `context` is the element the HTML is the inside of; Other for a whole page.
+pub fn Tokenizer.new(page: str, context: Tag) -> Tokenizer {
+    let raw = raw_of(context)
+    let raw_tag: Raw = match raw {
+        .No | .Title | .Textarea => raw
+        _ => .Plaintext
+    }
+    Tokenizer { buffer: std.bytes.of_str(page), raw_tag }
+}
+
+/// The next piece isn't raw text after all.
+pub fn Tokenizer.next_is_not_raw(mut z: Tokenizer) { z.raw_tag = .No }
+
+@inline
+priv fn Tokenizer.read(mut z: Tokenizer) -> u8 {
+    if z.raw.end >= z.buffer.len() {
+        z.ended = true
+        return 0
+    }
+    let c = z.buffer[z.raw.end]
+    z.raw.end += 1
+    c
+}
+
+priv fn Tokenizer.skip_white(mut z: Tokenizer) {
+    if z.ended { return }
+    while true {
+        let c = z.read()
+        if z.ended { return }
+        if !is_white(c) {
+            z.raw.end -= 1
+            return
+        }
+    }
+}
+
+/// Reads until the closing tag of the raw element.
+priv fn Tokenizer.read_raw(mut z: Tokenizer) {
+    if z.raw_tag == .Script {
+        z.read_script()
+        z.data.end = z.raw.end
+        z.text_is_raw = true
+        z.raw_tag = .No
+        return
+    }
+    while true {
+        let c = z.read()
+        if z.ended { break }
+        if c != '<' { continue }
+        c = z.read()
+        if z.ended { break }
+        if c != '/' {
+            z.raw.end -= 1
+            continue
+        }
+        if z.read_raw_end_tag() || z.ended { break }
+    }
+    z.data.end = z.raw.end
+    // The text of a textarea or a title can have character references.
+    z.text_is_raw = z.raw_tag != .Textarea && z.raw_tag != .Title
+    z.raw_tag = .No
+}
+
+/// Whether the closing tag comes now; `</` has been read. If so, goes back to before it.
+priv fn Tokenizer.read_raw_end_tag(mut z: Tokenizer) -> bool {
+    let name_text = z.raw_tag.name()
+    let name: [u8] = name_text
+    for expected in name {
+        let c = z.read()
+        if z.ended { return false }
+        if lower(c) != expected {
+            z.raw.end -= 1
+            return false
+        }
+    }
+    let c = z.read()
+    if z.ended { return false }
+    if is_white(c) || c == '/' || c == '>' {
+        z.raw.end -= 3 + name.len()
+        return true
+    }
+    z.raw.end -= 1
+    false
+}
+
+@derive(Copy, Eq)
+priv enum Script {
+    Data, LessThan, EndTagOpen, EscapeStart, EscapeStartDash, Escaped, EscapedDash, EscapedDashDash, EscapedLessThan
+    EscapedEndTagOpen, DoubleEscapeStart, DoubleEscaped, DoubleEscapedDash, DoubleEscapedDashDash
+    DoubleEscapedLessThan, DoubleEscapeEnd
+}
+
+/// Reads a script until the `</script>` that ends it; one inside `<!--` may not.
+priv fn Tokenizer.read_script(mut z: Tokenizer) {
+    let state: Script = .Data
+    while true {
+        if state == .EndTagOpen || state == .EscapedEndTagOpen {
+            if z.read_raw_end_tag() || z.ended { return }
+            state = if state == .EndTagOpen { .Data } else { .Escaped }
+            continue
+        }
+        if state == .DoubleEscapeEnd {
+            if z.read_raw_end_tag() {
+                z.raw.end += 9
+                state = .Escaped
+                continue
+            }
+            if z.ended { return }
+            state = .DoubleEscaped
+            continue
+        }
+        if state == .DoubleEscapeStart {
+            z.raw.end -= 1
+            state = .DoubleEscaped
+            for expected in b"script" {
+                let c = z.read()
+                if z.ended { return }
+                if lower(c) != expected {
+                    z.raw.end -= 1
+                    state = .Escaped
+                    break
+                }
+            }
+            if state == .Escaped { continue }
+            let c = z.read()
+            if z.ended { return }
+            if !(is_white(c) || c == '/' || c == '>') {
+                z.raw.end -= 1
+                state = .Escaped
+            }
+            continue
+        }
+        let c = z.read()
+        if z.ended { return }
+        match state {
+            .Data => if c == '<' { state = .LessThan }
+            .LessThan => {
+                if c == '/' {
+                    state = .EndTagOpen
+                } else if c == '!' {
+                    state = .EscapeStart
+                } else {
+                    z.raw.end -= 1
+                    state = .Data
+                }
+            }
+            .EscapeStart | .EscapeStartDash => {
+                if c == '-' {
+                    state = if state == .EscapeStart { .EscapeStartDash } else { .EscapedDashDash }
+                } else {
+                    z.raw.end -= 1
+                    state = .Data
+                }
+            }
+            .Escaped => {
+                if c == '-' { state = .EscapedDash }
+                if c == '<' { state = .EscapedLessThan }
+            }
+            .EscapedDash | .EscapedDashDash => {
+                let dashes = state == .EscapedDashDash
+                state = .Escaped
+                if c == '-' { state = .EscapedDashDash }
+                if c == '<' { state = .EscapedLessThan }
+                if c == '>' && dashes { state = .Data }
+            }
+            .EscapedLessThan => {
+                let small = lower(c)
+                if c == '/' {
+                    state = .EscapedEndTagOpen
+                } else if small >= 'a' && small <= 'z' {
+                    state = .DoubleEscapeStart
+                } else {
+                    z.raw.end -= 1
+                    state = .Data
+                }
+            }
+            .DoubleEscaped => {
+                if c == '-' { state = .DoubleEscapedDash }
+                if c == '<' { state = .DoubleEscapedLessThan }
+            }
+            .DoubleEscapedDash | .DoubleEscapedDashDash => {
+                let dashes = state == .DoubleEscapedDashDash
+                state = .DoubleEscaped
+                if c == '-' { state = .DoubleEscapedDashDash }
+                if c == '<' { state = .DoubleEscapedLessThan }
+                if c == '>' && dashes { state = .Data }
+            }
+            .DoubleEscapedLessThan => {
+                if c == '/' {
+                    state = .DoubleEscapeEnd
+                } else {
+                    z.raw.end -= 1
+                    state = .DoubleEscaped
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Reads a comment; its `<!--` has been read.
+priv fn Tokenizer.read_comment(mut z: Tokenizer) {
+    z.data.start = z.raw.end
+    z.read_comment_data()
+    if z.data.end < z.data.start { z.data.end = z.data.start }
+}
+
+priv fn Tokenizer.read_comment_data(mut z: Tokenizer) {
+    let dashes: u64 = 0
+    let beginning = true
+    while true {
+        let c = z.read()
+        if z.ended {
+            z.data.end = z.abrupt_comment_end()
+            return
+        }
+        if c == '-' {
+            dashes += 1
+            continue
+        }
+        if c == '>' && (dashes >= 2 || beginning) {
+            z.data.end = z.raw.end - 3
+            return
+        }
+        if c == '!' && dashes >= 2 {
+            c = z.read()
+            if z.ended {
+                z.data.end = z.abrupt_comment_end()
+                return
+            }
+            if c == '>' {
+                z.data.end = z.raw.end - 4
+                return
+            }
+            if c == '-' {
+                dashes = 1
+                beginning = false
+                continue
+            }
+        }
+        dashes = 0
+        beginning = false
+    }
+}
+
+/// Where the text of a comment ends that the page ends in.
+priv fn Tokenizer.abrupt_comment_end(z: Tokenizer) -> u64 {
+    let end = z.raw.end
+    let start = z.raw.start + 4
+    if end >= start + 3 && z.buffer[end - 1] == '!' && z.buffer[end - 2] == '-' && z.buffer[end - 3] == '-' { return end - 3 }
+    if end >= start + 2 && z.buffer[end - 1] == '-' && z.buffer[end - 2] == '-' { return end - 2 }
+    if end >= start + 1 && z.buffer[end - 1] == '-' { return end - 1 }
+    end
+}
+
+/// Reads until the next `>`.
+priv fn Tokenizer.read_until_angle(mut z: Tokenizer) {
+    z.data.start = z.raw.end
+    while true {
+        let c = z.read()
+        if z.ended {
+            z.data.end = z.raw.end
+            return
+        }
+        if c == '>' {
+            z.data.end = z.raw.end - 1
+            return
+        }
+    }
+}
+
+/// Reads a comment, a doctype or CDATA; `<!` has been read.
+priv fn Tokenizer.read_declaration(mut z: Tokenizer) -> TokenKind {
+    z.data.start = z.raw.end
+    let first = z.read()
+    if z.ended {
+        z.data.end = z.raw.end
+        return .Comment
+    }
+    let second = z.read()
+    if z.ended {
+        z.data.end = if first == '>' { z.raw.end - 1 } else { z.raw.end }
+        return .Comment
+    }
+    if first == '-' && second == '-' {
+        z.read_comment()
+        return .Comment
+    }
+    z.raw.end -= 2
+    if z.reads_word("doctype", true) {
+        z.skip_white()
+        if z.ended {
+            z.data = Span { start: z.raw.end, end: z.raw.end }
+        } else {
+            z.read_until_angle()
+        }
+        return .Doctype
+    }
+    if z.allows_cdata && z.reads_word("[CDATA[", false) {
+        z.read_cdata()
+        z.replaces_nul = true
+        return .Text
+    }
+    z.read_until_angle()
+    .Comment
+}
+
+/// Reads a word if it comes now, and otherwise stays before it.
+priv fn Tokenizer.reads_word(mut z: Tokenizer, word: str, any_case: bool) -> bool {
+    let expected: [u8] = word
+    for e in expected {
+        let c = z.read()
+        if z.ended || (if any_case { lower(c) } else { c }) != e {
+            z.raw.end = z.data.start
+            z.ended = false
+            return false
+        }
+    }
+    true
+}
+
+priv fn Tokenizer.read_cdata(mut z: Tokenizer) {
+    z.data.start = z.raw.end
+    let brackets: u64 = 0
+    while true {
+        let c = z.read()
+        if z.ended {
+            z.data.end = z.raw.end
+            return
+        }
+        if c == ']' {
+            brackets += 1
+        } else if c == '>' && brackets >= 2 {
+            z.data.end = z.raw.end - 3
+            return
+        } else {
+            brackets = 0
+        }
+    }
+}
+
+/// Reads a tag; `<` and the first letter have been read.
+priv fn Tokenizer.read_start_tag(mut z: Tokenizer) -> TokenKind {
+    z.read_tag(true)
+    if z.ended { return .End }
+    let raw = raw_of(Tag.of(lowered(text_of(z.buffer.view_of()[z.data.start..z.data.end]))))
+    if raw != .No { z.raw_tag = raw }
+    // `<br/>` closes itself; in `<p a=/>` the slash belongs to the value.
+    let slash = z.raw.end - 2
+    if z.buffer[slash] == '/' && (z.values.len() == 0 || slash + 1 != z.values[z.values.len() - 1].end) {
+        return .SelfClosingTag
+    }
+    .StartTag
+}
+
+priv fn Tokenizer.read_tag(mut z: Tokenizer, save: bool) {
+    z.keys.clear()
+    z.values.clear()
+    z.data.start = z.raw.end - 1
+    while true {
+        let c = z.read()
+        if z.ended {
+            z.data.end = z.raw.end
+            return
+        }
+        if is_white(c) {
+            z.data.end = z.raw.end - 1
+            break
+        }
+        if c == '/' || c == '>' {
+            z.raw.end -= 1
+            z.data.end = z.raw.end
+            break
+        }
+    }
+    z.skip_white()
+    while !z.ended {
+        let c = z.read()
+        if z.ended || c == '>' { break }
+        z.raw.end -= 1
+        let key = z.read_key()
+        let value = z.read_value()
+        if save && key.start != key.end && !z.has_key(key) {
+            z.keys.push(key)
+            z.values.push(value)
+        }
+        z.skip_white()
+    }
+}
+
+priv fn Tokenizer.has_key(z: Tokenizer, key: Span) -> bool {
+    // An email can have a tag with very many attributes, so stop looking at some point.
+    if z.keys.len() >= MOST_ATTRIBUTES { return true }
+    let size = key.end - key.start
+    for other in z.keys {
+        if other.end - other.start != size { continue }
+        let i: u64 = 0
+        while i < size && lower(z.buffer[other.start + i]) == lower(z.buffer[key.start + i]) { i += 1 }
+        if i == size { return true }
+    }
+    false
+}
+
+/// More attributes on one tag than this are left out.
+const MOST_ATTRIBUTES: u64 = 200
+
+priv fn Tokenizer.read_key(mut z: Tokenizer) -> Span {
+    let start = z.raw.end
+    while true {
+        let c = z.read()
+        if z.ended { break }
+        // An `=` before the name begins is part of the name.
+        if c == '=' && start + 1 == z.raw.end { continue }
+        if c == '=' || is_white(c) || c == '/' || c == '>' {
+            z.raw.end -= 1
+            break
+        }
+    }
+    Span { start, end: z.raw.end }
+}
+
+priv fn Tokenizer.read_value(mut z: Tokenizer) -> Span {
+    let none = Span { start: z.raw.end, end: z.raw.end }
+    z.skip_white()
+    if z.ended { return none }
+    let c = z.read()
+    if z.ended || c == '/' { return none }
+    if c != '=' {
+        z.raw.end -= 1
+        return none
+    }
+    z.skip_white()
+    if z.ended { return none }
+    let quote = z.read()
+    if z.ended { return none }
+    if quote == '>' {
+        z.raw.end -= 1
+        return none
+    }
+    if quote == '\'' || quote == '"' {
+        let start = z.raw.end
+        while true {
+            c = z.read()
+            if z.ended { return Span { start, end: z.raw.end } }
+            if c == quote { return Span { start, end: z.raw.end - 1 } }
+        }
+    }
+    let start = z.raw.end - 1
+    while true {
+        c = z.read()
+        if z.ended { break }
+        if is_white(c) { return Span { start, end: z.raw.end - 1 } }
+        if c == '>' {
+            z.raw.end -= 1
+            break
+        }
+    }
+    Span { start, end: z.raw.end }
+}
+
+/// Reads the next token and says what it is.
+priv fn Tokenizer.advance(mut z: Tokenizer) -> TokenKind {
+    z.raw.start = z.raw.end
+    z.data = Span { start: z.raw.end, end: z.raw.end }
+    if z.ended { return .End }
+    if z.raw_tag != .No {
+        if z.raw_tag == .Plaintext {
+            z.raw.end = z.buffer.len()
+            z.ended = true
+            z.data.end = z.raw.end
+            z.text_is_raw = true
+        } else {
+            z.read_raw()
+        }
+        if z.data.end > z.data.start {
+            z.replaces_nul = true
+            return .Text
+        }
+    }
+    z.text_is_raw = false
+    z.replaces_nul = false
+    while true {
+        let c = z.read()
+        if z.ended { break }
+        if c != '<' { continue }
+        c = z.read()
+        if z.ended { break }
+        let small = lower(c)
+        let is_letter = small >= 'a' && small <= 'z'
+        if !is_letter && c != '/' && c != '!' && c != '?' {
+            z.raw.end -= 1
+            continue
+        }
+        // Text before the tag comes first, and the tag the next time.
+        let before = z.raw.end - 2
+        if z.raw.start < before {
+            z.raw.end = before
+            z.data.end = before
+            return .Text
+        }
+        if is_letter { return z.read_start_tag() }
+        if c == '!' { return z.read_declaration() }
+        if c == '?' {
+            z.raw.end -= 1
+            z.read_until_angle()
+            return .Comment
+        }
+        c = z.read()
+        if z.ended { break }
+        if c == '>' { return .Comment }
+        small = lower(c)
+        if small >= 'a' && small <= 'z' {
+            z.read_tag(false)
+            return if z.ended { .End } else { .EndTag }
+        }
+        z.raw.end -= 1
+        z.read_until_angle()
+        return .Comment
+    }
+    if z.raw.start < z.raw.end {
+        z.data.end = z.raw.end
+        return .Text
+    }
+    .End
+}
+
+pub fn Tokenizer.next(mut z: Tokenizer) -> Token {
+    z.kind = z.advance()
+    let token = Token { kind: z.kind }
+    match z.kind {
+        .End => {}
+        .Text | .Comment | .Doctype => {
+            token.data = unescaped(z.buffer.view_of()[z.data.start..z.data.end], !z.text_is_raw, false,
+                z.replaces_nul || z.kind == .Comment)
+        }
+        _ => {
+            token.data = lowered(unescaped(z.buffer.view_of()[z.data.start..z.data.end], false, false, true))
+            token.tag = Tag.of(token.data)
+            for i in 0..z.keys.len() {
+                let key = lowered(unescaped(z.buffer.view_of()[z.keys[i].start..z.keys[i].end], false, false, true))
+                let value = unescaped(z.buffer.view_of()[z.values[i].start..z.values[i].end], true, true, true)
+                token.attributes.push(Attribute { key: move key, value: move value })
+            }
+        }
+    }
+    move token
+}

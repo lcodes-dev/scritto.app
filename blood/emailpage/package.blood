@@ -1,0 +1,7 @@
+/// Turns the HTML of an email into text, boxes and pictures with their places. It only reads and computes: it
+/// has no access to files, the network or anything else outside.
+Package {
+    name: "emailpage"
+    caps: []
+    test_caps: [.Fs, .Stdio, .Env, .Clock]
+}
