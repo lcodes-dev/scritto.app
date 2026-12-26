@@ -1,0 +1,704 @@
+/// Gives each element its style: the browser's own rules, the rules the Go app adds to every email
+/// (pageForEmailBody in go/screens/email_body.go), and the email's.
+namespace emailpage
+
+/// The size of an email's text, in points.
+pub const TEXT_SIZE: f32 = 13.5
+
+/// The colours before the app's are put in, as in pageForEmailBody.
+const FIRST_TEXT: Color = Color { r: 0x1f, g: 0x2a, b: 0x24 }
+const FIRST_MUTED: Color = Color { r: 0x6b, g: 0x74, b: 0x6e }
+const FIRST_LINK: Color = Color { r: 0x2f, g: 0x6b, b: 0xff }
+const LINE: Color = Color { r: 128, g: 128, b: 128, a: 0.3 }
+
+/// The style of an element, or of the text in it.
+@derive(Copy)
+pub struct Style {
+    pub display: Display = .Inline
+    pub color: Color = FIRST_TEXT
+    /// Whether the colour is the element's own, and not that of the element around it.
+    pub has_color: bool = false
+    pub background: Color = CLEAR
+    /// Whether it has a background picture, which isn't shown.
+    pub has_image: bool = false
+    pub size: f32 = TEXT_SIZE
+    pub weight: u16 = 400
+    pub italic: bool = false
+    pub mono: bool = false
+    pub underlined: bool = false
+    pub struck: bool = false
+    /// Whether the line under it is the faint one of links.
+    pub faint_line: bool = false
+    pub align: Align = .Start
+    pub white: White = .Normal
+    pub letters: Case = .AsWritten
+    pub spaced: f32 = 0.0
+    /// The height of a line. With `line_is_part`, times the text size.
+    pub line: f32 = 1.6
+    pub line_is_part: bool = true
+    pub wrap: Wrap = .Anywhere
+    pub break_all: bool = false
+    pub vertical: Vertical = .Baseline
+    pub width: Length = .Auto
+    pub height: Length = .Auto
+    pub min_width: Length = .Auto
+    pub max_width: Length = .Auto
+    pub min_height: Length = .Auto
+    pub max_height: Length = .Auto
+    /// Top, right, bottom and left, as all four-sided values here.
+    pub margin: [Length; 4] = [.Px { v: 0.0 }, .Px { v: 0.0 }, .Px { v: 0.0 }, .Px { v: 0.0 }]
+    pub padding: [Length; 4] = [.Px { v: 0.0 }, .Px { v: 0.0 }, .Px { v: 0.0 }, .Px { v: 0.0 }]
+    border_width: [f32; 4] = [3.0, 3.0, 3.0, 3.0]
+    border_shown: [bool; 4] = [false, false, false, false]
+    /// Whether a border has a colour of its own, or that of the text.
+    border_has_color: [bool; 4] = [false, false, false, false]
+    border_color: [Color; 4] = [BLACK, BLACK, BLACK, BLACK]
+    pub radius: f32 = 0.0
+    /// Whether width and height include padding and border.
+    pub border_box: bool = false
+    pub across: f32 = 0.0
+    pub down: f32 = 0.0
+    pub collapse: bool = false
+    pub list: ListMark = .Disc
+    pub clips: bool = false
+    pub hidden: bool = false
+}
+
+/// How wide a border is on the page.
+fn Style.border(s: Style, side: u8) -> f32 { if s.border_shown[side.to_u64()] { s.border_width[side.to_u64()] } else { 0.0 } }
+
+fn Style.is_block(s: Style) -> bool {
+    match s.display { .Inline | .InlineBlock | .InlineTable | .None => false, _ => true }
+}
+
+fn Style.is_table(s: Style) -> bool { s.display == .Table || s.display == .InlineTable }
+
+fn Style.line_height(s: Style) -> f32 { if s.line_is_part { s.line * s.size } else { s.line } }
+
+/// What a child takes over from its parent.
+priv fn Style.for_child(s: Style) -> Style {
+    Style {
+        color: s.color, size: s.size, weight: s.weight, italic: s.italic, mono: s.mono, align: s.align, white: s.white, letters: s.letters
+        spaced: s.spaced, line: s.line, line_is_part: s.line_is_part, wrap: s.wrap, break_all: s.break_all, across: s.across, down: s.down
+        collapse: s.collapse, list: s.list, hidden: s.hidden
+    }
+}
+
+fn Length.is_zero(l: Length) -> bool { match l { .Px { v } => v == 0.0, _ => false } }
+
+priv fn Length.resolved(l: Length, size: f32) -> Length { if l is .Em { v } { .Px { v: v * size } } else { l } }
+
+priv fn Length.points(l: Length, size: f32) -> f32 {
+    match l { .Px { v } => v, .Em { v } => v * size, _ => 0.0 }
+}
+
+priv fn Style.ink(mut s: Style, color: Color) {
+    s.color = color
+    s.has_color = true
+}
+
+/// Changes a style by one declaration.
+priv fn Style.change(mut s: Style, change: Change, parent: Style) {
+    let size = s.size
+    match change {
+        .Display { v } => s.display = v
+        .Ink { v } => {
+            s.has_color = v is .Own { .. }
+            s.color = match v { .Own { v } => v, _ => parent.color }
+        }
+        .Fill { v } => s.background = match v { .Own { v } => v, .Current => s.color, .Inherit => parent.background }
+        .HasImage { v } => s.has_image = v
+        .Weight { v } => s.weight = v
+        .Italic { v } => s.italic = v
+        .Lines { under, through } => {
+            s.underlined = under
+            s.struck = through
+            s.faint_line = false
+        }
+        .TextAlign { v } => s.align = v
+        .White { v } => s.white = v
+        .Case { v } => s.letters = v
+        .Spaced { v } => s.spaced = std.num.clamp(v.points(size), -20.0, 200.0)
+        .Wrap { v } => s.wrap = v
+        .BreakAll { v } => s.break_all = v
+        .Vertical { v } => s.vertical = if v is .Raised { by } { .Raised { by: by.resolved(size) } } else { v }
+        .Size { which, v } => {
+            let length = v.resolved(size)
+            let below_zero = match length { .Px { v } => v < 0.0, .Percent { v } => v < 0.0, _ => false }
+            if below_zero { return }
+            match which {
+                .Width => s.width = length
+                .Height => s.height = length
+                .MinWidth => s.min_width = length
+                .MaxWidth => s.max_width = length
+                .MinHeight => s.min_height = length
+                .MaxHeight => s.max_height = length
+            }
+        }
+        .Margin { side, v } => s.margin[side.to_u64()] = v.resolved(size)
+        .Padding { side, v } => {
+            let length = v.resolved(size)
+            match length {
+                .Px { v } => if v >= 0.0 { s.padding[side.to_u64()] = length }
+                .Percent { v } => if v >= 0.0 { s.padding[side.to_u64()] = length }
+                _ => {}
+            }
+        }
+        .BorderWidth { side, v } => s.border_width[side.to_u64()] = whole_border(v.points(size))
+        .BorderShown { side, v } => s.border_shown[side.to_u64()] = v
+        .BorderInk { side, v } => {
+            s.border_has_color[side.to_u64()] = v is .Own { .. }
+            if v is .Own { v } { s.border_color[side.to_u64()] = v }
+        }
+        .Radius { v } => s.radius = std.num.max(v.points(size), 0.0)
+        .BorderBox { v } => s.border_box = v
+        .CellSpacing { across, down } => {
+            s.across = std.num.max(across.points(size), 0.0)
+            s.down = std.num.max(down.points(size), 0.0)
+        }
+        .Collapse { v } => s.collapse = v
+        .List { v } => s.list = v
+        .Clips { v } => s.clips = v
+        .Hidden { v } => s.hidden = v
+    }
+}
+
+/// Browsers draw borders in whole points, but at least one.
+priv fn whole_border(width: f32) -> f32 { if width <= 0.0 { 0.0 } else if width < 1.0 { 1.0 } else { width.floor() } }
+
+priv fn Style.margins(mut s: Style, top: f32, right: f32, bottom: f32, left: f32) {
+    s.margin = [.Px { v: top }, .Px { v: right }, .Px { v: bottom }, .Px { v: left }]
+}
+
+priv fn Style.borders(mut s: Style, width: f32, color: Color) {
+    for side in 0..4 {
+        s.border_width[side] = width
+        s.border_shown[side] = width > 0.0
+        s.border_has_color[side] = true
+        s.border_color[side] = color
+    }
+}
+
+/// Borders with a light and a dark side: `first` is above and on the left.
+priv fn Style.bevel(mut s: Style, width: f32, first: Color, second: Color) {
+    s.borders(width, first)
+    s.border_color[1] = second
+    s.border_color[2] = second
+}
+
+const GRAY: Color = Color { r: 128, g: 128, b: 128 }
+
+/// The browser's own style for a tag. The text size is that of the Go app's page.
+priv fn Style.of_tag(mut s: Style, tag: html.Tag, t: html.Tree, node: u32) {
+    let em = s.size
+    match tag {
+        .Div | .Article | .Aside | .Details | .Dt | .Figcaption | .Footer | .Header | .Hgroup | .Nav | .Summary => s.display = .Block
+        .Address => {
+            s.display = .Block
+            s.italic = true
+        }
+        .P | .Dl => {
+            s.display = .Block
+            s.margins(em, 0.0, em, 0.0)
+        }
+        .Blockquote | .Figure => {
+            s.display = .Block
+            s.margins(em, 40.0, em, 40.0)
+        }
+        .Center => {
+            s.display = .Block
+            s.align = .ByCenter
+        }
+        .Dd => {
+            s.display = .Block
+            s.margins(0.0, 0.0, 0.0, 40.0)
+        }
+        .H1 | .H2 | .H3 | .H4 | .H5 | .H6 => {
+            s.display = .Block
+            s.weight = 700
+            s.size = em * match tag { .H1 => 1.45, .H2 => 1.3, _ => 1.1 }
+            s.line = 1.3
+            s.line_is_part = true
+            let margin = s.size * match tag { .H1 => 0.67, .H2 => 0.83, .H3 => 1.0, .H4 => 1.33, .H5 => 1.67, _ => 2.33 }
+            s.margins(margin, 0.0, margin, 0.0)
+        }
+        .Hr => {
+            s.display = .Block
+            s.ink(GRAY)
+            s.borders(1.0, Color { r: 0x9a, g: 0x9a, b: 0x9a })
+            s.border_color[1] = Color { r: 0xee, g: 0xee, b: 0xee }
+            s.border_color[2] = s.border_color[1]
+            s.margin = [.Px { v: em / 2.0 }, .Auto, .Px { v: em / 2.0 }, .Auto]
+        }
+        .Ul | .Ol => {
+            s.display = .Block
+            let depth = list_depth(t, node)
+            if depth == 0 { s.margins(em, 0.0, em, 0.0) }
+            s.padding[3] = .Px { v: 40.0 }
+            s.list = if tag == .Ol { .Decimal } else if depth == 0 { .Disc } else if depth == 1 { .Circle } else { .Square }
+        }
+        .Li => s.display = .ListItem
+        .Pre => {
+            s.display = .Block
+            s.white = .Pre
+            s.mono = true
+            s.size = em * 0.92
+            s.margins(s.size, 0.0, s.size, 0.0)
+        }
+        .Code | .Kbd | .Samp | .Tt => {
+            s.mono = true
+            s.size = em * 0.92
+        }
+        .Table => {
+            s.display = .Table
+            s.border_box = true
+            s.across = 2.0
+            s.down = 2.0
+            s.collapse = false
+            match s.align { .ByLeft | .ByRight | .ByCenter => s.align = .Start, _ => {} }
+        }
+        .Tbody => {
+            s.display = .RowGroup
+            s.vertical = .Middle
+        }
+        .Thead => {
+            s.display = .HeaderGroup
+            s.vertical = .Middle
+        }
+        .Tr => s.display = .Row
+        .Td | .Th => {
+            s.display = .Cell
+            for side in 0..4 { s.padding[side] = .Px { v: 1.0 } }
+            if tag == .Th {
+                s.weight = 700
+                if s.align == .Start { s.align = .Center }
+            }
+        }
+        .Caption => {
+            s.display = .Caption
+            s.align = .ByCenter
+        }
+        .Col => s.display = .Column
+        .Colgroup => s.display = .ColumnGroup
+        .B | .Strong => s.weight = 700
+        .I | .Em | .Cite | .Dfn | .Var => s.italic = true
+        .U | .Ins => s.underlined = true
+        .S | .Strike | .Del => s.struck = true
+        .Sub | .Sup => {
+            s.vertical = if tag == .Sub { .Sub } else { .Super }
+            s.size = em * 0.75
+            s.line = 0.0
+        }
+        .Mark => {
+            s.background = Color.of(0xffff00)
+            s.ink(BLACK)
+        }
+        .Style | .Area | .Rp => s.display = .None
+        _ => {}
+    }
+}
+
+/// In how many lists an element is.
+priv fn list_depth(t: html.Tree, node: u32) -> u64 {
+    let depth: u64 = 0
+    let parent = t.nodes[node.to_u64()].parent
+    while parent != html.NONE && depth < 3 {
+        let tag = t.nodes[parent.to_u64()].tag
+        if tag == .Ul || tag == .Ol { depth += 1 }
+        parent = t.nodes[parent.to_u64()].parent
+    }
+    depth
+}
+
+/// A size in an attribute: "600", "600px" or "50%".
+fn attribute_length(text: str) -> Option<Length> {
+    let bytes: [u8] = text.trim()
+    let end: u64 = 0
+    while end < bytes.len() && (bytes[end] >= '0' && bytes[end] <= '9' || bytes[end] == '.') { end += 1 }
+    let number = number_of(html.text_of(bytes[..end]))?
+    if end < bytes.len() && bytes[end] == '%' { .Some(.Percent { v: number }) } else { .Some(.Px { v: number }) }
+}
+
+/// The styles that attributes such as `width` and `bgcolor` stand for.
+priv fn Style.of_attributes(mut s: Style, tag: html.Tag, attributes: [html.Attribute], table: TableHints) {
+    let is_cell = tag == .Td || tag == .Th
+    let is_table_part = is_cell || tag == .Table || tag == .Tr || tag == .Tbody || tag == .Thead
+    if is_cell {
+        if table.padding >= 0.0 { for side in 0..4 { s.padding[side] = .Px { v: table.padding } } }
+        if table.bordered { s.bevel(1.0, DARK_SIDE, LIGHT_SIDE) }
+    }
+    for a in attributes {
+        match a.key {
+            "bgcolor" => if is_table_part { if attribute_color(a.value) is .Some(color) { s.background = color } }
+            "align" => s.of_align(tag, html.lowered(a.value.trim()))
+            "valign" => if is_table_part || tag == .Col {
+                match html.lowered(a.value.trim()) {
+                    "top" => s.vertical = .Top
+                    "middle" | "center" => s.vertical = .Middle
+                    "bottom" => s.vertical = .Bottom
+                    "baseline" => s.vertical = .Baseline
+                    _ => {}
+                }
+            }
+            "width" => if is_cell || tag == .Table || tag == .Col || tag == .Colgroup || tag == .Img || tag == .Hr {
+                if attribute_length(a.value) is .Some(length) {
+                    // A cell's or table's width of 0 counts as none.
+                    if tag == .Img || !length.is_zero() { s.width = length }
+                }
+            }
+            "height" => if is_table_part || tag == .Img {
+                if attribute_length(a.value) is .Some(length) { if tag == .Img || !length.is_zero() { s.height = length } }
+            }
+            "color" => if tag == .Font { if attribute_color(a.value) is .Some(color) { s.ink(color) } }
+            "border" => {
+                let width = if attribute_length(a.value) is .Some(.Px { v }) { v } else { 1.0 }
+                if tag == .Table { s.bevel(width, LIGHT_SIDE, DARK_SIDE) }
+                if tag == .Img {
+                    s.borders(width, BLACK)
+                    s.border_has_color = [false, false, false, false]
+                }
+            }
+            "cellspacing" => if tag == .Table {
+                if attribute_length(a.value) is .Some(.Px { v }) {
+                    s.across = v
+                    s.down = v
+                }
+            }
+            "size" => if tag == .Hr {
+                if attribute_length(a.value) is .Some(.Px { v }) {
+                    if v <= 1.0 { s.border_width[2] = 0.0 } else { s.height = .Px { v: v - 2.0 } }
+                }
+            }
+            "nowrap" => if is_cell { s.white = .Nowrap }
+            _ => {}
+        }
+    }
+}
+
+priv fn Style.of_align(mut s: Style, tag: html.Tag, align: str) {
+    match tag {
+        .Table | .Hr => match align {
+            "center" => {
+                s.margin[1] = .Auto
+                s.margin[3] = .Auto
+            }
+            "left" => s.margin[3] = .Px { v: 0.0 }
+            "right" => {
+                s.margin[3] = .Auto
+                s.margin[1] = .Px { v: 0.0 }
+            }
+            _ => {}
+        }
+        .Img => match align {
+            "middle" | "absmiddle" | "center" => s.vertical = .Middle
+            "top" => s.vertical = .Top
+            "texttop" => s.vertical = .TextTop
+            _ => {}
+        }
+        .Caption => {}
+        _ => match align {
+            "center" | "middle" => s.align = .ByCenter
+            "left" => s.align = .ByLeft
+            "right" => s.align = .ByRight
+            "justify" => s.align = .Justify
+            _ => {}
+        }
+    }
+}
+
+/// What a table's attributes say about its cells.
+@derive(Copy)
+priv struct TableHints { padding: f32 = -1.0, bordered: bool = false }
+
+/// The rules of pageForEmailBody that an email's `<style>` can overrule.
+priv fn Style.of_page(mut s: Style, tag: html.Tag) {
+    match tag {
+        .Img => {
+            s.max_width = .Percent { v: 100.0 }
+            s.height = .Auto
+        }
+        .Table => s.max_width = .Percent { v: 100.0 }
+        .A => {
+            s.ink(FIRST_LINK)
+            s.underlined = true
+            s.faint_line = true
+            s.wrap = .Anywhere
+        }
+        _ => {}
+    }
+}
+
+/// The rules of pageForEmailBody that only a `style` attribute can overrule.
+priv fn Style.of_app(mut s: Style, tag: html.Tag, is_quote: bool, is_quote_button: bool) {
+    match tag {
+        .Blockquote => {
+            s.margins(6.0, 0.0, 6.0, 2.0)
+            s.padding[3] = .Px { v: 12.0 }
+            s.border_width[3] = 2.0
+            s.border_shown[3] = true
+            s.border_has_color[3] = true
+            s.border_color[3] = LINE
+            s.ink(FIRST_MUTED)
+        }
+        .P => s.margins(0.0, 0.0, 0.7 * s.size, 0.0)
+        _ => {}
+    }
+    if is_quote { s.margin[0] = .Px { v: 6.0 } }
+    if is_quote_button {
+        s.display = .InlineBlock
+        s.padding = [.Px { v: 0.0 }, .Px { v: 8.0 }, .Px { v: 0.0 }, .Px { v: 8.0 }]
+        s.radius = 6.0
+        s.line = 18.0
+        s.line_is_part = false
+        s.size = 12.0
+        s.spaced = 1.0
+        s.ink(FIRST_MUTED)
+        s.background = LINE
+    }
+}
+
+// Finding the rules for an element.
+
+/// Which rules can be about an element, by the id, class or tag of their last part, so that only those are tried.
+priv struct Finder {
+    by_class: Vec<Vec<u32>> = []
+    by_tag: Map<html.Tag, Vec<u32>> = Map.new()
+    others: Vec<u32> = []
+}
+
+/// Too much work: the email is made to hang the app, or is far beyond a real one.
+@derive(Copy, Eq, Show)
+pub struct TooMuch {}
+
+/// The most tries to match a rule with an element, for a whole email.
+const MOST_MATCHING: u64 = 1_500_000
+
+struct Styler {
+    priv page_width: f32
+    /// The widths in points that elements ask for, which a narrower page can't give.
+    priv asked: Map<u32, bool> = Map.new()
+    priv sheet: Sheet
+    priv finder: Finder = Finder {}
+    /// For each node, the numbers of its classes that the sheet knows.
+    priv classes: Vec<Vec<u32>> = []
+    priv work: u64 = 0
+}
+
+/// The page around the email, which selectors such as `body td` name.
+const BODY: u32 = 4294967290
+const PAGE: u32 = 4294967289
+/// The element of pageForEmailBody around the email.
+const EMAIL_ID: str = "scritto-email"
+
+/// The styles of all nodes for a page of this width, and the widths at which they change.
+fn styles_of(t: html.Tree, page_width: f32) -> (Vec<Style>, Vec<f32>) fails { TooMuch } {
+    let sheet = Sheet.new(page_width)
+    let node = t.nodes[0].first
+    while node != html.NONE {
+        if t.nodes[node.to_u64()].tag == .Style { sheet.add(text_in(t, node, std.u64.MAX)) }
+        node = t.after(0, node)
+    }
+    if sheet.too_many { fail TooMuch {} }
+    sheet.rules.sort_by { a, b => a.specificity.cmp(b.specificity) }
+    let st = Styler { sheet: move sheet, page_width }
+    st.find_classes(t)
+    st.sort_rules()
+    let styles: Vec<Style> = Vec.with_capacity<Style>(t.nodes.len())
+    for _ in 0..t.nodes.len() { styles.push(Style { display: .None }) }
+    let hints: Vec<TableHints> = Vec.filled<TableHints>(t.nodes.len(), TableHints {})
+    styles[0] = st.root_style(t)?
+    node = t.nodes[0].first
+    while node != html.NONE {
+        let at = node.to_u64()
+        let parent = t.nodes[at].parent.to_u64()
+        hints[at] = hints[parent]
+        if t.nodes[at].kind == .Element {
+            if t.nodes[at].tag == .Table { hints[at] = hints_of(t.nodes[at].attributes) }
+            let own = st.style_of(t, node, styles[parent], hints[at])?
+            styles[at] = own
+        } else {
+            styles[at] = styles[parent].for_child()
+        }
+        node = t.after(0, node)
+    }
+    let limits = std.mem.take(mut st.sheet.limits)
+    (move styles, move limits)
+}
+
+priv fn hints_of(attributes: [html.Attribute]) -> TableHints {
+    let hints = TableHints {}
+    for a in attributes {
+        if a.key == "cellpadding" { if attribute_length(a.value) is .Some(.Px { v }) { hints.padding = v } }
+        if a.key == "border" { hints.bordered = !(attribute_length(a.value) ?? Length.Auto).is_zero() }
+    }
+    hints
+}
+
+priv fn Styler.find_classes(mut st: Styler, t: html.Tree) {
+    for at in 0..t.nodes.len() {
+        let numbers: Vec<u32> = []
+        if st.sheet.classes.len() > 0 && t.nodes[at].attribute("class") is .Some(i) {
+            for name in t.nodes[at].attributes[i].value.split_whitespace() {
+                if st.sheet.classes.lookup(name) is .Some(number) { if numbers.len() < 32 { numbers.push(number) } }
+            }
+        }
+        st.classes.push(move numbers)
+    }
+}
+
+priv fn Styler.sort_rules(mut st: Styler) {
+    for _ in 0..st.sheet.classes.len() { st.finder.by_class.push([]) }
+    for i in 0..st.sheet.rules.len() {
+        let number = i.to_u32()
+        let part = st.sheet.rules[i].parts[0].clone()
+        if part.classes.len() > 0 {
+            st.finder.by_class[part.classes[0].to_u64()].push(number)
+        } else if part.id != "" || part.any_tag {
+            st.finder.others.push(number)
+        } else {
+            let list = st.finder.by_tag.lookup(part.tag) ?? []
+            list.push(number)
+            st.finder.by_tag.insert(part.tag, move list)
+        }
+    }
+}
+
+priv fn parent_of(t: html.Tree, place: u32) -> u32 {
+    if place == PAGE { html.NONE } else if place == BODY { PAGE } else if place == 0 { BODY } else { t.nodes[place.to_u64()].parent }
+}
+
+priv fn Styler.part_matches(st: Styler, t: html.Tree, part: Part, place: u32) -> bool {
+    if place == PAGE || place == BODY || place == 0 {
+        let tag: html.Tag = if place == PAGE { .Html } else if place == BODY { .Body } else { .Div }
+        return (part.any_tag || part.tag == tag) && part.classes.len() == 0 && (part.id == "" || place == 0 && part.id == EMAIL_ID)
+    }
+    let at = place.to_u64()
+    // Cleaning takes ids away, so no element has one.
+    if !part.any_tag && (part.tag != t.nodes[at].tag || part.tag == .Other) || part.id != "" { return false }
+    for class in part.classes { if !st.classes[at].contains(class) { return false } }
+    true
+}
+
+/// Whether the parts from `i` on match the elements around `place`.
+priv fn Styler.rest_matches(mut st: Styler, t: html.Tree, rule: u64, i: u64, place: u32) -> bool {
+    if i >= st.sheet.rules[rule].parts.len() { return true }
+    let parent = parent_of(t, place)
+    while parent != html.NONE && st.work <= MOST_MATCHING {
+        st.work += 1
+        if st.part_matches(t, st.sheet.rules[rule].parts[i], parent) {
+            if st.rest_matches(t, rule, i + 1, parent) { return true }
+        }
+        if st.sheet.rules[rule].parts[i].relation == .Parent { return false }
+        parent = parent_of(t, parent)
+    }
+    false
+}
+
+/// The rules that match, the weakest first.
+priv fn Styler.rules_for(mut st: Styler, t: html.Tree, place: u32, tag: html.Tag) -> Vec<u32> fails { TooMuch } {
+    let candidates: Vec<u32> = st.finder.others.clone()
+    if st.finder.by_tag.get_view(tag) is .Some(list) { for number in list { candidates.push(number) } }
+    if place < PAGE {
+        for class in st.classes[place.to_u64()] { for number in st.finder.by_class[class.to_u64()] { candidates.push(number) } }
+    }
+    let found: Vec<u32> = []
+    st.work += candidates.len()
+    for number in candidates {
+        if st.part_matches(t, st.sheet.rules[number.to_u64()].parts[0], place) && st.rest_matches(t, number.to_u64(), 1, place) {
+            found.push(number)
+        }
+    }
+    if st.work > MOST_MATCHING { fail TooMuch {} }
+    found.sort()
+    found
+}
+
+/// The specificity of `#scritto-email p`: rules above it overrule those the app adds.
+const APP_RULES: u32 = 65537
+
+priv fn Styler.apply(st: Styler, mut s: Style, rules: [u32], from: u32, to: u32, important: bool, parent: Style) {
+    for number in rules {
+        let rule = number.to_u64()
+        let specificity = st.sheet.rules[rule].specificity
+        if specificity < from || specificity >= to { continue }
+        let block = st.sheet.rules[rule].block.to_u64()
+        if important {
+            for change in st.sheet.blocks[block].important { s.change(change, parent) }
+        } else {
+            for change in st.sheet.blocks[block].normal { s.change(change, parent) }
+        }
+    }
+}
+
+/// The style of the element around the email. It takes over what the email says about `body`.
+priv fn Styler.root_style(mut st: Styler, t: html.Tree) -> Style fails { TooMuch } {
+    let first = Style { display: .Block }
+    let page = first
+    let rules = st.rules_for(t, PAGE, .Html)?
+    st.apply(mut page, rules, 0, std.u32.MAX, false, first)
+    let body = page.for_child()
+    let body_rules = st.rules_for(t, BODY, .Body)?
+    st.apply(mut body, body_rules, 0, std.u32.MAX, false, page)
+    st.apply(mut body, body_rules, 0, std.u32.MAX, true, page)
+    Style { display: .Block, color: FIRST_TEXT, weight: 400, italic: false, wrap: .Anywhere, ..body.for_child() }
+}
+
+fn is_over(l: Length, most: f32) -> bool { match l { .Px { v } => v.ceil() > most, _ => false } }
+
+/// The widest that a stated width or least width is, when that may be more than a page has.
+priv fn Style.asks_for(s: Style) -> Option<f32> {
+    let width = std.num.max(match s.width { .Px { v } => v, _ => 0.0 }, match s.min_width { .Px { v } => v, _ => 0.0 }).ceil()
+    if width >= 100.0 { .Some(std.num.min(width, 100000.0)) } else { .None }
+}
+
+/// The Go app cuts off what a sender made wider than the page. Here it gets as wide as its place.
+priv fn Style.keep_on_page(mut s: Style, tag: html.Tag, most: f32) {
+    if is_over(s.width, most) {
+        if tag == .Img || is_over(s.max_width, most) { s.max_width = .Percent { v: 100.0 } }
+        if tag != .Img { s.width = if s.is_table() { .Percent { v: 100.0 } } else { .Auto } }
+    }
+    if is_over(s.min_width, most) { s.min_width = .Auto }
+}
+
+priv fn Styler.style_of(mut st: Styler, t: html.Tree, node: u32, parent: Style, hints: TableHints) -> Style fails { TooMuch } {
+    let at = node.to_u64()
+    let tag = t.nodes[at].tag
+    let s = parent.for_child()
+    if tag == .Tr || tag == .Td || tag == .Th { s.vertical = parent.vertical }
+    s.of_tag(tag, t, node)
+    s.of_attributes(tag, t.nodes[at].attributes, hints)
+    s.of_page(tag)
+    let rules = st.rules_for(t, node, tag)?
+    let above = t.nodes[at].parent
+    let is_quote = tag == .Details && t.nodes[at].value_of("class") == QUOTE_CLASS
+    let is_button = tag == .Summary && above != 0 && t.nodes[above.to_u64()].tag == .Details
+        && t.nodes[above.to_u64()].value_of("class") == QUOTE_CLASS
+    st.apply(mut s, rules, 0, APP_RULES, false, parent)
+    s.of_app(tag, is_quote, is_button)
+    st.apply(mut s, rules, APP_RULES, std.u32.MAX, false, parent)
+    if t.nodes[at].attribute("style") is .Some(i) {
+        let own = declarations(t.nodes[at].attributes[i].value)
+        for change in own.normal { s.change(change, parent) }
+        st.apply(mut s, rules, 0, std.u32.MAX, true, parent)
+        for change in own.important { s.change(change, parent) }
+    } else {
+        st.apply(mut s, rules, 0, std.u32.MAX, true, parent)
+    }
+    if tag == .Mark && t.nodes[at].value_of("class") == FOUND_CLASS {
+        s.weight = 600
+        s.background = CLEAR
+    }
+    if s.weight < 100 { s.weight = 100 }
+    if s.asks_for() is .Some(width) {
+        if st.asked.lookup(width.to_u32()) is .None {
+            st.asked.insert(width.to_u32(), true)
+            st.sheet.limits.push(width)
+        }
+        s.keep_on_page(tag, st.page_width)
+    }
+    // Only these can have cells or lines in them.
+    if tag == .Img && s.display != .None && s.display != .Block { s.display = .Inline }
+    if tag == .Br || tag == .Wbr { s.display = if s.display == .None { .None } else { .Inline } }
+    if (tag == .Td || tag == .Th) && s.display == .Inline { s.display = .InlineBlock }
+    s
+}

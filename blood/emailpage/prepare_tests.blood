@@ -55,5 +55,5 @@ test "addresses become links" {
 
 test "searched words are marked, but not in quotes" {
     assert after_preparing("<p>Perché La LETTERA?</p><blockquote>lettera</blockquote>", ["lettera", "perché"])?
-        == "<p><mark class=\"scritto-found\">Perché</mark> La <mark class=\"scritto-found\">LETTERA</mark>?</p><blockquote>lettera</blockquote>"
+        == "<p><mark class=\"scritto-found\">Perché</mark> La <mark class=\"scritto-found\">LETTERA</mark>?</p><details class=\"scritto-quote\"><summary>•••</summary><blockquote>lettera</blockquote></details>"
 }

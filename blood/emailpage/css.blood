@@ -1,0 +1,799 @@
+/// Reads the CSS that emails use. What isn't known here is ignored, as a browser ignores CSS it doesn't know.
+namespace emailpage
+
+/// A length as written. `Em` is times the element's own text size.
+@derive(Copy, Eq)
+pub enum Length { Auto, Px { v: f32 }, Em { v: f32 }, Percent { v: f32 } }
+
+@derive(Copy, Eq)
+enum Paint { Own { v: Color }, Current, Inherit }
+
+@derive(Copy, Eq)
+pub enum Display {
+    None, Block, Inline, InlineBlock, Table, InlineTable, RowGroup, HeaderGroup, FooterGroup, Row, Cell, Caption, Column, ColumnGroup, ListItem
+}
+
+/// `ByCenter` and its like come from `align` attributes: they place tables and boxes too, not only text.
+@derive(Copy, Eq)
+pub enum Align { Start, Left, Right, Center, Justify, ByLeft, ByRight, ByCenter }
+
+@derive(Copy, Eq)
+pub enum White { Normal, Nowrap, Pre, PreWrap, PreLine }
+
+@derive(Copy, Eq)
+pub enum Case { AsWritten, Upper, Lower, Capitals }
+
+/// Where a word that doesn't fit on a line may break. `Anywhere` also counts for how narrow a column can get.
+@derive(Copy, Eq)
+pub enum Wrap { Never, Word, Anywhere }
+
+@derive(Copy, Eq)
+pub enum Vertical { Baseline, Top, Middle, Bottom, Sub, Super, TextTop, TextBottom, Raised { by: Length } }
+
+@derive(Copy, Eq)
+pub enum ListMark { None, Disc, Circle, Square, Decimal, LowerLetter, UpperLetter, LowerRoman, UpperRoman }
+
+/// One side of a box, or a corner of the page.
+const TOP: u8 = 0
+const RIGHT: u8 = 1
+const BOTTOM: u8 = 2
+const LEFT: u8 = 3
+
+@derive(Copy, Eq)
+enum Size { Width, Height, MinWidth, MaxWidth, MinHeight, MaxHeight }
+
+/// One thing a declaration changes.
+@derive(Copy)
+enum Change {
+    Display { v: Display }
+    Ink { v: Paint }
+    Fill { v: Paint }
+    HasImage { v: bool }
+    Weight { v: u16 }
+    Italic { v: bool }
+    Lines { under: bool, through: bool }
+    TextAlign { v: Align }
+    White { v: White }
+    Case { v: Case }
+    Spaced { v: Length }
+    Wrap { v: Wrap }
+    BreakAll { v: bool }
+    Vertical { v: Vertical }
+    Size { which: Size, v: Length }
+    Margin { side: u8, v: Length }
+    Padding { side: u8, v: Length }
+    BorderWidth { side: u8, v: Length }
+    BorderShown { side: u8, v: bool }
+    BorderInk { side: u8, v: Paint }
+    Radius { v: Length }
+    BorderBox { v: bool }
+    CellSpacing { across: Length, down: Length }
+    Collapse { v: bool }
+    List { v: ListMark }
+    Clips { v: bool }
+    Hidden { v: bool }
+}
+
+struct Declarations { normal: Vec<Change> = [], important: Vec<Change> = [] }
+
+/// How a part of a selector relates to the part after it.
+@derive(Copy, Eq)
+enum Relation { Last, Inside, Parent }
+
+struct Part {
+    tag: html.Tag = .Other
+    /// A tag that isn't an HTML one can't be in a cleaned email.
+    any_tag: bool = true
+    id: str = ""
+    /// Places in the sheet's list of class names.
+    classes: Vec<u32> = []
+    relation: Relation = .Last
+}
+
+struct Rule {
+    /// The last part, which is about the element itself, comes first.
+    parts: Vec<Part>
+    specificity: u32
+    /// Where its declarations are in the sheet.
+    block: u32
+}
+
+struct Sheet {
+    rules: Vec<Rule> = []
+    blocks: Vec<Declarations> = []
+    classes: Map<str, u32> = Map.new()
+    /// The page widths at which `@media` rules start or stop to count.
+    limits: Vec<f32> = []
+    page_width: f32
+    /// Whether there were more rules than the limit.
+    too_many: bool = false
+}
+
+/// The most rules in the styles of an email. Designed ones have up to some hundreds.
+const MOST_RULES: u64 = 5000
+
+fn Sheet.new(page_width: f32) -> Sheet { Sheet { page_width } }
+
+/// The place after a piece of CSS that starts at `at`: a string, a comment, brackets, or one character.
+priv fn after_piece(css: [u8], at: u64) -> u64 {
+    let c = css[at]
+    if c == '"' || c == '\'' {
+        let i = at + 1
+        while i < css.len() && css[i] != c && css[i] != '\n' { i += if css[i] == '\\' { 2 } else { 1 } }
+        return std.num.min(i + 1, css.len())
+    }
+    if c == '/' && at + 1 < css.len() && css[at + 1] == '*' {
+        let i = at + 2
+        while i + 1 < css.len() && !(css[i] == '*' && css[i + 1] == '/') { i += 1 }
+        return std.num.min(i + 2, css.len())
+    }
+    if c == '\\' { return std.num.min(at + 2, css.len()) }
+    if c == '(' {
+        let i = at + 1
+        while i < css.len() && css[i] != ')' {
+            if css[i] == '"' || css[i] == '\'' { i = after_piece(css, i) } else { i += 1 }
+        }
+        return std.num.min(i + 1, css.len())
+    }
+    at + 1
+}
+
+/// The place of the first of these characters from `at`, outside strings, comments and brackets, or the end.
+priv fn find_any(css: [u8], from: u64, end: u64, one: u8, two: u8, three: u8) -> u64 {
+    let at = from
+    while at < end {
+        let c = css[at]
+        if c == one || c == two || c == three { return at }
+        at = after_piece(css, at)
+    }
+    end
+}
+
+/// The place of the "}" that ends the block starting after "{" at `from`.
+priv fn end_of_block(css: [u8], from: u64, end: u64) -> u64 {
+    let at = from
+    let depth: u64 = 1
+    while at < end {
+        at = find_any(css, at, end, '{', '}', '}')
+        if at >= end { return end }
+        if css[at] == '{' { depth += 1 } else { depth -= 1 }
+        if depth == 0 { return at }
+        at += 1
+    }
+    end
+}
+
+/// Adds the rules of a `<style>` element that count at the sheet's page width.
+fn Sheet.add(mut s: Sheet, css: str) {
+    let bytes: [u8] = css
+    s.add_rules(css, 0, bytes.len(), 0)
+}
+
+priv fn Sheet.add_rules(mut s: Sheet, css: str, from: u64, end: u64, depth: u64) {
+    let bytes: [u8] = css
+    let at = from
+    while at < end {
+        if html.is_white(bytes[at]) || bytes[at] == '}' || bytes[at] == ';' {
+            at += 1
+            continue
+        }
+        if css.matches_at(at, "<!--") {
+            at += 4
+            continue
+        }
+        if css.matches_at(at, "-->") {
+            at += 3
+            continue
+        }
+        if css.matches_at(at, "/*") {
+            at = after_piece(bytes, at)
+            continue
+        }
+        let open = if bytes[at] == '@' { find_any(bytes, at, end, '{', ';', ';') } else { find_any(bytes, at, end, '{', '{', '{') }
+        if open >= end { return }
+        if bytes[open] == ';' {
+            at = open + 1
+            continue
+        }
+        let close = end_of_block(bytes, open + 1, end)
+        let prelude = without_comments(html.text_of(bytes[at..open]))
+        if bytes[at] == '@' {
+            let name = html.lowered(prelude)
+            if name.starts_with("@media") && depth < 8 && s.media_counts(name[6..]) { s.add_rules(css, open + 1, close, depth + 1) }
+        } else {
+            s.add_rule(prelude, html.text_of(bytes[open + 1..close]))
+        }
+        at = close + 1
+    }
+}
+
+priv fn without_comments(css: str) -> str {
+    if !css.contains("/*") { return css.clone() }
+    let bytes: [u8] = css
+    let out = std.bytes.Bytes.new()
+    let at: u64 = 0
+    while at < bytes.len() {
+        let after = after_piece(bytes, at)
+        if css.matches_at(at, "/*") { out.push_byte(' ') } else { out.push_bytes(bytes[at..after]) }
+        at = after
+    }
+    html.text_of(out)
+}
+
+/// Whether the rules in an `@media` with this condition count, and remembers its widths.
+priv fn Sheet.media_counts(mut s: Sheet, condition: str) -> bool {
+    let counts = false
+    for query in condition.split(",") {
+        let matches = true
+        let not = false
+        for word in parts_of(query) {
+            match word {
+                "and" | "only" | "screen" | "all" => {}
+                "not" => not = true
+                _ => if !s.feature_counts(word) { matches = false }
+            }
+        }
+        if matches != not { counts = true }
+    }
+    counts
+}
+
+priv fn Sheet.feature_counts(mut s: Sheet, feature: str) -> bool {
+    let bytes: [u8] = feature
+    if bytes.len() < 3 || bytes[0] != '(' || bytes[bytes.len() - 1] != ')' { return false }
+    let colon = find_any(bytes, 1, bytes.len() - 1, ':', ':', ':')
+    if colon == bytes.len() - 1 { return false }
+    let width = match length(html.text_of(bytes[colon + 1..bytes.len() - 1]).trim()) {
+        .Some(.Px { v }) => v
+        .Some(.Em { v }) => v * 16.0
+        _ => return false
+    }
+    match html.text_of(bytes[1..colon]).trim() {
+        "max-width" => {
+            s.limits.push(width)
+            s.page_width <= width
+        }
+        "min-width" => {
+            s.limits.push(width)
+            s.page_width >= width
+        }
+        // The screen is a computer's, however narrow the window is.
+        "min-device-width" => width <= 1024.0
+        "max-device-width" => width > 1024.0
+        _ => false
+    }
+}
+
+priv fn Sheet.add_rule(mut s: Sheet, selectors: str, body: str) {
+    let block = s.blocks.len().to_u32()
+    let any = false
+    let bytes: [u8] = selectors
+    let at: u64 = 0
+    while at <= bytes.len() {
+        let end = find_any(bytes, at, bytes.len(), ',', ',', ',')
+        if s.rules.len() >= MOST_RULES {
+            s.too_many = true
+            return
+        }
+        if s.selector(html.text_of(bytes[at..end]), block) is .Some(rule) {
+            s.rules.push(move rule)
+            any = true
+        }
+        at = end + 1
+    }
+    if any { s.blocks.push(declarations(body)) }
+}
+
+priv fn is_name_byte(c: u8) -> bool {
+    let small = html.lower(c)
+    small >= 'a' && small <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c >= 128 || c == '\\'
+}
+
+/// Reads a name in a selector. Returns it with the place after it.
+priv fn read_name(bytes: [u8], from: u64) -> (str, u64) {
+    let out = std.bytes.Bytes.new()
+    let at = from
+    while at < bytes.len() && is_name_byte(bytes[at]) {
+        if bytes[at] == '\\' { at += 1 }
+        if at < bytes.len() { out.push_byte(bytes[at]) }
+        at += 1
+    }
+    (html.text_of(out), std.num.min(at, bytes.len()))
+}
+
+/// Reads one selector. None if it has something that isn't supported, such as `[href]` or `:hover`.
+priv fn Sheet.selector(mut s: Sheet, text: str, block: u32) -> Option<Rule> {
+    let bytes: [u8] = text
+    let parts: Vec<Part> = []
+    let part = Part {}
+    let empty = true
+    let specificity: u32 = 0
+    let relation: Relation = .Inside
+    let at: u64 = 0
+    while at < bytes.len() {
+        let c = bytes[at]
+        if html.is_white(c) || c == '>' {
+            if !empty {
+                parts.push(std.mem.replace(mut part, Part {}))
+                empty = true
+                relation = .Inside
+            }
+            if c == '>' {
+                if parts.len() == 0 { return .None }
+                relation = .Parent
+            }
+            at += 1
+            continue
+        }
+        if empty && parts.len() > 0 {
+            let last = parts.len() - 1
+            parts[last].relation = relation
+        }
+        empty = false
+        if c == '*' {
+            at += 1
+        } else if c == '.' || c == '#' {
+            let (name, after) = read_name(bytes, at + 1)
+            if name.is_empty() { return .None }
+            at = after
+            if c == '#' {
+                part.id = move name
+                specificity += 65536
+            } else {
+                part.classes.push(s.class_number(name))
+                specificity += 256
+            }
+        } else if text.matches_at(at, ":link") {
+            at += 5
+            specificity += 256
+            part.tag = .A
+            part.any_tag = false
+        } else if is_name_byte(c) {
+            let (name, after) = read_name(bytes, at)
+            at = after
+            part.tag = html.Tag.of(html.lowered(name))
+            part.any_tag = false
+            specificity += 1
+        } else {
+            return .None
+        }
+    }
+    if empty { if relation == .Parent || parts.len() == 0 { return .None } } else { parts.push(move part) }
+    // The last part first.
+    let n = parts.len()
+    if n > 32 { return .None }
+    let ordered: Vec<Part> = []
+    for i in 0..n { ordered.push(parts[n - 1 - i].clone()) }
+    ordered[0].relation = .Last
+    .Some(Rule { parts: move ordered, specificity, block })
+}
+
+priv fn Sheet.class_number(mut s: Sheet, name: str) -> u32 {
+    if s.classes.lookup(name) is .Some(number) { return number }
+    let number = s.classes.len().to_u32()
+    s.classes.insert(name.clone(), number)
+    number
+}
+
+// Declarations.
+
+/// Reads what is between "{" and "}", or in a `style` attribute.
+fn declarations(css: str) -> Declarations {
+    let out = Declarations {}
+    let bytes: [u8] = css
+    let at: u64 = 0
+    while at < bytes.len() {
+        let end = find_any(bytes, at, bytes.len(), ';', ';', ';')
+        let colon = find_any(bytes, at, end, ':', ':', ':')
+        if colon < end {
+            let name = html.lowered(without_comments(html.text_of(bytes[at..colon])).trim())
+            let value = html.lowered(without_comments(html.text_of(bytes[colon + 1..end])).trim())
+            if value.ends_with("important") {
+                let kept: str = value[..value.len() - 9].trim()
+                if kept.ends_with("!") { add_declaration(mut out.important, name, kept[..kept.len() - 1].trim()) }
+            } else {
+                add_declaration(mut out.normal, name, value)
+            }
+        }
+        at = end + 1
+    }
+    out
+}
+
+/// The parts of a value, split at white space outside brackets.
+fn parts_of(value: str) -> Vec<str> {
+    let bytes: [u8] = value
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < bytes.len() {
+        if html.is_white(bytes[at]) {
+            at += 1
+            continue
+        }
+        let start = at
+        while at < bytes.len() && !html.is_white(bytes[at]) { at = after_piece(bytes, at) }
+        out.push(html.text_of(bytes[start..at]))
+    }
+    out
+}
+
+/// A length or percentage.
+fn length(text: str) -> Option<Length> {
+    if text == "auto" { return .Some(.Auto) }
+    let bytes: [u8] = text
+    let at: u64 = 0
+    while at < bytes.len() && (bytes[at] >= '0' && bytes[at] <= '9' || bytes[at] == '.' || at == 0 && (bytes[at] == '-' || bytes[at] == '+')) {
+        at += 1
+    }
+    let number = number_of(html.text_of(bytes[..at]))?
+    match html.text_of(bytes[at..]) {
+        "px" => .Some(.Px { v: number })
+        "" => if number == 0.0 { .Some(.Px { v: 0.0 }) } else { .None }
+        "%" => .Some(.Percent { v: number })
+        "em" => .Some(.Em { v: number })
+        "ex" | "ch" => .Some(.Em { v: number * 0.55 })
+        "rem" => .Some(.Px { v: number * 16.0 })
+        "pt" => .Some(.Px { v: number * 4.0 / 3.0 })
+        "pc" => .Some(.Px { v: number * 16.0 })
+        "in" => .Some(.Px { v: number * 96.0 })
+        "cm" => .Some(.Px { v: number * 96.0 / 2.54 })
+        "mm" => .Some(.Px { v: number * 96.0 / 25.4 })
+        _ => .None
+    }
+}
+
+/// A number that is not absurdly large, so that adding some of them up stays exact enough.
+fn number_of(text: str) -> Option<f32> {
+    let number = std.num.parse_f32(text) ?? 1000000000.0
+    if number >= 1000000000.0 || number != number { return .None }
+    .Some(std.num.clamp(number, -100000.0, 100000.0))
+}
+
+/// The numbers in `rgb(1, 2, 3)` and similar. A percentage becomes minus its value minus 1.
+priv fn arguments(text: str) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let bytes: [u8] = text
+    let start: u64 = 0
+    while start < bytes.len() && bytes[start] != '(' { start += 1 }
+    start += 1
+    while start < bytes.len() {
+        let end = start
+        while end < bytes.len() && (bytes[end] >= '0' && bytes[end] <= '9' || bytes[end] == '.' || bytes[end] == '-') { end += 1 }
+        if end > start {
+            if number_of(html.text_of(bytes[start..end])) is .Some(number) {
+                out.push(if end < bytes.len() && bytes[end] == '%' { -1.0 - number } else { number })
+            }
+            start = end
+        } else {
+            start += 1
+        }
+    }
+    out
+}
+
+/// A number from 0 to `most`, or that part of it when it was a percentage.
+priv fn part_of(argument: f32, most: f32) -> f32 {
+    std.num.clamp(if argument < 0.0 { (-1.0 - argument) / 100.0 * most } else { argument }, 0.0, most)
+}
+
+priv fn channel(value: f32) -> u8 { (std.num.clamp(value, 0.0, 255.0) + 0.5).to_u8() }
+
+priv fn hue_part(p: f32, q: f32, at: f32) -> f32 {
+    let t = if at < 0.0 { at + 1.0 } else if at > 1.0 { at - 1.0 } else { at }
+    if t < 1.0 / 6.0 { p + (q - p) * 6.0 * t } else if t < 0.5 { q } else if t < 2.0 / 3.0 { p + (q - p) * (2.0 / 3.0 - t) * 6.0 } else { p }
+}
+
+fn paint(text: str) -> Option<Paint> {
+    match text {
+        "currentcolor" => return .Some(.Current)
+        "inherit" => return .Some(.Inherit)
+        "transparent" => return .Some(.Own { v: CLEAR })
+        _ => {}
+    }
+    if text.starts_with("#") { return .Some(.Own { v: hex_color(text[1..])? }) }
+    if text.starts_with("rgb") || text.starts_with("hsl") {
+        let n = arguments(text)
+        if n.len() < 3 { return .None }
+        let a = if n.len() > 3 { part_of(n[3], 1.0) } else { 1.0 }
+        if text.starts_with("rgb") {
+            return .Some(.Own { v: Color {
+                r: channel(part_of(n[0], 255.0)), g: channel(part_of(n[1], 255.0)), b: channel(part_of(n[2], 255.0)), a
+            } })
+        }
+        let h = n[0] / 360.0
+        h = h - h.floor()
+        let s = part_of(n[1], 1.0)
+        let l = part_of(n[2], 1.0)
+        let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s }
+        let p = 2.0 * l - q
+        return .Some(.Own { v: Color {
+            r: channel(hue_part(p, q, h + 1.0 / 3.0) * 255.0), g: channel(hue_part(p, q, h) * 255.0)
+            b: channel(hue_part(p, q, h - 1.0 / 3.0) * 255.0), a
+        } })
+    }
+    .Some(.Own { v: named_color(text)? })
+}
+
+/// The changes for the four sides, from one to four values.
+priv fn add_sides(mut out: Vec<Change>, values: [Length], make: fn(u8, Length) -> Change) {
+    let n = values.len()
+    if n == 0 || n > 4 { return }
+    out.push(make(TOP, values[0]))
+    out.push(make(RIGHT, if n > 1 { values[1] } else { values[0] }))
+    out.push(make(BOTTOM, if n > 2 { values[2] } else { values[0] }))
+    out.push(make(LEFT, if n > 3 { values[3] } else if n > 1 { values[1] } else { values[0] }))
+}
+
+/// All parts as lengths, or none if one isn't.
+priv fn lengths(parts: [str]) -> Vec<Length> {
+    let out: Vec<Length> = []
+    for part in parts {
+        match length(part) {
+            .Some(value) => out.push(value)
+            .None => return []
+        }
+    }
+    out
+}
+
+priv fn border_width(text: str) -> Option<Length> {
+    match text {
+        "thin" => .Some(.Px { v: 1.0 })
+        "medium" => .Some(.Px { v: 3.0 })
+        "thick" => .Some(.Px { v: 5.0 })
+        _ => match length(text)? { .Px { v } => .Some(.Px { v }), .Em { v } => .Some(.Em { v }), _ => .None }
+    }
+}
+
+/// Whether a border with this style shows. None if it isn't a border style.
+priv fn border_shown(text: str) -> Option<bool> {
+    match text {
+        "none" | "hidden" => .Some(false)
+        "solid" | "dashed" | "dotted" | "double" | "groove" | "ridge" | "inset" | "outset" => .Some(true)
+        _ => .None
+    }
+}
+
+/// `border` and `border-top` and similar: a width, a style and a colour, in any order.
+priv fn add_border(mut out: Vec<Change>, parts: [str], first: u8, last: u8) {
+    let width: Length = .Px { v: 3.0 }
+    let shown = false
+    let ink: Paint = .Current
+    for part in parts {
+        if border_shown(part) is .Some(v) { shown = v } else if border_width(part) is .Some(v) { width = v } else if paint(part) is .Some(v) {
+            ink = v
+        } else {
+            return
+        }
+    }
+    for side in first..last + 1 {
+        out.push(.BorderWidth { side, v: width })
+        out.push(.BorderShown { side, v: shown })
+        out.push(.BorderInk { side, v: ink })
+    }
+}
+
+priv fn side_named(name: str) -> u8 {
+    if name.contains("-top") { TOP } else if name.contains("-right") { RIGHT } else if name.contains("-bottom") { BOTTOM } else { LEFT }
+}
+
+priv fn font_weight(text: str) -> Option<u16> {
+    match text {
+        "normal" => .Some(400)
+        "bold" | "bolder" => .Some(700)
+        "lighter" => .Some(300)
+        _ => {
+            let number = number_of(text)?
+            if number < 1.0 || number > 1000.0 { .None } else { .Some(number.to_u16()) }
+        }
+    }
+}
+
+priv fn add_lines(mut out: Vec<Change>, parts: [str]) {
+    let under = false
+    let through = false
+    for part in parts {
+        if part == "underline" { under = true }
+        if part == "line-through" { through = true }
+    }
+    out.push(.Lines { under, through })
+}
+
+fn list_mark(text: str) -> Option<ListMark> {
+    match text {
+        "none" => .Some(.None)
+        "disc" => .Some(.Disc)
+        "circle" => .Some(.Circle)
+        "square" => .Some(.Square)
+        "decimal" | "decimal-leading-zero" => .Some(.Decimal)
+        "lower-alpha" | "lower-latin" => .Some(.LowerLetter)
+        "upper-alpha" | "upper-latin" => .Some(.UpperLetter)
+        "lower-roman" => .Some(.LowerRoman)
+        "upper-roman" => .Some(.UpperRoman)
+        _ => .None
+    }
+}
+
+priv fn display_named(text: str) -> Option<Display> {
+    match text {
+        "none" => .Some(.None)
+        "block" | "flow-root" => .Some(.Block)
+        // Flexible boxes and grids are shown as plain ones.
+        "flex" | "grid" => .Some(.Block)
+        "inline" | "contents" => .Some(.Inline)
+        "inline-block" | "inline-flex" | "inline-grid" => .Some(.InlineBlock)
+        "table" => .Some(.Table)
+        "inline-table" => .Some(.InlineTable)
+        "table-row-group" => .Some(.RowGroup)
+        "table-header-group" => .Some(.HeaderGroup)
+        "table-footer-group" => .Some(.FooterGroup)
+        "table-row" => .Some(.Row)
+        "table-cell" => .Some(.Cell)
+        "table-caption" => .Some(.Caption)
+        "table-column" => .Some(.Column)
+        "table-column-group" => .Some(.ColumnGroup)
+        "list-item" => .Some(.ListItem)
+        _ => .None
+    }
+}
+
+priv fn vertical(text: str) -> Option<Vertical> {
+    match text {
+        "baseline" => .Some(.Baseline)
+        "top" => .Some(.Top)
+        "middle" => .Some(.Middle)
+        "bottom" => .Some(.Bottom)
+        "sub" => .Some(.Sub)
+        "super" => .Some(.Super)
+        "text-top" => .Some(.TextTop)
+        "text-bottom" => .Some(.TextBottom)
+        _ => .Some(.Raised { by: length(text)? })
+    }
+}
+
+fn text_align(text: str) -> Option<Align> {
+    match text {
+        "left" => .Some(.Left)
+        "start" => .Some(.Start)
+        "right" | "end" => .Some(.Right)
+        "center" => .Some(.Center)
+        "justify" => .Some(.Justify)
+        "-webkit-center" => .Some(.ByCenter)
+        "-webkit-left" => .Some(.ByLeft)
+        "-webkit-right" => .Some(.ByRight)
+        _ => .None
+    }
+}
+
+priv fn size_named(name: str) -> Option<Size> {
+    match name {
+        "width" => .Some(.Width)
+        "height" => .Some(.Height)
+        "min-width" => .Some(.MinWidth)
+        "max-width" => .Some(.MaxWidth)
+        "min-height" => .Some(.MinHeight)
+        "max-height" => .Some(.MaxHeight)
+        _ => .None
+    }
+}
+
+/// Adds what one declaration changes. Names and values are in small letters.
+priv fn add_declaration(mut out: Vec<Change>, name: str, value: str) {
+    let parts = parts_of(value)
+    if parts.len() == 0 { return }
+    let one = parts.len() == 1
+    match name {
+        "display" => if display_named(value) is .Some(v) { out.push(.Display { v }) }
+        "color" => if paint(value) is .Some(v) { out.push(.Ink { v }) }
+        "background-color" => if paint(value) is .Some(v) { out.push(.Fill { v }) }
+        "background-image" => out.push(.HasImage { v: value != "none" })
+        "background" => {
+            let fill: Paint = .Own { v: CLEAR }
+            let has_image = false
+            for part in parts {
+                if part.starts_with("url(") || part.contains("gradient(") { has_image = true } else if paint(part) is .Some(v) { fill = v }
+            }
+            out.push(.Fill { v: fill })
+            out.push(.HasImage { v: has_image })
+        }
+        "font-weight" => if font_weight(value) is .Some(v) { out.push(.Weight { v }) }
+        "font-style" => out.push(.Italic { v: value.starts_with("italic") || value.starts_with("oblique") })
+        "font" => {
+            let weight: u16 = 400
+            let italic = false
+            for part in parts {
+                if part == "italic" || part == "oblique" { italic = true }
+                if part != "normal" && font_weight(part) is .Some(v) { weight = v }
+            }
+            if !one {
+                out.push(.Weight { v: weight })
+                out.push(.Italic { v: italic })
+            }
+        }
+        "text-decoration" | "text-decoration-line" => add_lines(mut out, parts)
+        "text-align" => if text_align(value) is .Some(v) { out.push(.TextAlign { v }) }
+        "white-space" => match value {
+            "normal" => out.push(.White { v: .Normal })
+            "nowrap" => out.push(.White { v: .Nowrap })
+            "pre" => out.push(.White { v: .Pre })
+            "pre-wrap" | "break-spaces" => out.push(.White { v: .PreWrap })
+            "pre-line" => out.push(.White { v: .PreLine })
+            _ => {}
+        }
+        "text-transform" => match value {
+            "none" => out.push(.Case { v: .AsWritten })
+            "uppercase" => out.push(.Case { v: .Upper })
+            "lowercase" => out.push(.Case { v: .Lower })
+            "capitalize" => out.push(.Case { v: .Capitals })
+            _ => {}
+        }
+        "letter-spacing" => {
+            if value == "normal" { out.push(.Spaced { v: .Px { v: 0.0 } }) } else if length(value) is .Some(v) { out.push(.Spaced { v }) }
+        }
+        "overflow-wrap" | "word-wrap" => match value {
+            "normal" => out.push(.Wrap { v: .Never })
+            "break-word" => out.push(.Wrap { v: .Word })
+            "anywhere" => out.push(.Wrap { v: .Anywhere })
+            _ => {}
+        }
+        "word-break" => match value {
+            "break-all" => out.push(.BreakAll { v: true })
+            "break-word" => out.push(.Wrap { v: .Anywhere })
+            "normal" | "keep-all" => out.push(.BreakAll { v: false })
+            _ => {}
+        }
+        "vertical-align" => if vertical(value) is .Some(v) { out.push(.Vertical { v }) }
+        "margin" => add_sides(mut out, lengths(parts), { side, v => .Margin { side, v } })
+        "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
+            if length(value) is .Some(v) { out.push(.Margin { side: side_named(name), v }) }
+        }
+        "padding" => add_sides(mut out, lengths(parts), { side, v => .Padding { side, v } })
+        "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
+            if length(value) is .Some(v) { out.push(.Padding { side: side_named(name), v }) }
+        }
+        "border" => add_border(mut out, parts, TOP, LEFT)
+        "border-top" | "border-right" | "border-bottom" | "border-left" => {
+            add_border(mut out, parts, side_named(name), side_named(name))
+        }
+        "border-width" => {
+            let widths: Vec<Length> = []
+            for part in parts { if border_width(part) is .Some(v) { widths.push(v) } }
+            if widths.len() == parts.len() { add_sides(mut out, widths, { side, v => .BorderWidth { side, v } }) }
+        }
+        "border-top-width" | "border-right-width" | "border-bottom-width" | "border-left-width" => {
+            if border_width(value) is .Some(v) { out.push(.BorderWidth { side: side_named(name), v }) }
+        }
+        "border-style" => {
+            let n = parts.len()
+            let places: [u64; 4] = [0, if n > 1 { 1 } else { 0 }, if n > 2 { 2 } else { 0 }, if n > 3 { 3 } else if n > 1 { 1 } else { 0 }]
+            for side in 0..4 {
+                if border_shown(parts[places[side]]) is .Some(v) { out.push(.BorderShown { side: side.to_u8(), v }) }
+            }
+        }
+        "border-top-style" | "border-right-style" | "border-bottom-style" | "border-left-style" => {
+            if border_shown(value) is .Some(v) { out.push(.BorderShown { side: side_named(name), v }) }
+        }
+        "border-color" => {
+            let n = parts.len()
+            let places: [u64; 4] = [0, if n > 1 { 1 } else { 0 }, if n > 2 { 2 } else { 0 }, if n > 3 { 3 } else if n > 1 { 1 } else { 0 }]
+            for side in 0..4 { if paint(parts[places[side]]) is .Some(v) { out.push(.BorderInk { side: side.to_u8(), v }) } }
+        }
+        "border-top-color" | "border-right-color" | "border-bottom-color" | "border-left-color" => {
+            if paint(value) is .Some(v) { out.push(.BorderInk { side: side_named(name), v }) }
+        }
+        "border-radius" => if length(parts[0]) is .Some(v) { out.push(.Radius { v }) }
+        "box-sizing" => out.push(.BorderBox { v: value == "border-box" })
+        "border-spacing" => {
+            let both = lengths(parts)
+            if both.len() > 0 { out.push(.CellSpacing { across: both[0], down: both[both.len() - 1] }) }
+        }
+        "border-collapse" => out.push(.Collapse { v: value == "collapse" })
+        "list-style" | "list-style-type" => for part in parts { if list_mark(part) is .Some(v) { out.push(.List { v }) } }
+        "overflow" | "overflow-y" => out.push(.Clips { v: value != "visible" })
+        "visibility" => out.push(.Hidden { v: value != "visible" })
+        "opacity" => if number_of(value) is .Some(v) { if v == 0.0 { out.push(.Hidden { v: true }) } }
+        _ => if size_named(name) is .Some(which) {
+            if value == "none" { out.push(.Size { which, v: .Auto }) } else if length(value) is .Some(v) { out.push(.Size { which, v }) }
+        }
+    }
+}

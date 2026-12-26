@@ -1,0 +1,392 @@
+/// Shows one email from a file. Usage:
+///
+///     app EMAIL.html [--width 700] [--dark] [--open] [--words "one two"] [--places OUT.json] [--select X,Y,X,Y] [--headless-render OUT.png --frames 2]
+///
+/// `--places` writes where every text, picture and box is, in the form of emailpage/compare/measure.cjs.
+/// `--select` starts with the text between two points selected, and prints it.
+namespace emailviewer
+
+const FONTS: str = "/usr/share/fonts/opentype/inter/Inter-"
+const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono"
+
+/// Inter in the weights emails use, upright and then slanted, and the font for code.
+const FACES: [str; 14] = [
+    "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Italic", "MediumItalic", "SemiBoldItalic", "BoldItalic", "ExtraBoldItalic"
+    "", "-Bold", "-Oblique", "-BoldOblique"
+]
+
+/// The face of a font, of those registered from `ui.FACE_USER` on.
+fn face_of(font: emailpage.Font) -> u8 {
+    let n: u8 = if font.mono {
+        10 + if font.weight >= 600 { 1 } else { 0 } + if font.italic { 2 } else { 0 }
+    } else {
+        let weight: u8 = if font.weight < 450 { 0 } else if font.weight < 550 { 1 } else if font.weight < 650 { 2 } else if font.weight < 750 { 3 } else { 4 }
+        weight + if font.italic { 5 } else { 0 }
+    }
+    ui.FACE_USER + n
+}
+
+/// Measures with the window's own text, so that what is measured is what is drawn.
+/// How far the letters of a font reach above and below the line they stand on, for each point of its size, and an "x".
+fn reach_of(font: emailpage.Font) -> (f32, f32, f32) { if font.mono { (0.928, 0.236, 0.547) } else { (0.96875, 0.2412, 0.546) } }
+
+layer InWindow(sh: view ui.Window): emailpage.Measure needs { ui.WindowHost } {
+    fn width(text: str, font: emailpage.Font) -> f32 { sh.measure_text(text, font.size, face_of(font), "") }
+    fn heights(font: emailpage.Font) -> emailpage.FontHeights {
+        let (ascent, descent, x_height) = reach_of(font)
+        emailpage.FontHeights { ascent: ascent * font.size, descent: descent * font.size, x_height: x_height * font.size }
+    }
+}
+
+/// How much higher than the page says `ui` has to start a text, so that it stands on the same line.
+/// The page rounds the height of a font to a point, as Chromium does, and `ui` rounds it up to a pixel.
+fn lift(font: emailpage.Font) -> f32 {
+    let ascent = reach_of(font).0 * font.size
+    (ascent * 2.0 + 0.999).floor() / 2.0 - (ascent + 0.5).floor()
+}
+
+/// What the person does with the pointer.
+@derive(Copy, Eq)
+enum Msg { Press { x: f32, y: f32 }, Drag { x: f32, y: f32 }, Release { x: f32, y: f32 }, Copy, Quit }
+
+struct State {
+    side: f32
+    email: emailpage.Email
+    page: emailpage.Page
+    drawing: emailpage.Drawing
+    /// The uploaded pictures, in the order of the drawing's.
+    images: Vec<ui.ImageId> = []
+    /// Where each letter of the drawing's spaced texts starts, by the text's place in the drawing.
+    letters: Vec<Vec<f32>> = []
+    card: ui.Color
+    line: ui.Color
+    selection_color: ui.Color
+    selected: Vec<emailpage.Rect> = []
+    /// What the pointer did that still has to be answered, which needs the window to measure text.
+    waiting: Vec<Msg> = []
+    from: Option<emailpage.Spot> = .None
+    to: Option<emailpage.Spot> = .None
+    is_pressed: bool = false
+    theme: emailpage.Theme
+    /// Where to print what happens, for tests.
+    said: Vec<str> = []
+}
+
+
+fn color_of(c: emailpage.Color) -> ui.Color { ui.Color.srgb(c.r, c.g, c.b, c.a) }
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { ctrl: true }, .Copy)
+    v.key(ui.KeyIn.Escape, ui.Mods {}, .Quit)
+    v.scroll("scroll", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(s.card), pad: ui.Insets.all(s.side) }) }) { mut v =>
+        v.stack("email", ui.Box { w: .Fixed { pt: s.page.width }, h: .Fixed { pt: s.page.height } }) { mut v =>
+            for box in s.drawing.boxes {
+                let _ = v.paint_rect(ui.PaintRect {
+                    at: on_pixels(box.x, box.y, box.width, box.height), fill: color_of(box.fill), radius: box.radius
+                    border_w: box.border, border_color: color_of(box.border_color)
+                })
+            }
+            for r in s.selected {
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: r.x, y: r.y, w: r.width, h: r.height }, fill: s.selection_color })
+            }
+            for p in s.drawing.pictures {
+                if p.is_missing && p.width > 2.0 && p.height > 2.0 { draw_missing(s, mut v, p) }
+            }
+            for i in 0..s.drawing.texts.len() { draw_text(s, mut v, s.drawing.texts[i], s.letters[i]) }
+            for i in 0..s.drawing.pictures.len() {
+                let p = s.drawing.pictures[i].clone()
+                if p.is_missing || s.images[i].is_none() { continue }
+                v.row("picture$i", ui.Box {
+                    w: .Fixed { pt: p.x + p.width }, h: .Fixed { pt: p.y + p.height }
+                    pad: ui.Insets { left: p.x, top: p.y, right: 0.0, bottom: 0.0 }
+                }) { mut v => v.image("image", ui.Size { w: p.width, h: p.height }, s.images[i]) }
+            }
+        }
+        v.on_input { move e =>
+            match e.kind {
+                .Down { button: _, clicks: _ } => .Send(.Press { x: e.x, y: e.y })
+                .Move => .Send(.Drag { x: e.x, y: e.y })
+                .Up { button: _ } => .Send(.Release { x: e.x, y: e.y })
+                _ => .Pass
+            }
+        }
+    }
+}
+
+fn on_pixel(v: f32) -> f32 { (v * 2.0 + 0.5).floor() / 2.0 }
+
+/// A box with sharp edges on a screen with two pixels for each point.
+fn on_pixels(x: f32, y: f32, width: f32, height: f32) -> ui.Rect {
+    let left = on_pixel(x)
+    let top = on_pixel(y)
+    ui.Rect { x: left, y: top, w: std.num.max(on_pixel(x + width) - left, 0.5), h: std.num.max(on_pixel(y + height) - top, 0.5) }
+}
+
+fn draw_text(s: State, mut v: ui.View<Msg>, t: emailpage.DrawnText, letters: [f32]) {
+    let words = s.page.text(t.start, t.end)
+    let font = ui.Font.sized(t.font.size, face_of(t.font))
+    let y = t.y - lift(t.font)
+    if t.spaced == 0.0 {
+        let _ = v.paint_text(words, ui.PaintText {
+            at: ui.Rect { x: t.x, y, w: t.width + 8.0, h: t.height }, color: color_of(t.color), font
+        })
+        return
+    }
+    let at: u64 = 0
+    for x in letters {
+        let next = std.text.next_grapheme(words, at)
+        let letter: str = words[at..next].clone()
+        let _ = v.paint_text(letter, ui.PaintText { at: ui.Rect { x, y, w: 2.0 * t.font.size, h: t.height }, color: color_of(t.color), font })
+        at = next
+    }
+}
+
+/// A missing picture is a small outlined sign with its description, or the outline of its place.
+fn draw_missing(s: State, mut v: ui.View<Msg>, p: emailpage.DrawnPicture) {
+    let has_words = p.alt != ""
+    let size = if has_words { ui.Size { w: 12.0, h: 10.0 } } else { ui.Size { w: p.width, h: p.height } }
+    let top = if has_words { (std.num.min(p.height, 21.6) - 10.0) / 2.0 } else { 0.0 }
+    let _ = v.paint_rect(ui.PaintRect {
+        at: ui.Rect { x: p.x + 0.5, y: p.y + top, w: size.w - 1.0, h: size.h }, fill: ui.Color.clear(), radius: 2.0, border_w: 1.0, border_color: s.line
+    })
+    if has_words {
+        let _ = v.paint_text(p.alt, ui.PaintText {
+            at: ui.Rect { x: p.x + 16.0, y: p.y + 2.5, w: std.num.max(p.width - 16.0, 1.0) + 8.0, h: 16.0 }, color: color_of(p.color)
+            font: ui.Font.sized(p.font.size, face_of(p.font))
+        })
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if msg == .Quit { cmds.quit() } else { s.waiting.push(msg) }
+    move cmds
+}
+
+/// Answers what the pointer did. Returns whether something looks different now.
+fn State.answer(mut s: State, mut sh: ui.Window) -> bool needs { ui.WindowHost, ui.desktop.Host } {
+    let changed = false
+    for msg in move std.mem.take(mut s.waiting) {
+        match msg {
+            .Press { x, y } => {
+                provide { InWindow(sh) } { s.from = s.page.spot_at(x, y) }
+                s.to = s.from
+                s.is_pressed = true
+                changed = true
+            }
+            .Drag { x, y } => if s.is_pressed {
+                provide { InWindow(sh) } { s.to = s.page.spot_at(x, y) }
+                changed = true
+            }
+            .Release { x, y } => {
+                s.is_pressed = false
+                if s.to == s.from { s.click(x, y, mut sh) }
+                changed = true
+            }
+            .Copy => if s.from is .Some(from) && s.to is .Some(to) { let _ = sh.clipboard_write(s.page.selected_text(from, to)) }
+            .Quit => {}
+        }
+    }
+    if changed { s.show_selection(sh) }
+    changed
+}
+
+fn State.show_selection(mut s: State, sh: ui.Window) needs { ui.WindowHost } {
+    s.selected = []
+    if s.from is .Some(from) && s.to is .Some(to) { provide { InWindow(sh) } { s.selected = s.page.highlight(from, to) } }
+}
+
+/// Opens a link, or shows or folds the quote.
+fn State.click(mut s: State, x: f32, y: f32, mut sh: ui.Window) needs { ui.WindowHost, ui.desktop.Host } {
+    if s.page.is_quote_button(s.email, x, y) {
+        let open = !s.page.is_quote_open()
+        provide { InWindow(sh) } { s.page = emailpage.Page.new(mut s.email, s.page.width, open) }
+        s.from = .None
+        s.to = .None
+        s.redraw(mut sh)
+    } else if s.page.link_at(s.email, x, y) is .Some(address) {
+        s.said.push("open $address")
+        try { ui.desktop.open_url(address)? } catch { _ => s.said.push("No browser could be opened.") }
+    }
+}
+
+/// Makes the drawing again, and uploads its pictures the first time.
+fn State.redraw(mut s: State, mut sh: ui.Window) needs { ui.WindowHost } {
+    s.drawing = s.page.draw(s.email, s.theme)
+    for image in s.images { if !image.is_none() { sh.release_image(image) } }
+    s.images = []
+    for p in s.drawing.pictures { s.images.push(uploaded(p, mut sh)) }
+    s.letters = [places_of_letters(s.page, t, sh) for t in s.drawing.texts]
+}
+
+fn places_of_letters(page: emailpage.Page, t: emailpage.DrawnText, sh: ui.Window) -> Vec<f32> needs { ui.WindowHost } {
+    let places: Vec<f32> = []
+    if t.spaced == 0.0 { return places }
+    let words = page.text(t.start, t.end)
+    let x = t.x
+    let at: u64 = 0
+    while at < words.len() {
+        let next = std.text.next_grapheme(words, at)
+        places.push(x)
+        x += sh.measure_text(words[at..next], t.font.size, face_of(t.font), "") + t.spaced
+        at = next
+    }
+    places
+}
+
+fn uploaded(p: emailpage.DrawnPicture, mut sh: ui.Window) -> ui.ImageId needs { ui.WindowHost } {
+    if p.is_missing { return ui.ImageId.none() }
+    let .Some(data) = emailpage.data_of(p.address, 20_000_000) else { return ui.ImageId.none() }
+    try {
+        let picture = image.decode(data, image.Caps.default())?
+        sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64())
+    } catch { _ => ui.ImageId.none() }
+}
+
+// Places, for the comparison.
+
+fn quoted(text: str) -> str { std.json.encode<str>(text) }
+
+fn rgb(c: emailpage.Color) -> str { if c.a >= 0.999 { "rgb(${c.r}, ${c.g}, ${c.b})" } else { "rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})" } }
+
+fn place(x: f32, y: f32, w: f32, h: f32) -> str { "\"x\":$x,\"y\":$y,\"w\":$w,\"h\":$h" }
+
+/// What `measure.cjs` writes for Chromium, for this page.
+fn places(s: State) -> str {
+    let texts: Vec<str> = []
+    for t in s.drawing.texts {
+        let words = s.page.text(t.start, t.end)
+        texts.push("{\"text\":${quoted(words)},${place(t.x, t.y, t.width, t.height)},\"color\":\"${rgb(t.color)}\",\"weight\":\"${t.font.weight}\",\"italic\":${t.font.italic},\"size\":${t.font.size},\"mark\":${t.is_mark}}")
+    }
+    let pictures: Vec<str> = []
+    for p in s.drawing.pictures { pictures.push("{\"alt\":${quoted(p.alt)},${place(p.x, p.y, p.width, p.height)}}") }
+    let boxes: Vec<str> = []
+    for b in s.drawing.boxes {
+        boxes.push("{${place(b.x, b.y, b.width, b.height)},\"background\":\"${rgb(b.fill)}\",\"border\":${b.border},\"borderColor\":\"${rgb(b.border_color)}\",\"radius\":${b.radius}}")
+    }
+    "{\"height\":${s.page.height},\"simplified\":${s.email.is_simplified},\"texts\":[${std.text.join(texts, ",\n")}],\"pictures\":[${std.text.join(pictures, ",\n")}],\"boxes\":[${std.text.join(boxes, ",\n")}]}\n"
+}
+
+// Starting.
+
+struct Settings {
+    path: str = "", width: f32 = 700.0, dark: bool = false, open: bool = false, fit: bool = false, words: Vec<str> = [], places: str = "", select: Vec<f32> = []
+    click: Vec<f32> = []
+}
+
+fn numbers(text: str) -> Vec<f32> { [std.num.parse_f32(part) ?? 0.0 for part in text.split(",")] }
+
+fn settings(args: [str]) -> Settings {
+    let s = Settings {}
+    let i: u64 = 0
+    while i < args.len() {
+        let next: str = if i + 1 < args.len() { args[i + 1].clone() } else { "" }
+        let used: u64 = 2
+        match args[i] {
+            "--dark" => {
+                s.dark = true
+                used = 1
+            }
+            // The window is as high as the email.
+            "--fit" => {
+                s.fit = true
+                used = 1
+            }
+            "--open" => {
+                s.open = true
+                used = 1
+            }
+            "--width" => s.width = std.num.parse_f32(next) ?? 700.0
+            "--words" => s.words = next.split(" ")
+            "--places" => s.places = move next
+            "--select" => s.select = numbers(next)
+            "--click" => s.click = numbers(next)
+            "--headless-render" | "--frames" => {}
+            _ => {
+                s.path = args[i].clone()
+                used = 1
+            }
+        }
+        i += used
+    }
+    s
+}
+
+/// The app's Paper theme, light and dark.
+fn theme_of(dark: bool) -> emailpage.Theme {
+    if dark {
+        emailpage.Theme { dark, text: emailpage.Color.of(0xF1ECE5), muted: emailpage.Color.of(0xA69E93), link: emailpage.Color.of(0xE2A64D), found: emailpage.Color.of(0xE2A64D), on_found: emailpage.Color.of(0x14110F) }
+    } else {
+        emailpage.Theme { dark, text: emailpage.Color.of(0x201D19), muted: emailpage.Color.of(0x6F685E), link: emailpage.Color.of(0xBB7514), found: emailpage.Color.of(0xBB7514), on_found: emailpage.Color.of(0xFFFFFF) }
+    }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host } {
+        let args = std.os.args()
+        let set = settings(args)
+        if set.path == "" {
+            std.sys.Stdio.eprintln("Usage: app EMAIL.html [--width 700] [--dark] [--open] [--words TEXT] [--places OUT.json]")
+            return 2
+        }
+        let source = std.sys.Fs.read_text(set.path)?
+        let theme: ui.tokens.Theme = if set.dark { .Dark } else { .Light }
+        let side: f32 = if set.fit { 0.0 } else { 16.0 }
+        let sh = ui.Window.open(set.width + 2.0 * side, 900.0, "Email", theme, .Standard {})
+        if !sh.is_open() { return 3 }
+        for i in 0..FACES.len() {
+            let path = if i < 10 { "$FONTS${FACES[i]}.otf" } else { "$MONO${FACES[i]}.ttf" }
+            if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
+        }
+        let start = std.perf.now_ns()
+        let safe = if set.path.ends_with(".txt") { emailpage.plain_text_as_html(source) } else { emailpage.make_safe_to_show(source) }
+        let email = emailpage.Email.open(safe, set.words)
+        let page = { provide { InWindow(sh) } { emailpage.Page.new(mut email, set.width, set.open) } }
+        let first = std.perf.now_ns() - start
+        start = std.perf.now_ns()
+        page = { provide { InWindow(sh) } { page.resize(mut email, set.width) } }
+        let again = std.perf.now_ns() - start
+        let s = State {
+            side
+            email: move email, page: move page, drawing: emailpage.Drawing {}, theme: theme_of(set.dark)
+            card: color_of(emailpage.Color.of(if set.dark { 0x1F1D1A } else { 0xF6F3EE }))
+            line: ui.Color.srgb(128, 128, 128, 0.6), selection_color: ui.Color.srgb(0xC9, 0x9A, 0x52, if set.dark { 0.35 } else { 0.4 })
+        }
+        s.redraw(mut sh)
+        std.sys.Stdio.eprintln("${first / 1000} us from HTML to places, ${again / 1000} us for a new layout")
+        if set.select.len() == 4 {
+            s.waiting = [.Press { x: set.select[0], y: set.select[1] }, .Drag { x: set.select[2], y: set.select[3] }]
+            let _ = s.answer(mut sh)
+            s.is_pressed = false
+            if s.from is .Some(from) && s.to is .Some(to) { std.sys.Stdio.eprintln(s.page.selected_text(from, to)) }
+        }
+        if set.click.len() == 2 {
+            s.waiting = [.Press { x: set.click[0], y: set.click[1] }, .Release { x: set.click[0], y: set.click[1] }]
+            let _ = s.answer(mut sh)
+            for line in s.said { std.sys.Stdio.eprintln(line) }
+        }
+        if set.places != "" { std.sys.write_text(set.places, places(s))? }
+        let height = if set.fit { std.f32.ceil(s.page.height) } else { 900.0 }
+        if set.fit { sh.set_logical_size(set.width.to_u32(), height.to_u32()) }
+        show(mut s, mut sh, height)
+        sh.close()
+        0
+    }
+}
+
+fn show(mut s: State, mut sh: ui.Window, height: f32) needs { ui.WindowHost, ui.desktop.Host } {
+    let w = ui.Scene.open<Msg>(64, s.page.width + 2.0 * s.side, height)
+    let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let text = ui.OutlineText { advance: 8.5 }
+    let is_open = true
+    while is_open {
+        is_open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
+            sh.poll_inputs_with(12, mut into, mut w, mut s, text, draw, on)
+        }
+        if s.waiting.len() > 0 && s.answer(mut sh) { w.invalidate() }
+        if is_open {
+            let kind = w.step_with(s, mut sh, text, draw)
+            if !(kind is .Idle) { let _ = sh.present(mut w, kind, w.wants_frame()) }
+        }
+    }
+}

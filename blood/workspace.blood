@@ -1,5 +1,6 @@
 /// The Blood port of Scritto. Tests: `blood test emailpage` in this folder.
+/// `emailviewer` is a throwaway window that shows one email, for the comparison with the Go app.
 Workspace {
     toolchain: "0.0.24"
-    members: ["emailpage"]
+    members: ["emailpage", "emailviewer"]
 }

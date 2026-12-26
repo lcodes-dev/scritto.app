@@ -325,7 +325,7 @@ priv fn has_quoted_line(bytes: [u8], from: u64) -> bool {
 // Changing texts into pieces.
 
 /// A part of a text that goes into an element of its own.
-priv struct Piece { start: u64, end: u64 }
+priv struct Stretch { start: u64, end: u64 }
 
 /// Whether a node is in an element with one of these tags.
 fn is_inside(t: html.Tree, node: u32, a: html.Tag, b: html.Tag) -> bool {
@@ -339,7 +339,7 @@ fn is_inside(t: html.Tree, node: u32, a: html.Tag, b: html.Tag) -> bool {
 }
 
 /// Puts each piece of a text node in an element like `model`. With `is_link`, the piece is its address too.
-priv fn wrap_pieces(mut t: html.Tree, node: u32, pieces: [Piece], model: html.Node, is_link: bool) {
+priv fn wrap_pieces(mut t: html.Tree, node: u32, pieces: [Stretch], model: html.Node, is_link: bool) {
     let text = t.nodes[node.to_u64()].data.clone()
     let parent = t.nodes[node.to_u64()].parent
     let last: u64 = 0
@@ -380,8 +380,8 @@ fn link_addresses(mut t: html.Tree) {
     }
 }
 
-priv fn addresses_in(text: str) -> Vec<Piece> {
-    let found: Vec<Piece> = []
+priv fn addresses_in(text: str) -> Vec<Stretch> {
+    let found: Vec<Stretch> = []
     if !text.contains("://") && !text.contains("ww.") && !text.contains("WW.") { return found }
     let low = html.lowered(text)
     let bytes: [u8] = low
@@ -406,7 +406,7 @@ priv fn addresses_in(text: str) -> Vec<Piece> {
             if first == 0 { first = end }
         }
         if good > 0 {
-            found.push(Piece { start, end: good })
+            found.push(Stretch { start, end: good })
             at = good
         }
     }
@@ -452,8 +452,8 @@ priv fn length_of_word_at(text: str, at: u64, word: str) -> u64 {
 /// How many bytes a character takes.
 fn length_of(c: u32) -> u64 { if c < 128 { 1 } else if c < 2048 { 2 } else if c < 65536 { 3 } else { 4 } }
 
-priv fn words_in(text: str, words: [str]) -> Vec<Piece> {
-    let found: Vec<Piece> = []
+priv fn words_in(text: str, words: [str]) -> Vec<Stretch> {
+    let found: Vec<Stretch> = []
     let at: u64 = 0
     while at < text.len() {
         let length: u64 = 0
@@ -462,7 +462,7 @@ priv fn words_in(text: str, words: [str]) -> Vec<Piece> {
             if length > 0 { break }
         }
         if length > 0 {
-            found.push(Piece { start: at, end: at + length })
+            found.push(Stretch { start: at, end: at + length })
             at += length
         } else {
             at += length_of(std.text.scalar_at(text, at))

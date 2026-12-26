@@ -7,6 +7,28 @@ const path = require('path');
 const [pages, out] = process.argv.slice(2);
 const widths = [700, 380];
 
+// The Go page cuts off what a sender made wider than the page. Ours makes it as wide as its place, so for the
+// comparison Chromium has to do the same.
+function keepOnPage() {
+  const root = document.getElementById('scritto-email');
+  // What an element asks for, which its computed style only tells while it isn't shown.
+  root.style.display = 'none';
+  const asked = [...root.querySelectorAll('*')].map((element) => {
+    const style = getComputedStyle(element);
+    return { element, isTable: style.display === 'table', width: style.width, most: style.maxWidth, least: style.minWidth };
+  });
+  root.style.display = '';
+  const isWide = (value) => value.endsWith('px') && parseFloat(value) > innerWidth;
+  for (const { element, isTable, width, most, least } of asked) {
+    const isPicture = element.tagName === 'IMG';
+    if (isWide(width)) {
+      if (isPicture || isWide(most)) element.style.setProperty('max-width', '100%', 'important');
+      if (!isPicture) element.style.setProperty('width', isTable ? '100%' : 'auto', 'important');
+    }
+    if (isWide(least)) element.style.setProperty('min-width', '0', 'important');
+  }
+}
+
 function measure() {
   const root = document.getElementById('scritto-email');
   const round = (value) => Math.round(value * 100) / 100;
@@ -16,6 +38,8 @@ function measure() {
   while (walker.nextNode()) {
     const node = walker.currentNode;
     if (node.parentElement.closest('style')) continue;
+    // What is in a folded quote still has a place, but isn't shown.
+    if (!node.parentElement.checkVisibility()) continue;
     // One piece for each line the text is on.
     let piece = null;
     const range = document.createRange();
@@ -40,6 +64,7 @@ function measure() {
     finish();
   }
   for (const element of root.querySelectorAll('*')) {
+    if (!element.checkVisibility()) continue;
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
     if (element.tagName === 'IMG') pictures.push({ alt: element.alt, ...place(rect) });
@@ -47,7 +72,7 @@ function measure() {
     const borders = ['Top', 'Right', 'Bottom', 'Left'].map((side) => style['border' + side + 'Style'] === 'none' ? 0 : parseFloat(style['border' + side + 'Width']));
     const filled = style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent';
     if (element.tagName !== 'IMG' && (filled || borders.some((width) => width > 0))) {
-      boxes.push({ tag: element.tagName.toLowerCase(), ...place(rect), background: filled ? style.backgroundColor : '', borders, borderColor: style.borderTopWidth !== '0px' ? style.borderTopColor : style.borderBottomWidth !== '0px' ? style.borderBottomColor : style.borderLeftColor });
+      boxes.push({ tag: element.tagName.toLowerCase(), ...place(rect), background: filled ? style.backgroundColor : '', borders, borderStyle: style.borderTopStyle, borderColor: style.borderTopWidth !== '0px' ? style.borderTopColor : style.borderBottomWidth !== '0px' ? style.borderBottomColor : style.borderLeftColor });
     }
   }
   return { height: Math.ceil(root.getBoundingClientRect().bottom), texts, pictures, boxes };
@@ -62,6 +87,7 @@ function measure() {
     for (const file of files) {
       const name = `${path.basename(file, '.html')}-${width}`;
       await page.goto('file://' + path.resolve(pages, file));
+      await page.evaluate(keepOnPage);
       // Quotes are measured folded and open.
       for (const open of [false, true]) {
         const quotes = await page.evaluate((open) => {

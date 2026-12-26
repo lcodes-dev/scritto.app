@@ -10,4 +10,5 @@ export SCRITTO_BLOOD_SAMPLES="$here/../samples" SCRITTO_BLOOD_PAGES="$out/pages"
 cd "$here/../../../go"
 go test ./core -run TestWriteBloodSamplesCleaned -count=1
 go test ./screens -run TestWriteBloodSamplePages -count=1
+export NODE_PATH="${NODE_PATH:-$(npm root -g)}"
 cd "$out" && node "$here/measure.cjs" pages go

@@ -1,0 +1,524 @@
+/// Text and what stands between it, cut into the smallest pieces that a line can end between and measured once.
+/// A new page width then only needs arithmetic.
+namespace emailpage
+
+/// A font as an email uses it. The app knows which font files these are.
+@derive(Copy, Eq)
+pub struct Font { pub size: f32, pub weight: u16 = 400, pub italic: bool = false, pub mono: bool = false }
+
+/// How far a font's letters reach above and below the line they stand on, and how high an "x" is.
+@derive(Copy)
+pub struct FontHeights { pub ascent: f32, pub descent: f32, pub x_height: f32 }
+
+/// Measures text. The app connects this to `ui`, tests to fixed numbers.
+pub service Measure {
+    fn width(text: str, font: Font) -> f32
+    fn heights(font: Font) -> FontHeights
+}
+
+@derive(Copy, Eq)
+enum BitKind {
+    Word
+    Space
+    /// The end of a line, from `<br>` or kept line ends.
+    LineEnd
+    /// Where an inline element starts and ends, for its padding, border, background and line height.
+    Open
+    Close
+    /// A picture or a box that stands in the line like a letter.
+    Atom
+}
+
+/// The smallest piece of a line.
+@derive(Copy)
+struct Bit {
+    kind: BitKind
+    /// The text node of a word or space, or else the element.
+    node: u32
+    /// The place in the page's text.
+    start: u32 = 0
+    end: u32 = 0
+    width: f32 = 0.0
+    /// The widest letter of a word, which is how narrow it can get when it may break anywhere.
+    letter: f32 = 0.0
+    /// Whether a line can end before this.
+    breaks: bool = false
+}
+
+/// Consecutive inline content of a block.
+struct Flow { bits: Vec<Bit> = [] }
+
+/// What a block has in it: inline content, a block, or parts of a table without the table.
+@derive(Copy)
+enum Kid { Flow { index: u32 }, Block { node: u32 }, Loose { index: u32 } }
+
+/// A font with its measurements so far.
+priv struct Known { font: Font, heights: FontHeights, widths: Map<str, f32> = Map.new(), letters: Map<u32, f32> = Map.new() }
+
+/// Everything about an email that doesn't depend on the page's width.
+struct Content {
+    styles: Vec<Style>
+    /// All text as it is shown, in one piece.
+    text: std.bytes.Bytes = std.bytes.Bytes.new()
+    flows: Vec<Flow> = []
+    /// What is in each block. Empty until the block is first looked at.
+    kids: Vec<Vec<Kid>> = []
+    kids_known: Vec<bool> = []
+    /// Parts of tables that have no table around them, because an email's style changed how it is shown.
+    loose: Vec<Vec<u32>> = []
+    /// Whether an inline element has a block in it, and so counts as a block itself.
+    has_block: Vec<bool> = []
+    /// The narrowest and widest an element wants to be, with its margins. Below 0 is not known yet.
+    least: Vec<f32> = []
+    most: Vec<f32> = []
+    pictures: Vec<Picture> = []
+    picture_of: Vec<u32> = []
+    grids: Vec<Grid> = []
+    grid_of: Vec<u32> = []
+    fonts: Vec<Known> = []
+    font_of: Vec<u16> = []
+    work: u64 = 0
+    /// Whether the quote is shown.
+    quote_open: bool = false
+}
+
+/// The most steps of work for one layout.
+const MOST_WORK: u64 = 4_000_000
+/// The most boxes inside each other. The deepest real emails have some dozens.
+const DEEPEST: u64 = 200
+
+fn Content.new(t: html.Tree, move styles: Vec<Style>, quote_open: bool) -> Content fails { TooMuch } {
+    let n = t.nodes.len()
+    let c = Content { styles: move styles, quote_open }
+    c.kids = Vec.filled<Vec<Kid>>(n, [])
+    c.kids_known = Vec.filled<bool>(n, false)
+    c.has_block = Vec.filled<bool>(n, false)
+    c.least = Vec.filled<f32>(n, -1.0)
+    c.most = Vec.filled<f32>(n, -1.0)
+    c.picture_of = Vec.filled<u32>(n, html.NONE)
+    c.grid_of = Vec.filled<u32>(n, html.NONE)
+    c.font_of = Vec.filled<u16>(n, 65535)
+    c.find_blocks(t)?
+    c
+}
+
+/// Finds the inline elements with blocks in them, and checks how deep the email goes.
+priv fn Content.find_blocks(mut c: Content, t: html.Tree) fails { TooMuch } {
+    let node = t.nodes[0].first
+    let depth: u64 = 1
+    while node != html.NONE {
+        let at = node.to_u64()
+        if depth > DEEPEST { fail TooMuch {} }
+        if t.nodes[at].kind == .Element && c.styles[at].is_block() {
+            let parent = t.nodes[at].parent
+            while parent != 0 && c.styles[parent.to_u64()].display == .Inline && !c.has_block[parent.to_u64()] {
+                c.has_block[parent.to_u64()] = true
+                parent = t.nodes[parent.to_u64()].parent
+            }
+        }
+        // Go on to the next node, keeping count of the depth.
+        if t.nodes[at].first != html.NONE && c.styles[at].display != .None {
+            node = t.nodes[at].first
+            depth += 1
+            continue
+        }
+        while node != html.NONE && node != 0 && t.nodes[node.to_u64()].next == html.NONE {
+            node = t.nodes[node.to_u64()].parent
+            depth = if depth > 0 { depth - 1 } else { 0 }
+        }
+        node = if node == html.NONE || node == 0 { html.NONE } else { t.nodes[node.to_u64()].next }
+    }
+}
+
+fn Content.work_on(mut c: Content, steps: u64) fails { TooMuch } {
+    c.work += steps
+    if c.work > MOST_WORK { fail TooMuch {} }
+}
+
+/// Whether a child of a folded quote isn't shown.
+fn Content.is_folded(c: Content, t: html.Tree, node: u32) -> bool {
+    let parent = t.nodes[node.to_u64()].parent
+    if c.quote_open || parent == html.NONE || t.nodes[parent.to_u64()].tag != .Details || t.nodes[node.to_u64()].tag == .Summary {
+        return false
+    }
+    t.nodes[parent.to_u64()].value_of("class") == QUOTE_CLASS
+}
+
+// Fonts.
+
+/// The number of the font of a node's text.
+fn Content.font(mut c: Content, node: u32) -> u16 needs { Measure } {
+    let known = c.font_of[node.to_u64()]
+    if known != 65535 { return known }
+    let s = c.styles[node.to_u64()]
+    let font = Font { size: s.size, weight: s.weight, italic: s.italic, mono: s.mono }
+    let found: u16 = 65535
+    for i in 0..c.fonts.len() { if c.fonts[i].font == font { found = i.to_u16() } }
+    if found == 65535 {
+        found = c.fonts.len().to_u16()
+        let heights = Measure.heights(font)
+        // Browsers count with whole points here.
+        heights.ascent = (heights.ascent + 0.5).floor()
+        heights.descent = (heights.descent + 0.5).floor()
+        c.fonts.push(Known { font, heights })
+    }
+    c.font_of[node.to_u64()] = found
+    found
+}
+
+fn Content.heights(mut c: Content, node: u32) -> FontHeights needs { Measure } {
+    let font = c.font(node)
+    c.fonts[font.to_u64()].heights
+}
+
+/// The width of a word. Words come back, so each is measured once.
+fn Content.width_of(mut c: Content, font: u16, word: str) -> f32 needs { Measure } {
+    let at = font.to_u64()
+    if word.len() == 0 { return 0.0 }
+    if c.fonts[at].widths.lookup(word) is .Some(width) { return width }
+    let width = Measure.width(word, c.fonts[at].font)
+    c.fonts[at].widths.insert(word.clone(), width)
+    width
+}
+
+priv fn Content.letter_width(mut c: Content, font: u16, letter: u32) -> f32 needs { Measure } {
+    let at = font.to_u64()
+    if c.fonts[at].letters.lookup(letter) is .Some(width) { return width }
+    let text = std.text.from_scalar(letter)
+    let width = Measure.width(text, c.fonts[at].font)
+    c.fonts[at].letters.insert(letter, width)
+    width
+}
+
+// Where lines can end.
+
+/// Whether a line can end after "-" (first row) or "?" (second), before each character from "!" to "~". As Chromium does.
+const AFTER_DASH: str = "0110111101101001111111111001110111111111111111111111111111110111111111111111111111111111111101"
+const AFTER_QUESTION: str = "0011110101101001111111111001110111111111111111111111111111110111111111111111111111111111111101"
+
+priv fn is_wide(c: u32) -> bool {
+    c >= 0x2e80 && c <= 0x9fff && !is_wide_close(c) || c >= 0xac00 && c <= 0xd7af || c >= 0xf900 && c <= 0xfaff || c >= 0x1100 && c <= 0x115f
+        || c >= 0x1f300 && c <= 0x1faff || c >= 0x20000 && c <= 0x3fffd || c >= 0xff10 && c <= 0xff5a
+}
+
+priv fn is_wide_close(c: u32) -> bool {
+    match c {
+        0x3001 | 0x3002 | 0x300b | 0x300d | 0x300f | 0x3011 | 0x3015 | 0x30fc | 0xff01 | 0xff09 | 0xff0c | 0xff0e | 0xff1a | 0xff1b | 0xff1f => true
+        _ => false
+    }
+}
+
+/// Whether a line can end between two characters that aren't spaces. `before` comes before `a`.
+fn can_break(before: u32, a: u32, b: u32) -> bool {
+    if a == 0x200b { return true }
+    if a > 32 && a < 127 && b > 32 && b < 127 {
+        let row: u64 = (b - 33).to_u64()
+        if a == '-' {
+            // A minus sign stays with its number.
+            if b >= '0' && b <= '9' { return before > 127 || before < 128 && is_letter_or_digit(before) }
+            return AFTER_DASH.byte(row) == '1'
+        }
+        if a == '?' { return AFTER_QUESTION.byte(row) == '1' }
+        if b != '(' && b != '<' && b != '[' && b != '{' { return false }
+        return !is_letter_or_digit(a) && match a { '$' | '\'' | '(' | '/' | '@' | '[' | '^' | '_' | '`' | '{' | '<' => false, _ => true }
+    }
+    if is_glue(a) || is_glue(b) { return false }
+    let opens = match a { '(' | '[' | '{' | '<' | '$' | 0x20ac | 0xa3 | 0x300a | 0x300c | 0x300e | 0x3010 | 0xff08 => true, _ => false }
+    let closes = match b {
+        ')' | ']' | '}' | ',' | '.' | ':' | ';' | '!' | '?' | '/' | '-' | 0x2026 | 0x2013 => true
+        _ => is_wide_close(b)
+    }
+    if closes || opens { return false }
+    if b == 0x2014 { return a != 0x2014 }
+    if is_wide(b) || is_wide(a) || is_wide_close(a) { return true }
+    match a {
+        0x2013 | 0x2014 | 0x2026 | '-' => true
+        '/' => !(b >= '0' && b <= '9' || b == '(')
+        _ => false
+    }
+}
+
+priv fn is_letter_or_digit(c: u32) -> bool { c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+
+/// Quotation marks, spaces that don't break, and parts of a character before them.
+priv fn is_glue(c: u32) -> bool {
+    match c {
+        '"' | '\'' | 0xa0 | 0x202f | 0x2007 | 0x2019 | 0x2018 | 0x201c | 0x201d | 0xab | 0xbb | 0x200d | 0xfe0f | 0xfe0e => true
+        _ => c >= 0x300 && c <= 0x36f || c >= 0x1f3fb && c <= 0x1f3ff
+    }
+}
+
+/// Characters that show nothing. Emails are full of them, to fill the preview that mail apps show.
+priv fn is_invisible(c: u32) -> bool {
+    match c { 0xad | 0x200c | 0x2060 | 0xfeff | 0x34f | 0x200e | 0x200f | 0x61c => true, _ => c >= 0x202a && c <= 0x202e || c < 32 }
+}
+
+// Making flows.
+
+/// Where the making of a flow is.
+priv struct Making {
+    flow: Flow = Flow {}
+    /// Whether a space now would follow another one, or start a line.
+    after_space: bool = true
+    /// Whether the last bit was a space that a line can end after.
+    can_end: bool = false
+    before: u32 = 0
+    last: u32 = 0
+}
+
+/// The contents of a block, made when first asked for.
+fn Content.kids_of(mut c: Content, t: html.Tree, node: u32) -> Vec<Kid> needs { Measure } fails { TooMuch } {
+    if !c.kids_known[node.to_u64()] {
+        c.kids_known[node.to_u64()] = true
+        let kids: Vec<Kid> = []
+        let making = Making {}
+        let loose: Vec<u32> = []
+        c.add_kids(t, node, mut kids, mut making, mut loose, 0)?
+        c.end_loose(mut kids, mut loose)
+        c.end_flow(mut kids, mut making)
+        c.kids[node.to_u64()] = move kids
+    }
+    c.kids[node.to_u64()].clone()
+}
+
+/// The contents of a part of a table whose cells are missing: its children that aren't rows or cells.
+fn Content.kids_from(mut c: Content, t: html.Tree, nodes: [u32]) -> Vec<Kid> needs { Measure } fails { TooMuch } {
+    let kids: Vec<Kid> = []
+    let making = Making {}
+    let loose: Vec<u32> = []
+    for node in nodes { c.add_kid(t, node, mut kids, mut making, mut loose, 0)? }
+    c.end_flow(mut kids, mut making)
+    kids
+}
+
+priv fn Content.end_flow(mut c: Content, mut kids: Vec<Kid>, mut m: Making) {
+    let flow = std.mem.replace(mut m, Making {}).flow
+    let shown = false
+    for bit in flow.bits { if bit.kind != .Open && bit.kind != .Close { shown = true } }
+    for bit in flow.bits { if bit.width > 0.0 { shown = true } }
+    if !shown { return }
+    flow.move_breaks()
+    kids.push(.Flow { index: c.flows.len().to_u32() })
+    c.flows.push(move flow)
+}
+
+priv fn Content.end_loose(mut c: Content, mut kids: Vec<Kid>, mut loose: Vec<u32>) {
+    if loose.len() == 0 { return }
+    kids.push(.Loose { index: c.loose.len().to_u32() })
+    c.loose.push(std.mem.replace(mut loose, []))
+}
+
+priv fn Content.add_kids(mut c: Content, t: html.Tree, node: u32, mut kids: Vec<Kid>, mut m: Making, mut loose: Vec<u32>, depth: u64)
+    needs { Measure } fails { TooMuch } {
+    let child = t.nodes[node.to_u64()].first
+    while child != html.NONE {
+        c.add_kid(t, child, mut kids, mut m, mut loose, depth)?
+        child = t.nodes[child.to_u64()].next
+    }
+}
+
+priv fn Content.add_kid(mut c: Content, t: html.Tree, child: u32, mut kids: Vec<Kid>, mut m: Making, mut loose: Vec<u32>, depth: u64)
+    needs { Measure } fails { TooMuch } {
+    let at = child.to_u64()
+    c.work_on(1)?
+    if t.nodes[at].kind != .Text && t.nodes[at].kind != .Element || c.is_folded(t, child) { return }
+    let display = if t.nodes[at].kind == .Text { Display.Inline } else { c.styles[at].display }
+    match display {
+        .None => {}
+        .Inline | .InlineBlock | .InlineTable => {
+            if loose.len() > 0 {
+                if t.nodes[at].kind == .Text && white_at_start_is_all(t.nodes[at].data) { return }
+                c.end_loose(mut kids, mut loose)
+            }
+            if display == .Inline && c.has_block[at] {
+                c.add_kids(t, child, mut kids, mut m, mut loose, depth + 1)?
+            } else {
+                c.add_inline(t, child, mut m)?
+            }
+        }
+        .RowGroup | .HeaderGroup | .FooterGroup | .Row | .Cell | .Caption | .Column | .ColumnGroup => {
+            c.end_flow(mut kids, mut m)
+            loose.push(child)
+        }
+        _ => {
+            c.end_loose(mut kids, mut loose)
+            c.end_flow(mut kids, mut m)
+            kids.push(.Block { node: child })
+        }
+    }
+}
+
+priv fn white_at_start_is_all(text: str) -> bool { html.white_at_start(text) == text.len() }
+
+priv fn Content.add_inline(mut c: Content, t: html.Tree, node: u32, mut m: Making) needs { Measure } fails { TooMuch } {
+    let at = node.to_u64()
+    if t.nodes[at].kind == .Text {
+        c.add_text(t, node, mut m)?
+        return
+    }
+    if t.nodes[at].kind != .Element { return }
+    let s = c.styles[at]
+    c.work_on(1)?
+    match s.display {
+        .None => return
+        .Inline => {}
+        _ => {
+            m.add_atom(node)
+            return
+        }
+    }
+    match t.nodes[at].tag {
+        .Br => {
+            m.flow.bits.push(Bit { kind: .LineEnd, node })
+            m.after_space = true
+            m.can_end = false
+            m.last = 0
+            return
+        }
+        .Wbr => {
+            m.can_end = true
+            return
+        }
+        .Img => {
+            m.add_atom(node)
+            return
+        }
+        _ => {}
+    }
+    m.flow.bits.push(Bit { kind: .Open, node, width: s.side(LEFT) })
+    let child = t.nodes[at].first
+    while child != html.NONE {
+        c.add_inline(t, child, mut m)?
+        child = t.nodes[child.to_u64()].next
+    }
+    m.flow.bits.push(Bit { kind: .Close, node, width: s.side(RIGHT) })
+}
+
+/// Margin, border and padding of an inline element on one side. Percentages count as nothing.
+fn Style.side(s: Style, side: u8) -> f32 {
+    let i = side.to_u64()
+    let margin = match s.margin[i] { .Px { v } => v, _ => 0.0 }
+    let padding = match s.padding[i] { .Px { v } => v, _ => 0.0 }
+    margin + s.border(side) + padding
+}
+
+priv fn Making.add_atom(mut m: Making, node: u32) {
+    m.flow.bits.push(Bit { kind: .Atom, node, breaks: m.flow.bits.len() > 0 && m.last != 0xa0 })
+    m.after_space = false
+    m.can_end = true
+    m.before = 0
+    m.last = 0
+}
+
+priv fn cased(c: u32, letters: Case, starts_word: bool) -> u32 {
+    match letters {
+        .AsWritten => c
+        .Upper => std.text.upper_char(std.text.Char(c))
+        .Lower => std.text.lower_char(std.text.Char(c))
+        .Capitals => if starts_word { std.text.upper_char(std.text.Char(c)) } else { c }
+    }
+}
+
+priv fn Content.add_text(mut c: Content, t: html.Tree, node: u32, mut m: Making) needs { Measure } fails { TooMuch } {
+    let at = node.to_u64()
+    let s = c.styles[at]
+    let font = c.font(node)
+    let keeps_spaces = s.white == .Pre || s.white == .PreWrap
+    let keeps_lines = keeps_spaces || s.white == .PreLine
+    let wraps = s.white != .Nowrap && s.white != .Pre
+    let space = c.width_of(font, " ") + s.spaced
+    let start = c.text.len()
+    let letters: u64 = 0
+    let widest: f32 = 0.0
+    let word_breaks = false
+    let column: u64 = 0
+    c.work_on(t.nodes[at].data.len() / 4)?
+    for ch in t.nodes[at].data.chars() {
+        let letter: u32 = ch
+        let is_space = letter == ' ' || letter == '\t' || letter == '\n' || letter == '\r' || letter == 12
+        if is_space {
+            c.end_word(node, font, start, letters, widest, word_breaks, s.spaced, mut m)
+            letters = 0
+            widest = 0.0
+            start = c.text.len()
+            if letter == '\n' && keeps_lines {
+                c.text.push_byte('\n')
+                m.flow.bits.push(Bit { kind: .LineEnd, node, start: start.to_u32(), end: c.text.len().to_u32() })
+                m.after_space = true
+                m.can_end = false
+                m.last = 0
+                column = 0
+            } else if keeps_spaces {
+                if letter != '\r' {
+                    let count = if letter == '\t' { 8 - column % 8 } else { 1 }
+                    for _ in 0..count { c.text.push_byte(' ') }
+                    column += count
+                    m.add_space(node, start, c.text.len(), space * count.to_f32(), wraps)
+                }
+            } else if !m.after_space {
+                c.text.push_byte(' ')
+                m.add_space(node, start, c.text.len(), space, wraps)
+                m.after_space = true
+            }
+            start = c.text.len()
+            continue
+        }
+        if letter == 0x200b {
+            c.end_word(node, font, start, letters, widest, word_breaks, s.spaced, mut m)
+            letters = 0
+            widest = 0.0
+            start = c.text.len()
+            m.can_end = wraps
+            m.last = 0x200b
+            continue
+        }
+        if is_invisible(letter) { continue }
+        let shown = cased(letter, s.letters, m.last == 0 || m.can_end)
+        let may_end = wraps && (m.can_end || m.last != 0 && can_break(m.before, m.last, shown))
+        if letters > 0 && may_end {
+            c.end_word(node, font, start, letters, widest, word_breaks, s.spaced, mut m)
+            letters = 0
+            widest = 0.0
+            start = c.text.len()
+        }
+        if letters == 0 { word_breaks = may_end }
+        html.push_character(mut c.text, shown)
+        letters += 1
+        column += 1
+        if !is_glue(shown) || shown < 0x300 { widest = std.num.max(widest, c.letter_width(font, shown) + s.spaced) }
+        m.before = m.last
+        m.last = shown
+        m.after_space = false
+        m.can_end = false
+    }
+    c.end_word(node, font, start, letters, widest, word_breaks, s.spaced, mut m)
+}
+
+priv fn Making.add_space(mut m: Making, node: u32, start: u64, end: u64, width: f32, wraps: bool) {
+    m.flow.bits.push(Bit { kind: .Space, node, start: start.to_u32(), end: end.to_u32(), width })
+    m.can_end = wraps
+    m.before = 0
+    m.last = 0
+}
+
+priv fn Content.end_word(mut c: Content, node: u32, font: u16, start: u64, letters: u64, widest: f32, breaks: bool, spaced: f32, mut m: Making)
+    needs { Measure } {
+    if letters == 0 { return }
+    let word = html.text_of(c.text.view_of()[start..c.text.len()])
+    let width = c.width_of(font, word) + spaced * letters.to_f32()
+    m.flow.bits.push(Bit { kind: .Word, node, start: start.to_u32(), end: c.text.len().to_u32(), width, letter: widest, breaks })
+}
+
+/// Lets lines end before the start of an element and not after it.
+priv fn Flow.move_breaks(mut flow: Flow) {
+    // Opening bits belong with the word after them, so a line ends before them.
+    let i = flow.bits.len()
+    while i > 1 {
+        i -= 1
+        if flow.bits[i].breaks && flow.bits[i - 1].kind == .Open {
+            flow.bits[i].breaks = false
+            flow.bits[i - 1].breaks = true
+        }
+    }
+    if flow.bits.len() > 0 { flow.bits[0].breaks = false }
+}

@@ -1,0 +1,120 @@
+/// The pictures inside an email's HTML, as `data:` addresses. Others aren't here: `core` loads them when the person asks.
+namespace emailpage
+
+/// A picture of the email.
+pub struct Picture {
+    pub node: u32
+    /// The width and height in the file, or 0 when there is no picture to show.
+    pub width: f32 = 0.0
+    pub height: f32 = 0.0
+    /// The width and height its attributes give, which give a missing picture its shape.
+    stated_width: f32 = 0.0
+    stated_height: f32 = 0.0
+    /// What is shown instead of a missing picture.
+    pub alt: str = ""
+}
+
+priv fn base64_value(c: u8) -> u32 {
+    if c >= 'A' && c <= 'Z' { (c - 'A').to_u32() } else if c >= 'a' && c <= 'z' { (c - 'a').to_u32() + 26 } else if c >= '0' && c <= '9' {
+        (c - '0').to_u32() + 52
+    } else if c == '+' || c == '-' { 62 } else if c == '/' || c == '_' { 63 } else { 64 }
+}
+
+/// The bytes of a `data:` address, at most `most` of them. None if it isn't base64.
+pub fn data_of(address: str, most: u64) -> Option<Vec<u8>> {
+    let bytes: [u8] = address
+    if bytes.len() < 12 || !html.equal_ignoring_case(html.text_of(bytes[..5]), "data:") { return .None }
+    let comma: u64 = 5
+    while comma < bytes.len() && bytes[comma] != ',' { comma += 1 }
+    if comma < 12 || comma >= bytes.len() || !html.equal_ignoring_case(html.text_of(bytes[comma - 7..comma]), ";base64") { return .None }
+    let out: Vec<u8> = Vec.with_capacity<u8>(std.num.min(most, (bytes.len() - comma) * 3 / 4 + 3))
+    let group: u32 = 0
+    let count: u32 = 0
+    for i in comma + 1..bytes.len() {
+        let c = bytes[i]
+        if c == '=' || out.len() >= most { break }
+        if html.is_white(c) { continue }
+        let value = base64_value(c)
+        if value > 63 { return .None }
+        group = group * 64 + value
+        count += 1
+        if count == 4 {
+            out.push((group / 65536).to_u8())
+            out.push((group / 256 % 256).to_u8())
+            out.push((group % 256).to_u8())
+            group = 0
+            count = 0
+        }
+    }
+    if out.len() < most {
+        if count == 3 {
+            out.push((group / 1024).to_u8())
+            out.push((group / 4 % 256).to_u8())
+        }
+        if count == 2 { out.push((group / 16).to_u8()) }
+    }
+    .Some(out)
+}
+
+priv fn big(d: [u8], at: u64) -> u32 { d[at].to_u32() * 256 + d[at + 1].to_u32() }
+priv fn small(d: [u8], at: u64) -> u32 { d[at + 1].to_u32() * 256 + d[at].to_u32() }
+
+priv fn has(d: [u8], at: u64, letters: str) -> bool {
+    let wanted: [u8] = letters
+    if at + wanted.len() > d.len() { return false }
+    for i in 0..wanted.len() { if d[at + i] != wanted[i] { return false } }
+    true
+}
+
+/// The width and height a PNG, GIF, JPEG or WebP file says it has.
+pub fn picture_size(d: [u8]) -> Option<(u32, u32)> {
+    if d.len() < 10 { return .None }
+    if d[0] == 0x89 && has(d, 1, "PNG") {
+        if d.len() < 24 || big(d, 16) != 0 || big(d, 20) != 0 { return .None }
+        return .Some((big(d, 18), big(d, 22)))
+    }
+    if has(d, 0, "GIF8") { return .Some((small(d, 6), small(d, 8))) }
+    if has(d, 0, "RIFF") && has(d, 8, "WEBP") && d.len() >= 30 {
+        if has(d, 12, "VP8 ") { return .Some((small(d, 26) % 16384, small(d, 28) % 16384)) }
+        if has(d, 12, "VP8L") {
+            return .Some((small(d, 21) % 16384 + 1, (small(d, 21) / 16384 + d[23].to_u32() * 4 + d[24].to_u32() % 16 * 1024) + 1))
+        }
+        if has(d, 12, "VP8X") {
+            return .Some((small(d, 24) + d[26].to_u32() * 65536 + 1, small(d, 27) + d[29].to_u32() * 65536 + 1))
+        }
+        return .None
+    }
+    if d[0] != 0xff || d[1] != 0xd8 { return .None }
+    let at: u64 = 2
+    while at + 9 < d.len() {
+        if d[at] != 0xff { return .None }
+        let marker = d[at + 1]
+        if marker == 0xff {
+            at += 1
+            continue
+        }
+        // The frame headers have the size; the other markers in this range are tables.
+        if marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc {
+            return .Some((big(d, at + 7), big(d, at + 5)))
+        }
+        at += 2 + big(d, at + 2).to_u64()
+    }
+    .None
+}
+
+/// The picture of an `<img>`.
+fn picture_at(t: html.Tree, node: u32) -> Picture {
+    let n = node.to_u64()
+    let picture = Picture { node, alt: t.nodes[n].value_of("alt") }
+    if attribute_length(t.nodes[n].value_of("width")) is .Some(.Px { v }) { picture.stated_width = v }
+    if attribute_length(t.nodes[n].value_of("height")) is .Some(.Px { v }) { picture.stated_height = v }
+    if t.nodes[n].attribute("src") is .Some(i) {
+        if data_of(t.nodes[n].attributes[i].value, 400_000) is .Some(data) {
+            if picture_size(data) is .Some(size) {
+                picture.width = size.0.to_f32()
+                picture.height = size.1.to_f32()
+            }
+        }
+    }
+    picture
+}

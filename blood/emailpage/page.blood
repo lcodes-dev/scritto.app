@@ -1,0 +1,408 @@
+/// An email as the app uses it: open it, give it a width and the app's colours, draw it, and ask what is where.
+namespace emailpage
+
+/// An email that is ready to be shown.
+pub struct Email {
+    priv tree: html.Tree
+    /// Its HTML, for when it turns out too complex.
+    priv source: str
+    priv words: Vec<str>
+    /// Whether it is shown as plain text, because it is beyond the limits.
+    pub is_simplified: bool = false
+}
+
+/// Opens an email that `make_safe_to_show` or `plain_text_as_html` made. `words` are searched words in small letters.
+pub fn Email.open(safe_html: str, words: [str]) -> Email {
+    let kept = words.to_vec()
+    try {
+        let tree = prepared(safe_html, words)?
+        Email { tree: move tree, source: safe_html.clone(), words: move kept, is_simplified: safe_html.contains(TOO_COMPLEX) }
+    } catch { _ => as_plain_text(safe_html, words) }
+}
+
+priv fn as_plain_text(safe_html: str, words: [str]) -> Email {
+    let tree = try { html.parse_inside("div", .Html, text_instead(safe_html), html.Options {})? } catch { _ => html.Tree.new() }
+    let _ = words
+    Email { tree: move tree, source: "", words: [], is_simplified: true }
+}
+
+/// An email laid out for a width.
+pub struct Page {
+    pub width: f32
+    pub height: f32
+    /// The widths at which the email's own styles change it, so that another width between the same two only needs a
+    /// new layout.
+    priv limits: Vec<f32>
+    priv layout: Layout
+    /// The element whose line goes under each node's text, and the one whose line goes through it.
+    priv under: Vec<u32>
+    priv through: Vec<u32>
+}
+
+/// Lays out an email. One that takes too much work becomes plain text, so this always ends soon.
+pub fn Page.new(mut email: Email, width: f32, quote_open: bool) -> Page needs { Measure } {
+    let room = std.num.clamp(width, 40.0, 10000.0)
+    try { laid_out(email.tree, room, quote_open)? } catch {
+        _ => {
+            let source = email.source.clone()
+            email = as_plain_text(source, email.words)
+            try { laid_out(email.tree, room, quote_open)? } catch { _ => empty_page(room) }
+        }
+    }
+}
+
+priv fn empty_page(width: f32) -> Page {
+    Page { width, height: 8.0, limits: [], layout: Layout { c: Content { styles: [] } }, under: [], through: [] }
+}
+
+priv fn laid_out(t: html.Tree, width: f32, quote_open: bool) -> Page needs { Measure } fails { TooMuch } {
+    let (styles, limits) = styles_of(t, width)?
+    let content = Content.new(t, move styles, quote_open)?
+    let layout = Layout { c: move content }
+    let height = layout.run(t, width)?
+    let (under, through) = lines_of(t, layout.c.styles)
+    Page { width, height, limits: move limits, layout: move layout, under: move under, through: move through }
+}
+
+pub fn Page.is_quote_open(page: Page) -> bool { page.layout.c.quote_open }
+
+/// Lays out the same email for another width. Measured text is used again.
+pub fn Page.resize(move page: Page, mut email: Email, width: f32) -> Page needs { Measure } {
+    let room = std.num.clamp(width, 40.0, 10000.0)
+    let open = page.layout.c.quote_open
+    for limit in page.limits { if (limit <= page.width) != (limit <= room) || limit == room || limit == page.width { return Page.new(mut email, width, open) } }
+    page.layout.out = Places {}
+    page.layout.rects = []
+    page.layout.mark = .None
+    page.layout.last_item = html.NONE
+    page.layout.c.work = 0
+    let height = try { page.layout.run(email.tree, room)? } catch { _ => -1.0 }
+    if height < 0.0 { return Page.new(mut email, width, open) }
+    page.width = room
+    page.height = height
+    page
+}
+
+/// Finds which lines go under and through texts. A line of an element is on all text in it, but not on boxes in lines.
+priv fn lines_of(t: html.Tree, styles: [Style]) -> (Vec<u32>, Vec<u32>) {
+    let under: Vec<u32> = Vec.filled<u32>(t.nodes.len(), html.NONE)
+    let through: Vec<u32> = Vec.filled<u32>(t.nodes.len(), html.NONE)
+    let node = t.nodes[0].first
+    while node != html.NONE {
+        let at = node.to_u64()
+        let parent = t.nodes[at].parent.to_u64()
+        let s = styles[at]
+        let is_apart = t.nodes[at].kind == .Element && (s.display == .InlineBlock || s.display == .InlineTable)
+        if !is_apart {
+            under[at] = under[parent]
+            through[at] = through[parent]
+        }
+        if t.nodes[at].kind == .Element {
+            if s.underlined && (under[at] == html.NONE || t.nodes[at].tag == .A) { under[at] = node }
+            if s.struck { through[at] = node }
+        }
+        node = t.after(0, node)
+    }
+    (move under, move through)
+}
+
+// Drawing.
+
+/// A filled or outlined rectangle.
+@derive(Copy)
+pub struct DrawnBox {
+    pub x: f32, pub y: f32, pub width: f32, pub height: f32, pub fill: Color = CLEAR, pub radius: f32 = 0.0
+    pub border: f32 = 0.0, pub border_color: Color = CLEAR
+}
+
+/// A text on one line. Its words are `Page.text(start, end)`.
+@derive(Copy)
+pub struct DrawnText {
+    pub start: u32, pub end: u32, pub x: f32, pub y: f32, pub width: f32, pub height: f32, pub font: Font, pub color: Color
+    /// Extra space after each letter. With any, each letter has to be drawn on its own.
+    pub spaced: f32
+    /// The number or letter of a list item.
+    pub is_mark: bool
+}
+
+/// A picture. Without its own size there is no picture, and its description is shown instead.
+pub struct DrawnPicture {
+    pub address: str, pub alt: str, pub is_missing: bool, pub x: f32, pub y: f32, pub width: f32, pub height: f32, pub font: Font
+    pub color: Color
+}
+
+/// Everything to draw: all boxes in order, then pictures, then texts.
+pub struct Drawing { pub boxes: Vec<DrawnBox> = [], pub pictures: Vec<DrawnPicture> = [], pub texts: Vec<DrawnText> = [] }
+
+/// The words at a place in the page's text.
+pub fn Page.text(page: Page, start: u32, end: u32) -> str {
+    html.text_of(page.layout.c.text.view_of()[start.to_u64()..end.to_u64()])
+}
+
+/// The email in the app's colours.
+pub fn Page.draw(page: Page, email: Email, theme: Theme) -> Drawing {
+    let looks = recolored(email.tree, page.layout.c.styles, page.layout.rects, theme)
+    let d = Drawing {}
+    for frame in page.layout.out.boxes { page.draw_frame(frame, looks[frame.node.to_u64()], theme, mut d) }
+    for line in page.layout.out.lines {
+        if page.is_hidden(line.node) { continue }
+        d.boxes.push(DrawnBox { x: line.x, y: line.y, width: line.width, height: line.height, fill: theme.shown(line.color) })
+    }
+    for piece in page.layout.out.pieces {
+        if page.is_hidden(piece.node) { continue }
+        let node = piece.node.to_u64()
+        let ink = looks[node].ink
+        let font = page.layout.c.fonts[piece.font.to_u64()].font
+        d.texts.push(DrawnText {
+            start: piece.start, end: piece.end, x: piece.x, y: piece.y, width: piece.width, height: piece.height, font, color: ink
+            spaced: page.layout.c.styles[node].spaced, is_mark: piece.is_mark
+        })
+        if piece.is_mark { continue }
+        let base = piece.y + page.layout.c.fonts[piece.font.to_u64()].heights.ascent
+        let under = page.under[node]
+        if under != html.NONE {
+            let color = looks[under.to_u64()].ink
+            if page.layout.c.styles[under.to_u64()].faint_line { color.a = color.a * 0.45 }
+            d.boxes.push(DrawnBox { x: piece.x, y: base + 2.0, width: piece.width, height: 1.0, fill: color })
+        }
+        let through = page.through[node]
+        if through != html.NONE {
+            let height = page.layout.c.fonts[piece.font.to_u64()].heights.x_height / 2.0
+            d.boxes.push(DrawnBox { x: piece.x, y: (base - height).floor(), width: piece.width, height: 1.0, fill: looks[through.to_u64()].ink })
+        }
+    }
+    for placed in page.layout.out.pictures {
+        let picture = placed.picture.to_u64()
+        let node = page.layout.c.pictures[picture].node
+        if page.is_hidden(node) { continue }
+        let s = page.layout.c.styles[node.to_u64()]
+        d.pictures.push(DrawnPicture {
+            address: email.tree.nodes[node.to_u64()].value_of("src"), alt: page.layout.c.pictures[picture].alt.clone()
+            is_missing: page.layout.c.pictures[picture].width <= 0.0, x: placed.x, y: placed.y, width: placed.width, height: placed.height
+            font: Font { size: s.size, weight: s.weight, italic: s.italic, mono: s.mono }, color: looks[node.to_u64()].ink
+        })
+    }
+    d
+}
+
+priv fn Page.is_hidden(page: Page, node: u32) -> bool { page.layout.c.styles[node.to_u64()].hidden }
+
+priv fn Page.draw_frame(page: Page, frame: Frame, look: Look, theme: Theme, mut d: Drawing) {
+    if page.is_hidden(frame.node) || frame.width <= 0.0 || frame.height <= 0.0 { return }
+    let plain = DrawnBox { x: frame.x, y: frame.y, width: frame.width, height: frame.height }
+    match frame.kind {
+        .Dot => {
+            d.boxes.push(DrawnBox { fill: look.ink, radius: frame.width / 2.0, ..plain })
+            return
+        }
+        .Ring => {
+            d.boxes.push(DrawnBox { border: 1.0, border_color: look.ink, radius: frame.width / 2.0, ..plain })
+            return
+        }
+        .Square => {
+            d.boxes.push(DrawnBox { fill: look.ink, ..plain })
+            return
+        }
+        .Element => {}
+    }
+    let s = page.layout.c.styles[frame.node.to_u64()]
+    let radius = std.num.min(s.radius, std.num.min(frame.width, frame.height) / 2.0)
+    // Joined borders of a table are drawn as lines of their own.
+    let has_borders = !(s.collapse && (s.display == .Cell || s.display == .Table))
+    let widths: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let colors: [Color; 4] = [CLEAR, CLEAR, CLEAR, CLEAR]
+    let are_same = true
+    for side in 0..4 {
+        if has_borders { widths[side] = s.border(side.to_u8()) }
+        colors[side] = if s.border_has_color[side] { theme.shown(s.border_color[side]) } else { look.ink }
+        if widths[side] != widths[0] || colors[side] != colors[0] { are_same = false }
+    }
+    if are_same {
+        if look.fill.a > 0.0 || widths[0] > 0.0 {
+            d.boxes.push(DrawnBox { fill: look.fill, radius, border: widths[0], border_color: colors[0], ..plain })
+        }
+        return
+    }
+    if look.fill.a > 0.0 { d.boxes.push(DrawnBox { fill: look.fill, radius, ..plain }) }
+    let right = frame.x + frame.width
+    let bottom = frame.y + frame.height
+    if widths[0] > 0.0 { d.boxes.push(DrawnBox { x: frame.x, y: frame.y, width: frame.width, height: widths[0], fill: colors[0] }) }
+    if widths[2] > 0.0 { d.boxes.push(DrawnBox { x: frame.x, y: bottom - widths[2], width: frame.width, height: widths[2], fill: colors[2] }) }
+    let top = frame.y + widths[0]
+    let height = frame.height - widths[0] - widths[2]
+    if height <= 0.0 { return }
+    if widths[3] > 0.0 { d.boxes.push(DrawnBox { x: frame.x, y: top, width: widths[3], height, fill: colors[3] }) }
+    if widths[1] > 0.0 { d.boxes.push(DrawnBox { x: right - widths[1], y: top, width: widths[1], height, fill: colors[1] }) }
+}
+
+// Asking.
+
+/// A place between two letters: a piece of text by its number, and how many bytes of it come before.
+@derive(Copy, Eq)
+pub struct Spot { pub piece: u32, pub at: u32 }
+
+priv fn Spot.is_before(a: Spot, b: Spot) -> bool { a.piece < b.piece || a.piece == b.piece && a.at < b.at }
+
+@derive(Copy)
+pub struct Rect { pub x: f32, pub y: f32, pub width: f32, pub height: f32 }
+
+/// How far into a piece the letter at `at` starts.
+priv fn Page.x_in(page: Page, piece: Piece, at: u32) -> f32 needs { Measure } {
+    if at == 0 { return 0.0 }
+    if piece.start + at >= piece.end { return piece.width }
+    let words = page.text(piece.start, piece.start + at)
+    let font = page.layout.c.fonts[piece.font.to_u64()].font
+    Measure.width(words, font) + page.layout.c.styles[piece.node.to_u64()].spaced * std.text.grapheme_count(words).to_f32()
+}
+
+/// The spot closest to a point, for selecting. None on a page without text.
+pub fn Page.spot_at(page: Page, x: f32, y: f32) -> Option<Spot> needs { Measure } {
+    let best: Option<u64> = .None
+    let best_away: f32 = 0.0
+    for i in 0..page.layout.out.pieces.len() {
+        let p = page.layout.out.pieces[i]
+        if p.is_mark || page.is_hidden(p.node) { continue }
+        let up = if y < p.line_top { p.line_top - y } else if y > p.line_bottom { y - p.line_bottom } else { 0.0 }
+        let aside = if x < p.x { p.x - x } else if x > p.x + p.width { x - p.x - p.width } else { 0.0 }
+        // The nearest line counts first, and then the nearest text on it.
+        let away = up * 1000.0 + aside
+        if best is .None || away < best_away {
+            best = .Some(i)
+            best_away = away
+        }
+    }
+    let number = best?
+    let p = page.layout.out.pieces[number]
+    let words = page.text(p.start, p.end)
+    let at: u64 = 0
+    let before: f32 = 0.0
+    while at < words.len() {
+        let next = std.text.next_grapheme(words, at)
+        let after = page.x_in(p, next.to_u32())
+        if p.x + (before + after) / 2.0 > x { break }
+        before = after
+        at = next
+    }
+    .Some(Spot { piece: number.to_u32(), at: at.to_u32() })
+}
+
+/// The address of the link at a point.
+pub fn Page.link_at(page: Page, email: Email, x: f32, y: f32) -> Option<str> {
+    let node: u32 = html.NONE
+    for p in page.layout.out.pieces {
+        if x >= p.x && x <= p.x + p.width && y >= p.y && y <= p.y + p.height && !p.is_mark { node = p.node }
+    }
+    for p in page.layout.out.pictures {
+        if x >= p.x && x <= p.x + p.width && y >= p.y && y <= p.y + p.height { node = page.layout.c.pictures[p.picture.to_u64()].node }
+    }
+    // The whole of a button is its link.
+    for frame in page.layout.out.boxes {
+        let is_link = frame.kind == .Element && email.tree.nodes[frame.node.to_u64()].tag == .A
+        if is_link && x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height { node = frame.node }
+    }
+    while node != html.NONE {
+        if email.tree.nodes[node.to_u64()].tag == .A {
+            let address = email.tree.nodes[node.to_u64()].value_of("href").trim()
+            return if address == "" { .None } else { .Some(address) }
+        }
+        node = email.tree.nodes[node.to_u64()].parent
+    }
+    .None
+}
+
+/// Whether a point is on the button that shows or folds the quote.
+pub fn Page.is_quote_button(page: Page, email: Email, x: f32, y: f32) -> bool {
+    for frame in page.layout.out.boxes {
+        if x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height {
+            if is_quote_summary(email.tree, frame.node) { return true }
+        }
+    }
+    false
+}
+
+priv fn is_quote_summary(t: html.Tree, node: u32) -> bool {
+    let parent = t.nodes[node.to_u64()].parent
+    t.nodes[node.to_u64()].tag == .Summary && parent != html.NONE && t.nodes[parent.to_u64()].value_of("class") == QUOTE_CLASS
+}
+
+/// The rectangles behind the text between two spots.
+pub fn Page.highlight(page: Page, one: Spot, other: Spot) -> Vec<Rect> needs { Measure } {
+    let (from, to) = if other.is_before(one) { (other, one) } else { (one, other) }
+    let rects: Vec<Rect> = []
+    if page.layout.out.pieces.len() == 0 { return rects }
+    for i in from.piece..std.num.min(to.piece + 1, page.layout.out.pieces.len().to_u32()) {
+        let p = page.layout.out.pieces[i.to_u64()]
+        if p.is_mark || page.is_hidden(p.node) { continue }
+        let start = if i == from.piece { page.x_in(p, from.at) } else { 0.0 }
+        let end = if i == to.piece { page.x_in(p, to.at) } else { p.width }
+        if end > start { rects.push(Rect { x: p.x + start, y: p.line_top, width: end - start, height: p.line_bottom - p.line_top }) }
+    }
+    rects
+}
+
+/// The text between two spots, to copy. Lines of a paragraph become one, cells of a row get tabs between them.
+pub fn Page.selected_text(page: Page, one: Spot, other: Spot) -> str {
+    let (from, to) = if other.is_before(one) { (other, one) } else { (one, other) }
+    let out = std.bytes.Bytes.new()
+    let last: Option<Piece> = .None
+    for i in from.piece..std.num.min(to.piece + 1, page.layout.out.pieces.len().to_u32()) {
+        let p = page.layout.out.pieces[i.to_u64()]
+        if p.is_mark || page.is_hidden(p.node) { continue }
+        let start = p.start + if i == from.piece { from.at } else { 0 }
+        let end = if i == to.piece { p.start + to.at } else { p.end }
+        if last is .Some(before) {
+            let between = if before.end <= p.start { page.text(before.end, p.start) } else { "\n" }
+            if p.line_top == before.line_top && before.end <= p.start {
+                out.push_str(between)
+            } else if p.line_top < before.line_bottom - 1.0 && p.x >= before.x + before.width {
+                out.push_byte('\t')
+            } else if between.trim() == "" && page.is_same_block(before, p) {
+                out.push_str(if between == "" && before.end != p.start { "\n" } else { between })
+            } else {
+                out.push_str(if p.line_top > before.line_bottom + 5.0 { "\n\n" } else { "\n" })
+            }
+        }
+        if end > start { out.push_str(page.text(start, end)) }
+        last = .Some(p)
+    }
+    html.text_of(out)
+}
+
+/// Whether two pieces are lines of one paragraph.
+priv fn Page.is_same_block(page: Page, a: Piece, b: Piece) -> bool {
+    a.end <= b.start && (b.line_top - a.line_bottom).abs() < 0.5 && b.start - a.end <= 1 && page.layout.c.text.len() > 0
+}
+
+/// Where a passage is, found by its words whatever spaces and elements are between them.
+pub fn Page.find(page: Page, passage: str) -> Option<(Spot, Spot)> {
+    let wanted = without_spaces(passage)
+    if wanted.is_empty() { return .None }
+    let all = std.bytes.Bytes.new()
+    let spots: Vec<Spot> = []
+    for i in 0..page.layout.out.pieces.len() {
+        let p = page.layout.out.pieces[i]
+        if p.is_mark { continue }
+        let words = page.layout.c.text.view_of()[p.start.to_u64()..p.end.to_u64()]
+        for k in 0..words.len() {
+            if html.is_white(words[k]) { continue }
+            all.push_byte(words[k])
+            spots.push(Spot { piece: i.to_u32(), at: k.to_u32() })
+        }
+    }
+    let at = html.text_of(all).find(wanted) ?? NOWHERE
+    if at == NOWHERE { return .None }
+    let last = spots[at + wanted.len() - 1]
+    let p = page.layout.out.pieces[last.piece.to_u64()]
+    let words = page.layout.c.text.view_of()[p.start.to_u64()..p.end.to_u64()]
+    let end = last.at.to_u64() + 1
+    // The last letter can take several bytes.
+    while end < words.len() && words[end] >= 128 && words[end] < 192 { end += 1 }
+    .Some((spots[at], Spot { piece: last.piece, at: end.to_u32() }))
+}
+
+priv fn without_spaces(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let bytes: [u8] = text
+    for c in bytes { if !html.is_white(c) { out.push_byte(c) } }
+    html.text_of(out)
+}

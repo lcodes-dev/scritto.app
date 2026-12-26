@@ -2,7 +2,7 @@
 namespace emailpage.html
 
 /// The element names the parser tells apart. `Other` is any other name.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 pub enum Tag {
     Other
     A

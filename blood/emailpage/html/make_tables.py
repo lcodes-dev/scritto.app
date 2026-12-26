@@ -56,7 +56,7 @@ print("""/// Made by make_tables.py from golang.org/x/net/html (BSD licence, see
 namespace emailpage.html
 
 /// The element names the parser tells apart. `Other` is any other name.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 pub enum Tag {
     Other""")
 for tag in tags:

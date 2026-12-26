@@ -1,0 +1,114 @@
+/// Puts an email in the app's colours: `emailInAppColors` in go/screens/email_body.go. Backgrounds go, gray and black
+/// text becomes the app's text or its muted text, and coloured text stays, lighter or darker to be read on the
+/// app's page. A small coloured box, such as a button, keeps its own colours.
+namespace emailpage
+
+/// The app's colours.
+@derive(Copy)
+pub struct Theme {
+    pub dark: bool = false
+    pub text: Color
+    pub muted: Color
+    pub link: Color
+    /// The colour behind searched words, and of those words.
+    pub found: Color
+    pub on_found: Color
+}
+
+/// What an element looks like in the app.
+@derive(Copy)
+struct Look { ink: Color, fill: Color = CLEAR }
+
+/// Coloured boxes under this height keep their colours.
+const SMALL: f32 = 120.0
+
+/// The colour, made as light as it must be to be read.
+priv fn Color.within(c: Color, least: f32, most: f32) -> Color {
+    let own = c.lightness()
+    let wanted = std.num.clamp(own, least, most)
+    if wanted == own { return Color { a: 1.0, ..c } }
+    let toward: f32 = if wanted > own { 255.0 } else { 0.0 }
+    let amount = (wanted - own).abs() / (toward / 255.0 - own).abs()
+    Color { r: mixed(c.r, toward, amount), g: mixed(c.g, toward, amount), b: mixed(c.b, toward, amount) }
+}
+
+priv fn mixed(value: u8, toward: f32, amount: f32) -> u8 {
+    std.num.clamp(value.to_f32() + (toward - value.to_f32()) * amount + 0.5, 0.0, 255.0).to_u8()
+}
+
+priv fn Color.times(c: Color, by: f32) -> Color {
+    Color { r: times(c.r, by), g: times(c.g, by), b: times(c.b, by) }
+}
+
+priv fn times(value: u8, by: f32) -> u8 { std.num.min(value.to_f32() * by + 0.5, 255.0).to_u8() }
+
+/// The colours that the app's own rules give are the theme's.
+fn Theme.shown(theme: Theme, color: Color) -> Color {
+    if color == SYSTEM_TEXT { return if theme.dark { Color { r: 255, g: 255, b: 255 } } else { BLACK } }
+    // The shades that Chromium makes of the text's colour.
+    if color == LIGHT_SIDE { return if theme.dark { theme.text } else { theme.text.times(6.26) } }
+    if color == DARK_SIDE { return theme.text.times(if theme.dark { 0.65 } else { 3.63 }) }
+    if color == FIRST_LINK { theme.link } else if color == FIRST_MUTED { theme.muted } else if color == FIRST_TEXT { theme.text } else { color }
+}
+
+/// Whether a background counts. Below this it can't be seen.
+const SEEN: f32 = 0.05
+
+/// The look of each element. `rects` has the size of those with a background.
+fn recolored(t: html.Tree, styles: [Style], rects: [Frame], theme: Theme) -> Vec<Look> {
+    let n = t.nodes.len()
+    let looks: Vec<Look> = Vec.filled<Look>(n, Look { ink: theme.text })
+    let is_large: Vec<bool> = Vec.filled<bool>(n, false)
+    for rect in rects { if rect.height >= SMALL { is_large[rect.node.to_u64()] = true } }
+    // What each element hands to those in it: the background around them, and whether they are in a coloured box,
+    // a link or a mark.
+    let behind: Vec<Color> = Vec.filled<Color>(n, Color { r: 255, g: 255, b: 255 })
+    let in_box: Vec<bool> = Vec.filled<bool>(n, false)
+    let in_link: Vec<bool> = Vec.filled<bool>(n, false)
+    let in_mark: Vec<bool> = Vec.filled<bool>(n, false)
+    let node = t.nodes[0].first
+    while node != html.NONE {
+        let at = node.to_u64()
+        let parent = t.nodes[at].parent.to_u64()
+        if t.nodes[at].kind != .Element {
+            looks[at] = looks[parent]
+            node = t.after(0, node)
+            continue
+        }
+        let s = styles[at]
+        let tag = t.nodes[at].tag
+        let keeps = in_box[parent]
+        let fill = CLEAR
+        behind[at] = behind[parent]
+        in_link[at] = in_link[parent] || tag == .A
+        in_mark[at] = in_mark[parent] || tag == .Mark
+        if keeps {
+            fill = s.background
+        } else if s.background.a > SEEN {
+            if s.background.is_colored() && !is_large[at] {
+                keeps = true
+                fill = s.background
+            } else {
+                behind[at] = s.background
+            }
+        }
+        in_box[at] = keeps
+        let ink = if s.has_color { theme.shown(s.color) } else { looks[parent].ink }
+        if tag == .Mark && t.nodes[at].value_of("class") == FOUND_CLASS {
+            ink = theme.on_found
+            fill = theme.found
+        } else if !keeps && !in_mark[at] {
+            if in_link[at] {
+                ink = theme.link
+            } else if s.color.is_colored() {
+                ink = if theme.dark { s.color.within(0.6, 0.9) } else { s.color.within(0.12, 0.5) }
+            } else {
+                let stands = (s.color.lightness() - behind[at].lightness()).abs() >= 0.45
+                ink = if stands { theme.text } else { theme.muted }
+            }
+        }
+        looks[at] = Look { ink, fill: theme.shown(fill) }
+        node = t.after(0, node)
+    }
+    looks
+}

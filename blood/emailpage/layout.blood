@@ -1,0 +1,915 @@
+/// Gives everything in an email its place on the page.
+namespace emailpage
+
+/// A piece of text on one line.
+@derive(Copy)
+pub struct Piece {
+    pub node: u32
+    /// The place in the page's text.
+    pub start: u32
+    pub end: u32
+    pub x: f32
+    /// The top of the letters' box, which is `ascent` above the line they stand on.
+    pub y: f32
+    pub width: f32
+    pub height: f32
+    pub font: u16
+    /// The top and bottom of the whole line, for selecting.
+    pub line_top: f32
+    pub line_bottom: f32
+    /// A list's number isn't part of what can be selected.
+    pub is_mark: bool = false
+}
+
+@derive(Copy, Eq)
+pub enum FrameKind {
+    /// The background and borders of an element.
+    Element
+    Dot
+    Ring
+    Square
+}
+
+@derive(Copy)
+pub struct Frame { pub node: u32, pub kind: FrameKind = .Element, pub x: f32, pub y: f32, pub width: f32, pub height: f32 }
+
+/// A picture, or what is shown for one that is missing.
+@derive(Copy)
+pub struct Placed { pub picture: u32, pub x: f32, pub y: f32, pub width: f32, pub height: f32 }
+
+/// What has its place, in the order to draw and read it.
+struct Places { pieces: Vec<Piece> = [], boxes: Vec<Frame> = [], pictures: Vec<Placed> = [], lines: Vec<Line> = [], first_line: f32 = -1.0, last_line: f32 = -1.0 }
+
+/// Adds places that were found somewhere else, and moves them.
+fn Places.add(mut p: Places, move other: Places, x: f32, y: f32) {
+    for one in other.pieces {
+        p.pieces.push(Piece { x: one.x + x, y: one.y + y, line_top: one.line_top + y, line_bottom: one.line_bottom + y, ..one })
+    }
+    for one in other.boxes { p.boxes.push(Frame { x: one.x + x, y: one.y + y, ..one }) }
+    for one in other.lines { p.lines.push(Line { x: one.x + x, y: one.y + y, ..one }) }
+    for one in other.pictures { p.pictures.push(Placed { x: one.x + x, y: one.y + y, ..one }) }
+}
+
+/// Where the next block goes. Margins that touch become one, so they wait here until something comes after them.
+struct Down {
+    y: f32
+    above: f32 = 0.0
+    below: f32 = 0.0
+    /// Where the first thing was put since this was last cleared.
+    first: Option<f32> = .None
+}
+
+fn Down.margin(mut d: Down, m: f32) { if m > 0.0 { d.above = std.num.max(d.above, m) } else { d.below = std.num.min(d.below, m) } }
+
+/// Ends the waiting margins. Returns where the next thing goes.
+fn Down.settle(mut d: Down) -> f32 {
+    d.y += d.above + d.below
+    d.above = 0.0
+    d.below = 0.0
+    if d.first is .None { d.first = .Some(d.y) }
+    d.y
+}
+
+/// A list item's mark, which goes beside the first line in the item.
+@derive(Copy)
+priv struct Mark { node: u32, x: f32 }
+
+struct Layout {
+    c: Content
+    out: Places = Places {}
+    mark: Option<Mark> = .None
+    priv last_item: u32 = html.NONE
+    priv last_number: u32 = 0
+    /// The place of each element with a background, to see how high it is.
+    rects: Vec<Frame> = []
+}
+
+fn points(l: Length, whole: f32) -> f32 { match l { .Px { v } => v, .Percent { v } => v * whole / 100.0, _ => 0.0 } }
+
+/// The paddings and borders of a style, in a place this wide.
+@derive(Copy)
+struct Edges { top: f32, right: f32, bottom: f32, left: f32 }
+
+fn edges(s: Style, whole: f32) -> Edges {
+    Edges {
+        top: points(s.padding[0], whole) + s.border(TOP), right: points(s.padding[1], whole) + s.border(RIGHT)
+        bottom: points(s.padding[2], whole) + s.border(BOTTOM), left: points(s.padding[3], whole) + s.border(LEFT)
+    }
+}
+
+/// A width with its limits, with border and padding.
+fn limited_width(s: Style, width: f32, whole: f32, sides: f32) -> f32 {
+    let extra = if s.border_box { 0.0 } else { sides }
+    let w = width
+    if !(s.max_width is .Auto) { w = std.num.min(w, points(s.max_width, whole) + extra) }
+    if !(s.min_width is .Auto) { w = std.num.max(w, points(s.min_width, whole) + extra) }
+    std.num.max(w, sides)
+}
+
+/// Lays out the email at this width. Returns its height.
+fn Layout.run(mut l: Layout, t: html.Tree, width: f32) -> f32 needs { Measure } fails { TooMuch } {
+    let down = Down { y: 2.0, first: .Some(2.0) }
+    l.blocks(t, 0, 0.0, width, mut down)?
+    down.settle() + 6.0
+}
+
+/// Lays out what is in a block, from `x` and as wide as `width`.
+fn Layout.blocks(mut l: Layout, t: html.Tree, node: u32, x: f32, width: f32, mut down: Down) needs { Measure } fails { TooMuch } {
+    let kids = l.c.kids_of(t, node)?
+    l.kids(t, kids, node, x, width, mut down)?
+}
+
+fn Layout.kids(mut l: Layout, t: html.Tree, kids: [Kid], parent: u32, x: f32, width: f32, mut down: Down)
+    needs { Measure } fails { TooMuch } {
+    for kid in kids {
+        l.c.work_on(4)?
+        match kid {
+            .Flow { index } => l.lines(t, index, parent, x, width, mut down)?
+            .Block { node } => l.block(t, node, parent, x, width, mut down)?
+            .Loose { index } => {
+                let grid = l.c.loose_grid(t, index, parent)?
+                let y = down.settle()
+                let size = l.table(t, grid, x, y, width)?
+                down.y = y + size.1
+            }
+        }
+    }
+}
+
+/// How far to the right a block narrower than its place goes.
+priv fn shift(s: Style, parent: Style, width: f32, whole: f32) -> f32 {
+    let left = points(s.margin[3], whole)
+    let right = points(s.margin[1], whole)
+    let free = whole - width - left - right
+    let left_free = s.margin[3] is .Auto
+    let right_free = s.margin[1] is .Auto
+    if free <= 0.0 { return left }
+    if left_free && right_free { return free / 2.0 }
+    if left_free { return free }
+    if right_free { return left }
+    match parent.align { .ByCenter => left + free / 2.0, .ByRight => left + free, _ => left }
+}
+
+fn Layout.block(mut l: Layout, t: html.Tree, node: u32, parent: u32, x: f32, whole: f32, mut down: Down)
+    needs { Measure } fails { TooMuch } {
+    let at = node.to_u64()
+    let s = l.c.styles[at]
+    let around = l.c.styles[parent.to_u64()]
+    if s.is_table() {
+        down.margin(points(s.margin[0], whole))
+        let y = down.settle()
+        let grid = l.c.table_grid(t, node)?
+        let width = l.c.table_width(t, grid, whole, points(s.margin[1], whole) + points(s.margin[3], whole))?
+        let size = l.table(t, grid, x + shift(s, around, width, whole), y, width)?
+        down.y = y + size.1
+        down.margin(points(s.margin[2], whole))
+        return
+    }
+    if t.nodes[at].tag == .Img {
+        down.margin(points(s.margin[0], whole))
+        let y = down.settle()
+        let picture = l.c.picture(t, node)
+        let size = l.c.picture_place(picture, whole)
+        let left = x + shift(s, around, size.0, whole)
+        l.place_picture(node, picture, left, y, size)
+        down.y = y + size.1
+        down.margin(points(s.margin[2], whole))
+        return
+    }
+    let e = edges(s, whole)
+    let sides = e.left + e.right
+    let room = whole - points(s.margin[1], whole) - points(s.margin[3], whole)
+    let width = match s.width {
+        .Auto => std.num.max(room, sides)
+        _ => {
+            let stated = points(s.width, whole) + if s.border_box { 0.0 } else { sides }
+            // The Go app cuts off what is wider than the page. Here it becomes as wide as there is room for.
+            if s.width is .Px { .. } { std.num.min(stated, std.num.max(room, sides)) } else { stated }
+        }
+    }
+    width = limited_width(s, width, whole, sides)
+    let left = x + shift(s, around, width, whole)
+    let box_at = l.out.boxes.len()
+    let has_box = s.has_look()
+    if has_box { l.out.boxes.push(Frame { node, x: left, y: 0.0, width, height: 0.0 }) }
+
+    down.margin(points(s.margin[0], whole))
+    let has_top = e.top > 0.0 || s.clips
+    let top: f32 = 0.0
+    let first = std.mem.replace(mut down.first, .None)
+    if has_top {
+        top = down.settle()
+        down.y += e.top
+    }
+    let mark = l.mark
+    if s.display == .ListItem && s.list != .None { l.mark = .Some(Mark { node, x: left + e.left }) }
+    let pieces_before = l.out.pieces.len()
+    l.blocks(t, node, left + e.left, width - sides, mut down)?
+    if s.display == .ListItem && s.list != .None {
+        if l.mark is .Some(own) {
+            if own.node == node {
+                // An empty item still has its mark, and the height of a line.
+                l.empty_line(t, node, mut down)
+            }
+        }
+        l.mark = mark
+    }
+    if !has_top {
+        if down.first is .Some(y) { top = y }
+    }
+    let extra = if s.border_box { 0.0 } else { e.top + e.bottom }
+    let stated: f32 = if s.height is .Px { v } { v + extra } else { -1.0 }
+    let least: f32 = if s.min_height is .Px { v } { v + extra } else { 0.0 }
+    let most: f32 = if s.max_height is .Px { v } { v + extra } else { 1000000000.0 }
+    let is_empty = down.first is .None && stated <= 0.0 && least <= 0.0 && e.bottom <= 0.0
+    if !is_empty {
+        if down.first is .None { top = down.settle() }
+        let holds_margin = e.bottom > 0.0 || s.clips || stated >= 0.0 || least > 0.0
+        if holds_margin { let _ = down.settle() }
+        let height = down.y + e.bottom - top
+        let wanted = std.num.max(std.num.min(if stated >= 0.0 { stated } else { height }, most), std.num.max(least, e.top + e.bottom))
+        if wanted != height {
+            if s.clips && wanted < height { l.cut(pieces_before, top + wanted) }
+            down.y = top + wanted - e.bottom
+        }
+        down.y += e.bottom
+        if has_box {
+            l.out.boxes[box_at] = Frame { node, x: left, y: top, width, height: down.y - top }
+            l.rects.push(l.out.boxes[box_at])
+        }
+    }
+    if first is .Some(_) { down.first = first }
+    down.margin(points(s.margin[2], whole))
+}
+
+/// Drops the lines that start below the end of a box that hides what doesn't fit.
+priv fn Layout.cut(mut l: Layout, from: u64, bottom: f32) {
+    let kept = from
+    for i in from..l.out.pieces.len() {
+        if l.out.pieces[i].line_top < bottom - 1.0 {
+            l.out.pieces[kept] = l.out.pieces[i]
+            kept += 1
+        }
+    }
+    l.out.pieces.truncate(kept)
+}
+
+/// Whether an element has something of its own to draw.
+fn Style.has_look(s: Style) -> bool {
+    s.background.a > 0.0 || s.border(TOP) > 0.0 || s.border(RIGHT) > 0.0 || s.border(BOTTOM) > 0.0 || s.border(LEFT) > 0.0
+}
+
+// Pictures.
+
+fn Content.picture(mut c: Content, t: html.Tree, node: u32) -> u32 {
+    let known = c.picture_of[node.to_u64()]
+    if known != html.NONE { return known }
+    let number = c.pictures.len().to_u32()
+    c.pictures.push(picture_at(t, node))
+    c.picture_of[node.to_u64()] = number
+    number
+}
+
+/// The width of the sign for a missing picture.
+pub const MISSING_SIGN: f32 = 16.0
+
+/// Whether only its description is shown, in the line.
+fn Content.is_described(c: Content, picture: u32) -> bool {
+    let p = picture.to_u64()
+    c.pictures[p].width <= 0.0 && c.pictures[p].alt != "" && c.styles[c.pictures[p].node.to_u64()].display == .Inline
+}
+
+/// The size of a picture with its border and padding, in a place this wide.
+fn Content.picture_place(mut c: Content, picture: u32, whole: f32) -> (f32, f32) needs { Measure } {
+    let node = c.pictures[picture.to_u64()].node
+    let s = c.styles[node.to_u64()]
+    let e = edges(s, whole)
+    let across = e.left + e.right
+    let along = e.top + e.bottom
+    if c.is_described(picture) {
+        let alt = c.pictures[picture.to_u64()].alt.clone()
+        let font = c.font(node)
+        return (std.num.min(MISSING_SIGN + c.width_of(font, alt) + across, std.num.max(whole, MISSING_SIGN)), s.line_height() + along)
+    }
+    let own_width = c.pictures[picture.to_u64()].width
+    let own_height = c.pictures[picture.to_u64()].height
+    let is_missing = own_width <= 0.0 || own_height <= 0.0
+    if is_missing {
+        // Without the picture, its shape is only known from its attributes.
+        own_width = c.pictures[picture.to_u64()].stated_width
+        own_height = c.pictures[picture.to_u64()].stated_height
+    }
+    let ratio = if own_width <= 0.0 { 0.0 } else { own_height / own_width }
+    let inside = if s.border_box { across } else { 0.0 }
+    let height: f32 = if s.height is .Px { v } { v } else { -1.0 }
+    let width: f32 = match s.width {
+        .Auto => if height >= 0.0 && ratio > 0.0 { height / ratio } else if own_width > 0.0 { own_width } else { MISSING_SIGN }
+        _ => points(s.width, whole) - inside
+    }
+    let most = std.num.max(if s.max_width is .Auto { width } else { points(s.max_width, whole) - inside }, 0.0)
+    let shown = std.num.min(width, most)
+    if height < 0.0 { height = if ratio > 0.0 { shown * ratio } else { MISSING_SIGN } }
+    if s.max_height is .Px { v } {
+        if height > v {
+            if s.width is .Auto && ratio > 0.0 { shown = std.num.min(shown, v / ratio) }
+            height = v
+        }
+    }
+    (std.num.max(shown, 0.0) + across, height + along)
+}
+
+fn Layout.place_picture(mut l: Layout, node: u32, picture: u32, x: f32, y: f32, size: (f32, f32)) {
+    let s = l.c.styles[node.to_u64()]
+    if s.has_look() { l.out.boxes.push(Frame { node, x, y, width: size.0, height: size.1 }) }
+    let e = edges(s, size.0)
+    l.out.pictures.push(Placed { picture, x: x + e.left, y: y + e.top, width: size.0 - e.left - e.right, height: size.1 - e.top - e.bottom })
+}
+
+// Lines.
+
+/// A part of a bit that is on the line.
+@derive(Copy)
+priv struct Bitten { bit: u64, start: u32, end: u32, width: f32 }
+
+/// An element that is open on the line, how far its text stands below the line's, and where it starts.
+@derive(Copy)
+priv struct Opened { node: u32, shift: f32, x: f32 }
+
+/// A box or picture on the line, with its places when it has some of its own.
+priv struct OnLine { part: u64, places: Places, width: f32, height: f32, above: f32, x: f32 = 0.0 }
+
+/// How high the text of a style reaches above and below the line it stands on, with the space between lines.
+priv fn Content.reach(mut c: Content, node: u32) -> (f32, f32) needs { Measure } {
+    let h = c.heights(node)
+    let line = c.styles[node.to_u64()].line_height()
+    let above = h.ascent + ((line - h.ascent - h.descent) / 2.0).floor()
+    (above, line - above)
+}
+
+/// How far text stands below that of the element around it.
+priv fn Content.shift_of(mut c: Content, node: u32, parent: u32) -> f32 needs { Measure } {
+    let s = c.styles[node.to_u64()]
+    let size = c.styles[parent.to_u64()].size
+    match s.vertical {
+        .Sub => (size / 5.0 + 1.0).floor()
+        .Super => -(size / 3.0 + 1.0).floor()
+        .Raised { by } => -(match by { .Px { v } => v, .Percent { v } => v * s.line_height() / 100.0, _ => 0.0 })
+        .Middle => {
+            let h = c.heights(node)
+            let around = c.heights(parent)
+            (h.ascent - h.descent) / 2.0 - around.x_height / 2.0
+        }
+        .TextTop => c.heights(node).ascent - c.heights(parent).ascent
+        .TextBottom => c.heights(parent).descent - c.heights(node).descent
+        _ => 0.0
+    }
+}
+
+/// Fits as many letters of a word as there is room for, at least one if `must`. Returns where the rest starts.
+priv fn Content.letters_that_fit(mut c: Content, bit: Bit, from: u32, room: f32, must: bool) -> (u32, f32) needs { Measure } {
+    let font = c.font(bit.node)
+    let spaced = c.styles[bit.node.to_u64()].spaced
+    let word = html.text_of(c.text.view_of()[from.to_u64()..bit.end.to_u64()])
+    let at: u64 = 0
+    let width: f32 = 0.0
+    while at < word.len() {
+        let next = std.text.next_grapheme(word, at)
+        let part: str = word[..next].clone()
+        let wider = c.width_of(font, part) + spaced * std.text.grapheme_count(part).to_f32()
+        if wider > room + FITS && !(must && at == 0) { break }
+        at = next
+        width = wider
+    }
+    (from + at.to_u32(), width)
+}
+
+/// Rounding must not push a word off a line that it just fits.
+const FITS: f32 = 0.02
+
+/// Lays out a flow as lines.
+priv fn Layout.lines(mut l: Layout, t: html.Tree, index: u32, parent: u32, x: f32, width: f32, mut down: Down)
+    needs { Measure } fails { TooMuch } {
+    let flow = std.mem.replace(mut l.c.flows[index.to_u64()], Flow {})
+    let opened: Vec<Opened> = []
+    let bit: u64 = 0
+    let cut: u32 = 0
+    while bit < flow.bits.len() {
+        let line: Vec<Bitten> = []
+        let boxes: Vec<OnLine> = []
+        let used: f32 = 0.0
+        let has_ink = false
+        // Where the line can end: how many parts stay, and where the next line starts.
+        let end_parts: Option<u64> = .None
+        let end_bit: u64 = 0
+        let start_bit = bit
+        let start_cut = cut
+        while bit < flow.bits.len() {
+            let b = flow.bits[bit]
+            l.c.work_on(1)?
+            let whole_bit = cut == 0
+            if b.breaks && whole_bit && (bit != start_bit || start_cut != 0) && line.len() > 0 {
+                end_parts = .Some(line.len())
+                end_bit = bit
+                if used_ink(flow.bits, line) > width + FITS { break }
+            }
+            match b.kind {
+                .LineEnd => {
+                    line.push(Bitten { bit, start: b.start, end: b.end, width: 0.0 })
+                    bit += 1
+                    end_parts = .Some(line.len())
+                    end_bit = bit
+                    break
+                }
+                .Space | .Open | .Close => {
+                    line.push(Bitten { bit, start: b.start, end: b.end, width: b.width })
+                    used += b.width
+                    bit += 1
+                }
+                .Atom => {
+                    let placed = l.atom(t, b.node, line.len(), width)?
+                    if used + placed.width > width + FITS && end_parts is .Some(_) && has_ink { break }
+                    line.push(Bitten { bit, start: 0, end: 0, width: placed.width })
+                    used += placed.width
+                    boxes.push(move placed)
+                    has_ink = true
+                    bit += 1
+                }
+                .Word => {
+                    let from = if cut > 0 { cut } else { b.start }
+                    let word = if cut > 0 { l.c.letters_that_fit(b, from, 1000000000.0, false).1 } else { b.width }
+                    let s = l.c.styles[b.node.to_u64()]
+                    if used + word <= width + FITS || s.white == .Pre || s.white == .Nowrap {
+                        line.push(Bitten { bit, start: from, end: b.end, width: word })
+                        used += word
+                        has_ink = true
+                        cut = 0
+                        bit += 1
+                        continue
+                    }
+                    if end_parts is .Some(_) && !s.break_all { break }
+                    if s.break_all || s.wrap != .Never {
+                        let (rest, part) = l.c.letters_that_fit(b, from, width - used, !has_ink)
+                        if rest > from {
+                            line.push(Bitten { bit, start: from, end: rest, width: part })
+                            used += part
+                            has_ink = true
+                            cut = if rest < b.end { rest } else { 0 }
+                            if cut == 0 { bit += 1 }
+                        } else if end_parts is .Some(_) { break }
+                        end_parts = .Some(line.len())
+                        end_bit = bit
+                        break
+                    }
+                    line.push(Bitten { bit, start: from, end: b.end, width: word })
+                    used += word
+                    has_ink = true
+                    cut = 0
+                    bit += 1
+                }
+            }
+        }
+        if end_parts is .Some(parts) {
+            if bit < flow.bits.len() {
+                if end_bit != bit { cut = 0 }
+                bit = end_bit
+                line.truncate(parts)
+            }
+        }
+        l.line(t, flow.bits, move line, move boxes, mut opened, parent, x, width, mut down)
+        if bit == start_bit && cut == start_cut {
+            // Never stay at the same place.
+            bit += 1
+            cut = 0
+        }
+    }
+    l.c.flows[index.to_u64()] = move flow
+}
+
+/// The width of a line up to its last letter or box.
+priv fn used_ink(bits: [Bit], line: [Bitten]) -> f32 {
+    let x: f32 = 0.0
+    let ink: f32 = 0.0
+    for part in line {
+        x += part.width
+        if bits[part.bit].kind != .Space && (bits[part.bit].kind != .Close || part.width != 0.0) { ink = x }
+    }
+    ink
+}
+
+/// Lays out a picture or a box that stands in a line.
+priv fn Layout.atom(mut l: Layout, t: html.Tree, node: u32, part: u64, whole: f32) -> OnLine needs { Measure } fails { TooMuch } {
+    let at = node.to_u64()
+    let s = l.c.styles[at]
+    let margin = Edges {
+        top: points(s.margin[0], whole), right: points(s.margin[1], whole), bottom: points(s.margin[2], whole), left: points(s.margin[3], whole)
+    }
+    let out = std.mem.replace(mut l.out, Places {})
+    let mark = std.mem.replace(mut l.mark, .None)
+    let size: (f32, f32) = (0.0, 0.0)
+    // A box stands on its last line of text, and a picture on its lower edge.
+    let above: f32 = -1.0
+    if t.nodes[at].tag == .Img {
+        let picture = l.c.picture(t, node)
+        size = l.c.picture_place(picture, whole)
+        l.place_picture(node, picture, margin.left, margin.top, size)
+        if l.c.is_described(picture) { above = margin.top + edges(s, whole).top + l.c.reach(node).0 }
+    } else if s.is_table() {
+        let grid = l.c.table_grid(t, node)?
+        let width = l.c.table_width(t, grid, whole, margin.left + margin.right)?
+        size = l.table(t, grid, margin.left, margin.top, width)?
+        above = l.out.first_line
+    } else {
+        let e = edges(s, whole)
+        let sides = e.left + e.right
+        let room = std.num.max(whole - margin.left - margin.right, sides)
+        let width = match s.width {
+            .Auto => {
+                let want = l.c.want_inside(t, node)?
+                std.num.min(std.num.max(want.0 + sides, room), want.1 + sides)
+            }
+            .Px { v } => std.num.min(v + if s.border_box { 0.0 } else { sides }, room)
+            _ => points(s.width, whole) + if s.border_box { 0.0 } else { sides }
+        }
+        width = limited_width(s, width, whole, sides)
+        if s.has_look() { l.out.boxes.push(Frame { node, x: margin.left, y: margin.top, width, height: 0.0 }) }
+        let top = margin.top + e.top
+        let down = Down { y: top, first: .Some(top) }
+        l.blocks(t, node, margin.left + e.left, width - sides, mut down)?
+        let height = down.settle() + e.bottom - margin.top
+        if l.c.quote_open && t.nodes[at].tag == .Summary { margin.bottom = std.num.max(margin.bottom, 8.0) }
+        let extra = if s.border_box { 0.0 } else { e.top + e.bottom }
+        if s.height is .Px { v } { height = v + extra }
+        if s.min_height is .Px { v } { height = std.num.max(height, v + extra) }
+        if s.max_height is .Px { v } { height = std.num.min(height, v + extra) }
+        size = (width, height)
+        if s.has_look() {
+            l.out.boxes[0].height = height
+            l.rects.push(l.out.boxes[0])
+        }
+        if !s.clips { above = l.out.last_line }
+    }
+    let places = std.mem.replace(mut l.out, move out)
+    l.mark = mark
+    let height = size.1 + margin.top + margin.bottom
+    OnLine { part, places: move places, width: size.0 + margin.left + margin.right, height, above: if above < 0.0 { height } else { above } }
+}
+
+/// Puts the parts of a line in their places.
+priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bitten>, move boxes: Vec<OnLine>, mut opened: Vec<Opened>
+    parent: u32, x: f32, width: f32, mut down: Down) needs { Measure } {
+    // Spaces at the end of a line take no room.
+    let end = parts.len()
+    while end > 0 && (bits[parts[end - 1].bit].kind == .Space || bits[parts[end - 1].bit].kind == .LineEnd
+        || bits[parts[end - 1].bit].kind == .Close && parts[end - 1].width == 0.0) { end -= 1 }
+    let used: f32 = 0.0
+    for i in 0..end { used += parts[i].width }
+    let shown = false
+    for part in parts {
+        match bits[part.bit].kind {
+            .Open | .Close => if part.width != 0.0 { shown = true }
+            .Space => {}
+            _ => shown = true
+        }
+    }
+    let align = l.c.styles[parent.to_u64()].align
+    let free = std.num.max(width - used, 0.0)
+    let left = x + match align { .Center | .ByCenter => free / 2.0, .Right | .ByRight => free, _ => 0.0 }
+
+    // How high the line is, from all that is on it.
+    let (above, below) = l.c.reach(parent)
+    let start_opened = opened.clone()
+    for one in opened {
+        let r = l.c.reach(one.node)
+        above = std.num.max(above, r.0 - one.shift)
+        below = std.num.max(below, r.1 + one.shift)
+    }
+    let highest: f32 = 0.0
+    let next_box: u64 = 0
+    let shifts: Vec<f32> = []
+    for i in 0..parts.len() {
+        let bit = bits[parts[i].bit]
+        match bit.kind {
+            .Open => {
+                let around = if opened.len() > 0 { opened[opened.len() - 1] } else { Opened { node: parent, shift: 0.0, x: 0.0 } }
+                let shift = around.shift + l.c.shift_of(bit.node, around.node)
+                opened.push(Opened { node: bit.node, shift, x: 0.0 })
+                let r = l.c.reach(bit.node)
+                above = std.num.max(above, r.0 - shift)
+                below = std.num.max(below, r.1 + shift)
+            }
+            .Close => if opened.len() > 0 { opened.truncate(opened.len() - 1) }
+            .Atom => if next_box < boxes.len() {
+                let around = if opened.len() > 0 { opened[opened.len() - 1] } else { Opened { node: parent, shift: 0.0, x: 0.0 } }
+                let s = l.c.styles[bit.node.to_u64()]
+                let b = boxes[next_box].height
+                let shift = around.shift
+                match s.vertical {
+                    .Top | .Bottom => {
+                        highest = std.num.max(highest, b)
+                        shifts.push(0.0)
+                        next_box += 1
+                        continue
+                    }
+                    .Middle => shift += boxes[next_box].above - b / 2.0 - l.c.heights(around.node).x_height / 2.0
+                    .TextTop => shift += boxes[next_box].above - l.c.heights(around.node).ascent
+                    .TextBottom => shift += l.c.heights(around.node).descent - (b - boxes[next_box].above)
+                    .Sub | .Super | .Raised { .. } => shift += l.c.shift_of(bit.node, around.node)
+                    .Baseline => {}
+                }
+                above = std.num.max(above, boxes[next_box].above - shift)
+                below = std.num.max(below, b - boxes[next_box].above + shift)
+                shifts.push(shift)
+                next_box += 1
+            }
+            _ => {}
+        }
+    }
+    if !shown {
+        return
+    }
+    if highest > above + below { below = highest - above }
+    let top = down.settle()
+    let bottom = top + above + below
+    let base = top + above
+    if l.out.first_line < 0.0 { l.out.first_line = base }
+    l.out.last_line = base
+    if l.mark is .Some(mark) {
+        l.mark = .None
+        l.place_mark(t, mark, base, top, bottom)
+    }
+
+    // Now each part can go in its place.
+    opened = move start_opened
+    for i in 0..opened.len() { opened[i].x = left }
+    let at = left
+    let box: u64 = 0
+    let first_piece = l.out.pieces.len()
+    for i in 0..parts.len() {
+        let part = parts[i]
+        let bit = bits[part.bit]
+        match bit.kind {
+            .Open => {
+                let around = if opened.len() > 0 { opened[opened.len() - 1] } else { Opened { node: parent, shift: 0.0, x: 0.0 } }
+                let margin = match l.c.styles[bit.node.to_u64()].margin[3] { .Px { v } => v, _ => 0.0 }
+                opened.push(Opened { node: bit.node, shift: around.shift + l.c.shift_of(bit.node, around.node), x: at + margin })
+            }
+            .Close => if opened.len() > 0 {
+                let one = opened[opened.len() - 1]
+                opened.truncate(opened.len() - 1)
+                let margin = match l.c.styles[bit.node.to_u64()].margin[1] { .Px { v } => v, _ => 0.0 }
+                l.inline_box(one, at + part.width - margin, base)
+            }
+            .Atom => if box < boxes.len() && box < shifts.len() {
+                let s = l.c.styles[bit.node.to_u64()]
+                let y = match s.vertical {
+                    .Top => top
+                    .Bottom => bottom - boxes[box].height
+                    _ => base + shifts[box] - boxes[box].above
+                }
+                let first_line = l.out.first_line
+                let places = std.mem.replace(mut boxes[box].places, Places {})
+                l.out.add(move places, at, y)
+                l.out.first_line = first_line
+                box += 1
+            }
+            .Word | .Space => if i < end {
+                let shift = if opened.len() > 0 { opened[opened.len() - 1].shift } else { 0.0 }
+                let last = l.out.pieces.len()
+                let joins = last > first_piece && l.out.pieces[last - 1].node == bit.node && l.out.pieces[last - 1].end == part.start
+                if joins {
+                    l.out.pieces[last - 1].end = part.end
+                    l.out.pieces[last - 1].width = at + part.width - l.out.pieces[last - 1].x
+                } else if bit.kind == .Word || part.width > 0.0 {
+                    let h = l.c.heights(bit.node)
+                    l.out.pieces.push(Piece {
+                        node: bit.node, start: part.start, end: part.end, x: at, y: base + shift - h.ascent, width: part.width
+                        height: h.ascent + h.descent, font: l.c.font(bit.node), line_top: top, line_bottom: bottom
+                    })
+                }
+            }
+            .LineEnd => {}
+        }
+        if i < end { at += part.width }
+    }
+    for one in opened { l.inline_box(one, at, base) }
+    down.y = bottom
+}
+
+/// The background and borders of an inline element on one line.
+priv fn Layout.inline_box(mut l: Layout, one: Opened, right: f32, base: f32) needs { Measure } {
+    let s = l.c.styles[one.node.to_u64()]
+    if !s.has_look() || right <= one.x { return }
+    let h = l.c.heights(one.node)
+    let e = edges(s, 0.0)
+    let box = Frame {
+        node: one.node, x: one.x, y: base + one.shift - h.ascent - e.top, width: right - one.x
+        height: h.ascent + h.descent + e.top + e.bottom
+    }
+    l.out.boxes.push(box)
+    l.rects.push(box)
+}
+
+// Marks of lists.
+
+priv fn letters_for(number: u32, first: u8) -> str {
+    let n = number
+    let out: Vec<u8> = []
+    while n > 0 {
+        out.push(first + ((n - 1) % 26).to_u8())
+        n = (n - 1) / 26
+    }
+    let back: Vec<u8> = []
+    for i in 0..out.len() { back.push(out[out.len() - 1 - i]) }
+    html.text_of(back)
+}
+
+const ROMAN: [(u32, str); 13] = [
+    (1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")
+]
+
+priv fn roman(number: u32) -> str {
+    let n = number
+    let out = std.bytes.Bytes.new()
+    for pair in ROMAN {
+        while n >= pair.0 && out.len() < 20 {
+            out.push_str(pair.1)
+            n -= pair.0
+        }
+    }
+    html.text_of(out)
+}
+
+/// The number of an item in its list. `last` is the item before it that has a number, to count on from there.
+priv fn number_of_item(t: html.Tree, node: u32, last: (u32, u32)) -> u32 {
+    let list = t.nodes[node.to_u64()].parent
+    let number: u32 = 1
+    if list != html.NONE { number = std.num.min(std.num.parse_u32(t.nodes[list.to_u64()].value_of("start")) ?? 1, 1_000_000) }
+    let previous = t.nodes[node.to_u64()].previous
+    while previous != html.NONE {
+        if previous == last.0 { return last.1 + 1 }
+        if t.nodes[previous.to_u64()].tag == .Li { number += 1 }
+        previous = t.nodes[previous.to_u64()].previous
+    }
+    number
+}
+
+priv fn Layout.place_mark(mut l: Layout, t: html.Tree, mark: Mark, base: f32, top: f32, bottom: f32) needs { Measure } {
+    let s = l.c.styles[mark.node.to_u64()]
+    let h = l.c.heights(mark.node)
+    let kind: FrameKind = match s.list { .Disc => .Dot, .Circle => .Ring, .Square => .Square, _ => .Element }
+    if kind != .Element {
+        let size = ((h.ascent * 2.0 / 3.0 + 1.0) / 2.0).floor()
+        let up = (h.ascent * 2.0 / 3.0).floor()
+        l.out.boxes.push(Frame {
+            node: mark.node, kind, x: mark.x - up - 8.0, y: base - h.ascent + (3.0 * (h.ascent - up) / 2.0).floor(), width: size, height: size
+        })
+        return
+    }
+    let number = number_of_item(t, mark.node, (l.last_item, l.last_number))
+    l.last_item = mark.node
+    l.last_number = number
+    let words = match s.list {
+        .LowerLetter => letters_for(number, 'a')
+        .UpperLetter => letters_for(number, 'A')
+        .LowerRoman => roman(number)
+        .UpperRoman => {
+            let small = roman(number)
+            let out = std.bytes.Bytes.new()
+            let bytes: [u8] = small
+            for c in bytes { out.push_byte(c - 32) }
+            html.text_of(out)
+        }
+        _ => "$number"
+    }
+    let start = l.c.text.len()
+    let font = l.c.font(mark.node)
+    let width = l.c.width_of(font, "$words. ")
+    l.c.text.push_str("$words.")
+    l.out.pieces.push(Piece {
+        node: mark.node, start: start.to_u32(), end: l.c.text.len().to_u32(), x: mark.x - width, y: base - h.ascent, width
+        height: h.ascent + h.descent, font, line_top: top, line_bottom: bottom, is_mark: true
+    })
+}
+
+priv fn Layout.empty_line(mut l: Layout, t: html.Tree, node: u32, mut down: Down) needs { Measure } {
+    let r = l.c.reach(node)
+    let top = down.settle()
+    if l.mark is .Some(mark) { l.place_mark(t, mark, top + r.0, top, top + r.0 + r.1) }
+    l.mark = .None
+    down.y = top + r.0 + r.1
+}
+
+// How narrow and how wide things want to be.
+
+/// The narrowest and widest the inside of a block wants to be.
+fn Content.want_inside(mut c: Content, t: html.Tree, node: u32) -> (f32, f32) needs { Measure } fails { TooMuch } {
+    let kids = c.kids_of(t, node)?
+    c.want_kids(t, kids, node)?
+}
+
+fn Content.want_kids(mut c: Content, t: html.Tree, kids: [Kid], parent: u32) -> (f32, f32) needs { Measure } fails { TooMuch } {
+    let least: f32 = 0.0
+    let most: f32 = 0.0
+    for kid in kids {
+        let want = match kid {
+            .Flow { index } => c.want_flow(t, index)?
+            .Block { node } => c.want(t, node)?
+            .Loose { index } => {
+                let grid = c.loose_grid(t, index, parent)?
+                c.want_grid(t, grid)?
+            }
+        }
+        least = std.num.max(least, want.0)
+        most = std.num.max(most, want.1)
+    }
+    (least, most)
+}
+
+/// The narrowest and widest an element wants to be, with its margins.
+fn Content.want(mut c: Content, t: html.Tree, node: u32) -> (f32, f32) needs { Measure } fails { TooMuch } {
+    let at = node.to_u64()
+    if c.least[at] >= 0.0 { return (c.least[at], c.most[at]) }
+    c.work_on(2)?
+    let s = c.styles[at]
+    let around = std.num.max(match s.margin[1] { .Px { v } => v, _ => 0.0 } + match s.margin[3] { .Px { v } => v, _ => 0.0 }, 0.0)
+    let e = edges(s, 0.0)
+    let sides = e.left + e.right
+    let extra = if s.border_box { 0.0 } else { sides }
+    let want: (f32, f32) = (0.0, 0.0)
+    if t.nodes[at].tag == .Img {
+        let picture = c.picture(t, node)
+        let wide = c.picture_place(picture, 100000.0).0
+        want = (wide, wide)
+        if s.width is .Percent { .. } { want = (0.0, want.1) }
+        // A picture that may be at most as wide as its place lets that place get narrow.
+        if s.max_width is .Percent { .. } && !c.is_described(picture) { want = (0.0, want.1) }
+        if c.is_described(picture) { want = (MISSING_SIGN, want.1) }
+    } else if s.is_table() {
+        let grid = c.table_grid(t, node)?
+        want = c.want_grid(t, grid)?
+        c.least[at] = want.0 + around
+        c.most[at] = want.1 + around
+        return (c.least[at], c.most[at])
+    } else if s.width is .Px { v } {
+        want = (v + extra, v + extra)
+    } else {
+        let inside = c.want_inside(t, node)?
+        want = (inside.0 + sides, inside.1 + sides)
+    }
+    if s.max_width is .Px { v } { want = (std.num.min(want.0, v + extra), std.num.min(want.1, v + extra)) }
+    if s.min_width is .Px { v } { want = (std.num.max(want.0, v + extra), std.num.max(want.1, v + extra)) }
+    c.least[at] = want.0 + around
+    c.most[at] = std.num.max(want.0, want.1) + around
+    (c.least[at], c.most[at])
+}
+
+priv fn Content.want_flow(mut c: Content, t: html.Tree, index: u32) -> (f32, f32) needs { Measure } fails { TooMuch } {
+    let flow = std.mem.replace(mut c.flows[index.to_u64()], Flow {})
+    let least: f32 = 0.0
+    let most: f32 = 0.0
+    // The piece without a place to break it, and the line.
+    let piece: f32 = 0.0
+    let line: f32 = 0.0
+    let spaces: f32 = 0.0
+    c.work_on(flow.bits.len())?
+    for bit in flow.bits {
+        if bit.breaks {
+            least = std.num.max(least, piece)
+            piece = 0.0
+        }
+        match bit.kind {
+            .LineEnd => {
+                least = std.num.max(least, piece)
+                most = std.num.max(most, line)
+                piece = 0.0
+                line = 0.0
+                spaces = 0.0
+            }
+            .Space => {
+                spaces += bit.width
+                let white = c.styles[bit.node.to_u64()].white
+                if white == .Pre || white == .Nowrap { piece += bit.width }
+            }
+            .Atom => {
+                let want = c.want(t, bit.node)?
+                piece += want.0
+                line += spaces + want.1
+                spaces = 0.0
+            }
+            _ => {
+                let s = c.styles[bit.node.to_u64()]
+                let can_split = bit.kind == .Word && s.white != .Pre && s.white != .Nowrap && (s.wrap == .Anywhere || s.break_all)
+                if can_split {
+                    least = std.num.max(least, std.num.max(piece, bit.letter))
+                    piece = 0.0
+                } else {
+                    piece += bit.width
+                }
+                line += spaces + bit.width
+                spaces = 0.0
+            }
+        }
+    }
+    c.flows[index.to_u64()] = move flow
+    (std.num.max(least, piece), std.num.max(most, line))
+}

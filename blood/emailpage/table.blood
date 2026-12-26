@@ -1,0 +1,692 @@
+/// Tables: how wide their columns and how high their rows are. Most designed emails are tables in tables.
+namespace emailpage
+
+/// A cell and the columns and rows it takes.
+struct Cell {
+    /// The element, or NONE for what stands in a row without a cell around it.
+    node: u32
+    loose: Vec<u32> = []
+    row: u64
+    column: u64
+    columns: u64 = 1
+    rows: u64 = 1
+}
+
+/// How wide a column can and wants to be. `share` is a stated percentage, or below 0.
+@derive(Copy)
+struct Column { least: f32 = 0.0, most: f32 = 0.0, is_fixed: bool = false, share: f32 = -1.0 }
+
+struct Grid {
+    /// The table, or the element around loose rows and cells.
+    node: u32
+    is_loose: bool = false
+    captions: Vec<u32> = []
+    /// The element of each row, or NONE.
+    rows: Vec<u32> = []
+    cells: Vec<Cell> = []
+    width: u64 = 0
+    columns: Vec<Column> = []
+    column_nodes: Vec<u32> = []
+    /// Which cell is where, row by row, or NONE.
+    cell_at: Vec<u32> = []
+    least: f32 = -1.0
+    most: f32 = 0.0
+}
+
+/// The most columns of a table, and places for cells.
+const MOST_COLUMNS: u64 = 400
+const MOST_PLACES: u64 = 100_000
+
+// Reading a table.
+
+fn Content.table_grid(mut c: Content, t: html.Tree, node: u32) -> u32 fails { TooMuch } {
+    let known = c.grid_of[node.to_u64()]
+    if known != html.NONE { return known }
+    let parts: Vec<u32> = []
+    let child = t.nodes[node.to_u64()].first
+    while child != html.NONE {
+        parts.push(child)
+        child = t.nodes[child.to_u64()].next
+    }
+    let grid = c.read_grid(t, node, parts, false)?
+    c.grid_of[node.to_u64()] = grid
+    grid
+}
+
+/// The grid of loose rows and cells. Its number is remembered at the first of them.
+fn Content.loose_grid(mut c: Content, t: html.Tree, index: u32, parent: u32) -> u32 fails { TooMuch } {
+    let parts = c.loose[index.to_u64()].clone()
+    let known = c.grid_of[parts[0].to_u64()]
+    if known != html.NONE { return known }
+    let grid = c.read_grid(t, parent, parts, true)?
+    c.grid_of[parts[0].to_u64()] = grid
+    grid
+}
+
+priv fn Content.read_grid(mut c: Content, t: html.Tree, node: u32, parts: [u32], is_loose: bool) -> u32 fails { TooMuch } {
+    let g = Grid { node, is_loose }
+    // Heads go first and feet last, wherever they are written.
+    let heads: Vec<u32> = []
+    let middle: Vec<u32> = []
+    let feet: Vec<u32> = []
+    for part in parts {
+        if t.nodes[part.to_u64()].kind == .Text && t.nodes[part.to_u64()].data.trim() == "" { continue }
+        match c.styles[part.to_u64()].display {
+            .None => {}
+            .HeaderGroup => if heads.len() == 0 { heads.push(part) } else { middle.push(part) }
+            .FooterGroup => if feet.len() == 0 { feet.push(part) } else { middle.push(part) }
+            .Caption => g.captions.push(part)
+            .Column => g.column_nodes.push(part)
+            .ColumnGroup => {
+                let child = t.nodes[part.to_u64()].first
+                if child == html.NONE { g.column_nodes.push(part) }
+                while child != html.NONE {
+                    if c.styles[child.to_u64()].display == .Column { g.column_nodes.push(child) }
+                    child = t.nodes[child.to_u64()].next
+                }
+            }
+            _ => middle.push(part)
+        }
+    }
+    c.add_rows(t, mut g, heads)?
+    c.add_rows(t, mut g, middle)?
+    c.add_rows(t, mut g, feet)?
+    g.place_cells()?
+    let number = c.grids.len().to_u32()
+    c.grids.push(move g)
+    number
+}
+
+/// Adds rows, the rows in groups, and what stands between them without a row.
+priv fn Content.add_rows(mut c: Content, t: html.Tree, mut g: Grid, parts: [u32]) fails { TooMuch } {
+    let loose: Vec<u32> = []
+    for part in parts {
+        c.work_on(1)?
+        match c.styles[part.to_u64()].display {
+            .RowGroup | .HeaderGroup | .FooterGroup | .Row => {
+                if loose.len() > 0 {
+                    let row = std.mem.replace(mut loose, [])
+                    c.add_cells(t, mut g, html.NONE, row)?
+                }
+                let inside: Vec<u32> = []
+                let child = t.nodes[part.to_u64()].first
+                while child != html.NONE {
+                    if t.nodes[child.to_u64()].kind != .Text || t.nodes[child.to_u64()].data.trim() != "" { inside.push(child) }
+                    child = t.nodes[child.to_u64()].next
+                }
+                if c.styles[part.to_u64()].display == .Row { c.add_cells(t, mut g, part, inside)? } else { c.add_rows(t, mut g, inside)? }
+            }
+            .None => {}
+            _ => loose.push(part)
+        }
+    }
+    if loose.len() > 0 { c.add_cells(t, mut g, html.NONE, loose)? }
+}
+
+priv fn count_of(t: html.Tree, node: u32, key: str) -> u64 {
+    std.num.clamp(std.num.parse_u64(t.nodes[node.to_u64()].value_of(key).trim()) ?? 1, 1, 1000)
+}
+
+/// Adds a row with these children. Children that aren't cells share one between them.
+priv fn Content.add_cells(mut c: Content, t: html.Tree, mut g: Grid, row: u32, parts: [u32]) fails { TooMuch } {
+    let number = g.rows.len()
+    g.rows.push(row)
+    let loose: Vec<u32> = []
+    for part in parts {
+        c.work_on(1)?
+        if t.nodes[part.to_u64()].kind == .Element && c.styles[part.to_u64()].display == .None { continue }
+        if t.nodes[part.to_u64()].kind == .Element && c.styles[part.to_u64()].display == .Cell {
+            if loose.len() > 0 { g.cells.push(Cell { node: html.NONE, loose: std.mem.replace(mut loose, []), row: number, column: 0 }) }
+            g.cells.push(Cell { node: part, row: number, column: 0, columns: count_of(t, part, "colspan"), rows: count_of(t, part, "rowspan") })
+        } else {
+            loose.push(part)
+        }
+    }
+    if loose.len() > 0 { g.cells.push(Cell { node: html.NONE, loose: move loose, row: number, column: 0 }) }
+}
+
+/// Gives each cell its column, around those that come down from rows above.
+priv fn Grid.place_cells(mut g: Grid) fails { TooMuch } {
+    // Until which row each column is taken.
+    let taken: Vec<u64> = []
+    let row: u64 = 0
+    let column: u64 = 0
+    for i in 0..g.cells.len() {
+        if g.cells[i].row != row {
+            row = g.cells[i].row
+            column = 0
+        }
+        while column < taken.len() && taken[column] > row { column += 1 }
+        let columns = g.cells[i].columns
+        if column + columns > MOST_COLUMNS { fail TooMuch {} }
+        let rows = std.num.min(g.cells[i].rows, g.rows.len() - row)
+        g.cells[i].rows = rows
+        g.cells[i].column = column
+        for _ in 0..columns {
+            if column < taken.len() { taken[column] = row + rows } else { taken.push(row + rows) }
+            column += 1
+        }
+    }
+    g.width = taken.len()
+    if g.width * g.rows.len() > MOST_PLACES { fail TooMuch {} }
+    // Columns at the end that only wide cells reach don't count.
+    let used: u64 = 0
+    for cell in g.cells { used = std.num.max(used, cell.column + 1) }
+    let is_reached = used == g.width
+    if !is_reached {
+        g.width = used
+        for i in 0..g.cells.len() { g.cells[i].columns = std.num.min(g.cells[i].columns, used - g.cells[i].column) }
+    }
+    g.cell_at = Vec.filled<u32>(g.width * g.rows.len(), html.NONE)
+    for i in 0..g.cells.len() {
+        for r in g.cells[i].row..g.cells[i].row + g.cells[i].rows {
+            for k in g.cells[i].column..g.cells[i].column + g.cells[i].columns { g.cell_at[r * g.width + k] = i.to_u32() }
+        }
+    }
+}
+
+// Styles of a table and its cells.
+
+/// The style of a grid. One without a table has the plain style.
+priv fn Content.grid_style(c: Content, g: Grid) -> Style {
+    if !g.is_loose { return c.styles[g.node.to_u64()] }
+    let around = c.styles[g.node.to_u64()]
+    Style { display: .Table, across: around.across, down: around.down, collapse: around.collapse }
+}
+
+priv fn Content.cell_style(c: Content, g: Grid, cell: u64) -> Style {
+    let node = g.cells[cell].node
+    if node == html.NONE { Style { display: .Cell, vertical: .Baseline } } else { c.styles[node.to_u64()] }
+}
+
+/// A border between two cells of a table whose borders are joined.
+@derive(Copy)
+struct Joined { width: f32 = 0.0, color: Color = CLEAR }
+
+fn Style.joined(s: Style, side: u8) -> Joined {
+    let i = side.to_u64()
+    Joined { width: s.border(side), color: if s.border_has_color[i] { s.border_color[i] } else { s.color } }
+}
+
+/// The joined border at a side of a cell: the widest of the two that meet there.
+fn Content.joined(c: Content, g: Grid, cell: u64, side: u8) -> Joined {
+    let own = c.cell_style(g, cell).joined(side)
+    let one = g.cells[cell]
+    let at_edge = match side {
+        TOP => one.row == 0
+        LEFT => one.column == 0
+        RIGHT => one.column + one.columns >= g.width
+        _ => one.row + one.rows >= g.rows.len()
+    }
+    let other = if at_edge { c.grid_style(g).joined(side) } else {
+        let place = match side {
+            TOP => (one.row - 1) * g.width + one.column
+            LEFT => one.row * g.width + one.column - 1
+            RIGHT => one.row * g.width + one.column + one.columns
+            _ => (one.row + one.rows) * g.width + one.column
+        }
+        let beside = g.cell_at[place]
+        if beside == html.NONE { Joined {} } else { c.cell_style(g, beside.to_u64()).joined((side + 2) % 4) }
+    }
+    if other.width > own.width { other } else { own }
+}
+
+/// Paddings and borders of a cell. Joined borders are half in each cell.
+priv fn Content.cell_edges(c: Content, g: Grid, cell: u64, whole: f32) -> Edges {
+    let s = c.cell_style(g, cell)
+    if g.cells[cell].node == html.NONE { return Edges { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 } }
+    if !c.grid_style(g).collapse { return edges(s, whole) }
+    Edges {
+        top: points(s.padding[0], whole) + c.joined(g, cell, TOP).width / 2.0
+        right: points(s.padding[1], whole) + c.joined(g, cell, RIGHT).width / 2.0
+        bottom: points(s.padding[2], whole) + c.joined(g, cell, BOTTOM).width / 2.0
+        left: points(s.padding[3], whole) + c.joined(g, cell, LEFT).width / 2.0
+    }
+}
+
+/// The borders and paddings around the cells of a table.
+priv fn Content.grid_edges(c: Content, g: Grid, whole: f32) -> Edges {
+    let s = c.grid_style(g)
+    if !s.collapse { return edges(s, whole) }
+    let e = Edges { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
+    for i in 0..g.cells.len() {
+        let cell = g.cells[i]
+        if cell.row == 0 { e.top = std.num.max(e.top, c.joined(g, i, TOP).width / 2.0) }
+        if cell.row + cell.rows >= g.rows.len() { e.bottom = std.num.max(e.bottom, c.joined(g, i, BOTTOM).width / 2.0) }
+        if cell.column == 0 { e.left = std.num.max(e.left, c.joined(g, i, LEFT).width / 2.0) }
+        if cell.column + cell.columns >= g.width { e.right = std.num.max(e.right, c.joined(g, i, RIGHT).width / 2.0) }
+    }
+    e
+}
+
+/// The space between cells, across and down.
+priv fn spacing(s: Style) -> (f32, f32) { if s.collapse { (0.0, 0.0) } else { (s.across, s.down) } }
+
+// Widths.
+
+/// What is in a cell.
+priv fn Content.cell_kids(mut c: Content, t: html.Tree, g: Grid, cell: u64) -> Vec<Kid> needs { Measure } fails { TooMuch } {
+    let node = g.cells[cell].node
+    if node != html.NONE { return c.kids_of(t, node)? }
+    // Remembered at the first of them, which has no contents of its own as long as it's in a table.
+    c.kids_from(t, g.cells[cell].loose)?
+}
+
+/// The narrowest and widest a table wants to be. Finds what its columns want on the way.
+fn Content.want_grid(mut c: Content, t: html.Tree, number: u32) -> (f32, f32) needs { Measure } fails { TooMuch } {
+    let at = number.to_u64()
+    if c.grids[at].least >= 0.0 { return (c.grids[at].least, c.grids[at].most) }
+    let g = std.mem.replace(mut c.grids[at], Grid { node: 0 })
+    let s = c.grid_style(g)
+    let columns: Vec<Column> = Vec.filled<Column>(g.width, Column {})
+    let place: u64 = 0
+    for node in g.column_nodes {
+        let width = c.styles[node.to_u64()].width
+        for _ in 0..count_of(t, node, "span") {
+            if place < columns.len() { columns[place].state(width, 0.0) }
+            place += 1
+        }
+    }
+    let widest_span: u64 = 1
+    let wants: Vec<Column> = []
+    for i in 0..g.cells.len() {
+        let kids = c.cell_kids(t, g, i)?
+        let inside = c.want_kids(t, kids, if g.cells[i].node == html.NONE { g.node } else { g.cells[i].node })?
+        let e = c.cell_edges(g, i, 0.0)
+        let cell = c.cell_style(g, i)
+        let extra = if cell.border_box { 0.0 } else { e.left + e.right }
+        let want = Column { least: inside.0 + e.left + e.right, most: inside.1 + e.left + e.right }
+        if cell.min_width is .Px { v } { want.least = std.num.max(want.least, v + extra) }
+        if cell.max_width is .Px { v } { want.most = std.num.min(want.most, v + extra) }
+        want.most = std.num.max(want.most, want.least)
+        want.state(cell.width, extra)
+        // A stated width keeps text that may not wrap from asking for more than its own.
+        wants.push(want)
+        widest_span = std.num.max(widest_span, g.cells[i].columns)
+        if g.cells[i].columns == 1 { columns[g.cells[i].column].join(want) }
+    }
+    for i in 0..columns.len() { columns[i].most = std.num.max(columns[i].most, columns[i].least) }
+    let between = spacing(s).0
+    if widest_span > 1 {
+        // Cells over several columns, the narrow ones first.
+        let order: Vec<u32> = []
+        for i in 0..g.cells.len() { if g.cells[i].columns > 1 { order.push(i.to_u32()) } }
+        order.sort_by { a, b => g.cells[a.to_u64()].columns.cmp(g.cells[b.to_u64()].columns) }
+        for i in order {
+            let cell = i.to_u64()
+            let first = g.cells[cell].column
+            let count = g.cells[cell].columns
+            c.work_on(count * 4)?
+            share_out(mut columns, first, count, wants[cell], between * (count - 1).to_f32())
+        }
+    }
+    let e = c.grid_edges(g, 0.0)
+    let around = e.left + e.right + between * (g.width + 1).to_f32()
+    let least = around
+    let most = around
+    let shares: f32 = 0.0
+    let rest: f32 = 0.0
+    let by_share: f32 = 0.0
+    for column in columns {
+        least += column.least
+        most += column.most
+        if column.share >= 0.0 {
+            shares += column.share
+            if column.share > 0.0 { by_share = std.num.max(by_share, column.most * 100.0 / column.share) }
+        } else {
+            rest += column.most
+        }
+    }
+    if shares > 0.0 {
+        if rest > 0.0 { by_share = std.num.max(by_share, if shares < 100.0 { rest * 100.0 / (100.0 - shares) } else { 100000.0 }) }
+        most = std.num.max(most, std.num.min(by_share, 100000.0) + around)
+    }
+    if g.captions.len() > 0 { for caption in g.captions { least = std.num.max(least, c.want(t, caption)?.0) } }
+    let extra = if s.border_box { 0.0 } else { e.left + e.right }
+    if s.width is .Px { v } {
+        least = std.num.max(least, v + extra)
+        most = least
+    }
+    let narrowest = around
+    for column in columns { narrowest += column.least }
+    // The page's own limit lets a table with a stated width get narrower when there is no room for it.
+    if s.width is .Px { .. } && s.max_width is .Percent { .. } { least = narrowest }
+    if s.max_width is .Px { v } {
+        least = std.num.max(std.num.min(least, v + extra), narrowest)
+        most = std.num.max(std.num.min(most, v + extra), narrowest)
+    }
+    if s.min_width is .Px { v } { least = std.num.max(least, v + extra) }
+    g.columns = move columns
+    g.least = least
+    g.most = std.num.max(most, least)
+    let want = (g.least, g.most)
+    c.grids[at] = move g
+    want
+}
+
+/// Adds a stated width.
+priv fn Column.state(mut k: Column, width: Length, extra: f32) {
+    match width {
+        .Px { v } => {
+            k.most = std.num.max(v + extra, k.least)
+            k.is_fixed = true
+        }
+        .Percent { v } => k.share = v
+        _ => {}
+    }
+}
+
+/// Makes a column fit one more cell.
+priv fn Column.join(mut k: Column, cell: Column) {
+    k.least = std.num.max(k.least, cell.least)
+    if cell.is_fixed && !k.is_fixed {
+        k.most = std.num.max(cell.most, k.least)
+        k.is_fixed = true
+    } else if cell.is_fixed || !k.is_fixed {
+        k.most = std.num.max(k.most, cell.most)
+    }
+    k.most = std.num.max(k.most, k.least)
+    k.share = std.num.max(k.share, cell.share)
+}
+
+/// Makes the columns under a wide cell fit it.
+priv fn share_out(mut columns: Vec<Column>, first: u64, count: u64, want: Column, spaces: f32) {
+    let under: Vec<Column> = []
+    let least: f32 = 0.0
+    let most: f32 = 0.0
+    let shares: f32 = 0.0
+    let without: u64 = 0
+    for i in first..first + count {
+        under.push(columns[i])
+        least += columns[i].least
+        most += columns[i].most
+        if columns[i].share >= 0.0 { shares += columns[i].share } else { without += 1 }
+    }
+    if want.share > shares && without > 0 {
+        let each = (want.share - shares) / without.to_f32()
+        for i in first..first + count { if columns[i].share < 0.0 { columns[i].share = each } }
+    }
+    if want.least - spaces > least {
+        let widths = distribute(under, want.least - spaces)
+        for i in 0..count { columns[first + i].least = std.num.max(columns[first + i].least, widths[i]) }
+    }
+    if want.most - spaces > most {
+        let widths = distribute(under, want.most - spaces)
+        for i in 0..count { columns[first + i].most = std.num.max(columns[first + i].most, widths[i]) }
+    }
+    for i in first..first + count { columns[i].most = std.num.max(columns[i].most, columns[i].least) }
+}
+
+/// Gives each column its width, so that together they are `whole` wide. From the CSS table module: columns get
+/// their least first, then stated percentages, then stated widths, then the others what they want, then what is left.
+fn distribute(columns: [Column], whole: f32) -> Vec<f32> {
+    let n = columns.len()
+    let widths: Vec<f32> = []
+    let least: f32 = 0.0
+    let with_shares: f32 = 0.0
+    let with_fixed: f32 = 0.0
+    let with_all: f32 = 0.0
+    let left: f32 = 100.0
+    let shares: Vec<f32> = []
+    for k in columns {
+        let share: f32 = -1.0
+        if k.share >= 0.0 {
+            share = std.num.max(std.num.min(k.share, left) * whole / 100.0, k.least)
+            left = std.num.max(left - k.share, 0.0)
+        }
+        shares.push(share)
+        least += k.least
+        with_shares += if share >= 0.0 { share } else { k.least }
+        with_fixed += if share >= 0.0 { share } else if k.is_fixed { k.most } else { k.least }
+        with_all += if share >= 0.0 { share } else { k.most }
+    }
+    if whole <= least {
+        for k in columns { widths.push(k.least) }
+        return widths
+    }
+    if whole < with_shares {
+        let part = (whole - least) / (with_shares - least)
+        for i in 0..n { widths.push(if shares[i] >= 0.0 { columns[i].least + (shares[i] - columns[i].least) * part } else { columns[i].least }) }
+        return widths
+    }
+    if whole < with_fixed {
+        let part = (whole - with_shares) / (with_fixed - with_shares)
+        for i in 0..n {
+            let k = columns[i]
+            widths.push(if shares[i] >= 0.0 { shares[i] } else if k.is_fixed { k.least + (k.most - k.least) * part } else { k.least })
+        }
+        return widths
+    }
+    if whole < with_all {
+        let part = (whole - with_fixed) / (with_all - with_fixed)
+        for i in 0..n {
+            let k = columns[i]
+            widths.push(if shares[i] >= 0.0 { shares[i] } else if k.is_fixed { k.most } else { k.least + (k.most - k.least) * part })
+        }
+        return widths
+    }
+    // More room than all want: it goes to the columns without a stated width, or else to those with one.
+    let free = whole - with_all
+    let any: f32 = 0.0
+    let any_count: u64 = 0
+    let fixed: f32 = 0.0
+    let fixed_count: u64 = 0
+    let shared: f32 = 0.0
+    for i in 0..n {
+        if shares[i] >= 0.0 { shared += columns[i].share } else if columns[i].is_fixed {
+            fixed += columns[i].most
+            fixed_count += 1
+        } else {
+            any += columns[i].most
+            any_count += 1
+        }
+    }
+    for i in 0..n {
+        let k = columns[i]
+        let width = if shares[i] >= 0.0 { shares[i] } else { k.most }
+        let more: f32 = if any_count > 0 {
+            if shares[i] >= 0.0 || k.is_fixed { 0.0 } else if any > 0.0 { free * k.most / any } else { free / any_count.to_f32() }
+        } else if fixed_count > 0 {
+            if shares[i] >= 0.0 { 0.0 } else if fixed > 0.0 { free * k.most / fixed } else { free / fixed_count.to_f32() }
+        } else if shared > 0.0 { free * k.share / shared } else { free / n.to_f32() }
+        widths.push(width + more)
+    }
+    widths
+}
+
+/// How wide a table is in a place this wide, which its margins make narrower.
+fn Content.table_width(mut c: Content, t: html.Tree, number: u32, whole: f32, margins: f32) -> f32 needs { Measure } fails { TooMuch } {
+    let want = c.want_grid(t, number)?
+    let g = number.to_u64()
+    let s = c.grid_style(c.grids[g])
+    let room = std.num.max(whole - margins, 0.0)
+    let e = c.grid_edges(c.grids[g], 0.0)
+    let extra = if s.border_box { 0.0 } else { e.left + e.right }
+    let width = match s.width {
+        .Auto => std.num.min(std.num.max(want.0, room), want.1)
+        _ => points(s.width, whole) + extra
+    }
+    if !(s.max_width is .Auto) { width = std.num.min(width, points(s.max_width, whole) + extra) }
+    if s.min_width is .Px { v } { width = std.num.max(width, v + extra) }
+    // The Go app cuts off tables wider than the page. Here they get as narrow as what is in them lets them.
+    if s.width is .Px { .. } { width = std.num.min(width, room) }
+    std.num.max(width, want.0)
+}
+
+// Places.
+
+/// A cell that is laid out and waits for its row's height.
+priv struct Waiting { places: Places, height: f32, base: f32 }
+
+/// Lays out a table with its corner at `x` and `y`. Returns its size.
+fn Layout.table(mut l: Layout, t: html.Tree, number: u32, x: f32, y: f32, width: f32) -> (f32, f32)
+    needs { Measure } fails { TooMuch } {
+    let _ = l.c.want_grid(t, number)?
+    let g = std.mem.replace(mut l.c.grids[number.to_u64()], Grid { node: 0 })
+    let s = l.c.grid_style(g)
+    let e = l.c.grid_edges(g, width)
+    let (across, down) = spacing(s)
+    let top = y
+    let mark = std.mem.replace(mut l.mark, .None)
+    for caption in g.captions {
+        let d = Down { y: top, first: .Some(top) }
+        l.block(t, caption, g.node, x, width, mut d)?
+        top = d.settle()
+    }
+    let table_box = l.out.boxes.len()
+    let has_box = !g.is_loose && s.has_look()
+    if has_box { l.out.boxes.push(Frame { node: g.node, x, y: top, width, height: 0.0 }) }
+
+    let rows = g.rows.len()
+    let inner = width - e.left - e.right - across * (g.width + 1).to_f32()
+    let widths = distribute(g.columns, inner)
+    // Where each column starts.
+    let starts: Vec<f32> = []
+    let at = x + e.left + across
+    for w in widths {
+        starts.push(at)
+        at += w + across
+    }
+    let heights: Vec<f32> = Vec.filled<f32>(rows, 0.0)
+    let bases: Vec<f32> = Vec.filled<f32>(rows, 0.0)
+    for r in 0..rows {
+        if g.rows[r] != html.NONE { if l.c.styles[g.rows[r].to_u64()].height is .Px { v } { heights[r] = v } }
+    }
+    let waiting: Vec<Waiting> = []
+    let out = std.mem.replace(mut l.out, Places {})
+    for i in 0..g.cells.len() {
+        let first = g.cells[i].column
+        let last = first + g.cells[i].columns - 1
+        let cell_width = starts[last] + widths[last] - starts[first]
+        let ce = l.c.cell_edges(g, i, cell_width)
+        let cs = l.c.cell_style(g, i)
+        let kids = l.c.cell_kids(t, g, i)?
+        let d = Down { y: ce.top, first: .Some(ce.top) }
+        let node = if g.cells[i].node == html.NONE { g.node } else { g.cells[i].node }
+        l.kids(t, kids, node, ce.left, std.num.max(cell_width - ce.left - ce.right, 0.0), mut d)?
+        let height = d.settle() + ce.bottom
+        if cs.height is .Px { v } { height = std.num.max(height, v + if cs.border_box { 0.0 } else { ce.top + ce.bottom }) }
+        let places = std.mem.replace(mut l.out, Places {})
+        let base = if places.first_line >= 0.0 { places.first_line } else { height - ce.bottom }
+        let row = g.cells[i].row
+        if cs.vertical == .Baseline { bases[row] = std.num.max(bases[row], base) }
+        waiting.push(Waiting { places: move places, height, base })
+    }
+    l.out = move out
+    for i in 0..g.cells.len() {
+        if g.cells[i].rows > 1 { continue }
+        let row = g.cells[i].row
+        let push_down = if l.c.cell_style(g, i).vertical == .Baseline { bases[row] - waiting[i].base } else { 0.0 }
+        heights[row] = std.num.max(heights[row], waiting[i].height + push_down)
+    }
+    // A cell over several rows makes the last of them higher.
+    for i in 0..g.cells.len() {
+        let count = g.cells[i].rows
+        if count < 2 { continue }
+        let have = down * (count - 1).to_f32()
+        for r in g.cells[i].row..g.cells[i].row + count { have += heights[r] }
+        if waiting[i].height > have { heights[g.cells[i].row + count - 1] += waiting[i].height - have }
+    }
+    let tall = e.top + e.bottom + if rows > 0 { down * (rows + 1).to_f32() } else { 0.0 }
+    for h in heights { tall += h }
+    if s.height is .Px { v } {
+        let wanted = v + if s.border_box { 0.0 } else { e.top + e.bottom }
+        if wanted > tall && rows > 0 {
+            for r in 0..rows { heights[r] += (wanted - tall) / rows.to_f32() }
+        }
+        tall = std.num.max(tall, wanted)
+    }
+    let tops: Vec<f32> = []
+    at = top + e.top + down
+    for h in heights {
+        tops.push(at)
+        at += h + down
+    }
+    l.row_boxes(t, g, x + e.left + across, width - e.left - e.right - across * 2.0, tops, heights)
+    let first_line: f32 = -1.0
+    let last_line: f32 = -1.0
+    for i in 0..g.cells.len() {
+        let row = g.cells[i].row
+        let end = row + g.cells[i].rows - 1
+        let height = tops[end] + heights[end] - tops[row]
+        let first = g.cells[i].column
+        let last = first + g.cells[i].columns - 1
+        let cs = l.c.cell_style(g, i)
+        let free = height - waiting[i].height
+        let lower = match cs.vertical {
+            .Top => 0.0
+            .Middle => free / 2.0
+            .Bottom => free
+            _ => std.num.max(std.num.min(bases[row] - waiting[i].base, free), 0.0)
+        }
+        if g.cells[i].node != html.NONE && (cs.has_look() || s.collapse) {
+            let box = Frame { node: g.cells[i].node, x: starts[first], y: tops[row], width: starts[last] + widths[last] - starts[first], height }
+            if s.collapse { l.joined_borders(g, i, box) }
+            if cs.has_look() {
+                l.out.boxes.push(box)
+                l.rects.push(box)
+            }
+        }
+        let base = waiting[i].places.first_line
+        let end_base = waiting[i].places.last_line
+        if row == 0 && base >= 0.0 && first_line < 0.0 { first_line = tops[row] + lower + base }
+        if end_base >= 0.0 { last_line = tops[row] + lower + end_base }
+        l.out.add(std.mem.replace(mut waiting[i].places, Places {}), starts[first], tops[row] + lower)
+    }
+    if l.out.first_line < 0.0 { l.out.first_line = first_line }
+    if last_line >= 0.0 { l.out.last_line = last_line }
+    if has_box {
+        l.out.boxes[table_box].height = tall
+        l.rects.push(l.out.boxes[table_box])
+    }
+    if l.mark is .None { l.mark = mark }
+    l.c.grids[number.to_u64()] = move g
+    (width, top + tall - y)
+}
+
+/// The backgrounds of rows and groups of rows.
+priv fn Layout.row_boxes(mut l: Layout, t: html.Tree, g: Grid, x: f32, width: f32, tops: [f32], heights: [f32]) {
+    let group: u32 = html.NONE
+    for r in 0..g.rows.len() {
+        let node = g.rows[r]
+        if node == html.NONE { continue }
+        let above = t.nodes[node.to_u64()].parent
+        if above != group && above != html.NONE {
+            group = above
+            let s = l.c.styles[above.to_u64()]
+            if s.background.a > 0.0 && !s.is_table() && s.display != .Block {
+                let last = r
+                while last + 1 < g.rows.len() && g.rows[last + 1] != html.NONE && t.nodes[g.rows[last + 1].to_u64()].parent == above { last += 1 }
+                let box = Frame { node: above, x, y: tops[r], width, height: tops[last] + heights[last] - tops[r] }
+                l.out.boxes.push(box)
+                l.rects.push(box)
+            }
+        }
+        if l.c.styles[node.to_u64()].background.a > 0.0 {
+            let box = Frame { node, x, y: tops[r], width, height: heights[r] }
+            l.out.boxes.push(box)
+            l.rects.push(box)
+        }
+    }
+}
+
+/// The borders of a cell in a table whose borders are joined. Each is drawn by the cell before it, or at the edge.
+priv fn Layout.joined_borders(mut l: Layout, g: Grid, cell: u64, box: Frame) {
+    for side in TOP..LEFT + 1 {
+        let line = l.c.joined(g, cell, side)
+        if line.width <= 0.0 { continue }
+        if side == TOP && g.cells[cell].row > 0 || side == LEFT && g.cells[cell].column > 0 { continue }
+        let half = line.width / 2.0
+        let place = match side {
+            TOP => Line { x: box.x - half, y: box.y - half, width: box.width + line.width, height: line.width, color: line.color }
+            BOTTOM => Line { x: box.x - half, y: box.y + box.height - half, width: box.width + line.width, height: line.width, color: line.color }
+            LEFT => Line { x: box.x - half, y: box.y - half, width: line.width, height: box.height + line.width, color: line.color }
+            _ => Line { x: box.x + box.width - half, y: box.y - half, width: line.width, height: box.height + line.width, color: line.color }
+        }
+        l.out.lines.push(Line { node: box.node, ..place })
+    }
+}
+
+/// A joined border of a table.
+@derive(Copy)
+pub struct Line { pub node: u32 = 0, pub x: f32, pub y: f32, pub width: f32, pub height: f32, pub color: Color }
