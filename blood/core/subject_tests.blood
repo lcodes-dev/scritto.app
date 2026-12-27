@@ -1,0 +1,11 @@
+namespace core
+
+test "subjects lose and get the prefixes they do in the Go app" {
+    provide { std.sys.Host } {
+        let r = answers.Report {}
+        for c in answers.read("core/subjects")? {
+            r.compare(c, [reply_subject(c.ask[0]), forward_subject(c.ask[0]), shown_subject(c.ask[0]), base_subject(c.ask[0])])
+        }
+        r.check()?
+    }
+}
