@@ -184,21 +184,10 @@ fn toast(mut v: ui.View<Msg>, s: State) {
         v.row("toast", ui.Box { w: .Hug, align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 8.0), style }) { mut v =>
             if shown.service != "" { service_badge(mut v, s.look, "badge", shown.service, 16.0) }
             words(mut v, "text", shown.confirmation, Ink { size: 13.0, color: c.toast_foreground })
-            if shown.can_be_undone { toast_action(mut v, c, "Undo", .Undo) }
-            if shown.reply_to_message_id != "" { toast_action(mut v, c, "Reply", .Reply(shown.reply_to_message_id.clone())) }
+            if shown.can_be_undone { underlined_button(mut v, "Undo", Ink { size: 13.0, color: c.toast_foreground, face: SEMIBOLD }, 6.0, .Undo) }
+            if shown.reply_to_message_id != "" { underlined_button(mut v, "Reply", Ink { size: 13.0, color: c.toast_foreground, face: SEMIBOLD }, 6.0, .Reply(shown.reply_to_message_id.clone())) }
         }
     }
-}
-
-fn toast_action(mut v: ui.View<Msg>, c: Palette, label: str, move msg: Msg) {
-    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), pressed_opacity: .Some(0.6), radius: 6.0 })
-    let ink = Ink { size: 13.0, color: c.toast_foreground, face: SEMIBOLD }
-    let width = v.measure_text(label, ui.Font.sized(ink.size, ink.face))
-    v.stack(label, ui.Box { w: .Fixed { pt: width + 12.0 }, h: .Fixed { pt: line_height(ink) + 4.0 }, pad: ui.Insets.xy(6.0, 2.0), style }) { mut v =>
-        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(6.0, 17.0, width, 1.0), fill: c.toast_foreground })
-        words(mut v, "text", label, ink)
-    }
-    v.on_click(move msg)
 }
 
 fn State.close_note(mut s: State) { s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default()) }
@@ -275,6 +264,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.menu = .None
         }
         .InWorkItem(.Close) => s.close_open_item()
+        .InWorkItem(.SignIn) => if s.work_item is .Some(open) { s.settings.start_sign_in(open.item.connection_id) }
         .InWorkItem(what) => if move std.mem.take(mut s.work_item) is .Some(item) {
             item.on(move what)
             s.work_item = .Some(move item)
@@ -415,7 +405,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
     } else if s.page == .Calendar {
         s.settle_calendar(mut scene, mut sh)
-    } else if s.page == .ClaudeCodeAndCodex {
+    } else if s.page == .ClaudeCodeAndCodex || s.page == .Connections {
         if s.settings.copy_command(mut sh) { scene.invalidate() }
     } else if s.page == .SenderAddresses {
         let forms = std.mem.take(mut s.settings.addresses)

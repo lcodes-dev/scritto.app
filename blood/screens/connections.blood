@@ -62,6 +62,7 @@ fn connected_service(mut v: ui.View<Msg>, s: State, row: core.ConnectionRow, ix:
     let look = s.look
     let c = look.colors
     let id = row.connection_id
+    let signing_in = s.settings.sign_in_of(id)
     line(mut v, "line above $id", c.border)
     v.row(id, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
         service_tile(mut v, row.service, row.name)
@@ -69,9 +70,10 @@ fn connected_service(mut v: ui.View<Msg>, s: State, row: core.ConnectionRow, ix:
             connection_words(mut v, c, row.name, row.detail, "${row.imports} → To-do")
             if row.sync_problem != "" { paragraph(mut v, "problem", row.sync_problem, Ink { size: 12.5, color: c.destructive }) }
             if row.needs_sign_in { paragraph(mut v, "sign in", "Sign in again to let Scritto tick off, comment and complete items in ${row.name}.", Ink { size: 12.5, color: c.warn }) }
+            sign_in_problem(mut v, c, signing_in.problem)
         }
         if row.needs_sign_in || row.needs_reconnecting {
-            button(mut v, look, "reconnect", if row.needs_sign_in { "Sign in again" } else { "Reconnect" }, ButtonParts { look: .Primary }, reconnect(row))
+            button(mut v, look, "reconnect", if signing_in.is_waiting { "Waiting…" } else if row.needs_sign_in { "Sign in again" } else { "Reconnect" }, ButtonParts { look: .Primary }, reconnect(row))
             v.describe_hint(if !row.can_sign_in { "Paste a new ${row.name} token" } else if row.needs_sign_in { "Sign in with ${row.name} in your browser, allowing Scritto to write" } else { "Sign in with ${row.name} in your browser again" })
         }
         let is_open = s.menu == .Connection(ix)
@@ -87,6 +89,7 @@ fn connected_service(mut v: ui.View<Msg>, s: State, row: core.ConnectionRow, ix:
             }
         }
     }
+    sign_in_code(mut v, c, signing_in.user_code)
     if s.settings.token_for == id { token_form(mut v, s, row.service, row.name, "New ${row.name} token", "Reconnect", false, id) }
 }
 
@@ -95,6 +98,7 @@ fn service_to_connect(mut v: ui.View<Msg>, s: State, to_add: core.ServiceToAdd) 
     let look = s.look
     let c = look.colors
     let asks_for_token = s.settings.token_for == to_add.service
+    let signing_in = s.settings.sign_in_of(to_add.service)
     let ask: Msg = .InSettings(.AskForToken(to_add.service.clone()))
     card(mut v, look, "card", CARD_RADIUS) { mut v =>
         v.row("service", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
@@ -102,16 +106,22 @@ fn service_to_connect(mut v: ui.View<Msg>, s: State, to_add: core.ServiceToAdd) 
             v.col("words", ui.Box { gap: 1.0 }) { mut v =>
                 words_filling(mut v, "name", to_add.name, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
                 paragraph(mut v, "imports", to_add.imports, Ink { size: 12.5, color: c.muted_foreground })
-                if to_add.can_sign_in && !asks_for_token { word_button(mut v, look, "Use a token instead", 12.5, ask.clone()) }
+                if to_add.can_sign_in && !asks_for_token { underlined_button(mut v, "Use a token instead", Ink { size: 12.5, color: c.faint }, 0.0, ask.clone()) }
             }
             if !asks_for_token {
                 if to_add.can_sign_in {
-                    button(mut v, look, "sign in", "Sign in", ButtonParts {}, .InSettings(.SignInToService(to_add.service.clone())))
+                    button(mut v, look, "sign in", if signing_in.is_waiting { "Waiting…" } else { "Sign in" }, ButtonParts {}, .InSettings(.SignInToService(to_add.service.clone())))
                     v.describe_hint("Sign in with ${to_add.name} in your browser")
                 } else { button(mut v, look, "connect", "Connect", ButtonParts { name: "Connect ${to_add.name}" }, ask.clone()) }
             }
         }
-        if asks_for_token { token_form(mut v, s, to_add.service, to_add.name, "${to_add.name} token", "Connect", to_add.needs_site, to_add.service) }
+        if asks_for_token { token_form(mut v, s, to_add.service, to_add.name, "${to_add.name} token", "Connect", to_add.needs_site, to_add.service) } else {
+            sign_in_code(mut v, c, signing_in.user_code)
+            if signing_in.problem != "" {
+                line(mut v, "line above the problem", c.border)
+                v.col("problem", ui.Box { pad: ui.Insets.xy(16.0, 12.0) }) { mut v => sign_in_problem(mut v, c, signing_in.problem) }
+            }
+        }
     }
 }
 

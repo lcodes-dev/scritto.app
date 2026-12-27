@@ -62,7 +62,7 @@ fn AiAccount.allow(mut a: AiAccount, permission: str, is_allowed: bool) {
 
 const SAYS_COPIED_MS: u64 = 2000
 
-/// Puts the setup command in the clipboard, and says so for two seconds. Gives whether the page changed.
+/// Puts the setup command or sign-in code in the clipboard, and says so for two seconds. Gives whether the page changed.
 fn SettingsPages.copy_command(mut p: SettingsPages, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
     if p.copied_command == "" { return false }
     let now = std.perf.now_ns() / 1_000_000
