@@ -139,6 +139,24 @@ priv fn unescaped(s: [u8], references: bool, in_attribute: bool, replace_nul: bo
     text_of(out)
 }
 
+/// The text with its references read, as Go's `html.UnescapeString`.
+pub fn unescape(text: str) -> str {
+    let bytes: [u8] = text
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    let i: u64 = 0
+    while i < bytes.len() {
+        let next = bytes.find_byte(i, bytes.len(), '&')
+        out.push_bytes(bytes[i..next])
+        if next == bytes.len() { break }
+        let found = read_reference(bytes[next..], false)
+        if found.size == 0 { out.push_byte('&'); i = next + 1; continue }
+        push_character(mut out, found.first)
+        if found.second != 0 { push_character(mut out, found.second) }
+        i = next + found.size
+    }
+    text_of(out)
+}
+
 /// Adds text to HTML, with the characters that mean something in HTML written as references.
 pub fn push_escaped(mut out: std.bytes.Bytes, text: str) {
     let bytes: [u8] = text

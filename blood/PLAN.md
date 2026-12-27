@@ -254,11 +254,19 @@ show is ported. Phase 5 is last, except for the Linux desktop code, which can st
   must give the same.
 - Done when the database opens, migrates and passes its ported tests in the cloud.
 
+**State.** Done in the cloud: `core` (the database), `native` (SQLite and `iconv`), `connection` (sockets and TLS) and
+`answers`, the comparison tool, whose `package.blood` says how to use it. The Mac's code in `native` is still to come,
+and so are the two changes to very old profiles in `bringSchemaUpToDate`, which come with the mail store.
+
 ### Phase 2: mail
 
 - `mailmessage`, `imap`, sending, mail store, conversations, mail sync,
   JMAP, rules and bundles.
 - Done when the ported tests pass against the fake servers.
+
+**State.** `mailmessage` gives the same answers as the Go code for some 3,700 texts and messages. Known differences: an
+abbreviated time zone other than UTC and GMT counts as UTC, where Go on a Mac knows those of the Mac's own zone; parts inside
+parts stop at 100; and text in Chinese, Japanese and Korean encodings is read by the system's `iconv`.
 
 ### Phase 3: the rest of core
 

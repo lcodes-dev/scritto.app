@@ -1,0 +1,93 @@
+/// Compares this package with the Go app: see the package `answers`.
+namespace mailmessage
+
+fn address_texts(addresses: [Address]) -> Vec<str> {
+    let texts: Vec<str> = []
+    for a in addresses { texts.push(a.name.clone()); texts.push(a.address.clone()) }
+    texts
+}
+
+test "addresses are read as in Go" {
+    provide { std.sys.Host, native.Iconv } {
+        let r = answers.Report {}
+        for c in answers.read("mailmessage/addresses")? { r.compare(c, address_texts(parse_address_list(c.ask[0]))) }
+        r.check()?
+    }
+}
+
+test "dates are read as in Go" {
+    provide { std.sys.Host } {
+        let r = answers.Report {}
+        for c in answers.read("mailmessage/dates")? {
+            let got: Vec<str> = match parse_date(c.ask[0]) { .Some(d) => ["${d.unix}", "${d.offset}"], .None => [] }
+            r.compare(c, got)
+        }
+        r.check()?
+    }
+}
+
+test "encodings are read as in Go" {
+    provide { std.sys.Host, native.Iconv } {
+        let r = answers.Report {}
+        for c in answers.read("mailmessage/charsets")? { r.compare(c, [decode_charset(answers.bytes(c.ask[1]), c.ask[0])]) }
+        r.check()?
+    }
+}
+
+test "HTML becomes the same text as in Go" {
+    provide { std.sys.Host } {
+        let r = answers.Report {}
+        for c in answers.read("mailmessage/html")? { r.compare(c, [html_to_text(c.ask[0]), text_to_html(c.ask[0])]) }
+        for c in answers.read("mailmessage/samples")? { r.compare(c, [html_to_text(std.sys.Fs.read_text("emailpage/samples/${c.ask[0]}")?)]) }
+        r.check()?
+    }
+}
+
+fn message_texts(raw: [u8]) -> Vec<str> needs { native.Iconv } {
+    let .Some(m) = parse(raw) else { return [] }
+    let unix = match m.date() { .Some(d) => std.num.max(d.unix, 0), .None => 0 }
+    let texts: Vec<str> = [
+        m.subject() ?? "", std.text.join(address_texts(m.from()), "|"), std.text.join(address_texts(m.to()), "|"), m.message_id()
+        std.text.join(m.in_reply_to(), "|"), std.text.join(m.references(), "|"), "$unix", m.body_text(0) ?? "", m.body_html(0) ?? ""
+        "${m.html_body_parts().len()} ${m.attachments().len()}"
+    ]
+    for p in m.parts {
+        texts.push("${p.content_type.kind}/${p.content_type.subtype}")
+        texts.push(p.disposition.clone())
+        texts.push(p.file_name.clone())
+        texts.push(p.content_id.clone())
+        texts.push(answers.base64(p.contents))
+    }
+    texts
+}
+
+test "messages are read as in Go" {
+    provide { std.sys.Host, native.Iconv } {
+        let r = answers.Report {}
+        for c in answers.read("mailmessage/messages")? { r.compare(c, message_texts(answers.bytes(c.ask[0]))) }
+        r.check()?
+    }
+}
+
+layer SameBoundary: Boundaries { fn next() -> str { "BOUNDARY" } }
+
+test "emails are written as in Go" {
+    provide { std.sys.Host, SameBoundary } {
+        let r = answers.Report {}
+        for c in answers.read("mailmessage/compose")? {
+            let from = Address { name: c.ask[0].clone(), address: c.ask[1].clone() }
+            let contents = std.bytes.of_str(c.ask[9])
+            let email = OutgoingEmail {
+                from: from.clone(), to: [Address { name: c.ask[2].clone(), address: c.ask[3].clone() }, from]
+                subject: c.ask[4].clone(), date: std.num.parse_i64(c.ask[5])?, message_id: "<a@b>"
+                body: OutgoingPart { multipart: "mixed", parts: [
+                    OutgoingPart { multipart: "alternative", parts: [plain_text(c.ask[6]), html_text(c.ask[7])] }
+                    OutgoingPart { content_type: "application/pdf", file_name: c.ask[8].clone(), body: contents.clone() }
+                    OutgoingPart { content_type: "image/png", content_id: "logo", body: contents }
+                ] }
+            }
+            r.compare(c, [std.text.from_utf8_lossy(email.formatted())])
+        }
+        r.check()?
+    }
+}

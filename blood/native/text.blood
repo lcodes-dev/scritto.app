@@ -1,0 +1,15 @@
+/// Text in the encodings used before UTF-8.
+namespace native
+
+/// The C function of text.c.
+pub shareable extern service Iconv {
+    fn decode(encoding: [u8], from: [u8], mut to: [u8]) -> i64 = "scritto_text_decode"
+}
+
+/// Reads text in an encoding that `iconv` knows, such as "CP932". `None` when it doesn't know it.
+pub fn decode_text(encoding: str, from: [u8]) -> Option<str> needs { Iconv } {
+    let to: Vec<u8> = Vec.filled(from.len() * 4 + 8, 0u8)
+    let length = Iconv.decode(encoding, from, mut to)
+    if length < 0 { return .None }
+    .Some(std.text.from_utf8_lossy(to.view_of()[0..length.to_u64()]))
+}

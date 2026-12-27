@@ -27,6 +27,8 @@ compiles, tests and renders a small window. It is safe to run again. `--check` o
   `blood pkg lock && blood pkg fetch` in `blood/` first.
 - The email renderer is `blood/emailpage`. `blood/EMAIL-RENDERER.md` says how to compare it with the Go page.
 - The pages are in `blood/screens`. `blood/PAGES.md` says how to compare them with the Go app and which ones are done.
+- When you port a Go function, compare its answers with Go's: see `blood/answers/package.blood`, and `blood/mailmessage` as the example.
+- After each task, check your code for duplicates (also of the other packages' helpers), needless complexity and dead code.
 - The Mac app, signing, the Keychain and the look on macOS can only be checked on a Mac.
 
 ## Check the code after each task

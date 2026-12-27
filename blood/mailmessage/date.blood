@@ -1,0 +1,210 @@
+namespace mailmessage
+
+/// A moment as a mail's header gives it: seconds since 1970, and the seconds that its time zone is ahead of UTC.
+@derive(Copy, Eq, Show)
+pub struct Date { pub unix: i64, pub offset: i64 }
+
+/// A piece of the ways mail writes dates. The names are those of Go's layouts.
+@derive(Copy, Eq)
+enum Piece {
+    /// "Mon"
+    Weekday
+    /// "2"
+    Day
+    /// "Jan"
+    Month
+    /// "January"
+    LongMonth
+    /// "2006" and "06"
+    Year, ShortYear
+    /// "01" and "02"
+    MonthNumber, DayNumber
+    /// "15:04" and "15:04:05"
+    Time, TimeWithSeconds
+    /// "-0700", "MST" and "Z07:00"
+    Offset, Zone, IsoOffset
+    Space, Comma, Dash, T
+}
+
+/// The ways to write a date, in the order they are tried.
+const LAYOUTS: [[Piece; 13]; 13] = [
+    [.Weekday, .Comma, .Space, .Day, .Space, .Month, .Space, .Year, .Space, .TimeWithSeconds, .Space, .Offset, .Space]
+    [.Weekday, .Comma, .Space, .Day, .Space, .Month, .Space, .Year, .Space, .TimeWithSeconds, .Space, .Zone, .Space]
+    [.Weekday, .Comma, .Space, .Day, .Space, .Month, .Space, .Year, .Space, .Time, .Space, .Offset, .Space]
+    [.Day, .Space, .Month, .Space, .Year, .Space, .TimeWithSeconds, .Space, .Offset, .Space, .Space, .Space, .Space]
+    [.Day, .Space, .Month, .Space, .Year, .Space, .TimeWithSeconds, .Space, .Zone, .Space, .Space, .Space, .Space]
+    [.Day, .Space, .Month, .Space, .Year, .Space, .Time, .Space, .Offset, .Space, .Space, .Space, .Space]
+    [.Weekday, .Comma, .Space, .Day, .Space, .Month, .Space, .ShortYear, .Space, .TimeWithSeconds, .Space, .Offset, .Space]
+    [.Day, .Space, .Month, .Space, .ShortYear, .Space, .TimeWithSeconds, .Space, .Offset, .Space, .Space, .Space, .Space]
+    [.Weekday, .Comma, .Space, .Day, .Space, .LongMonth, .Space, .Year, .Space, .TimeWithSeconds, .Space, .Offset, .Space]
+    [.Weekday, .Space, .Month, .Space, .Day, .Space, .TimeWithSeconds, .Space, .Year, .Space, .Space, .Space, .Space]
+    [.Weekday, .Comma, .Space, .Day, .Space, .Month, .Space, .Year, .Space, .TimeWithSeconds, .Space, .Space, .Space]
+    [.Day, .Space, .Month, .Space, .Year, .Space, .TimeWithSeconds, .Space, .Space, .Space, .Space, .Space, .Space]
+    [.Year, .Dash, .MonthNumber, .Dash, .DayNumber, .T, .TimeWithSeconds, .IsoOffset, .Space, .Space, .Space, .Space, .Space]
+]
+
+/// Reads a Date header as mail really writes it.
+pub fn parse_date(text: str) -> Option<Date> {
+    let cleaned = without_word_after_offset(std.text.join(without_comments(text).split_whitespace(), " "))
+    cleaned = replace_first(cleaned, " GMT", " +0000")
+    cleaned = replace_first(cleaned, " UT", " +0000")
+    cleaned = replace_first(cleaned, " UTC", " +0000")
+    cleaned = replace_first(cleaned, "+0000C", "+0000")
+    for layout in LAYOUTS { if read_as(cleaned, layout) is .Some(date) { return .Some(date) } }
+    .None
+}
+
+priv fn replace_first(text: str, from: str, to: str) -> str {
+    let .Some((first, rest)) = cut(text, from) else { return text.clone() }
+    "$first$to$rest"
+}
+
+/// Drops "(...)".
+priv fn without_comments(text: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while true {
+        let open = text.find_from("(", at) ?? { break }
+        let close = text.find_from(")", open) ?? { break }
+        out.push(text[at..open])
+        at = close + 1
+    }
+    out.push(text[at..])
+    out
+}
+
+/// "+0100 CET" is "+0100".
+priv fn without_word_after_offset(text: str) -> str {
+    let space = text.rfind(" ") ?? { return text.clone() }
+    let bytes: [u8] = text
+    if space + 1 == bytes.len() || space < 5 || (bytes[space - 5] != '+' && bytes[space - 5] != '-') { return text.clone() }
+    for i in (space - 4)..space { if !std.text.is_ascii_digit(bytes[i]) { return text.clone() } }
+    text[0..space].clone()
+}
+
+struct Reading { at: u64 = 0, day: u64 = 1, month: u64 = 1, year: i64 = 0, seconds: i64 = 0, offset: i64 = 0 }
+
+priv fn read_as(text: str, layout: [Piece]) -> Option<Date> {
+    let bytes: [u8] = text
+    let r = Reading {}
+    for piece in layout { if !r.read(bytes, piece) { return .None } }
+    if r.at != bytes.len() || r.month < 1 || r.month > 12 || r.day < 1 { return .None }
+    let year = r.year.to_i32()
+    let .Some(month) = std.time.Month.check(r.month.to_u8()) else { return .None }
+    if r.day > std.time.days_in_month(year, month).to_u64() { return .None }
+    let first = std.time.date(year, month, 1) ?? { return .None }
+    let days = std.time.days_from_civil(first) + r.day.to_i64() - 1
+    .Some(Date { unix: days * 86400 + r.seconds - r.offset, offset: r.offset })
+}
+
+const WEEKDAYS: str = "sunmontuewedthufrisat"
+const MONTHS: str = "janfebmaraprmayjunjulaugsepoctnovdec"
+const LONG_MONTHS: [str; 12] = [
+    "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"
+]
+
+/// A number of `least` to `most` digits.
+priv fn Reading.number(mut r: Reading, bytes: [u8], least: u64, most: u64) -> Option<u64> {
+    let start = r.at
+    let value: u64 = 0
+    while r.at < bytes.len() && r.at - start < most && std.text.is_ascii_digit(bytes[r.at]) {
+        value = value * 10 + (bytes[r.at] - '0').to_u64()
+        r.at += 1
+    }
+    if r.at - start < least { .None } else { .Some(value) }
+}
+
+/// The place of the next three letters in a list of such names.
+priv fn Reading.short_name(mut r: Reading, bytes: [u8], names: str) -> Option<u64> {
+    if r.at + 3 > bytes.len() { return .None }
+    for i in 0..(names.len() / 3) {
+        if std.bytes.eq_ignore_ascii_case(bytes, r.at, r.at + 3, names[(i * 3)..(i * 3 + 3)]) { r.at += 3; return .Some(i) }
+    }
+    .None
+}
+
+priv fn Reading.sign(mut r: Reading, bytes: [u8], c: u8) -> bool {
+    if r.at >= bytes.len() || bytes[r.at] != c { return false }
+    r.at += 1
+    true
+}
+
+priv fn Reading.read(mut r: Reading, bytes: [u8], piece: Piece) -> bool {
+    match piece {
+        // The rest of a short layout is spaces, which the end of the text also matches.
+        .Space => { if r.at < bytes.len() && bytes[r.at] != ' ' { return false }; while r.at < bytes.len() && bytes[r.at] == ' ' { r.at += 1 }; true }
+        .Comma => r.sign(bytes, ',')
+        .Dash => r.sign(bytes, '-')
+        .T => r.sign(bytes, 'T')
+        .Weekday => r.short_name(bytes, WEEKDAYS) is .Some(_)
+        .Day => { let .Some(n) = r.number(bytes, 1, 2) else { return false }; r.day = n; true }
+        .DayNumber => { let .Some(n) = r.number(bytes, 2, 2) else { return false }; r.day = n; true }
+        .MonthNumber => { let .Some(n) = r.number(bytes, 2, 2) else { return false }; r.month = n; true }
+        .Month => { let .Some(n) = r.short_name(bytes, MONTHS) else { return false }; r.month = n + 1; true }
+        .LongMonth => {
+            for i in 0..12 {
+                let end = r.at + LONG_MONTHS[i].len()
+                if end <= bytes.len() && std.bytes.eq_ignore_ascii_case(bytes, r.at, end, LONG_MONTHS[i]) {
+                    r.at = end
+                    r.month = i + 1
+                    return true
+                }
+            }
+            false
+        }
+        .Year => { let .Some(n) = r.number(bytes, 4, 4) else { return false }; r.year = n.to_i64(); true }
+        .ShortYear => {
+            let .Some(n) = r.number(bytes, 2, 2) else { return false }
+            r.year = n.to_i64() + if n >= 69 { 1900 } else { 2000 }
+            true
+        }
+        .Time | .TimeWithSeconds => r.time(bytes, piece == .TimeWithSeconds)
+        .Offset => r.numeric_offset(bytes, false)
+        .IsoOffset => r.sign(bytes, 'Z') || r.numeric_offset(bytes, true)
+        .Zone => r.zone(bytes)
+    }
+}
+
+priv fn Reading.time(mut r: Reading, bytes: [u8], has_seconds: bool) -> bool {
+    let .Some(hour) = r.number(bytes, 1, 2) else { return false }
+    if hour > 23 || !r.sign(bytes, ':') { return false }
+    let .Some(minute) = r.number(bytes, 2, 2) else { return false }
+    if minute > 59 { return false }
+    r.seconds = (hour * 3600 + minute * 60).to_i64()
+    if !has_seconds { return true }
+    if !r.sign(bytes, ':') { return false }
+    let .Some(second) = r.number(bytes, 2, 2) else { return false }
+    if second > 59 { return false }
+    r.seconds += second.to_i64()
+    // A fraction may follow, and doesn't count.
+    let is_fraction = r.at + 1 < bytes.len() && (bytes[r.at] == '.' || bytes[r.at] == ',') && std.text.is_ascii_digit(bytes[r.at + 1])
+    if is_fraction {
+        r.at += 1
+        while r.at < bytes.len() && std.text.is_ascii_digit(bytes[r.at]) { r.at += 1 }
+    }
+    true
+}
+
+priv fn Reading.numeric_offset(mut r: Reading, bytes: [u8], has_colon: bool) -> bool {
+    let is_behind = r.at < bytes.len() && bytes[r.at] == '-'
+    if !is_behind && !(r.at < bytes.len() && bytes[r.at] == '+') { return false }
+    r.at += 1
+    let .Some(hours) = r.number(bytes, 2, 2) else { return false }
+    if has_colon && !r.sign(bytes, ':') { return false }
+    let .Some(minutes) = r.number(bytes, 2, 2) else { return false }
+    if hours > 24 || minutes > 60 { return false }
+    let ahead = (hours * 3600 + minutes * 60).to_i64()
+    r.offset = if is_behind { -ahead } else { ahead }
+    true
+}
+
+/// An abbreviation, such as "CET". As in Go on a computer set to UTC, only UTC itself has a known offset.
+/// Go also takes a short number, such as "+00", for a zone that it doesn't know.
+priv fn Reading.zone(mut r: Reading, bytes: [u8]) -> bool {
+    if r.sign(bytes, '+') || r.sign(bytes, '-') { return r.number(bytes, 1, 9) is .Some(n) && n < 24 }
+    let start = r.at
+    while r.at < bytes.len() && r.at - start < 6 && bytes[r.at] >= 'A' && bytes[r.at] <= 'Z' { r.at += 1 }
+    let length = r.at - start
+    let name = std.text.from_utf8_lossy(bytes[start..r.at])
+    length == 3 || (length == 4 && (name.ends_with("T") || name == "WITA")) || (length == 5 && name.ends_with("T"))
+}
