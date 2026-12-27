@@ -190,7 +190,8 @@ fn bundle_bar(mut v: ui.View<Msg>, s: State, message: core.ShownMessage) {
 
 // The bar at the top.
 
-fn page_name(page: Page) -> str {
+/// A page's name on what goes back to it, or `otherwise`.
+fn page_name(page: Page, otherwise: str = "Back") -> str {
     match page {
         .Today => "Overview"
         .NewSenders => "New senders"
@@ -200,7 +201,9 @@ fn page_name(page: Page) -> str {
         .Calendar => "Calendar"
         .Notes => "Notes"
         .Settings => "Settings"
-        _ => "Back"
+        .Connections => "Connections"
+        .ClaudeCodeAndCodex => "Claude Code and Codex"
+        _ => otherwise.clone()
     }
 }
 
@@ -209,8 +212,8 @@ fn conversation_header(mut v: ui.View<Msg>, s: State, open: Conversation) {
     let screen = open.data.screen
     v.stack("header", ui.Box { h: .Fixed { pt: 55.0 } }) { mut v =>
         v.row("bar", ui.Box { h: .Fill, align: .Center, gap: 2.0, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
-            let back = if s.previous_place != "" { ("Back to ${s.previous_place}", "Back to ${s.previous_place}") } else { (page_name(s.page), "Back to the list") }
-            button(mut v, look, "back", back.0, ButtonParts { look: .Quiet, icon: "back", name: back.1, hides_label: is_narrow(v.width()), is_on_page: true }, .InConversation(.Close))
+            let (label, name, does): (str, str, Msg) = if s.previous_place() is .Some(place) { ("Back to ${place.name}", "", .GoToPreviousPlace) } else { (page_name(s.page), "Back to the list", .InConversation(.Close)) }
+            button(mut v, look, "back", label, ButtonParts { look: .Quiet, icon: "back", name, hides_label: is_narrow(v.width()), is_on_page: true }, does.clone())
             toolbar_divider(mut v, look, "divider")
             v.spacer("before find", .Fixed { pt: 8.0 }, .Fixed { pt: 1.0 })
             find_field(mut v, s, open)

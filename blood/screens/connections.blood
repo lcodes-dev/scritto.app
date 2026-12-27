@@ -5,7 +5,7 @@ fn connections(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let screen = s.settings.connections
-    settings_page(mut v, look, "Connections") { mut v =>
+    settings_page(mut v, s, "Connections") { mut v =>
         page_intro(mut v, c, "Let Claude Code and Codex help with your mail, and bring work from the tools you use into To-do. Ticking off a Todoist task ticks it off in Todoist; GitHub, Jira and Linear items open on their own page, where you can comment, close, merge or complete them.")
         section_label(mut v, look, "Connected", "${screen.connected.len() + 1}")
         card(mut v, look, "connected", CARD_RADIUS) { mut v =>

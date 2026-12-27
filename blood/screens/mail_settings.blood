@@ -5,7 +5,7 @@ fn blocked_senders(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let blocked = s.settings.screen.blocked_senders
-    settings_page(mut v, look, "Blocked senders") { mut v =>
+    settings_page(mut v, s, "Blocked senders") { mut v =>
         card(mut v, look, "blocked", CARD_RADIUS) { mut v =>
             for i in 0..blocked.len() {
                 let address = blocked[i]
@@ -26,7 +26,7 @@ fn rules(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let rows = s.settings.rules
-    settings_page(mut v, look, "Rules") { mut v =>
+    settings_page(mut v, s, "Rules") { mut v =>
         v.col("intro", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 8.0, bottom: 0.0 } }) { mut v =>
             paragraph(mut v, "text", "Rules run on new mail as soon as Scritto downloads it, while the app is open.", Ink { size: 13.0, color: c.muted_foreground })
         }
@@ -132,7 +132,7 @@ fn sender_addresses(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let p = s.settings
-    settings_page(mut v, look, "Addresses and signatures") { mut v =>
+    settings_page(mut v, s, "Addresses and signatures") { mut v =>
         let form: u64 = 0
         for ix in 0..p.sender_accounts.len() {
             let account = p.sender_accounts[ix]

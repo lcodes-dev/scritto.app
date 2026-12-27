@@ -5,7 +5,8 @@
 /// With a link, an email to its address opens, in the window of the Scritto that runs already if there is one.
 /// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
 /// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
-/// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
+/// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up|tab|LETTER`,
+/// or `--key ctrl+LETTER`.
 namespace scrittoapp
 
 @derive(std.Json)
@@ -19,7 +20,6 @@ struct Demo {
     @std.Json(default: true) suggestions: Vec<core.FilterSuggestion>
     @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
     @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
-    @std.Json(rename: "previousPlace", default: true) previous_place: str
     @std.Json(default: true) conversation: Option<screens.ConversationData>
     @std.Json(default: true) confirmation: Option<screens.ActionResult>
     @std.Json(default: true) todo: Option<core.TodoScreen>
@@ -149,7 +149,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
             page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? screens.SidebarScreen.default(), licence: demo.licence ?? screens.LicenceScreen.default(), toast: demo.confirmation.clone()
             today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
             filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
-            previous_place: demo.previous_place.clone(), today_date: std.time.Date { year: 2026, month: 12, day: 23 }
+            today_date: std.time.Date { year: 2026, month: 12, day: 23 }
             conversation: if demo.conversation is .Some(open) { .Some(screens.Conversation.of(open)) } else { .None }
             todo: screens.TodoPage {
                 screen: demo.todo ?? core.TodoScreen.default(), list_id: demo.todo_list_id.clone(), meaning: demo.typed_todo ?? core.TypedTodo.default()
@@ -212,7 +212,8 @@ fn key_named(name: str) -> ui.KeyIn {
         "backspace" => .Backspace
         "down" => .Down
         "up" => .Up
-        _ => .Tab
+        "tab" => .Tab
+        letter => .Char { ch: std.bytes.of_str(letter)[0].to_u32() }
     }
 }
 
@@ -236,7 +237,7 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
         "--release" => scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
         "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)
         "--type" => scene.input_with(mut s, .Commit { text: what.clone() }, screens.draw, screens.on)
-        _ => scene.input_with(mut s, .Key { key: key_named(what) }, screens.draw, screens.on)
+        _ => scene.input_with(mut s, .Key { key: key_named(what.replace("ctrl+", "")), mods: ui.Mods { cmd: what.starts_with("ctrl+") } }, screens.draw, screens.on)
     }
 }
 

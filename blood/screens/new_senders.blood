@@ -7,7 +7,7 @@ fn new_senders(mut v: ui.View<Msg>, s: State) {
     let senders = s.today.new_senders
     let total = s.senders_decided + senders.len()
     v.col("new senders", ui.Box { h: .Fill }) { mut v =>
-        page_header(mut v, look, "New senders", if senders.len() == 0 { "" } else { "${s.senders_decided + 1} of $total" }) { mut _v => }
+        page_header(mut v, s, "New senders", if senders.len() == 0 { "" } else { "${s.senders_decided + 1} of $total" }) { mut _v => }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             column(mut v, "senders", 24.0, 40.0) { mut v =>
                 if senders.len() == 0 {

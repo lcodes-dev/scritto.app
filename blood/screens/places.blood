@@ -1,0 +1,89 @@
+/// The places the back arrow goes to: where the person was before they opened something linked to what showed.
+namespace screens
+
+/// A page and what is open on it.
+@derive(Eq)
+struct Place { page: Page, conversation_id: str = "", item_id: str = "", name: str = "" }
+
+/// `opened` isn't known until what was asked for shows.
+struct PlaceChange { before: Place, opened: Option<Place> = .None }
+
+const LONGEST_PLACE_NAME: u64 = 40
+
+fn State.place(s: State) -> Place {
+    let place = Place { page: s.page }
+    let title = ""
+    if s.page == .Todo && s.todo.open is .Some(open) {
+        place.item_id = open.detail.todo_id.clone()
+        title = open.detail.title.clone()
+    }
+    if s.page == .Calendar && s.calendar.open is .Some(open) {
+        place.item_id = open.detail.event_id.clone()
+        title = open.detail.title.clone()
+    }
+    if s.page == .Notes && s.open_note.detail.note_id != "" {
+        place.item_id = s.open_note.detail.note_id.clone()
+        title = s.open_note.detail.title.clone()
+    }
+    if s.conversation is .Some(open) {
+        place.conversation_id = open.data.screen.conversation_id.clone()
+        title = open.data.screen.subject.clone()
+    }
+    place.name = if title != "" { core.shortened(title, LONGEST_PLACE_NAME) } else { page_name(s.page, "the last page") }
+    place
+}
+
+/// Remembers the place when `msg` opens something linked to it.
+fn State.remember_place(mut s: State, msg: Msg) {
+    let place = s.place()
+    let in_conversation = place.conversation_id != ""
+    let is_linked = match msg {
+        .InConversation(.OpenLinked { .. }) => true
+        .OpenEvent(_) => in_conversation || (place.item_id != "" && s.page != .Calendar)
+        .OpenNote(_) => in_conversation || (place.item_id != "" && s.page != .Notes)
+        .OpenConversation(_) => !in_conversation && place.item_id != ""
+        _ => false
+    }
+    if !is_linked { return }
+    if s.previous_place() is .None { s.places = [] }
+    s.places.push(PlaceChange { before: move place })
+}
+
+/// Learns what a linked thing opened as. Returns whether it did.
+fn State.note_opened_place(mut s: State) -> bool {
+    let count = s.places.len()
+    if count == 0 || s.places[count - 1].opened is .Some(_) { return false }
+    let place = s.place()
+    if place == s.places[count - 1].before { return false }
+    s.places[count - 1].opened = .Some(move place)
+    true
+}
+
+/// Where the back arrow goes, while what was opened still shows.
+fn State.previous_place(s: State) -> Option<Place> {
+    let count = s.places.len()
+    if count > 0 && s.places[count - 1].opened == .Some(s.place()) { .Some(s.places[count - 1].before.clone()) } else { .None }
+}
+
+/// What opens the previous place again.
+fn State.take_previous_place(mut s: State) -> Vec<Msg> {
+    let .Some(place) = s.previous_place() else { return [] }
+    let _ = s.places.pop() catch { std.NotFound { .. } => return [] }
+    let steps: Vec<Msg> = [.GoTo(place.page)]
+    if place.item_id != "" {
+        let id = place.item_id.clone()
+        steps.push(match place.page { .Todo => .OpenTodo(id), .Calendar => .OpenEvent(id), _ => .OpenNote(id) })
+    }
+    if place.conversation_id != "" { steps.push(.OpenConversation(place.conversation_id.clone())) }
+    steps
+}
+
+/// The arrow back, at the left of a page's title.
+fn back_arrow(mut v: ui.View<Msg>, s: State) {
+    let .Some(place) = s.previous_place() else { return }
+    let c = s.look.colors
+    let style = v.style(row_style(c.background, c.hover, RADIUS))
+    v.row("back to place", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, s.look, "icon", "back", 17.0, c.foreground) }
+    v.on_click(.GoToPreviousPlace)
+    named(mut v, "Back to ${place.name}")
+}

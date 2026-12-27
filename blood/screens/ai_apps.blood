@@ -80,7 +80,7 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let screen = s.settings.ai_apps
-    settings_page(mut v, look, "Claude Code and Codex") { mut v =>
+    settings_page(mut v, s, "Claude Code and Codex") { mut v =>
         v.col("intro", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 0.0, bottom: 4.0 } }) { mut v =>
             paragraph(mut v, "text", "Ask Claude Code or Codex to handle your mail from the terminal. What they make waits here for you to review.", Ink { size: 13.5, color: c.muted_foreground })
         }

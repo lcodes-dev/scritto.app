@@ -45,7 +45,7 @@ fn calendar_page(mut v: ui.View<Msg>, s: State) {
     let screen = page.screen
     let style = v.style(ui.Style { bg: .Some(c.card) })
     v.col("calendar", ui.Box { h: .Fill }) { mut v =>
-        page_header_with_tools(mut v, look, screen.title, "") { mut v =>
+        page_header_with_tools(mut v, s, screen.title, "") { mut v =>
             button(mut v, look, "today", "Today", ButtonParts { is_on_page: true }, .InCalendar(.ShowDay(screen.today.clone())))
             button(mut v, look, "previous", "Previous", ButtonParts { icon: "back", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.previous_day.clone())))
             button(mut v, look, "next", "Next", ButtonParts { icon: "next", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.next_day.clone())))

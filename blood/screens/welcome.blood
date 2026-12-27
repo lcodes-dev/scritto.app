@@ -85,7 +85,7 @@ fn days_left(days: u64) -> str { "${counted(days, "day")} left" }
 
 /// The page during the trial, to type the key that was bought.
 fn licence(mut v: ui.View<Msg>, s: State) {
-    settings_page(mut v, s.look, "Licence") { mut v =>
+    settings_page(mut v, s, "Licence") { mut v =>
         licence_intro(mut v, s.look.colors, "${days_left(s.licence.trial_days_left ?? 0)} in your free trial. Bought a licence? Type the key from the email you got after buying, to keep Scritto.", 0.0)
         licence_key(mut v, s, true)
     }
