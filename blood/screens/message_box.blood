@@ -1,0 +1,213 @@
+/// One email in a conversation: folded to a line, or open with its warnings, attachments, meeting, text and buttons.
+namespace screens
+
+/// The size of an email's text, open or folded.
+const EMAIL_TEXT: f32 = 13.5
+
+/// A press on the names shows everyone's address in their place, or hides it. The rest of the top folds the email.
+fn message_box(mut v: ui.View<Msg>, look: Look, open: Conversation, message: ConversationMessage) {
+    let c = look.colors
+    let read = open.read(message.message_id)
+    let fold = ConversationMsg.ToggleMessage(message.message_id.clone())
+    let shows_addresses = read is .Some(_) && open.data.with_addresses.any { id => id == message.message_id }
+    let is_dimmed = open.data.dimmed.any { id => id == message.message_id }
+    let place = v.style(ui.Style { opacity: if is_dimmed { faded_opacity(c, 0.35) } else { 1.0 }, group_opacity: is_dimmed })
+    v.col(message.message_id, ui.Box { style: place }) { mut v =>
+        card(mut v, look, "card", CARD_RADIUS) { mut v =>
+            v.row("top", ui.Box {}) { mut v =>
+                v.row("avatar", ui.Box { w: .Hug, pad: ui.Insets { left: 20.0, right: 12.0, top: 14.0, bottom: 12.0 } }) { mut v => sender_avatar(mut v, look, "round", message.sender_name, 34.0, if read is .Some(shown) { shown.brand_logo.clone() } else { .None }) }
+                v.on_click(.InConversation(fold.clone()))
+                v.describe_click_label("${if message.is_unread { "Unread. " } else { "" }}${message.sender_name}, ${message.time_label}${if read is .Some(_) { ", open" } else { "" }}")
+                v.col("words", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 14.0, bottom: 0.0 } }) { mut v =>
+                    message_names(mut v, look, message, read, shows_addresses)
+                    match read {
+                        .Some(shown) => message_recipients(mut v, look, message, shown, shows_addresses)
+                        .None => {
+                            v.col("preview", ui.Box { gap: 4.0, pad: ui.Insets { left: 0.0, right: 20.0, top: 2.0, bottom: 12.0 } }) { mut v =>
+                                words_filling(mut v, "text", message.preview, Ink { size: EMAIL_TEXT, color: c.muted_foreground })
+                                if message.attachment_names.len() > 0 { attachment_pills(mut v, look, message) }
+                            }
+                            v.on_click(.InConversation(fold.clone()))
+                            v.describe_click_label(message.preview)
+                        }
+                    }
+                }
+            }
+            if read is .Some(shown) { open_message(mut v, look, open, shown) }
+        }
+    }
+}
+
+fn message_names(mut v: ui.View<Msg>, look: Look, message: ConversationMessage, read: Option<ShownMessage>, shows_addresses: bool) {
+    let c = look.colors
+    let name = message.sender_name.clone()
+    if shows_addresses && read is .Some(shown) {
+        for line in shown.address_lines { if line.label == "From" { name = std.text.join(line.people, ", ") } }
+    }
+    v.row("names", ui.Box { align: .Center }) { mut v =>
+        toggle_addresses(mut v, c, "name", message.message_id, shows_addresses, 0.0) { mut v =>
+            v.row("name", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                if message.is_unread { dot(mut v, "dot", 8.0, c.primary) }
+                words(mut v, "text", name, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
+            }
+        }
+        v.row("rest", ui.Box { align: .Center, justify: .End, gap: 6.0, pad: ui.Insets { left: 12.0, right: 20.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+            if read is .Some(shown) && shown.sender_is_verified {
+                icon(mut v, look, "verified", "verified", 14.0, c.primary)
+            }
+            if message.attachment_names.len() > 0 { icon(mut v, look, "attachment", "attachment", 13.0, c.faint) }
+            words(mut v, "time", if read is .Some(_) { message.date_label } else { message.time_label }, Ink { size: 12.0, color: c.faint })
+        }
+        v.on_click(.InConversation(.ToggleMessage(message.message_id.clone())))
+        v.describe_click_label(if read is .Some(_) { "Fold" } else { "Open" })
+    }
+}
+
+/// "to Anna Ferri", or a line for each of To and Cc with everyone's address.
+fn message_recipients(mut v: ui.View<Msg>, look: Look, message: ConversationMessage, shown: ShownMessage, shows_addresses: bool) {
+    let c = look.colors
+    v.row("recipients", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 2.0, bottom: 12.0 } }) { mut v =>
+        toggle_addresses(mut v, c, "people", message.message_id, shows_addresses, 2.0) { mut v =>
+            if !shows_addresses { words(mut v, "to", "to ${message.recipients}", Ink { size: EMAIL_TEXT, color: c.muted_foreground }) }
+            else { for line in shown.address_lines { if line.label != "From" { words(mut v, line.label, "${line.label.lower()} ${std.text.join(line.people, ", ")}", Ink { size: 13.0, color: c.muted_foreground }) } } }
+        }
+        v.rect("rest", ui.Box { h: .Fixed { pt: 18.0 }, style: v.style(ui.Style { bg: .Some(ui.Color.clear()) }) })
+        v.on_click(.InConversation(.ToggleMessage(message.message_id.clone())))
+        v.describe_click_label("Fold")
+    }
+}
+
+/// The names in an email's top. Their hover color reaches 4 points further on both sides.
+@inline
+fn toggle_addresses(mut v: ui.View<Msg>, c: Palette, key: str, message_id: str, shows_addresses: bool, gap: f32, names: |mut ui.View<Msg>| -> ()) {
+    let style = v.style(row_style(c.card, c.hover, 6.0))
+    v.col(key, ui.Box { w: .Hug, gap, style }) { mut v => names(mut v) }
+    v.on_click(.InConversation(.ToggleAddresses(message_id.clone())))
+    v.describe_click_label(if shows_addresses { "Hide the addresses" } else { "Show the addresses" })
+}
+
+fn open_message(mut v: ui.View<Msg>, look: Look, open: Conversation, message: ShownMessage) {
+    let c = look.colors
+    let id = message.message_id
+    v.col("open", ui.Box { gap: 12.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 0.0, bottom: 14.0 } }) { mut v =>
+        if message.phishing_hints.len() > 0 { phishing_warning(mut v, look, message.phishing_hints) }
+        if message.attachment_names.len() > 0 { attachment_cards(mut v, look, message, reading_width(page_width(mut v)) - 42.0) }
+        if message.has_remote_images { remote_images_bar(mut v, look, message) }
+        if open.email_at(id) is .Some(ix) { email_text(mut v, c, open.emails[ix], ix) }
+        if message.meeting is .Some(meeting) { meeting_card(mut v, look, meeting) }
+        v.col("buttons", ui.Box { gap: 10.0 }) { mut v =>
+            line(mut v, "line", c.border)
+            v.row("row", ui.Box { gap: 4.0 }) { mut v =>
+                button(mut v, look, "reply", "Reply", ButtonParts { look: .Quiet, icon: "reply", name: "Reply to this email" }, .InConversation(.Reply { message_id: id.clone(), to_everyone: false }))
+                button(mut v, look, "reply all", "Reply all", ButtonParts { look: .Quiet, name: "Reply to everyone on this email" }, .InConversation(.Reply { message_id: id.clone(), to_everyone: true }))
+                button(mut v, look, "forward", "Forward", ButtonParts { look: .Quiet, icon: "forward", name: "Forward this email" }, .InConversation(.Forward(id.clone())))
+            }
+        }
+    }
+}
+
+/// The email itself. Passages that something was made from have a line of color under them.
+fn email_text(mut v: ui.View<Msg>, c: Palette, email: OpenEmail, ix: u64) {
+    let colors = emailview.Colors { selection: tint(c.card, c.selection), line: ui.Color.srgb(128, 128, 128, 0.6) }
+    let mark = tint(c.card, c.selection.scale_alpha(0.7))
+    emailview.draw(mut v, "email", email.shown, colors) { mut v =>
+        for places in email.linked_places {
+            for r in places { emailview.fill(mut v, emailpage.Rect { x: r.x, y: r.y + r.height * 0.58, width: r.width, height: r.height * 0.3 }, mark) }
+        }
+    }
+    let is_selecting = email.shown.is_selecting()
+    v.on_input { move e =>
+        match emailview.pointer_of(e) {
+            .Some(pointer) => if is_selecting || !(pointer is .Drag { .. }) { .Send(.InConversation(.OnEmail { ix, pointer })) } else { .Pass }
+            .None => .Pass
+        }
+    }
+}
+
+fn phishing_warning(mut v: ui.View<Msg>, look: Look, hints: [str]) {
+    let c = look.colors
+    let style = bordered(mut v, c.warn_soft, tint(c.warn_soft, c.warn.with_alpha(0.4)), RADIUS)
+    v.col("warning", ui.Box { gap: 4.0, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
+        v.row("title", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            icon(mut v, look, "icon", "warning", 15.0, c.warn)
+            words_filling(mut v, "text", "This email may not be from who it says", Ink { size: 13.0, color: c.foreground, face: SEMIBOLD })
+        }
+        for i in 0..hints.len() {
+            v.row_at("hint", i, ui.Box { pad: ui.Insets { left: 23.0, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v => paragraph(mut v, "text", hints[i], Ink { size: 12.5, color: c.muted_foreground }) }
+        }
+    }
+}
+
+/// Pictures from other websites wait until asked for, as they can tell the sender the email was read.
+fn remote_images_bar(mut v: ui.View<Msg>, look: Look, message: ShownMessage) {
+    let c = look.colors
+    let style = bordered(mut v, c.background, c.border, RADIUS)
+    v.row("images", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
+        icon(mut v, look, "icon", "image", 15.0, c.muted_foreground)
+        words_filling(mut v, "text", "Images are hidden, so the sender can't tell you opened this.", Ink { size: 12.5, color: c.muted_foreground })
+        button(mut v, look, "load", "Load images", ButtonParts { icon: "image" }, .InConversation(.LoadImages(message.message_id.clone())))
+        button(mut v, look, "always", "Always for ${message.sender_name}", ButtonParts { look: .Quiet, is_on_page: true }, .InConversation(.AlwaysLoadImages(message.message_id.clone())))
+    }
+}
+
+/// A meeting the email invites to. Someone who is invited answers it, and others can put it in their calendar.
+fn meeting_card(mut v: ui.View<Msg>, look: Look, meeting: MeetingInEmail) {
+    let c = look.colors
+    let style = bordered(mut v, c.background, c.border, RADIUS)
+    let quiet = ButtonParts { look: .Quiet, is_on_page: true }
+    let show_event = Msg.OpenEvent(meeting.event_id.clone())
+    v.row("meeting", ui.Box { w: .Hug, gap: 12.0, align: .Center, pad: ui.Insets { left: 13.0, right: 9.0, top: 9.0, bottom: 9.0 }, style }) { mut v =>
+        icon(mut v, look, "icon", "calendar", 15.0, c.primary)
+        v.col("words", ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
+            words(mut v, "title", meeting.title, Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+            words(mut v, "detail", if meeting.location == "" { meeting.when_label } else { "${meeting.when_label} · ${meeting.location}" }, Ink { size: 12.0, color: c.muted_foreground })
+        }
+        if meeting.is_cancelled {
+            v.row("state", ui.Box { w: .Hug, pad: ui.Insets { left: 8.0, right: 4.0, top: 0.0, bottom: 0.0 } }) { mut v => words(mut v, "text", "Cancelled", Ink { size: 12.5, color: c.destructive }) }
+            if meeting.event_id != "" { button(mut v, look, "remove", "Remove from calendar", quiet, .InConversation(.DeleteEvent(meeting.event_id.clone()))) }
+        } else if meeting.can_answer {
+            for (label, answer) in [("Accept", "accepted"), ("Maybe", "tentative"), ("Decline", "declined")] {
+                let parts = if answer == meeting.answer { ButtonParts { look: .Soft, icon: "done" } } else { ButtonParts {} }
+                button(mut v, look, label, label, parts, .InConversation(.Answer { invitation_id: meeting.invitation_id.clone(), answer: answer.clone() }))
+            }
+            if meeting.is_in_calendar && meeting.event_id != "" { button(mut v, look, "open", "Open", quiet, show_event.clone()) }
+        } else if meeting.is_in_calendar {
+            v.row("state", ui.Box { w: .Hug, gap: 6.0, align: .Center, pad: ui.Insets { left: 8.0, right: 4.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+                icon(mut v, look, "icon", "done", 14.0, c.ok)
+                words(mut v, "text", if meeting.calendar_name == "" { "In your calendar" } else { "In ${meeting.calendar_name}" }, Ink { size: 12.5, color: c.ok })
+            }
+            if meeting.event_id != "" { button(mut v, look, "open", "Open", quiet, show_event.clone()) }
+        } else {
+            button(mut v, look, "add", "Add", ButtonParts { look: .Primary, icon: "add", name: "Add to calendar" }, .Act(.AddInvitation(meeting.invitation_id.clone())))
+            button(mut v, look, "ignore", "Ignore", quiet, .InConversation(.IgnoreInvitation(meeting.invitation_id.clone())))
+        }
+    }
+}
+
+/// A reply whose Send was pressed, in the conversation right away: on its way, or not sent, with what went wrong.
+fn outgoing_box(mut v: ui.View<Msg>, look: Look, reply: OutgoingReply) {
+    let c = look.colors
+    let failed = reply.problem != ""
+    let (state, state_icon, color) = if failed { ("Not sent", "warning", c.destructive) } else { ("Sending…", "sync", c.faint) }
+    let style = v.style(ui.Style { bg: .Some(c.card), border: .Some(if failed { c.destructive } else { c.border }), border_w: 1.0, radius: CARD_RADIUS })
+    v.row(reply.draft_id, ui.Box { gap: 12.0, pad: ui.Insets { left: 21.0, right: 21.0, top: 15.0, bottom: 13.0 }, style }) { mut v =>
+        avatar(mut v, "avatar", "Me", 34.0)
+        v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+            v.row("top", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                words_filling(mut v, "name", "Me", Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
+                icon(mut v, look, "icon", state_icon, 13.0, color)
+                words(mut v, "state", state, Ink { size: 12.0, color })
+            }
+            paragraph(mut v, "preview", if reply.preview == "" { "to ${reply.recipients}" } else { reply.preview }, Ink { size: 13.5, color: c.muted_foreground })
+            if failed {
+                v.col("problem", ui.Box { gap: 8.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 6.0, bottom: 0.0 } }) { mut v =>
+                    paragraph(mut v, "text", reply.problem, Ink { size: 12.5, color: c.destructive })
+                    v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
+                        button(mut v, look, "again", "Try again", ButtonParts { look: .Confirm }, .InConversation(.TryAgain(reply.draft_id.clone())))
+                        button(mut v, look, "edit", "Edit", ButtonParts { look: .Quiet }, .InConversation(.EditDraft(reply.draft_id.clone())))
+                    }
+                }
+            }
+        }
+    }
+}

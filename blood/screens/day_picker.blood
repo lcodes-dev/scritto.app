@@ -1,0 +1,78 @@
+/// A month to pick a day in, and a time of day.
+namespace screens
+
+/// A picked day and time, and the month that shows.
+@derive(Copy)
+pub struct DayAndTime {
+    pub day: Option<std.time.Date> = .None
+    /// Minutes since midnight.
+    pub minutes: i64 = 540
+    /// How many months from today's the shown one is.
+    pub months_away: i64 = 0
+}
+
+fn DayAndTime.show_month(mut d: DayAndTime, by: i64) { d.months_away += by }
+
+fn day_picker(mut v: ui.View<Msg>, look: Look, picked: DayAndTime, today: std.time.Date) {
+    let c = look.colors
+    let first = std.time.add_months(std.time.add_days(today, 1 - today.day.to_i64()), picked.months_away)
+    let chosen = std.time.days_from_civil(picked.day ?? today)
+    v.col("days", ui.Box { gap: 2.0 }) { mut v =>
+        v.row("month", ui.Box { align: .Center, gap: 4.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 4.0 } }) { mut v =>
+            month_button(mut v, look, "back", "Month before", -1)
+            words_filling(mut v, "name", "${std.time.month_long(first.month)} ${first.year}", Ink { size: 14.0, color: c.foreground, face: BOLD, align: .Center })
+            month_button(mut v, look, "next", "Month after", 1)
+        }
+        v.row("weekdays", ui.Box {}) { mut v =>
+            for name in ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] {
+                v.row(name, ui.Box { w: .Fixed { pt: 32.0 }, justify: .Center }) { mut v => words(mut v, "text", name, Ink { size: 11.0, color: c.muted_foreground }) }
+            }
+        }
+        let start = std.time.days_from_civil(first) - days_after_sunday(first)
+        for week in 0..6u64 {
+            v.row_at("week", week, ui.Box {}) { mut v =>
+                for i in 0..7u64 {
+                    let number = start + (week * 7 + i).to_i64()
+                    let day = std.time.civil_from_days(number)
+                    let is_chosen = number == chosen && (picked.day is .Some(_) || picked.months_away == 0)
+                    let base = row_style(c.card, c.hover, RADIUS)
+                    let style = v.style(if is_chosen { ui.Style { bg: .Some(c.primary), hover_bg: .Some(c.primary), ..base } } else { base })
+                    let color = if is_chosen { c.primary_foreground } else if day.month == first.month { c.foreground } else { c.muted_foreground }
+                    v.row_at("day", i, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => words(mut v, "text", "${day.day.to_u64()}", Ink { size: 14.0, color }) }
+                    v.on_click(.InConversation(.PickDay(day)))
+                }
+            }
+        }
+    }
+}
+
+fn days_after_sunday(day: std.time.Date) -> i64 { (std.time.days_from_civil(day) + 4) % 7 }
+
+fn month_button(mut v: ui.View<Msg>, look: Look, name: str, label: str, by: i64) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.muted), border: .Some(c.border), border_w: 1.0, radius: RADIUS })
+    v.row(name, ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", name, 14.0, c.foreground) }
+    v.on_click(.InConversation(.ShowMonth(by)))
+    v.describe_click_label(label)
+}
+
+/// Hours, minutes and half of the day. A click moves one on, by a quarter for the minutes.
+fn time_picker(mut v: ui.View<Msg>, look: Look, minutes: i64) {
+    let c = look.colors
+    let style = bordered(mut v, c.card, c.border, RADIUS)
+    let hour = minutes / 60
+    let minute = minutes % 60
+    v.row("clock", ui.Box { w: .Hug, align: .Center, pad: ui.Insets.xy(9.0, 7.0), style }) { mut v =>
+        time_part(mut v, c, "hour", "${(hour + 11) % 12 + 1}", 60)
+        v.row("colon", ui.Box { w: .Hug, pad: ui.Insets.xy(1.0, 0.0) }) { mut v => words(mut v, "text", ":", Ink { size: 14.0, color: c.muted_foreground }) }
+        time_part(mut v, c, "minute", if minute < 10 { "0$minute" } else { "$minute" }, 15)
+        v.spacer("space", .Fixed { pt: 4.0 }, .Fixed { pt: 1.0 })
+        time_part(mut v, c, "half", if hour < 12 { "AM" } else { "PM" }, 720)
+    }
+}
+
+fn time_part(mut v: ui.View<Msg>, c: Palette, key: str, text: str, step: i64) {
+    let style = v.style(row_style(c.card, c.hover, 4.0))
+    v.row(key, ui.Box { w: .Hug, pad: ui.Insets.xy(2.0, 0.0), style }) { mut v => words(mut v, "text", text, Ink { size: 14.0, color: c.foreground }) }
+    v.on_click(.InConversation(.ChangeTime { minutes: step }))
+}

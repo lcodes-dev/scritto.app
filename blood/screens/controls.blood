@@ -20,6 +20,10 @@ fn column(mut v: ui.View<Msg>, key: str, top: f32, bottom: f32, inside: |mut ui.
     }
 }
 
+fn bundle_icon(id: str) -> str { if id == "notifications" { "bell" } else { "newsletter" } }
+
+fn bundle_name(id: str) -> str { if id == "notifications" { "Notifications" } else { "Newsletters" } }
+
 /// The small grey label above a group of rows.
 fn section_label(mut v: ui.View<Msg>, look: Look, text: str) {
     group_title(mut v, text, Ink { size: 13.0, color: look.colors.muted_foreground, face: MEDIUM })
@@ -88,6 +92,68 @@ fn menu(mut v: ui.View<Msg>, look: Look, key: str, place: MenuPlace, inside: |mu
 fn menu_title(mut v: ui.View<Msg>, look: Look, text: str) {
     v.row("title $text", ui.Box { pad: ui.Insets { left: 8.0, right: 8.0, top: 6.0, bottom: 4.0 } }) { mut v =>
         words(mut v, "text", text, Ink { size: 12.0, color: look.colors.muted_foreground, face: MEDIUM })
+    }
+}
+
+/// A row of a menu, with something said about it on the right.
+fn menu_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, move msg: Msg) {
+    let c = look.colors
+    let style = v.style(row_style(c.card, c.hover, 6.0))
+    v.row("row $name", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
+        words_filling(mut v, "name", name, Ink { size: 13.0, color: c.foreground })
+        if detail != "" { words(mut v, "detail", detail, Ink { size: 12.0, color: c.faint }) }
+    }
+    v.on_click(move msg)
+    v.describe_click_label(if detail == "" { name } else { "$name, $detail" })
+}
+
+fn menu_divider(mut v: ui.View<Msg>, look: Look, key: str) {
+    v.col(key, ui.Box { pad: ui.Insets.all(4.0) }) { mut v => line(mut v, "line", look.colors.border) }
+}
+
+/// Where the field of the header's menu is, to give it the keyboard.
+fn menu_field_id(menu: str) -> ui.Id {
+    let id = ui.Id.root()
+    let path: [view str; 10] = ["window", "page", "conversation", "header", menu, "down", "panel", "field place", "field", "typed"]
+    for name in path { id = id.child(name) }
+    id
+}
+
+/// The field at the top of a menu, which has the keyboard when the menu opens.
+fn menu_field(mut v: ui.View<Msg>, s: State, hint: str, move enter: Msg) {
+    let c = s.look.colors
+    let style = bordered(mut v, c.background, c.ring, RADIUS)
+    v.col("field place", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 4.0 } }) { mut v =>
+        v.row("field", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
+            field_input(mut v, s.look, "typed", hint, s.menu_text, FieldLook { size: 13.0, height: 28.0 }, .Menu)
+            v.on_key(.Enter, ui.Mods {}, move enter)
+            v.on_key(.Escape, ui.Mods {}, .CloseMenu)
+        }
+    }
+}
+
+fn toolbar_divider(mut v: ui.View<Msg>, look: Look, key: str) {
+    v.row(key, ui.Box { w: .Fixed { pt: 13.0 }, justify: .Center }) { mut v =>
+        let style = v.style(ui.Style { bg: .Some(look.colors.border) })
+        v.rect("line", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 20.0 }, style })
+    }
+}
+
+/// Things beside each other, on as many rows as they need in `room` points.
+@inline
+fn wrapped(mut v: ui.View<Msg>, key: str, widths: [f32], room: f32, gap: f32, one: |mut ui.View<Msg>, u64| -> ()) {
+    v.col(key, ui.Box { gap }) { mut v =>
+        let first: u64 = 0
+        while first < widths.len() {
+            let end = first + 1
+            let used = widths[first]
+            while end < widths.len() && used + gap + widths[end] <= room {
+                used += gap + widths[end]
+                end += 1
+            }
+            v.row_at("row", first, ui.Box { gap, align: .Center }) { mut v => for i in first..end { one(mut v, i) } }
+            first = end
+        }
     }
 }
 

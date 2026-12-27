@@ -62,7 +62,7 @@ pub fn Shown.close(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
 priv fn Shown.redraw(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
     s.drawing = s.page.draw(s.email, s.theme)
     s.close(mut sh)
-    for p in s.drawing.pictures { s.images.push(uploaded(p, mut sh)) }
+    for p in s.drawing.pictures { s.images.push(if p.is_missing { ui.ImageId.none() } else { uploaded(p.address, mut sh) }) }
     s.fits = [s.fit_of(t.font, sh) for t in s.drawing.texts]
     s.letters = [s.places_of_letters(t, sh) for t in s.drawing.texts]
 }
@@ -90,9 +90,18 @@ priv fn Shown.places_of_letters(s: Shown, t: emailpage.DrawnText, sh: ui.Window)
     places
 }
 
-priv fn uploaded(p: emailpage.DrawnPicture, mut sh: ui.Window) -> ui.ImageId needs { ui.WindowHost } {
-    if p.is_missing { return ui.ImageId.none() }
-    let .Some(data) = emailpage.data_of(p.address, 20_000_000) else { return ui.ImageId.none() }
+/// How many pixels wide a picture made of lines is drawn.
+const SVG_WIDTH: u64 = 128
+
+/// Puts the picture that a data address holds in the window. None when it can't be read.
+pub fn uploaded(address: str, mut sh: ui.Window) -> ui.ImageId needs { ui.WindowHost } {
+    let .Some(data) = emailpage.data_of(address, 20_000_000) else { return ui.ImageId.none() }
+    if address.starts_with("data:image/svg") {
+        return try {
+            let drawn = svg.render(data, SVG_WIDTH, 0)?
+            sh.upload_image(drawn.pixels, drawn.width, drawn.height)
+        } catch { _ => ui.ImageId.none() }
+    }
     try {
         let picture = image.decode(data, image.Caps.default())?
         sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64())
@@ -124,6 +133,7 @@ pub fn Shown.answer(mut s: Shown, pointer: Pointer, mut sh: ui.Window) -> Asked 
             s.to = s.spot_at(x, y, sh)
         }
         .Release { x, y } => {
+            if !s.is_pressed { return .Nothing }
             s.is_pressed = false
             if s.to == s.from { return s.click(x, y, mut sh) }
         }
@@ -151,6 +161,9 @@ priv fn Shown.click(mut s: Shown, x: f32, y: f32, mut sh: ui.Window) -> Asked ne
         .None => .Nothing
     }
 }
+
+/// Whether the pointer is down on the email, so that its moves select text.
+pub fn Shown.is_selecting(s: Shown) -> bool { s.is_pressed }
 
 pub fn Shown.unselect(mut s: Shown) {
     s.from = .None

@@ -21,18 +21,22 @@ pub enum Action {
 @derive(Eq)
 pub enum Ask { OpenLink(str), PickPictures, PasteFiles }
 
-/// The fields to write in, and the menus, of which one can be open.
+/// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
 @derive(Copy, Eq)
-pub enum FieldName { Filter, Notes, To, Cc, Bcc, Subject }
+pub enum FieldName { Search, Menu, Notes, To, Cc, Bcc, Subject }
 
+/// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Sender, Reminder }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
     OpenLaterMenu(str), OpenPalette, WriteEmail, Reply(str), Join(str), CheckForNewMail, Act(Action), Undo, DismissToast
     Typed(FieldName, ui.FieldChange), OpenMenu(Menu), CloseMenu, Export(str)
-    ToggleUnread, ToggleDone, ToggleSpam, Suggest(FilterSuggestion), MoveHighlight(i64), RemoveFilter(u64), ClearFilters
+    ToggleUnread, ToggleDone, ToggleSpam
+    /// For the search field that shows: the open conversation's, or else the page's.
+    Search(SearchMsg)
+    InConversation(ConversationMsg)
     StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
     InEmail(TextMsg), Write(WriteMsg)
 }
@@ -50,11 +54,13 @@ pub struct State {
     pub inbox: InboxScreen
     pub filters: InboxFilters
     pub archived_account: Option<str> = .None
-    pub filter_text: ui.TextField = ui.TextField {}
-    /// What the filter field offers for what is typed, and which one Enter takes.
-    pub suggestions: Vec<FilterSuggestion> = []
-    pub highlighted: u64 = 0
+    pub filter: SearchField
     pub toast: Option<ActionResult> = .None
+    pub today_date: std.time.Date
+    /// The text of the open menu's field.
+    pub menu_text: ui.TextField = ui.TextField {}
+    /// The conversation that shows over the page.
+    pub conversation: Option<Conversation> = .None
     pub notes: NotesScreen
     pub note_filter: ui.TextField = ui.TextField {}
     pub open_note: OpenNote
@@ -63,6 +69,15 @@ pub struct State {
     /// The formatted text that was copied last.
     pub copied: richtextview.Copied = richtextview.Copied {}
     pub asks: Vec<Ask> = []
+}
+
+/// The logos of the senders that are listed or open.
+fn shown_logos(s: State) -> Vec<str> {
+    let logos: Vec<str> = []
+    for row in s.inbox.rows { if row.sender_logo is .Some(logo) { logos.push(logo.clone()) } }
+    for section in s.today.needs_you { for row in section.rows { if row.sender_logo is .Some(logo) { logos.push(logo.clone()) } } }
+    if s.conversation is .Some(open) { for message in open.data.read { if message.brand_logo is .Some(logo) { logos.push(logo.clone()) } } }
+    logos
 }
 
 pub fn draw(s: State, mut v: ui.View<Msg>) {
@@ -76,13 +91,13 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         sidebar(mut v, s)
         v.stack("page", ui.Box { h: .Fill }) { mut v =>
             menu_cover(mut v, s.menu)
-            match s.page {
+            if s.conversation is .Some(open) { conversation_page(mut v, s, open) } else { match s.page {
                 .Today => overview(mut v, s)
                 .Inbox | .Later | .ArchivedAccount => inbox(mut v, s)
                 .NewSenders => new_senders(mut v, s)
                 .Notes => notes(mut v, s)
                 _ => {}
-            }
+            } }
             toast(mut v, s)
         }
     }
@@ -131,25 +146,46 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.filters.account_id = .None
             s.filters.bundle = .None
             s.menu = .None
+            s.conversation = .None
         }
         .OpenAccount(id) => {
             s.page = .Inbox
             s.filters.account_id = .Some(id.clone())
             s.filters.bundle = .None
+            s.conversation = .None
         }
         .OpenBundle(id) => {
             s.page = .Inbox
             s.filters.bundle = .Some(id.clone())
         }
         .DismissToast | .Undo => s.toast = .None
-        .OpenMenu(menu) => s.menu = if s.menu == menu { .None } else { menu }
+        .OpenMenu(menu) => {
+            s.menu = if s.menu == menu { .None } else { menu }
+            if s.conversation is .Some(open) && open.first_text(s.menu) is .Some(text) {
+                s.menu_text.set(text)
+                cmds.focus(menu_field_id(if s.menu == .Later { "later" } else { "add" }))
+            }
+        }
         .CloseMenu => s.menu = .None
-        .Typed(.Filter, change) => {
-            let before = s.filter_text.value.clone()
-            let _ = s.filter_text.apply_change(change)
-            if s.filter_text.value != before {
-                s.highlighted = 0
-                s.menu = if s.filter_text.value == "" { .None } else { .Suggestions }
+        .Typed(.Menu, change) => { let _ = s.menu_text.apply_change(change) }
+        .Typed(.Search, change) => return on(mut s, .Search(.Typed(change)), move cmds)
+        .Search(what) => {
+            let shows = s.menu == .Suggestions
+            shows = match move std.mem.take(mut s.conversation) {
+                .Some(open) => {
+                    let still = open.find.on(what.clone(), shows)
+                    s.conversation = .Some(move open)
+                    still
+                }
+                .None => s.filter.on(what.clone(), shows)
+            }
+            s.menu = if shows { .Suggestions } else { .None }
+        }
+        .InConversation(.Close) => s.conversation = .None
+        .InConversation(what) => {
+            if move std.mem.take(mut s.conversation) is .Some(open) {
+                open.on(move what)
+                s.conversation = .Some(move open)
             }
         }
         .Typed(.Notes, change) => { let _ = s.note_filter.apply_change(change) }
@@ -169,26 +205,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         }
         .ToggleSpam => s.filters.shows_spam = !s.filters.shows_spam
         .ToggleUnread => {
-            if has_tag(s.filters, "is", "unread") { s.filters.tags.retain { tag => tag.key != "is" || tag.value != "unread" } }
-            else { s.filters.tags.push(FilterTag { key: "is", value: "unread", shown: "unread" }) }
-        }
-        .MoveHighlight(by) => {
-            let count = s.suggestions.len().to_i64()
-            if count > 0 { s.highlighted = ((s.highlighted.to_i64() + by + count) % count).to_u64() }
-        }
-        .Suggest(one) => {
-            if one.value == "" { s.filter_text.set("${one.key}:") } else {
-                s.filter_text.set("")
-                if !has_tag(s.filters, one.key, one.value) { s.filters.tags.push(FilterTag { key: one.key.clone(), value: one.value.clone(), shown: if one.shown == "" { one.value.clone() } else { one.shown.clone() } }) }
-            }
-            s.menu = .None
-        }
-        .RemoveFilter(ix) => { let _ = try { s.filters.tags.remove(ix)? } catch { std.NotFound { .. } => FilterTag.default() } }
-        .ClearFilters => {
-            s.filter_text.set("")
-            s.filters.tags.clear()
-            s.filters.search_text = ""
-            s.menu = .None
+            if s.filter.has("is", "unread") { s.filter.tags.retain { tag => tag.key != "is" || tag.value != "unread" } } else { s.filter.add("is", "unread", "") }
         }
         _ => {}
     }
@@ -199,6 +216,15 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
 /// the caret.
 pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs { ui.WindowHost } {
     let width = scene.vp().w
+    for logo in shown_logos(s) {
+        if s.look.logos.get_view_str(logo) is .Some(_) { continue }
+        s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh))
+        scene.invalidate()
+    }
+    if move std.mem.take(mut s.conversation) is .Some(open) {
+        if open.settle(s.look.colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
+        s.conversation = .Some(move open)
+    }
     if s.page == .Composer {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.writing.text.set_size(width - 2.0 * COMPOSER_SIDE, 0.0)
