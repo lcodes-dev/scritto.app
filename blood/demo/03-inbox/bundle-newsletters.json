@@ -7,7 +7,7 @@
   "onlyUnread": false,
   "onlyWithAttachments": false,
   "people": [],
-  "searchText": "zzzz",
+  "searchText": "",
   "showsDone": false,
   "showsSpam": false,
   "tags": [],
@@ -16,12 +16,61 @@
  },
  "inbox": {
   "bundles": [],
-  "conversationCount": 0,
+  "conversationCount": 3,
   "firstRowNumber": 0,
   "newSenders": [],
-  "rows": [],
-  "title": "Search",
-  "unreadConversationCount": 0
+  "rows": [
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATDC4MMTE2M5XKNMHGJ0PJD",
+    "daySectionLabel": "Today",
+    "hasAttachments": false,
+    "isInInbox": true,
+    "isSpam": false,
+    "isUnread": true,
+    "messageCount": 1,
+    "preview": "This week: why more people keep their mail on their own computer.",
+    "senderAddress": "letters@weeklydesk.example",
+    "senderLogo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMzIiIGZpbGw9IiMxZjNhMmUiLz48cGF0aCBkPSJNMTQgMjBsNiAyNCA2LTE2IDYgMTYgNi0yNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjVlNmMwIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OSIgY3k9IjQ0IiByPSI0IiBmaWxsPSIjZjVlNmMwIi8+PC9zdmc+",
+    "senderNames": "The Weekly Desk",
+    "subject": "Issue 112: working offline, on purpose",
+    "timeLabel": "09:17"
+   },
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATDC66S3NJDTYJ3W9XEABD0",
+    "daySectionLabel": "Yesterday",
+    "hasAttachments": false,
+    "isInInbox": true,
+    "isSpam": false,
+    "isUnread": true,
+    "messageCount": 1,
+    "preview": "Variables in prototypes, faster files and a new plugin API.",
+    "senderAddress": "news@figma.example",
+    "senderLogo": null,
+    "senderNames": "Figma",
+    "subject": "What's new in December",
+    "timeLabel": "Yesterday"
+   },
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATDC66T0HHB6MV8KW97JA47",
+    "daySectionLabel": "Yesterday",
+    "hasAttachments": false,
+    "isInInbox": true,
+    "isSpam": false,
+    "isUnread": true,
+    "messageCount": 1,
+    "preview": "Route new issues to the right team automatically.",
+    "senderAddress": "changelog@linear.example",
+    "senderLogo": null,
+    "senderNames": "Linear",
+    "subject": "Changelog: triage rules",
+    "timeLabel": "Yesterday"
+   }
+  ],
+  "title": "Newsletters",
+  "unreadConversationCount": 3
  },
  "licence": {
   "buyAddress": "https://scritto.app/buy",
@@ -67,5 +116,7 @@
   "thingsNeedingYou": 32,
   "todosDueByToday": 5,
   "unreadConversationsInInbox": 42
- }
+ },
+ "suggestions": [],
+ "typed": "zzzz"
 }

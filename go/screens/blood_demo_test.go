@@ -47,7 +47,22 @@ func (camera *referenceCamera) saveDemoData(name string) {
 		"page": store.page.Peek(), "licence": store.licence.Peek(), "sidebar": store.sidebar.Peek(),
 		"filters": store.filters.Peek(), "confirmation": store.confirmation.Peek(),
 	}
+	if camera.typed != "" {
+		suggestions, err := camera.scritto.SuggestFilters(camera.typed)
+		camera.try(err)
+		shown["typed"], shown["suggestions"] = camera.typed, suggestions
+	}
+	if account := store.archivedAccount.Peek(); account != nil {
+		shown["archivedAccount"] = *account
+	}
+	if place := store.previousPlace(); place != nil {
+		shown["previousPlace"] = place.name
+	}
 	switch store.page.Peek() {
+	case newSendersPage:
+		today := store.today.Peek()
+		today.NewSenders = newSendersInOrder()
+		shown["today"], shown["sendersDecided"] = today, sendersDecided.Peek()
 	case todayPage:
 		shown["today"] = store.today.Peek()
 	case inboxPage, laterPage, archivedAccountPage:

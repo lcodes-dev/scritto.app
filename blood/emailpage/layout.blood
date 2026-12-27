@@ -335,6 +335,11 @@ priv struct Bitten { bit: u64, start: u32, end: u32, width: f32 }
 @derive(Copy)
 priv struct Opened { node: u32, shift: f32, x: f32 }
 
+/// The last opened element, or else the one the line is in.
+priv fn innermost(opened: Vec<Opened>, parent: u32) -> Opened {
+    if opened.len() > 0 { opened[opened.len() - 1] } else { Opened { node: parent, shift: 0.0, x: 0.0 } }
+}
+
 /// A box or picture on the line, with its places when it has some of its own.
 priv struct OnLine { places: Places, width: f32, height: f32, above: f32, x: f32 = 0.0 }
 
@@ -625,7 +630,7 @@ priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bi
         let bit = bits[parts[i].bit]
         match bit.kind {
             .Open => {
-                let around = if opened.len() > 0 { opened[opened.len() - 1] } else { Opened { node: parent, shift: 0.0, x: 0.0 } }
+                let around = innermost(opened, parent)
                 let shift = around.shift + l.c.shift_of(bit.node, around.node)
                 opened.push(Opened { node: bit.node, shift, x: 0.0 })
                 let r = l.c.reach(bit.node)
@@ -634,7 +639,7 @@ priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bi
             }
             .Close => if opened.len() > 0 { opened.truncate(opened.len() - 1) }
             .Atom => if next_box < boxes.len() {
-                let around = if opened.len() > 0 { opened[opened.len() - 1] } else { Opened { node: parent, shift: 0.0, x: 0.0 } }
+                let around = innermost(opened, parent)
                 let s = l.c.styles[bit.node.to_u64()]
                 let b = boxes[next_box].height
                 let shift = around.shift
@@ -684,7 +689,7 @@ priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bi
         let bit = bits[part.bit]
         match bit.kind {
             .Open => {
-                let around = if opened.len() > 0 { opened[opened.len() - 1] } else { Opened { node: parent, shift: 0.0, x: 0.0 } }
+                let around = innermost(opened, parent)
                 let margin = match l.c.styles[bit.node.to_u64()].margin[3] { .Px { v } => v, _ => 0.0 }
                 opened.push(Opened { node: bit.node, shift: around.shift + l.c.shift_of(bit.node, around.node), x: at + margin })
             }

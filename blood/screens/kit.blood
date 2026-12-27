@@ -13,6 +13,8 @@ pub const MONO: u8 = 21
 
 const RADIUS: f32 = 8.0
 const CARD_RADIUS: f32 = 16.0
+/// The cards of a mail list.
+const LIST_RADIUS: f32 = 14.0
 
 /// How things look now: the theme's colors and the icons.
 pub struct Look { pub colors: Palette, pub icons: Icons }
@@ -183,9 +185,9 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
 
 /// A card with round corners, whose border takes one point of its size on every side.
 @inline
-fn card(mut v: ui.View<Msg>, look: Look, key: str, inside: |mut ui.View<Msg>| -> ()) {
+fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, inside: |mut ui.View<Msg>| -> ()) {
     let style = v.style(ui.Style {
-        bg: .Some(look.colors.card), border: .Some(look.colors.border), border_w: 1.0, radius: CARD_RADIUS, clip_children: true
+        bg: .Some(look.colors.card), border: .Some(look.colors.border), border_w: 1.0, radius, clip_children: true
     })
     v.col(key, ui.Box { pad: ui.Insets.all(1.0), style }) { mut v => inside(mut v) }
 }
@@ -207,7 +209,7 @@ fn page_header(mut v: ui.View<Msg>, look: Look, title: str, subtitle: str, right
         words(mut v, "title", title, Ink { size: 28.0, color: look.colors.foreground, face: HEADING })
         v.describe_heading()
         words_filling(mut v, "subtitle", subtitle, Ink { size: 13.0, color: look.colors.muted_foreground })
-        right(mut v)
+        v.row("right", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v => right(mut v) }
     }
 }
 

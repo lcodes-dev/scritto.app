@@ -59,6 +59,7 @@
   "todosDueByToday": 4,
   "unreadConversationsInInbox": 42
  },
+ "suggestions": [],
  "todo": {
   "colours": [],
   "dayChoices": [],
@@ -67,5 +68,6 @@
   "lists": [],
   "openCount": 0,
   "waiting": []
- }
+ },
+ "typed": "Call Anna tomorrow 10 #Studio"
 }

@@ -109,7 +109,7 @@
      {
       "conversationId": null,
       "detail": "To-do",
-      "id": "01MATCX5BXMQ8GHMXFD2TTTBNT",
+      "id": "01MATDCR1CRR0R6NS6CR20C6FH",
       "isOverdue": false,
       "isReminder": false,
       "source": "",
@@ -124,7 +124,7 @@
      {
       "conversationId": null,
       "detail": "Reminder",
-      "id": "01MATCX5BXMQ8GHMXFD2TTTBP0",
+      "id": "01MATDCR1CRR0R6NS6CR20C6FQ",
       "isOverdue": false,
       "isReminder": true,
       "source": "",
@@ -139,7 +139,7 @@
      {
       "conversationId": null,
       "detail": "To-do",
-      "id": "01MATCX5BXMQ8GHMXFD2TTTBNV",
+      "id": "01MATDCR1CRR0R6NS6CR20C6FJ",
       "isOverdue": false,
       "isReminder": false,
       "source": "",
@@ -154,7 +154,7 @@
     "colour": "#16a34a",
     "dayHeading": "Today",
     "detail": "Pescaria",
-    "eventId": "01MATCX5BXMQ8GHMXFD2TTTBP4",
+    "eventId": "01MATDCR1CRR0R6NS6CR20C6FV",
     "invitationId": null,
     "isStarting": false,
     "joinAddress": null,
@@ -166,7 +166,7 @@
     "colour": "#2f6bff",
     "dayHeading": "Today",
     "detail": "Google Meet · from an email",
-    "eventId": "01MATCX5BXMQ8GHMXFD2TTTBP3",
+    "eventId": "01MATDCR1CRR0R6NS6CR20C6FT",
     "invitationId": null,
     "isStarting": false,
     "joinAddress": "https://meet.google.com/kfr-wqzt-bnd",
@@ -178,7 +178,7 @@
     "colour": "#16a34a",
     "dayHeading": "Tomorrow",
     "detail": "",
-    "eventId": "01MATCX5BXMQ8GHMXFD2TTTBP9",
+    "eventId": "01MATDCR1CRR0R6NS6CR20C6G0",
     "invitationId": null,
     "isStarting": false,
     "joinAddress": null,
@@ -191,7 +191,7 @@
     "dayHeading": "Tomorrow",
     "detail": "Via Borsieri · Found in an email from Sara Monti",
     "eventId": "",
-    "invitationId": "01MATCX5BV11Q77CPCE8D42GC8",
+    "invitationId": "01MATDCR1AR53TTMFRJ6S3AJJK",
     "isStarting": false,
     "joinAddress": null,
     "meetingService": "",
@@ -202,7 +202,7 @@
     "colour": "#2f6bff",
     "dayHeading": "Friday 25 December",
     "detail": "",
-    "eventId": "01MATCX5BXMQ8GHMXFD2TTTBP6",
+    "eventId": "01MATDCR1CRR0R6NS6CR20C6FX",
     "invitationId": null,
     "isStarting": false,
     "joinAddress": null,
@@ -214,7 +214,7 @@
     "colour": "#16a34a",
     "dayHeading": "Saturday 26 December",
     "detail": "Monza",
-    "eventId": "01MATCX5BXMQ8GHMXFD2TTTBP7",
+    "eventId": "01MATDCR1CRR0R6NS6CR20C6FY",
     "invitationId": null,
     "isStarting": false,
     "joinAddress": null,
@@ -238,7 +238,7 @@
     "colour": "#16a34a",
     "dayHeading": "Monday 28 December",
     "detail": "",
-    "eventId": "01MATCX5BXMQ8GHMXFD2TTTBP9",
+    "eventId": "01MATDCR1CRR0R6NS6CR20C6G0",
     "invitationId": null,
     "isStarting": false,
     "joinAddress": null,
@@ -255,7 +255,7 @@
    {
     "rows": [
      {
-      "conversationId": "01MATCX5BWMDQ0ZQBDHR1M69JT",
+      "conversationId": "01MATDCR1BG625PFB1Y512F9Q4",
       "detail": "Re: Website quote, phase 2",
       "senderLogo": null,
       "timeLabel": "09:01",
@@ -267,133 +267,133 @@
    {
     "rows": [
      {
-      "conversationId": "01MATCX484F742E58V0SQFW2T3",
+      "conversationId": "01MATDCPWERDGGJ4S782K2NKDE",
       "detail": "Quick question about the B2B area",
       "senderLogo": null,
       "timeLabel": "12:01",
       "title": "Sara Monti"
      },
      {
-      "conversationId": "01MATCX485SQS0CM5AYVS7C4NX",
+      "conversationId": "01MATDCPWF104TK2MZXC4ZJACJ",
       "detail": "Plans for January",
       "senderLogo": null,
       "timeLabel": "10:26",
       "title": "Anna Ferri"
      },
      {
-      "conversationId": "01MATCX486NERN828J4DMRGBCP",
+      "conversationId": "01MATDCPWG0ZKXFX94AWV7ZB4T",
       "detail": "Invoice for November",
       "senderLogo": null,
       "timeLabel": "08:15",
       "title": "Tommaso Gallo"
      },
      {
-      "conversationId": "01MATCX487XHEPTDHKQQXJ5S2F",
+      "conversationId": "01MATDCPWHYJZHS5GXJAFXPXVZ",
       "detail": "Re: Draft contract, please check",
       "senderLogo": null,
       "timeLabel": "07:45",
       "title": "Lorenzo"
      },
      {
-      "conversationId": "01MATCX48804QA6P5D91HQEJQ2",
+      "conversationId": "01MATDCPWJN4F3PHQYHXTX67SD",
       "detail": "New logo files",
       "senderLogo": null,
       "timeLabel": "06:16",
       "title": "Anna Ferri"
      },
      {
-      "conversationId": "01MATCX48804QA6P5D91HQEJQ4",
+      "conversationId": "01MATDCPWJN4F3PHQYHXTX67SF",
       "detail": "Dinner on Friday",
       "senderLogo": null,
       "timeLabel": "05:40",
       "title": "Sara Monti"
      },
      {
-      "conversationId": "01MATCX48804QA6P5D91HQEJQ6",
+      "conversationId": "01MATDCPWKW4VAV6SMVSBYF3D8",
       "detail": "Saturday climbing?",
       "senderLogo": null,
       "timeLabel": "04:17",
       "title": "Chiara Lodi"
      },
      {
-      "conversationId": "01MATCX489WKXDZBH75G4PZ25Q",
+      "conversationId": "01MATDCPWKW4VAV6SMVSBYF3DA",
       "detail": "Draft contract, please check",
       "senderLogo": null,
       "timeLabel": "02:18",
       "title": "Luca Bianchi"
      },
      {
-      "conversationId": "01MATCX48AK4RXF0YPWA37GGS4",
+      "conversationId": "01MATDCPWMC4MAGD0ZT9N05ZT5",
       "detail": "Saturday climbing?",
       "senderLogo": null,
       "timeLabel": "01:41",
       "title": "Luca Bianchi"
      },
      {
-      "conversationId": "01MATCX48AK4RXF0YPWA37GGS6",
+      "conversationId": "01MATDCPWMC4MAGD0ZT9N05ZT7",
       "detail": "Re: Quick question about the B2B area",
       "senderLogo": null,
       "timeLabel": "00:23",
       "title": "Lorenzo"
      },
      {
-      "conversationId": "01MATCX48B8SEKNVQFPJZW66M8",
+      "conversationId": "01MATDCPWN1AYRZ60QVDBCM4JP",
       "detail": "Website quote, phase 2",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Elena Costa"
      },
      {
-      "conversationId": "01MATCX48B8SEKNVQFPJZW66MA",
+      "conversationId": "01MATDCPWP2Q6DZYZRYS5DH3YT",
       "detail": "Plans for January",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Marco Bassi"
      },
      {
-      "conversationId": "01MATCX48C07M5AY2AA491ECE5",
+      "conversationId": "01MATDCPWP2Q6DZYZRYS5DH3YW",
       "detail": "Photos from the weekend",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Studio Verdi"
      },
      {
-      "conversationId": "01MATCX48D5YVT8B4HP58CNEV0",
+      "conversationId": "01MATDCPWQWR1N73K88TS5SVCG",
       "detail": "Can we move our call?",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Tommaso Gallo"
      },
      {
-      "conversationId": "01MATCX48D5YVT8B4HP58CNEV2",
+      "conversationId": "01MATDCPWQWR1N73K88TS5SVCJ",
       "detail": "Plans for January",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Tommaso Gallo"
      },
      {
-      "conversationId": "01MATCX48EPKRPZX029CB10QX8",
+      "conversationId": "01MATDCPWRQC7Y8TC77R3P3DY3",
       "detail": "Re: Draft contract, please check",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Lorenzo"
      },
      {
-      "conversationId": "01MATCX48F5YJ4463BK4E43WY5",
+      "conversationId": "01MATDCPWSHSTKVTS8FBXP2KND",
       "detail": "Photos from the weekend",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Chiara Lodi"
      },
      {
-      "conversationId": "01MATCX48F5YJ4463BK4E43WY7",
+      "conversationId": "01MATDCPWSHSTKVTS8FBXP2KNF",
       "detail": "Quick question about the B2B area",
       "senderLogo": null,
       "timeLabel": "Yesterday",
       "title": "Chiara Lodi"
      },
      {
-      "conversationId": "01MATCX48G9AM2S6PMA4G4VG58",
+      "conversationId": "01MATDCPWT4PDCQYEVE8CJFC57",
       "detail": "Meeting notes",
       "senderLogo": null,
       "timeLabel": "Yesterday",
@@ -405,7 +405,7 @@
   ],
   "newSenders": [
    {
-    "conversationId": "01MATCX485SQS0CM5AYVS7C4NV",
+    "conversationId": "01MATDCPWF104TK2MZXC4ZJACG",
     "preview": "We noticed unusual activity. Confirm your details within 24 hours to keep your account.",
     "senderAddress": "service@paypal-accounts.example",
     "senderName": "PayPal",
@@ -414,7 +414,7 @@
     "timeLabel": "11:30"
    },
    {
-    "conversationId": "01MATCX5BQWH9W6RWF5R052G61",
+    "conversationId": "01MATDCR17KKDY7WHSFGWFG1NZ",
     "preview": "All 184 checks passed in 6 minutes.",
     "senderAddress": "builds@ci.example",
     "senderName": "Studio CI",
@@ -423,7 +423,7 @@
     "timeLabel": "11:01"
    },
    {
-    "conversationId": "01MATCX486NERN828J4DMRGBCM",
+    "conversationId": "01MATDCPWG0ZKXFX94AWV7ZB4R",
     "preview": "This week: why more people keep their mail on their own computer.",
     "senderAddress": "letters@weeklydesk.example",
     "senderName": "The Weekly Desk",
@@ -432,7 +432,7 @@
     "timeLabel": "09:17"
    },
    {
-    "conversationId": "01MATCX5BRE0EK1PSZ0RY3GGH1",
+    "conversationId": "01MATDCR18E7WFXE2WMF9VENW8",
     "preview": "It should reach your bank account by Monday.",
     "senderAddress": "notifications@stripe.example",
     "senderName": "Stripe",
@@ -441,7 +441,7 @@
     "timeLabel": "07:01"
    },
    {
-    "conversationId": "01MATCX5BSCXP3ADCY4H9HCCJK",
+    "conversationId": "01MATDCR18E7WFXE2WMF9VENWA",
     "preview": "Variables in prototypes, faster files and a new plugin API.",
     "senderAddress": "news@figma.example",
     "senderName": "Figma",
@@ -450,7 +450,7 @@
     "timeLabel": "Yesterday"
    },
    {
-    "conversationId": "01MATCX5BSCXP3ADCY4H9HCCJN",
+    "conversationId": "01MATDCR19DVDJKBQ763D0Q50Q",
     "preview": "Route new issues to the right team automatically.",
     "senderAddress": "changelog@linear.example",
     "senderName": "Linear",
@@ -459,7 +459,7 @@
     "timeLabel": "Yesterday"
    },
    {
-    "conversationId": "01MATCX5BTYYWPWWBJCRN9NRMF",
+    "conversationId": "01MATDCR19DVDJKBQ763D0Q50S",
     "preview": "Kiko: I can reproduce it on Hyprland too.",
     "senderAddress": "notifications@github.example",
     "senderName": "GitHub",
@@ -476,7 +476,7 @@
    {
     "conversationId": null,
     "detail": "To-do",
-    "id": "01MATCX5BXMQ8GHMXFD2TTTBNR",
+    "id": "01MATDCR1CRR0R6NS6CR20C6FF",
     "isOverdue": true,
     "isReminder": false,
     "source": "",
@@ -486,7 +486,7 @@
    {
     "conversationId": null,
     "detail": "To-do",
-    "id": "01MATCX5BXMQ8GHMXFD2TTTBNS",
+    "id": "01MATDCR1CRR0R6NS6CR20C6FG",
     "isOverdue": false,
     "isReminder": false,
     "source": "",
@@ -496,7 +496,7 @@
    {
     "conversationId": null,
     "detail": "Todoist task · Personal",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK81",
+    "id": "01MATDCR1CRR0R6NS6CR20C6G8",
     "isOverdue": false,
     "isReminder": false,
     "source": "todoist",
@@ -504,9 +504,9 @@
     "title": "Pay the gym membership"
    },
    {
-    "conversationId": "01MATCX484F742E58V0SQFW2T3",
+    "conversationId": "01MATDCPWERDGGJ4S782K2NKDE",
     "detail": "Reminder · from Sara Monti",
-    "id": "01MATCX5BXMQ8GHMXFD2TTTBNQ",
+    "id": "01MATDCR1CRR0R6NS6CR20C6FE",
     "isOverdue": false,
     "isReminder": true,
     "source": "",
@@ -516,7 +516,7 @@
    {
     "conversationId": null,
     "detail": "Reminder",
-    "id": "01MATCX5BXMQ8GHMXFD2TTTBNZ",
+    "id": "01MATDCR1CRR0R6NS6CR20C6FP",
     "isOverdue": false,
     "isReminder": true,
     "source": "",
@@ -529,7 +529,7 @@
    {
     "conversationId": null,
     "detail": "Review requested on GitHub · kiko-shop#234",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK7V",
+    "id": "01MATDCR1CRR0R6NS6CR20C6G2",
     "isOverdue": false,
     "isReminder": false,
     "source": "github",
@@ -539,7 +539,7 @@
    {
     "conversationId": null,
     "detail": "GitHub issue · kiko-shop#231",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK7W",
+    "id": "01MATDCR1CRR0R6NS6CR20C6G3",
     "isOverdue": false,
     "isReminder": false,
     "source": "github",
@@ -549,7 +549,7 @@
    {
     "conversationId": null,
     "detail": "GitHub issue · kiko-shop#228",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK7X",
+    "id": "01MATDCR1CRR0R6NS6CR20C6G4",
     "isOverdue": false,
     "isReminder": false,
     "source": "github",
@@ -557,9 +557,9 @@
     "title": "Import B2B price lists from CSV"
    },
    {
-    "conversationId": "01MATCX484F742E58V0SQFW2T3",
+    "conversationId": "01MATDCPWERDGGJ4S782K2NKDE",
     "detail": "Linear issue · ENG-219",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK7Z",
+    "id": "01MATDCR1CRR0R6NS6CR20C6G6",
     "isOverdue": false,
     "isReminder": false,
     "source": "linear",
@@ -567,9 +567,9 @@
     "title": "Launch checklist for January"
    },
    {
-    "conversationId": "01MATCX484F742E58V0SQFW2T3",
+    "conversationId": "01MATDCPWERDGGJ4S782K2NKDE",
     "detail": "To-do · from Sara Monti",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK84",
+    "id": "01MATDCR1D4P09ZMTGR15GMAWH",
     "isOverdue": false,
     "isReminder": false,
     "source": "",
@@ -577,9 +577,9 @@
     "title": "Send the revised timeline after the call"
    },
    {
-    "conversationId": "01MATCX484F742E58V0SQFW2T3",
+    "conversationId": "01MATDCPWERDGGJ4S782K2NKDE",
     "detail": "To-do · from Sara Monti",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK85",
+    "id": "01MATDCR1D4P09ZMTGR15GMAWJ",
     "isOverdue": false,
     "isReminder": false,
     "source": "",
@@ -589,7 +589,7 @@
    {
     "conversationId": null,
     "detail": "To-do",
-    "id": "01MATCX5BYNM51MSS54ZA5ZK87",
+    "id": "01MATDCR1D4P09ZMTGR15GMAWM",
     "isOverdue": false,
     "isReminder": false,
     "source": "",
@@ -599,7 +599,7 @@
    {
     "conversationId": null,
     "detail": "To-do",
-    "id": "01MATCX5BXMQ8GHMXFD2TTTBNW",
+    "id": "01MATDCR1CRR0R6NS6CR20C6FK",
     "isOverdue": false,
     "isReminder": false,
     "source": "",

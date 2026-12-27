@@ -215,12 +215,12 @@ fn can_break(before: u32, a: u32, b: u32) -> bool {
         let row: u64 = (b - 33).to_u64()
         if a == '-' {
             // A minus sign stays with its number.
-            if b >= '0' && b <= '9' { return before > 127 || before < 128 && is_letter_or_digit(before) }
+            if b >= '0' && b <= '9' { return before > 127 || before < 128 && html.is_letter_or_digit(before) }
             return AFTER_DASH.byte(row) == '1'
         }
         if a == '?' { return AFTER_QUESTION.byte(row) == '1' }
         if b != '(' && b != '<' && b != '[' && b != '{' { return false }
-        return !is_letter_or_digit(a) && match a { '$' | '\'' | '(' | '/' | '@' | '[' | '^' | '_' | '`' | '{' | '<' => false, _ => true }
+        return !html.is_letter_or_digit(a) && match a { '$' | '\'' | '(' | '/' | '@' | '[' | '^' | '_' | '`' | '{' | '<' => false, _ => true }
     }
     if is_glue(a) || is_glue(b) { return false }
     let opens = match a { '(' | '[' | '{' | '<' | '$' | 0x20ac | 0xa3 | 0x300a | 0x300c | 0x300e | 0x3010 | 0xff08 => true, _ => false }
@@ -237,8 +237,6 @@ fn can_break(before: u32, a: u32, b: u32) -> bool {
         _ => false
     }
 }
-
-priv fn is_letter_or_digit(c: u32) -> bool { c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 /// Quotation marks, spaces that don't break, and parts of a character before them.
 priv fn is_glue(c: u32) -> bool {

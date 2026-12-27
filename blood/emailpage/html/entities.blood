@@ -20,7 +20,7 @@ priv struct Reference {
 
 const NO_REFERENCE: Reference = Reference { first: 0, second: 0, size: 0 }
 
-priv fn is_letter_or_digit(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') }
+pub fn is_letter_or_digit(c: u32) -> bool { c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 /// The characters a name stands for.
 priv fn named(name: [u8]) -> Option<(u32, u32)> {
@@ -44,7 +44,7 @@ priv fn read_reference(s: [u8], in_attribute: bool) -> Reference {
     if s.len() <= 1 { return NO_REFERENCE }
     if s[1] == '#' { return read_number(s) }
     let i: u64 = 1
-    while i < s.len() && is_letter_or_digit(s[i]) { i += 1 }
+    while i < s.len() && is_letter_or_digit(s[i].to_u32()) { i += 1 }
     if i < s.len() && s[i] == ';' { i += 1 }
     if i == 1 { return NO_REFERENCE }
     let ends_properly = s[i - 1] == ';'

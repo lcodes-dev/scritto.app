@@ -7,7 +7,7 @@
   "onlyUnread": false,
   "onlyWithAttachments": false,
   "people": [],
-  "searchText": "zzzz",
+  "searchText": "",
   "showsDone": false,
   "showsSpam": false,
   "tags": [],
@@ -22,7 +22,7 @@
   "rows": [
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATCWJ6VEP1CRBY93369WES6",
+    "conversationId": "01MATDC4MQ2891BNHHJQJ8Y803",
     "daySectionLabel": "Coming back",
     "hasAttachments": false,
     "isInInbox": true,

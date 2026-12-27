@@ -1,22 +1,30 @@
 /// Opens Scritto's window. Usage:
 ///
-///     scrittoapp [--demo DATA.json] [--dark] [--theme NAME] [--size W,H] [--hover X,Y] [--picture OUT.png]
+///     scrittoapp [--demo DATA.json] [--dark] [--theme NAME] [--size W,H] [STEP...] [--picture OUT.png]
 ///
 /// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
-/// shows and stops, without a screen. `--hover` puts the pointer somewhere first.
+/// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
+/// `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
 namespace scrittoapp
 
 @derive(std.Json)
 struct Demo {
     sidebar: screens.SidebarScreen
     licence: screens.LicenceScreen
-    today: screens.TodayScreen
+    page: str
+    @std.Json(default: true) today: Option<screens.TodayScreen>
+    @std.Json(default: true) inbox: Option<screens.InboxScreen>
+    @std.Json(default: true) filters: Option<screens.InboxFilters>
+    @std.Json(default: true) suggestions: Vec<screens.FilterSuggestion>
+    @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
+    @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
+    @std.Json(rename: "previousPlace", default: true) previous_place: str
     confirmation: Option<screens.ActionResult>
 }
 
 struct Settings {
     demo: str = "demo/02-overview/overview.json", dark: bool = false, theme: screens.Theme = .Paper, width: f32 = 1280.0, height: f32 = 860.0
-    hover: Vec<f32> = [], picture: str = "", fonts: str = "fonts"
+    steps: Vec<(str, str)> = [], picture: str = "", fonts: str = "fonts"
 }
 
 fn numbers(text: str) -> Vec<f32> { [std.num.parse_f32(part) ?? 0.0 for part in text.split(",")] }
@@ -47,7 +55,7 @@ fn settings(args: [str]) -> Settings {
             "--fonts" => s.fonts = move next
             "--theme" => s.theme = theme_named(next)
             "--picture" => s.picture = move next
-            "--hover" => s.hover = numbers(next)
+            "--hover" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
             "--size" => {
                 let size = numbers(next)
                 if size.len() == 2 {
@@ -60,6 +68,27 @@ fn settings(args: [str]) -> Settings {
         i += 2
     }
     s
+}
+
+fn page_named(name: str) -> screens.Page {
+    match name {
+        "newSenders" => .NewSenders
+        "inbox" => .Inbox
+        "later" => .Later
+        "archivedAccount" => .ArchivedAccount
+        "todo" => .Todo
+        "calendar" => .Calendar
+        "notes" => .Notes
+        "connections" => .Connections
+        "claudeCodeAndCodex" => .ClaudeCodeAndCodex
+        "addAccount" => .AddAccount
+        "senderAddresses" => .SenderAddresses
+        "rules" => .Rules
+        "blockedSenders" => .BlockedSenders
+        "settings" => .Settings
+        "licence" => .Licence
+        _ => .Today
+    }
 }
 
 const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
@@ -77,10 +106,12 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
             if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
         }
         if !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
-        let Demo { sidebar, licence, today, confirmation } = move demo
-        let s = screens.State {
+                let s = screens.State {
             look: screens.Look { colors: screens.palette_of(set.theme, set.dark), icons: screens.Icons.new() }
-            sidebar: move sidebar, licence: move licence, today: move today, toast: move confirmation
+            page: page_named(demo.page), sidebar: demo.sidebar.clone(), licence: demo.licence.clone(), toast: demo.confirmation.clone()
+            today: demo.today ?? screens.TodayScreen.default(), inbox: demo.inbox ?? screens.InboxScreen.default(), filters: demo.filters ?? screens.InboxFilters.default()
+            suggestions: demo.suggestions.clone(), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
+            previous_place: demo.previous_place.clone()
         }
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
@@ -90,13 +121,46 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
     }
 }
 
-/// Draws a few frames, so that everything that moves has landed, and saves the last one.
+fn key_named(name: str) -> ui.KeyIn {
+    match name {
+        "enter" => .Enter
+        "escape" => .Escape
+        "backspace" => .Backspace
+        "down" => .Down
+        "up" => .Up
+        _ => .Tab
+    }
+}
+
+fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what: str) {
+    let at = numbers(what)
+    let x: f32 = if at.len() > 1 { at[0] } else { 0.0 }
+    let y: f32 = if at.len() > 1 { at[1] } else { 0.0 }
+    match kind {
+        "--hover" => scene.input_with(mut s, .Move { x, y }, screens.draw, screens.on)
+        "--click" => {
+            scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
+            scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
+            scene.input_with(mut s, .Move { x: 0.0, y: 0.0 }, screens.draw, screens.on)
+        }
+        "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)
+        "--type" => scene.input_with(mut s, .Commit { text: what.clone() }, screens.draw, screens.on)
+        _ => scene.input_with(mut s, .Key { key: key_named(what) }, screens.draw, screens.on)
+    }
+}
+
+/// Takes the steps and saves the frame after them, once everything that moves has landed.
 fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
-    for frame in 0..4u64 {
-        if frame == 2 && set.hover.len() == 2 { scene.input_with(mut s, .Move { x: set.hover[0], y: set.hover[1] }, screens.draw, screens.on) }
-        scene.invalidate()
-        let kind = scene.step_host_with(s, mut sh, screens.draw)
-        let _ = sh.present_offscreen(mut scene, kind, false)
+    for turn in 0..set.steps.len() + 1 {
+        for _ in 0..2u64 {
+            scene.invalidate()
+            let kind = scene.step_host_with(s, mut sh, screens.draw)
+            let _ = sh.present_offscreen(mut scene, kind, false)
+        }
+        if turn < set.steps.len() {
+            let (kind, what) = set.steps[turn]
+            step(mut scene, mut s, kind, what)
+        }
     }
     let saved = sh.screenshot(set.picture)
     if !saved { std.sys.Stdio.eprintln("Couldn't save ${set.picture}") }
