@@ -1,7 +1,8 @@
 """Drives Scritto with the mouse and the keys of the X test extension, and films it.
 
-Usage: take.py TAKE SLOW. Writes TAKE.mp4, and TAKE.json with where the pointer was. The app's clock runs SLOW times slower
+Usage: take.py TAKE SLOW [LOG]. Writes TAKE.mp4, and TAKE.json with where the pointer was. The app's clock runs SLOW times slower
 than real time, so that a computer without a GPU still draws every frame of a 60 fps video. With SLOW 1 it rehearses, at 8 fps.
+With LOG, where the build of measure.patch writes its times, nothing is filmed: it plays at full speed, and names each action there.
 Places are in points of the window. Times are in seconds of the video.
 """
 import json
@@ -17,16 +18,17 @@ from Xlib import XK, X, display
 from Xlib.ext import xtest
 
 TAKE, SLOW = sys.argv[1], float(sys.argv[2])
+log = open(sys.argv[3], "a") if len(sys.argv) > 3 else None
 WIDTH, HEIGHT, PIXELS_PER_POINT = 2400, 1350, 2
-FPS = 60 if SLOW > 1 else 8
+FPS = 60 if SLOW > 1 or log else 8
 
 screen = display.Display()
 root = screen.screen().root
-encoder = subprocess.Popen(
+encoder = None if log else subprocess.Popen(
     ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-",
      "-c:v", "libx264", "-preset", "ultrafast", "-qp", "8", "-pix_fmt", "yuv444p", f"{TAKE}.mp4"], stdin=subprocess.PIPE)
 pointer = [760.0, 420.0]
-track, presses, marks = [], [], []
+track, presses, marks, actions = [], [], [], []
 typing = random.Random(4)
 
 
@@ -49,7 +51,8 @@ def grab():
 
 def film_frame():
     time.sleep(max(0, started + len(track) * SLOW / FPS - time.time()))
-    encoder.stdin.write(grab())
+    if encoder:
+        encoder.stdin.write(grab())
     track.append((round(pointer[0], 2), round(pointer[1], 2)))
 
 
@@ -84,8 +87,17 @@ def button(number, is_down):
     screen.flush()
 
 
-def click(x, y, seconds=0.7, after=0.5):
+def act(name):
+    """Names what the next press or key does, for the times on the screen."""
+    actions.append((name, len(track)))
+    if log:
+        print("ACTION", name, file=log, flush=True)
+
+
+def click(x, y, seconds=0.7, after=0.5, does=""):
     move(x, y, seconds)
+    if does:
+        act(does)
     presses.append(len(track))
     button(1, True)
     wait(0.07)
@@ -104,9 +116,11 @@ def drag(x, y, to_x, seconds=1.0):
 
 
 def wheel(clicks, gap=0.05):
-    for _ in range(clicks):
-        button(5, True)
-        button(5, False)
+    """Down, or up when it is less than none."""
+    number = 5 if clicks > 0 else 4
+    for _ in range(abs(clicks)):
+        button(number, True)
+        button(number, False)
         wait(gap)
 
 
@@ -157,6 +171,7 @@ started = time.time()
 exec(pathlib.Path(__file__).with_name("scenes.py").read_text())
 mark("end")
 wait(0.5)
-encoder.stdin.close()
-encoder.wait()
-pathlib.Path(f"{TAKE}.json").write_text(json.dumps({"track": track, "presses": presses, "marks": dict(marks)}))
+if encoder:
+    encoder.stdin.close()
+    encoder.wait()
+pathlib.Path(f"{TAKE}.json").write_text(json.dumps({"track": track, "presses": presses, "marks": dict(marks), "actions": actions}))

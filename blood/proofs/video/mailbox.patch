@@ -1,9 +1,13 @@
 diff --git a/blood/core/demo_mailbox.blood b/blood/core/demo_mailbox.blood
-index 510102e..0b3249d 100644
+index 510102e..b1d132f 100644
 --- a/blood/core/demo_mailbox.blood
 +++ b/blood/core/demo_mailbox.blood
-@@ -5,33 +5,56 @@ namespace core
- pub const DEMO_MESSAGES: u64 = 2000
+@@ -2,43 +2,66 @@
+ namespace core
+ 
+ /// How much mail "Try with demo mail" adds.
+-pub const DEMO_MESSAGES: u64 = 2000
++pub const DEMO_MESSAGES: u64 = 20000
  
  priv const ACCOUNTS: [(str, str, str, str); 2] = [
 -    ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"), ("demo-work", "hello@studio.example", "Studio", "#2F6BFF")
@@ -81,6 +85,23 @@ index 510102e..0b3249d 100644
  ]
  
  /// An email from one of the people. All but the times are places in the lists above.
+ priv struct DemoMessage { account: u64, person: u64, subject: u64, has_attachment: bool, sent_at: i64 }
+ 
+ /// Fills a new database with the accounts, `count` emails from `now` backwards, and plans around today.
+-pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
++pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore, Secrets } fails { native.SqlError, std.sys.IoError, Problem } {
+     let first = Ids.next()
+     let t = db.begin()?
+     defer t.end()
+@@ -47,7 +70,7 @@ pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) n
+     let newest = db.texts("SELECT id FROM messages WHERE mailbox = 'inbox' ORDER BY received_at DESC LIMIT 1", [])?.get(0) ?? fail Problem { text: "The demo has no mail." }
+     add_demo_todos(db, newest, now)?
+     add_demo_events(db, newest, now)?
+-    add_demo_work_items(db, newest, now)?
++    add_demo_connections(db, now)?
+     add_demo_notes(db, newest, now)?
+     // Removing the demo mail removes what has an id from this range. Ids start with the moment they were made, so whole
+     // moments are kept: from the first to the last.
 @@ -61,34 +84,61 @@ priv fn add_demo_accounts(db: native.Database) needs { native.Sqlite } fails { n
          db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())"
              [.Text(id.clone()), .Text(address.clone()), .Text(name.clone()), .Text(colour.clone())])?
@@ -159,7 +180,7 @@ index 510102e..0b3249d 100644
  priv fn save_demo_email(db: native.Database, vault: str, account: u64, mailbox: str, text: str, is_read: bool, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
      let raw = std.bytes.of_str(text.replace("\n", "\r\n"))
      let _ = save_new_message(db, vault, NewMessage { account: ACCOUNTS[account].0.clone(), mailbox: mailbox.clone(), raw, is_read }, now.zone)?
-@@ -102,18 +152,18 @@ priv fn add_demo_todos(db: native.Database, newest: str, now: Now) needs { nativ
+@@ -102,18 +152,22 @@ priv fn add_demo_todos(db: native.Database, newest: str, now: Now) needs { nativ
      let studio = add_todo_list(db, "Studio", .None)?
      let answer_anna = Ids.next()
      let todos: [(str, str, Option<i64>, bool); 6] = [
@@ -181,10 +202,14 @@ index 510102e..0b3249d 100644
 +    db.run("UPDATE todos SET from_message_id = ?2, notes = 'The green is a little too dark.', remind_at = ?3 WHERE id = ?1"
 +        [.Text(answer_anna.clone()), .Text(newest.clone()), .Int(demo_moment(now, 0, 14, 0))])?
 +    for step in ["Check the green on the proof", "Ask for 200 cards"] { add_step(db, answer_anna, step)? }
++    let price_list = Ids.next()
++    db.run("INSERT INTO todos (id, title, due_on, list_id, from_message_id, created_at) VALUES (?1, 'Send Maya the final price list', ?2, ?3, ?4, ?5)"
++        [.Text(price_list.clone()), .Text("${std.time.add_days(now.today(), 1)}"), .Text(studio.clone()), .Text(newest.clone()), .Int(now.unix - 60)])?
++    for step in ["Prices with VAT", "Two prices for the green bowls"] { add_step(db, price_list, step)? }
      let _ = add_todo_with_time(db, "Call mum", demo_moment(now, 0, 18, 0), .None, now)?
      let _ = add_todo_with_time(db, "Water the plants", demo_moment(now, 2, 10, 0), .None, now)?
  }
-@@ -125,15 +175,21 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
+@@ -125,15 +179,21 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
      let work = add_calendar_on_this_computer(db, "Work", "#2f6bff")?
      let personal = add_calendar_on_this_computer(db, "Personal", "#16a34a")?
      let monday = 0 - days_between(monday_of(now.today()), now.today())
@@ -213,7 +238,7 @@ index 510102e..0b3249d 100644
      ] {
          let starts_at = demo_moment(now, e.days, e.hour, e.minute)
          db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, time_zone, location, repeat_rule, from_message_id, notes, alert_minutes_before, updated_at)
-@@ -143,7 +199,7 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
+@@ -143,108 +203,34 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
              ])?
      }
      let holiday = std.time.add_days(now.today(), 5)
@@ -222,90 +247,101 @@ index 510102e..0b3249d 100644
          [.Text(personal), .Int(all_day_seconds(holiday)), .Int(all_day_seconds(holiday) + DAY)])?
  }
  
-@@ -152,12 +208,12 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
- priv fn add_demo_work_items(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
-     let github = add_demo_connection(db, "github", now)?
-     for item in github_pages(now) {
+-/// Open work from GitHub, Linear and Todoist. The launch checklist is linked to the newest email. The items of GitHub and Linear
+-/// keep a saved copy of their page, which the demo shows, because its connections never sync.
+-priv fn add_demo_work_items(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+-    let github = add_demo_connection(db, "github", now)?
+-    for item in github_pages(now) {
 -        let number = item.label.replace("kiko-shop#", "")
-+        let number = item.label.replace("ostra-shop#", "")
-         add_demo_work_item(db, github, number, if item.merge is .Some(_) { "review requested" } else { "issue" }, item, "", now)?
+-        add_demo_work_item(db, github, number, if item.merge is .Some(_) { "review requested" } else { "issue" }, item, "", now)?
++/// Connects to the made-up GitHub and Jira of services.py, which the app then syncs with.
++priv fn add_demo_connections(db: native.Database, now: Now) needs { native.Sqlite, Ids, Secrets } fails { native.SqlError, Problem } {
++    for service in ["github", "jira"] {
++        let id = Ids.next()
++        db.run("INSERT INTO connections (id, service, server_address, user_name, created_at) VALUES (?1, ?2, 'https://127.0.0.1:8471', 'nora@lind.example', ?3)"
++            [.Text(id.clone()), .Text(service.clone()), .Int(now.unix)])?
++        Secrets.save(id, "made-up")?
      }
 -    add_demo_work_item(db, add_demo_connection(db, "linear", now)?, "ENG-219", "issue", launch_checklist(now), newest, now)?
-+    add_demo_work_item(db, add_demo_connection(db, "linear", now)?, "SHOP-31", "issue", launch_checklist(now), newest, now)?
-     db.run("INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label, imported_kind, created_at)
+-    db.run("INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label, imported_kind, created_at)
 -        VALUES (?1, 'Pay the gym membership', ?2, ?3, '8812', 'https://app.todoist.com/app/task/8812', 'Personal', 'task', ?4)"
-+        VALUES (?1, 'Return the library books', ?2, ?3, '8812', 'https://app.todoist.com/app/task/8812', 'Personal', 'task', ?4)"
-         [.Text(Ids.next()), .Text("${now.today()}"), .Text(add_demo_connection(db, "todoist", now)?), .Int(now.unix)])?
+-        [.Text(Ids.next()), .Text("${now.today()}"), .Text(add_demo_connection(db, "todoist", now)?), .Int(now.unix)])?
  }
  
-@@ -182,69 +238,61 @@ priv fn demo_comment(author: str, verb: str, at: i64, body: str) -> WorkItemEntr
- 
- priv fn github_page(number: i64, title: str, move facts: Vec<WorkItemFact>, move entries: Vec<WorkItemEntry>, now: Now) -> WorkItem {
-     WorkItem {
+-priv fn add_demo_connection(db: native.Database, service: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+-    let id = Ids.next()
+-    db.run("INSERT INTO connections (id, service, server_address, synced_at, created_at) VALUES (?1, ?2, 'demo', ?3, ?3)", [.Text(id.clone()), .Text(service.clone()), .Int(now.unix)])?
+-    id
+-}
+-
+-priv fn add_demo_work_item(db: native.Database, connection: str, imported_id: str, kind: str, item: WorkItem, from_message: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+-    let id = Ids.next()
+-    db.run("INSERT INTO todos (id, title, connection_id, imported_id, imported_address, imported_label, imported_kind, from_message_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)", [
+-        .Text(id.clone()), .Text(item.title.clone()), .Text(connection.clone()), .Text(imported_id.clone()), .Text(item.address.clone()), .Text(item.label.clone()), .Text(kind.clone())
+-        if from_message == "" { .Null } else { .Text(from_message.clone()) }, .Int(now.unix)
+-    ])?
+-    db.run("INSERT INTO work_item_copies (todo_id, item, saved_at) VALUES (?1, ?2, ?3)", [.Text(id), .Text(std.json.encode(item)), .Int(item.saved_at)])?
+-}
+-
+-priv fn demo_fact(icon: str, text: str, tone: str) -> WorkItemFact { WorkItemFact { icon: icon.clone(), text: text.clone(), tone: tone.clone() } }
+-
+-priv fn demo_comment(author: str, verb: str, at: i64, body: str) -> WorkItemEntry { WorkItemEntry { author: author.clone(), verb: verb.clone(), at, body: body.clone() } }
+-
+-priv fn github_page(number: i64, title: str, move facts: Vec<WorkItemFact>, move entries: Vec<WorkItemEntry>, now: Now) -> WorkItem {
+-    WorkItem {
 -        heading: "kiko-shop#$number", label: "kiko-shop#$number", title: title.clone(), address: "https://github.com/studio/kiko-shop/issues/$number"
-+        heading: "ostra-shop#$number", label: "ostra-shop#$number", title: title.clone(), address: "https://github.com/example/ostra-shop/issues/$number"
-         facts, entries, is_open: true, can_close: true, saved_at: now.unix - 120
-     }
- }
- 
- priv fn github_pages(now: Now) -> Vec<WorkItem> {
--    let checkout = github_page(234, "Faster checkout on Safari", [
--        demo_fact("dot", "Open", "good"), demo_fact("eye", "Review requested from you", ""), demo_fact("done", "Checks passed", ""), demo_fact("branch", "Marco Bassi wants to merge 3 commits into main", "")
-+    let checkout = github_page(48, "Faster checkout on phones", [
-+        demo_fact("dot", "Open", "good"), demo_fact("eye", "Review requested from you", ""), demo_fact("done", "Checks passed", ""), demo_fact("branch", "Jonas Weber wants to merge 3 commits into main", "")
-     ], [
--        demo_comment("Marco Bassi", "opened this pull request", demo_moment(now, -3, 10, 12), "Moves the payment iframe out of the shadow root so Safari draws it. Fixes #231. Tested on Safari 18 and iOS.")
--        demo_comment("Elena Costa", "commented", demo_moment(now, -3, 16, 40), "Works for me on the staging site.")
--        WorkItemEntry { review: "Approved", review_tone: "good", ..demo_comment("Tommaso Gallo", "reviewed", demo_moment(now, 0, 9, 5), "Looks good, one nit on the CSS, see the code.") }
-+        demo_comment("Jonas Weber", "opened this pull request", demo_moment(now, -1, 10, 12), "Two taps instead of five: the address and the card are on one page, and the total stays in view. Fixes #45.")
-+        demo_comment("Priya Raman", "commented", demo_moment(now, -1, 16, 40), "Tried it on my old phone and it feels instant.")
-+        WorkItemEntry { review: "Approved", review_tone: "good", ..demo_comment("Priya Raman", "reviewed", demo_moment(now, 0, 8, 55), "Looks good. One small thing on the spacing, see the code.") }
-     ], now)
--    checkout.address = "https://github.com/studio/kiko-shop/pull/234"
--    checkout.changes = .Some(PullRequestChanges { files: 4, added: 120, removed: 38, code_comments: 2, address: "https://github.com/studio/kiko-shop/pull/234/files" })
-+    checkout.address = "https://github.com/example/ostra-shop/pull/48"
-+    checkout.changes = .Some(PullRequestChanges { files: 4, added: 120, removed: 38, code_comments: 1, address: "https://github.com/example/ostra-shop/pull/48/files" })
-     checkout.merge = .Some(MergeChoice {
--        question: "Merge kiko-shop#234 into main?", branch: "marco/safari-checkout", commits: 3, summary: "Checks passed · Approved by Tommaso Gallo."
-+        question: "Merge ostra-shop#48 into main?", branch: "jonas/checkout", commits: 3, summary: "Checks passed · Approved by Priya Raman."
-         methods: ["merge", "squash", "rebase"], can_delete_branch: true, deletes_branch_itself: false
-     })
-     [
-         move checkout
--        github_page(231, "Safari: payment page stays blank", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "bug", "")]
-+        github_page(45, "Checkout takes too many taps", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "bug", "")]
-             [demo_comment("You", "opened this issue", demo_moment(now, -4, 17, 48), "")], now)
--        github_page(228, "Import B2B price lists from CSV", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "feature", "")], [
--            demo_comment("Sara Monti", "opened this issue", demo_moment(now, -6, 11, 20), "Resellers send their price lists from their ERP as CSV. One file per customer, columns for SKU, price and VAT.")
-+        github_page(41, "Gift cards by email", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "feature", "")], [
-+            demo_comment("Priya Raman", "opened this issue", demo_moment(now, -6, 11, 20), "People should be able to send a gift card straight to a friend.")
-         ], now)
-     ]
- }
- 
- priv fn launch_checklist(now: Now) -> WorkItem {
-     WorkItem {
--        heading: "ENG-219 · Studio team", label: "ENG-219", title: "Launch checklist for January", address: "https://linear.app/studio/issue/ENG-219"
-+        heading: "SHOP-31 · Studio team", label: "SHOP-31", title: "Opening day checklist", address: "https://linear.app/example/issue/SHOP-31"
-         facts: [demo_fact("dot", "In progress", "warn"), demo_fact("priority", "High priority", "")]
-         entries: [
--            demo_comment("Sara Monti", "created this issue", demo_moment(now, -4, 9, 30), "Everything that has to be ready before the January launch: price lists, VAT for resellers, the Safari fix, the newsletter.")
--            demo_comment("Marco Bassi", "commented", demo_moment(now, -3, 15, 20), "Safari fix is in review, kiko-shop#234.")
-+            demo_comment("Priya Raman", "created this issue", demo_moment(now, -4, 9, 30), "Everything that has to be ready before the shop opens: price list, cards, the faster checkout, the newsletter.")
-+            demo_comment("Jonas Weber", "commented", demo_moment(now, -1, 15, 20), "The checkout is in review, ostra-shop#48.")
-         ]
-         is_open: true, can_complete: true, saved_at: now.unix - 120
-     }
- }
- 
- priv fn add_demo_notes(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
--    save_note(db, start_note(db, .Some(newest.clone()), "", now)?, CALL_WITH_KIKO, now)?
--    save_note(db, start_note(db, .None, "", now)?, LISBON_IN_MAY, now)?
+-        facts, entries, is_open: true, can_close: true, saved_at: now.unix - 120
+-    }
++priv fn add_demo_notes(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
 +    save_note(db, start_note(db, .None, "", now)?, NOTE_0, now)?
 +    save_note(db, start_note(db, .None, "", now)?, NOTE_1, now)?
 +    save_note(db, start_note(db, .None, "", now)?, NOTE_2, now)?
 +    save_note(db, start_note(db, .Some(newest.clone()), "", now)?, NOTE_3, now)?
  }
+ 
+-priv fn github_pages(now: Now) -> Vec<WorkItem> {
+-    let checkout = github_page(234, "Faster checkout on Safari", [
+-        demo_fact("dot", "Open", "good"), demo_fact("eye", "Review requested from you", ""), demo_fact("done", "Checks passed", ""), demo_fact("branch", "Marco Bassi wants to merge 3 commits into main", "")
+-    ], [
+-        demo_comment("Marco Bassi", "opened this pull request", demo_moment(now, -3, 10, 12), "Moves the payment iframe out of the shadow root so Safari draws it. Fixes #231. Tested on Safari 18 and iOS.")
+-        demo_comment("Elena Costa", "commented", demo_moment(now, -3, 16, 40), "Works for me on the staging site.")
+-        WorkItemEntry { review: "Approved", review_tone: "good", ..demo_comment("Tommaso Gallo", "reviewed", demo_moment(now, 0, 9, 5), "Looks good, one nit on the CSS, see the code.") }
+-    ], now)
+-    checkout.address = "https://github.com/studio/kiko-shop/pull/234"
+-    checkout.changes = .Some(PullRequestChanges { files: 4, added: 120, removed: 38, code_comments: 2, address: "https://github.com/studio/kiko-shop/pull/234/files" })
+-    checkout.merge = .Some(MergeChoice {
+-        question: "Merge kiko-shop#234 into main?", branch: "marco/safari-checkout", commits: 3, summary: "Checks passed · Approved by Tommaso Gallo."
+-        methods: ["merge", "squash", "rebase"], can_delete_branch: true, deletes_branch_itself: false
+-    })
+-    [
+-        move checkout
+-        github_page(231, "Safari: payment page stays blank", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "bug", "")]
+-            [demo_comment("You", "opened this issue", demo_moment(now, -4, 17, 48), "")], now)
+-        github_page(228, "Import B2B price lists from CSV", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "feature", "")], [
+-            demo_comment("Sara Monti", "opened this issue", demo_moment(now, -6, 11, 20), "Resellers send their price lists from their ERP as CSV. One file per customer, columns for SKU, price and VAT.")
+-        ], now)
+-    ]
+-}
++priv const NOTE_0: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Bakery by the harbour"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "Order by Thursday, pick up on Saturday."}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "One page, three breads"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Pay at the counter"}]}]}]}]}"#
+ 
+-priv fn launch_checklist(now: Now) -> WorkItem {
+-    WorkItem {
+-        heading: "ENG-219 · Studio team", label: "ENG-219", title: "Launch checklist for January", address: "https://linear.app/studio/issue/ENG-219"
+-        facts: [demo_fact("dot", "In progress", "warn"), demo_fact("priority", "High priority", "")]
+-        entries: [
+-            demo_comment("Sara Monti", "created this issue", demo_moment(now, -4, 9, 30), "Everything that has to be ready before the January launch: price lists, VAT for resellers, the Safari fix, the newsletter.")
+-            demo_comment("Marco Bassi", "commented", demo_moment(now, -3, 15, 20), "Safari fix is in review, kiko-shop#234.")
+-        ]
+-        is_open: true, can_complete: true, saved_at: now.unix - 120
+-    }
+-}
++priv const NOTE_1: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Lisbon in May"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "We fly on 9 May. Stay in Principe Real."}]}, {"type": "taskList", "content": [{"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Book the flights"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Compare two hotels"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Tile museum, early"}]}]}]}]}"#
+ 
+-priv fn add_demo_notes(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+-    save_note(db, start_note(db, .Some(newest.clone()), "", now)?, CALL_WITH_KIKO, now)?
+-    save_note(db, start_note(db, .None, "", now)?, LISBON_IN_MAY, now)?
+-}
++priv const NOTE_2: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Books to read"}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "The one Ruth lent me"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Something about gardens"}]}]}]}]}"#
  
 -priv const CALL_WITH_KIKO: str = r#"{"type":"doc","content":[
 -{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Call with Kiko"}]},
@@ -324,17 +360,11 @@ index 510102e..0b3249d 100644
 -{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Lisbon in May"}]},
 -{"type":"paragraph","content":[{"type":"text","text":"Flights from Bergamo, 9 May. Areas: Principe Real or Alfama."}]},
 -{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"Compare two hotels"}]}]}]}]}"#
-+priv const NOTE_0: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Bakery by the harbour"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "Order by Thursday, pick up on Saturday."}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "One page, three breads"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Pay at the counter"}]}]}]}]}"#
-+
-+priv const NOTE_1: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Lisbon in May"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "We fly on 9 May. Stay in Principe Real."}]}, {"type": "taskList", "content": [{"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Book the flights"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Compare two hotels"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Tile museum, early"}]}]}]}]}"#
-+
-+priv const NOTE_2: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Books to read"}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "The one Ruth lent me"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Something about gardens"}]}]}]}]}"#
-+
 +priv const NOTE_3: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Opening day"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "Ostra's new shop opens on 26 January."}]}, {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Before we open"}]}, {"type": "taskList", "content": [{"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Photos of the spring collection"}]}]}, {"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Gift cards"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Price list to Maya"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Approve the printed cards"}]}]}]}, {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "On the day"}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Newsletter at ten"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Flowers for the workshop"}]}]}]}]}"#
  
  // Which emails there are.
  
-@@ -283,7 +331,7 @@ priv fn demo_messages(count: u64, newest: i64) -> Vec<DemoMessage> {
+@@ -283,7 +269,7 @@ priv fn demo_messages(count: u64, newest: i64) -> Vec<DemoMessage> {
          let person = random.below(PEOPLE.len())
          let subject = random.below(SUBJECTS_AND_OPENINGS.len())
          messages.push(DemoMessage { account, person, subject, has_attachment: random.below_small(10) == 0, sent_at })
@@ -343,7 +373,7 @@ index 510102e..0b3249d 100644
      }
      messages
  }
-@@ -302,69 +350,61 @@ priv const PLAIN_TEXT: str = "Content-Type: text/plain; charset=utf-8\n\n"
+@@ -302,69 +288,61 @@ priv const PLAIN_TEXT: str = "Content-Type: text/plain; charset=utf-8\n\n"
  priv fn person_email(i: u64, m: DemoMessage) -> str {
      let (name, address) = PEOPLE[m.person]
      let (subject, opening) = SUBJECTS_AND_OPENINGS[m.subject]
