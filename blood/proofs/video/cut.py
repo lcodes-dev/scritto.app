@@ -1,9 +1,10 @@
 """Puts a take on a backdrop, with headings, a drawn pointer, close-ups and the measured time of each action.
 
 Usage: cut.py [--short] TAKE OUT.mp4, or cut.py [--short] TAKE --stills FOLDER SECONDS... to look at single frames first. TAKE is what
-take.py wrote. --short makes the video of 20 seconds.
+take.py wrote. --short makes the video of 25 seconds.
 The names of moments are the marks in scenes.py. The times are those of times.json, which times.py writes.
 """
+import bisect
 import json
 import pathlib
 import subprocess
@@ -33,7 +34,7 @@ HEADINGS = [  # moment, heading, line under it. It shows from the first action a
 ]
 FOOTNOTE = "App time per action: input, database and layout, measured at full speed. Drawing, here on a processor without a GPU, isn't counted. GitHub and Jira are local test servers."
 WHOLE_WINDOW = 600, 337.5, 1
-CAMERA = [  # moment, seconds after it, the middle in points, how close
+CAMERA = [  # moment or action, seconds after it, the middle in points, how close
     ("github", 0.9, (715, 300, 1.2)), ("github", 2.2, (715, 394, 1.2)), ("github", 5.9, WHOLE_WINDOW), ("jira", 0.8, (715, 250, 1.2)), ("jira", 2.4, WHOLE_WINDOW),
     ("thread", 1.0, (720, 230, 1.3)), ("note", 0.75, (710, 400, 1.2)), ("todos", -0.1, WHOLE_WINDOW), ("search", 0, (600, 300, 1.2)), ("found", -1.25, WHOLE_WINDOW),
 ]
@@ -42,18 +43,27 @@ LAST_LINES = [  # number, what it is
     ("{Scroll the overview} ms", "slowest step while scrolling the overview"), ("{slowest} ms", "slowest action in this video"),
     ("0.27 s", "from start to the first frame, 20,000 emails"), ("12 MB", "program, one file without its fonts"),
 ]
-THEMES = ["Paper", "Night", "Sage", "Harbour", "Lilac", "Clay", "Blood light", "Blood dark"]
-SHORT_PARTS = [  # an action, the frames kept before and after it, where the camera is
-    ("Scroll the overview", 20, 55, WHOLE_WINDOW), ("Open a pull request", 25, 70, (715, 300, 1.2)), ("Merge the pull request", 30, 60, (715, 300, 1.2)),
-    ("Complete it in Jira", 60, 35, (715, 250, 1.2)), ("Open the conversation", 12, 50, (720, 230, 1.3)), ("Tick off a to-do", 15, 47, (720, 230, 1.3)),
-    ("Open the linked note", 15, 65, (710, 400, 1.2)), ("Search 20,000 emails", 5, 80, (600, 300, 1.2)),
-] + [(theme, 1, 28, WHOLE_WINDOW) for theme in THEMES]
+SHORT_SECONDS = 25
+SHORT_PARTS = [  # an action, the first and last frame kept, counted from it, and for how many frames the last one stays
+    ("Scroll the overview", -10, 60, 0), ("Open a pull request", -8, 63, 60),
+    ("Merge the pull request", -90, -6, 40), ("Merge the pull request", -6, 80, 0),
+    ("Open a Jira issue", -8, 90, 25), ("Open a Jira issue", 90, 205, 0),
+    ("Open the conversation", -8, 373, 25), ("Search 20,000 emails", -8, 100, 40),
+]
+SHORT_CAMERA = [
+    ("Open a pull request", 0.2, (720, 230, 1.25)), ("Merge the pull request", -1.9, (1000, 170, 1.5)), ("Merge the pull request", 0.2, WHOLE_WINDOW),
+    ("Open a Jira issue", 0.2, (739, 220, 1.3)), ("Complete it in Jira", 0.2, WHOLE_WINDOW),
+    ("Open the conversation", 0.2, (715, 225, 1.3)), ("Tick off a to-do", -0.8, (740, 190, 1.7)), ("Open the linked note", 0.2, (700, 330, 1.15)),
+    ("Search 20,000 emails", -0.1, (600, 300, 1.2)),
+]
+SHORT_FIRST_LINES = [FIRST_LINES[0], "4 processor cores  ·  no GPU"]
+SHORT_LAST_LINES = LAST_LINES[:2] + [("0.27 s", "from start to the first frame")]
 HERE = pathlib.Path(__file__).resolve().parent
 FONTS = HERE / "../../fonts"
 
 arguments = [text for text in sys.argv[1:] if text != "--short"]
 is_short = len(arguments) < len(sys.argv) - 1
-INTRO, OUTRO, CROSSFADE, CAMERA_TIME = (100, 224, 1, 1) if is_short else (int(1.9 * FPS), int(4.5 * FPS), 16, 50)
+INTRO, CROSSFADE = 100 if is_short else int(1.9 * FPS), 16
 take = arguments[0]
 recorded = json.loads(pathlib.Path(f"{take}.json").read_text())
 marks, track, presses = recorded["marks"], recorded["track"], recorded["presses"]
@@ -61,31 +71,27 @@ times_measured = json.loads((HERE / "times.json").read_text())
 
 acted_at = dict(recorded["actions"])
 if is_short:
-    kept = [(acted_at[name] - before, acted_at[name] + after) for name, before, after, _ in SHORT_PARTS]
+    kept = [(acted_at[name] + start, acted_at[name] + end, held) for name, start, end, held in SHORT_PARTS]
 else:
     # The way through the settings is left out: from the press on Settings to just before the first theme.
-    kept = [(0, next(n for n in presses if n >= marks["settings"]) + 3), (marks["themes"] - 14, marks["end"] - 1)]
+    kept = [(0, next(n for n in presses if n >= marks["settings"]) + 3, 0), (marks["themes"] - 14, marks["end"] - 1, 0)]
 # For each frame of the video, the frame of the take.
-sources = [kept[0][0]] * INTRO + [n for start, end in kept for n in range(start, end)] + [kept[-1][1]] * OUTRO
-outro_from = len(sources) - OUTRO
+sources = [kept[0][0]] * INTRO + [n for start, end, held in kept for n in [*range(start, end), *[end - 1] * held]]
+outro_from = len(sources)
+sources += [kept[-1][1]] * (SHORT_SECONDS * FPS - outro_from if is_short else int(4.5 * FPS))
 
 
 def is_kept(n):
-    return any(start <= n < end for start, end in kept)
+    return any(start <= n < end for start, end, _ in kept)
 
 
 def shown_at(n):
     """When the frame of the take shows in the video, or the first one after it that does."""
-    return INTRO + sum(max(0, min(n, end) - start) for start, end in kept)
-
-
-def announced_at(n):
-    """When the heading and the time of what is done at n show: from the start of its part in the short video."""
-    return shown_at(next(start for start, end in kept if start <= n < end)) if is_short else shown_at(n)
+    return bisect.bisect_left(sources, n, INTRO)
 
 
 def moment(name, seconds):
-    return shown_at(marks[name]) + int(seconds * FPS)
+    return shown_at((marks | acted_at)[name]) + int(seconds * FPS)
 
 
 def mixed(a, b, part):
@@ -127,24 +133,25 @@ def heading_picture(heading, line):
 
 def action_picture(name):
     right = WINDOW_X + WINDOW_W
-    return np.asarray(written(120, [(f"{times_measured[name]} ms", NUMBER, RED, right, 0, "ra"), (name, SMALL, GREY, right, 54, "ra")]))
+    words = name.replace("20,000 emails", "all mail") if is_short else name
+    return np.asarray(written(120, [(f"{times_measured[name]} ms", NUMBER, RED, right, 0, "ra"), (words, SMALL, GREY, right, 54, "ra")]))
 
 
 def first_card():
     middle = OUT_W / 2
-    card = written(OUT_H, [("SCRITTO", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(FIRST_LINES)])
+    card = written(OUT_H, [("SCRITTO", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(SHORT_FIRST_LINES if is_short else FIRST_LINES)])
     return np.asarray(card)
 
 
 def last_card():
-    numbers = {**times_measured, "slowest": max(times_measured.values())}
+    numbers = {**times_measured, "slowest": max(times_measured[name] for name, n in acted_at.items() if is_kept(n))}
     words = []
-    for i, (number, meaning) in enumerate(LAST_LINES):
+    for i, (number, meaning) in enumerate(SHORT_LAST_LINES if is_short else LAST_LINES):
         words += [(number.format_map(numbers), BIG_NUMBER, RED, 760, 210 + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, 210 + 130 * i, "ls")]
     words += [(line, SMALL, GREY, OUT_W / 2, 770 + 42 * i, "ma") for i, line in enumerate([
         "App time: input, database and layout. Drawing isn't counted, since this computer draws without a GPU.",
         "Release build on Linux, 4 cores of an Intel Xeon at 2.6 GHz. Made-up mail, local test servers for GitHub and Jira.",
-        "Filmed with a slowed clock to catch every frame, played at normal speed. Blood 0.0.24."])]
+        f"Filmed with a slowed clock to catch every frame, played at normal speed{', with pauses to read' if is_short else ''}. Blood 0.0.24."])]
     return np.asarray(written(OUT_H, words))
 
 
@@ -185,13 +192,10 @@ headings = []
 for (name, heading, line), following in zip(HEADINGS, [marks[name] for name, _, _ in HEADINGS[1:]] + [marks["end"]]):
     done = [n for n in done_at if marks[name] <= n < following]
     if done:
-        headings.append((moment(name, -0.33) if name == "overview" else announced_at(done[0]), heading_picture(heading, line)))
+        headings.append((moment(name, -0.33) if name == "overview" else shown_at(done[0]), heading_picture(heading, line)))
 # An action's time shows from its press until the next one's.
-actions = [(announced_at(n), action_picture(name)) for name, n in recorded["actions"] if is_kept(n)]
-if is_short:
-    camera_moves = [(shown_at(start) - 1, place) for (start, _), (_, _, _, place) in zip(kept, SHORT_PARTS)]
-else:
-    camera_moves = [(moment(name, after), place) for name, after, place in CAMERA]
+actions = [(shown_at(n), action_picture(name)) for name, n in recorded["actions"] if is_kept(n)]
+camera_moves = [(moment(name, after), place) for name, after, place in (SHORT_CAMERA if is_short else CAMERA)]
 shown_presses = [(shown_at(n), track[n]) for n in presses if is_kept(n)]
 
 
@@ -211,7 +215,7 @@ def lay(frame, picture, y, strength):
 def camera(i):
     place = np.array(WHOLE_WINDOW, float)
     for start, following in camera_moves:
-        place = mixed(place, np.array(following, float), eased((i - start) / CAMERA_TIME))
+        place = mixed(place, np.array(following, float), eased((i - start) / 50))
     x, y, close = place
     half_w, half_h = POINTS[0] / 2 / close, POINTS[1] / 2 / close
     return min(POINTS[0] - half_w, max(half_w, x)), min(POINTS[1] - half_h, max(half_h, y)), close
@@ -276,8 +280,7 @@ def compose(i, picture):
     lay(frame, FOOTER, 1022, eased(since_intro / 62) - eased(since_outro / 20))
     for pictures in headings, actions:
         for (start, words), end in zip(pictures, [start for start, _ in pictures[1:]] + [outro_from]):
-            faded = min(eased((i - start - 5) / 6), 1 - eased((i - end) / 5))
-            lay(frame, words, 34, float(start <= i < end) if is_short else faded)
+            lay(frame, words, 34, min(eased((i - start - 5) / 6), 1 - eased((i - end) / 5)))
     return frame
 
 
