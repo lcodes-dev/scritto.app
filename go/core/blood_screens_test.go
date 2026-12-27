@@ -44,6 +44,7 @@ func makeSampleMailbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	addEventsOfEveryKind(t, database, now)
+	addPlansOfEveryKind(t, database, now)
 	mustExec(t, database, "VACUUM INTO ?1", sampleMailboxFile)
 }
 
@@ -70,6 +71,56 @@ func addEventsOfEveryKind(t *testing.T, database *sql.DB, now time.Time) {
 			pick(random, "", "", "", "FREQ=DAILY;COUNT=5", "FREQ=WEEKLY;BYDAY=MO,WE,FR", "FREQ=MONTHLY"),
 			fmt.Sprint(startsAt+86_400), random.IntN(8) == 0)
 	}
+}
+
+// addPlansOfEveryKind adds many random to-dos, some imported or from an email, notes from before, a call that has ended,
+// emails that wait for a reply and ones that couldn't be sent.
+func addPlansOfEveryKind(t *testing.T, database *sql.DB, now time.Time) {
+	random := newAnswers(22).random
+	messageIDs := must[[]string](t)(queryStrings(database, "SELECT id FROM messages ORDER BY id"))
+	today := dateOf(now)
+	mustExec(t, database, `INSERT INTO connections (id, service, server_address, sync_problem, synced_at, created_at)
+		VALUES ('jira', 'jira', 'https://studio.example', 'Jira refused the token. Connect again.', ?1, 5), ('unknown', 'trello', '', NULL, NULL, 6)`,
+		now.Unix()-90_000)
+	mustExec(t, database, "INSERT INTO todo_lists (id, name, colour, created_at) VALUES ('climbing', 'Climbing', '#e5484d', 1)")
+	for number := range 60 {
+		var dueOn, listID, fromMessageID, connectionID, importedKind *string
+		var remindAt, doneAt *int64
+		set := func(target **string, chance int, value string) {
+			if random.IntN(chance) == 0 {
+				*target = &value
+			}
+		}
+		moment := func(target **int64, chance int, days int64) {
+			if value := now.Unix() + random.Int64N(days*2*86_400) - days*86_400; random.IntN(chance) == 0 {
+				*target = &value
+			}
+		}
+		set(&dueOn, 2, today.addDays(random.IntN(24)-10).String())
+		set(&listID, 4, "climbing")
+		set(&fromMessageID, 3, messageIDs[random.IntN(len(messageIDs))])
+		set(&connectionID, 4, pick(random, "jira", "unknown"))
+		set(&importedKind, 2, pick(random, "issue", "review requested", "task"))
+		moment(&remindAt, 4, 10)
+		moment(&doneAt, 5, 5)
+		mustExec(t, database, `INSERT INTO todos (id, title, notes, due_on, remind_at, list_id, from_message_id, connection_id, imported_id,
+			imported_label, imported_kind, done_at, created_at) VALUES (?1, ?2, 'Notes', ?3, ?4, ?5, ?6, ?7, ?1, ?8, ?9, ?10, ?11)`,
+			fmt.Sprintf("todo-%02d", number), fmt.Sprintf("Plan %d", number), dueOn, remindAt, listID, fromMessageID, connectionID,
+			pick(random, "KS-1", "", "Jira"), importedKind, doneAt, now.Unix()-int64(number)*7_000)
+	}
+	for number := range 12 {
+		noteID := must[string](t)(startNote(database, &messageIDs[random.IntN(len(messageIDs))], pick(random, "", "A passage.\n\n Another one."), now))
+		mustExec(t, database, "UPDATE notes SET updated_at = ?2, event_id = ?3 WHERE id = ?1", noteID, now.Unix()-int64(number)*200_000,
+			fmt.Sprintf("event-%02d", number))
+	}
+	for number, messageID := range messageIDs {
+		if number%3 == 0 {
+			mustExec(t, database, "INSERT INTO follow_ups (message_id, due_at) VALUES (?1, ?2)", messageID, now.Unix()+int64(number-15)*20_000)
+		}
+	}
+	mustExec(t, database, `INSERT INTO drafts (id, sender_address_id, subject, send_problem, updated_at)
+		SELECT 'not-sent-' || value, (SELECT min(id) FROM sender_addresses), CASE value WHEN 2 THEN '' ELSE 'Re: Plans' END, 'No connection.', value
+		FROM (SELECT 1 AS value UNION SELECT 2 UNION SELECT 3)`)
 }
 
 func pickNumber(at int, from ...int) int { return from[at] }
@@ -132,5 +183,43 @@ func TestBloodAnswersScreens(t *testing.T) {
 	for _, id := range must[[]string](t)(queryStrings(database, "SELECT id FROM events ORDER BY id")) {
 		add([]string{"event", at(start), id}, must[*EventDetail](t)(readEventDetail(database, id, start)))
 	}
+	for _, listID := range append([]string{""}, must[[]string](t)(queryStrings(database, "SELECT id FROM todo_lists"))...) {
+		var chosen *string
+		if listID != "" {
+			chosen = &listID
+		}
+		add([]string{"to-dos", at(start), listID}, must[TodoScreen](t)(readTodoScreen(database, chosen, start)))
+	}
+	for _, id := range must[[]string](t)(queryStrings(database, "SELECT id FROM todos ORDER BY id")) {
+		add([]string{"to-do", at(start), id}, must[*TodoDetail](t)(readTodoDetail(database, id, start)))
+	}
+	for _, id := range must[[]string](t)(queryStrings(database, "SELECT id FROM conversations ORDER BY id")) {
+		add([]string{"linked", at(start), id}, must[[]LinkedItem](t)(readLinkedToConversation(database, id, start)))
+		add([]string{"issues to link", at(start), id}, must[[]LinkedItem](t)(readIssuesToLink(database, id)))
+	}
+	for _, search := range []string{"", " lisbon ", "nothing has this"} {
+		add([]string{"notes", at(start), search}, must[NotesScreen](t)(readNotesScreen(database, search, start)))
+	}
+	for _, id := range must[[]string](t)(queryStrings(database, "SELECT id FROM notes ORDER BY id")) {
+		add([]string{"note", at(start), id}, must[*NoteDetail](t)(readNoteDetail(database, id, start)))
+	}
+	for hours := range 10 {
+		now := start.Add(time.Duration(hours*17) * time.Hour)
+		add([]string{"plans", at(now)}, plansOfToday{must[string](t)(greeting(database, now)), must[[]PlanRow](t)(readTodosAndReminders(database, now)),
+			must[[]PlanRow](t)(readTodosWithoutADate(database)), must[[]ComingDay](t)(readComingDays(database, now)),
+			must[[]SignedOutConnection](t)(readSignedOutConnections(database)), must[[]NotSentEmail](t)(readNotSentEmails(database)),
+			must[[]NoReplyYet](t)(readNoReplyYet(database, now.Unix(), now))})
+	}
 	bloodanswers.Check(t, "core/screens", answers.cases)
+}
+
+// plansOfToday is what Today shows besides mail and events.
+type plansOfToday struct {
+	Greeting          string                `json:"greeting"`
+	TodosAndReminders []PlanRow             `json:"todosAndReminders"`
+	WithoutADate      []PlanRow             `json:"withoutADate"`
+	ComingDays        []ComingDay           `json:"comingDays"`
+	SignedOut         []SignedOutConnection `json:"signedOut"`
+	NotSent           []NotSentEmail        `json:"notSent"`
+	NoReplyYet        []NoReplyYet          `json:"noReplyYet"`
 }

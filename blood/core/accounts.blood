@@ -1,0 +1,150 @@
+/// The accounts whose mail Scritto shows, and where their mail is. From go/core/accounts.go.
+namespace core
+
+const ACCOUNT_COLOURS: [str; 6] = ["#2F6BFF", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#12A594"]
+
+/// What the person types to add an iCloud, Fastmail or other account.
+pub struct NewPasswordAccount {
+    /// "icloud", "fastmail", "proton" or "imap".
+    pub provider: str
+    pub email_address: str
+    /// For Fastmail, an API token.
+    pub password: str
+    /// The others are only for "imap". The sign-in name is the user name, when it is not the email address.
+    pub imap_host: str = ""
+    pub imap_port: i64 = 0
+    pub smtp_host: str = ""
+    pub smtp_port: i64 = 0
+    pub sign_in_name: str = ""
+}
+
+/// Where an account's mail is and how to sign in to it.
+pub struct MailServer {
+    pub provider: str
+    pub email_address: str
+    pub imap_host: str = ""
+    pub imap_port: i64 = 0
+    pub smtp_host: str = ""
+    pub smtp_port: i64 = 0
+    pub sign_in_name: str
+    /// Only for accounts that sync over JMAP instead of IMAP and SMTP.
+    pub jmap_session_address: str = ""
+}
+
+fn mail_server_for(account: NewPasswordAccount) -> MailServer fails { Problem } {
+    let address = mailmessage.trimmed(account.email_address)
+    if !address.contains("@") { fail Problem { text: "Please type the whole email address." } }
+    let server = MailServer { provider: account.provider.clone(), sign_in_name: address.clone(), email_address: address }
+    match account.provider {
+        "icloud" => MailServer { imap_host: "imap.mail.me.com", imap_port: 993, smtp_host: "smtp.mail.me.com", smtp_port: 587, ..server }
+        "fastmail" => MailServer { jmap_session_address: "https://api.fastmail.com/jmap/session", ..server }
+        // Proton Mail Bridge, running on this computer with its usual ports.
+        "proton" => MailServer { imap_host: "127.0.0.1", imap_port: 1143, smtp_host: "127.0.0.1", smtp_port: 1025, ..server }
+        "imap" => {
+            let imap_host = mailmessage.trimmed(account.imap_host)
+            let smtp_host = mailmessage.trimmed(account.smtp_host)
+            let typed_name = mailmessage.trimmed(account.sign_in_name)
+            if imap_host == "" { fail Problem { text: "Please type the IMAP server." } }
+            if smtp_host == "" { fail Problem { text: "Please type the SMTP server." } }
+            let sign_in_name = if typed_name == "" { server.sign_in_name.clone() } else { typed_name }
+            MailServer { imap_host, imap_port: account.imap_port, smtp_host, smtp_port: account.smtp_port, sign_in_name, ..server }
+        }
+        _ => fail Problem { text: "There is no provider called ${account.provider}." }
+    }
+}
+
+/// The account already in Scritto for this address and provider, archived or not.
+fn find_account(db: native.Database, email_address: str, provider: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
+    let row = db.first("SELECT id FROM accounts WHERE email_address = ?1 COLLATE NOCASE AND provider = ?2", [.Text(email_address.clone()), .Text(provider.clone())])?
+    match row { .Some(r) => .Some(r.text(0)), .None => .None }
+}
+
+/// How the person signs in to the account again: "browser", "password", or "" for mail that never syncs (demo, Thunderbird).
+fn sign_in_kind(provider: str) -> str {
+    match provider {
+        "gmail" | "outlook" => "browser"
+        "icloud" | "fastmail" | "proton" | "imap" => "password"
+        _ => ""
+    }
+}
+
+fn insert_account(db: native.Database, server: MailServer) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    if db.int("SELECT count(*) FROM accounts WHERE email_address = ?1 AND provider != 'demo'", [.Text(server.email_address.clone())])? > 0 {
+        fail Problem { text: "${server.email_address} is already in Scritto." }
+    }
+    let count = db.int("SELECT count(*) FROM accounts", [])?.to_u64()
+    let id = Ids.next()
+    db.run("INSERT INTO accounts (id, email_address, display_name, provider, imap_host, imap_port, smtp_host, smtp_port, sign_in_name, color, jmap_session_address, created_at)
+         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, unixepoch())", [
+        .Text(id.clone()), .Text(server.email_address.clone()), .Text(server.provider.clone()), .Text(server.imap_host.clone()), .Int(server.imap_port)
+        .Text(server.smtp_host.clone()), .Int(server.smtp_port), .Text(server.sign_in_name.clone()), .Text(ACCOUNT_COLOURS[count % ACCOUNT_COLOURS.len()].clone())
+        .Text(server.jmap_session_address.clone())
+    ])?
+    add_own_sender_address(db, id)?
+    id
+}
+
+/// The account's own address is the sender address with the account's id.
+fn add_own_sender_address(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("INSERT INTO sender_addresses (id, account_id, email_address, display_name) SELECT id, id, email_address, '' FROM accounts WHERE id = ?1", [.Text(account.clone())])?
+}
+
+fn read_mail_server(db: native.Database, account: str) -> MailServer needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let row = db.first("SELECT provider, email_address, imap_host, imap_port, smtp_host, smtp_port, sign_in_name, jmap_session_address FROM accounts WHERE id = ?1", [.Text(account.clone())])?
+    let .Some(r) = row else { fail Problem { text: "This account is no longer in Scritto." } }
+    MailServer {
+        provider: r.text(0), email_address: r.text(1), imap_host: r.text(2), imap_port: r.int(3), smtp_host: r.text(4), smtp_port: r.int(5)
+        sign_in_name: r.text(6), jmap_session_address: r.text(7)
+    }
+}
+
+fn accounts_to_sync(db: native.Database) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    db.texts("SELECT id FROM accounts WHERE provider != 'demo' AND archived_at IS NULL AND sync_paused = 0 ORDER BY created_at", [])?
+}
+
+fn pause_syncing(db: native.Database, account: str, is_paused: bool) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE accounts SET sync_paused = ?2 WHERE id = ?1", [.Text(account.clone()), native.Value.from_bool(is_paused)])?
+}
+
+fn set_account_notifications(db: native.Database, account: str, is_on: bool) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE accounts SET notifications_off = ?2 WHERE id = ?1", [.Text(account.clone()), native.Value.from_bool(!is_on)])?
+}
+
+/// Keeps what went wrong the last time the account was synced, or that all went well.
+fn record_sync_result(db: native.Database, account: str, problem: Option<str>) needs { native.Sqlite } fails { native.SqlError } {
+    match problem {
+        .Some(text) => db.run("UPDATE accounts SET sync_problem = ?2 WHERE id = ?1", [.Text(account.clone()), .Text(text.clone())])?
+        .None => db.run("UPDATE accounts SET sync_problem = '', last_synced_at = unixepoch() WHERE id = ?1", [.Text(account.clone())])?
+    }
+}
+
+/// Stops syncing the account and drops the changes it hasn't sent yet. Its mail stays on this computer.
+fn archive_account(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE accounts SET archived_at = unixepoch() WHERE id = ?1", [.Text(account.clone())])?
+    db.run("DELETE FROM pending_changes WHERE state = 'waiting' AND target IN (SELECT id FROM messages WHERE account_id = ?1)", [.Text(account.clone())])?
+}
+
+/// After signing in again, the account syncs again, its problem cleared.
+fn bring_back_account(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE accounts SET archived_at = NULL, sync_problem = '' WHERE id = ?1", [.Text(account.clone())])?
+}
+
+/// The migration that removes the demo's sample to-dos, notes and events once no demo mail is left.
+const NO_SAMPLE_ITEMS: u64 = 28
+
+/// Deletes the account and all its mail from this computer. Returns the vault files of its messages, for the caller to delete
+/// once this is kept.
+fn remove_account(db: native.Database, account: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    let t = db.begin()?
+    defer t.end()
+    let files = db.texts("SELECT raw_message_file FROM messages WHERE account_id = ?1", [.Text(account.clone())])?
+    let its_messages = "IN (SELECT id FROM messages WHERE account_id = ?1)"
+    for statement in [
+        "message_search WHERE message_id $its_messages", "pending_changes WHERE target $its_messages", "conversation_message_ids WHERE account_id = ?1"
+        // Its messages, folders, sender addresses with their drafts, and AI permissions go with it.
+        "accounts WHERE id = ?1", "conversations WHERE account_id = ?1"
+    ] { db.run("DELETE FROM $statement", [.Text(account.clone())])? }
+    db.script(MIGRATIONS[NO_SAMPLE_ITEMS])?
+    t.commit()?
+    files
+}

@@ -173,17 +173,3 @@ pub fn short_address(address: str) -> str {
     if end > 0 && bytes[end - 1] == '/' { end -= 1 }
     shortened(shown[0..end].clone(), 36)
 }
-
-/// At most this many characters, the last one "…" when the text is longer.
-fn shortened(text: str, most: u64) -> str {
-    let at: u64 = 0
-    let cut: u64 = 0
-    let count: u64 = 0
-    while at < text.len() {
-        count += 1
-        if count == most { cut = at }
-        if count > most { return "${text[0..cut]}…" }
-        at += std.text.decode_char(text, at).len
-    }
-    text.clone()
-}

@@ -1,0 +1,248 @@
+/// Days and periods typed to filter mail, which look back in time: "1 dic", "12/11", "last week", "il mese scorso",
+/// "3 days ago", "lunedì", "march 2024", "2017". In the languages of typed_dates.blood. From go/core/filter_dates.go.
+namespace core
+
+/// A day, or a whole week, month or year.
+struct FilterDate {
+    first: std.time.Date
+    after_last: std.time.Date
+    /// "1 December 2026", "December 2026", "2017" or "the week of 7 December 2026".
+    label: str
+    is_period: bool
+}
+
+const YESTERDAY_WORDS: str = "yesterday|ieri|hier|gestern|ayer|ontem|gisteren"
+const DAY_BEFORE_YESTERDAY_WORDS: str = "day before yesterday|altro ieri|altroieri|ieri altro|avant-hier|avant hier|vorgestern|anteayer|antier|anteontem|eergisteren"
+const THIS_WORDS: str = "this|questa|questo|cette|ce|cet|diese|diesen|dieses|dieser|este|esta|deze|dit"
+const LAST_BEFORE_WORDS: str = "last|past|previous|scorsa|scorso|dernier|derniere|letzte|letzten|letztes|letzter|vergangene|vergangenen|vergangenes|vorige|vorigen|voriges|pasada|pasado|passada|passado|afgelopen|vorig"
+const LAST_AFTER_WORDS: str = "scorsa|scorso|passata|passato|derniere|dernier|pasada|pasado|passada|passado|anterior"
+const AGO_BEFORE_WORDS: str = "il y a|vor|hace|ha|faz"
+const AGO_AFTER_WORDS: str = "ago|fa|geleden|atras"
+const YEAR_WORDS: str = "year|years|anno|anni|an|ans|annee|annees|jahr|jahre|jahren|ano|anos|jaar|jaren"
+const FILLER_WORDS: str = "on|the|of|il|lo|la|le|l'|dell'|nell'|all'|d'|el|de|del|di|am|den|op|em|no|na|in|nel|nella|a|o|os"
+/// What can follow a day's number: "1st", "2nd", "1er", "1o".
+const AFTER_A_DAY_NUMBER: str = "|st|nd|rd|th|er|re|e|eme|o|a"
+
+/// Reads a day or a period. A date without a year is the most recent one: "1 dec" typed in March is last December, and
+/// "monday" is the latest Monday, today included.
+fn read_filter_date(typed: str, now: Now) -> Option<FilterDate> {
+    let words = filter_words(typed)
+    let main_words: Vec<str> = [w.clone() for w in words if !is_word_of(FILLER_WORDS, w)]
+    let today = now.today()
+    let text = std.text.join(words, " ")
+    let main_text = std.text.join(main_words, " ")
+    for (phrases, days) in [(TODAY_WORDS, 0i64), (YESTERDAY_WORDS, -1), (DAY_BEFORE_YESTERDAY_WORDS, -2), (TOMORROW_WORDS, 1)] {
+        if text != "" && (is_word_of(phrases, text) || is_word_of(phrases, main_text)) { return .Some(day_filter(std.time.add_days(today, days))) }
+    }
+    if numeric_filter_date(text, today) is .Some(date) { return .Some(date) }
+    if relative_period(main_words, today) is .Some(date) { return .Some(date) }
+    if day_ago(text, today) is .Some(date) { return .Some(date) }
+    if latest_weekday(main_words, today) is .Some(date) { return .Some(date) }
+    written_filter_date(main_words, today)
+}
+
+/// The typed words in lower case without accents and dots, and with "l'" and the like as words of their own.
+priv fn filter_words(typed: str) -> Vec<str> {
+    let words: Vec<str> = []
+    let text = without_accents(typed.lower()).replace(",", " ").replace("°", "").replace("º", "")
+    for word in mailmessage.words(text) {
+        let rest: str = word.clone()
+        for elided in ["l'", "dell'", "nell'", "all'", "d'"] {
+            if rest.starts_with(elided) && rest.len() > elided.len() {
+                words.push(elided.clone())
+                rest = rest[elided.len()..].clone()
+            }
+        }
+        if numbers_of_date(rest).is_empty() { while rest.ends_with(".") { rest = rest[0..(rest.len() - 1)].clone() } }
+        if rest != "" { words.push(rest) }
+    }
+    words
+}
+
+/// "2026-12-01", "1/12", "1.12.2026" and "12/2026" as their two or three numbers; nothing for other text.
+priv fn numbers_of_date(text: str) -> Vec<str> {
+    let numbers: Vec<str> = [""]
+    for c in text.chars() {
+        let last = numbers.len() - 1
+        if c >= '0' && c <= '9' { std.text.push_scalar(mut numbers[last], c); continue }
+        if !(c is '/' | '.' | '-') || numbers[last] == "" { return [] }
+        numbers.push("")
+    }
+    let lengths: Vec<u64> = [n.len() for n in numbers]
+    let is_month = lengths.len() == 2 && lengths[0] <= 2 && lengths[1] == 4
+    let is_day = lengths.len() is 2 | 3 && lengths[0] <= 4 && lengths[1] is 1 | 2 && (lengths.len() == 2 || lengths[2] >= 2 && lengths[2] <= 4)
+    if is_month || is_day { numbers } else { [] }
+}
+
+/// The day comes first, as in Europe, unless that can't be: 12/25 is 25 December.
+priv fn numeric_filter_date(text: str, today: std.time.Date) -> Option<FilterDate> {
+    if filter_year(text) is .Some(year) { return year_filter(year) }
+    let written = numbers_of_date(text)
+    if written.is_empty() { return .None }
+    let numbers: Vec<i64> = [digits(n) ?? 0 for n in written]
+    if numbers.len() == 2 && written[1].len() == 4 { return month_filter(numbers[1], numbers[0]) }
+    if written[0].len() == 4 {
+        return if numbers.len() == 2 { month_filter(numbers[0], numbers[1]) } else { day_filter_of(valid_date(numbers[0], numbers[1], numbers[2])) }
+    }
+    let (day, month) = if numbers[1] > 12 && numbers[0] <= 12 { (numbers[1], numbers[0]) } else { (numbers[0], numbers[1]) }
+    if numbers.len() == 2 { return most_recent_day(day, month, today) }
+    let this_year = today.year.to_i64()
+    let year = if written[2].len() != 2 { numbers[2] } else if numbers[2] + 2000 > this_year { numbers[2] + 1900 } else { numbers[2] + 2000 }
+    day_filter_of(valid_date(year, month, day))
+}
+
+priv fn most_recent_day(day: i64, month: i64, today: std.time.Date) -> Option<FilterDate> {
+    let year = today.year.to_i64()
+    if valid_date(year, month, day) is .Some(date) && date <= today { return .Some(day_filter(date)) }
+    day_filter_of(valid_date(year - 1, month, day))
+}
+
+@derive(Copy)
+enum Period { Week, Month, Year }
+
+priv fn Period.named(word: str) -> Option<Period> {
+    let word = if word.starts_with("quest'") { word["quest'".len()..].clone() } else { word.clone() }
+    match TimeUnit.named(word) {
+        .Some(.Weeks) if word != "w" => .Some(.Week)
+        .Some(.Months) => .Some(.Month)
+        _ => if is_word_of(YEAR_WORDS, word) { .Some(.Year) } else { .None }
+    }
+}
+
+/// The period `steps` after the one today is in.
+priv fn Period.filter(p: Period, today: std.time.Date, steps: i64) -> Option<FilterDate> {
+    match p {
+        .Week => {
+            let monday = std.time.add_days(monday_of(today), 7 * steps)
+            .Some(FilterDate { first: monday, after_last: std.time.add_days(monday, 7), label: "the week of ${full_day(monday)}", is_period: true })
+        }
+        .Month => {
+            let month = std.time.add_months(first_of_month(today), steps)
+            month_filter(month.year.to_i64(), month.month.to_i64())
+        }
+        .Year => year_filter(today.year.to_i64() + steps)
+    }
+}
+
+/// "month", "this week", "last month", "settimana scorsa", "letztes Jahr", "next month".
+priv fn relative_period(words: [str], today: std.time.Date) -> Option<FilterDate> {
+    if words.is_empty() { return .None }
+    let after = std.text.join(words[1..].to_vec(), " ")
+    let first = Period.named(words[0])
+    if first is .Some(period) && after == "" { return period.filter(today, 0) }
+    for (words_before, words_after, steps) in [(THIS_WORDS, "", 0i64), (LAST_BEFORE_WORDS, LAST_AFTER_WORDS, -1), (NEXT_BEFORE, NEXT_AFTER, 1)] {
+        if is_word_of(words_before, words[0]) && Period.named(after) is .Some(period) { return period.filter(today, steps) }
+        if after != "" && is_word_of(words_after, after) && first is .Some(period) { return period.filter(today, steps) }
+    }
+    .None
+}
+
+/// "3 days ago", "2 settimane fa", "il y a 3 jours", "vor 2 Wochen", "hace un mes": the day that long ago.
+priv fn day_ago(text: str, today: std.time.Date) -> Option<FilterDate> {
+    let amount_and_unit = ""
+    for word in AGO_AFTER_WORDS.split("|") { if text.ends_with(" $word") { amount_and_unit = text[0..(text.len() - word.len() - 1)].clone() } }
+    for word in AGO_BEFORE_WORDS.split("|") { if text.starts_with("$word ") { amount_and_unit = text[(word.len() + 1)..].clone() } }
+    let parts = mailmessage.words(amount_and_unit)
+    if parts.len() != 2 { return .None }
+    let amount = amount_written_as(parts[0]) ?? { return .None }
+    let day = match TimeUnit.named(parts[1]) {
+        .Some(.Days) => std.time.add_days(today, 0 - amount)
+        .Some(.Weeks) => std.time.add_days(today, -7 * amount)
+        .Some(.Months) => std.time.add_months(today, 0 - amount)
+        _ => if is_word_of(YEAR_WORDS, parts[1]) { std.time.add_months(today, -12 * amount) } else { return .None }
+    }
+    .Some(day_filter(day))
+}
+
+/// "monday", "lunedì", "last friday", "venerdì scorso": the latest one.
+priv fn latest_weekday(words: [str], today: std.time.Date) -> Option<FilterDate> {
+    let named: u64 = if words.len() == 2 && is_word_of(LAST_BEFORE_WORDS, words[0]) { 1 } else { 0 }
+    let is_last = named == 1 || words.len() == 2 && is_word_of(LAST_AFTER_WORDS, words[1])
+    if words.len() != (if is_last { 2u64 } else { 1 }) { return .None }
+    let weekday = weekday_named(words[named]) ?? { return .None }
+    let back = std.i64.rem_floor(weekday_number(today) - weekday, 7)
+    .Some(day_filter(std.time.add_days(today, 0 - (if back == 0 && is_last { 7 } else { back }))))
+}
+
+/// A day and a month in either order, with or without a year, a month with a year, or a month alone: "1 dic",
+/// "1st of December 2025", "dec 1", "1er décembre", "1. Dezember", "marzo 2024", "march".
+priv fn written_filter_date(words: [str], today: std.time.Date) -> Option<FilterDate> {
+    let start: u64 = if words.len() > 1 && weekday_named(words[0]).is_some() { 1 } else { 0 }
+    let day: Option<i64> = .None
+    let month: Option<i64> = .None
+    let year: Option<i64> = .None
+    for word in words[start..] {
+        if year is .None && filter_year(word) is .Some(found) { year = .Some(found); continue }
+        if month is .None && filter_month(word) is .Some(found) { month = .Some(found); continue }
+        if day is .Some(_) { return .None }
+        day = .Some(day_number(word) ?? { return .None })
+    }
+    let .Some(month) = month else {
+        return match year { .Some(y) if day is .None => year_filter(y), _ => .None }
+    }
+    let this_year = today.year.to_i64()
+    match (day, year) {
+        (.None, .Some(y)) => month_filter(y, month)
+        (.None, .None) => month_filter(if month > today.month.to_i64() { this_year - 1 } else { this_year }, month)
+        (.Some(d), .None) => most_recent_day(d, month, today)
+        (.Some(d), .Some(y)) => day_filter_of(valid_date(y, month, d))
+    }
+}
+
+/// "1", "1st", "2nd", "1er".
+priv fn day_number(word: str) -> Option<i64> {
+    let end: u64 = 0
+    while end < word.len() && std.text.is_ascii_digit(word.byte(end)) { end += 1 }
+    if end is 1 | 2 && is_word_of(AFTER_A_DAY_NUMBER, word[end..].clone()) { digits(word[0..end].clone()) } else { .None }
+}
+
+priv fn filter_year(word: str) -> Option<i64> {
+    match digits(word) { .Some(year) if word.len() == 4 && year >= 1970 && year <= 2200 => .Some(year), _ => .None }
+}
+
+/// A month by its name in any language, a common short form, or its first three letters or more when only one month starts
+/// so: "dic", "sett", "dece".
+priv fn filter_month(word: str) -> Option<i64> {
+    if list_with(MONTH_WORDS, word) is .Some(at) { return .Some(at + 1) }
+    match word { "jaen" => return .Some(1), "mrz" | "mrt" => return .Some(3), _ => () }
+    if word.len() < 3 { return .None }
+    let found: Option<i64> = .None
+    for at in 0..MONTH_WORDS.len() {
+        if !std.slice.any(std.text.split_views(MONTH_WORDS[at], "|"), { name => name.starts_with(word) }) { continue }
+        if found is .Some(_) { return .None }
+        found = .Some(at.to_i64() + 1)
+    }
+    found
+}
+
+priv fn day_filter(day: std.time.Date) -> FilterDate { FilterDate { first: day, after_last: std.time.add_days(day, 1), label: full_day(day), is_period: false } }
+
+priv fn day_filter_of(day: Option<std.time.Date>) -> Option<FilterDate> { match day { .Some(d) => .Some(day_filter(d)), .None => .None } }
+
+priv fn month_filter(year: i64, month: i64) -> Option<FilterDate> {
+    let first = valid_date(year, month, 1) ?? { return .None }
+    .Some(FilterDate { first, after_last: std.time.add_months(first, 1), label: month_with_year(first), is_period: true })
+}
+
+priv fn year_filter(year: i64) -> Option<FilterDate> {
+    let first = valid_date(year, 1, 1) ?? { return .None }
+    .Some(FilterDate { first, after_last: std.time.add_months(first, 12), label: "$year", is_period: true })
+}
+
+/// "1 December 2026".
+priv fn full_day(day: std.time.Date) -> str { "${day.day.to_i64()} ${month_with_year(day)}" }
+
+/// "1 December", with the year only when it isn't this one.
+fn day_with_month(day: std.time.Date, today: std.time.Date) -> str {
+    if day.year == today.year { "${day.day.to_i64()} ${std.time.month_long(day.month)}" } else { full_day(day) }
+}
+
+/// Offered while a date is being typed and doesn't read as one yet: "last w" gives "last week".
+const DATE_EXAMPLES: [str; 16] = ["today", "yesterday", "this week", "last week", "this month", "last month", "this year", "last year"
+    "oggi", "ieri", "questa settimana", "settimana scorsa", "questo mese", "mese scorso", "quest'anno", "anno scorso"]
+
+fn date_examples_starting_with(typed: str) -> Vec<str> {
+    let start = std.text.join(filter_words(typed), " ")
+    if start.len() < 2 { return [] }
+    [e.clone() for e in DATE_EXAMPLES if e.starts_with(start) && e != start]
+}

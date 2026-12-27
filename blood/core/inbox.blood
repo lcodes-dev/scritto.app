@@ -1,0 +1,276 @@
+/// Lists of conversations: the inbox, a bundle, Later, spam, searches and all mail. From go/core/inbox.go.
+namespace core
+
+@derive(Copy, Eq)
+pub enum InboxView {
+    Inbox
+    /// Conversations put off until later, soonest first.
+    Later
+    /// All the mail (but the trash and spam) of the account in `account`, or of every account, newest first, by year: also
+    /// what was archived and what an archived account kept.
+    ArchivedAccount
+}
+
+/// What the list shows. The filter chips narrow it down.
+pub struct InboxFilters {
+    pub view: InboxView = .Inbox
+    /// Searches all mail but the trash.
+    pub search_text: str = ""
+    pub only_unread: bool = false
+    pub only_with_attachments: bool = false
+    pub account: Option<str> = .None
+    /// Conversations with mail from or to any of these addresses.
+    pub people: Vec<str> = []
+    pub year: Option<i64> = .None
+    /// 1 to 12, with `year`.
+    pub month: Option<i64> = .None
+    /// Only the inbox's mail in this bundle; without it the inbox leaves bundled mail out.
+    pub bundle: Option<str> = .None
+    /// Lists the mail marked as spam instead of the rest, which leaves spam out.
+    pub shows_spam: bool = false
+    /// Also lists the done mail, what left the inbox but not for the trash or spam. Without it the inbox, bundles and
+    /// searches list only mail still to deal with.
+    pub shows_done: bool = false
+    pub tags: Vec<FilterTag> = []
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct InboxScreen {
+    pub title: str
+    pub conversation_count: i64
+    pub unread_conversation_count: i64
+    pub first_row_number: i64
+    pub rows: Vec<InboxRow>
+    /// Shown above the inbox's own mail, which leaves their mail out.
+    pub new_senders: Vec<NewSender>
+    /// Shown below the inbox's own mail.
+    pub bundles: Vec<BundleCard>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct InboxRow {
+    pub conversation_id: str
+    /// "Anna", or "Anna, Me" when several people wrote.
+    pub sender_names: str
+    /// The newest email's.
+    pub sender_address: str
+    pub message_count: i64
+    pub subject: str
+    pub preview: str
+    pub time_label: str
+    pub day_section_label: str
+    pub is_unread: bool
+    pub has_attachments: bool
+    pub is_in_inbox: bool
+    /// All its mail but the trash is marked as spam.
+    pub is_spam: bool
+    pub account_color: str
+    /// The brand logo of a verified sender.
+    pub sender_logo: Option<str>
+}
+
+/// Lists conversations, newest first. A conversation shows up when any of its messages is in the inbox (or matches the
+/// search), unless all are in the trash, it is put off until later, or it comes from a blocked sender.
+fn read_inbox_screen(db: native.Database, filters: InboxFilters, first_row_number: i64, row_count: i64, now: Now) -> InboxScreen needs { native.Sqlite } fails { native.SqlError } {
+    let query = InboxQuery.for_filters(db, filters, now)?
+    let where = std.text.join(query.conditions, " AND ")
+    let counts = db.rows("SELECT count(*), coalesce(sum(unread_count > 0), 0) FROM conversations WHERE $where", query.values)?
+    let screen = InboxScreen {
+        title: query.title.clone()
+        conversation_count: counts[0].int(0)
+        unread_conversation_count: counts[0].int(1)
+        first_row_number
+        rows: db.all("SELECT conversations.id, newest.sender_name, newest.sender_address, message_count, newest.subject, newest.preview,
+                conversations.shown_at, unread_count, conversations.has_attachments,
+                (SELECT color FROM accounts WHERE accounts.id = conversations.account_id), conversations.later_until,
+                $LOGO_OF_VERIFIED_SENDER, conversations.is_in_inbox, NOT conversations.has_mail_outside_spam
+             FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+             WHERE $where ORDER BY ${query.order} LIMIT $row_count OFFSET $first_row_number", query.values, { row => inbox_row(row, filters.view, now) })?
+        new_senders: []
+        bundles: []
+    }
+    for i in 0..screen.rows.len() {
+        if screen.rows[i].message_count > 1 { screen.rows[i].sender_names = sender_names_of(db, screen.rows[i].conversation_id)? }
+    }
+    if query.is_whole_inbox {
+        screen.new_senders = read_new_senders(db, now)?
+        screen.bundles = read_bundle_cards(db, now, filters.account, filters.shows_done)?
+        // The unread count is the inbox's, bundles included, as the sidebar's is.
+        for card in screen.bundles { screen.unread_conversation_count += card.unread_count }
+    }
+    screen
+}
+
+priv fn inbox_row(row: native.Row, view: InboxView, now: Now) -> InboxRow {
+    let shown_at = row.int(6)
+    let later_until = row.int(10)
+    InboxRow {
+        conversation_id: row.text(0)
+        sender_names: row.text(1)
+        sender_address: row.text(2)
+        message_count: row.int(3)
+        subject: shown_subject(row.text(4))
+        preview: row.text(5)
+        time_label: if later_until > now.unix { now.later_label(later_until) } else { now.short_time_label(shown_at) }
+        day_section_label: match view {
+            .Inbox => now.day_section_label(shown_at)
+            .Later => "Coming back"
+            .ArchivedAccount => "${now.day_of(shown_at).year.to_i64()}"
+        }
+        is_unread: row.int(7) > 0
+        has_attachments: row.bool(8)
+        is_in_inbox: row.bool(12)
+        is_spam: row.bool(13)
+        account_color: row.text(9)
+        sender_logo: row.optional_text(11)
+    }
+}
+
+/// Which conversations a list shows, its title and its order.
+struct InboxQuery {
+    conditions: Vec<str>
+    /// One for each `?` in the conditions.
+    values: Vec<native.Value>
+    title: str
+    order: str
+    is_whole_inbox: bool
+}
+
+fn InboxQuery.add(mut query: InboxQuery, move condition: str, move values: Vec<native.Value>) {
+    query.conditions.push(condition)
+    query.values.append_move(values)
+}
+
+fn InboxQuery.add_received_between(mut query: InboxQuery, start: i64, end: i64) {
+    query.add("conversations.newest_received_at >= ? AND conversations.newest_received_at < ?", [.Int(start), .Int(end)])
+}
+
+/// A search looks through all mail but the trash; a year or a person without a search through all mail; otherwise the
+/// view's own conversations.
+priv fn InboxQuery.for_filters(db: native.Database, filters: InboxFilters, now: Now) -> InboxQuery needs { native.Sqlite } fails { native.SqlError } {
+    let search = full_text_search(filters.search_text)
+    let is_inbox = filters.view == .Inbox
+    let has_all_mail_tag = std.slice.any(filters.tags) { tag => tag.searches_all_mail() }
+    let looks_through_all_mail = search is .None && is_inbox && filters.bundle is .None && (filters.year.is_some() || !filters.people.is_empty() || has_all_mail_tag)
+    let shows_spam = filters.shows_spam && is_inbox
+    let shows_done = filters.shows_done && is_inbox && !shows_spam
+    let query = InboxQuery {
+        conditions: ["NOT conversations.is_from_blocked_sender"], values: [], title: "All mail", order: "conversations.newest_received_at DESC"
+        is_whole_inbox: search is .None && is_inbox && filters.bundle is .None && !looks_through_all_mail && !shows_spam
+    }
+    if search is .Some(words) {
+        query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE id IN (
+                     SELECT message_id FROM message_search WHERE message_search MATCH ?))", [.Text(words.clone())])
+    }
+    if shows_spam {
+        query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE mailbox = 'spam')", [])
+        query.title = "Spam"
+    } else if search is .Some(_) {
+        query.add("conversations.has_mail_outside_spam", [])
+        query.title = "Search"
+        query.order = "conversations.shown_at DESC"
+    } else if looks_through_all_mail {
+        query.add("conversations.has_mail_outside_spam AND $NOT_IN_AN_ARCHIVED_ACCOUNT", [])
+        // Done mail stays out where only a year or a person is picked.
+        if !shows_done && !has_all_mail_tag { query.add("conversations.is_in_inbox = 1", []) }
+    } else {
+        match filters.view {
+            .Inbox => {
+                // Mail put off until later stays out until it comes back.
+                query.add(if shows_done { "conversations.has_mail_outside_spam AND (conversations.is_in_inbox = 0 OR conversations.shown_at <= ?)" }
+                    else { "conversations.is_in_inbox = 1 AND conversations.shown_at <= ?" }, [.Int(now.unix)])
+                query.add(NOT_IN_AN_ARCHIVED_ACCOUNT.clone(), [])
+                query.order = "conversations.shown_at DESC"
+                if filters.bundle is .Some(bundle) {
+                    query.add("conversations.bundle = ?", [.Text(bundle.clone())])
+                    query.title = bundle_name(bundle)
+                } else {
+                    query.add("conversations.bundle IS NULL", [])
+                    query.title = "Inbox"
+                }
+            }
+            .Later => {
+                query.add("conversations.is_in_inbox = 1 AND conversations.shown_at > ? AND conversations.later_until > ? AND $NOT_IN_AN_ARCHIVED_ACCOUNT", [.Int(now.unix), .Int(now.unix)])
+                query.title = "Later"
+                query.order = "conversations.later_until"
+            }
+            .ArchivedAccount => {
+                query.add("conversations.has_mail_outside_spam", [])
+                let name = db.first("SELECT display_name FROM accounts WHERE id = ?1 AND archived_at IS NOT NULL", [native.Value.from_text(filters.account)])?
+                if name is .Some(row) { query.title = row.text(0) }
+            }
+        }
+    }
+    if filters.account is .Some(account) { query.add("conversations.account_id = ?", [.Text(account.clone())]) }
+    if !filters.people.is_empty() {
+        let conditions: Vec<str> = []
+        let addresses: Vec<native.Value> = []
+        for person in filters.people {
+            conditions.push("sender_address = ? OR instr(recipient_addresses, ?)")
+            addresses.append_move([.Text(person.lower()), .Text(" ${person.lower()} ")])
+        }
+        query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE ${std.text.join(conditions, " OR ")})", addresses)
+    }
+    if filters.year is .Some(year) && valid_date(year, filters.month ?? 1, 1) is .Some(first) {
+        let after_last = std.time.add_months(first, if filters.month is .Some(_) { 1 } else { 12 })
+        query.add_received_between(now.zone.day_start(first), now.zone.day_start(after_last))
+    }
+    for tag in filters.tags { tag.narrow(mut query, now) }
+    if filters.only_unread { query.add("conversations.unread_count > 0", []) }
+    if filters.only_with_attachments { query.add("conversations.has_attachments", []) }
+    if query.is_whole_inbox && is_setting_on(db, "hold_new_senders")? { query.add("NOT (${from_a_new_sender(now)})", []) }
+    query
+}
+
+/// "Anna, Me": the first names of everyone who wrote, in the order they first did.
+priv fn sender_names_of(db: native.Database, conversation: str) -> str needs { native.Sqlite } fails { native.SqlError } {
+    let names = db.texts("SELECT CASE WHEN sender_address = accounts.email_address THEN 'Me' ELSE sender_name END AS name
+         FROM messages JOIN accounts ON accounts.id = messages.account_id
+         WHERE conversation_id = ?1 AND mailbox != 'trash'
+         GROUP BY name ORDER BY min(received_at)", [.Text(conversation.clone())])?
+    if names.len() == 1 { return names[0].clone() }
+    let first_names: Vec<str> = []
+    for name in names { if mailmessage.words(name).get_cloned(0) is .Some(word) { first_names.push(word) } }
+    std.text.join(first_names, ", ")
+}
+
+/// The years and people the filter chips offer; the accounts are the sidebar's.
+@derive(std.Json)
+pub struct FilterChoices {
+    /// Newest first.
+    pub years: Vec<i64>
+    /// Those who match the typed name or address, with most mail first.
+    pub people: Vec<FilterPerson>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct FilterPerson { pub name: str, pub email_address: str }
+
+const MOST_PEOPLE_TO_CHOOSE_FROM: i64 = 8
+
+fn read_filter_choices(db: native.Database, typed_person: str, now: Now) -> FilterChoices needs { native.Sqlite } fails { native.SqlError } {
+    let utc_offset = now.zone.rules.offset_at(now.unix).offset_secs.to_i64()
+    FilterChoices {
+        // Only years that have mail; a message without a usable date (1970) doesn't count.
+        years: db.all("SELECT DISTINCT CAST(strftime('%Y', received_at + ?1, 'unixepoch') AS INTEGER) AS year
+             FROM messages WHERE received_at > 0 AND mailbox NOT IN ('trash', 'spam') ORDER BY year DESC", [.Int(utc_offset)], { row => row.int(0) })?
+        people: find_people(db, typed_person, MOST_PEOPLE_TO_CHOOSE_FROM)?
+    }
+}
+
+/// Senders whose name or address has the typed text, those with most mail first.
+fn find_people(db: native.Database, typed: str, most: i64) -> Vec<FilterPerson> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT sender_name, sender_address FROM messages WHERE sender_address != '' AND (sender_name LIKE ?1 OR sender_address LIKE ?1)
+         GROUP BY sender_address ORDER BY count(*) DESC LIMIT ?2", [.Text("%${mailmessage.trimmed(typed)}%"), .Int(most)]
+        { row => FilterPerson { name: row.text(0), email_address: row.text(1) } })?
+}
+
+/// Every typed word must appear, as a word or the start of one: "ann quot" finds "Anna" and "quote".
+priv fn full_text_search(typed: str) -> Option<str> {
+    let words: Vec<str> = []
+    for word in mailmessage.words(typed.replace("\"", "")) { words.push("\"$word\"*") }
+    if words.is_empty() { .None } else { .Some(std.text.join(words, " ")) }
+}

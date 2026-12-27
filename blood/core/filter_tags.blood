@@ -1,0 +1,158 @@
+/// Filters typed in a mail list's filter field: from:anna, to:sara, is:unread, has:attachment, before:1 dec, after:last month,
+/// on:2017. From go/core/filter_tags.go.
+namespace core
+
+/// One filter applied in the filter field.
+@derive(std.Json)
+pub struct FilterTag {
+    /// "from", "to", "is", "has", "before", "after" or "on".
+    pub key: str
+    pub value: str
+    /// What its tag says after the key.
+    pub shown: str
+}
+
+/// Offered under the filter field while something is typed. With an empty value, picking it only puts its key in the field.
+@derive(std.Json)
+pub struct FilterSuggestion {
+    /// The heading it is under: "Filters", "People" or "Dates".
+    pub group: str
+    pub key: str
+    pub value: str = ""
+    pub shown: str = ""
+    pub title: str
+    pub detail: str
+}
+
+pub const FILTER_KEYS: [FilterSuggestion; 7] = [
+    FilterSuggestion { group: "Filters", key: "from", title: "from:", detail: "mail from a person" }
+    FilterSuggestion { group: "Filters", key: "to", title: "to:", detail: "mail to a person" }
+    FilterSuggestion { group: "Filters", key: "is", value: "unread", title: "is:unread", detail: "only unread mail" }
+    FilterSuggestion { group: "Filters", key: "has", value: "attachment", title: "has:attachment", detail: "only mail with files" }
+    FilterSuggestion { group: "Filters", key: "after", title: "after:", detail: "since a day, a month or a year" }
+    FilterSuggestion { group: "Filters", key: "before", title: "before:", detail: "until a day, a month or a year" }
+    FilterSuggestion { group: "Filters", key: "on", title: "on:", detail: "on a day, or during a week, month or year" }
+]
+
+/// The line under date suggestions.
+pub const FILTER_DATE_HINT: str = "Try: last week · last month · 2017 · 1 dicembre · before:2026"
+
+/// The filter that picking the suggestion applies.
+pub fn FilterSuggestion.tag(s: FilterSuggestion) -> FilterTag {
+    FilterTag { key: s.key.clone(), value: s.value.clone(), shown: if s.shown == "" { s.value.clone() } else { s.shown.clone() } }
+}
+
+priv fn FilterTag.is_date(tag: FilterTag) -> bool { tag.key is "before" | "after" | "on" }
+
+/// A person or a date looks through all mail, not only what is still in the inbox.
+fn FilterTag.searches_all_mail(tag: FilterTag) -> bool { tag.key is "from" | "to" || tag.is_date() }
+
+/// Leaves out of the list what the tag doesn't match. A date that can't be read matches everything.
+fn FilterTag.narrow(tag: FilterTag, mut query: InboxQuery, now: Now) {
+    let value = mailmessage.trimmed(tag.value).lower()
+    let words = native.Value.Text("%$value%")
+    match tag.key {
+        "from" if value.contains("@") => query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE sender_address = ?)", [.Text(value)])
+        "from" => query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE sender_name LIKE ? OR sender_address LIKE ?)", [words.clone(), words])
+        "to" if value.contains("@") => query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE instr(recipient_addresses, ?))", [.Text(" $value ")])
+        "to" => query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE recipients LIKE ? OR recipient_addresses LIKE ?)", [words.clone(), words])
+        "is" if value == "unread" => query.add("conversations.unread_count > 0", [])
+        "is" if value == "read" => query.add("conversations.unread_count = 0", [])
+        "has" if value.starts_with("attachment") || value == "file" || value == "files" => query.add("conversations.has_attachments", [])
+        "before" | "after" | "on" => {
+            let date = read_filter_date(tag.value, now) ?? { return }
+            let start = if tag.key == "before" { 0 } else { now.zone.day_start(date.first) }
+            let end = if tag.key == "after" { std.i64.MAX } else { now.zone.day_start(date.after_last) }
+            query.add_received_between(start, end)
+        }
+        _ => ()
+    }
+}
+
+/// What the typed text could be: a filter, a person, a date.
+fn filter_suggestions(db: native.Database, typed: str, now: Now) -> Vec<FilterSuggestion> needs { native.Sqlite } fails { native.SqlError } {
+    let typed = mailmessage.trimmed(typed)
+    if typed == "" { return [] }
+    let suggestions: Vec<FilterSuggestion> = []
+    if typed.contains(":") {
+        let parts = std.text.split_once(typed, ":") ?? { return [] }
+        let key = mailmessage.trimmed(parts.before).lower()
+        let rest = mailmessage.trimmed(parts.after)
+        match key {
+            "from" | "to" => return people_to_filter_by(db, key, rest, 5)?
+            "before" | "after" | "on" => {
+                suggestions.append_move(date_suggestions([key.clone()], rest, now))
+                for example in date_examples_starting_with(rest) { suggestions.append_move(date_suggestions([key.clone()], example, now)) }
+                return suggestions
+            }
+            _ => ()
+        }
+        let start = rest.lower()
+        for known in FILTER_KEYS { if known.key == key && known.value.starts_with(start) { suggestions.push(known.clone()) } }
+        if key == "is" && "read".starts_with(start) {
+            suggestions.push(FilterSuggestion { group: "Filters", key: "is", value: "read", title: "is:read", detail: "only read mail" })
+        }
+        return suggestions
+    }
+    suggestions.append_move(date_suggestions(["on", "after", "before"], typed, now))
+    let examples = date_examples_starting_with(typed)
+    for i in 0..std.num.min(examples.len(), 2) { suggestions.append_move(date_suggestions(["on"], examples[i], now)) }
+    if !suggestions.is_empty() { return suggestions }
+    let start = typed.lower()
+    for known in FILTER_KEYS { if known.title.starts_with(start) { suggestions.push(known.clone()) } }
+    if typed.len() >= 2 && !typed.contains(" ") { suggestions.append_move(people_to_filter_by(db, "from", typed, 3)?) }
+    suggestions
+}
+
+priv fn people_to_filter_by(db: native.Database, key: str, typed: str, most: i64) -> Vec<FilterSuggestion> needs { native.Sqlite } fails { native.SqlError } {
+    let suggestions: Vec<FilterSuggestion> = []
+    for person in find_people(db, typed, most)? {
+        let name = if person.name == "" { person.email_address.clone() } else { person.name.clone() }
+        suggestions.push(FilterSuggestion {
+            group: "People", key: key.clone(), value: person.email_address.clone(), shown: first_name(name)
+            title: if key == "to" { "to: $name" } else { name.clone() }, detail: person.email_address.clone()
+        })
+    }
+    suggestions
+}
+
+/// What each key does with the typed date; nothing when it isn't one.
+priv fn date_suggestions(keys: [str], typed: str, now: Now) -> Vec<FilterSuggestion> {
+    let date = read_filter_date(typed, now) ?? { return [] }
+    let today = now.today()
+    let written = std.text.join(mailmessage.words(typed), " ").lower()
+    let suggestions: Vec<FilterSuggestion> = []
+    for key in keys {
+        let (shown, title, detail) = match key {
+            "on" => (date.label.clone(), date.label.clone(), if date.is_period { range_label(date) } else { "on that day" })
+            "after" => (day_with_month(date.first, today), "after:$written", "since ${day_with_month(date.first, today)}")
+            _ => {
+                let last = day_with_month(date.last(), today)
+                (last.clone(), "before:$written", "until $last")
+            }
+        }
+        suggestions.push(FilterSuggestion { group: "Dates", key: key.clone(), value: typed.clone(), shown, title, detail })
+    }
+    suggestions
+}
+
+priv fn FilterDate.last(date: FilterDate) -> std.time.Date { std.time.add_days(date.after_last, -1) }
+
+/// "30 Nov – 6 Dec 2026" for a week, "1 – 31 Dec 2026" for a month, "1 Jan – 31 Dec 2017" for a year.
+priv fn range_label(date: FilterDate) -> str {
+    let last = date.last()
+    let first = if date.first.year != last.year {
+        short_day_with_year(date.first)
+    } else if date.first.month != last.month {
+        short_day(date.first)
+    } else {
+        "${date.first.day.to_i64()}"
+    }
+    "$first – ${short_day_with_year(last)}"
+}
+
+/// "Anna" of "Anna Ferri"; an email address as it is.
+priv fn first_name(name: str) -> str {
+    let words = mailmessage.words(name)
+    if words.is_empty() || words[0].contains("@") { name.clone() } else { words[0].clone() }
+}

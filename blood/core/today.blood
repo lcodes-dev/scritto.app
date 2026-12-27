@@ -1,0 +1,165 @@
+/// Today: what needs the person now, and the coming days. From go/core/today.go.
+namespace core
+
+/// A sent email nobody replied to.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct NoReplyYet {
+    pub message_id: str
+    pub conversation_id: str
+    /// Who it was sent to.
+    pub recipients: str
+    pub subject: str
+    /// When it was sent.
+    pub time_label: str
+}
+
+/// An SQL condition on a sent email called sent: there is no later message in its conversation from someone else.
+const NOBODY_REPLIED: str = "NOT EXISTS (
+    SELECT 1 FROM messages AS reply
+    WHERE reply.conversation_id = sent.conversation_id AND reply.received_at > sent.received_at
+      AND reply.sender_address NOT IN (SELECT lower(email_address) FROM sender_addresses))"
+
+/// Sent emails nobody replied to, that asked for a reminder due before this.
+fn read_no_reply_yet(db: native.Database, due_before: i64, now: Now) -> Vec<NoReplyYet> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, sent.received_at
+         FROM follow_ups JOIN messages AS sent ON sent.id = follow_ups.message_id
+         WHERE follow_ups.due_at <= ?1 AND $NOBODY_REPLIED
+         ORDER BY follow_ups.due_at", [.Int(due_before)]) { row =>
+        NoReplyYet {
+            message_id: row.text(0)
+            conversation_id: row.text(1)
+            recipients: row.text(2)
+            subject: shown_subject(row.text(3))
+            time_label: now.short_time_label(row.int(4))
+        }
+    }?
+}
+
+/// A to-do or reminder on Today.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PlanRow {
+    /// The to-do's id.
+    pub id: str
+    pub title: str
+    /// A to-do with a time.
+    pub is_reminder: bool
+    /// "To-do · from Anna Ferri", "Reminder" or "GitHub issue · kiko-shop#231".
+    pub detail: str
+    /// "Overdue", the reminder's time, or nothing.
+    pub time_label: str
+    pub is_overdue: bool
+    pub conversation_id: Option<str>
+    /// The service an imported to-do came from, as "github"; empty for Scritto's own.
+    pub source: str
+}
+
+/// `heading` is "Tomorrow" or "Monday 14 December".
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ComingDay { pub heading: str, pub plans: Vec<PlanRow> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SignedOutConnection { pub connection_id: str, pub service: str, pub name: str, pub problem: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct NotSentEmail { pub draft_id: str, pub subject: str, pub send_problem: str }
+
+/// An imported item overdue longer than this stays in To-do, out of Today; tasks forgotten in another app for years
+/// shouldn't fill it.
+const IMPORTED_OVERDUE_DAYS: i64 = 7
+
+/// Open to-dos due today or before, and those with a time before the end of today (reminders).
+fn read_todos_and_reminders(db: native.Database, now: Now) -> Vec<PlanRow> needs { native.Sqlite } fails { native.SqlError } {
+    let today = now.today()
+    [plan.clone() for (_, plan) in read_plans(db, "(todos.due_on <= ?1 OR todos.remind_at < ?2) AND (todos.connection_id IS NULL OR todos.due_on >= ?3)
+         ORDER BY todos.remind_at IS NOT NULL, todos.due_on, todos.remind_at, todos.created_at", [
+        .Text("$today"), .Int(now.zone.day_start(std.time.add_days(today, 1))), .Text("${std.time.add_days(today, 0 - IMPORTED_OVERDUE_DAYS)}")
+    ], now)?]
+}
+
+/// The open to-dos with no day and no time, the newest first.
+fn read_todos_without_a_date(db: native.Database, now: Now) -> Vec<PlanRow> needs { native.Sqlite } fails { native.SqlError } {
+    [plan.clone() for (_, plan) in read_plans(db, "todos.due_on IS NULL AND todos.remind_at IS NULL ORDER BY todos.created_at DESC LIMIT ?1", [.Int(MOST_ROWS_PER_SECTION)], now)?]
+}
+
+const MOST_ROWS_PER_SECTION: i64 = 20
+
+/// The open to-dos and reminders from tomorrow to a week from today, by day.
+fn read_coming_days(db: native.Database, now: Now) -> Vec<ComingDay> needs { native.Sqlite } fails { native.SqlError } {
+    let today = now.today()
+    let tomorrow = std.time.add_days(today, 1)
+    let last_day = std.time.add_days(today, 7)
+    let plans = read_plans(db, "(todos.remind_at IS NULL AND todos.due_on BETWEEN ?1 AND ?2 OR todos.remind_at >= ?3 AND todos.remind_at < ?4)
+         ORDER BY coalesce(todos.remind_at, unixepoch(todos.due_on)), todos.created_at", [
+        .Text("$tomorrow"), .Text("$last_day"), .Int(now.zone.day_start(tomorrow)), .Int(now.zone.day_start(std.time.add_days(last_day, 1)))
+    ], now)?
+    plans.sort_by { a, b => a.0.cmp(b.0) }
+    let days: Vec<ComingDay> = []
+    for (day, plan) in plans {
+        let heading = day_heading(day, today)
+        if days.is_empty() || days[days.len() - 1].heading != heading { days.push(ComingDay { heading, plans: [] }) }
+        days[days.len() - 1].plans.push(plan.clone())
+    }
+    days
+}
+
+/// Open to-dos that a condition (with its order) picks, each with its day.
+priv fn read_plans(db: native.Database, condition: str, values: [native.Value], now: Now) -> Vec<(std.time.Date, PlanRow)>
+    needs { native.Sqlite } fails { native.SqlError }
+{
+    let today = now.today()
+    db.all("SELECT todos.id, todos.title, todos.due_on, todos.remind_at, messages.sender_name, messages.conversation_id,
+                coalesce(connections.service, ''), todos.imported_kind, todos.imported_label
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         LEFT JOIN connections ON connections.id = todos.connection_id
+         WHERE todos.done_at IS NULL AND todos.deleted_at IS NULL AND $condition", values) { row =>
+        let remind_at = row.optional_int(3)
+        let day = match remind_at { .Some(moment) => now.day_of(moment), .None => read_date(row.text(2)) ?? today }
+        let kind = if remind_at.is_some() { "Reminder" } else { "To-do" }
+        let source = row.text(6)
+        let is_overdue = day < today
+        (day, PlanRow {
+            id: row.text(0)
+            title: row.text(1)
+            is_reminder: remind_at.is_some()
+            detail: if source != "" {
+                imported_description(source, row.text(7), row.text(8))
+            } else {
+                match row.optional_text(4) { .Some(sender) => "$kind · from $sender", .None => kind }
+            }
+            time_label: if is_overdue { "Overdue" } else { match remind_at { .Some(moment) => now.time_label(moment), .None => "" } }
+            is_overdue
+            conversation_id: row.optional_text(5)
+            source
+        })
+    }?
+}
+
+/// "Good morning, Anna", with the first name the person sends mail as.
+fn read_greeting(db: native.Database, now: Now) -> str needs { native.Sqlite } fails { native.SqlError } {
+    let hour = now.clock_of(now.unix).hour
+    let part_of_day = if hour >= 5 && hour <= 11 { "Good morning" } else if hour >= 12 && hour <= 17 { "Good afternoon" } else { "Good evening" }
+    let names = mailmessage.words(db.text("SELECT display_name FROM sender_addresses WHERE display_name != '' ORDER BY rowid LIMIT 1", [])?)
+    if names.is_empty() { part_of_day } else { "$part_of_day, ${names[0]}" }
+}
+
+/// The connections whose last sync ended in a problem that only connecting again fixes.
+fn read_signed_out_connections(db: native.Database) -> Vec<SignedOutConnection> needs { native.Sqlite } fails { native.SqlError } {
+    let connections = db.all("SELECT id, service, sync_problem FROM connections
+         WHERE sync_problem IS NOT NULL AND server_address != 'demo' ORDER BY created_at", []) { row =>
+        SignedOutConnection { connection_id: row.text(0), service: row.text(1), name: service_name(row.text(1)), problem: row.text(2) }
+    }?
+    connections.retain { c => needs_reconnecting(c.problem) }
+    connections
+}
+
+/// Emails that couldn't be sent.
+fn read_not_sent_emails(db: native.Database) -> Vec<NotSentEmail> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, subject, send_problem FROM drafts WHERE send_problem != '' ORDER BY updated_at DESC", []) { row =>
+        NotSentEmail { draft_id: row.text(0), subject: if row.text(1) == "" { "(no subject)" } else { row.text(1) }, send_problem: row.text(2) }
+    }?
+}

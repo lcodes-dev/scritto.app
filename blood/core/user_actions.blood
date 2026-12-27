@@ -1,0 +1,167 @@
+/// What the person does to emails, to-dos, notes and events, with Undo. From go/core/user_actions.go.
+namespace core
+
+const SECONDS_TO_UNDO_SEND: i64 = 10
+
+pub enum UserAction {
+    /// The conversation is now on the screen. Reading it isn't something to undo.
+    OpenConversation(str)
+    MarkConversationRead(str)
+    /// Only its newest email that the person didn't send.
+    MarkConversationUnread(str)
+    ArchiveConversation(str)
+    MoveConversationToInbox(str)
+    MoveConversationToSpam(str)
+    MoveConversationToTrash(str)
+    /// Back to the inbox, and the sender's mail stays out of spam from now on.
+    MarkConversationNotSpam { conversation: str, sender_address: str }
+    PutConversationOff { conversation: str, until: i64, time_label: str }
+    BringConversationBack(str)
+    ArchiveBundle(str)
+    MarkBundleRead(str)
+    AllowSender(str)
+    BlockSender(str)
+    BlockSendersDomain(str)
+    /// An address or "@domain".
+    UnblockSender(str)
+    PutSenderInBundle { sender_address: str, bundle: str }
+    AlwaysLoadImagesFrom(str)
+    SendDraft(str)
+    StopFollowingUp(str)
+    MarkTodoDone(str)
+    MarkTodoNotDone(str)
+    DeleteTodo(str)
+    MoveTodoToDay { todo: str, day: std.time.Date, day_label: str }
+    RemindAgainAt { todo: str, at: i64, time_label: str }
+    DeleteNote(str)
+    DeleteEvent(str)
+    UndoLastAction
+}
+
+pub struct ActionResult {
+    /// A short text to show, such as "Archived"; "" for nothing.
+    pub confirmation: str = ""
+    pub can_be_undone: bool = false
+    /// After an undone Send: the draft to show in the composer again.
+    pub draft_to_reopen: str = ""
+    /// After ticking off a to-do made from an email.
+    pub reply_to_message: str = ""
+    /// The service a ticked-off to-do came from, whose badge the confirmation shows.
+    pub service: str = ""
+}
+
+fn perform(db: native.Database, action: UserAction) -> ActionResult needs { native.Sqlite, native.Iconv, Ids, std.sys.Clock } fails { native.SqlError, Problem } {
+    let t = db.begin()?
+    defer t.end()
+    let result = perform_in_transaction(db, action)?
+    t.commit()?
+    result
+}
+
+priv fn perform_in_transaction(db: native.Database, action: UserAction) -> ActionResult needs { native.Sqlite, native.Iconv, Ids, std.sys.Clock } fails { native.SqlError, Problem } {
+    match action {
+        .OpenConversation(id) => {
+            let opened = new_action("Opened", false)
+            for message in messages_of(db, id, "NOT is_read")? { change(db, opened, message, .Read, "true")? }
+            ActionResult {}
+        }
+        .MarkConversationRead(id) => change_all(db, "Marked as read", messages_of(db, id, "NOT is_read")?, .Read, "true")?
+        .MarkConversationUnread(id) => {
+            let received = messages_of(db, id, "mailbox != 'sent'")?
+            received.truncate(1)
+            change_all(db, "Marked as unread", received, .Read, "false")?
+        }
+        .ArchiveConversation(id) => change_all(db, "Archived", messages_of(db, id, "mailbox = 'inbox'")?, .Mailbox, "archive")?
+        .MoveConversationToInbox(id) => change_all(db, "Moved to Inbox", messages_of(db, id, "mailbox IN ('archive', 'trash', 'spam')")?, .Mailbox, "inbox")?
+        .MoveConversationToSpam(id) => change_all(db, "Marked as spam", messages_of(db, id, "mailbox NOT IN ('spam', 'trash')")?, .Mailbox, "spam")?
+        .MoveConversationToTrash(id) => change_all(db, "Moved to Trash", messages_of(db, id, "mailbox != 'trash'")?, .Mailbox, "trash")?
+        .MarkConversationNotSpam { conversation, sender_address } => mark_not_spam(db, conversation, sender_address.lower())?
+        .PutConversationOff { conversation, until, time_label } => {
+            let put_off = change_all(db, "Later", messages_of(db, conversation, "mailbox = 'inbox'")?, .LaterUntil, "$until")?
+            ActionResult { confirmation: "Later: $time_label", ..put_off }
+        }
+        .BringConversationBack(id) => change_all(db, "Back in the inbox", messages_of(db, id, "later_until IS NOT NULL")?, .LaterUntil, "")?
+        .ArchiveBundle(bundle) => change_all(db, "Archived", inbox_messages_in_bundle(db, bundle, "TRUE")?, .Mailbox, "archive")?
+        .MarkBundleRead(bundle) => change_all(db, "Marked as read", inbox_messages_in_bundle(db, bundle, "NOT messages.is_read")?, .Read, "true")?
+        .AllowSender(address) => change_all(db, "Allowed", [address.lower()], .SenderDecision, "allowed")?
+        .BlockSender(address) => change_all(db, "Blocked", [address.lower()], .SenderDecision, "blocked")?
+        .BlockSendersDomain(address) => change_all(db, "Domain blocked", ["@${domain_of(address)}"], .SenderDecision, "blocked")?
+        .UnblockSender(sender) => change_all(db, "Unblocked", [sender.lower()], .SenderDecision, "")?
+        .PutSenderInBundle { sender_address, bundle } => {
+            let name = bundle_name(bundle)
+            if name == "" { fail Problem { text: "There is no bundle called $bundle." } }
+            change_all(db, "Moved to $name", [sender_address.lower()], .SenderDecision, bundle)?
+        }
+        .AlwaysLoadImagesFrom(address) => {
+            db.run("INSERT OR IGNORE INTO senders_with_images_allowed (sender_address) VALUES (?1)", [.Text(address.lower())])?
+            ActionResult {}
+        }
+        .SendDraft(id) => {
+            check_recipients_of_draft(db, id)?
+            db.run("UPDATE drafts SET send_problem = '' WHERE id = ?1", [.Text(id.clone())])?
+            change_all(db, "Sending", [id.clone()], .SendAt, "${unix_now() + SECONDS_TO_UNDO_SEND}")?
+        }
+        .StopFollowingUp(message) => {
+            db.run("DELETE FROM follow_ups WHERE message_id = ?1", [.Text(message.clone())])?
+            ActionResult {}
+        }
+        .MarkTodoDone(id) => mark_todo_done(db, id)?
+        .MarkTodoNotDone(id) => change_all(db, "Not done", [id.clone()], .TodoDoneAt, "")?
+        .DeleteTodo(id) => change_all(db, "Deleted", [id.clone()], .TodoDeletedAt, "${unix_now()}")?
+        .MoveTodoToDay { todo, day, day_label } => {
+            let moved = change_all(db, "Moved", [todo.clone()], .TodoDueOn, "$day")?
+            ActionResult { confirmation: "Moved to ${day_label.lower()}", ..moved }
+        }
+        .RemindAgainAt { todo, at, time_label } => {
+            let moved = change_all(db, "Reminder moved", [todo.clone()], .TodoRemindAt, "$at")?
+            ActionResult { confirmation: "Reminder: $time_label", ..moved }
+        }
+        .DeleteNote(id) => delete_note(db, id)?
+        .DeleteEvent(id) => change_all(db, "Event deleted", [id.clone()], .EventDeletedAt, "${unix_now()}")?
+        .UndoLastAction => undo_last_action(db)?
+    }
+}
+
+fn unix_now() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns.div_floor(1_000_000_000) }
+
+/// Makes the same change to every target, as one thing to undo.
+priv fn change_all(db: native.Database, label: str, targets: [str], kind: ChangeKind, value: str) -> ActionResult needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let action = new_action(label, true)
+    for target in targets { change(db, action, target, kind, value)? }
+    ActionResult { confirmation: label.clone(), can_be_undone: true }
+}
+
+/// The conversation's messages that match an SQL condition, newest first.
+priv fn messages_of(db: native.Database, conversation: str, condition: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    db.texts("SELECT id FROM messages WHERE conversation_id = ?1 AND $condition ORDER BY received_at DESC", [.Text(conversation.clone())])?
+}
+
+priv fn inbox_messages_in_bundle(db: native.Database, bundle: str, condition: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    db.texts("SELECT messages.id FROM messages JOIN conversations ON conversations.id = messages.conversation_id
+         WHERE messages.mailbox = 'inbox' AND conversations.bundle = ?1 AND $condition", [.Text(bundle.clone())])?
+}
+
+/// The sender is let in unless there is a decision about them already. Undo takes back both.
+priv fn mark_not_spam(db: native.Database, conversation: str, sender: str) -> ActionResult needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let action = new_action("Not spam", true)
+    for message in messages_of(db, conversation, "mailbox = 'spam'")? { change(db, action, message, .Mailbox, "inbox")? }
+    if sender != "" && current_value(db, sender, .SenderDecision)? == "" { change(db, action, sender, .SenderDecision, "allowed")? }
+    ActionResult { confirmation: action.label, can_be_undone: true }
+}
+
+/// Offers to reply to the email the to-do was made from.
+priv fn mark_todo_done(db: native.Database, id: str) -> ActionResult needs { native.Sqlite, Ids, std.sys.Clock } fails { native.SqlError, Problem } {
+    let service = db.text("SELECT connections.service FROM todos JOIN connections ON connections.id = todos.connection_id WHERE todos.id = ?1", [.Text(id.clone())])?
+    let done = change_all(db, if service == "todoist" { "Done in Todoist" } else { "Done" }, [id.clone()], .TodoDoneAt, "${unix_now()}")?
+    let from = db.text("SELECT from_message_id FROM todos WHERE id = ?1 AND note_id IS NULL", [.Text(id.clone())])?
+    ActionResult { service, reply_to_message: from, ..done }
+}
+
+/// The note's to-dos go with it, and come back with it on Undo.
+priv fn delete_note(db: native.Database, id: str) -> ActionResult needs { native.Sqlite, Ids, std.sys.Clock } fails { native.SqlError, Problem } {
+    let action = new_action("Note deleted", true)
+    let now = "${unix_now()}"
+    change(db, action, id, .NoteDeletedAt, now)?
+    for todo in db.texts("SELECT id FROM todos WHERE note_id = ?1 AND deleted_at IS NULL", [.Text(id.clone())])? { change(db, action, todo, .TodoDeletedAt, now)? }
+    ActionResult { confirmation: action.label, can_be_undone: true }
+}

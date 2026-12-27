@@ -80,7 +80,7 @@ fn save_invitations(db: native.Database, message_id: str, message: mailmessage.M
 }
 
 priv fn insert_invitation(db: native.Database, message_id: str, i: Invitation) needs { native.Sqlite, Ids } fails { native.SqlError } {
-    let _ = db.run("INSERT INTO invitations (id, message_id, uid, title, starts_at, ends_at, is_all_day, location,
+    db.run("INSERT INTO invitations (id, message_id, uid, title, starts_at, ends_at, is_all_day, location,
                                          method, sequence, organizer_address, organizer_name, my_address, asks_for_reply, answer)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)", [
         .Text(Ids.next()), .Text(message_id.clone()), .Text(i.uid.clone()), .Text(i.title.clone()), .Int(i.span.starts_at), .Int(i.span.ends_at)
@@ -125,7 +125,7 @@ fn invitations_in(calendar: Component, my_addresses: [str], here: Zone) -> Vec<I
 
 /// Only when this email is a newer version of the invitation than the ones before.
 priv fn bring_event_up_to_date(db: native.Database, message_id: str, i: Invitation) needs { native.Sqlite } fails { native.SqlError } {
-    let _ = db.run("UPDATE events SET title = ?3, starts_at = ?4, ends_at = ?5, is_all_day = ?6, location = ?7,
+    db.run("UPDATE events SET title = ?3, starts_at = ?4, ends_at = ?5, is_all_day = ?6, location = ?7,
                          needs_upload = needs_upload OR (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = events.calendar_id),
                          updated_at = unixepoch()
          WHERE uid = ?1 AND deleted_at IS NULL AND from_message_id IS NOT NULL
@@ -206,7 +206,7 @@ priv fn read_invitation(db: native.Database, invitation_id: str) -> (str, Invita
 
 /// The meeting is no longer offered, in Calendar or on Today.
 fn ignore_invitation(db: native.Database, invitation_id: str) needs { native.Sqlite } fails { native.SqlError } {
-    let _ = db.run("DELETE FROM invitations WHERE id = ?1", [.Text(invitation_id.clone())])?
+    db.run("DELETE FROM invitations WHERE id = ?1", [.Text(invitation_id.clone())])?
 }
 
 /// Keeps the person's answer and changes the calendar to match: accepted and tentative meetings are in it, declined ones are
@@ -217,9 +217,9 @@ fn answer_invitation(db: native.Database, invitation_id: str, answer: Invitation
 {
     let (message_id, invitation) = read_invitation(db, invitation_id)?
     if invitation.my_address == "" { fail Problem { text: "This invitation isn't addressed to you." } }
-    let _ = db.run("UPDATE invitations SET answer = ?2 WHERE id = ?1", [.Text(invitation_id.clone()), .Text(answer.name())])?
+    db.run("UPDATE invitations SET answer = ?2 WHERE id = ?1", [.Text(invitation_id.clone()), .Text(answer.name())])?
     if answer == .Declined {
-        let _ = db.run("UPDATE events SET deleted_at = unixepoch(), needs_upload = (remote_address IS NOT NULL OR needs_upload)
+        db.run("UPDATE events SET deleted_at = unixepoch(), needs_upload = (remote_address IS NOT NULL OR needs_upload)
              WHERE deleted_at IS NULL AND from_message_id IS NOT NULL
                AND (uid = ?1 OR from_message_id IN (SELECT message_id FROM invitations WHERE uid = ?1))", [.Text(invitation.uid.clone())])?
     } else {
@@ -245,7 +245,7 @@ priv fn send_invitation_reply(db: native.Database, message_id: str, invitation: 
         .Tentative => ("Tentative", "$me might attend.")
         .Declined => ("Declined", "$me declined this invitation.")
     }
-    let _ = db.run("INSERT INTO drafts (id, sender_address_id, to_addresses, subject, body, calendar_reply, send_at, updated_at)
+    db.run("INSERT INTO drafts (id, sender_address_id, to_addresses, subject, body, calendar_reply, send_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)", [
         .Text(Ids.next()), .Text(sender_address_id), .Text(address_list([invitation.organizer.clone()])), .Text("$subject: ${invitation.title}")
         .Text(body), .Text(invitation.reply_text(answer, my_name, now.unix)), .Int(now.unix)

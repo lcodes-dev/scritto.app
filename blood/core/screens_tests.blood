@@ -9,11 +9,26 @@ fn sample_mailbox(folder: std.r#test.TempDir) -> native.Database needs { native.
 }
 
 /// The screen a case asks for, as JSON.
-priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, Problem } {
     match ask[0] {
         "calendar" => std.json.encode(read_calendar_screen(db, if ask[2] == "month" { .Month } else { .Week }, ask[3], now)?)
         "coming up" => std.json.encode(read_coming_up(db, now, 12)?)
         "event" => std.json.encode(read_event_detail(db, ask[2], now)?)
+        "to-dos" => std.json.encode(read_todo_screen(db, if ask[2] == "" { .None } else { .Some(ask[2].clone()) }, now)?)
+        "to-do" => std.json.encode(read_todo_detail(db, ask[2], now)?)
+        "linked" => std.json.encode(read_linked_to_conversation(db, ask[2], now)?)
+        "issues to link" => std.json.encode(read_issues_to_link(db, ask[2])?)
+        "notes" => std.json.encode(read_notes_screen(db, ask[2], now)?)
+        "note" => std.json.encode(read_note_detail(db, ask[2], now)?)
+        "plans" => std.json.encode(PlansOfToday {
+            greeting: read_greeting(db, now)?
+            todos_and_reminders: read_todos_and_reminders(db, now)?
+            without_a_date: read_todos_without_a_date(db, now)?
+            coming_days: read_coming_days(db, now)?
+            signed_out: read_signed_out_connections(db)?
+            not_sent: read_not_sent_emails(db)?
+            no_reply_yet: read_no_reply_yet(db, now.unix, now)?
+        })
         _ => "unknown"
     }
 }
@@ -31,4 +46,17 @@ test "screens are those of the Go app" {
         }
         report.check()?
     }
+}
+
+/// What Today shows besides mail and events.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct PlansOfToday {
+    greeting: str
+    todos_and_reminders: Vec<PlanRow>
+    without_a_date: Vec<PlanRow>
+    coming_days: Vec<ComingDay>
+    signed_out: Vec<SignedOutConnection>
+    not_sent: Vec<NotSentEmail>
+    no_reply_yet: Vec<NoReplyYet>
 }

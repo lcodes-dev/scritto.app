@@ -1,0 +1,74 @@
+/// The first words of an email, as lists show them, without the padding and quotes around them. From go/core/mail_store.go.
+namespace core
+
+/// Where a reply's quote of earlier mail starts: "On … wrote:" in the usual languages, or an "Original Message" line.
+const QUOTED_MAIL_START: str = "(?i)((?-u:\\b)(On|Il|Le|Am|El|Op|Em|Den)[\\t\\n\\f\\r ].{4,250}?[\\t\\n\\f\\r ](wrote|ha scritto|a écrit|schrieb|escribió|schreef|escreveu|skrev)[\\t\\n\\f\\r ]?:|-{2,}[\\t\\n\\f\\r ]*(Original Message|Messaggio originale|Message d'origine|Ursprüngliche Nachricht|Mensaje original)).*$"
+
+const LONGEST_PREVIEW: u64 = 200
+
+fn preview_of(body: str) -> str {
+    let all: Vec<str> = []
+    for line in text_lines(body) {
+        if mailmessage.trimmed(line).starts_with(">") { continue }
+        all.append_move(mailmessage.words(without_invisible_characters(emailpage.html.unescape(line))))
+        if all.len() > 5 * LONGEST_PREVIEW { break }
+    }
+    // What comes later can't change the preview: the start of a quote is much shorter.
+    first_characters(without_quoted_mail(first_characters(std.text.join(all, " "), 5 * LONGEST_PREVIEW)), LONGEST_PREVIEW)
+}
+
+/// Writes a preview again that was saved with HTML codes or invisible characters in it.
+fn cleaned_preview(saved: str) -> str {
+    without_quoted_mail(std.text.join(mailmessage.words(without_invisible_characters(emailpage.html.unescape(without_cut_off_code(saved)))), " "))
+}
+
+/// The text before the quote of earlier mail.
+priv fn without_quoted_mail(text: str) -> str {
+    match quoted_mail_start(text) { .Some(at) => mailmessage.trimmed(text[0..at]), .None => mailmessage.trimmed(text) }
+}
+
+/// The text of a reply before the earlier mail it quotes, from its "On … wrote:" line or the first line starting with ">".
+fn before_quoted_mail(text: str) -> str {
+    let end = quoted_mail_start(text) ?? text.len()
+    let line: u64 = 0
+    while line < end {
+        let at = line
+        while at < end && (text.byte(at) == ' ' || text.byte(at) == '\t') { at += 1 }
+        if at < end && text.byte(at) == '>' { return text[0..line].clone() }
+        line = (text.find_from("\n", line) ?? end) + 1
+    }
+    text[0..end].clone()
+}
+
+priv fn quoted_mail_start(text: str) -> Option<u64> {
+    if !text.contains(":") && !text.contains("--") { return .None }
+    let start = regex.Matcher.compile(QUOTED_MAIL_START, regex.CompileOptions { budget: .Runtime }) ?? { return .None }
+    match regex.find(start, text) { .Some(span) => .Some(span.lo), .None => .None }
+}
+
+/// An older preview could end in the middle of an HTML code, such as "&zwn".
+priv fn without_cut_off_code(preview: str) -> str {
+    let bytes: [u8] = preview
+    let at = bytes.len()
+    while at > 0 && std.text.is_ascii_alnum(bytes[at - 1]) { at -= 1 }
+    if bytes.len() - at > 8 { return preview.clone() }
+    if at > 0 && bytes[at - 1] == '#' { at -= 1 }
+    if at > 0 && bytes[at - 1] == '&' { preview[0..(at - 1)].clone() } else { preview.clone() }
+}
+
+/// Drops the characters newsletters pad their preview text with, such as zero-width joiners and marks on nothing, and makes
+/// the wide blank ones plain spaces.
+fn without_invisible_characters(text: str) -> str {
+    let out = ""
+    let marks: Option<regex.Matcher> = .None
+    for c in text.chars() {
+        if c == 0xad || c == 0x34f || c == 0xfeff || (c >= 0x200b && c <= 0x200f) || (c >= 0x2060 && c <= 0x2064) { continue }
+        if std.text.is_whitespace(c) || c == 0x2007 { out.push(" "); continue }
+        if c >= 0x300 && (out == "" || out.ends_with(" ")) && !std.text.is_alphabetic(c) {
+            if marks is .None { marks = try { .Some(regex.Matcher.compile("\\p{Mn}", regex.CompileOptions {})?) } catch { _ => .None } }
+            if marks is .Some(m) && m.matches(std.text.from_scalar(c)) { continue }
+        }
+        std.text.push_scalar(mut out, c)
+    }
+    out
+}

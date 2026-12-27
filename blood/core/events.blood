@@ -160,17 +160,15 @@ struct EventRow {
 
 /// Marks it for upload when its calendar is on a server.
 fn insert_event(db: native.Database, e: EventRow) needs { native.Sqlite } fails { native.SqlError } {
-    let _ = db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, location, from_message_id, todo_id,
+    db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, location, from_message_id, todo_id,
                              needs_upload, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
                  (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = ?2), unixepoch())", [
         .Text(e.id.clone()), .Text(e.calendar_id.clone()), .Text(if e.uid == "" { "${e.id.lower()}@scritto.app" } else { e.uid.clone() })
         .Text(mailmessage.trimmed(e.title)), .Int(e.span.starts_at), .Int(e.span.ends_at), native.Value.from_bool(e.span.is_all_day)
-        .Text(e.location.clone()), text_or_null(e.from_message_id), text_or_null(e.todo_id)
+        .Text(e.location.clone()), native.Value.from_text(e.from_message_id), native.Value.from_text(e.todo_id)
     ])?
 }
-
-fn text_or_null(text: Option<str>) -> native.Value { match text { .Some(t) => .Text(t.clone()), .None => .Null } }
 
 /// The first calendar that can be changed, one kept on a server before one on this computer.
 fn calendar_for_new_events(db: native.Database) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
@@ -191,7 +189,7 @@ fn save_event(db: native.Database, event_id: str, changes: EventChanges, now: No
         Span { starts_at, ends_at: if ends_at <= starts_at { ends_at + DAY } else { ends_at }, is_all_day: false }
     }
     if changes.calendar_id != old.text(0) { leave_a_deletion_for_the_old_calendar(db, event_id)? }
-    let _ = db.run("UPDATE events SET calendar_id = ?2, title = ?3, starts_at = ?4, ends_at = ?5, is_all_day = ?6,
+    db.run("UPDATE events SET calendar_id = ?2, title = ?3, starts_at = ?4, ends_at = ?5, is_all_day = ?6,
                            time_zone = '', location = ?7, notes = ?8, alert_minutes_before = ?9,
                            needs_upload = (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = ?2),
                            upload_problem = '', updated_at = unixepoch()
@@ -204,11 +202,11 @@ fn save_event(db: native.Database, event_id: str, changes: EventChanges, now: No
 
 /// An event moved to another calendar is removed from the server it was on, and added to the new calendar's as a new event.
 priv fn leave_a_deletion_for_the_old_calendar(db: native.Database, event_id: str) needs { native.Sqlite, Ids } fails { native.SqlError } {
-    let _ = db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, remote_address, remote_etag,
+    db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, remote_address, remote_etag,
                              needs_upload, deleted_at, updated_at)
          SELECT ?2, calendar_id, uid, title, starts_at, ends_at, remote_address, remote_etag, 1, 0, unixepoch()
          FROM events WHERE id = ?1 AND remote_address IS NOT NULL", [.Text(event_id.clone()), .Text(Ids.next())])?
-    let _ = db.run("UPDATE events SET remote_address = NULL, remote_etag = NULL, ical_text = '' WHERE id = ?1", [.Text(event_id.clone())])?
+    db.run("UPDATE events SET remote_address = NULL, remote_etag = NULL, ical_text = '' WHERE id = ?1", [.Text(event_id.clone())])?
 }
 
 priv fn typed_event_day(text: str) -> std.time.Date fails { Problem } {

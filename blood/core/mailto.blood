@@ -1,0 +1,20 @@
+/// Email links, such as "mailto:anna@example.com?subject=Hi" (RFC 6068).
+namespace core
+
+struct MailtoLink { address: str, fields: Vec<std.url.Param> }
+
+fn read_mailto(link: str) -> Option<MailtoLink> {
+    let url = std.url.parse_view(mailmessage.trimmed(link)) ?? { return .None }
+    if url.scheme.lower() != "mailto" { return .None }
+    let address = ""
+    std.enc.push_percent_decode_lossy(mut address, url.path)
+    let read = MailtoLink { address, fields: [] }
+    if url.query is .Some(query) {
+        let at: u64 = 0
+        while true { read.fields.push(std.url.next_param(query, mut at) ?? { break }) }
+    }
+    .Some(read)
+}
+
+/// Every value of a field, whose name can be in any case.
+fn MailtoLink.values(link: MailtoLink, name: str) -> Vec<str> { [f.value.clone() for f in link.fields if std.text.eq_ignore_ascii_case(f.key, name)] }

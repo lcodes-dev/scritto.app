@@ -263,7 +263,7 @@ fn whole_number(text: str) -> Option<i64> {
     .Some(if has_sign && bytes[0] == '-' { 0 - n } else { n })
 }
 
-priv fn amount_written_as(word: str) -> Option<i64> {
+fn amount_written_as(word: str) -> Option<i64> {
     if whole_number(word) is .Some(n) { return if n >= 1 && n <= 999 { .Some(n) } else { .None } }
     match list_with(NUMBER_WORDS, word) { .Some(i) => .Some(i + 1), .None => .None }
 }
@@ -287,7 +287,7 @@ priv fn TypedWords.next_period_at(w: TypedWords, at: u64, today: std.time.Date) 
 }
 
 /// 0 for Monday.
-priv fn weekday_named(word: str) -> Option<i64> {
+fn weekday_named(word: str) -> Option<i64> {
     if english_weekday(word) is .Some(i) { return .Some(i) }
     list_with(WEEKDAY_WORDS, word)
 }

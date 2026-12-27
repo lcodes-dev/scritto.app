@@ -1,0 +1,12 @@
+/// What the words typed in the ⌘K search would add ("call Anna tomorrow 10"), and the mail, to-dos and notes they find.
+/// From go/core/quick_capture.go.
+namespace core
+
+/// The names in what was typed ("call Anna" finds Anna), or all of it when it names nobody. A single letter searches nothing:
+/// it matches most of a mailbox.
+fn words_to_search_for(title: str) -> str {
+    let words = mailmessage.words(title)
+    let names = [words[i].clone() for i in 1..words.len() if first_characters(words[i], 1).lower() != first_characters(words[i], 1)]
+    let search = std.text.join(if names.is_empty() { words } else { names }, " ")
+    if first_characters(search, 1) == search { "" } else { search }
+}

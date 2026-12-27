@@ -1,0 +1,97 @@
+/// What is tied to an email: the to-dos, events and notes made from it and the imported issues linked to it, for the Linked
+/// panels of a conversation and a note. From go/core/linked.go.
+namespace core
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct LinkedItem {
+    /// "issue", "todo", "event" or "note".
+    pub kind: str
+    pub id: str
+    pub title: str
+    /// "GitHub issue · kiko-shop#230", "Today · Reminder 11:30", "Done 11:12", "Thu 3 Dec · 15:00", or a line of the note.
+    pub detail: str
+    pub is_done: bool = false
+    /// A reminder whose time has come.
+    pub is_due: bool = false
+}
+
+const FROM_THIS_CONVERSATION: str = "IN (SELECT id FROM messages WHERE conversation_id = ?1)"
+
+/// The issues linked to any email of the conversation, and the to-dos (open first), events and notes made from one.
+fn read_linked_to_conversation(db: native.Database, conversation_id: str, now: Now) -> Vec<LinkedItem> needs { native.Sqlite } fails { native.SqlError } {
+    let linked = read_linked_issues(db, "todos.from_message_id $FROM_THIS_CONVERSATION", conversation_id)?
+    linked.append_cloned(read_linked_todos(db, conversation_id, now)?)
+    linked.append_cloned(read_linked_events(db, "events.from_message_id $FROM_THIS_CONVERSATION", conversation_id, now)?)
+    linked.append_cloned(db.all("SELECT id, title, text FROM notes WHERE deleted_at IS NULL AND message_id $FROM_THIS_CONVERSATION ORDER BY created_at",
+        [.Text(conversation_id.clone())]) { row => LinkedItem { kind: "note", id: row.text(0), title: row.text(1), detail: first_line_after_the_title(row.text(2), row.text(1)) } }?)
+    linked
+}
+
+/// The open imported issues that could be linked to the conversation: those not linked to it yet.
+fn read_issues_to_link(db: native.Database, conversation_id: str) -> Vec<LinkedItem> needs { native.Sqlite } fails { native.SqlError } {
+    read_linked_issues(db, "todos.done_at IS NULL AND (todos.from_message_id IS NULL OR todos.from_message_id NOT $FROM_THIS_CONVERSATION)", conversation_id)?
+}
+
+fn read_events_of_the_note(db: native.Database, note_id: str, now: Now) -> Vec<LinkedItem> needs { native.Sqlite } fails { native.SqlError } {
+    read_linked_events(db, "(events.from_message_id = (SELECT message_id FROM notes WHERE id = ?1)
+          OR events.id = (SELECT event_id FROM notes WHERE id = ?1))", note_id, now)?
+}
+
+priv fn read_linked_todos(db: native.Database, conversation_id: str, now: Now) -> Vec<LinkedItem> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, title, due_on, remind_at, done_at FROM todos
+         WHERE deleted_at IS NULL AND note_id IS NULL AND connection_id IS NULL AND from_message_id $FROM_THIS_CONVERSATION
+         ORDER BY done_at IS NOT NULL, created_at", [.Text(conversation_id.clone())]) { row =>
+        let remind_at = row.optional_int(3)
+        let done_at = row.optional_int(4)
+        LinkedItem {
+            kind: "todo"
+            id: row.text(0)
+            title: row.text(1)
+            detail: match done_at { .Some(moment) => "Done ${now.short_time_label(moment)}", .None => now.due_and_reminder(read_date(row.text(2)), remind_at) }
+            is_done: done_at.is_some()
+            is_due: match remind_at { .Some(moment) => done_at.is_none() && moment <= now.unix, .None => false }
+        }
+    }?
+}
+
+/// "Today · Reminder 11:30", or as much of it as there is.
+priv fn Now.due_and_reminder(now: Now, due_on: Option<std.time.Date>, remind_at: Option<i64>) -> str {
+    let day: Option<std.time.Date> = match remind_at { .Some(moment) => .Some(due_on ?? now.day_of(moment)), .None => due_on }
+    let parts: Vec<str> = []
+    if day is .Some(d) { parts.push(day_label(d, now.today())) }
+    if remind_at is .Some(moment) { parts.push("Reminder ${now.time_label(moment)}") }
+    std.text.join(parts, " · ")
+}
+
+/// Imported to-dos: issues from GitHub, Jira and Linear, and tasks from Todoist.
+priv fn read_linked_issues(db: native.Database, condition: str, id: str) -> Vec<LinkedItem> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT todos.id, todos.title, connections.service, todos.imported_kind, todos.imported_label, todos.done_at IS NOT NULL
+         FROM todos JOIN connections ON connections.id = todos.connection_id
+         WHERE todos.deleted_at IS NULL AND $condition
+         ORDER BY todos.done_at IS NOT NULL, connections.service, todos.created_at", [.Text(id.clone())]) { row =>
+        LinkedItem { kind: "issue", id: row.text(0), title: row.text(1), detail: imported_description(row.text(2), row.text(3), row.text(4)), is_done: row.bool(5) }
+    }?
+}
+
+priv fn read_linked_events(db: native.Database, condition: str, id: str, now: Now) -> Vec<LinkedItem> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, title, starts_at, is_all_day FROM events WHERE deleted_at IS NULL AND $condition ORDER BY starts_at", [.Text(id.clone())]) { row =>
+        let starts_at = row.int(2)
+        let is_all_day = row.bool(3)
+        let day = if is_all_day { all_day_date(starts_at) } else { now.day_of(starts_at) }
+        LinkedItem {
+            kind: "event"
+            id: row.text(0)
+            title: row.text(1)
+            detail: "${day_label(day, now.today())} · ${if is_all_day { "All day" } else { now.time_label(starts_at) }}"
+        }
+    }?
+}
+
+priv fn first_line_after_the_title(text: str, title: str) -> str {
+    for line in text_lines(text) {
+        let shown = mailmessage.trimmed(line)
+        if shown != "" && shown != title { return first_characters(shown, 140) }
+    }
+    ""
+}
