@@ -43,6 +43,11 @@ LAST_LINES = [  # number, what it is
     ("{Scroll the overview} ms", "slowest step while scrolling the overview"), ("{slowest} ms", "slowest action in this video"),
     ("0.27 s", "from start to the first frame, 20,000 emails"), ("12 MB", "program, one file without its fonts"),
 ]
+SMALL_PRINT = [
+    "App time: input, database and layout. Drawing isn't counted, since this computer draws without a GPU.",
+    "Release build on Linux, 4 cores of an Intel Xeon at 2.6 GHz. Made-up mail, local test servers for GitHub and Jira.",
+    "Filmed with a slowed clock to catch every frame, played at normal speed. Blood 0.0.24.",
+]
 SHORT_SECONDS = 25
 SHORT_PARTS = [  # an action, the first and last frame kept, counted from it, and for how many frames the last one stays
     ("Scroll the overview", -10, 60, 0), ("Open a pull request", -8, 63, 60),
@@ -56,8 +61,11 @@ SHORT_CAMERA = [
     ("Open the conversation", 0.2, (715, 225, 1.3)), ("Tick off a to-do", -0.8, (740, 190, 1.7)), ("Open the linked note", 0.2, (700, 330, 1.15)),
     ("Search 20,000 emails", -0.1, (600, 300, 1.2)),
 ]
-SHORT_FIRST_LINES = [FIRST_LINES[0], "4 processor cores  ·  no GPU"]
-SHORT_LAST_LINES = LAST_LINES[:2] + [("0.27 s", "from start to the first frame")]
+SHORT_LAST_LINES = [
+    ("{Scroll the overview} ms", "slowest scrolling step, drawing not counted"), ("{slowest} ms", "slowest action here, drawing not counted"),
+    ("0.27 s", "from start to the first frame"),
+]
+SHORT_FOOTNOTE = "App time per action: input, database and layout, measured at full speed. Drawing isn't counted. GitHub and Jira are local test servers."
 HERE = pathlib.Path(__file__).resolve().parent
 FONTS = HERE / "../../fonts"
 
@@ -139,19 +147,16 @@ def action_picture(name):
 
 def first_card():
     middle = OUT_W / 2
-    card = written(OUT_H, [("SCRITTO", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(SHORT_FIRST_LINES if is_short else FIRST_LINES)])
+    card = written(OUT_H, [("SCRITTO", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(FIRST_LINES[:1] if is_short else FIRST_LINES)])
     return np.asarray(card)
 
 
 def last_card():
     numbers = {**times_measured, "slowest": max(times_measured[name] for name, n in acted_at.items() if is_kept(n))}
-    words = []
-    for i, (number, meaning) in enumerate(SHORT_LAST_LINES if is_short else LAST_LINES):
-        words += [(number.format_map(numbers), BIG_NUMBER, RED, 760, 210 + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, 210 + 130 * i, "ls")]
-    words += [(line, SMALL, GREY, OUT_W / 2, 770 + 42 * i, "ma") for i, line in enumerate([
-        "App time: input, database and layout. Drawing isn't counted, since this computer draws without a GPU.",
-        "Release build on Linux, 4 cores of an Intel Xeon at 2.6 GHz. Made-up mail, local test servers for GitHub and Jira.",
-        f"Filmed with a slowed clock to catch every frame, played at normal speed{', with pauses to read' if is_short else ''}. Blood 0.0.24."])]
+    lines, small_print, top = (SHORT_LAST_LINES, [], 436) if is_short else (LAST_LINES, SMALL_PRINT, 210)
+    words = [(line, SMALL, GREY, OUT_W / 2, 770 + 42 * i, "ma") for i, line in enumerate(small_print)]
+    for i, (number, meaning) in enumerate(lines):
+        words += [(number.format_map(numbers), BIG_NUMBER, RED, 760, top + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, top + 130 * i, "ls")]
     return np.asarray(written(OUT_H, words))
 
 
@@ -186,7 +191,7 @@ SHAPE, SHADOW, POINTER = window_shape(), window_shadow(), pointer_picture()
 BIG, HEADING, NUMBER, BIG_NUMBER = font("Anton-Stamped", 170), font("Anton-Stamped", 44), font("OpenMono-Bold", 42), font("OpenMono-Bold", 72)
 MIDDLE, SMALL, TINY = font("OpenMono-Regular", 32), font("OpenMono-Regular", 23), font("Geist-Regular", 20)
 FIRST_CARD, LAST_CARD = first_card(), last_card()
-FOOTER = np.asarray(written(40, [(FOOTNOTE, TINY, GREY, OUT_W / 2, 0, "ma")]))
+FOOTER = np.asarray(written(40, [(SHORT_FOOTNOTE if is_short else FOOTNOTE, TINY, GREY, OUT_W / 2, 0, "ma")]))
 done_at = sorted(n for n in presses + list(acted_at.values()) if is_kept(n))
 headings = []
 for (name, heading, line), following in zip(HEADINGS, [marks[name] for name, _, _ in HEADINGS[1:]] + [marks["end"]]):
