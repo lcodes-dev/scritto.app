@@ -1,0 +1,15 @@
+namespace screens
+
+test "a sign-in shows its code, then why it failed, and starts again without either" {
+    let p = window_of(.Connections).settings
+    p.on(.SignInToService("github"))
+    assert p.sign_in_of("github").is_waiting
+    p.show_sign_in_code("github", "7F3A-91CD")
+    assert p.sign_in_of("github").user_code == "7F3A-91CD" && p.copied_command == "7F3A-91CD"
+    assert !p.sign_in_of("linear").is_waiting
+    p.end_sign_in("github", "The sign-in was cancelled on GitHub.")
+    let ended = p.sign_in_of("github")
+    assert !ended.is_waiting && ended.user_code == "" && ended.problem != ""
+    p.on(.Reconnect("github"))
+    assert p.sign_in_of("github").problem == ""
+}

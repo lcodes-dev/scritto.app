@@ -1,0 +1,53 @@
+/// Signing in to a service in the browser, which goes on there while the page waits. GitHub also asks for a code, which the
+/// page shows.
+namespace screens
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct BrowserSignIn {
+    /// The connection that is signed in to again, or the service of a new one.
+    pub id: str
+    @std.Json(default: true) pub is_waiting: bool
+    /// What the person types on GitHub's page.
+    @std.Json(default: true) pub user_code: str
+    /// Why it ended without signing in.
+    @std.Json(default: true) pub problem: str
+}
+
+fn SettingsPages.sign_in_of(p: SettingsPages, id: str) -> BrowserSignIn {
+    for one in p.sign_ins { if one.id == id { return one.clone() } }
+    BrowserSignIn.default()
+}
+
+priv fn SettingsPages.change_sign_in(mut p: SettingsPages, move change: BrowserSignIn) {
+    p.sign_ins.retain { one => one.id != change.id }
+    p.sign_ins.push(move change)
+}
+
+/// For `.SignInToService`, `.Reconnect` and a work item's `.SignIn`: the browser is about to open.
+fn SettingsPages.start_sign_in(mut p: SettingsPages, id: str) { p.change_sign_in(BrowserSignIn { id: id.clone(), is_waiting: true, ..BrowserSignIn.default() }) }
+
+/// Shows the code to type, and copies it. `code` is "" for a service that asks for none.
+pub fn SettingsPages.show_sign_in_code(mut p: SettingsPages, id: str, code: str) {
+    if code == "" { return }
+    p.change_sign_in(BrowserSignIn { id: id.clone(), is_waiting: true, user_code: code.clone(), problem: "" })
+    p.put_in_clipboard(code)
+}
+
+/// `problem` is "" when it worked.
+pub fn SettingsPages.end_sign_in(mut p: SettingsPages, id: str, problem: str) { p.change_sign_in(BrowserSignIn { id: id.clone(), problem: problem.clone(), ..BrowserSignIn.default() }) }
+
+/// The code to type on GitHub's page, below the service.
+fn sign_in_code(mut v: ui.View<Msg>, c: Palette, code: str) {
+    if code == "" { return }
+    line(mut v, "line above the code", c.border)
+    v.col("code", ui.Box { gap: 4.0, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+        paragraph(mut v, "how", "Type this code on GitHub's page. It's copied, so you can paste it.", Ink { size: 12.5, color: c.muted_foreground })
+        v.row("letters", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+            for i in 0..code.len() { words(mut v, "letter $i", code[i..i + 1], Ink { size: 22.0, color: c.foreground, face: SEMIBOLD }) }
+        }
+    }
+}
+
+/// Why signing in failed.
+fn sign_in_problem(mut v: ui.View<Msg>, c: Palette, problem: str) { if problem != "" { paragraph(mut v, "sign-in problem", problem, Ink { size: 13.0, color: c.destructive }) } }

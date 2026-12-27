@@ -2,57 +2,7 @@
 /// What they made is listed for 30 days, to review or undo.
 namespace screens
 
-@derive(std.Json, std.Default)
-pub struct AiAppsScreen {
-    /// Whether the server they connect to is on.
-    @std.Json(rename_all: "camelCase", default: true) pub is_on: bool
-    /// "on since 09:12", or empty.
-    pub on_since_label: str
-    /// Why the server isn't listening though it is on.
-    pub server_problem: str
-    pub apps: Vec<AiAppRow>
-    pub same_for_every_account: bool
-    pub can_read_todos_and_notes: bool
-    pub accounts: Vec<AiAccount>
-    pub activity: Vec<AiActivityGroup>
-}
-
-/// Claude Code or Codex. Its detail is "Last used 11:26 · 12 actions today".
-@derive(std.Json, std.Default)
-pub struct AiAppRow { @std.Json(rename_all: "camelCase") pub name: str, pub detail: str, pub setup_command: str }
-
-/// What they can do with an account.
-@derive(std.Json, std.Default)
-pub struct AiAccount {
-    @std.Json(rename_all: "camelCase") pub account_id: str
-    pub email_address: str
-    pub color: str
-    pub is_archived: bool
-    pub can_read: bool
-    pub can_draft: bool
-    pub can_plan: bool
-}
-
-@derive(std.Json, std.Default)
-pub struct AiActivityGroup { pub title: str, pub rows: Vec<AiActivity> }
-
-/// Something they made: a "draft", a "todo" or a "note".
-@derive(std.Json, std.Default)
-pub struct AiActivity {
-    @std.Json(rename_all: "camelCase") pub activity_id: str
-    pub summary: str
-    /// "Claude Code · 11:26 · Re: Q4 budget".
-    pub detail: str
-    pub made_kind: str
-    pub made_id: str
-    /// The conversation a drafted reply is in.
-    pub conversation_id: Option<str>
-    pub is_undone: bool
-    /// Whether it can still be reviewed and undone: a draft that was sent can't.
-    pub still_exists: bool
-}
-
-fn AiAccount.allow(mut a: AiAccount, permission: str, is_allowed: bool) {
+fn allow(mut a: core.AccountPermissions, permission: str, is_allowed: bool) {
     match permission {
         "read" => a.can_read = is_allowed
         "draft" => a.can_draft = is_allowed
@@ -62,7 +12,7 @@ fn AiAccount.allow(mut a: AiAccount, permission: str, is_allowed: bool) {
 
 const SAYS_COPIED_MS: u64 = 2000
 
-/// Puts the setup command in the clipboard, and says so for two seconds. Gives whether the page changed.
+/// Puts the setup command or sign-in code in the clipboard, and says so for two seconds. Gives whether the page changed.
 fn SettingsPages.copy_command(mut p: SettingsPages, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
     if p.copied_command == "" { return false }
     let now = std.perf.now_ns() / 1_000_000
@@ -109,7 +59,7 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
     }
 }
 
-fn server_row(mut v: ui.View<Msg>, look: Look, screen: AiAppsScreen) {
+fn server_row(mut v: ui.View<Msg>, look: Look, screen: core.ClaudeCodeAndCodexScreen) {
     let c = look.colors
     v.row("server", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
         terminal_tile(mut v, look)
@@ -132,7 +82,7 @@ fn server_row(mut v: ui.View<Msg>, look: Look, screen: AiAppsScreen) {
 }
 
 /// A coding agent, when it was last used and the command that sets it up. Codex can also be added with one press.
-fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: AiAppRow, shows_command: bool, copied: str) {
+fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: core.AiAppRow, shows_command: bool, copied: str) {
     let c = look.colors
     let is_codex = app.name == "Codex"
     line(mut v, "line above ${app.name}", c.border)
@@ -163,7 +113,7 @@ fn setup_command(mut v: ui.View<Msg>, look: Look, command: str, is_copied: bool)
 /// How wide a column of the permissions is.
 const PERMISSION_WIDTH: f32 = 88.0
 
-fn permissions(mut v: ui.View<Msg>, look: Look, screen: AiAppsScreen) {
+fn permissions(mut v: ui.View<Msg>, look: Look, screen: core.ClaudeCodeAndCodexScreen) {
     let c = look.colors
     let faint_ink = Ink { size: 12.5, color: c.muted_foreground }
     setting_row(mut v, c, "same", true) { mut v =>
@@ -206,7 +156,7 @@ fn permission_box(mut v: ui.View<Msg>, look: Look, key: str, is_allowed: bool, b
     }
 }
 
-fn activity(mut v: ui.View<Msg>, look: Look, groups: [AiActivityGroup]) {
+fn activity(mut v: ui.View<Msg>, look: Look, groups: [core.ActivityGroup]) {
     let c = look.colors
     for i in 0..groups.len() {
         if i > 0 { line(mut v, "line above ${groups[i].title}", c.border) }
@@ -225,7 +175,7 @@ fn activity(mut v: ui.View<Msg>, look: Look, groups: [AiActivityGroup]) {
 }
 
 /// "Drafted a reply to Marco Rossi", with Review or Open and Undo while it is still there.
-fn activity_row(mut v: ui.View<Msg>, look: Look, row: AiActivity) {
+fn activity_row(mut v: ui.View<Msg>, look: Look, row: core.ActivityRow) {
     let c = look.colors
     v.row(row.activity_id, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
         v.col("words", ui.Box { gap: 1.0 }) { mut v =>

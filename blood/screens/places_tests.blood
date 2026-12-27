@@ -6,7 +6,7 @@ fn window_of(page: Page) -> State {
         look: Look { colors, icons: Icons.new() }, page, licence: core.LicenceScreen.default(), sidebar: core.SidebarScreen.default(), today: core.TodayScreen.default(), inbox: core.InboxScreen.default()
         filters: core.InboxFilters.default(), filter: SearchField.of("", [], []), palette: CommandPalette { found: core.QuickCapture.default() }, today_date: std.time.Date { year: 2026, month: 12, day: 23 }
         todo: TodoPage { screen: core.TodoScreen.default(), meaning: core.TypedTodo.default() }, calendar: CalendarPage { screen: core.CalendarScreen.default() }
-        settings: SettingsPages { screen: core.SettingsScreen.default(), connections: core.ConnectionsScreen.default(), ai_apps: AiAppsScreen.default(), rules: [], sender_accounts: [] }
+        settings: SettingsPages { screen: core.SettingsScreen.default(), connections: core.ConnectionsScreen.default(), ai_apps: core.ClaudeCodeAndCodexScreen.default(), rules: [], sender_accounts: [] }
         notes: core.NotesScreen.default(), open_note: OpenNote.new(colors, core.NoteDetail.default()), writing: Writing.new(colors, core.DraftScreen.default(), 100.0)
     }
 }

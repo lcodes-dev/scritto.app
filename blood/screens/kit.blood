@@ -352,6 +352,17 @@ fn struck_words(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
     }
 }
 
+/// Underlined words to press, with `side` points of room beside them.
+fn underlined_button(mut v: ui.View<Msg>, label: str, ink: Ink, side: f32, move msg: Msg) {
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), pressed_opacity: .Some(0.6), radius: 6.0 })
+    let width = v.measure_text(label, ui.Font.sized(ink.size, ink.face))
+    v.stack(label, ui.Box { w: .Fixed { pt: width + 2.0 * side }, h: .Fixed { pt: line_height(ink) + 4.0 }, pad: ui.Insets.xy(side, 2.0), style }) { mut v =>
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(side, std.f32.ceil(reach(ink.face).0 * ink.size) + 3.0, width, 1.0), fill: ink.color })
+        words(mut v, "text", label, ink)
+    }
+    v.on_click(move msg)
+}
+
 /// A small icon and the words it belongs to.
 fn icon_words(mut v: ui.View<Msg>, look: Look, key: str, name: str, icon_color: ui.Color, text: str, color: ui.Color) {
     v.row(key, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
