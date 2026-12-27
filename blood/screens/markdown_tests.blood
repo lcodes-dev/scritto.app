@@ -1,0 +1,13 @@
+namespace screens
+
+const SHOP: str = "https://github.com/studio/kiko-shop"
+
+test "links people, issues and other repositories' issues" {
+    assert github_repository("$SHOP/pull/234") == .Some(SHOP.clone())
+    assert with_github_links("<p>Fixes #231, thanks @marco-b.</p>", SHOP) == "<p>Fixes <a href=\"$SHOP/issues/231\">#231</a>, thanks <a href=\"https://github.com/marco-b\">@marco-b</a>.</p>"
+    assert with_github_links("see studio/api#7", SHOP) == "see <a href=\"https://github.com/studio/api/issues/7\">studio/api#7</a>"
+}
+
+test "leaves code, links, email addresses and letters written as numbers alone" {
+    for page in ["<code>#1 @a</code>", "<a href=\"x\">#1</a>", "anna@example.com", "it&#39;s", "C#7", "#7th", "a # b @ c"] { assert with_github_links(page, SHOP) == page }
+}

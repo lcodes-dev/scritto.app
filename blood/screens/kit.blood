@@ -307,3 +307,6 @@ fn done_check(mut v: ui.View<Msg>, look: Look, key: str, is_done: bool, color: u
     v.on_click(move msg)
     v.describe_click_label(if is_done { "$name, done" } else { name })
 }
+
+/// "1 file", "3 files".
+fn counted(count: u64, one: str) -> str { if count == 1 { "1 $one" } else { "$count ${one}s" } }

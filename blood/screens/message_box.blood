@@ -93,7 +93,7 @@ fn open_message(mut v: ui.View<Msg>, look: Look, open: Conversation, message: Sh
         if message.phishing_hints.len() > 0 { phishing_warning(mut v, look, message.phishing_hints) }
         if message.attachment_names.len() > 0 { attachment_cards(mut v, look, message, reading_width(page_width(mut v)) - 42.0) }
         if message.has_remote_images { remote_images_bar(mut v, look, message) }
-        if open.email_at(id) is .Some(ix) { email_text(mut v, c, open.emails[ix], ix) }
+        if open.emails.place_of(id) is .Some(ix) { email_text(mut v, c, open.emails.list[ix], ix, { ix, pointer => .InConversation(.OnEmail { ix, pointer }) }) }
         if message.meeting is .Some(meeting) { meeting_card(mut v, look, meeting) }
         v.col("buttons", ui.Box { gap: 10.0 }) { mut v =>
             line(mut v, "line", c.border)
@@ -106,8 +106,9 @@ fn open_message(mut v: ui.View<Msg>, look: Look, open: Conversation, message: Sh
     }
 }
 
-/// The email itself. Passages that something was made from have a line of color under them.
-fn email_text(mut v: ui.View<Msg>, c: Palette, email: OpenEmail, ix: u64) {
+/// The email itself, or a comment. Passages that something was made from have a line of color under them. `ix` is its
+/// place among those that are open.
+fn email_text(mut v: ui.View<Msg>, c: Palette, email: OpenEmail, ix: u64, send: fn(u64, emailview.Pointer) -> Msg) {
     let colors = emailview.Colors { selection: tint(c.card, c.selection), line: ui.Color.srgb(128, 128, 128, 0.6) }
     let mark = tint(c.card, c.selection.scale_alpha(0.7))
     emailview.draw(mut v, "email", email.shown, colors) { mut v =>
@@ -118,7 +119,7 @@ fn email_text(mut v: ui.View<Msg>, c: Palette, email: OpenEmail, ix: u64) {
     let is_selecting = email.shown.is_selecting()
     v.on_input { move e =>
         match emailview.pointer_of(e) {
-            .Some(pointer) => if is_selecting || !(pointer is .Drag { .. }) { .Send(.InConversation(.OnEmail { ix, pointer })) } else { .Pass }
+            .Some(pointer) => if is_selecting || !(pointer is .Drag { .. }) { .Send(send(ix, pointer)) } else { .Pass }
             .None => .Pass
         }
     }

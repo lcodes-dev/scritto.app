@@ -71,6 +71,8 @@ func (camera *referenceCamera) saveDemoData(name string) {
 	case inboxPage, laterPage, archivedAccountPage:
 		shown["inbox"] = inboxScreen.Peek()
 	case todoPage:
+		// The greeting has the name for the comment box.
+		shown["today"] = store.today.Peek()
 		shown["todo"], shown["openTodo"], shown["todoListId"], shown["workItem"] = todoScreen.Peek(), shownTodo.Peek(), chosenTodoListID.Peek(), shownWorkItem.Peek()
 		typedTodo, err := camera.scritto.ReadTypedTodo(camera.typed)
 		camera.try(err)

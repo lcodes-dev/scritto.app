@@ -27,7 +27,7 @@ pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
@@ -38,6 +38,7 @@ pub enum Msg {
     Search(SearchMsg)
     InConversation(ConversationMsg)
     InTodo(TodoMsg)
+    InWorkItem(WorkItemMsg)
     /// A day or a time in a calendar.
     Pick(Picker, PickMsg)
     OpenAddress(str)
@@ -68,6 +69,8 @@ pub struct State {
     /// The conversation that shows over the page.
     pub conversation: Option<Conversation> = .None
     pub todo: TodoPage
+    /// The GitHub, Jira or Linear item that shows over the page.
+    pub work_item: Option<WorkItemPage> = .None
     pub notes: NotesScreen
     pub note_filter: ui.TextField = ui.TextField {}
     pub open_note: OpenNote
@@ -104,7 +107,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         sidebar(mut v, s)
         v.stack("page", ui.Box { h: .Fill }) { mut v =>
             menu_cover(mut v, s.menu)
-            if s.conversation is .Some(open) { conversation_page(mut v, s, open) } else { match s.page {
+            if s.conversation is .Some(open) { conversation_page(mut v, s, open) } else if s.work_item is .Some(item) { work_item_page(mut v, s, item) } else { match s.page {
                 .Today => overview(mut v, s)
                 .Inbox | .Later | .ArchivedAccount => inbox(mut v, s)
                 .NewSenders => new_senders(mut v, s)
@@ -153,6 +156,13 @@ fn toast_action(mut v: ui.View<Msg>, c: Palette, label: str, move msg: Msg) {
     v.on_click(move msg)
 }
 
+/// Goes back to the page's list.
+fn State.close_open_item(mut s: State) {
+    s.conversation = .None
+    s.work_item = .None
+    s.is_replying = false
+}
+
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match move msg {
         .GoTo(page) => {
@@ -160,15 +170,13 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.filters.account_id = .None
             s.filters.bundle = .None
             s.menu = .None
-            s.conversation = .None
-            s.is_replying = false
+            s.close_open_item()
         }
         .OpenAccount(id) => {
             s.page = .Inbox
             s.filters.account_id = .Some(id.clone())
             s.filters.bundle = .None
-            s.conversation = .None
-            s.is_replying = false
+            s.close_open_item()
         }
         .OpenBundle(id) => {
             s.page = .Inbox
@@ -198,8 +206,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.menu = if shows { .Suggestions } else { .None }
         }
         .InConversation(.Close) => {
-            s.conversation = .None
-            s.is_replying = false
+            s.close_open_item()
         }
         .InConversation(what) => {
             if move std.mem.take(mut s.conversation) is .Some(open) {
@@ -210,6 +217,11 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .InTodo(what) => {
             s.todo.on(move what)
             s.menu = .None
+        }
+        .InWorkItem(.Close) => s.close_open_item()
+        .InWorkItem(what) => if move std.mem.take(mut s.work_item) is .Some(item) {
+            item.on(move what)
+            s.work_item = .Some(move item)
         }
         .Pick(.NewEvent, what) => if move std.mem.take(mut s.conversation) is .Some(open) {
             open.picked.on(what)
@@ -269,6 +281,14 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     if move std.mem.take(mut s.conversation) is .Some(open) {
         if open.settle(s.look.colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
         s.conversation = .Some(move open)
+    }
+    if move std.mem.take(mut s.work_item) is .Some(item) {
+        let wheel = item.comment.follow_caret(scene, mut sh)
+        if item.settle(s.look.colors, width, mut s.asks, mut sh) { scene.invalidate() }
+        s.heed(item.comment.answer(mut sh, mut s.copied), mut scene)
+        s.work_item = .Some(move item)
+        if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) }
+        return
     }
     if s.page == .Composer || s.is_replying {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }

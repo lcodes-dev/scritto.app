@@ -102,3 +102,8 @@
 04-conversation/reply-box-sending
 04-conversation/reply-draft-needs-ai-app
 04-conversation/reply-draft-from-claude-code-staged --click 700,458
+07-work-items/github-pull-request
+07-work-items/github-merge --click 1217,27
+07-work-items/github-issue-without-comments
+07-work-items/github-issue-writing-a-comment --click 700,407 --type "I'll take this one."
+07-work-items/linear-issue
