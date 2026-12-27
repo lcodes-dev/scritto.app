@@ -92,7 +92,7 @@ fn read_setting(db: native.Database, name: str) -> Option<str> needs { native.Sq
 }
 
 fn save_setting(db: native.Database, name: str, value: str) needs { native.Sqlite } fails { native.SqlError } {
-    let _ = db.run("INSERT INTO settings (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2", [.Text(name.clone()), .Text(value.clone())])?
+    db.run("INSERT INTO settings (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2", [.Text(name.clone()), .Text(value.clone())])?
 }
 
 /// The colours lists and calendars can have, in the order new ones get them.

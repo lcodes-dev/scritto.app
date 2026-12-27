@@ -7,12 +7,12 @@ test "values come back as they went in" {
         db.script("CREATE TABLE t (a, b, c, d, e); -- a comment\n")?
         let long = "è più lungo di ventitré caratteri: 日本語 🙂"
         let values: Vec<Value> = [.Int(-5), .Real(1.5), .Text(long.clone()), .Blob([0, 255, 7]), .Null]
-        assert db.run("INSERT INTO t VALUES (?, ?, ?, ?, ?)", values)? == 1
+        assert db.changed_by("INSERT INTO t VALUES (?, ?, ?, ?, ?)", values)? == 1
         let .Some(row) = db.first("SELECT * FROM t", [])? else { assert false; return }
         for i in 0..5 { assert row.value(i) == values[i] }
         assert row.text(2) == long
         assert row.optional_int(4) == .None
-        assert db.run("INSERT INTO t (a, c, d) VALUES (?, ?, ?)", [.Int(1), .Text(""), .Blob([])])? == 1
+        assert db.changed_by("INSERT INTO t (a, c, d) VALUES (?, ?, ?)", [.Int(1), .Text(""), .Blob([])])? == 1
         let .Some(empty) = db.first("SELECT c, d FROM t WHERE a = 1", [])? else { assert false; return }
         assert empty.value(0) == .Text("")
         assert empty.value(1) == .Blob([])

@@ -1,0 +1,62 @@
+/// Emails saved, sorted and answered as the Go app does. The answers come from go/core/blood_mail_answers_test.go.
+namespace core
+
+test "emails are kept, sorted and answered as the Go app does" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let vault = folder.join("messages")?
+        let now = thursday_morning()
+        db.script("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES ('me', 'me@example.com', 'Me', 'imap', '', 0);
+            INSERT INTO sender_addresses (id, account_id, email_address, display_name, signature)
+                VALUES ('me', 'me', 'me@example.com', 'Me', 'Me, Milan'), ('work', 'me', 'work@example.com', '', '');
+            INSERT INTO rules (id, field, contains, action, created_at) VALUES ('1', 'subject', 'invoice', 'mark_as_read', 1), ('2', 'sender', 'linkedin', 'archive', 2)")?
+        let report = answers.Report {}
+        for c in answers.read("core/mail_store")? {
+            let message = save_new_message(db, vault, NewMessage { account: "me", mailbox: c.ask[0].clone(), raw: std.bytes.of_str(c.ask[1]) }, now.zone)?
+            let saved = db.rows("SELECT mailbox, is_read, sender_name, sender_address, recipients, recipient_addresses, subject, preview, received_at,
+                    messages.has_attachments, messages.has_remote_images, coalesce(bundle_guess, '-'), sender_is_verified, coalesce(bundle, '-'), message_count
+                FROM messages JOIN conversations ON conversations.id = conversation_id WHERE messages.id = ?1", [.Text(message.clone())])?
+            let got: Vec<str> = [saved[0].text(at) for at in 0..15]
+            for new_draft in [NewDraft.Reply { message: message.clone(), to_everyone: c.ask[2] == "true" }, .Forward(message.clone())] {
+                let draft = read_draft_screen(db, start_draft(db, vault, new_draft, now)?)?.get()?
+                let attachments = std.text.join(["${a.file_name} ${a.size_label}\n" for a in draft.attachments], "")
+                got.append_move([draft.sender_address_id.clone(), draft.to.clone(), draft.cc.clone(), draft.subject.clone(), draft.body.clone(), draft.below.clone(), attachments])
+            }
+            report.compare(c, got)
+        }
+        report.check()?
+    }
+}
+
+/// The answer to one question about a text.
+priv fn mail_text_answer(ask: [str]) -> Vec<str> needs { native.Sqlite, native.Iconv, Ids, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem, NotFound, std.Malformed, std.Overflow } {
+    match ask[0] {
+        "before quote" => [before_quoted_mail(ask[1])]
+        "preview" => [preview_of(ask[1])]
+        "people" => {
+            try { ["", address_list(people_to_send_to(ask[1])?)] } catch { Problem { text } => [text, ""] }
+        }
+        "file name" => [safe_file_name(ask[1]), numbered_name(safe_file_name(ask[1]), 2)]
+        "size" => [size_label(std.num.parse_i64(ask[1])?)]
+        "mailto" => {
+            let db = new_test_database()?
+            defer db.close()
+            add_test_account(db)?
+            let id = try { start_draft(db, "", .Mailto(ask[1].clone()), thursday_morning())? } catch { Problem { .. } => return ["problem"], _ => ? }
+            let draft = read_draft_screen(db, id)?.get()?
+            [draft.to.clone(), draft.cc.clone(), draft.bcc.clone(), draft.subject.clone(), draft.body.clone()]
+        }
+        _ => []
+    }
+}
+
+test "previews, quotes, typed addresses, file names and mailto links are read as in the Go app" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let report = answers.Report {}
+        for c in answers.read("core/mail_texts")? { report.compare(c, mail_text_answer(c.ask)?) }
+        report.check()?
+    }
+}

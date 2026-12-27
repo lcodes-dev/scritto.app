@@ -4,7 +4,7 @@
   "calendarOffers": [],
   "calendars": [
    {
-    "calendarId": "01MATDCH62HM42HVQDPH4EE7YY",
+    "calendarId": "01MATEHSHV6WS0G0EVKGJVMV93",
     "colour": "#16a34a",
     "detail": "On this computer",
     "isOnThisComputer": true,
@@ -13,7 +13,7 @@
     "name": "Personal"
    },
    {
-    "calendarId": "01MATDCH62HM42HVQDPH4EE7YX",
+    "calendarId": "01MATEHSHV6WS0G0EVKGJVMV92",
     "colour": "#2f6bff",
     "detail": "On this computer",
     "isOnThisComputer": true,
@@ -37,7 +37,7 @@
      {
       "bottomMinute": 600,
       "colour": "#2f6bff",
-      "eventId": "01MATDCQYQR0M3XGF43WHYEXYQ",
+      "eventId": "01MATEJ04YPWPB5E1PH977CZTR",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -52,7 +52,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -69,7 +69,7 @@
      {
       "colour": "#2f6bff",
       "title": "Send the Q3 report",
-      "todoId": "01MATDCH62HM42HVQDPH4EE7YM"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV8S"
      }
     ],
     "weekdayLabel": "Mon"
@@ -88,7 +88,7 @@
      {
       "bottomMinute": 660,
       "colour": "#2f6bff",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JB",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV96",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -115,25 +115,25 @@
     "numberLabel": "23",
     "reminders": [
      {
-      "conversationId": "01MATDCG5NZGRWYEG0QC63N066",
+      "conversationId": "01MATEHRDRCY9TRT987JBPK242",
       "minute": 690,
       "timeLabel": "11:30",
       "title": "Answer Anna about the launch date",
-      "todoId": "01MATDCH62HM42HVQDPH4EE7YK"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV8R"
      },
      {
       "conversationId": null,
       "minute": 1080,
       "timeLabel": "18:00",
       "title": "Call mum",
-      "todoId": "01MATDCH62HM42HVQDPH4EE7YV"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV90"
      }
     ],
     "timedEvents": [
      {
       "bottomMinute": 810,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JA",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV95",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -148,7 +148,7 @@
      {
       "bottomMinute": 945,
       "colour": "#2f6bff",
-      "eventId": "01MATDCH62HM42HVQDPH4EE7YZ",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV94",
       "isFromEmail": true,
       "isStarting": false,
       "joinAddress": "https://meet.google.com/kfr-wqzt-bnd",
@@ -165,12 +165,12 @@
      {
       "colour": "#2f6bff",
       "title": "Renew the domain",
-      "todoId": "01MATDCH62HM42HVQDPH4EE7YN"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV8T"
      },
      {
       "colour": "#9aa0aa",
       "title": "Pay the gym membership",
-      "todoId": "01MATDCH63EVPD41FSKCCYG6JQ"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV9J"
      }
     ],
     "weekdayLabel": "Wed"
@@ -181,7 +181,7 @@
     "foundInMail": [
      {
       "bottomMinute": 1320,
-      "invitationId": "01MATDCH61BC2AJZ0ADZD4EF54",
+      "invitationId": "01MATEHSHT1R4K8H5B090ERBGH",
       "location": "Via Borsieri",
       "senderName": "Sara Monti",
       "timeLabel": "20:00–22:00",
@@ -199,7 +199,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -216,7 +216,7 @@
      {
       "colour": "#2f6bff",
       "title": "Send the November invoices to the accountant",
-      "todoId": "01MATDCH62HM42HVQDPH4EE7YP"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV8V"
      }
     ],
     "weekdayLabel": "Thu"
@@ -236,14 +236,14 @@
       "minute": 600,
       "timeLabel": "10:00",
       "title": "Water the plants",
-      "todoId": "01MATDCH62HM42HVQDPH4EE7YW"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV91"
      }
     ],
     "timedEvents": [
      {
       "bottomMinute": 990,
       "colour": "#2f6bff",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JC",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV97",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -273,7 +273,7 @@
      {
       "bottomMinute": 870,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JD",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV98",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -311,6 +311,10 @@
   "title": "21 – 27 Dec 2026",
   "today": "2026-12-23"
  },
+ "calendarView": {
+  "day": "2026-12-21",
+  "kind": "week"
+ },
  "confirmation": null,
  "filters": {
   "accountId": null,
@@ -326,6 +330,7 @@
   "view": "",
   "year": null
  },
+ "joinedEvent": null,
  "licence": {
   "buyAddress": "https://scritto.app/buy",
   "hasTrialEnded": false,
@@ -333,6 +338,7 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "openEvent": null,
  "page": "calendar",
  "sidebar": {
   "accounts": [

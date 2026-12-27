@@ -48,13 +48,7 @@ fn add_menu(mut v: ui.View<Msg>, s: State, open: Conversation, across: f32) {
             }
             .AddEvent => {
                 menu_field(mut v, s, "", .InConversation(.AddEvent))
-                day_picker(mut v, look, open.picked, s.today_date)
-                v.row("time", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 4.0, right: 4.0, top: 4.0, bottom: 0.0 } }) { mut v =>
-                    words(mut v, "at", "At", Ink { size: 13.0, color: look.colors.muted_foreground })
-                    time_picker(mut v, look, open.picked.minutes)
-                    push_apart(mut v, "middle")
-                    if open.picked.day is .Some(_) { button(mut v, look, "add", "Add event", ButtonParts { look: .Confirm }, .InConversation(.AddEvent)) }
-                }
+                day_and_time_picker(mut v, look, open.picked, s.today_date, .NewEvent, "Add event", .InConversation(.AddEvent))
             }
             .AddReminder => {
                 menu_field(mut v, s, "Type a time: fri 9am, in 2 days", .InConversation(.AddReminderTyped))
@@ -73,8 +67,7 @@ fn add_choices(mut v: ui.View<Msg>, look: Look, open: Conversation) {
         v.row("selected", ui.Box { gap: 6.0, pad: ui.Insets { left: 8.0, right: 8.0, top: 4.0, bottom: 6.0 } }) { mut v =>
             icon(mut v, look, "icon", "quote", 13.0, look.colors.faint)
             let ink = Ink { size: 12.5, color: look.colors.muted_foreground }
-            let style = ink_style(mut v, ink)
-            v.col("two lines", ui.Box { max_h: 2.0 * line_height(ink), style: v.style(ui.Style { clip_children: true }) }) { mut v => v.text_box("text", "“$selected”", .Fill, .Hug, style) }
+            lines_up_to(mut v, "text", "“$selected”", ink, 2.0)
         }
         menu_divider(mut v, look, "under the text")
     }

@@ -1,0 +1,61 @@
+/// The addresses mail is sent from. Each account has its own address, and the person can add more (aliases the provider lets
+/// them send from), each with a name and a signature. From go/core/sender_addresses.go.
+namespace core
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct AccountSenderAddresses {
+    pub account_id: str
+    pub account_name: str
+    pub account_color: str
+    /// The account's own address first.
+    pub sender_addresses: Vec<SenderAddress>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SenderAddress { pub id: str, pub email_address: str, pub display_name: str, pub signature: str }
+
+fn read_accounts_sender_addresses(db: native.Database) -> Vec<AccountSenderAddresses> needs { native.Sqlite } fails { native.SqlError } {
+    let accounts: Vec<AccountSenderAddresses> = []
+    for row in db.rows("SELECT id, display_name, color FROM accounts ORDER BY created_at", [])? {
+        accounts.push(AccountSenderAddresses {
+            account_id: row.text(0)
+            account_name: row.text(1)
+            account_color: row.text(2)
+            sender_addresses: db.all("SELECT id, email_address, display_name, signature FROM sender_addresses WHERE account_id = ?1
+                 ORDER BY id != account_id, email_address", [.Text(row.text(0))], sender_address_of)?
+        })
+    }
+    accounts
+}
+
+priv fn sender_address_of(row: native.Row) -> SenderAddress {
+    SenderAddress { id: row.text(0), email_address: row.text(1), display_name: row.text(2), signature: row.text(3) }
+}
+
+fn read_sender_address(db: native.Database, id: str) -> SenderAddress needs { native.Sqlite } fails { native.SqlError, Problem } {
+    match db.first("SELECT id, email_address, display_name, signature FROM sender_addresses WHERE id = ?1", [.Text(id.clone())])? {
+        .Some(row) => sender_address_of(row)
+        .None => fail Problem { text: "This address was removed from Scritto." }
+    }
+}
+
+fn add_sender_address(db: native.Database, account: str, typed_address: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let address = mailmessage.trimmed(typed_address)
+    if !address.contains("@") { fail Problem { text: "Please type the whole email address." } }
+    let id = Ids.next()
+    db.run("INSERT INTO sender_addresses (id, account_id, email_address, display_name) VALUES (?1, ?2, ?3, '')", [.Text(id.clone()), .Text(account.clone()), .Text(address)])?
+    id
+}
+
+/// Saves the name and signature. The address itself doesn't change.
+fn save_sender_address(db: native.Database, address: SenderAddress) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE sender_addresses SET display_name = ?2, signature = ?3 WHERE id = ?1",
+        [.Text(address.id.clone()), .Text(mailmessage.trimmed(address.display_name)), .Text(address.signature.trim_end())])?
+}
+
+/// The account's own address can't be removed.
+fn remove_sender_address(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("DELETE FROM sender_addresses WHERE id = ?1 AND id != account_id", [.Text(id.clone())])?
+}

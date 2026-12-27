@@ -71,9 +71,12 @@ func (camera *referenceCamera) saveDemoData(name string) {
 	case inboxPage, laterPage, archivedAccountPage:
 		shown["inbox"] = inboxScreen.Peek()
 	case todoPage:
-		shown["todo"] = todoScreen.Peek()
+		shown["todo"], shown["openTodo"], shown["todoListId"], shown["workItem"] = todoScreen.Peek(), shownTodo.Peek(), chosenTodoListID.Peek(), shownWorkItem.Peek()
+		typedTodo, err := camera.scritto.ReadTypedTodo(camera.typed)
+		camera.try(err)
+		shown["typedTodo"] = typedTodo
 	case calendarPage:
-		shown["calendar"] = calendarScreen.Peek()
+		shown["calendar"], shown["openEvent"], shown["joinedEvent"], shown["calendarView"] = calendarScreen.Peek(), shownEvent.Peek(), joinedEvent.Peek(), chosenCalendarView.Peek()
 	case notesPage:
 		shown["notes"], shown["note"] = notesScreen.Peek(), shownNote.Peek()
 	case settingsPage:

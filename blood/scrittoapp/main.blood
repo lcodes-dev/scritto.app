@@ -21,6 +21,10 @@ struct Demo {
     @std.Json(rename: "previousPlace", default: true) previous_place: str
     @std.Json(default: true) conversation: Option<screens.ConversationData>
     @std.Json(default: true) confirmation: Option<screens.ActionResult>
+    @std.Json(default: true) todo: Option<screens.TodoScreen>
+    @std.Json(rename: "openTodo", default: true) open_todo: Option<screens.TodoDetail>
+    @std.Json(rename: "todoListId", default: true) todo_list_id: Option<str>
+    @std.Json(rename: "typedTodo", default: true) typed_todo: Option<screens.TypedTodo>
     @std.Json(default: true) notes: Option<screens.NotesScreen>
     @std.Json(default: true) note: Option<screens.NoteDetail>
     @std.Json(default: true) draft: Option<screens.DraftScreen>
@@ -131,6 +135,10 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
             filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
             previous_place: demo.previous_place.clone(), today_date: std.time.Date { year: 2026, month: 12, day: 23 }
             conversation: if demo.conversation is .Some(open) { .Some(screens.Conversation.of(open)) } else { .None }
+            todo: screens.TodoPage {
+                screen: demo.todo ?? screens.TodoScreen.default(), list_id: demo.todo_list_id.clone(), meaning: demo.typed_todo ?? screens.TypedTodo.default()
+                open: if demo.open_todo is .Some(todo) { .Some(screens.OpenTodo.new(colors, todo.clone())) } else { .None }
+            }
             notes: demo.notes ?? screens.NotesScreen.default(), open_note: screens.OpenNote.new(colors, demo.note ?? screens.NoteDetail.default())
             writing: screens.Writing.new(colors, demo.draft ?? screens.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
         }

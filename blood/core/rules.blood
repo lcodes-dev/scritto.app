@@ -1,0 +1,94 @@
+/// Rules the person makes: "when the sender contains 'figma.com', archive it". They run on every new message in the inbox,
+/// right after it is downloaded, and on the inbox's mail when a rule is added. A rule's changes sync to the mail server like
+/// the person's own. From go/core/rules.go.
+namespace core
+
+/// Something to pick, and what it is called.
+@derive(std.Json)
+pub struct Choice { pub id: str, pub name: str }
+
+pub const RULE_FIELDS: [Choice; 3] = [Choice { id: "sender", name: "Sender" }, Choice { id: "subject", name: "Subject" }, Choice { id: "recipients", name: "To" }]
+pub const RULE_ACTIONS: [Choice; 5] = [
+    Choice { id: "archive", name: "Archive it" }
+    Choice { id: "mark_as_read", name: "Mark it as read" }
+    Choice { id: "trash", name: "Move it to the trash" }
+    Choice { id: "newsletters", name: "Put it in Newsletters" }
+    Choice { id: "notifications", name: "Put it in Notifications" }
+]
+
+/// The name of the choice with this id, or "".
+fn name_of(choices: [Choice], id: str) -> str {
+    for c in choices { if c.id == id { return c.name.clone() } }
+    ""
+}
+
+pub struct Rule { pub field: str, pub contains: str, pub action: str }
+
+/// A rule as the Rules page shows it.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct RuleRow {
+    pub rule_id: str
+    /// "When the sender contains “figma.com”".
+    pub when: str
+    /// "Archive it".
+    pub then: str
+}
+
+fn read_rule_rows(db: native.Database) -> Vec<RuleRow> needs { native.Sqlite } fails { native.SqlError } {
+    let rows: Vec<RuleRow> = []
+    for row in db.rows("SELECT id, field, contains, action FROM rules ORDER BY created_at, id", [])? {
+        rows.push(RuleRow {
+            rule_id: row.text(0)
+            when: "When the ${name_of(RULE_FIELDS, row.text(1)).lower()} contains “${row.text(2)}”"
+            then: name_of(RULE_ACTIONS, row.text(3))
+        })
+    }
+    rows
+}
+
+/// Adds the rule and runs it on the inbox. Returns how many emails it changed.
+fn add_rule(db: native.Database, new_rule: Rule) -> i64 needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let field = name_of(RULE_FIELDS, new_rule.field)
+    let contains = mailmessage.trimmed(new_rule.contains).lower()
+    if contains == "" { fail Problem { text: "Type what the ${field.lower()} should contain." } }
+    if field == "" || name_of(RULE_ACTIONS, new_rule.action) == "" { fail Problem { text: "This rule can't be made." } }
+    let rule = Rule { contains, ..new_rule.clone() }
+    db.run("INSERT INTO rules (id, field, contains, action, created_at) VALUES (?1, ?2, ?3, ?4, unixepoch())",
+        [.Text(Ids.next()), .Text(rule.field.clone()), .Text(rule.contains.clone()), .Text(rule.action.clone())])?
+    let changed = 0
+    for message in db.texts("SELECT id FROM messages WHERE mailbox = 'inbox' AND account_id NOT IN (SELECT id FROM accounts WHERE archived_at IS NOT NULL)", [])? {
+        if rule.run_on(db, message)? { changed += 1 }
+    }
+    changed
+}
+
+fn remove_rule(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM rules WHERE id = ?1", [.Text(id.clone())])? }
+
+/// Runs every rule on a message that just arrived in the inbox.
+fn run_rules_on(db: native.Database, message: str) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    for row in db.rows("SELECT field, contains, action FROM rules ORDER BY created_at, id", [])? {
+        Rule { field: row.text(0), contains: row.text(1), action: row.text(2) }.run_on(db, message)?
+    }
+}
+
+/// Whether the rule was for this message.
+priv fn Rule.run_on(rule: Rule, db: native.Database, message: str) -> bool needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let text = match rule.field {
+        "sender" => "sender_name || ' ' || sender_address"
+        "subject" => "subject"
+        _ => "recipients || ' ' || recipient_addresses"
+    }
+    if db.int("SELECT instr(lower($text), ?2) > 0 FROM messages WHERE id = ?1", [.Text(message.clone()), .Text(rule.contains.clone())])? == 0 { return false }
+    match rule.action {
+        "archive" | "trash" => change_by_rule(db, message, .Mailbox, rule.action)?
+        "mark_as_read" => change_by_rule(db, message, .Read, "true")?
+        _ => db.run("UPDATE messages SET bundle_guess = ?2 WHERE id = ?1", [.Text(message.clone()), .Text(rule.action.clone())])?
+    }
+    true
+}
+
+/// Such a change can't be undone, but it syncs like the person's own.
+fn change_by_rule(db: native.Database, message: str, kind: ChangeKind, value: str) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    change(db, new_action("Rule", false), message, kind, value)?
+}

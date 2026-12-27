@@ -1,0 +1,60 @@
+/// The lists of the To-do and Notes pages, in which an item opens in its place.
+namespace screens
+
+/// How far the open item reaches past the list on both sides.
+const OPEN_CARD_REACH: f32 = 8.0
+
+/// What is as wide as the list, and not as wide as the open item.
+@inline
+fn beside_open_card(mut v: ui.View<Msg>, key: str, inside: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { pad: ui.Insets.xy(OPEN_CARD_REACH, 0.0) }) { mut v => inside(mut v) }
+}
+
+/// The wide field above a list, with what `after` puts on its right.
+@inline
+fn wide_field(mut v: ui.View<Msg>, look: Look, icon_name: str, icon_size: f32, hint: str, typed: ui.TextField, name: FieldName, move enter: Msg, after: |mut ui.View<Msg>| -> ()) {
+    let c = look.colors
+    let style = bordered(mut v, c.muted, c.border, CARD_RADIUS)
+    v.row("field", ui.Box { h: .Fixed { pt: 44.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(17.0, 0.0), style }) { mut v =>
+        icon(mut v, look, "icon", icon_name, icon_size, c.faint)
+        field_input(mut v, look, "typed", hint, typed, FieldLook { size: 13.5, height: 32.0 }, name)
+        v.on_key(.Enter, ui.Mods {}, move enter)
+        after(mut v)
+    }
+}
+
+/// A group's title, how many it has, and what is said about it on the right.
+fn counted_title(mut v: ui.View<Msg>, c: Palette, title: str, count: u64, color: ui.Color, note: str) {
+    let side = 4.0 + OPEN_CARD_REACH
+    v.row("label $title", ui.Box { gap: 6.0, pad: ui.Insets { left: side, right: side, top: 24.0, bottom: 8.0 } }) { mut v =>
+        words(mut v, "title", title, Ink { size: 13.0, color, face: MEDIUM })
+        v.describe_heading()
+        words_filling(mut v, "count", "$count", Ink { size: 13.0, color: c.faint })
+        if note != "" { words(mut v, "note", note, Ink { size: 12.0, color: c.faint }) }
+    }
+}
+
+/// Rows `from` to `to` of a group on one card. `is_quiet` makes them step back while an item is open.
+@inline
+fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_quiet: bool, row: |mut ui.View<Msg>, u64| -> ()) {
+    if from >= to { return }
+    let style = v.style(ui.Style {
+        bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true
+        opacity: if is_quiet { faded_opacity(c, 0.6) } else { 1.0 }, group_opacity: is_quiet
+    })
+    beside_open_card(mut v, key) { mut v =>
+        v.col("card", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
+            for i in from..to {
+                if i > from { line(mut v, "line $i", c.border) }
+                row(mut v, i)
+            }
+        }
+    }
+}
+
+/// The card of the open item.
+@inline
+fn open_card(mut v: ui.View<Msg>, c: Palette, key: str, pad: ui.Insets, gap: f32, inside: |mut ui.View<Msg>| -> ()) {
+    let style = v.style(ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: CARD_RADIUS, shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 })
+    v.col(key, ui.Box { gap, pad, style }) { mut v => inside(mut v) }
+}

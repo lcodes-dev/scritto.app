@@ -1,9 +1,6 @@
 /// Notes: one centered list grouped by date, in which a note opens in place.
 namespace screens
 
-/// How far the open note reaches past the list on both sides.
-const OPEN_CARD_REACH: f32 = 8.0
-
 fn notes(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     v.col("notes", ui.Box { h: .Fill }) { mut v =>
@@ -15,7 +12,7 @@ fn notes(mut v: ui.View<Msg>, s: State) {
             let width = column_width(mut v) + 2.0 * OPEN_CARD_REACH
             v.row("column", ui.Box { justify: .Center, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
                 v.col("list", ui.Box { w: .Fixed { pt: width } }) { mut v =>
-                    beside_open_card(mut v, "filter") { mut v => note_filter(mut v, look, s.note_filter) }
+                    beside_open_card(mut v, "filter") { mut v => wide_field(mut v, look, "filter", 15.0, "Filter notes", s.note_filter, .Notes, .CloseMenu) { mut _v => } }
                     for group in s.notes.groups { note_group(mut v, s, group, pane) }
                     if s.notes.groups.len() == 0 {
                         if s.note_filter.value != "" { empty_state(mut v, look, "note", "No note has these words", "") }
@@ -28,64 +25,22 @@ fn notes(mut v: ui.View<Msg>, s: State) {
     }
 }
 
-/// What is as wide as the list, and not as wide as the open note.
-@inline
-fn beside_open_card(mut v: ui.View<Msg>, key: str, inside: |mut ui.View<Msg>| -> ()) {
-    v.col(key, ui.Box { pad: ui.Insets.xy(OPEN_CARD_REACH, 0.0) }) { mut v => inside(mut v) }
-}
-
-fn note_filter(mut v: ui.View<Msg>, look: Look, typed: ui.TextField) {
-    let c = look.colors
-    let style = bordered(mut v, c.muted, c.border, CARD_RADIUS)
-    v.row("field", ui.Box { h: .Fixed { pt: 44.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(17.0, 0.0), style }) { mut v =>
-        icon(mut v, look, "icon", "filter", 15.0, c.faint)
-        field_input(mut v, look, "typed", "Filter notes", typed, FieldLook { size: 13.5, height: 32.0 }, .Notes)
-    }
-}
-
 /// A group's title and its notes, on one card above the open note and one below it.
 fn note_group(mut v: ui.View<Msg>, s: State, group: NoteGroup, pane: ui.Id) {
     let c = s.look.colors
     let open_id = s.open_note.detail.note_id
-    v.row("label ${group.title}", ui.Box { gap: 6.0, pad: ui.Insets { left: 4.0 + OPEN_CARD_REACH, right: 4.0, top: 24.0, bottom: 8.0 } }) { mut v =>
-        words(mut v, "title", group.title, Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
-        words(mut v, "count", "${group.rows.len()}", Ink { size: 13.0, color: c.faint })
-    }
+    counted_title(mut v, c, group.title, group.rows.len(), c.muted_foreground, "")
     let open_at = group.rows.len()
     for i in 0..group.rows.len() { if open_id != "" && group.rows[i].note_id == open_id { open_at = i } }
-    note_rows(mut v, s, "above ${group.title}", group.rows, 0, open_at)
+    rows_card(mut v, c, "above ${group.title}", 0, open_at, open_id != "") { mut v, i => note_row(mut v, s.look, group.rows[i]) }
     if open_at < group.rows.len() {
         open_note(mut v, s, pane)
-        note_rows(mut v, s, "below ${group.title}", group.rows, open_at + 1, group.rows.len())
+        rows_card(mut v, c, "below ${group.title}", open_at + 1, group.rows.len(), true) { mut v, i => note_row(mut v, s.look, group.rows[i]) }
     }
 }
 
-fn note_rows(mut v: ui.View<Msg>, s: State, key: str, rows: Vec<NoteRow>, from: u64, to: u64) {
-    if from >= to { return }
-    // The rest of the list steps back while a note is open.
-    let c = if s.open_note.detail.note_id == "" { s.look.colors } else { faded(s.look.colors) }
-    let style = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true })
-    beside_open_card(mut v, key) { mut v =>
-        v.col("card", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
-            for i in from..to {
-                if i > from { line(mut v, "line ${rows[i].note_id}", c.border) }
-                note_row(mut v, s.look, c, rows[i])
-            }
-        }
-    }
-}
-
-/// The colors at 60% on the page.
-fn faded(c: Palette) -> Palette {
-    Palette {
-        card: faint_on(c.background, c.card), border: faint_on(c.background, c.border), foreground: faint_on(c.background, c.foreground)
-        muted: faint_on(c.background, c.muted), muted_foreground: faint_on(c.background, c.muted_foreground), faint: faint_on(c.background, c.faint), ..c
-    }
-}
-
-fn faint_on(page: ui.Color, color: ui.Color) -> ui.Color { tint(page, color.with_alpha(0.6)) }
-
-fn note_row(mut v: ui.View<Msg>, look: Look, c: Palette, row: NoteRow) {
+fn note_row(mut v: ui.View<Msg>, look: Look, row: NoteRow) {
+    let c = look.colors
     let style = v.style(row_style(c.card, c.muted, 0.0))
     v.row(row.note_id, ui.Box { min_h: 58.0, gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
         v.col("words", ui.Box { gap: 2.0 }) { mut v =>
@@ -93,19 +48,12 @@ fn note_row(mut v: ui.View<Msg>, look: Look, c: Palette, row: NoteRow) {
             if row.preview != "" { words_filling(mut v, "preview", row.preview, Ink { size: 13.0, color: c.muted_foreground }) }
             if row.email_sender != "" || row.todos_label != "" {
                 v.row("about", ui.Box { gap: 10.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 2.0, bottom: 0.0 } }) { mut v =>
-                    if row.email_sender != "" { note_mark(mut v, look, "email", "mail", c, row.email_sender) }
-                    if row.todos_label != "" { note_mark(mut v, look, "todos", "todo", c, row.todos_label) }
+                    if row.email_sender != "" { icon_words(mut v, look, "email", "mail", c.muted_foreground, row.email_sender, c.muted_foreground) }
+                    if row.todos_label != "" { icon_words(mut v, look, "todos", "todo", c.faint, row.todos_label, c.muted_foreground) }
                 }
             }
         }
         words(mut v, "time", row.time_label, Ink { size: 12.5, color: c.muted_foreground })
     }
     v.on_click(.OpenNote(row.note_id.clone()))
-}
-
-fn note_mark(mut v: ui.View<Msg>, look: Look, key: str, name: str, c: Palette, text: str) {
-    v.row(key, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
-        icon(mut v, look, "icon", name, 12.0, if name == "mail" { c.muted_foreground } else { c.faint })
-        words(mut v, "text", text, Ink { size: 12.0, color: c.muted_foreground })
-    }
 }

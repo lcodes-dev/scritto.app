@@ -4,7 +4,7 @@
   "calendarOffers": [],
   "calendars": [
    {
-    "calendarId": "01MATDCH62HM42HVQDPH4EE7YY",
+    "calendarId": "01MATEHSHV6WS0G0EVKGJVMV93",
     "colour": "#16a34a",
     "detail": "On this computer",
     "isOnThisComputer": true,
@@ -13,7 +13,7 @@
     "name": "Personal"
    },
    {
-    "calendarId": "01MATDCH62HM42HVQDPH4EE7YX",
+    "calendarId": "01MATEHSHV6WS0G0EVKGJVMV92",
     "colour": "#2f6bff",
     "detail": "On this computer",
     "isOnThisComputer": true,
@@ -53,7 +53,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -70,7 +70,7 @@
      {
       "colour": "#2f6bff",
       "title": "Estimate the B2B area",
-      "todoId": "01MATDCH62HM42HVQDPH4EE7YQ"
+      "todoId": "01MATEHSHV6WS0G0EVKGJVMV8W"
      }
     ],
     "weekdayLabel": "Mon"
@@ -89,7 +89,7 @@
      {
       "bottomMinute": 675,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JE",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV99",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -133,7 +133,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -205,7 +205,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -263,7 +263,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -335,7 +335,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -393,7 +393,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -465,7 +465,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -523,7 +523,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -595,7 +595,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -653,7 +653,7 @@
      {
       "bottomMinute": 1200,
       "colour": "#16a34a",
-      "eventId": "01MATDCH63EVPD41FSKCCYG6JF",
+      "eventId": "01MATEHSHV6WS0G0EVKGJVMV9A",
       "isFromEmail": false,
       "isStarting": false,
       "joinAddress": null,
@@ -719,6 +719,10 @@
   "title": "January 2027",
   "today": "2026-12-23"
  },
+ "calendarView": {
+  "day": "2027-01-01",
+  "kind": "month"
+ },
  "confirmation": null,
  "filters": {
   "accountId": null,
@@ -734,6 +738,7 @@
   "view": "",
   "year": null
  },
+ "joinedEvent": null,
  "licence": {
   "buyAddress": "https://scritto.app/buy",
   "hasTrialEnded": false,
@@ -741,6 +746,7 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "openEvent": null,
  "page": "calendar",
  "sidebar": {
   "accounts": [

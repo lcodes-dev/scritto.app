@@ -1,0 +1,47 @@
+/// Where a new email goes: whether it is spam, and whether it is a newsletter or a notification. From go/core/bundles.go and
+/// mail_store.go.
+namespace core
+
+/// The words before the @ of addresses that only send automatic mail.
+const AUTOMATIC_SENDERS: [str; 10] = ["noreply", "no-reply", "donotreply", "do-not-reply", "notifications", "notification", "notify", "alerts", "alert", "mailer-daemon"]
+
+/// The bundle that the email's headers put it in: "notifications", "newsletters" or none.
+fn guessed_bundle(email: mailmessage.Message, sender_address: str) -> Option<str> {
+    let automatic = lower_header(email, "Auto-Submitted") ?? "no"
+    let sender = before_at(sender_address).lower()
+    if automatic != "no" || has_text(AUTOMATIC_SENDERS, sender) { return .Some("notifications") }
+    let precedence = lower_header(email, "Precedence") ?? ""
+    let is_list = email.headers.raw("List-Unsubscribe") is .Some(_) || email.headers.raw("List-Id") is .Some(_)
+    if is_list || precedence == "bulk" || precedence == "list" { .Some("newsletters") } else { .None }
+}
+
+/// The receiving server's spam filter said so (SpamAssassin, Rspamd and most hosts write X-Spam-Flag or X-Spam-Status), or
+/// the sender's domain asks that mail failing DMARC is kept out of the inbox and this mail failed it.
+fn looks_like_spam(email: mailmessage.Message) -> bool {
+    if (lower_header(email, "X-Spam-Flag") ?? "") == "yes" || (lower_header(email, "X-Spam-Status") ?? "").starts_with("yes") { return true }
+    let results = lower_header(email, "Authentication-Results") ?? ""
+    results.contains("dmarc=fail") && (results.contains("p=reject") || results.contains("p=quarantine"))
+}
+
+/// The receiving server says that the sender's domain vouched for the email.
+fn sender_passed_dmarc(email: mailmessage.Message) -> bool {
+    (lower_header(email, "Authentication-Results") ?? "").contains("dmarc=pass")
+}
+
+/// Whether the HTML shows pictures from other websites.
+fn has_remote_images(html: str) -> bool {
+    let small = html.lower()
+    for start in ["src=\"http", "src='http", "src=http", "url(http", "url('http", "url(\"http"] { if small.contains(start) { return true } }
+    false
+}
+
+priv fn lower_header(email: mailmessage.Message, name: str) -> Option<str> {
+    match email.headers.raw(name) { .Some(raw) => .Some(mailmessage.trimmed(raw).lower()), .None => .None }
+}
+
+fn before_at(address: str) -> str { address[0..(address.find("@") ?? address.len())].clone() }
+/// The domain of an address, in lower case.
+fn domain_of(address: str) -> str {
+    let from = try { std.text.rfind(address, "@")? + 1 } catch { NotFound => 0 }
+    address[from..].lower()
+}

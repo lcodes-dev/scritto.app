@@ -1,0 +1,95 @@
+/// Replying to an email without leaving its conversation: who it goes out from, the text, and files.
+namespace screens
+
+/// The room beside the text, with the card's border, and the height it has at least.
+const REPLY_SIDE: f32 = 12.0
+const REPLY_TEXT_HEIGHT: f32 = 72.0
+
+/// A reply that Claude Code or Codex was asked for: the app that is writing it, or why it can't.
+pub struct DraftingReply { pub conversation_id: str = "", pub app_name: str = "", pub problem: str = "" }
+
+/// An empty reply to the open email.
+fn Conversation.new_reply(open: Conversation, c: Palette) -> Writing {
+    let from = open.data.reply_senders
+    let w = Writing.new(c, DraftScreen {
+        sender_address_id: from.sender_address_id.clone(), sender_choices: from.sender_choices.clone(), below: from.below.clone()
+        replying_to_conversation_id: open.data.screen.conversation_id.clone(), ..DraftScreen.default()
+    }, REPLY_TEXT_HEIGHT)
+    w.text.placeholder = if open.data.screen.suggested_reply is .Some(suggested) { suggested.text.clone() } else { reply_hint(open.data.screen) }
+    w
+}
+
+fn reply_hint(screen: ConversationScreen) -> str {
+    let name = screen.shown_message.sender_name
+    if name == "Me" { "Write a reply…" } else { "Reply to $name…" }
+}
+
+/// `pane` is what scrolls the emails and the box.
+fn quick_reply(mut v: ui.View<Msg>, s: State, open: Conversation, pane: ui.Id) {
+    // Not a `card`, which cuts off the menus that open from it.
+    let style = bordered(mut v, s.look.colors.card, s.look.colors.border, CARD_RADIUS)
+    v.col("reply", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
+        let text = v.scope_id().child("text row").child("text")
+        if s.is_replying { open_reply(mut v, s, open.data.screen, pane, text) } else { closed_reply(mut v, s, open.data.screen, pane, text) }
+    }
+}
+
+fn closed_reply(mut v: ui.View<Msg>, s: State, screen: ConversationScreen, pane: ui.Id, text: ui.Id) {
+    let look = s.look
+    let c = look.colors
+    let hint = reply_hint(screen)
+    let is_asked = s.drafting.conversation_id == screen.conversation_id
+    let problem: str = if is_asked { s.drafting.problem.clone() } else { "" }
+    let draft_label: str = if is_asked && problem == "" { "${s.drafting.app_name} is drafting…" } else { "Draft reply" }
+    v.row("closed", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 12.0, right: 8.0, top: 8.0, bottom: 8.0 } }) { mut v =>
+        v.row("write", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(0.0, 4.0) }) { mut v =>
+            avatar(mut v, "avatar", screen.shown_message.sender_name, 22.0)
+            words_filling(mut v, "hint", hint, Ink { size: 13.5, color: c.faint })
+        }
+        v.on_click(.OpenReply { text, pane })
+        v.describe_click_label(hint)
+        button(mut v, look, "draft", draft_label, ButtonParts { icon: "sparkle" }, .DraftReply(screen.conversation_id.clone()))
+        button(mut v, look, "open", "Reply", ButtonParts { look: .Primary }, .OpenReply { text, pane })
+    }
+    if problem != "" {
+        v.row("problem", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 0.0, bottom: 10.0 } }) { mut v => paragraph(mut v, "text", problem, Ink { size: 13.0, color: c.destructive }) }
+    }
+    if screen.linked.len() > 0 {
+        line(mut v, "line above linked", c.border)
+        v.row("linked", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+            icon(mut v, look, "icon", "link", 13.0, c.faint)
+            words_filling(mut v, "text", if screen.linked.len() == 1 { "Draft reply also reads the item linked above" } else { "Draft reply also reads the ${screen.linked.len()} items linked above" }, Ink { size: 12.0, color: c.muted_foreground })
+        }
+    }
+}
+
+fn open_reply(mut v: ui.View<Msg>, s: State, screen: ConversationScreen, pane: ui.Id, text: ui.Id) {
+    let look = s.look
+    let c = look.colors
+    let w = s.writing
+    v.row("from", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(REPLY_SIDE, 8.0) }) { mut v =>
+        words(mut v, "label", "From", Ink { size: 12.5, color: c.muted_foreground })
+        sender_button(mut v, s, true)
+        push_apart(mut v, "space")
+        icon_button(mut v, look, "Open in a window", "popOut", c.card, false, .Write(.OpenInWindow))
+    }
+    line(mut v, "line under from", c.border)
+    v.row("buttons", ui.Box { pad: ui.Insets.xy(8.0, 4.0) }) { mut v => email_buttons(mut v, look, Written { text: w.text, id: text, under: c.card, is_note: false }) }
+    line(mut v, "line under buttons", c.border)
+    gap(mut v, "above text", 8.0)
+    v.row("text row", ui.Box { pad: ui.Insets.xy(REPLY_SIDE, 0.0) }) { mut v => w.text.draw(mut v, "text", pane, { act => .InEmail(.Act(act.clone())) }) }
+    v.row("quote", ui.Box { pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v => quoted_below(mut v, look, w) }
+    if screen.suggested_reply is .Some(suggested) && w.text.editor.is_empty() {
+        v.row("suggestion", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v =>
+            words_filling(mut v, "from", "Draft from ${suggested.suggested_by}", Ink { size: 12.5, color: c.muted_foreground })
+            button(mut v, look, "use", "Use", ButtonParts { look: .Quiet, name: "Use the draft" }, .Write(.UseSuggestion(suggested.text.clone())))
+            button(mut v, look, "drop", "Drop", ButtonParts { look: .Quiet, name: "Drop the draft" }, .Write(.DropSuggestion))
+        }
+    }
+    v.row("foot", ui.Box { gap: 8.0, align: .End, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 4.0, bottom: 8.0 } }) { mut v =>
+        v.col("files", ui.Box {}) { mut v => attached_files(mut v, look, w.draft.attachments, column_width(mut v) - 260.0) }
+        reminder_menu(mut v, s, true)
+        button(mut v, look, "send", "Send", ButtonParts { look: .Confirm }, .Write(.Send))
+    }
+    if s.menu == .None { v.key(.Escape, ui.Mods {}, .CloseReply) }
+}

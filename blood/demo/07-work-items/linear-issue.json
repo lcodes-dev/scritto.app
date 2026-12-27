@@ -21,6 +21,7 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "openTodo": null,
  "page": "todo",
  "sidebar": {
   "accounts": [
@@ -95,12 +96,12 @@
     "isDone": true,
     "isOverdue": false,
     "note": {
-     "noteId": "01MATDCDB75Z23AFJCECKXWJ33",
+     "noteId": "01MATEHSH9K5R1774F1RQZGFYZ",
      "title": "Call with Kiko"
     },
     "remindLabel": "",
     "title": "Ask Paolo about the test window",
-    "todoId": "01MATDCDB75Z23AFJCECKXWJ34"
+    "todoId": "01MATEHSH9K5R1774F1RQZGFZ0"
    }
   ],
   "groups": [
@@ -117,7 +118,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the Q3 report",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVF"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQB"
      }
     ],
     "title": "Overdue"
@@ -135,7 +136,7 @@
       "note": null,
       "remindLabel": "11:30",
       "title": "Answer Anna about the launch date",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVE"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQA"
      },
      {
       "colour": "#2f6bff",
@@ -147,7 +148,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Renew the domain",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVG"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQC"
      },
      {
       "colour": "#9aa0aa",
@@ -159,7 +160,7 @@
       "note": null,
       "remindLabel": "18:00",
       "title": "Call mum",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVP"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQJ"
      },
      {
       "colour": "#9aa0aa",
@@ -177,7 +178,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Pay the gym membership",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ32"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYY"
      }
     ],
     "title": "Today"
@@ -195,7 +196,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the November invoices to the accountant",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVH"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQD"
      }
     ],
     "title": "Tomorrow"
@@ -213,7 +214,7 @@
       "note": null,
       "remindLabel": "10:00",
       "title": "Water the plants",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVQ"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQK"
      }
     ],
     "title": "This week"
@@ -231,7 +232,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Estimate the B2B area",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVJ"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQE"
      }
     ],
     "title": "Later"
@@ -249,7 +250,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Book the Lisbon hotel",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVK"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQF"
      },
      {
       "colour": "#9aa0aa",
@@ -267,7 +268,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Faster checkout on Safari",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ2W"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYR"
      },
      {
       "colour": "#9aa0aa",
@@ -285,7 +286,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Safari: payment page stays blank",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ2X"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYS"
      },
      {
       "colour": "#9aa0aa",
@@ -303,7 +304,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Import B2B price lists from CSV",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ2Y"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYT"
      },
      {
       "colour": "#9aa0aa",
@@ -321,7 +322,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Launch checklist for January",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ30"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYW"
      },
      {
       "colour": "#9aa0aa",
@@ -331,12 +332,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATDCDB75Z23AFJCECKXWJ33",
+       "noteId": "01MATEHSH9K5R1774F1RQZGFYZ",
        "title": "Call with Kiko"
       },
       "remindLabel": "",
       "title": "Send the revised timeline after the call",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ35"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFZ1"
      },
      {
       "colour": "#9aa0aa",
@@ -346,12 +347,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATDCDB75Z23AFJCECKXWJ33",
+       "noteId": "01MATEHSH9K5R1774F1RQZGFYZ",
        "title": "Call with Kiko"
       },
       "remindLabel": "",
       "title": "confirm the new launch date to Anna in writing",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ36"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFZ2"
      },
      {
       "colour": "#9aa0aa",
@@ -361,12 +362,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATDCDB75Z23AFJCECKXWJ37",
+       "noteId": "01MATEHSH9K5R1774F1RQZGFZ3",
        "title": "Lisbon in May"
       },
       "remindLabel": "",
       "title": "Compare two hotels",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ38"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFZ4"
      }
     ],
     "title": "No date"
@@ -375,7 +376,7 @@
   "lists": [
    {
     "colour": "#2f6bff",
-    "listId": "01MATDCDB6050GKZQ6JR2TRMVD",
+    "listId": "01MATEHSH838WMCCP12MYEVHQ9",
     "name": "Studio",
     "openCount": 4
    }
@@ -383,5 +384,68 @@
   "openCount": 16,
   "waiting": []
  },
- "typed": "I'll take this one."
+ "todoListId": null,
+ "typed": "I'll take this one.",
+ "typedTodo": {
+  "dueLabel": "",
+  "dueOn": null,
+  "listIsNew": false,
+  "listName": "",
+  "title": "I'll take this one."
+ },
+ "workItem": {
+  "address": "https://linear.app/studio/issue/ENG-219",
+  "canClose": false,
+  "canComplete": true,
+  "changes": null,
+  "connectionId": "01MATEHSH9K5R1774F1RQZGFYV",
+  "entries": [
+   {
+    "at": 1797672600,
+    "author": "Sara Monti",
+    "body": "Everything that has to be ready before the January launch: price lists, VAT for resellers, the Safari fix, the newsletter.",
+    "isWaiting": false,
+    "review": "",
+    "reviewTone": "",
+    "verb": "created this issue",
+    "whenLabel": "Saturday 19 December, 09:30"
+   },
+   {
+    "at": 1797780000,
+    "author": "Marco Bassi",
+    "body": "Safari fix is in review, kiko-shop#234.",
+    "isWaiting": false,
+    "review": "",
+    "reviewTone": "",
+    "verb": "commented",
+    "whenLabel": "Sunday 20 December, 15:20"
+   }
+  ],
+  "facts": [
+   {
+    "icon": "dot",
+    "text": "In progress",
+    "tone": "warn"
+   },
+   {
+    "icon": "priority",
+    "text": "High priority",
+    "tone": ""
+   }
+  ],
+  "heading": "ENG-219 · Studio team",
+  "isOpen": true,
+  "isSavedCopy": false,
+  "label": "ENG-219",
+  "merge": null,
+  "needsSignIn": false,
+  "problem": "",
+  "savedAt": 1798027140,
+  "savedAtLabel": "11:59",
+  "service": "linear",
+  "serviceName": "Linear",
+  "syncedLabel": "Synced 11:59",
+  "title": "Launch checklist for January",
+  "todoId": "01MATEHSH9K5R1774F1RQZGFYW"
+ }
 }

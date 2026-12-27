@@ -21,6 +21,7 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "openTodo": null,
  "page": "todo",
  "sidebar": {
   "accounts": [
@@ -94,12 +95,12 @@
     "isDone": true,
     "isOverdue": false,
     "note": {
-     "noteId": "01MATDCDB75Z23AFJCECKXWJ33",
+     "noteId": "01MATEHSH9K5R1774F1RQZGFYZ",
      "title": "Call with Kiko"
     },
     "remindLabel": "",
     "title": "Ask Paolo about the test window",
-    "todoId": "01MATDCDB75Z23AFJCECKXWJ34"
+    "todoId": "01MATEHSH9K5R1774F1RQZGFZ0"
    }
   ],
   "groups": [
@@ -116,7 +117,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the Q3 report",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVF"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQB"
      }
     ],
     "title": "Overdue"
@@ -134,7 +135,7 @@
       "note": null,
       "remindLabel": "11:30",
       "title": "Answer Anna about the launch date",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVE"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQA"
      },
      {
       "colour": "#2f6bff",
@@ -146,7 +147,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Renew the domain",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVG"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQC"
      },
      {
       "colour": "#9aa0aa",
@@ -158,7 +159,7 @@
       "note": null,
       "remindLabel": "18:00",
       "title": "Call mum",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVP"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQJ"
      },
      {
       "colour": "#9aa0aa",
@@ -176,7 +177,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Pay the gym membership",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ32"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYY"
      }
     ],
     "title": "Today"
@@ -194,7 +195,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the November invoices to the accountant",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVH"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQD"
      }
     ],
     "title": "Tomorrow"
@@ -212,7 +213,7 @@
       "note": null,
       "remindLabel": "10:00",
       "title": "Water the plants",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVQ"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQK"
      }
     ],
     "title": "This week"
@@ -230,7 +231,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Estimate the B2B area",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVJ"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQE"
      }
     ],
     "title": "Later"
@@ -248,7 +249,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Book the Lisbon hotel",
-      "todoId": "01MATDCDB6050GKZQ6JR2TRMVK"
+      "todoId": "01MATEHSH838WMCCP12MYEVHQF"
      },
      {
       "colour": "#9aa0aa",
@@ -266,7 +267,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Faster checkout on Safari",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ2W"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYR"
      },
      {
       "colour": "#9aa0aa",
@@ -284,7 +285,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Safari: payment page stays blank",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ2X"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYS"
      },
      {
       "colour": "#9aa0aa",
@@ -302,7 +303,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Import B2B price lists from CSV",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ2Y"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYT"
      },
      {
       "colour": "#9aa0aa",
@@ -320,7 +321,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Launch checklist for January",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ30"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFYW"
      },
      {
       "colour": "#9aa0aa",
@@ -330,12 +331,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATDCDB75Z23AFJCECKXWJ33",
+       "noteId": "01MATEHSH9K5R1774F1RQZGFYZ",
        "title": "Call with Kiko"
       },
       "remindLabel": "",
       "title": "Send the revised timeline after the call",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ35"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFZ1"
      },
      {
       "colour": "#9aa0aa",
@@ -345,12 +346,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATDCDB75Z23AFJCECKXWJ33",
+       "noteId": "01MATEHSH9K5R1774F1RQZGFYZ",
        "title": "Call with Kiko"
       },
       "remindLabel": "",
       "title": "confirm the new launch date to Anna in writing",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ36"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFZ2"
      },
      {
       "colour": "#9aa0aa",
@@ -360,12 +361,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATDCDB75Z23AFJCECKXWJ37",
+       "noteId": "01MATEHSH9K5R1774F1RQZGFZ3",
        "title": "Lisbon in May"
       },
       "remindLabel": "",
       "title": "Compare two hotels",
-      "todoId": "01MATDCDB75Z23AFJCECKXWJ38"
+      "todoId": "01MATEHSH9K5R1774F1RQZGFZ4"
      }
     ],
     "title": "No date"
@@ -374,12 +375,113 @@
   "lists": [
    {
     "colour": "#2f6bff",
-    "listId": "01MATDCDB6050GKZQ6JR2TRMVD",
+    "listId": "01MATEHSH838WMCCP12MYEVHQ9",
     "name": "Studio",
     "openCount": 4
    }
   ],
   "openCount": 16,
   "waiting": []
+ },
+ "todoListId": null,
+ "typedTodo": {
+  "dueLabel": "",
+  "dueOn": null,
+  "listIsNew": false,
+  "listName": "",
+  "title": ""
+ },
+ "workItem": {
+  "address": "https://github.com/studio/kiko-shop/pull/234",
+  "canClose": true,
+  "canComplete": false,
+  "changes": {
+   "added": 120,
+   "address": "https://github.com/studio/kiko-shop/pull/234/files",
+   "codeComments": 2,
+   "files": 4,
+   "removed": 38
+  },
+  "connectionId": "01MATEHSH9K5R1774F1RQZGFYQ",
+  "entries": [
+   {
+    "at": 1797761520,
+    "author": "Marco Bassi",
+    "body": "Moves the payment iframe out of the shadow root so Safari draws it. Fixes #231. Tested on Safari 18 and iOS.",
+    "isWaiting": false,
+    "review": "",
+    "reviewTone": "",
+    "verb": "opened this pull request",
+    "whenLabel": "Sunday 20 December, 10:12"
+   },
+   {
+    "at": 1797784800,
+    "author": "Elena Costa",
+    "body": "Works for me on the staging site.",
+    "isWaiting": false,
+    "review": "",
+    "reviewTone": "",
+    "verb": "commented",
+    "whenLabel": "Sunday 20 December, 16:40"
+   },
+   {
+    "at": 1798016700,
+    "author": "Tommaso Gallo",
+    "body": "Looks good, one nit on the CSS, see the code.",
+    "isWaiting": false,
+    "review": "Approved",
+    "reviewTone": "good",
+    "verb": "reviewed",
+    "whenLabel": "Wednesday 23 December, 09:05"
+   }
+  ],
+  "facts": [
+   {
+    "icon": "dot",
+    "text": "Open",
+    "tone": "good"
+   },
+   {
+    "icon": "eye",
+    "text": "Review requested from you",
+    "tone": ""
+   },
+   {
+    "icon": "done",
+    "text": "Checks passed",
+    "tone": ""
+   },
+   {
+    "icon": "branch",
+    "text": "Marco Bassi wants to merge 3 commits into main",
+    "tone": ""
+   }
+  ],
+  "heading": "kiko-shop#234",
+  "isOpen": true,
+  "isSavedCopy": false,
+  "label": "kiko-shop#234",
+  "merge": {
+   "branch": "marco/safari-checkout",
+   "canDeleteBranch": true,
+   "commits": 3,
+   "deletesBranchItself": false,
+   "methods": [
+    "merge",
+    "squash",
+    "rebase"
+   ],
+   "question": "Merge kiko-shop#234 into main?",
+   "summary": "Checks passed · Approved by Tommaso Gallo."
+  },
+  "needsSignIn": false,
+  "problem": "",
+  "savedAt": 1798027140,
+  "savedAtLabel": "11:59",
+  "service": "github",
+  "serviceName": "GitHub",
+  "syncedLabel": "Synced 11:59",
+  "title": "Faster checkout on Safari",
+  "todoId": "01MATEHSH9K5R1774F1RQZGFYR"
  }
 }

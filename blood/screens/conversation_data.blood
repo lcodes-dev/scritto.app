@@ -74,6 +74,23 @@ pub struct OutgoingReply {
     pub problem: str
 }
 
+/// A reply that Claude Code or Codex wrote.
+@derive(std.Json, std.Default)
+pub struct SuggestedReply {
+    @std.Json(rename_all: "camelCase") pub draft_id: str
+    pub text: str
+    /// "Claude Code".
+    pub suggested_by: str
+}
+
+/// What a reply starts with: who it goes out from, and the signature and quote below its text.
+@derive(std.Json, std.Default)
+pub struct ReplySenders {
+    @std.Json(rename_all: "camelCase") pub sender_address_id: str
+    pub sender_choices: Vec<SenderChoice>
+    pub below: str
+}
+
 @derive(std.Json, std.Default)
 pub struct ConversationScreen {
     @std.Json(rename_all: "camelCase") pub conversation_id: str
@@ -86,6 +103,7 @@ pub struct ConversationScreen {
     pub linked: Vec<LinkedItem>
     pub issues_to_link: Vec<LinkedItem>
     pub outgoing: Vec<OutgoingReply>
+    pub suggested_reply: Option<SuggestedReply>
 }
 
 /// A time to put something off until: "Tomorrow", "Tomorrow, 09:00".
@@ -114,6 +132,7 @@ pub struct ConversationData {
     pub find_tags: Vec<FilterTag>
     /// What the find field offers for what is typed.
     pub suggestions: Vec<FilterSuggestion>
+    pub reply_senders: ReplySenders
     pub day_choices: Vec<DayChoice>
     pub later_choices: Vec<LaterChoice>
     /// The times for what is typed: the typed one is named after its words.
