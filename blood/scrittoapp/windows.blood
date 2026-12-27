@@ -1,0 +1,184 @@
+/// The main window and those in which emails are written, on the screen or as a picture.
+namespace scrittoapp
+
+/// An email being written in a window of its own.
+struct Composer { s: screens.State, sh: ui.Window, scene: ui.Scene<screens.Msg> }
+
+const COMPOSER_WIDTH: f32 = 680.0
+const COMPOSER_HEIGHT: f32 = 620.0
+
+/// The state of a composer, with the look of the main window.
+fn composer_of(main: screens.State, move email: screens.EmailToOpen) -> screens.State {
+    let screens.EmailToOpen { draft, is_new } = move email
+    let s = state_of(Demo { draft: .Some(move draft), ..Demo.default() }, main.look.theme, main.look.colors.is_dark)
+    s.writing.is_untouched = is_new
+    s.wants_keyboard = true
+    s.learn_edits()
+    s
+}
+
+fn Composer.open(set: Settings, main: screens.State, move email: screens.EmailToOpen) -> Composer needs { ui.WindowHost, std.sys.Stdio } {
+    Composer { s: composer_of(main, move email), sh: open_window(set, "New email", COMPOSER_WIDTH, COMPOSER_HEIGHT, 420.0, 360.0, main.look.colors.is_dark), scene: ui.Scene.open<screens.Msg>(1024, COMPOSER_WIDTH, COMPOSER_HEIGHT) }
+}
+
+/// Opens the windows that were asked for, or brings forward the one that has the email already.
+fn open_composers(mut composers: Vec<Composer>, mut main: screens.State, set: Settings) needs { ui.WindowHost, std.sys.Stdio } {
+    for email in move std.mem.take(mut main.to_open) {
+        let known = false
+        for c in mut composers { if c.s.writing.draft.draft_id == email.draft.draft_id {
+            let _ = c.sh.bring_forward()
+            known = true
+        } }
+        if !known { composers.push(Composer.open(set, main, move email)) }
+        // The email is what comes forward, not the window behind it.
+        main.comes_forward = false
+    }
+}
+
+/// Closes the composers that are done, and gives the main window what they leave.
+fn close_composers(mut composers: Vec<Composer>, mut main: screens.State) needs { ui.WindowHost } {
+    let i: u64 = 0
+    while i < composers.len() {
+        main.hear_from(mut composers[i].s)
+        if composers[i].s.closing == .No { i += 1 } else {
+            let c = composers.remove(i) catch { std.NotFound { .. } => return }
+            c.sh.close()
+        }
+    }
+}
+
+/// Shows the window until it is closed, or takes its picture. `between` does what is due between two frames of a window, with the
+/// files to attach, and returns whether the window changed.
+fn show(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, chooser: Chooser, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between })
+    needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
+{
+    if set.picture != "" { take_picture(mut sh, mut scene, mut s, set, between) } else { run(mut sh, mut scene, mut s, set, chooser, between) }
+    sh.close()
+    // The person can close the window while a file dialog is open, which would keep the app waiting.
+    if chooser.is_choosing() { std.sys.Process.exit(0) }
+    chooser.stop()
+}
+
+/// Shows the windows until the main one is closed, which closes the others too.
+fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings, chooser: Chooser, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between })
+    needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs, std.sys.Stdio }
+{
+    let composers: Vec<Composer> = []
+    // The draft that the open file dialog is for, or "" for the reply box.
+    let choosing_for = ""
+    let is_open = true
+    while is_open {
+        is_open = turn_window(mut sh, mut scene, mut s, WAIT_FOR_INPUT, chooser, mut choosing_for, between)
+        for i in 0..composers.len() {
+            composers[i].s.look_like(s)
+            if !is_open { composers[i].s.closing = .Unfinished }
+            if !turn_window(mut composers[i].sh, mut composers[i].scene, mut composers[i].s, 0, chooser, mut choosing_for, between) && composers[i].s.closing == .No {
+                composers[i].s.closing = .Unfinished
+                let _ = between(mut composers[i].s, [], true)
+            }
+        }
+        close_composers(mut composers, mut s)
+        open_composers(mut composers, mut s, set)
+        if std.mem.take(mut s.comes_forward) { let _ = sh.bring_forward() }
+    }
+}
+
+/// How long the main window waits for input, in milliseconds. The others are asked right after it.
+const WAIT_FOR_INPUT: u64 = 16
+
+/// Takes a window's input, does what is due and draws it. Returns whether it is still open.
+fn turn_window(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, wait: u64, chooser: Chooser, mut choosing_for: str, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) -> bool
+    needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs }
+{
+    let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let is_open = {
+        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
+        sh.poll_inputs_with(wait, mut into, mut scene, mut s, ui.OutlineText { advance: 8.5 }, screens.draw, screens.on)
+    }
+    let name = if s.page == .Composer { s.writing.draft.draft_id.clone() } else { "" }
+    if name == choosing_for && take_chosen_files(mut s, chooser) { scene.invalidate() }
+    // Before settling, which measures the text that a picture was put in.
+    let attached: Vec<(str, Vec<u8>)> = []
+    for ask in std.mem.take(mut s.asks) {
+        if ask is .Pick(_) && !chooser.is_choosing() { choosing_for = name.clone() }
+        do_ask(ask, mut s, chooser, mut attached)
+    }
+    if between(mut s, attached, !is_open) { scene.invalidate() }
+    if !is_open { return false }
+    screens.settle(mut s, mut scene, mut sh)
+    let kind = scene.step_host_with(s, mut sh, screens.draw)
+    if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
+    true
+}
+
+fn key_named(name: str) -> ui.KeyIn {
+    match name {
+        "enter" => .Enter
+        "escape" => .Escape
+        "backspace" => .Backspace
+        "down" => .Down
+        "up" => .Up
+        "tab" => .Tab
+        letter => .Char { ch: std.bytes.of_str(letter)[0].to_u32() }
+    }
+}
+
+fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what: str) {
+    let at = numbers(what)
+    let x: f32 = if at.len() > 1 { at[0] } else { 0.0 }
+    let y: f32 = if at.len() > 1 { at[1] } else { 0.0 }
+    match kind {
+        "--hover" => scene.input_with(mut s, .Move { x, y }, screens.draw, screens.on)
+        "--rest" => {
+            s.hint.skip_wait()
+            scene.input_with(mut s, .Move { x, y }, screens.draw, screens.on)
+        }
+        "--click" => {
+            scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
+            scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
+            scene.input_with(mut s, .Move { x: 0.0, y: 0.0 }, screens.draw, screens.on)
+        }
+        "--drag-files" => s.drag = if y > 0.0 { .OnStrip } else { .OverEmail }
+        "--press" => scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
+        "--release" => scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
+        "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)
+        "--type" => scene.input_with(mut s, .Commit { text: what.clone() }, screens.draw, screens.on)
+        _ => scene.input_with(mut s, .Key { key: key_named(what.replace("ctrl+", "")), mods: ui.Mods { cmd: what.starts_with("ctrl+") } }, screens.draw, screens.on)
+    }
+}
+
+/// Draws a window without a screen, twice: what `between` and the first frame find out shows in the second.
+fn draw_unseen(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) needs { ui.WindowHost } {
+    for _ in 0..2u64 {
+        let _ = between(mut s, [], true)
+        screens.settle(mut s, mut scene, mut sh)
+        scene.invalidate()
+        let kind = scene.step_host_with(s, mut sh, screens.draw)
+        let _ = sh.present_offscreen(mut scene, kind, false)
+    }
+}
+
+/// Takes the steps, each in the window that is in front, and saves that window's frame once everything that moves has landed.
+fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) needs { ui.WindowHost, std.sys.Stdio, std.tasks.Tasks } {
+    let composers: Vec<Composer> = []
+    for turn in 0..set.steps.len() + 1 {
+        for c in mut composers { let _ = between(mut c.s, [], true) }
+        close_composers(mut composers, mut s)
+        draw_unseen(mut sh, mut scene, mut s, between)
+        open_composers(mut composers, mut s, set)
+        for c in mut composers { draw_unseen(mut c.sh, mut c.scene, mut c.s, between) }
+        if turn == set.steps.len() { break }
+        let (kind, what) = set.steps[turn]
+        if kind == "--wait" {
+            for _ in 0..(numbers(what)[0] * 20.0).to_u64() {
+                std.tasks.sleep(std.time.millis(50)) ?? ()
+                let _ = between(mut s, [], true)
+            }
+        } else if composers.is_empty() { step(mut scene, mut s, kind, what) } else {
+            let front = composers.len() - 1
+            step(mut composers[front].scene, mut composers[front].s, kind, what)
+        }
+    }
+    let is_saved = if composers.is_empty() { sh.screenshot(set.picture) } else { composers[composers.len() - 1].sh.screenshot(set.picture) }
+    if !is_saved { std.sys.Stdio.eprintln("Couldn't save ${set.picture}") }
+}

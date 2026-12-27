@@ -70,7 +70,7 @@ A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 | Inbox, Later, bundles, spam, one account, saved archive | Match in light and dark: 0.4 to 3.7% differ |
 | New senders | Matches in light and dark: 0.4 to 1.5% differ |
 | Notes | Matches in light and dark: 0.4 to 1.5% differ. The open note is written in with the text editor |
-| Composer | Matches in light and dark: 0.5 to 1.3% differ |
+| Composer | Matches in light and dark: 0.5 to 1.3% differ. Each email has a window of its own; when it is closed unfinished, the sidebar offers it: "Keep writing" |
 | Conversation | Matches in light and dark, but for the email itself (below). The reply box is written in with the text editor. "Link an issue" has two lines for each issue, so long titles no longer overlap |
 | To-do | Matches in light and dark: 0.5 to 1.4% differ |
 | GitHub, Jira and Linear items | Match in light and dark: 0.9 to 2.4% differ. The Go app has no pictures of choosing a Jira step, a saved copy or signing in again |

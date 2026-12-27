@@ -5,7 +5,7 @@
 /// With a link, an email to its address opens, in the window of the Scritto that runs already if there is one.
 /// The person's profile is in a folder of the system's, or in FOLDER. `--key-file` keeps the key of its passwords in a file
 /// instead of the keychain, for tests. `--demo` shows the example mail in DATA.json without a profile. `--picture` saves what the window
-/// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
+/// shows and stops, without a screen: the front window's, when an email is being written. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
 /// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up|tab|LETTER`,
 /// or `--key ctrl+LETTER`, `--wait SECONDS`.
 namespace scrittoapp
@@ -72,11 +72,8 @@ pub fn main() -> u8 {
     provide { ui.WindowHost, ui.desktop.Host.Live, ui.desktop.CredentialHost.Live, std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv } {
         let set = settings(std.os.args())
         if set.picture == "" && !(ui.desktop.Host.start(APP_ID, set.link) catch { _ => true }) { return 0 }
-        let mode: ui.SurfaceMode = if set.picture != "" { .Headless {} } else { .Standard { min_w_pt: 480.0, min_h_pt: 400.0 } }
-        let sh = ui.Window.open(set.width, set.height, APP_ID, if set.dark { .Dark } else { .Light }, mode)
+        let sh = open_window(set, "Scritto", set.width, set.height, 480.0, 400.0, set.dark)
         if !sh.is_open() { return 3 }
-        let _ = sh.set_title("Scritto")
-        load_fonts(mut sh, set.fonts)
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         try {
             if set.demo != "" { show_demo(set, mut sh, mut scene)? } else { show_profile(set, mut sh, mut scene)? }
@@ -95,6 +92,17 @@ fn failed(why: str) -> u8 needs { std.sys.Stdio } {
     1
 }
 
+/// A window, or only its picture when that is asked for.
+fn open_window(set: Settings, title: str, width: f32, height: f32, least_width: f32, least_height: f32, is_dark: bool) -> ui.Window needs { ui.WindowHost, std.sys.Stdio } {
+    let mode: ui.SurfaceMode = if set.picture != "" { .Headless {} } else { .Standard { min_w_pt: least_width, min_h_pt: least_height } }
+    let sh = ui.Window.open(width, height, APP_ID, if is_dark { .Dark } else { .Light }, mode)
+    if sh.is_open() {
+        let _ = sh.set_title(title)
+        load_fonts(mut sh, set.fonts)
+    }
+    sh
+}
+
 fn load_fonts(mut sh: ui.Window, folder: str) needs { ui.WindowHost, std.sys.Stdio } {
     for i in 0..screens.FONT_FILES.len() {
         let path = "$folder/${screens.FONT_FILES[i]}.ttf"
@@ -105,96 +113,4 @@ fn load_fonts(mut sh: ui.Window, folder: str) needs { ui.WindowHost, std.sys.Std
         if !sh.font(screens.ITALIC + i.to_u8(), "$folder/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
     }
     let _ = sh.font(screens.EMOJI, "$folder/NotoColorEmoji.ttf", 0)
-}
-
-/// Shows the window until it is closed, or takes its picture. `between` does what is due between two frames, with the files to
-/// attach, and returns whether the window changed.
-fn show(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, chooser: Chooser, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between })
-    needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
-{
-    if set.picture != "" { take_picture(mut sh, mut scene, mut s, set, between) } else { run(mut sh, mut scene, mut s, chooser, between) }
-    sh.close()
-    // The person can close the window while a file dialog is open, which would keep the app waiting.
-    if chooser.is_choosing() { std.sys.Process.exit(0) }
-    chooser.stop()
-}
-
-/// Shows the window until it is closed.
-fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, chooser: Chooser, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs } {
-    let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
-    let text = ui.OutlineText { advance: 8.5 }
-    let is_open = true
-    while is_open {
-        is_open = {
-            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
-            sh.poll_inputs_with(16, mut into, mut scene, mut s, text, screens.draw, screens.on)
-        }
-        if take_chosen_files(mut s, chooser) { scene.invalidate() }
-        // Before settling, which measures the text that a picture was put in.
-        let attached: Vec<(str, Vec<u8>)> = []
-        for ask in std.mem.take(mut s.asks) { do_ask(ask, mut s, chooser, mut attached) }
-        if between(mut s, attached, !is_open) { scene.invalidate() }
-        if !is_open { return }
-        if std.mem.take(mut s.comes_forward) { let _ = sh.bring_forward() }
-        screens.settle(mut s, mut scene, mut sh)
-        let kind = scene.step_host_with(s, mut sh, screens.draw)
-        if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
-    }
-}
-
-fn key_named(name: str) -> ui.KeyIn {
-    match name {
-        "enter" => .Enter
-        "escape" => .Escape
-        "backspace" => .Backspace
-        "down" => .Down
-        "up" => .Up
-        "tab" => .Tab
-        letter => .Char { ch: std.bytes.of_str(letter)[0].to_u32() }
-    }
-}
-
-fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what: str) {
-    let at = numbers(what)
-    let x: f32 = if at.len() > 1 { at[0] } else { 0.0 }
-    let y: f32 = if at.len() > 1 { at[1] } else { 0.0 }
-    match kind {
-        "--hover" => scene.input_with(mut s, .Move { x, y }, screens.draw, screens.on)
-        "--rest" => {
-            s.hint.skip_wait()
-            scene.input_with(mut s, .Move { x, y }, screens.draw, screens.on)
-        }
-        "--click" => {
-            scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
-            scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
-            scene.input_with(mut s, .Move { x: 0.0, y: 0.0 }, screens.draw, screens.on)
-        }
-        "--drag-files" => s.drag = if y > 0.0 { .OnStrip } else { .OverEmail }
-        "--press" => scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
-        "--release" => scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
-        "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)
-        "--type" => scene.input_with(mut s, .Commit { text: what.clone() }, screens.draw, screens.on)
-        _ => scene.input_with(mut s, .Key { key: key_named(what.replace("ctrl+", "")), mods: ui.Mods { cmd: what.starts_with("ctrl+") } }, screens.draw, screens.on)
-    }
-}
-
-/// Takes the steps and saves the frame after them, once everything that moves has landed.
-fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) needs { ui.WindowHost, std.sys.Stdio, std.tasks.Tasks } {
-    for turn in 0..set.steps.len() + 1 {
-        for _ in 0..2u64 {
-            let _ = between(mut s, [], true)
-            screens.settle(mut s, mut scene, mut sh)
-            scene.invalidate()
-            let kind = scene.step_host_with(s, mut sh, screens.draw)
-            let _ = sh.present_offscreen(mut scene, kind, false)
-        }
-        if turn < set.steps.len() {
-            let (kind, what) = set.steps[turn]
-            if kind == "--wait" { for _ in 0..(numbers(what)[0] * 20.0).to_u64() {
-                std.tasks.sleep(std.time.millis(50)) ?? ()
-                let _ = between(mut s, [], true)
-            } } else { step(mut scene, mut s, kind, what) }
-        }
-    }
-    if !sh.screenshot(set.picture) { std.sys.Stdio.eprintln("Couldn't save ${set.picture}") }
 }

@@ -328,8 +328,8 @@ stop; the page a sign-in comes back to answers one connection at a time; a sign-
 - **The target is the Go app as it looks now.** Every page has to match its pictures in
   `reference/go-app/`; `reference/README.md` lists them. Paraframe and the older design files aren't used.
 - The pictures were taken on Linux, so pages can be compared in a cloud session.
-- **State.** Done in the cloud: the pages are joined to `core`, see `PAGES.md`. Not done: the composer
-  in a window of its own; and adding Scritto to an installed Claude Code or Codex by itself, which is off
+- **State.** Done in the cloud: the pages are joined to `core`, see `PAGES.md`. Not done: adding
+  Scritto to an installed Claude Code or Codex by itself, which is off
   (`profile.blood`) while the Go app is installed under the same name there. Real accounts and everything on the Mac are untried.
 - That README also lists problems seen in the Go app. Whether the port fixes or keeps each one is
   settled when its page is ported.

@@ -26,11 +26,8 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
             s.menu = .Later
         }
         .OpenDraft(id) => d.open_draft(id, mut s)?
-        .WriteEmail => {
-            // The composer is open already, and gets the draft it is saved in.
-            s.close_composer()
-            d.write(.Blank, mut s)?
-        }
+        .WriteEmail => d.write(.Blank, mut s)?
+        .BackToReply { draft_id, conversation_id } => d.go_back_to_reply(draft_id, conversation_id, mut s)?
         .Reply(id) => d.write(.Reply { message: id.clone(), to_everyone: false }, mut s)?
         .Join(address) => ui.desktop.open_url(address)?
         .CheckForNewMail => d.check_for_new_mail(.None, mut s)
@@ -74,7 +71,7 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
 /// Changes something, and shows what was done. Undo can take it back.
 fn Desk.perform(mut d: Desk, action: core.UserAction, mut s: screens.State) -> core.ActionResult needs { native.Sqlite, native.Iconv, core.Ids, std.sys.Clock } fails { native.SqlError, core.Problem } {
     let result = core.perform(d.profile.db, action)?
-    if result.confirmation != "" { d.show_result(mut s, result) }
+    if result.confirmation != "" { s.show_toast(result) }
     result
 }
 

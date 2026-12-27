@@ -64,10 +64,11 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
     }
 }
 
-/// What came in from outside of the window, and all that is due. Returns whether the window changed.
+/// What came in from outside of the window, and all that is due for it. Returns whether the window changed.
 fn between_frames(mut desk: Desk, mut s: screens.State, office: Office, files: [(str, Vec<u8>)], is_last: bool) -> bool needs { Changing } {
     let any = files.len() > 0
     for (name, data) in files { desk.try_to(.Attach { name: name.clone(), data: data.clone() }, mut s) }
+    if s.page == .Composer { return desk.turn_composer(mut s, std.perf.now_ns(), is_last) || any }
     while (ui.desktop.Host.poll_opened() catch { _ => .None }) is .Some(link) {
         desk.try_to(.OpenLink(link), mut s)
         s.comes_forward = true

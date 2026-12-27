@@ -13,7 +13,8 @@ bundle TestNetwork = { core.PublicWeb.Live, core.DomainRecords.Live, core.Access
 const TEST_LICENCE: str = "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA"
 const PATIENCE: i64 = 20
 
-linear struct TestWindow { desk: Desk, s: screens.State, folder: std.r#test.TempDir }
+/// `s` is the main window, and each email in `composers` has another.
+linear struct TestWindow { desk: Desk, s: screens.State, composers: Vec<screens.State> = [], folder: std.r#test.TempDir }
 
 /// A window on a new profile, with a licence and no account.
 fn TestWindow.open() -> TestWindow needs { Changing, std.sys.Env } fails { native.SqlError, std.sys.IoError, core.Problem } {
@@ -40,7 +41,7 @@ fn TestWindow.with_account() -> TestWindow needs { Changing, std.sys.Env } fails
 }
 
 fn TestWindow.close(move w: TestWindow) needs { native.Sqlite, std.sys.Fs } {
-    let TestWindow { desk, s: _, folder } = move w
+    let TestWindow { desk, folder, .. } = move w
     desk.reader.close()
     desk.profile.db.close()
     folder.close() ?? ()
@@ -52,15 +53,40 @@ fn TestWindow.press(mut w: TestWindow, move msg: screens.Msg) needs { Changing }
     w.turn()
 }
 
-fn TestWindow.turn(mut w: TestWindow) needs { Changing } { let _ = w.desk.turn(mut w.s, std.perf.now_ns(), true) }
+fn TestWindow.turn(mut w: TestWindow) needs { Changing } {
+    let _ = w.desk.turn(mut w.s, std.perf.now_ns(), true)
+    w.open_composers()
+}
 
-/// The person wrote in the text that is open.
-fn TestWindow.type_email(mut w: TestWindow, to: str, subject: str, text: str) needs { Changing } {
-    w.s.writing.to.set(to)
-    w.s.writing.subject.set(subject)
-    w.s.writing.text.editor.type_text(text)
-    w.s.has_new_text = true
+fn TestWindow.open_composers(mut w: TestWindow) {
+    for email in move std.mem.take(mut w.s.to_open) { w.composers.push(composer_of(w.s, move email)) }
+}
+
+/// The person presses it in the window of the last email, which closes when that is what it does.
+fn TestWindow.press_in_composer(mut w: TestWindow, move msg: screens.Msg) needs { Changing } {
+    let last = w.composers.len() - 1
+    let _ = screens.on(mut w.composers[last], move msg, ui.Cmds.new())
+    w.turn_composer()
+    if w.composers[last].closing != .No {
+        w.s.hear_from(mut w.composers[last])
+        w.composers.truncate(last)
+    }
     w.turn()
+}
+
+fn TestWindow.turn_composer(mut w: TestWindow) needs { Changing } {
+    let last = w.composers.len() - 1
+    let _ = w.desk.turn_composer(mut w.composers[last], std.perf.now_ns(), true)
+}
+
+/// The person wrote the last email.
+fn TestWindow.type_email(mut w: TestWindow, to: str, subject: str, text: str) needs { Changing } {
+    let last = w.composers.len() - 1
+    w.composers[last].writing.to.set(to)
+    w.composers[last].writing.subject.set(subject)
+    w.composers[last].writing.text.editor.type_text(text)
+    w.composers[last].has_new_text = true
+    w.turn_composer()
 }
 
 fn TestWindow.text(w: TestWindow, query: str) -> str needs { native.Sqlite } fails { native.SqlError } { w.desk.profile.db.text(query, [])? }
@@ -123,32 +149,35 @@ test "an email without a word is thrown away, and another keeps its text and fil
         let w = TestWindow.with_account()?
         defer w.close()
         w.press(.WriteEmail)
-        assert w.s.page == .Composer
+        assert w.composers.len() == 1
         assert w.text("SELECT count(*) FROM drafts")? == "1"
-        w.press(.Write(.SetAside))
-        assert w.s.page == .Today
+        w.press_in_composer(.Write(.Close))
+        assert w.composers.is_empty()
         assert w.text("SELECT count(*) FROM drafts")? == "0"
         assert w.s.set_aside.is_empty()
 
         w.press(.WriteEmail)
         w.type_email("anna@example.com", "Lunch", "Shall we?")
-        w.desk.try_to(.Attach { name: "Menu.PDF", data: [b for b in std.bytes.of_str("a menu")] }, mut w.s)
-        assert w.s.writing.draft.attachments.len() == 1
+        w.desk.try_to(.Attach { name: "Menu.PDF", data: [b for b in std.bytes.of_str("a menu")] }, mut w.composers[0])
+        assert w.composers[0].writing.draft.attachments.len() == 1
         assert w.text("SELECT file_name || ' ' || content_type FROM draft_attachments")? == "Menu.PDF application/pdf"
-        w.press(.Write(.SetAside))
+        w.press_in_composer(.Write(.Close))
         assert w.s.set_aside.len() == 1
         assert w.s.set_aside[0].subject == "Lunch"
         w.press(.OpenDraft(w.s.set_aside[0].draft_id.clone()))
         assert w.s.set_aside.is_empty()
-        assert w.s.writing.to.value == "anna@example.com"
-        assert richtext.plain_text(w.s.writing.text.editor.paragraphs).starts_with("Shall we?")
-        assert w.s.writing.draft.attachments.len() == 1
-        w.press(.Write(.Discard))
+        let again = w.composers[0].writing
+        assert again.to.value == "anna@example.com"
+        assert richtext.plain_text(again.text.editor.paragraphs).starts_with("Shall we?")
+        assert again.draft.attachments.len() == 1
+        w.press_in_composer(.Write(.Discard))
+        assert w.composers.is_empty()
+        assert w.s.set_aside.is_empty()
         assert w.text("SELECT count(*) FROM drafts")? == "0"
     }
 }
 
-test "a mail link leaves the email that is being written, which comes back afterwards" {
+test "a mail link opens another window beside the email that is being written" {
     provide { TestComputer, core.InstalledPrograms.Live([]) } {
         let w = TestWindow.with_account()?
         defer w.close()
@@ -156,12 +185,13 @@ test "a mail link leaves the email that is being written, which comes back after
         w.type_email("anna@example.com", "Lunch", "Shall we?")
         w.desk.try_to(.OpenLink("mailto:marco@example.com?subject=Climbing&body=Saturday%3F"), mut w.s)
         w.turn()
-        assert w.s.writing.to.value == "marco@example.com"
-        assert w.s.writing.subject.value == "Climbing"
+        assert w.composers.len() == 2
+        assert w.composers[1].writing.to.value == "marco@example.com"
+        assert w.composers[1].writing.subject.value == "Climbing"
         assert w.text("SELECT count(*) FROM drafts")? == "2"
-        w.press(.Write(.Discard))
-        assert w.s.page == .Composer
-        assert w.s.writing.subject.value == "Lunch"
+        w.press_in_composer(.Write(.Discard))
+        assert w.composers.len() == 1
+        assert w.composers[0].writing.subject.value == "Lunch"
         assert w.text("SELECT subject || ' ' || to_addresses FROM drafts")? == "Lunch anna@example.com"
     }
 }
@@ -228,18 +258,27 @@ test "an account is added, its mail comes, and an answer with a file is sent" {
             w.press(.Act(.AllowSender(w.s.today.new_senders[0].sender_address.clone())))
             assert w.s.senders_decided == 1
 
-            // New mail shows by itself, and a pressed notification opens it over an email that is being written.
+            // New mail shows by itself, and a pressed notification opens it beside an email that is being written.
             w.press(.WriteEmail)
             w.type_email("marco@example.com", "Climbing", "Saturday?")
             deliver_now(mail_server, "second@example.com", "Table for four")
             assert w.wait_for(office) { _ => notification_about("Table for four") != "" }
             ui.desktop.MemoryDesktopCtrl.push_notification_click(notification_about("Table for four"))
             assert w.wait_for(office) { w => w.s.conversation is .Some(_) }
-            assert w.s.set_aside.len() == 1
+            assert w.composers.len() == 1
+            w.press_in_composer(.Write(.Discard))
 
             // The answer goes out with its file, once the time to undo it is over.
             w.press(.OpenReply { text: ui.Id.root(), pane: ui.Id.root() })
             w.s.writing.text.editor.type_text("See you there")
+            // It moves to a window of its own and back.
+            w.press(.Write(.OpenInWindow))
+            assert w.composers.len() == 1
+            assert !w.s.is_replying
+            w.press_in_composer(.Write(.BackToQuickReply))
+            assert w.composers.is_empty()
+            assert w.s.is_replying
+            assert richtext.plain_text(w.s.writing.text.editor.paragraphs).starts_with("See you there")
             w.desk.try_to(.Attach { name: "Map.txt", data: [b for b in std.bytes.of_str("turn left")] }, mut w.s)
             w.press(.Write(.Send))
             assert w.toast() == "Sending"

@@ -37,3 +37,58 @@ pub fn OpenEvent.changes(e: OpenEvent) -> core.EventChanges {
         is_all_day: e.detail.is_all_day, location: e.place.value.clone(), alert_minutes_before: e.detail.alert_minutes_before
     }
 }
+
+/// Text is saved once typing pauses this long, in nanoseconds.
+const SAVE_AFTER: u64 = 600_000_000
+
+/// What is open to write in as it was last saved or read, and what changed since `changed_at`.
+pub struct Edits { saved: Vec<Edited> = [], waiting: Vec<Edited> = [], changed_at: u64 = 0 }
+
+/// Whether the person is still changing it: what the database has is older then.
+pub fn Edits.is_waiting(e: Edits, id: str) -> bool { e.waiting.any { one => one.id() == id } }
+
+/// Whether something has to be saved now: once typing pauses, or when what it was written in has closed.
+pub fn State.has_edits_to_save(s: State, at: u64) -> bool {
+    let open = [one.id() for one in s.edited()]
+    !s.edits.waiting.is_empty() && at >= s.edits.changed_at + SAVE_AFTER || s.edits.waiting.any { one => !open.contains(one.id()) }
+}
+
+/// Notes what is written differently from what was saved.
+pub fn State.find_edits(mut s: State, at: u64) {
+    let written = s.edited()
+    for now in written {
+        let id = now.id()
+        if (s.edits.saved.any { one => one == now }) {
+            s.edits.waiting.retain { one => one.id() != id }
+        } else if !(s.edits.saved.any { one => one.id() == id }) {
+            // It has just been opened.
+            s.edits.saved.push(now.clone())
+        } else if !(s.edits.waiting.any { one => one == now }) {
+            s.edits.waiting.retain { one => one.id() != id }
+            s.edits.waiting.push(now.clone())
+            s.edits.changed_at = at
+            if now is .Draft { .. } { s.writing.is_untouched = false }
+        }
+    }
+    let open = [one.id() for one in written]
+    s.edits.saved.retain { one => open.contains(one.id()) }
+}
+
+/// Takes what was just read as saved, unless the person is still changing it.
+pub fn State.learn_edits(mut s: State) { for now in s.edited() { if !s.edits.is_waiting(now.id()) { s.edits.keep(now) } } }
+
+fn Edits.keep(mut e: Edits, now: Edited) {
+    let id = now.id()
+    e.saved.retain { one => one.id() != id }
+    e.saved.push(now.clone())
+}
+
+/// What has to be saved, which counts as saved from now on: also when that fails, or it would be tried again and again.
+pub fn State.take_edits(mut s: State) -> Vec<Edited> {
+    let waiting = std.mem.take(mut s.edits.waiting)
+    for one in waiting { s.edits.keep(one) }
+    waiting
+}
+
+/// Forgets what was written in drafts that are thrown away.
+pub fn State.forget_edits(mut s: State, ids: Vec<str>) { s.edits.waiting.retain { one => !ids.contains(one.id()) } }

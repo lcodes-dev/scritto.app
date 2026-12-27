@@ -1,9 +1,6 @@
 /// What the program puts in the window: things it read, which replace what showed, without losing what the person is doing.
 namespace screens
 
-/// An email being written that something else took the place of. Its draft is saved.
-pub struct SetAside { pub draft_id: str, pub subject: str }
-
 /// Whether the text was changed elsewhere, and not by what the person typed here.
 fn is_changed_elsewhere(now: str, before: str, typed: str) -> bool { now != before && now.trim() != typed.trim() }
 
@@ -227,14 +224,4 @@ pub fn Writing.belong_to(mut w: Writing, draft: core.DraftScreen) {
     w.cc.set(draft.cc)
     w.subject.set(draft.subject)
     w.draft.draft_id = draft.draft_id.clone()
-}
-
-/// Leaves the composer for something else. The sidebar keeps the emails that were being written.
-pub fn State.set_writing_aside(mut s: State) {
-    while s.page == .Composer {
-        let id = s.writing.draft.draft_id.clone()
-        let subject = s.writing.subject.value.trim().clone()
-        if id != "" { s.set_aside.push(SetAside { draft_id: id, subject: if subject == "" { "No subject" } else { subject } }) }
-        s.close_composer()
-    }
 }

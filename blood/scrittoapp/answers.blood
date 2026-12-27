@@ -88,11 +88,10 @@ fn Desk.announce(mut d: Desk, mut s: screens.State) needs { Changing } fails { n
     for draft in core.AiAppServer.take_drafts_to_show() { d.open_draft(draft, mut s)? }
 }
 
-/// Opens what a pressed notification is about, such as "conversation:<id>". An email being written waits meanwhile.
+/// Opens what a pressed notification is about, such as "conversation:<id>".
 fn Desk.open_notification(mut d: Desk, opens: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
     let parts = std.text.split_once(opens, ":") ?? return
     let id = parts.after
-    d.set_aside(mut s)?
     match parts.before {
         "conversation" | "inbox" => {
             s.go_to(if parts.before == "inbox" { .Inbox } else { .Today })

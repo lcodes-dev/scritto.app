@@ -51,6 +51,8 @@ pub enum Msg {
     OpenAddress(str)
     StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
     InEmail(TextMsg), Write(WriteMsg)
+    /// The email of a composer goes on in the reply box of its conversation.
+    BackToReply { draft_id: str, conversation_id: str }
     /// Opens the reply box, and gives its text the keyboard.
     OpenReply { text: ui.Id, pane: ui.Id }, CloseReply
 }
@@ -70,6 +72,8 @@ pub struct State {
     pub filter: SearchField
     pub hint: Hint = Hint {}
     pub toast: Option<core.ActionResult> = .None
+    /// Until when it shows. 0 when it is new.
+    pub toast_until: u64 = 0
     pub palette: CommandPalette
     pub today_date: std.time.Date
     /// The text of the open menu's field.
@@ -94,20 +98,28 @@ pub struct State {
     pub writing: Writing
     /// Whether files are dragged over the email being written.
     pub drag: DraggedFiles = .None
-    /// What shows again when the composer closes, for each email being written in it.
-    interrupted: Vec<Interrupted> = []
     /// Whether the reply box is open.
     pub is_replying: bool = false
     pub drafting: DraftingReply = DraftingReply {}
     pub asks: Vec<Ask> = []
+    /// What is written in the things that are open, against what was saved of it.
+    pub edits: Edits = Edits {}
     /// What the person did since the last turn, for the core. The window has already answered it.
     pub heard: Vec<Msg> = []
     /// Whether the text of something open changed since the last turn.
     pub has_new_text: bool = false
     /// The emails being written that the person threw away since the last turn.
     pub discarded: Vec<str> = []
-    /// Emails that a notification took the place of, which the sidebar keeps.
+    /// Emails whose window was closed before they were sent, which the sidebar keeps.
     pub set_aside: Vec<SetAside> = []
+    /// Emails to open in windows of their own.
+    pub to_open: Vec<EmailToOpen> = []
+    /// Whether the composer has just opened, and its first field gets the keyboard once it is drawn.
+    pub wants_keyboard: bool = false
+    /// Why this window, a composer, has to close.
+    pub closing: Closing = .No
+    /// What a composer leaves to the main window.
+    pub for_main_window: Vec<Msg> = []
     /// Whether another app or a notification asked for something in the window, which should come forward.
     pub comes_forward: bool = false
     /// Whether the end of the list of mail shows, while there is more to read.
@@ -115,9 +127,6 @@ pub struct State {
     /// Emails that don't show any more, whose pictures are to be released.
     closed_emails: Vec<OpenEmail> = []
 }
-
-/// The page that the composer covers, and the email that was being written there.
-struct Interrupted { page: Page, writing: Writing, is_replying: bool }
 
 /// Whether the licence or the first account is still missing: one of the first screens then takes the whole window.
 fn State.is_first_screen(s: State) -> bool { !s.licence.is_licensed || s.sidebar.accounts.is_empty() }
@@ -350,11 +359,16 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .Typed(name, change) => type_in_writing(mut s.writing, name, change)
         .InNote(change) => change_text(mut s.open_note.text, change, mut cmds)
         .InEmail(change) => change_text(mut s.writing.text, change, mut cmds)
-        .WriteEmail => s.write(core.DraftScreen { sender_address_id: s.writing.draft.sender_address_id.clone(), sender_choices: s.writing.draft.sender_choices.clone(), ..core.DraftScreen.default() })
         .Write(.Pick(place)) => s.asks.push(.Pick(place))
         .Write(.Discard) if s.page == .Composer => {
             s.discarded.push(s.writing.draft.draft_id.clone())
-            s.close_composer()
+            s.finish_writing()
+        }
+        .Write(.Close) => s.closing = .Unfinished
+        .Write(.BackToQuickReply) => {
+            let draft = s.writing.draft
+            s.for_main_window.push(.BackToReply { draft_id: draft.draft_id.clone(), conversation_id: draft.replying_to_conversation_id.clone() })
+            s.closing = .Finished
         }
         .Write(change) => {
             change_writing(mut s.writing, change)
@@ -427,6 +441,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }
         if !answer.pasted_files.is_empty() { s.asks.push(.Take { paths: answer.pasted_files.clone(), place: .Text }) }
         s.follow_drag(mut scene, sh)
+        s.give_keyboard(mut scene)
         s.heed(answer, mut scene)
     } else if s.page == .Todo && move std.mem.take(mut s.todo.open) is .Some(open) {
         let title_wheel = open.title.follow_caret(scene, mut sh)
@@ -481,23 +496,3 @@ pub fn give_files(mut s: State, place: FilePlace, files: Vec<(str, Vec<u8>)>) {
 }
 
 pub fn show_attached(mut s: State, move file: core.DraftAttachment) { s.writing.draft.attachments.push(move file) }
-
-/// Opens the composer with an email. One that was already being written comes back when it closes.
-pub fn State.write(mut s: State, move draft: core.DraftScreen) {
-    s.set_aside.retain { one => one.draft_id != draft.draft_id }
-    let writing = std.mem.replace(mut s.writing, Writing.new(s.look.colors, move draft, COMPOSER_TEXT_HEIGHT))
-    s.interrupted.push(Interrupted { page: s.page, writing: move writing, is_replying: s.is_replying })
-    s.menu = .None
-    s.is_replying = false
-    s.page = .Composer
-}
-
-/// Shows what was there before the composer.
-pub fn State.close_composer(mut s: State) {
-    let before = s.interrupted.pop() catch { std.NotFound { .. } => return }
-    let Interrupted { page, writing, is_replying } = move before
-    s.page = page
-    s.writing = move writing
-    s.is_replying = is_replying
-    s.menu = .None
-}

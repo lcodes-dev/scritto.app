@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Opens Scritto on a profile, puts another window over it and opens a mail link: Scritto has to come forward with the email.
+# Opens Scritto on a profile, puts another window over it and opens a mail link: the email has to come
+# forward in a window of its own.
 # Usage: proofs/desktop/forward.sh APP PROFILE OUT_FOLDER [--wayland]. APP is the built scrittoapp. PROFILE has an account and
 # a licence, and is copied. OUT_FOLDER gets "forward.png" and what Scritto says.
 # Sway doesn't move the keyboard for a start of its own: it marks the window as asking for attention, which counts here.
@@ -33,4 +34,4 @@ sleep 1.5; before=$(active)
 open 'mailto:marco@example.net?subject=Climbing&body=Saturday%3F'
 sleep 1.5; after=$(active); import -window root "$out/forward.png"
 echo "In front before the link: $before. After it: $after."
-[[ $before != Scritto && $after == Scritto ]]
+[[ $before != Scritto && $after == "New email" ]]

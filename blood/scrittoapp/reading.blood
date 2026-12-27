@@ -20,15 +20,15 @@ fn Desk.read(mut d: Desk, mut s: screens.State) needs { Reading } fails { native
         .Inbox | .Later | .ArchivedAccount => d.read_inbox(mut s)?
         .Todo => {
             s.todo.screen = core.read_todo_screen(db, s.todo.list_id, now)?
-            if s.todo.open is .Some(open) && !d.is_waiting(open.detail.todo_id) { s.show_todo(core.read_todo_detail(db, open.detail.todo_id, now)?) }
+            if s.todo.open is .Some(open) && !s.edits.is_waiting(open.detail.todo_id) { s.show_todo(core.read_todo_detail(db, open.detail.todo_id, now)?) }
         }
         .Calendar => {
             s.calendar.screen = core.read_calendar_screen(db, if s.calendar.is_month { .Month } else { .Week }, s.calendar.day, now)?
-            if s.calendar.open is .Some(open) && !d.is_waiting(open.detail.event_id) { s.show_event(core.read_event_detail(db, open.detail.event_id, now)?) }
+            if s.calendar.open is .Some(open) && !s.edits.is_waiting(open.detail.event_id) { s.show_event(core.read_event_detail(db, open.detail.event_id, now)?) }
         }
         .Notes => {
             s.notes = core.read_notes_screen(db, s.note_filter.value, now)?
-            if s.open_note.detail.note_id != "" && !d.is_waiting(s.open_note.detail.note_id) { s.show_note(core.read_note_detail(db, s.open_note.detail.note_id, now)?) }
+            if s.open_note.detail.note_id != "" && !s.edits.is_waiting(s.open_note.detail.note_id) { s.show_note(core.read_note_detail(db, s.open_note.detail.note_id, now)?) }
         }
         .Composer => {}
         _ => d.read_settings(mut s)?
@@ -36,9 +36,6 @@ fn Desk.read(mut d: Desk, mut s: screens.State) needs { Reading } fails { native
     let open_id = if s.conversation is .Some(open) { open.data.screen.conversation_id.clone() } else { "" }
     if open_id != "" { d.read_conversation(mut s, open_id)? }
 }
-
-/// Whether the person is still changing it: what the database has is older then.
-fn Desk.is_waiting(d: Desk, id: str) -> bool { d.waiting.any { one => one.id() == id } }
 
 fn Desk.read_inbox(mut d: Desk, mut s: screens.State) needs { Reading } fails { native.SqlError } {
     let now = d.now()

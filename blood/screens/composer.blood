@@ -11,8 +11,7 @@ fn composer(mut v: ui.View<Msg>, s: State) {
     let w = s.writing
     let style = v.style(ui.Style { bg: .Some(c.card) })
     v.col("composer", ui.Box { h: .Fill, style }) { mut v =>
-        v.key(.Escape, ui.Mods {}, .Write(.SetAside))
-        v.key(.Char { ch: 119 }, ui.Mods { cmd: true }, .Write(.SetAside))
+        v.key(.Char { ch: 119 }, ui.Mods { cmd: true }, .Write(.Close))
         let pane = v.scope_id().child("scroll")
         let text = pane.child("text")
         gap(mut v, "title bar", 28.0)

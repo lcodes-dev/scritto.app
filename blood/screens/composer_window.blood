@@ -1,0 +1,52 @@
+/// The windows in which emails are written, each with a `State` of its own.
+namespace screens
+
+/// An email whose window was closed. Its draft is saved.
+pub struct SetAside { pub draft_id: str, pub subject: str }
+
+/// An email to open in a window. `is_new` when it was started just now: it is thrown away if nobody writes in it.
+pub struct EmailToOpen { pub draft: core.DraftScreen, pub is_new: bool = false }
+
+/// Whether a composer has to close, and whether its email was sent, thrown away or moved to the reply box.
+@derive(Copy, Eq)
+pub enum Closing { No, Unfinished, Finished }
+
+/// The person is done with the email, and nothing of it is to be saved any more.
+pub fn State.finish_writing(mut s: State) {
+    s.writing.draft.draft_id = ""
+    s.closing = .Finished
+}
+
+pub fn State.show_toast(mut s: State, result: core.ActionResult) {
+    s.toast = .Some(result.clone())
+    s.toast_until = 0
+}
+
+/// Takes over what a composer has for the main window: what was done with its email, and the email itself when it was closed.
+pub fn State.hear_from(mut s: State, mut composer: State) {
+    if std.mem.take(mut composer.toast) is .Some(result) { s.show_toast(result) }
+    s.heard.append_move(std.mem.take(mut composer.for_main_window))
+    if composer.closing != .Unfinished || composer.writing.is_untouched { return }
+    let subject = composer.writing.subject.value.trim().clone()
+    s.set_aside.push(SetAside { draft_id: composer.writing.draft.draft_id.clone(), subject: if subject == "" { "No subject" } else { subject } })
+}
+
+/// Shows a composer with the look that the main window has now.
+pub fn State.look_like(mut composer: State, main: State) {
+    if composer.look.theme == main.look.theme && composer.look.colors.is_dark == main.look.colors.is_dark { return }
+    composer.look.theme = main.look.theme
+    composer.look.colors = main.look.colors
+    composer.writing.text.look = email_look(main.look.colors)
+    composer.writing.text.touch()
+}
+
+/// Gives the keyboard to whom the email goes to, or to its text when that is known, as a press there does.
+fn State.give_keyboard(mut s: State, mut scene: ui.Scene<Msg>) {
+    if !s.wants_keyboard { return }
+    let composer = s.written_email_id()
+    let .Some(field) = scene.rect_of(if s.writing.to.value == "" { composer.child("To").child("typed") } else { composer.child("scroll").child("text") }) else { return }
+    s.wants_keyboard = false
+    let (x, y) = (field.x + 1.0, field.y + 1.0)
+    scene.input_with(mut s, .Down { x, y }, draw, on)
+    scene.input_with(mut s, .Up { x, y }, draw, on)
+}

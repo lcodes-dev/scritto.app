@@ -28,6 +28,8 @@ fn Chooser.work(c: Chooser) needs { ui.desktop.Host, std.sys.Fs } {
 /// Shows one dialog at a time: a second press while it is open does nothing.
 fn Chooser.ask(c: Chooser, place: screens.FilePlace) {
     if c.is_choosing() { return }
+    // What was chosen for a window that has closed since then.
+    while c.chosen.try_recv() is .Ok(_) {}
     c.is_open.store(true, .Release)
     let _ = c.asked.try_send(place)
 }

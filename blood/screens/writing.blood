@@ -3,8 +3,8 @@ namespace screens
 
 pub enum WriteMsg {
     ChooseSender(str), RemindAfter(i64), ShowCcAndBcc, FoldBelow, DropBelow, Pick(FilePlace), RemoveAttachment(str)
-    /// `SetAside` leaves the composer, and the sidebar keeps the email.
-    Send, Discard, SetAside, BackToQuickReply, OpenInWindow
+    /// `Close` closes the composer, and the sidebar keeps the email.
+    Send, Discard, Close, BackToQuickReply, OpenInWindow
     /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
     UseSuggestion(str), DropSuggestion
 }
@@ -21,12 +21,16 @@ pub struct Writing {
     pub shows_below: bool = false
     /// Why it couldn't be sent.
     pub problem: str = ""
+    /// Whether it was started just now and nobody wrote in it yet.
+    pub is_untouched: bool = false
 }
+
+fn email_look(c: Palette) -> richtextview.Look { text_look(c, c.card, richtext.Sizes.email(), false) }
 
 pub fn Writing.new(c: Palette, move draft: core.DraftScreen, height: f32) -> Writing {
     let editor = editor_of(draft)
     editor.select(richtext.Spot {}, richtext.Spot {})
-    let text = richtextview.Field.new(move editor, text_look(c, c.card, richtext.Sizes.email(), false), 0.0)
+    let text = richtextview.Field.new(move editor, email_look(c), 0.0)
     text.min_height = height
     let w = Writing { text: move text, shows_cc_and_bcc: draft.cc != "" || draft.bcc != "", draft: move draft }
     w.to.set(w.draft.to)

@@ -6,7 +6,8 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
 - `run.sh` tries every part of `ui.desktop` against stand-ins for the desktop's services and GNOME's real keyring.
 - `window.sh APP OUT` copies, pastes and drags between the composer and other programs, with real keys and a real
   mouse, on X11. With `--wayland` it does so on Wayland, in Sway.
-- `forward.sh APP PROFILE OUT` checks that a mail link brings Scritto's window forward with the email, on X11 or `--wayland`.
+- `forward.sh APP PROFILE OUT` checks that a mail link opens an email in front of the other windows, on X11 or `--wayland`.
+- `composers.sh APP PROFILE OUT` writes two emails side by side in their own windows, with real keys, and closes them in every way.
 - `../../packaging/linux/package.sh OUT` makes the Linux archive.
 
 ## Linux: working since 2026-12-27
@@ -24,13 +25,11 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
 
 ## Not done
 
-- The composer takes the place of the page. In the Go app it has a window of its own. When a link or a notification opens
-  something else, the email being written is kept as a draft and the sidebar offers it: "Keep writing".
 - Copying more than about 16 MB at once to an X11 app.
 
 ## To try on a Mac
 
-Written without a Mac, so expect mistakes: `bring_forward`, `open_file`, `start` and `poll_opened` in `ui/desktop/mac/desktop_mac.m`; the clipboard's
+Written without a Mac, so expect mistakes: several windows in one program (each email has its own, `scrittoapp/windows.blood`); `bring_forward`, `open_file`, `start` and `poll_opened` in `ui/desktop/mac/desktop_mac.m`; the clipboard's
 other types and dropped files in `ui/mac/shell_mac.m` (look for "Scritto's, not Blood's").
 
 - Copy formatted text to and from Mail, Pages and a browser. Paste a screenshot and a file from the Finder.

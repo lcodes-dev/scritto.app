@@ -100,7 +100,7 @@ fn show_demo(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>)
     scope {
         let choosing = fork { chooser.work() }
         show(set, mut sh, mut scene, mut s, chooser) { mut s, files, _ =>
-            s.heard = []
+            for msg in std.mem.take(mut s.heard) { if msg is .WriteEmail { s.to_open.push(screens.EmailToOpen { draft: core.DraftScreen { draft_id: "new", ..core.DraftScreen.default() }, is_new: true }) } }
             for (name, data) in files {
                 s.writing.draft.attachments.push(core.DraftAttachment { attachment_id: "new-${s.writing.draft.attachments.len()}-$name", size_label: core.size_label(data.len().to_i64()), file_name: name.clone() })
             }
