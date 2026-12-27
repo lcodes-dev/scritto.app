@@ -1,0 +1,44 @@
+namespace smtp
+
+test "an email arrives as it was written" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let server = fakeservers.SmtpServer.start()?
+        defer server.close()
+        scope {
+            let serving = fork { server.serve() }
+            defer serving.cancel()
+            let client = sign_in("127.0.0.1", server.port, "me@example.com", .Password { text: fakeservers.MAIL_PASSWORD })?
+            defer client.quit()
+            let email = "Subject: Hi\r\n\r\n.A line that starts with a dot\r\n.\r\nThe end"
+            client.send("me@example.com", ["anna@example.com", "marco@example.com"], std.bytes.of_str(email))?
+            let received = server.received_emails()
+            assert received.len() == 1
+            assert received[0].recipients == ["anna@example.com", "marco@example.com"]
+            assert received[0].data == "$email\r\n"
+            // No address may add a command.
+            let sent: Option<()> = try client.send("me@example.com", ["a@b.example>\r\nRCPT TO:<c@d.example"], [])
+            assert sent is .None
+        }
+    }
+}
+
+test "a wrong password is refused" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let server = fakeservers.SmtpServer.start()?
+        defer server.close()
+        scope {
+            let serving = fork { server.serve() }
+            defer serving.cancel()
+            let problem = try {
+                sign_in("127.0.0.1", server.port, "me@example.com", .Password { text: "wrong" })?.quit()
+                ""
+            } catch { Error.Refused { code, text } => "$code $text", _ => ? }
+            assert problem == "535 wrong password"
+        }
+    }
+}
+
+test "lines get their ends and dots" {
+    assert std.text.from_utf8_lossy(with_dots(std.bytes.of_str("a\n.b\r\n"))) == "a\r\n..b\r\n.\r\n"
+    assert std.text.from_utf8_lossy(with_dots([])) == ".\r\n"
+}

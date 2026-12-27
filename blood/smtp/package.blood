@@ -1,0 +1,8 @@
+/// Sends emails to the account's server. From the SMTP part of go/core/outbox.go and Go's net/smtp.
+Package {
+    name: "smtp"
+    caps: [.Fs, .Net, .Clock, .Random]
+    test_caps: [.Stdio, .Env, .Scheduler]
+    deps: [Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }]
+    test_deps: [Dep { name: "fakeservers", caps: [.Fs, .Net, .Clock, .Random] }]
+}

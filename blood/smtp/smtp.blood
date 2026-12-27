@@ -1,0 +1,180 @@
+/// Sends an email:
+///
+///     let client = smtp.sign_in("smtp.example.com", 587, "me@example.com", smtp.Secret.Password { text: password })?
+///     defer client.quit()
+///     client.send("me@example.com", ["anna@example.com"], raw_email)?
+namespace smtp
+
+/// How long the server may take to answer.
+const STEP_LIMIT: u64 = 30 * connection.SECOND
+/// How long sending an email with big attachments may take.
+const EMAIL_LIMIT: u64 = 900 * connection.SECOND
+
+pub struct Client { priv c: connection.Connection, priv extensions: Vec<str> = [] }
+
+@derive(Eq, Show)
+pub enum Error {
+    /// The server said no.
+    Refused { code: u64, text: str }
+    /// The server can't make this connection secure.
+    NoStartTls
+    /// An address with a line end or a bracket in it.
+    BadAddress { address: str }
+    /// The server sent something that isn't SMTP.
+    Unreadable
+}
+
+/// The error for the person, as one sentence.
+pub fn Error.explained(e: Error, host: str, port: u16) -> str {
+    match e {
+        .Refused { code, text } => "$host didn't send it: $code $text"
+        .NoStartTls => "$host doesn't offer STARTTLS on port $port, so Scritto won't send the password there."
+        .BadAddress { address } => "Check the addresses: $address"
+        .Unreadable => "$host sent an answer Scritto can't read."
+    }
+}
+
+pub enum Secret {
+    Password { text: str }
+    /// A token from signing in in the browser (Gmail, Outlook).
+    AccessToken { text: str }
+}
+
+/// Connects and signs in, with TLS from the start on port 465 and with STARTTLS, which the server must offer, on other
+/// ports. A server on this computer is reached without TLS, see `connection.is_on_this_computer`.
+pub fn sign_in(host: str, port: u16, user_name: str, secret: Secret) -> Client needs { connection.Internet } fails { connection.Error, Error } {
+    let client = Client { c: connection.open(host, port, STEP_LIMIT)? }
+    errdefer client.close()
+    let is_here = connection.is_on_this_computer(host)
+    let starts_later = port != 465 && !is_here
+    if !starts_later && !is_here { client.c.secure(host, connection.Trust {})? }
+    let _ = client.answer(220)?
+    client.greet()?
+    if starts_later {
+        if client.extension("STARTTLS") is .None { fail .NoStartTls }
+        let _ = client.ask("STARTTLS", 220)?
+        client.c.secure(host, connection.Trust {})?
+        // What the server offered before it was secure doesn't count.
+        client.greet()?
+    }
+    client.authenticate(user_name, secret)?
+    client
+}
+
+/// Says hello, and keeps what the server can do.
+priv fn Client.greet(mut client: Client) needs { connection.Traffic } fails { connection.Error, Error } {
+    client.extensions = client.ask("EHLO localhost", 250)?.upper().split("\n")
+}
+
+/// The words after an extension's name, or `None` when the server doesn't have it.
+priv fn Client.extension(client: Client, name: str) -> Option<str> {
+    for line in client.extensions {
+        if line == name { return .Some("") }
+        if line.starts_with("$name ") { return .Some(line[(name.len() + 1)..].clone()) }
+    }
+    .None
+}
+
+/// Signs in with a token, or else with PLAIN, or LOGIN when the server only offers that.
+priv fn Client.authenticate(mut client: Client, user_name: str, secret: Secret) needs { connection.Traffic } fails { connection.Error, Error } {
+    match secret {
+        .AccessToken { text } => {
+            let (code, explanation) = client.ask_any("AUTH XOAUTH2 ${base64("user=$user_name\u{1}auth=Bearer $text\u{1}\u{1}")}")?
+            // The server explains a refused token. An empty answer ends the exchange.
+            if code == 334 { let _ = client.ask("", 235)? } else if code != 235 { fail Error.Refused { code, text: explanation } }
+        }
+        .Password { text } => {
+            let offered = (client.extension("AUTH") ?? "").split_whitespace()
+            if offered.is_empty() || offered.contains("PLAIN") {
+                let _ = client.ask("AUTH PLAIN ${base64("\u{0}$user_name\u{0}$text")}", 235)?
+                return
+            }
+            let _ = client.ask("AUTH LOGIN", 334)?
+            let _ = client.ask(base64(user_name), 334)?
+            let _ = client.ask(base64(text), 235)?
+        }
+    }
+}
+
+priv fn base64(text: str) -> str { std.enc.base64_str(text, .Standard) }
+
+/// Hands an email to the server for all recipients.
+pub fn Client.send(mut client: Client, from: str, recipients: [str], email: [u8]) needs { connection.Traffic } fails { connection.Error, Error } {
+    check_address(from)?
+    for r in recipients { check_address(r)? }
+    let options = if client.extension("8BITMIME") is .Some(_) { " BODY=8BITMIME" } else { "" }
+    if client.extension("SMTPUTF8") is .Some(_) { options.push(" SMTPUTF8") }
+    let _ = client.ask("MAIL FROM:<$from>$options", 250)?
+    for r in recipients { let _ = client.ask("RCPT TO:<$r>", 250)? }
+    let _ = client.ask("DATA", 354)?
+    client.c.set_time_limit(.Some(EMAIL_LIMIT))
+    client.c.write(with_dots(email))?
+    let _ = client.answer(250)?
+}
+
+priv fn check_address(address: str) fails { Error } {
+    let bytes: [u8] = address
+    for b in bytes { if b < ' ' || b == '<' || b == '>' { fail Error.BadAddress { address: address.clone() } } }
+}
+
+/// The email as DATA takes it: each line ends in CR LF, a line that starts with a dot gets another one, and a line with
+/// only a dot ends it.
+fn with_dots(email: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(email.len() + email.len() / 50 + 8)
+    let starts_line = true
+    for i in 0..email.len() {
+        let b = email[i]
+        if starts_line && b == '.' { out.push_byte('.') }
+        if b == '\n' && (i == 0 || email[i - 1] != '\r') { out.push_byte('\r') }
+        out.push_byte(b)
+        starts_line = b == '\n'
+    }
+    if !starts_line { out.push_str("\r\n") }
+    out.push_str(".\r\n")
+    out.into_vec()
+}
+
+/// Says goodbye and closes the connection.
+pub fn Client.quit(move client: Client) needs { connection.Traffic } {
+    // The email is sent already, so the answer doesn't matter.
+    let _: Option<str> = try client.ask("QUIT", 221)
+    client.close()
+}
+
+priv fn Client.close(move client: Client) needs { connection.Traffic } {
+    let Client { c, .. } = move client
+    c.close()
+}
+
+/// Sends a line and returns the text of the answer, which must have this code.
+priv fn Client.ask(mut client: Client, line: str, code: u64) -> str needs { connection.Traffic } fails { connection.Error, Error } {
+    client.c.set_time_limit(.Some(STEP_LIMIT))
+    client.c.write("$line\r\n")?
+    client.answer(code)?
+}
+
+priv fn Client.ask_any(mut client: Client, line: str) -> (u64, str) needs { connection.Traffic } fails { connection.Error, Error } {
+    client.c.set_time_limit(.Some(STEP_LIMIT))
+    client.c.write("$line\r\n")?
+    client.any_answer()?
+}
+
+priv fn Client.answer(mut client: Client, expected: u64) -> str needs { connection.Traffic } fails { connection.Error, Error } {
+    let (code, text) = client.any_answer()?
+    // 251: the server passes it on to another address.
+    if code != expected && !(expected == 250 && code == 251) { fail Error.Refused { code, text } }
+    text
+}
+
+/// An answer's code and its lines: "250-first", then "250 last".
+priv fn Client.any_answer(mut client: Client) -> (u64, str) needs { connection.Traffic } fails { connection.Error, Error } {
+    let lines: Vec<str> = []
+    while lines.len() < 1000 {
+        let line = client.c.read_line(10_000)?
+        if line.len() < 3 { break }
+        let code = std.num.parse_u64(std.text.from_utf8_lossy(line.view_of()[0..3])) ?? { break }
+        lines.push(std.text.from_utf8_lossy(line.view_of()[std.num.min(4, line.len())..]))
+        if line.len() == 3 || line[3] != '-' { return (code, std.text.join(lines, "\n")) }
+    }
+    fail .Unreadable
+}
