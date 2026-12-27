@@ -22,8 +22,9 @@ rm "$folder/fonts/make_fonts.py"
 cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf "$folder/fonts/"
 cp /usr/share/doc/fonts-noto-color-emoji/copyright "$folder/fonts/NotoColorEmoji-license.txt"
 cp /usr/share/doc/fonts-dejavu-core/copyright "$folder/fonts/DejaVuSansMono-license.txt"
-# Until core is joined to the window, it shows the example mail.
-cp demo/02-overview/overview.json "$folder/demo.json"
+# Claude Code and Codex start this one, next to the app, to talk to it.
+blood build scrittomcp.main --release -o "$folder/scritto-mcp"
+strip "$folder/scritto-mcp"
 cp "$here"/{install.sh,scritto-blood,app.scritto.blood.desktop} "$folder/"
 cp ../packaging/linux/app.scritto.mail.svg "$folder/app.scritto.blood.svg"
 tar -C "$work" -czf "$out/$name.tar.gz" "$name"

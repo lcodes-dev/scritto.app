@@ -1,7 +1,32 @@
 # The app's pages
 
-`screens` holds the pages, `scrittoapp` the program. The pages show demo data for now: what the Go app's window held
-when each picture in `reference/go-app/` was taken.
+`screens` holds the pages, `scrittoapp` the program, which joins them to `core`. `--demo` shows what the Go app's window held
+when each picture in `reference/go-app/` was taken; without it the app opens a profile.
+
+## How the pages and `core` are joined
+
+A page draws `State` and changes it, and never touches the database. Between two frames `scrittoapp` does the rest:
+
+- `State.heard` holds what the person did. `Desk.hear` in `presses.blood` saves it with `core`.
+- What is typed in something open is saved after a pause of 0.6 seconds, or at once when it closes: `State.edited` says what is
+  open, and `Desk.save_edits` saves what changed.
+- After a change, by the person or the background loops, `Desk.read` in `reading.blood` reads the page again.
+  `screens/showing.blood` puts it in the window and keeps what the person is typing, the find field and the selection.
+- What takes long (signing in, services, remote pictures) is an `Errand`, done by one of four tasks. Its `Answer` comes back to
+  `answers.blood`.
+
+To add something: a message in `screens`, an arm in `presses.blood` and, when it takes long, an errand.
+
+## Try it on a made-up mailbox
+
+`desk_tests.blood` runs all of this against the fake servers. To look at it, give a profile that isn't the person's and a file
+for its key, and take pictures after some steps:
+
+```sh
+scrittoapp --profile /tmp/profile --key-file /tmp/key --click 60,150 --picture /tmp/inbox.png
+```
+
+Without `--profile` the app uses the person's own folder ("Scritto Blood", or `scritto-blood` on Linux). It never opens the Go app's.
 
 ## Compare with the Go app
 
@@ -35,9 +60,7 @@ Then copy `/tmp/demo` to `blood/demo`.
 
 ## Types
 
-A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…). `screens` has a type of its own only for
-what `core` can't give as the Go app's JSON yet: the sidebar, the licence, items of GitHub, Jira and Linear, drafts,
-filters and what an action answers. Change those to `core`'s when the pages show real data.
+A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 
 ## Pages
 
