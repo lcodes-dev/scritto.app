@@ -1,0 +1,262 @@
+/// Connections import the person's open work from GitHub, Jira, Linear and Todoist into To-do. Each item becomes a
+/// to-do; an item that is no longer open there is ticked off here. Work on the items goes back: see work_items.blood.
+/// From go/core/connections.go.
+namespace core
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ConnectionsScreen {
+    pub connected: Vec<ConnectionRow>
+    pub services_to_add: Vec<ServiceToAdd>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ConnectionRow {
+    pub connection_id: str
+    pub service: str
+    pub name: str
+    pub imports: str
+    /// "3 open items · synced 09:41"
+    pub detail: str
+    /// What went wrong in the last sync; "" when it worked.
+    pub sync_problem: str
+    /// One of the demo's, which never syncs.
+    pub is_demo: bool
+    /// It can only read, so ticks and comments can't go back until the person signs in again.
+    pub needs_sign_in: bool
+    /// The sign-in ended or the token was refused, so nothing syncs until it's connected again.
+    pub needs_reconnecting: bool
+    /// It reconnects by signing in in the browser; otherwise with a new token.
+    pub can_sign_in: bool
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ServiceToAdd {
+    pub service: str
+    pub name: str
+    pub imports: str
+    pub token_page: str
+    /// Jira asks for the site and the account's email address too.
+    pub needs_site: bool
+    /// It connects by signing in in the browser, with the token as the other way.
+    pub can_sign_in: bool
+}
+
+pub struct NewConnection {
+    pub service: str
+    pub token: str
+    /// The Jira site, as https://studio.atlassian.net; "" for the service's own address.
+    pub server_address: str = ""
+    /// The Jira account's email address; "" for the others.
+    pub user_name: str = ""
+}
+
+struct Connection {
+    id: str
+    service: str
+    server_address: str
+    user_name: str
+}
+
+/// The demo's connections never sync, and their items can't be changed.
+fn Connection.is_demo(c: Connection) -> bool { c.server_address == "demo" }
+
+fn read_connections_screen(db: native.Database, now: Now) -> ConnectionsScreen needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
+    let connected: Vec<ConnectionRow> = []
+    let rows = db.rows(
+        "SELECT id, service, synced_at, coalesce(sync_problem, ''),
+                (SELECT count(*) FROM todos WHERE connection_id = connections.id AND done_at IS NULL AND deleted_at IS NULL), server_address = 'demo'
+         FROM connections ORDER BY created_at"
+        []
+    )?
+    for row in rows {
+        let service = service_with_id(row.text(1))?
+        let id = row.text(0)
+        let sync_problem = row.text(3)
+        let is_demo = row.bool(5)
+        let needs_reconnecting = !is_demo && needs_reconnecting(sync_problem)
+        connected.push(ConnectionRow {
+            connection_id: id
+            service: service.id
+            name: service.name
+            imports: service.imports
+            detail: match row.optional_int(2) {
+                .Some(synced_at) => "${counted(row.int(4), "open item", "open items")} · synced ${now.short_time_label(synced_at)}"
+                .None => "Not synced yet"
+            }
+            sync_problem
+            is_demo
+            needs_sign_in: !is_demo && !needs_reconnecting && !can_write_with(service.id, id)
+            needs_reconnecting
+            can_sign_in: can_sign_in_to(service.id)
+        })
+    }
+    ConnectionsScreen {
+        services_to_add: [ServiceToAdd {
+            service: service.id.clone()
+            name: service.name.clone()
+            imports: service.imports.clone()
+            token_page: service.token_page.clone()
+            needs_site: service.api_address == ""
+            can_sign_in: can_sign_in_to(service.id)
+        } for service in SERVICES if !std.slice.any(connected, { row => row.service == service.id })]
+        connected
+    }
+}
+
+fn read_connection(db: native.Database, id: str) -> Connection needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let found = db.first("SELECT service, server_address, user_name FROM connections WHERE id = ?1", [.Text(id.clone())])?
+    let row = found ?? fail Problem { text: "This connection was removed." }
+    Connection { id: id.clone(), service: row.text(0), server_address: row.text(1), user_name: row.text(2) }
+}
+
+/// The connections to sync: all but the demo's.
+fn connections_to_sync(db: native.Database) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    db.texts("SELECT id FROM connections WHERE server_address != 'demo' ORDER BY created_at", [])?
+}
+
+/// Where the service's API is for this new connection.
+priv fn NewConnection.address(new: NewConnection) -> str fails { Problem } {
+    let service = service_with_id(new.service)?
+    let typed = mailmessage.trimmed(new.server_address)
+    while typed.ends_with("/") { typed = typed[0..typed.len() - 1].clone() }
+    let address = if typed == "" { service.api_address } else { typed }
+    if address == "" { fail Problem { text: "Type your ${service.name} site's address." } }
+    if address.starts_with("http://") || address.starts_with("https://") { address } else { "https://$address" }
+}
+
+/// Checks the token by importing the open items, then keeps the connection.
+fn add_connection(db: native.Database, new: NewConnection, now: Now)
+    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let token = mailmessage.trimmed(new.token)
+    add_connection_with(db, new, token, token, now)?
+}
+
+/// Imports with `token`, then keeps the connection with `secret`.
+fn add_connection_with(db: native.Database, new: NewConnection, token: str, secret: str, now: Now)
+    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let address = new.address()?
+    let user_name = mailmessage.trimmed(new.user_name)
+    let items = fetch_open_items(ServiceApi.new(new.service, address, user_name, token))?
+    let id = Ids.next()
+    Secrets.save(id, secret)?
+    db.run(
+        "INSERT INTO connections (id, service, server_address, user_name, created_at) VALUES (?1, ?2, ?3, ?4, ?5)"
+        [.Text(id.clone()), .Text(new.service.clone()), .Text(address), .Text(user_name), .Int(now.unix)]
+    )?
+    keep_imported_todos(db, id, items, now)?
+    record_connection_sync(db, id, .None, now)?
+}
+
+/// Gives the connection a new token, once it imports with it, and syncs it.
+fn reconnect_with_token(db: native.Database, id: str, token: str, now: Now)
+    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let connection = read_connection(db, id)?
+    let token = mailmessage.trimmed(token)
+    let _ = fetch_open_items(connection.api_with(token))?
+    Secrets.save(id, token)?
+    sync_connection(db, id, now)?
+}
+
+/// Removes the connection and the to-dos it imported.
+fn remove_connection(db: native.Database, id: str) needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
+    db.run("DELETE FROM connections WHERE id = ?1", [.Text(id.clone())])?
+    Secrets.remove(id)?
+}
+
+/// Sends what waits and imports the open items again; what went wrong is kept on the connection too.
+fn sync_connection(db: native.Database, id: str, now: Now)
+    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let connection = read_connection(db, id)?
+    let items = try {
+        send_what_waits(db, id, now)?
+        fetch_open_items(connection_api(db, connection, now)?)?
+    } catch {
+        Problem { text } => {
+            record_connection_sync(db, id, .Some(text.clone()), now)?
+            fail Problem { text }
+        }
+        Unreachable { service_name } => {
+            record_connection_sync(db, id, .Some(Unreachable { service_name: service_name.clone() }.text()), now)?
+            fail Unreachable { service_name }
+        }
+        _ => ?
+    }
+    keep_imported_todos(db, id, items, now)?
+    record_connection_sync(db, id, .None, now)?
+}
+
+/// Sends what the person did to the connection's items while it couldn't be sent: ticks and comments.
+fn send_what_waits(db: native.Database, id: str, now: Now)
+    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let connection = read_connection(db, id)?
+    let api = connection_api(db, connection, now)?
+    if connection.service == "todoist" { send_ticks(db, api, id)? }
+    send_waiting_comments(db, api, id)?
+}
+
+/// Tells Todoist which of its tasks the person ticked off, or brought back, here.
+priv fn send_ticks(db: native.Database, api: ServiceApi, id: str) needs { native.Sqlite, http.Call } fails { native.SqlError, Problem, Unreachable } {
+    for row in db.rows("SELECT id, imported_id, imported_state_to_send FROM todos WHERE connection_id = ?1 AND imported_state_to_send IS NOT NULL", [.Text(id.clone())])? {
+        let state = row.text(2)
+        let _ = api.send(.Post, "/api/v1/tasks/${row.text(1)}/${if state == "open" { "reopen" } else { "close" }}", .Null)?
+        db.run(
+            "UPDATE todos SET imported_state_to_send = NULL WHERE id = ?1 AND imported_state_to_send = ?2"
+            [.Text(row.text(0)), .Text(state)]
+        )?
+    }
+}
+
+/// A tick or a comment waits to be sent to a service.
+fn something_waits_for_a_service(db: native.Database) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    db.int("SELECT EXISTS (SELECT 1 FROM todos WHERE imported_state_to_send IS NOT NULL) OR EXISTS (SELECT 1 FROM waiting_comments)", [])? == 1
+}
+
+fn record_connection_sync(db: native.Database, id: str, problem: Option<str>, now: Now) needs { native.Sqlite } fails { native.SqlError } {
+    db.run(
+        "UPDATE connections SET sync_problem = ?2, synced_at = CASE WHEN ?2 IS NULL THEN ?3 ELSE synced_at END WHERE id = ?1"
+        [.Text(id.clone()), native.Value.from_text(problem), .Int(now.unix)]
+    )?
+}
+
+/// Makes the connection's to-dos match the items open in the service.
+fn keep_imported_todos(db: native.Database, id: str, items: [ImportedItem], now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let transaction = db.begin()?
+    defer transaction.end()
+    let existing = db.rows("SELECT imported_id, id FROM todos WHERE connection_id = ?1", [.Text(id.clone())])?
+    for item in items {
+        if existing.find_index({ row => row.text(0) == item.imported_id }) is .Some(i) {
+            db.run(
+                "UPDATE todos SET title = ?2, imported_address = ?3, imported_label = ?4, due_on = coalesce(?5, due_on), imported_kind = ?6
+                 WHERE id = ?1"
+                [.Text(existing[i].text(1)), .Text(item.title.clone()), .Text(item.address.clone()), .Text(item.label.clone()), native.Value.from_text(item.due_on), .Text(item.kind.clone())]
+            )?
+            continue
+        }
+        db.run(
+            "INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label, imported_kind, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
+            [
+                .Text(Ids.next()), .Text(item.title.clone()), native.Value.from_text(item.due_on), .Text(id.clone()), .Text(item.imported_id.clone())
+                .Text(item.address.clone()), .Text(item.label.clone()), .Text(item.kind.clone()), .Int(now.unix)
+            ]
+        )?
+    }
+    for row in existing {
+        let imported_id = row.text(0)
+        if std.slice.any(items, { item => item.imported_id == imported_id }) { continue }
+        // One brought back here is open again once Todoist is told.
+        db.run(
+            "UPDATE todos SET done_at = ?2 WHERE id = ?1 AND done_at IS NULL AND imported_state_to_send IS NULL"
+            [.Text(row.text(1)), .Int(now.unix)]
+        )?
+    }
+    transaction.commit()?
+}

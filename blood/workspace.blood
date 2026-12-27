@@ -23,4 +23,7 @@ Workspace {
         "scrittoapp"
         "smtp"
     ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+    ]
 }

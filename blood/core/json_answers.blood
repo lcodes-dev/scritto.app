@@ -1,0 +1,71 @@
+/// Reading other programs' JSON, of which only some fields matter. From go/core/json_helpers.go.
+namespace core
+
+/// What a path of names and positions leads to, as "fields.status.name" or "errors.0.message"; null when something
+/// on the way is missing.
+fn json_at(value: std.json.Value, path: str) -> std.json.Value {
+    let found: view std.json.Value = value
+    for step in path.split(".") {
+        let next = match digits(step) {
+            .Some(position) if found.is_array() => found.at_view(position.to_u64())
+            _ => found.get_view(step)
+        }
+        found = next ?? return .Null
+    }
+    found.to_owned()
+}
+
+/// The text at the path; a number or true as it's written, and "" when it's missing.
+fn json_text(value: std.json.Value, path: str) -> str {
+    let found = json_at(value, path)
+    if found.is_null() { "" } else { found.as_str() ?? found.encode() }
+}
+
+fn json_number(value: std.json.Value, path: str) -> i64 { json_at(value, path).as_i64() ?? 0 }
+
+fn json_is_true(value: std.json.Value, path: str) -> bool { json_at(value, path).as_bool() ?? false }
+
+fn json_list(value: std.json.Value, path: str) -> Vec<std.json.Value> { json_items(json_at(value, path)) }
+
+fn json_items(list: std.json.Value) -> Vec<std.json.Value> {
+    if !list.is_array() { return [] }
+    [list.at(i) ?? std.json.Value.Null for i in 0..list.len()]
+}
+
+/// The day of a date or a date and time: "2026-12-24".
+fn json_day(value: std.json.Value, path: str) -> Option<str> {
+    let text = json_at(value, path).as_str() ?? ""
+    if text.len() < 10 { .None } else { .Some(first_characters(text, 10)) }
+}
+
+/// The moment of "2026-12-24T08:00:00Z" or of Jira's "2026-12-24T08:00:00.000+0100", in Unix seconds; 0 for anything else.
+fn json_moment(value: std.json.Value, path: str) -> i64 {
+    let text = json_text(value, path)
+    let n = text.len()
+    let is_jira = n > 5 && (text[n - 5..n - 4] == "+" || text[n - 5..n - 4] == "-")
+    let written = if is_jira { "${text[0..n - 2]}:${text[n - 2..]}" } else { text }
+    let moment = std.time.parse_rfc3339(written) ?? return 0
+    moment.ns.div_floor(1_000_000_000)
+}
+
+/// An object of texts, such as {"body": "On it"}.
+fn json_object(fields: [(str, str)]) -> std.json.Value {
+    let object = std.json.object()
+    for (name, text) in fields { object.push(name, .Str { value: text.clone() }) }
+    object.finish()
+}
+
+fn json_of_list(items: [std.json.Value]) -> std.json.Value {
+    let list = std.buf.new<std.json.Value>()
+    for item in items { list.push(item.clone()) }
+    .List { items: list }
+}
+
+test "a path reads fields and list items" {
+    let answer = std.json.Value.parse(r#"{"errors": [{"message": "Not now", "code": 12, "at": "1970-01-02T01:00:00.000+0100"}]}"#)?
+    assert json_text(answer, "errors.0.message") == "Not now"
+    assert json_text(answer, "errors.0.code") == "12"
+    assert json_text(answer, "errors.1.message") == ""
+    assert json_day(answer, "errors.0.at") == .Some("1970-01-02")
+    assert json_moment(answer, "errors.0.at") == DAY
+}

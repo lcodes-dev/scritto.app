@@ -13,7 +13,7 @@ import (
 
 // What the calendar, to-dos, notes and connections answer to made-up input, for the tests of the Blood port.
 
-func pick(random *rand.Rand, from ...string) string { return from[random.IntN(len(from))] }
+func pick[Value any](random *rand.Rand, from ...Value) Value { return from[random.IntN(len(from))] }
 
 // answersIn collects the answers of one file.
 type answersIn struct {

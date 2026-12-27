@@ -1,0 +1,181 @@
+/// GitHub's issues and pull requests on their own page. From go/core/work_items.go.
+namespace core
+
+struct GithubItem {
+    /// "studio/kiko-shop"
+    repository: str
+    number: str
+}
+
+/// From https://github.com/studio/kiko-shop/issues/231, or a pull request's address.
+fn GithubItem.at(address: str) -> GithubItem fails { Problem } {
+    let parts = (std.text.split_once(address, "github.com/") ?? fail not_on_github()).after.split("/")
+    if parts.len() < 4 || (parts[2] != "issues" && parts[2] != "pull") { fail not_on_github() }
+    let number = parts[3].split("#")[0].split("?")[0].clone()
+    if parts[0] == "" || parts[1] == "" || number == "" { fail not_on_github() }
+    GithubItem { repository: "${parts[0]}/${parts[1]}", number }
+}
+
+priv fn not_on_github() -> Problem { Problem { text: "This item's address isn't a GitHub issue or pull request." } }
+
+/// "kiko-shop#231"
+priv fn GithubItem.label(item: GithubItem) -> str { "${after_last_slash(item.repository)}#${item.number}" }
+
+fn GithubItem.issue_path(item: GithubItem) -> str { "/repos/${item.repository}/issues/${item.number}" }
+
+priv fn GithubItem.pull_path(item: GithubItem) -> str { "/repos/${item.repository}/pulls/${item.number}" }
+
+priv const PAGE: str = "?per_page=100"
+
+fn fetch_github_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
+    let at = GithubItem.at(imported.address)?
+    let me = json_text(api.get("/user")?, "login")
+    let issue = api.get(at.issue_path())?
+    let comments = api.get("${at.issue_path()}/comments$PAGE")?
+    let is_pull_request = !json_at(issue, "pull_request").is_null()
+    let is_open = json_text(issue, "state") == "open"
+    let item = WorkItem {
+        heading: at.label()
+        label: at.label()
+        title: json_text(issue, "title")
+        address: imported.address.clone()
+        is_open
+        can_close: is_open
+        entries: [github_entry(issue, me, if is_pull_request { "opened this pull request" } else { "opened this issue" }, "created_at")]
+    }
+    for comment in json_items(comments) { item.entries.push(github_entry(comment, me, "commented", "created_at")) }
+    if is_pull_request {
+        add_pull_request(mut item, api, at, me)?
+        return item
+    }
+    item.facts.push(github_state_fact(is_open, false, false))
+    if has_login(json_list(issue, "assignees"), me) { item.facts.push(WorkItemFact { icon: "person", text: "Assigned to you" }) }
+    for tag in json_list(issue, "labels") { item.facts.push(WorkItemFact { icon: "tag", text: json_text(tag, "name") }) }
+    item
+}
+
+priv fn github_entry(written: std.json.Value, me: str, verb: str, moment: str) -> WorkItemEntry {
+    WorkItemEntry { author: github_author(written, me), verb: verb.clone(), at: json_moment(written, moment), body: mailmessage.trimmed(json_text(written, "body")) }
+}
+
+priv fn github_author(written: std.json.Value, me: str) -> str {
+    let login = json_text(written, "user.login")
+    if login == me { "You" } else { login }
+}
+
+priv fn has_login(people: [std.json.Value], me: str) -> bool { std.slice.any(people, { person => json_text(person, "login") == me }) }
+
+priv fn github_state_fact(is_open: bool, is_merged: bool, is_draft: bool) -> WorkItemFact {
+    if is_merged { WorkItemFact { icon: "dot", text: "Merged" } }
+    else if !is_open { WorkItemFact { icon: "dot", text: "Closed" } }
+    else if is_draft { WorkItemFact { icon: "dot", text: "Draft" } }
+    else { WorkItemFact { icon: "dot", text: "Open", tone: "good" } }
+}
+
+/// Adds a pull request's reviews, checks, changes and, when it can be merged now, the choice of how.
+priv fn add_pull_request(mut item: WorkItem, api: ServiceApi, at: GithubItem, me: str) needs { http.Call } fails { Problem, Unreachable } {
+    let pull = api.get(at.pull_path())?
+    let approved_by = add_reviews(mut item.entries, json_items(api.get("${at.pull_path()}/reviews$PAGE")?), me)
+    let is_draft = json_is_true(pull, "draft")
+    item.facts.push(github_state_fact(item.is_open, json_is_true(pull, "merged"), is_draft))
+    if has_login(json_list(pull, "requested_reviewers"), me) { item.facts.push(WorkItemFact { icon: "eye", text: "Review requested from you" }) }
+    let checks = checks_fact(json_list(api.get("/repos/${at.repository}/commits/${json_text(pull, "head.sha")}/check-runs$PAGE")?, "check_runs"))
+    if checks is .Some(fact) { item.facts.push(fact.clone()) }
+    let base = json_text(pull, "base.ref")
+    let has_conflicts = json_at(pull, "mergeable").as_bool() == .Some(false) || json_text(pull, "mergeable_state") == "dirty"
+    let commits = json_number(pull, "commits")
+    item.changes = .Some(PullRequestChanges {
+        files: json_number(pull, "changed_files")
+        added: json_number(pull, "additions")
+        removed: json_number(pull, "deletions")
+        code_comments: json_number(pull, "review_comments")
+        address: "${item.address}/files"
+    })
+    if !item.is_open { return }
+
+    if has_conflicts { item.facts.push(WorkItemFact { icon: "warning", text: "Conflicts with $base" }) }
+    let author = github_author(pull, me)
+    let wants = if author == "You" { "want" } else { "wants" }
+    item.facts.push(WorkItemFact { icon: "branch", text: "$author $wants to merge ${counted(commits, "commit", "commits")} into $base" })
+
+    let waits_for: Vec<str> = []
+    if checks is .Some(fact) && fact.tone == "bad" { waits_for.push("the checks pass") }
+    if has_conflicts { waits_for.push("the conflict is fixed") }
+    if is_draft { waits_for.push("it's ready for review") }
+    if waits_for.len() == 0 && json_text(pull, "mergeable_state") == "blocked" { waits_for.push("the reviews and checks the repository asks for are done") }
+    if waits_for.len() > 0 {
+        item.problem = "It can be merged once ${std.text.join(waits_for, " and ")}, on GitHub."
+        return
+    }
+    let repository = api.get("/repos/${at.repository}")?
+    let summary: Vec<str> = []
+    if checks is .Some(fact) { summary.push(fact.text.clone()) }
+    if approved_by.len() > 0 { summary.push("Approved by ${std.text.join(approved_by, ", ")}") }
+    item.merge = .Some(MergeChoice {
+        question: "Merge ${item.label} into $base?"
+        branch: json_text(pull, "head.label")
+        commits
+        summary: if summary.len() == 0 { "" } else { "${std.text.join(summary, " · ")}." }
+        methods: merge_methods(repository)
+        can_delete_branch: json_text(pull, "head.repo.full_name") == at.repository
+        deletes_branch_itself: json_is_true(repository, "delete_branch_on_merge")
+    })
+}
+
+/// Adds the reviews among the comments, and gives who approved it.
+priv fn add_reviews(mut entries: Vec<WorkItemEntry>, reviews: [std.json.Value], me: str) -> Vec<str> {
+    let approved_by: Vec<str> = []
+    for review in reviews {
+        let entry = github_entry(review, me, "reviewed", "submitted_at")
+        match json_text(review, "state") {
+            "APPROVED" => {
+                entry.review = "Approved"
+                entry.review_tone = "good"
+                approved_by.push(entry.author.clone())
+            }
+            "CHANGES_REQUESTED" => {
+                entry.review = "Changes requested"
+                entry.review_tone = "bad"
+            }
+            "COMMENTED" => if entry.body == "" { continue }
+            _ => continue
+        }
+        entries.push(entry)
+    }
+    sort_entries_by_time(mut entries)
+    approved_by
+}
+
+/// How a commit's checks went; none when it has none.
+priv fn checks_fact(runs: [std.json.Value]) -> Option<WorkItemFact> {
+    let failures: i64 = 0
+    let is_running = false
+    for run in runs {
+        if json_text(run, "status") != "completed" { is_running = true }
+        else if is_word_of("failure|timed_out", json_text(run, "conclusion")) { failures += 1 }
+    }
+    if failures > 0 { .Some(WorkItemFact { icon: "failed", text: counted(failures, "check failed", "checks failed"), tone: "bad" }) }
+    else if is_running { .Some(WorkItemFact { icon: "later", text: "Checks running", tone: "warn" }) }
+    else if runs.len() > 0 { .Some(WorkItemFact { icon: "done", text: "Checks passed" }) }
+    else { .None }
+}
+
+/// The ways of merging the repository allows.
+priv fn merge_methods(repository: std.json.Value) -> Vec<str> {
+    let methods: Vec<str> = []
+    for (method, setting) in [("merge", "allow_merge_commit"), ("squash", "allow_squash_merge"), ("rebase", "allow_rebase_merge")] {
+        if json_at(repository, setting).as_bool() != .Some(false) { methods.push(method.clone()) }
+    }
+    methods
+}
+
+fn merge_github_pull_request(api: ServiceApi, at: GithubItem, method: str, deletes_branch: bool) needs { http.Call } fails { Problem, Unreachable } {
+    let pull = api.get(at.pull_path())?
+    let _ = api.send(.Put, "${at.pull_path()}/merge", json_object([("merge_method", method.clone()), ("sha", json_text(pull, "head.sha"))]))?
+    if deletes_branch && json_text(pull, "head.repo.full_name") == at.repository {
+        let path = "/repos/${at.repository}/git/refs/heads/"
+        std.url.encode_component(mut path, json_text(pull, "head.ref"))
+        // It's merged all the same when the branch can't be deleted.
+        let _ = api.send(.Delete, path, .Null) ?? .Null
+    }
+}
