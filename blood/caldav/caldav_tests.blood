@@ -1,0 +1,96 @@
+namespace caldav
+
+@derive(std.Json)
+struct RecordedAnswer { status: u16, body: str, location: str = "" }
+
+struct Recorded { left: std.Map<str, Vec<RecordedAnswer>>, requests: Vec<str> = [] }
+
+service RequestLog { fn requests() -> str }
+
+/// Answers each path with what was recorded for it in JSON: the first request gets the first answer, and the last one stays.
+layer RecordedServer(recorded: str): WebDav, RequestLog {
+    let state: std.sync.Mutex<Recorded> = recorded_state(recorded)
+
+    fn requests() -> str { state.with { mut s => std.text.join(s.requests, "\n") } }
+
+    fn send(request: Request) -> Answer fails { Error } {
+        let path = web_address(request.address)?.path
+        let body = std.text.join([word.clone() for word in request.body.replace("\n", " ").split(" ") if word != ""], " ")
+        let (_, authorization) = [header.clone() for header in request.headers if header.0 == "Authorization"][0].clone()
+        let answer: Option<RecordedAnswer> = state.with { mut s =>
+            s.requests.push("${request.method} $path $authorization $body")
+            let answers = s.left.get(path) ?? []
+            if answers.len() > 1 { s.left.put(path, answers[1..].to_vec()) }
+            answers.get_cloned(0)
+        }
+        let a = answer ?? return Answer { status: 404, status_text: "404 Not Found" }
+        Answer { status: a.status, status_text: "${a.status}", headers: if a.location == "" { [] } else { [("Location", a.location)] }, body: a.body }
+    }
+}
+
+priv fn recorded_state(recorded: str) -> std.sync.Mutex<Recorded> {
+    std.sync.Mutex.new(Recorded { left: std.json.decode<std.Map<str, Vec<RecordedAnswer>>>(recorded) ?? std.Map.new() })
+}
+
+/// The calendars and events of a server, one to a line.
+priv fn all_of(sign_in: SignIn) -> Vec<str> needs { WebDav } {
+    let lines: Vec<str> = []
+    try {
+        for c in read_calendars(find_calendar_home("https://service.test", sign_in)?, sign_in)? {
+            lines.push("${c.address}|${c.name}|${c.colour ?? ""}|${c.version}|${c.is_read_only}")
+        }
+    } catch { _ => lines.push("failed") }
+    try {
+        for e in read_events("https://service.test/calendars/me/work/", sign_in, "19700101T000000Z", "20270115T080000Z")? {
+            lines.push("${e.address}|${e.etag}|${e.calendar_text}")
+        }
+    } catch { _ => lines.push("failed") }
+    lines
+}
+
+test "calendars are found and read as in the Go app" {
+    provide { std.sys.Host } {
+        let report = answers.Report {}
+        for c in answers.read("core/calendar_servers")? {
+            provide { RecordedServer(c.ask[0]) } {
+                let lines = all_of(.Password { user_name: "me", password: "è" })
+                lines.push(new_event_address("https://service.test${c.ask[1]}", c.ask[2])?)
+                report.compare(c, [std.text.join(lines, "\n"), RequestLog.requests()])
+            }
+        }
+        report.check()?
+    }
+}
+
+/// Answers one connection with `answer`, and gives what it was sent up to `until`.
+priv fn serve_once(listener: std.os.Fd, answer: str, lines: u64) -> str needs { connection.Traffic } fails { connection.Error } {
+    let c = connection.from_fd(std.sys.Net.accept(listener) ?? fail connection.Error.Closed, std.u64.MAX)?
+    defer c.close()
+    let asked: Vec<str> = []
+    for _ in 0..lines { asked.push(std.text.from_utf8_lossy(c.read_line(1000)?)) }
+    c.write(std.bytes.of_str(answer))?
+    std.text.join(asked, "\n")
+}
+
+test "answers arrive in one piece, in chunks or until the connection closes" {
+    provide { std.sys.Host, std.tasks.PoolTasks, WebDav.Live } {
+        let (listener, port) = fakeservers.listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        for (answer, body) in [
+            ("HTTP/1.1 207 Multi-Status\r\nContent-Length: 5\r\nETag: \"1\"\r\n\r\nhello and more", "hello")
+            ("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 207 Multi-Status\r\ntransfer-encoding: chunked\r\nETag: \"1\"\r\n\r\n3\r\nhel\r\nA;x=1\r\nlo, chunks\r\n0\r\n\r\n", "hello, chunks")
+            ("HTTP/1.0 207 Multi-Status\r\nETag: \"1\"\r\n\r\nto the end", "to the end")
+        ] {
+            scope {
+                let serving = fork { serve_once(listener, answer, 9)? }
+                let received: Option<Answer> = try WebDav.send(Request { method: "REPORT", address: "http://127.0.0.1:$port/a%20b?x=1", headers: [("Depth", "1\r\nEvil: 1")], body: "<a/>\r\n" })
+                let sent = serving.join()?
+                let got = received.get()?
+                assert got.status_text == "207 Multi-Status"
+                assert got.header("etag") == .Some("\"1\"")
+                assert got.body == body
+                assert sent == "REPORT /a%20b?x=1 HTTP/1.1\nHost: 127.0.0.1:$port\nUser-Agent: Scritto\nConnection: close\nContent-Length: 6\nDepth: 1Evil: 1\n\n<a/>\n"
+            }
+        }
+    }
+}

@@ -1,0 +1,129 @@
+namespace caldav
+
+pub struct Request {
+    pub method: str
+    pub address: str
+    /// Host, Content-Length and Connection are added.
+    pub headers: Vec<(str, str)>
+    pub body: str = ""
+}
+
+pub struct Answer {
+    pub status: u16
+    /// "403 Forbidden"
+    pub status_text: str
+    pub headers: Vec<(str, str)> = []
+    pub body: str = ""
+}
+
+pub fn Answer.header(a: Answer, name: str) -> Option<str> {
+    for (known, value) in a.headers { if std.text.eq_ignore_ascii_case(known, name) { return .Some(value.clone()) } }
+    .None
+}
+
+/// Sends one request and gives its answer, without following redirects.
+pub shareable service WebDav { fn send(request: Request) -> Answer fails { Error } }
+
+pub layer WebDav.Live: WebDav needs { connection.Internet } {
+    fn send(request: Request) -> Answer fails { Error } { send_over_internet(request)? }
+}
+
+priv const TIME_LIMIT: u64 = 120 * connection.SECOND
+priv const LONGEST_LINE: u64 = 64 * 1024
+priv const LONGEST_BODY: u64 = 64 * 1024 * 1024
+
+priv fn send_over_internet(request: Request) -> Answer needs { connection.Internet } fails { Error } {
+    let url = web_address(request.address)?
+    let port = url.port ?? if url.scheme == "https" { 443 } else { 80 }
+    try {
+        let c = connection.open(url.host, port, TIME_LIMIT)?
+        defer c.close()
+        if url.scheme == "https" { c.secure(url.host, connection.Trust {})? }
+        c.write(std.bytes.of_str(request.written(url)))?
+        read_answer(mut c)?
+    } catch { e => fail Error.Unreachable { why: e.explained(url.host, port) } }
+}
+
+/// Only http and https addresses with a host.
+fn web_address(address: str) -> std.url.Url fails { Error } {
+    let url = std.url.parse(address) ?? fail Error.NotAnAddress { address: address.clone() }
+    if (url.scheme != "http" && url.scheme != "https") || url.host == "" { fail Error.NotAnAddress { address: address.clone() } }
+    url
+}
+
+priv fn Request.written(request: Request, url: std.url.Url) -> str {
+    let host = match url.port { .Some(port) => "${url.host}:$port", .None => url.host.clone() }
+    let query = match url.query { .Some(query) => "?$query", .None => "" }
+    let text = "${request.method} ${url.path}$query HTTP/1.1\r\nHost: $host\r\nUser-Agent: Scritto\r\nConnection: close\r\nContent-Length: ${request.body.len()}\r\n"
+    // A line end in a value would start another header.
+    for (name, value) in request.headers { text.push("$name: ${value.replace("\r", "").replace("\n", "")}\r\n") }
+    text.push("\r\n")
+    text.push(request.body)
+    text
+}
+
+fn read_answer(mut c: connection.Connection) -> Answer needs { connection.Traffic } fails { connection.Error } {
+    loop {
+        let first = std.text.from_utf8_lossy(c.read_line(LONGEST_LINE)?)
+        let parts = std.text.split_once(first, " ") ?? fail unreadable()
+        let status = digits_at_start(parts.after) ?? fail unreadable()
+        if !parts.before.starts_with("HTTP/1.") || status > 999 { fail unreadable() }
+        let headers: Vec<(str, str)> = []
+        while headers.len() < 200 {
+            let line = std.text.from_utf8_lossy(c.read_line(LONGEST_LINE)?)
+            if line == "" { break }
+            let header = std.text.split_once(line, ":") ?? { continue }
+            headers.push((header.before, std.text.trim(header.after)))
+        }
+        // "100 Continue" comes before the answer.
+        if status < 200 { continue }
+        let answer = Answer { status: status.to_u16(), status_text: std.text.trim(parts.after), headers }
+        if status != 204 && status != 304 { answer.body = std.text.from_utf8_lossy(read_body(mut c, answer)?) }
+        return answer
+    }
+}
+
+priv fn read_body(mut c: connection.Connection, answer: Answer) -> Vec<u8> needs { connection.Traffic } fails { connection.Error } {
+    if (answer.header("Transfer-Encoding") ?? "").lower().contains("chunked") {
+        let body: Vec<u8> = []
+        loop {
+            // The size in hexadecimal, perhaps with an extension after ";".
+            let size = hexadecimal(std.text.from_utf8_lossy(c.read_line(LONGEST_LINE)?)) ?? fail unreadable()
+            if size == 0 { return body }
+            if body.len() + size > LONGEST_BODY { fail .TooLong }
+            body.push_bytes(c.read_exactly(size)?)
+            let _ = c.read_line(2)?
+        }
+    }
+    if answer.header("Content-Length") is .Some(length) {
+        let count = digits_at_start(length) ?? fail unreadable()
+        if count > LONGEST_BODY { fail .TooLong }
+        return c.read_exactly(count)?
+    }
+    // Everything until the server closes the connection.
+    let body: Vec<u8> = []
+    loop {
+        try { let _ = c.peek()? } catch { connection.Error.Closed => return body, _ => ? }
+        body.push_bytes(c.read_exactly(1)?)
+        if body.len() > LONGEST_BODY { fail .TooLong }
+    }
+}
+
+priv fn unreadable() -> connection.Error { .Io { what: "not an HTTP answer" } }
+
+priv fn digits_at_start(text: str) -> Option<u64> { number_at_start(text, 10) }
+priv fn hexadecimal(text: str) -> Option<u64> { number_at_start(text, 16) }
+
+/// None without a digit, or for a number no answer needs.
+priv fn number_at_start(text: str, base: u64) -> Option<u64> {
+    let number: u64 = 0
+    let count: u64 = 0
+    for c in std.bytes.of_str(text) {
+        let digit = "0123456789abcdef".find("${std.text.from_utf8_lossy([c]).lower()}") ?? base
+        if digit >= base { break }
+        number = number * base + digit
+        count += 1
+        if count > 15 { return .None }
+    }
+    if count == 0 { .None } else { .Some(number) }
+}

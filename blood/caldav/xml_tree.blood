@@ -1,0 +1,107 @@
+namespace caldav
+
+/// One element of an answer.
+struct Element {
+    namespace_: str
+    name: str
+    attributes: Vec<(str, str)> = []
+    children: Vec<Element> = []
+    /// Its own text, up to the first element inside it.
+    text: Option<str> = .None
+    /// As written, with its prefix, to match the end tag.
+    priv tag: str = ""
+    /// What each prefix stands for from here on.
+    priv prefixes: Vec<(str, str)> = []
+}
+
+priv const DEEPEST: u64 = 100
+
+/// The document as the only child of an element without a name. Fails for text that isn't well-formed.
+fn Element.read(text: str) -> Element fails { Error } {
+    let scanner = xml.Scanner.new()
+    // XML's line ends are \n, whatever the server sends.
+    scanner.push(std.bytes.of_str(text.replace("\r\n", "\n").replace("\r", "\n")))
+    scanner.finish()
+    let open: Vec<Element> = [Element { namespace_: "", name: "" }]
+    loop {
+        let step = scanner.next() ?? fail Error.Unreadable
+        let token = match step {
+            .Token { token } => token
+            .NeedMore | .Eof => break
+        }
+        let buffer = scanner.buffer()
+        match token.kind {
+            .StartTag => {
+                if open.len() > DEEPEST { fail Error.Unreadable }
+                open.push(Element.of_tag(token, buffer, open[open.len() - 1].prefixes))
+            }
+            .EmptyTag => {
+                let element = Element.of_tag(token, buffer, open[open.len() - 1].prefixes)
+                open[open.len() - 1].children.push(element)
+            }
+            .EndTag => {
+                let element = open.pop() ?? fail Error.Unreadable
+                if open.len() == 0 || element.tag != std.text.from_utf8_lossy(token.qualified(buffer)) { fail Error.Unreadable }
+                open[open.len() - 1].children.push(element)
+            }
+            .Text => add_text(mut open[open.len() - 1], xml.decode(token.content(buffer)))
+            .Cdata => add_text(mut open[open.len() - 1], std.text.from_utf8_lossy(token.content(buffer)))
+            .Comment | .Pi | .Declaration => ()
+        }
+    }
+    if open.len() != 1 { fail Error.Unreadable }
+    open.remove(0) ?? fail Error.Unreadable
+}
+
+priv fn add_text(mut element: Element, text: str) {
+    if element.children.len() == 0 { element.text = .Some("${element.text ?? ""}$text") }
+}
+
+priv fn Element.of_tag(token: xml.Token, buffer: [u8], prefixes: Vec<(str, str)>) -> Element {
+    let known = prefixes.clone()
+    let attributes: Vec<(str, str)> = []
+    let all = token.attrs(buffer)
+    while all.next(buffer) is .Some(attribute) {
+        let name = std.text.from_utf8_lossy(attribute.local(buffer))
+        let value = attribute.value(buffer)
+        let prefix = std.text.from_utf8_lossy(attribute.prefix(buffer))
+        if prefix == "xmlns" { known.insert(0, (name, value)) ?? () }
+        else if prefix == "" && name == "xmlns" { known.insert(0, ("", value)) ?? () }
+        else { attributes.push((name, value)) }
+    }
+    let prefix = std.text.from_utf8_lossy(token.prefix(buffer))
+    Element {
+        namespace_: value_named(known, prefix) ?? prefix
+        name: std.text.from_utf8_lossy(token.local(buffer))
+        attributes
+        tag: std.text.from_utf8_lossy(token.qualified(buffer))
+        prefixes: known
+    }
+}
+
+priv fn value_named(pairs: [(str, str)], name: str) -> Option<str> {
+    for (known, value) in pairs { if known == name { return .Some(value.clone()) } }
+    .None
+}
+
+fn Element.attribute(e: Element, name: str) -> str { value_named(e.attributes, name) ?? "" }
+
+fn Element.is(e: Element, namespace_: str, name: str) -> bool { e.namespace_ == namespace_ && e.name == name }
+
+fn Element.child(e: Element, namespace_: str, name: str) -> Option<view Element> from { e } {
+    for i in 0..e.children.len() { if e.children[i].is(namespace_, name) { return .Some(e.children[i]) } }
+    .None
+}
+
+/// None when there's no such child, or nothing is in it.
+fn Element.child_text(e: Element, namespace_: str, name: str) -> Option<str> {
+    match e.child(namespace_, name) { .Some(child) => child.text.clone(), .None => .None }
+}
+
+/// This element and all inside it with this namespace and name, in the order written.
+fn Element.all_named(e: Element, namespace_: str, name: str) -> Vec<Element> {
+    if e.is(namespace_, name) { return [e.clone()] }
+    let found: Vec<Element> = []
+    for child in e.children { found.append_move(child.all_named(namespace_, name)) }
+    found
+}
