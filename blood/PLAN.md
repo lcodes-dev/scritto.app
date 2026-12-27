@@ -121,7 +121,7 @@ and all queries stay as they are.
 | **HTML email** | No web view | Our own renderer, `blood/emailpage`: settled and working on Linux. Whether the Mac uses it or `WKWebView` is Lorenzo's choice. See "Showing emails" |
 | **Rich text editing** (composer, notes, quick reply) | The editor uses one font for the whole text. There is layout for mixed styles, but no editing on top | Build our own editor. Proof 4 |
 | HTML parsing and cleaning | No parser | Done: Go's parser and our allowlist are ported in `blood/emailpage` |
-| Emoji, and Chinese, Japanese and Korean text on Linux | `ui` looks for a missing letter in one other font only, so they show as empty boxes | Our copy of `ui`, before Linux is used for real |
+| Emoji, and letters of other scripts on Linux | `ui` looked for a missing letter in one other font only | Done in our copy of `ui` (`ui/linux/fallback_linux.c`): any font of the system, with colours and joined emoji. Text written from the right has its words in order, but a line of mixed directions isn't reordered |
 | Old text encodings | Only Windows-1252 | `iconv`, present on Mac and Linux |
 | IMAP, SMTP, email parsing | None | Port ours; replace Go's `net/smtp` |
 | Dropping files on a window | Reserved, not built ([#166](https://github.com/anomalyco/blood/issues/166)) | Patch our copy of `ui` |
