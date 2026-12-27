@@ -72,7 +72,7 @@ export default [
     { t: 'They are compared with the last saved ones.', a: ['edited>cmp'] },
     { t: 'What differs waits for a pause, or until it is closed.', a: ['cmp>wait'] },
     { t: 'Then it is saved, and compared again from there.', a: ['wait>db'] },
-    { t: 'An email that was left half-written shows in the sidebar.', a: ['db>side'] },
+    { t: 'An email whose window was closed half-written shows in the sidebar as "Keep writing".', a: ['db>side'] },
   ],
   built: [
     'The four things that can be edited are cases of one type, <code>Edited</code>, so there is one way to find, wait and save.',
@@ -86,7 +86,7 @@ export default [
     ['screens/edited.blood', 'fn State.find_edits(', 'What differs from the saved one.'],
     ['scrittoapp/desk.blood', 'fn Desk.save_edits(', 'The one place where open things are saved.'],
   ],
-  limits: ['A crash loses at most the last pause, a little over half a second of typing.', 'Closing an email\'s window keeps it in the sidebar, under "Keep writing". One in which nothing was typed goes away with its window.'],
+  limits: ['A crash loses at most the last pause, a little over half a second of typing.'],
 },
 {
   id: 'sending', title: 'Sending, at most once', name: 'Sending',
