@@ -1,7 +1,8 @@
 /// Opens Scritto's window. Usage:
 ///
-///     scrittoapp [--demo DATA.json] [--dark] [--theme NAME] [--size W,H] [STEP...] [--picture OUT.png]
+///     scrittoapp [--demo DATA.json] [--dark] [--theme NAME] [--size W,H] [STEP...] [--picture OUT.png] [MAILTO-LINK]
 ///
+/// With a link, an email to its address opens, in the window of the Scritto that runs already if there is one.
 /// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
 /// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
 /// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
@@ -33,7 +34,7 @@ struct Demo {
 
 struct Settings {
     demo: str = "demo/02-overview/overview.json", dark: bool = false, theme: screens.Theme = .Paper, width: f32 = 1280.0, height: f32 = 860.0
-    steps: Vec<(str, str)> = [], picture: str = "", fonts: str = "fonts"
+    steps: Vec<(str, str)> = [], picture: str = "", link: str = "", fonts: str = "fonts"
 }
 
 fn numbers(text: str) -> Vec<f32> { [std.num.parse_f32(part) ?? 0.0 for part in text.split(",")] }
@@ -81,7 +82,11 @@ fn settings(args: [str]) -> Settings {
                     s.height = size[1]
                 }
             }
-            _ => {}
+            other => if other.starts_with("mailto:") {
+                s.link = other.clone()
+                i += 1
+                continue
+            }
         }
         i += 2
     }
@@ -109,16 +114,21 @@ fn page_named(name: str) -> screens.Page {
     }
 }
 
+/// Not the Go app's id: both can be installed. The desktop knows the window by it, since Linux takes that from the
+/// title the window opens with.
+const APP_ID: str = "app.scritto.blood"
 const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 
 pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
-    provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host } {
+    provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host, std.tasks.PoolTasks } {
         let args = std.os.args()
         let set = settings(args)
+        if set.picture == "" && !(ui.desktop.Host.start(APP_ID, set.link) catch { _ => true }) { return 0 }
         let demo = std.json.decode<Demo>(std.sys.Fs.read_text(set.demo)?)?
         let mode: ui.SurfaceMode = if set.picture != "" { .Headless {} } else { .Standard { min_w_pt: 480.0, min_h_pt: 400.0 } }
-        let sh = ui.Window.open(set.width, set.height, "Scritto", if set.dark { .Dark } else { .Light }, mode)
+        let sh = ui.Window.open(set.width, set.height, APP_ID, if set.dark { .Dark } else { .Light }, mode)
         if !sh.is_open() { return 3 }
+        let _ = sh.set_title("Scritto")
         for i in 0..screens.FONT_FILES.len() {
             let path = "${set.fonts}/${screens.FONT_FILES[i]}.ttf"
             if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
@@ -146,14 +156,23 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
         }
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
-        run(mut sh, mut scene, mut s)
-        sh.close()
+        let chooser = Chooser.new()
+        scope {
+            let choosing = fork { chooser.work() }
+            run(mut sh, mut scene, mut s, chooser)
+            sh.close()
+            // The person can close the window while a file dialog is open, which would keep the app waiting.
+            if chooser.is_choosing() { std.sys.Process.exit(0) }
+            chooser.stop()
+            std.tasks.Task.join_ok(move choosing)
+        }
+        Chooser.release(move chooser)
         0
     }
 }
 
 /// Shows the window until it is closed.
-fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State) needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs } {
+fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, chooser: Chooser) needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs } {
     let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let text = ui.OutlineText { advance: 8.5 }
     loop {
@@ -162,30 +181,12 @@ fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State
             sh.poll_inputs_with(16, mut into, mut scene, mut s, text, screens.draw, screens.on)
         }
         if !is_open { return }
+        if take_what_came_in(mut s, chooser) { scene.invalidate() }
         screens.settle(mut s, mut scene, mut sh)
-        for ask in std.mem.take(mut s.asks) {
-            let files = answer(ask) catch { _ => [] }
-            screens.give_files(mut s, files)
-        }
+        for ask in std.mem.take(mut s.asks) { answer(ask, mut s, chooser) }
         let kind = scene.step_host_with(s, mut sh, screens.draw)
         if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
     }
-}
-
-/// Does what the window asks for, and returns the files that are for it.
-fn answer(ask: screens.Ask) -> Vec<(str, Vec<u8>)> needs { ui.desktop.Host, std.sys.Fs } fails { ui.desktop.Error, std.sys.IoError } {
-    let paths = match ask {
-        .OpenLink(address) => {
-            ui.desktop.open_url(address)?
-            return []
-        }
-        .PickPictures => ui.desktop.open_files(ui.desktop.OpenFileOptions { allows_multiple: true, allowed_extensions: ["png", "jpg", "jpeg", "gif", "webp"] })? ?? []
-        .PasteFiles => {
-            if ui.desktop.Host.clipboard_read_png()? is .Some(picture) { return [("picture.png", picture.clone())] }
-            ui.desktop.Host.clipboard_read_files()?
-        }
-    }
-    [(std.path.file_name(path) catch { _ => path.clone() }, std.sys.Fs.read(path)?) for path in paths]
 }
 
 fn key_named(name: str) -> ui.KeyIn {

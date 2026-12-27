@@ -1,0 +1,101 @@
+/// What the app does outside of its window, and what comes in from there.
+namespace scrittoapp
+
+/// Shows the file dialogs. Each waits for the person, so they have a thread of their own and the window goes on.
+struct Chooser {
+    asked: std.sync.Channel<screens.FilePlace>
+    chosen: std.sync.Channel<Chosen>
+    is_open: std.sync.Atomic<bool>
+}
+
+/// The files that the person chose, which are none after closing the dialog.
+struct Chosen { place: screens.FilePlace, files: Vec<(str, Vec<u8>)> }
+
+fn Chooser.new() -> Chooser { Chooser { asked: std.sync.Channel.new(0), chosen: std.sync.Channel.new(0), is_open: std.sync.Atomic.new(false) } }
+
+/// Answers what is asked, until `stop`.
+fn Chooser.work(c: Chooser) needs { ui.desktop.Host, std.sys.Fs } {
+    loop {
+        let place = c.asked.recv() catch { _ => return }
+        let files = choose(place) catch { _ => [] }
+        let _ = c.chosen.try_send(Chosen { place, files })
+        c.is_open.store(false, .Release)
+    }
+}
+
+/// Shows one dialog at a time: a second press while it is open does nothing.
+fn Chooser.ask(c: Chooser, place: screens.FilePlace) {
+    if c.is_choosing() { return }
+    c.is_open.store(true, .Release)
+    let _ = c.asked.try_send(place)
+}
+
+fn Chooser.is_choosing(c: Chooser) -> bool { c.is_open.load(.Acquire) }
+fn Chooser.stop(c: Chooser) { c.asked.close() }
+
+fn Chooser.release(move c: Chooser) {
+    let Chooser { asked, chosen, is_open: _ } = move c
+    std.sync.Channel.release(move asked)
+    std.sync.Channel.release(move chosen)
+}
+
+fn choose(place: screens.FilePlace) -> Vec<(str, Vec<u8>)> needs { ui.desktop.Host, std.sys.Fs } fails { ui.desktop.Error } {
+    let endings: Vec<str> = if place == .Text { ["png", "jpg", "jpeg", "gif", "webp"] } else { [] }
+    let paths = ui.desktop.open_files(ui.desktop.OpenFileOptions { allows_multiple: true, allowed_extensions: endings })? ?? []
+    [smaller_picture(name, data) for (name, data) in files_at(paths)]
+}
+
+/// Files that can't be read are left out.
+fn files_at(paths: [str]) -> Vec<(str, Vec<u8>)> needs { std.sys.Fs } {
+    let files: Vec<(str, Vec<u8>)> = []
+    for path in paths {
+        let name = std.path.file_name(path) catch { _ => path.clone() }
+        if (try std.sys.Fs.read(path)) is .Ok(data) { files.push((name, data.clone())) }
+    }
+    files
+}
+
+/// A large picture is made smaller, so that emails stay small.
+fn smaller_picture(name: str, data: Vec<u8>) -> (str, Vec<u8>) {
+    let .Some(picture) = richtextview.scaled_down(data) else { return (name.clone(), data.clone()) }
+    let is_new_jpeg = picture.kind == "jpeg" && picture.data != data
+    (if is_new_jpeg { "${name[0..name.rfind(".") ?? name.len()]}.jpg" } else { name.clone() }, picture.data.clone())
+}
+
+/// Does what the window asks for.
+fn answer(ask: screens.Ask, mut s: screens.State, chooser: Chooser) needs { ui.desktop.Host, std.sys.Fs } {
+    match ask {
+        .OpenLink(address) => ui.desktop.open_url(address) catch { _ => {} }
+        .Pick(place) => chooser.ask(place)
+        .PasteFiles => screens.give_files(mut s, .Text, pasted_files() catch { _ => [] })
+        // Until `core` keeps the drafts, attached files are only shown.
+        .Attach { name, data } => screens.show_attached(mut s, screens.DraftAttachment {
+            attachment_id: "new-${s.writing.draft.attachments.len()}-$name", size_label: core.size_label(data.len().to_i64()), file_name: name.clone()
+        })
+    }
+}
+
+fn pasted_files() -> Vec<(str, Vec<u8>)> needs { ui.desktop.Host, std.sys.Fs } fails { ui.desktop.Error } {
+    if ui.desktop.clipboard_read_png()? is .Some(picture) { return [("Pasted picture.png", picture.clone())] }
+    files_at(ui.desktop.clipboard_read_files()?)
+}
+
+/// Whether something came in since the last turn: files the person chose, or an email link that another app opened.
+fn take_what_came_in(mut s: screens.State, chooser: Chooser) -> bool needs { ui.desktop.Host } {
+    let any = false
+    while chooser.chosen.try_recv() is .Ok(found) {
+        screens.give_files(mut s, found.place, found.files)
+        any = true
+    }
+    while (ui.desktop.Host.poll_opened() catch { _ => .None }) is .Some(link) {
+        if core.email_in_link(link) is .Some(email) {
+            let senders = s.writing.draft
+            s.write(screens.DraftScreen {
+                sender_address_id: senders.sender_address_id.clone(), sender_choices: senders.sender_choices.clone(), to: email.to.clone(), cc: email.cc.clone()
+                subject: email.subject.clone(), body: email.text.clone(), ..screens.DraftScreen.default()
+            })
+            any = true
+        }
+    }
+    any
+}

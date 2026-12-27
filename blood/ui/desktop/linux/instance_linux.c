@@ -73,9 +73,5 @@ int32_t blood_ui_desktop_start(const uint8_t *app_id, uint64_t app_id_len, const
 }
 
 int32_t blood_ui_desktop_poll_opened(uint64_t *out_token, uint64_t *out_len) {
-    desk_lock_app();
-    desk_read_app();
-    int32_t answer = desk_queue_pop(&g_opened, out_token, out_len);
-    desk_unlock_app();
-    return answer;
+    return desk_poll(&g_opened, out_token, out_len);
 }

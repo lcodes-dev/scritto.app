@@ -8,20 +8,25 @@ const PNG_START: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10]
 
 /// The picture in a file, or none when it isn't one this app can show. A PNG stays a PNG, for its see-through parts.
 pub fn picture_of(name: str, data: [u8]) -> Option<richtext.Picture> {
+    let .Some(p) = scaled_down(data) else { return .None }
+    .Some(richtext.Picture { name: name.clone(), address: "data:image/${p.kind};base64,${std.enc.base64_str(p.data, .Standard)}", width: p.width.to_f32(), height: p.height.to_f32() })
+}
+
+/// A file with a picture, for an email: `kind` is "png", "jpeg", "gif" or "webp".
+pub struct PictureFile { pub kind: str, pub data: Vec<u8>, pub width: u32, pub height: u32 }
+
+/// The picture in a file, made smaller when it is a large one, or none when it isn't a picture this app can show.
+pub fn scaled_down(data: [u8]) -> Option<PictureFile> {
     let kind = if data.starts_with(PNG_START) { "png" } else if data.starts_with([255, 216, 255]) { "jpeg" }
         else if data.starts_with([71, 73, 70, 56]) { "gif" } else if data.len() > 12 && data[8..12] == [87, 69, 66, 80] { "webp" } else { return .None }
     try {
         let picture = image.decode(data, image.Caps.default())?
         let longer = std.num.max(picture.w, picture.h)
-        if longer <= LONGEST_SIDE { return .Some(picture_from(name, kind, data, picture.w, picture.h)) }
+        if longer <= LONGEST_SIDE { return .Some(PictureFile { kind, data: data.to_vec(), width: picture.w, height: picture.h }) }
         let small = image.resize(picture, std.num.max(picture.w * LONGEST_SIDE / longer, 1), std.num.max(picture.h * LONGEST_SIDE / longer, 1))?
-        if kind == "png" { return .Some(picture_from(name, kind, image.png_encode(small)?, small.w, small.h)) }
-        .Some(picture_from(name, "jpeg", image.jpeg_encode(small, JPEG_QUALITY)?, small.w, small.h))
+        if kind == "png" { return .Some(PictureFile { kind, data: image.png_encode(small)?, width: small.w, height: small.h }) }
+        .Some(PictureFile { kind: "jpeg", data: image.jpeg_encode(small, JPEG_QUALITY)?, width: small.w, height: small.h })
     } catch { _ => .None }
-}
-
-priv fn picture_from(name: str, kind: str, data: [u8], width: u32, height: u32) -> richtext.Picture {
-    richtext.Picture { name: name.clone(), address: "data:image/$kind;base64,${std.enc.base64_str(data, .Standard)}", width: width.to_f32(), height: height.to_f32() }
 }
 
 /// Puts a picture in the text at the caret.

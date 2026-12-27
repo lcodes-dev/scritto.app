@@ -102,8 +102,8 @@ fn email_buttons(mut v: ui.View<Msg>, look: Look, w: Written) {
         edit_icon(mut v, look, w, "Numbered list", "listNumbered", .List(.Numbers))
         edit_icon(mut v, look, w, "Quote", "quote", .Quote)
         separator(mut v, "before files", look.colors)
-        icon_button(mut v, look, "Insert a picture", "fileImage", w.under, false, .Write(.PickPictures))
-        icon_button(mut v, look, "Attach files", "attachment", w.under, false, .Write(.PickFiles))
+        icon_button(mut v, look, "Insert a picture", "fileImage", w.under, false, .Write(.Pick(.Text)))
+        icon_button(mut v, look, "Attach files", "attachment", w.under, false, .Write(.Pick(.Attachments)))
     }
 }
 

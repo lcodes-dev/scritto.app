@@ -3,6 +3,21 @@ namespace core
 
 struct MailtoLink { address: str, fields: Vec<std.url.Param> }
 
+/// The email that a link asks for. A Bcc in the link is left out, so a link can't add a hidden recipient.
+pub struct EmailInLink { pub to: str, pub cc: str, pub subject: str, pub text: str }
+
+pub fn email_in_link(link: str) -> Option<EmailInLink> {
+    let .Some(mailto) = read_mailto(link) else { return .None }
+    let to: Vec<str> = [mailto.address.clone()]
+    to.append_move(mailto.values("to"))
+    .Some(EmailInLink {
+        to: std.text.join([address.clone() for address in to if mailmessage.trimmed(address) != ""], ", ")
+        cc: std.text.join(mailto.values("cc"), ", ")
+        subject: std.text.join(mailto.values("subject"), " ")
+        text: std.text.join(mailto.values("body"), "\n")
+    })
+}
+
 fn read_mailto(link: str) -> Option<MailtoLink> {
     let url = std.url.parse_view(mailmessage.trimmed(link)) ?? { return .None }
     if url.scheme.lower() != "mailto" { return .None }

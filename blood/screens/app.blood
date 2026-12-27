@@ -17,9 +17,13 @@ pub enum Action {
     MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str), MarkTodoNotDone(str)
 }
 
-/// What the program does outside of the window. `give_files` takes the files it finds.
+/// What the program does outside of the window. `give_files` takes the files it finds, and `show_attached` what it attached.
 @derive(Eq)
-pub enum Ask { OpenLink(str), PickPictures, PasteFiles }
+pub enum Ask { OpenLink(str), Pick(FilePlace), PasteFiles, Attach { name: str, data: Vec<u8> } }
+
+/// Where files go in the email being written: pictures in its text and others attached to it, or all attached.
+@derive(Copy, Eq, Show)
+pub enum FilePlace { Text, Attachments }
 
 /// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
 @derive(Copy, Eq)
@@ -76,6 +80,8 @@ pub struct State {
     pub open_note: OpenNote
     /// The email in the composer, or the reply under the open conversation.
     pub writing: Writing
+    /// The page that shows again when the composer closes.
+    page_before_writing: Page = .Today
     /// Whether the reply box is open.
     pub is_replying: bool = false
     pub drafting: DraftingReply = DraftingReply {}
@@ -241,7 +247,9 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .Typed(name, change) => type_in_writing(mut s.writing, name, change)
         .InNote(change) => change_text(mut s.open_note.text, change, mut cmds)
         .InEmail(change) => change_text(mut s.writing.text, change, mut cmds)
-        .Write(.PickPictures) => s.asks.push(.PickPictures)
+        .WriteEmail => s.write(DraftScreen { sender_address_id: s.writing.draft.sender_address_id.clone(), sender_choices: s.writing.draft.sender_choices.clone(), ..DraftScreen.default() })
+        .Write(.Pick(place)) => s.asks.push(.Pick(place))
+        .Write(.Discard) if s.page == .Composer => s.page = s.page_before_writing
         .Write(change) => {
             change_writing(mut s.writing, change)
             s.menu = .None
@@ -317,7 +325,20 @@ fn State.heed(mut s: State, answer: richtextview.Answer, mut scene: ui.Scene<Msg
     if answer.open != "" { s.asks.push(.OpenLink(answer.open.clone())) }
 }
 
-/// Puts the pictures among files in the email being written.
-pub fn give_files(mut s: State, files: Vec<(str, Vec<u8>)>) {
-    for (name, data) in files { if richtextview.picture_of(name, data) is .Some(picture) { s.writing.text.insert_picture(picture.clone()) } }
+/// Files for the email being written.
+pub fn give_files(mut s: State, place: FilePlace, files: Vec<(str, Vec<u8>)>) {
+    for (name, data) in files {
+        if place == .Text && richtextview.picture_of(name, data) is .Some(picture) { s.writing.text.insert_picture(picture.clone()) }
+        else { s.asks.push(.Attach { name: name.clone(), data: data.clone() }) }
+    }
+}
+
+pub fn show_attached(mut s: State, move file: DraftAttachment) { s.writing.draft.attachments.push(move file) }
+
+/// Opens the composer with an email.
+pub fn State.write(mut s: State, move draft: DraftScreen) {
+    if s.page != .Composer { s.page_before_writing = s.page }
+    s.writing = Writing.new(s.look.colors, move draft, COMPOSER_TEXT_HEIGHT)
+    s.menu = .None
+    s.page = .Composer
 }

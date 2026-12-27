@@ -27,7 +27,9 @@ class Files(ServiceInterface):
     @method()
     def OpenFile(self, parent: "s", title: "s", options: "a{sv}") -> "o":
         told("OpenFile", repr(title), plain(options))
-        if "filters" in options: return self.answer(options, 1, [])
+        if "filters" in options:
+            names = options["filters"].value[0][0]
+            return self.answer(options, 0, ["file:///tmp/b.png"]) if "png" in names else self.answer(options, 1, [])
         return self.answer(options, 0, ["file:///tmp/plan%20%C3%A8.pdf", "file:///tmp/b.png"])
 
     @method()

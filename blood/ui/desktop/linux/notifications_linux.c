@@ -146,9 +146,5 @@ int32_t blood_ui_desktop_dismiss_notification(const uint8_t *identifier, uint64_
 }
 
 int32_t blood_ui_desktop_poll_notification_click(uint64_t *out_token, uint64_t *out_len) {
-    desk_lock_app();
-    desk_read_app();
-    int32_t answer = desk_queue_pop(&g_presses, out_token, out_len);
-    desk_unlock_app();
-    return answer;
+    return desk_poll(&g_presses, out_token, out_len);
 }

@@ -2,7 +2,7 @@
 namespace screens
 
 pub enum WriteMsg {
-    ChooseSender(str), RemindAfter(u64), ShowCcAndBcc, FoldBelow, DropBelow, PickPictures, PickFiles, RemoveAttachment(str)
+    ChooseSender(str), RemindAfter(u64), ShowCcAndBcc, FoldBelow, DropBelow, Pick(FilePlace), RemoveAttachment(str)
     Send, Discard, BackToQuickReply, OpenInWindow
     /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
     UseSuggestion(str), DropSuggestion

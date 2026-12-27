@@ -66,18 +66,9 @@ priv fn first_account_address(db: native.Database) -> str needs { native.Sqlite 
     db.text("SELECT id FROM accounts WHERE archived_at IS NULL ORDER BY created_at LIMIT 1", [])?
 }
 
-/// Takes the recipients, subject and text from the link. A Bcc in the link is left out, so a link can't add a hidden recipient.
 priv fn start_from_mailto(db: native.Database, link: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
-    let .Some(mailto) = read_mailto(link) else { fail Problem { text: "This isn't an email link." } }
-    let to: Vec<str> = [mailto.address.clone()]
-    to.append_move(mailto.values("to"))
-    insert_draft(db, FirstDraft {
-        sender: first_account_address(db)?
-        to: std.text.join([address.clone() for address in to if mailmessage.trimmed(address) != ""], ", ")
-        cc: std.text.join(mailto.values("cc"), ", ")
-        subject: std.text.join(mailto.values("subject"), " ")
-        text: std.text.join(mailto.values("body"), "\n")
-    })?
+    let .Some(email) = email_in_link(link) else { fail Problem { text: "This isn't an email link." } }
+    insert_draft(db, FirstDraft { sender: first_account_address(db)?, to: email.to, cc: email.cc, subject: email.subject, text: email.text })?
 }
 
 priv fn start_reply(db: native.Database, vault: str, message: str, to_everyone: bool, now: Now) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
@@ -234,7 +225,7 @@ fn read_reply_senders(db: native.Database, vault: str, message: str, now: Now) -
 }
 
 /// "240 KB".
-fn size_label(bytes: i64) -> str {
+pub fn size_label(bytes: i64) -> str {
     if bytes < 1_000 { return "$bytes bytes" }
     if bytes < 1_000_000 { return "${bytes / 1_000} KB" }
     let tenths = (bytes + 50_000) / 100_000
