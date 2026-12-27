@@ -1,0 +1,219 @@
+/// Keeps a Fastmail account in step with its JMAP server. From go/core/jmap_sync.go.
+///
+/// A pass sends the changes made in Scritto, then asks what changed since the last one. The first pass, or one where the
+/// server can no longer tell, looks at every email in the mailboxes Scritto shows. An email moved elsewhere keeps its id.
+namespace core
+
+const EMAILS_PER_QUERY: u64 = 500
+const EMAILS_PER_GET: u64 = 50
+
+struct JmapSync {
+    profile: Profile
+    account: str
+    client: JmapClient
+    /// Named by their ids.
+    mailboxes: Vec<ServerFolder>
+}
+
+/// One full pass.
+fn sync_jmap_account(profile: Profile, account: str, client: JmapClient) needs { MailStore, http.Call, News } fails { native.SqlError, std.sys.IoError, Problem, ServerTrouble } {
+    let sync = JmapSync { profile: profile.clone(), account: account.clone(), client: client.clone(), mailboxes: find_jmap_mailboxes(client)? }
+    save_server_folders(profile.db, account, sync.mailboxes)?
+    sync.send_changes()?
+    let saved_state = profile.db.text("SELECT jmap_email_state FROM accounts WHERE id = ?1", [.Text(account.clone())])?
+    let state = match changes_since(client, saved_state)? {
+        .Some(changes) => {
+            for email in changes.destroyed { sync.note_deleted(email)? }
+            sync.save_emails(changes.changed)?
+            changes.state
+        }
+        .None => {
+            // What changes while all emails are looked at comes with the next pass.
+            let before = client.call("Email/get", [("ids", json_of_list([]))])?
+            sync.save_emails(sync.every_email()?)?
+            json_text(before, "state")
+        }
+    }
+    profile.db.run("UPDATE accounts SET jmap_email_state = ?2 WHERE id = ?1", [.Text(account.clone()), .Text(state)])?
+    News.announce()
+}
+
+/// The server's mailboxes that Scritto shows. It gets an Archive if it has none.
+fn find_jmap_mailboxes(client: JmapClient) -> Vec<ServerFolder> needs { http.Call } fails { Problem, ServerTrouble } {
+    let listed = json_list(client.call("Mailbox/get", [("ids", std.json.Value.Null)])?, "list")
+    let mailboxes: Vec<ServerFolder> = []
+    for mailbox in MAILBOXES {
+        let role = if mailbox == "spam" { "junk" } else { mailbox }
+        for one in listed {
+            if json_text(one, "role") == role { mailboxes.push(ServerFolder { name: json_text(one, "id"), mailbox: mailbox.clone() }); break }
+        }
+    }
+    if id_of(mailboxes, "archive") is .None {
+        let archive = json_fields([("archive", json_object([("name", "Archive"), ("role", "archive")]))])
+        let id = json_text(client.call("Mailbox/set", [("create", archive)])?, "created.archive.id")
+        if id == "" { fail Problem { text: "Couldn't create the Archive mailbox." } }
+        mailboxes.push(ServerFolder { name: id, mailbox: "archive" })
+    }
+    mailboxes
+}
+
+priv fn id_of(mailboxes: [ServerFolder], mailbox: str) -> Option<str> {
+    for one in mailboxes { if one.mailbox == mailbox { return .Some(one.name.clone()) } }
+    .None
+}
+
+priv fn JmapSync.send_changes(sync: JmapSync) needs { native.Sqlite, http.Call } fails { native.SqlError, ServerTrouble } {
+    for change in read_waiting_changes(sync.profile.db, sync.account)? {
+        let problem = try { sync.send_change(change)?; "" } catch { Problem { text } => text, e => fail e }
+        record_change_result(sync.profile.db, change, problem)?
+    }
+    forget_old_changes(sync.profile.db)?
+}
+
+priv fn JmapSync.send_change(sync: JmapSync, change: WaitingChange) needs { native.Sqlite, http.Call } fails { native.SqlError, Problem, ServerTrouble } {
+    let (field, value) = match change.kind {
+        .Read => ("keywords/$$seen", if change.value == "true" { json_true() } else { std.json.Value.Null })
+        .Mailbox => match id_of(sync.mailboxes, change.value) {
+            .Some(id) => ("mailboxIds", json_fields([(id, json_true())]))
+            .None => fail Problem { text: "The server has no mailbox for ${change.value}." }
+        }
+        _ => return
+    }
+    let .Some(email) = sync.email_of(change)? else { return }
+    let answer = sync.client.call("Email/set", [("update", json_fields([(email.clone(), json_fields([(field, value)]))]))])?
+    let refusal = json_text(answer, "notUpdated.$email.type")
+    if refusal != "" { fail Problem { text: "The server refused the change: $refusal" } }
+}
+
+priv fn json_true() -> std.json.Value { .Bool { value: true } }
+
+/// The server's id of the changed message. One sent from Scritto is only known by its Message-ID until the next pass.
+priv fn JmapSync.email_of(sync: JmapSync, change: WaitingChange) -> Option<str> needs { native.Sqlite, http.Call } fails { native.SqlError, Problem, ServerTrouble } {
+    if change.server_email_id is .Some(id) { return .Some(id.clone()) }
+    if change.message_id == "" { return .None }
+    let filter = json_fields([("header", json_of_texts(["Message-ID", "<${change.message_id}>"]))])
+    let id = json_text(sync.client.call("Email/query", [("filter", filter)])?, "ids.0")
+    if id == "" { return .None }
+    sync.profile.db.run("UPDATE messages SET server_email_id = ?2 WHERE id = ?1", [.Text(change.message.clone()), .Text(id.clone())])?
+    .Some(id)
+}
+
+struct JmapChanges { changed: Vec<str>, destroyed: Vec<str>, state: str }
+
+/// None when no state was saved yet, or the server can no longer tell.
+priv fn changes_since(client: JmapClient, saved_state: str) -> Option<JmapChanges> needs { http.Call } fails { ServerTrouble } {
+    if saved_state == "" { return .None }
+    let changes = JmapChanges { changed: [], destroyed: [], state: saved_state.clone() }
+    while true {
+        let answer = try { client.call("Email/changes", [("sinceState", std.json.Value.Str { value: changes.state.clone() })])? } catch { Problem { .. } => return .None, e => fail e }
+        changes.changed.append_move(json_texts(answer, "created"))
+        changes.changed.append_move(json_texts(answer, "updated"))
+        changes.destroyed.append_move(json_texts(answer, "destroyed"))
+        changes.state = json_text(answer, "newState")
+        if !json_is_true(answer, "hasMoreChanges") { break }
+    }
+    .Some(changes)
+}
+
+priv fn json_texts(value: std.json.Value, path: str) -> Vec<str> { [text.as_str() ?? "" for text in json_list(value, path)] }
+
+/// The ids of all emails in the mailboxes Scritto shows, the newest first.
+priv fn JmapSync.every_email(sync: JmapSync) -> Vec<str> needs { http.Call } fails { Problem, ServerTrouble } {
+    let conditions = json_of_list([json_object([("inMailbox", mailbox.name.clone())]) for mailbox in sync.mailboxes])
+    let newest_first = json_fields([("property", std.json.Value.Str { value: "receivedAt" }), ("isAscending", .Bool { value: false })])
+    let emails: Vec<str> = []
+    while true {
+        let page = json_texts(sync.client.call("Email/query", [
+            ("filter", json_fields([("operator", std.json.Value.Str { value: "OR" }), ("conditions", conditions.clone())]))
+            ("sort", json_of_list([newest_first.clone()]))
+            ("position", std.json.Value.from_i64(emails.len().to_i64()))
+            ("limit", std.json.Value.from_i64(EMAILS_PER_QUERY.to_i64()))
+        ])?, "ids")
+        let is_last = page.len() < EMAILS_PER_QUERY
+        emails.append_move(page)
+        if is_last { break }
+    }
+    emails
+}
+
+/// Mail deleted on the server stays in Scritto; from the inbox it goes to the archive.
+priv fn JmapSync.note_deleted(sync: JmapSync, email: str) needs { native.Sqlite } fails { native.SqlError } {
+    sync.profile.db.run("UPDATE messages SET server_email_id = NULL, mailbox = CASE WHEN mailbox = 'inbox' THEN 'archive' ELSE mailbox END
+         WHERE account_id = ?1 AND server_email_id = ?2 AND $NOTHING_WAITS", [.Text(sync.account.clone()), .Text(email.clone())])?
+}
+
+priv fn JmapSync.save_emails(sync: JmapSync, ids: [str]) needs { MailStore, http.Call, News } fails { native.SqlError, std.sys.IoError, Problem, ServerTrouble } {
+    let properties = json_of_texts(["id", "blobId", "mailboxIds", "keywords", "messageId"])
+    for some in groups_of(EMAILS_PER_GET, ids) {
+        let answer = sync.client.call("Email/get", [("ids", json_of_texts(some)), ("properties", properties.clone())])?
+        for email in json_list(answer, "list") { sync.save_email(email)? }
+        News.announce()
+    }
+}
+
+/// Notes where a known message is and whether it is read, or downloads a new one.
+priv fn JmapSync.save_email(sync: JmapSync, email: std.json.Value) needs { MailStore, http.Call } fails { native.SqlError, std.sys.IoError, Problem, ServerTrouble } {
+    if json_is_true(email, "keywords.$$draft") { return }
+    let .Some(mailbox) = mailbox_of(sync.mailboxes, email) else { return }
+    let db = sync.profile.db
+    let id = json_text(email, "id")
+    let is_read = json_is_true(email, "keywords.$$seen")
+    let by_id = db.texts("SELECT id FROM messages WHERE account_id = ?1 AND server_email_id = ?2", [.Text(sync.account.clone()), .Text(id.clone())])?
+    // Mail that Scritto sent itself is known by its Message-ID.
+    let known = if by_id.is_empty() { find_saved_message(db, sync.account, json_text(email, "messageId.0"))? } else { by_id.get_cloned(0) }
+    if known is .Some(message) {
+        db.run("UPDATE messages SET server_email_id = ?2, mailbox = ?3, is_read = ?4 WHERE id = ?1 AND $NOTHING_WAITS",
+            [.Text(message), .Text(id), .Text(mailbox), native.Value.from_bool(is_read)])?
+        return
+    }
+    let raw = sync.client.download_message(json_text(email, "blobId"))?
+    // One without any header isn't an email, and must not stop the others.
+    if mailmessage.parse(raw) is .None { return }
+    let t = db.begin()?
+    defer t.end()
+    let message = save_new_message(db, sync.profile.vault, NewMessage { account: sync.account.clone(), mailbox, raw, is_read }, sync.profile.here)?
+    db.run("UPDATE messages SET server_email_id = ?2 WHERE id = ?1", [.Text(message), .Text(id)])?
+    t.commit()?
+}
+
+/// An email can be in several mailboxes: the first of `MAILBOXES` wins. Mail only in other ones counts as archived.
+priv fn mailbox_of(mailboxes: [ServerFolder], email: std.json.Value) -> Option<str> {
+    for one in mailboxes { if json_is_true(email, "mailboxIds.${one.name}") { return .Some(one.mailbox.clone()) } }
+    if json_at(email, "mailboxIds").len() > 0 { .Some("archive") } else { .None }
+}
+
+/// Sends through the server: the email goes into Sent first, then is submitted. If the server won't send it, the copy in
+/// Sent is taken away again.
+fn send_over_jmap(client: JmapClient, sent: EmailToSend, raw: [u8]) needs { http.Call } fails { Problem, ServerTrouble } {
+    let sender = sent.email.from.address.clone()
+    let identities = json_list(client.call("Identity/get", [("ids", std.json.Value.Null)])?, "list")
+    if identities.is_empty() { fail Problem { text: "The server has no address to send from." } }
+    let own = identities.filter { one => json_text(one, "email").lower() == sender.lower() }
+    let identity = json_text(if own.is_empty() { identities[0] } else { own[0] }, "id")
+    let mailbox = id_of(find_jmap_mailboxes(client)?, "sent") ?? fail Problem { text: "The server has no Sent mailbox." }
+
+    let email = json_fields([
+        ("blobId", std.json.Value.Str { value: client.upload_message(raw)? }), ("mailboxIds", json_fields([(mailbox, json_true())]))
+        ("keywords", json_fields([("$$seen", json_true())]))
+    ])
+    let id = json_text(client.call("Email/import", [("emails", json_fields([("sent", email)]))])?, "created.sent.id")
+    if id == "" { fail Problem { text: "The server didn't keep the email." } }
+
+    let envelope = json_fields([
+        ("mailFrom", json_object([("email", sender)]))
+        ("rcptTo", json_of_list([json_object([("email", recipient.clone())]) for recipient in sent.email.envelope_recipients()]))
+    ])
+    let submission = json_fields([("identityId", std.json.Value.Str { value: identity }), ("emailId", .Str { value: id.clone() }), ("envelope", envelope)])
+    let refusal = json_at(client.call("EmailSubmission/set", [("create", json_fields([("send", submission)]))])?, "notCreated.send")
+    if refusal.is_null() { return }
+    let _ = client.call("Email/set", [("destroy", json_of_texts([id]))])?
+    let description = json_text(refusal, "description")
+    fail Problem { text: "The server didn't send it: ${if description == "" { json_text(refusal, "type") } else { description }}" }
+}
+
+test "the inbox wins over other mailboxes, and other mailboxes count as archived" {
+    let mailboxes = [ServerFolder { name: "m1", mailbox: "inbox" }, ServerFolder { name: "m5", mailbox: "archive" }]
+    for (ids, mailbox) in [(r#"{"m5": true, "m1": true}"#, Option.Some("inbox")), (r#"{"receipts": true}"#, .Some("archive")), ("{}", .None)] {
+        assert mailbox_of(mailboxes, std.json.Value.parse("{\"mailboxIds\": $ids}")?) == mailbox
+    }
+}

@@ -3,22 +3,25 @@ namespace core
 
 bundle Sending = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, mailmessage.Boundaries, News }
 
+/// The loop provides `http.Call`, which can't be shared between tasks.
+bundle SendingNow = { Sending, http.Call }
+
 /// Until the task is cancelled.
 fn keep_sending_outbox(profile: Profile) needs { Sending } {
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.ChangesByThePerson)
-        send_due_emails(profile, unix_now()) ?? ()
+        provide { http.Call.FromClient } { send_due_emails(profile, unix_now()) ?? () }
         let next = next_send_at(profile.db) ?? .None
         let seconds = match next { .Some(at) => std.num.min(std.num.max(at - unix_now(), 1), 3600), .None => 3600 }
         News.wait_past(.ChangesByThePerson, seen, seconds.to_u64() * connection.SECOND)
     }
 }
 
-fn send_due_emails(profile: Profile, now: i64) needs { Sending } fails { native.SqlError } {
+fn send_due_emails(profile: Profile, now: i64) needs { SendingNow } fails { native.SqlError } {
     for draft in drafts_due_to_send(profile.db, now)? {
         // A draft whose problem can't be kept stays claimed, and shows as "may have been sent" at the next start.
         try { send_email(profile, draft)? } catch {
-            Problem { text } => record_send_problem(profile.db, draft, text)?
+            Problem { text } | ServerTrouble { text } => record_send_problem(profile.db, draft, text)?
             native.SqlError { message, .. } => record_send_problem(profile.db, draft, message)?
             std.sys.IoError { path, kind } => record_send_problem(profile.db, draft, "$path: $kind")?
         }
@@ -27,12 +30,17 @@ fn send_due_emails(profile: Profile, now: i64) needs { Sending } fails { native.
 }
 
 /// Claims the draft, hands it to the server, then keeps the sent copy.
-priv fn send_email(profile: Profile, draft: str) needs { Sending } fails { native.SqlError, std.sys.IoError, Problem } {
+priv fn send_email(profile: Profile, draft: str) needs { SendingNow } fails { native.SqlError, std.sys.IoError, Problem, ServerTrouble } {
     if !claim_draft_to_send(profile.db, draft, unix_now())? { return }
     let sent = build_email(profile.db, profile.vault, draft, unix_now())?
     let server = read_mail_server(profile.db, sent.account)?
     let raw = sent.email.formatted()
-    if server.provider != "demo" { send_over_smtp(server, sent, raw)? }
+    let is_jmap = server.jmap_session_address != ""
+    if is_jmap {
+        send_over_jmap(connect_to_jmap(server.jmap_session_address, Secrets.read(sent.account)?)?, sent, raw)?
+    } else if server.provider != "demo" {
+        send_over_smtp(server, sent, raw)?
+    }
     // The server took it: a problem with keeping the copy must not lead to sending it a second time.
     try {
         let t = profile.db.begin()?
@@ -40,6 +48,7 @@ priv fn send_email(profile: Profile, draft: str) needs { Sending } fails { nativ
         let _ = keep_sent_email(profile.db, profile.vault, sent, raw.clone(), Now { unix: unix_now(), zone: profile.here.clone() })?
         t.commit()?
     } catch { _ => fail Problem { text: MAY_HAVE_BEEN_SENT } }
+    if is_jmap { return }
     // Without this copy, the email is only missing from Sent on the server.
     copy_to_sent_folder(profile.db, server, sent.account, raw) ?? ()
 }
