@@ -24,7 +24,4 @@ proofs/editor/try.sh /tmp/editor /tmp/pictures          # and again with --dark
 
 ## Known limits
 
-- `ui` only reads and writes plain text on the clipboard. Text copied in Scritto keeps its formatting in Scritto, but
-  not in other apps, and text from other apps comes in without formatting. Needs a small native part on each system.
-- Chinese, Japanese and Korean letters and emoji show as boxes on Linux, as everywhere in `ui` 0.0.24.
 - A right click doesn't reach the page, so there is no menu on the text.

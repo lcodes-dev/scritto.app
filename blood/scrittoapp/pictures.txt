@@ -68,6 +68,7 @@
 05-composer/composer-from-menu --click 200,48
 05-composer/composer-cc-bcc --click 639,88
 05-composer/composer-written --click 639,88
+05-composer/composer-dragging-a-file --click 639,88 --drag-files 0,0
 05-composer/composer-reminder-menu --click 639,88 --click 130,595
 05-composer/composer-attachment --click 639,88
 05-composer/composer-reply
