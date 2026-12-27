@@ -1,0 +1,86 @@
+/// Passages of emails that to-dos, notes and events were made from. From go/core/linked_passages.go.
+namespace core
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct LinkedPassage {
+    pub passage: str
+    /// "todo", "note" or "event".
+    pub kind: str
+    pub item_id: str
+    pub title: str
+}
+
+fn link_passage(db: native.Database, message: str, passage: LinkedPassage, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    db.run("INSERT INTO linked_passages (id, message_id, passage, kind, item_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+        [.Text(Ids.next()), .Text(message.clone()), .Text(passage.passage.clone()), .Text(passage.kind.clone()), .Text(passage.item_id.clone()), .Int(now.unix)])?
+}
+
+/// Leaves out those whose to-do, note or event was deleted.
+fn read_linked_passages(db: native.Database, message: str) -> Vec<LinkedPassage> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT linked_passages.passage, linked_passages.kind, linked_passages.item_id, coalesce(todos.title, notes.title, events.title, '')
+         FROM linked_passages
+         LEFT JOIN todos ON linked_passages.kind = 'todo' AND todos.id = linked_passages.item_id AND todos.deleted_at IS NULL
+         LEFT JOIN notes ON linked_passages.kind = 'note' AND notes.id = linked_passages.item_id AND notes.deleted_at IS NULL
+         LEFT JOIN events ON linked_passages.kind = 'event' AND events.id = linked_passages.item_id AND events.deleted_at IS NULL
+         WHERE linked_passages.message_id = ?1 AND coalesce(todos.id, notes.id, events.id) IS NOT NULL
+         ORDER BY linked_passages.created_at", [.Text(message.clone())]
+        { row => LinkedPassage { passage: row.text(0), kind: row.text(1), item_id: row.text(2), title: row.text(3) } })?
+}
+
+/// A short title for what is made from a passage: its words without web addresses, and the site that an address goes to:
+/// "Prenota qui · prenota.zerocoda.it".
+pub fn title_from_passage(passage: str) -> str {
+    let (text, site) = title_and_site(passage)
+    if text != "" && site != "" { "$text · $site" } else { "$text$site" }
+}
+
+/// A passage's words without web addresses, shortened, and the site its first address goes to.
+pub fn title_and_site(passage: str) -> (str, str) {
+    let words: Vec<str> = []
+    let site = ""
+    for word in mailmessage.words(passage) {
+        let at = address_start(word) ?? { words.push(word.clone()); continue }
+        if at > 0 { words.push(word[0..at].clone()) }
+        if site == "" { site = site_of(word[at..].clone()) }
+    }
+    (shortened_at_a_word(without_end_marks(std.text.join(words, " ")), 60), site)
+}
+
+/// Where a web address starts in the word.
+priv fn address_start(word: str) -> Option<u64> {
+    let first: Option<u64> = .None
+    for start in ["https://", "http://", "www."] {
+        let at = word.find(start) ?? { continue }
+        if at + start.len() < word.len() && at < (first ?? word.len()) { first = .Some(at) }
+    }
+    first
+}
+
+/// Where an address goes, without "www.", looking through Google's redirects.
+priv fn site_of(address: str) -> str {
+    let whole = if address.starts_with("http") { address.clone() } else { "https://$address" }
+    let url = std.url.parse_view(whole) ?? { return "" }
+    if url.host.contains("google.") && url.path == "/url" {
+        let target = site_of(std.url.query_param(url.query ?? "", "q") ?? "")
+        if target != "" { return target }
+    }
+    std.text.strip_prefix(url.host, "www.") ?? url.host.clone()
+}
+
+priv fn shortened_at_a_word(text: str, most: u64) -> str {
+    let cut = first_characters(text, most)
+    if cut.len() == text.len() { return cut }
+    let space = std.text.rfind(cut, " ") ?? 0
+    "${without_end_marks(if space > most / 2 { cut[0..space].clone() } else { cut })}…"
+}
+
+/// The text without the punctuation, dashes and spaces at its end.
+priv fn without_end_marks(text: str) -> str {
+    let kept = text.clone()
+    while true {
+        let mark = [m.clone() for m in [":", ";", ",", ".", "-", "–", "—", " "] if kept.ends_with(m)].get_cloned(0) ?? { break }
+        kept = kept[0..(kept.len() - mark.len())].clone()
+    }
+    kept
+}

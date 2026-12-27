@@ -1,0 +1,47 @@
+/// Unsubscribing from a list with the List-Unsubscribe header (RFC 2369). From go/core/unsubscribe.go.
+namespace core
+
+@derive(Eq, Show)
+enum UnsubscribeWay {
+    /// A POST to this address, which needs nothing from the person (RFC 8058).
+    OneClick(str)
+    Email { to: str, subject: str, body: str }
+    /// The list only offers a web page, for the browser.
+    WebPage(str)
+}
+
+/// The easiest way that the email offers.
+fn find_unsubscribe_way(email: mailmessage.Message) -> Option<UnsubscribeWay> {
+    let header = email.headers.raw("List-Unsubscribe") ?? { return .None }
+    let web: Option<str> = .None
+    let by_email: Option<MailtoLink> = .None
+    for part in header.split(",") {
+        let written = mailmessage.trimmed(part)
+        if !written.starts_with("<") || !written.ends_with(">") { continue }
+        let address = mailmessage.trimmed(written[1..(written.len() - 1)])
+        if by_email is .None { by_email = read_mailto(address) }
+        let url = std.url.parse_view(address) ?? { continue }
+        if web is .None && url.scheme.lower() == "https" { web = .Some(address.clone()) }
+    }
+    let offers_one_click = mailmessage.trimmed(email.headers.raw("List-Unsubscribe-Post") ?? "") == "List-Unsubscribe=One-Click"
+    if offers_one_click && web is .Some(address) { return .Some(.OneClick(address.clone())) }
+    if by_email is .Some(link) {
+        return .Some(.Email { to: link.address.clone(), subject: link.values("subject").get_cloned(0) ?? "Unsubscribe", body: link.values("body").get_cloned(0) ?? "Unsubscribe" })
+    }
+    match web { .Some(address) => .Some(.WebPage(address.clone())), .None => .None }
+}
+
+/// The conversation's newest email that the person didn't send.
+struct ListEmail { message: str, sender_address: str, sender_name: str }
+
+fn read_newest_list_email(db: native.Database, conversation: str) -> ListEmail needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let row = db.first("SELECT id, sender_address, sender_name FROM messages
+         WHERE conversation_id = ?1 AND mailbox != 'trash' AND sender_address NOT IN (SELECT email_address FROM accounts)
+         ORDER BY received_at DESC LIMIT 1", [.Text(conversation.clone())])?
+    let .Some(r) = row else { fail Problem { text: "This conversation has no email from a list." } }
+    ListEmail { message: r.text(0), sender_address: r.text(1), sender_name: r.text(2) }
+}
+
+fn record_unsubscribed_sender(db: native.Database, address: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("INSERT OR REPLACE INTO unsubscribed_senders (sender_address, unsubscribed_at) VALUES (?1, unixepoch())", [.Text(address.lower())])?
+}
