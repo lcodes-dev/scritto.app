@@ -12,7 +12,6 @@ test "meetings are found and notes are tidied as in the Go app" {
     }
 }
 
-// The Go app stops with an error on the first, and loses the label's first letter on the second.
 test "notes may start with a link" {
     assert tidy_event_notes("<https://zoom.us/j/1>") == [NotePart { text: "zoom.us/j/1", address: "https://zoom.us/j/1" }]
     assert tidy_event_notes("Join<https://zoom.us/j/1>") == [NotePart { text: "Join", address: "https://zoom.us/j/1" }]

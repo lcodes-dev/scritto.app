@@ -147,12 +147,13 @@ func (answers *answersIn) jiraDocument() any {
 	}
 	var blocks func(depth int) []any
 	block := func(depth int) object {
-		// The level of a heading and the first number of a list are left out: Go reads them wrong, see TestAJiraDocument....
 		block := object{"type": pick(random, "paragraph", "paragraph", "heading", "bulletList", "orderedList", "taskList", "codeBlock", "blockquote", "panel", "rule", "table", "expand")}
 		switch block["type"] {
 		case "paragraph", "heading":
+			block["attrs"] = object{"level": 1 + random.IntN(6)}
 			block["content"] = []any{run(), run()}
 		case "bulletList", "orderedList":
+			block["attrs"] = pick(random, object{"order": random.IntN(12)}, object{})
 			block["content"] = []any{object{"type": "listItem", "content": blocks(depth + 1)}, object{"type": "listItem", "content": blocks(depth + 1)}}
 		case "taskList":
 			block["content"] = []any{object{"attrs": object{"state": "DONE"}, "content": []any{run()}}, object{"attrs": object{"state": "TODO"}, "content": []any{run()}}}
