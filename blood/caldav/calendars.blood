@@ -1,0 +1,248 @@
+namespace caldav
+
+pub enum SignIn {
+    Password { user_name: str, password: str }
+    AccessToken(str)
+}
+
+@derive(Eq, Show)
+pub struct RemoteCalendar {
+    pub address: str
+    pub name: str
+    /// "#16A34A"
+    pub colour: Option<str>
+    /// Changes whenever anything in the calendar changes.
+    pub version: str
+    pub is_read_only: bool
+}
+
+@derive(Eq, Show)
+pub struct RemoteEvent {
+    pub address: str
+    pub etag: str
+    pub calendar_text: str
+}
+
+@derive(Eq, Show)
+pub enum Error {
+    SignInRefused
+    NoCalendars
+    NotAnAddress { address: str }
+    /// The server answered with an error, such as "403 Forbidden".
+    Refused { status: str }
+    Unreachable { why: str }
+    /// The answer isn't XML.
+    Unreadable
+    TooManyRedirects { address: str }
+}
+
+/// The error for the person, as one sentence.
+pub fn Error.explained(e: Error) -> str {
+    match e {
+        .SignInRefused => "The calendar server didn't accept the sign-in."
+        .NoCalendars => "No calendars were found for this account."
+        .NotAnAddress { address } => "$address isn't a web address."
+        .Refused { status } => "The calendar server answered $status"
+        .Unreachable { why } => why.clone()
+        .Unreadable => "The calendar server sent an answer Scritto can't read."
+        .TooManyRedirects { address } => "$address sends to other addresses too many times."
+    }
+}
+
+priv const DAV: str = "DAV:"
+priv const CALDAV: str = "urn:ietf:params:xml:ns:caldav"
+priv const CALENDAR_SERVER: str = "http://calendarserver.org/ns/"
+priv const APPLE_ICAL: str = "http://apple.com/ns/ical/"
+priv const MOST_REDIRECTS: u64 = 5
+
+/// The address that holds the person's calendars, found through their principal. `start` can be the server, the
+/// principal or the calendar home itself.
+pub fn find_calendar_home(start: str, sign_in: SignIn) -> str needs { WebDav } fails { Error } {
+    let _ = web_address(start)?
+    let principal = try { find_address(start, sign_in, DAV, "current-user-principal")? } catch {
+        Error.SignInRefused => fail Error.SignInRefused
+        // Google answers at its start address without naming a principal: that address is the principal.
+        _ => find_address(resolved(start, "/.well-known/caldav")?, sign_in, DAV, "current-user-principal") ?? start.clone()
+    }
+    find_address(principal, sign_in, CALDAV, "calendar-home-set") ?? fail Error.NoCalendars
+}
+
+/// Asks for one property holding an address, such as the principal, and gives that address.
+priv fn find_address(address: str, sign_in: SignIn, namespace_: str, property: str) -> str needs { WebDav } fails { Error } {
+    let prefix = if namespace_ == DAV { "d" } else { "c" }
+    let body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\" xmlns:c=\"$CALDAV\"><d:prop><$prefix:$property/></d:prop></d:propfind>"
+    let (answered_at, document) = ask("PROPFIND", address, sign_in, body, "0")?
+    for response in document.all_named(DAV, "response") {
+        let properties = found_properties(response) ?? { continue }
+        let found = properties.child(namespace_, property) ?? { continue }
+        if found.child_text(DAV, "href") is .Some(href) { return resolved(answered_at, href)? }
+    }
+    fail Error.NoCalendars
+}
+
+/// The calendars of events kept at the calendar home.
+pub fn read_calendars(home: str, sign_in: SignIn) -> Vec<RemoteCalendar> needs { WebDav } fails { Error } {
+    let body = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:a="http://apple.com/ns/ical/">
+  <d:prop>
+    <d:resourcetype/><d:displayname/><d:sync-token/><cs:getctag/><a:calendar-color/>
+    <c:supported-calendar-component-set/><d:current-user-privilege-set/>
+  </d:prop>
+</d:propfind>"#
+    let (answered_at, document) = ask("PROPFIND", home, sign_in, body, "1")?
+    let calendars: Vec<RemoteCalendar> = []
+    for response in document.all_named(DAV, "response") {
+        let properties = found_properties(response) ?? { continue }
+        let href = response.child_text(DAV, "href") ?? { continue }
+        if !holds_events(properties) { continue }
+        let address = resolved(answered_at, href)?
+        calendars.push(RemoteCalendar {
+            name: properties.child_text(DAV, "displayname") ?? last_path_part(address)
+            address
+            colour: match properties.child_text(APPLE_ICAL, "calendar-color") {
+                // "#16A34AFF": the last two are how opaque it is.
+                .Some(colour) => .Some(std.text.trim(colour)[0..std.num.min(std.text.trim(colour).len(), 7)].clone())
+                .None => .None
+            }
+            version: properties.child_text(CALENDAR_SERVER, "getctag") ?? properties.child_text(DAV, "sync-token") ?? ""
+            is_read_only: match properties.child(DAV, "current-user-privilege-set") { .Some(privileges) => !can_write(privileges), .None => false }
+        })
+    }
+    calendars
+}
+
+priv fn holds_events(properties: Element) -> bool {
+    let kinds = properties.child(DAV, "resourcetype") ?? return false
+    if kinds.child(CALDAV, "calendar") is .None { return false }
+    let components = properties.child(CALDAV, "supported-calendar-component-set") ?? return true
+    std.slice.any(components.children, { component => component.attribute("name") == "VEVENT" })
+}
+
+priv fn can_write(privileges: Element) -> bool {
+    std.slice.any(["write", "write-content", "all", "bind"], { name => privileges.all_named(DAV, name).len() > 0 })
+}
+
+/// The properties the server found (status 200) in a response.
+priv fn found_properties(response: Element) -> Option<view Element> from { response } {
+    for i in 0..response.children.len() {
+        if !response.children[i].is(DAV, "propstat") { continue }
+        if (response.children[i].child_text(DAV, "status") ?? " 200").contains(" 200") { return response.children[i].child(DAV, "prop") }
+    }
+    .None
+}
+
+/// The events that happen between two moments written as 20261203T094100Z, repeating ones included.
+pub fn read_events(calendar: str, sign_in: SignIn, from: str, until: str) -> Vec<RemoteEvent> needs { WebDav } fails { Error } {
+    let body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\">
+  <d:prop><d:getetag/><c:calendar-data/></d:prop>
+  <c:filter>
+    <c:comp-filter name=\"VCALENDAR\">
+      <c:comp-filter name=\"VEVENT\"><c:time-range start=\"$from\" end=\"$until\"/></c:comp-filter>
+    </c:comp-filter>
+  </c:filter>
+</c:calendar-query>"
+    let (answered_at, document) = ask("REPORT", calendar, sign_in, body, "1")?
+    let events: Vec<RemoteEvent> = []
+    for response in document.all_named(DAV, "response") {
+        let properties = found_properties(response) ?? { continue }
+        let href = response.child_text(DAV, "href") ?? { continue }
+        let calendar_text = properties.child_text(CALDAV, "calendar-data") ?? { continue }
+        events.push(RemoteEvent { address: resolved(answered_at, href)?, etag: properties.child_text(DAV, "getetag") ?? "", calendar_text })
+    }
+    events
+}
+
+pub enum Saved {
+    /// With the server's new version, when it says.
+    Saved { etag: Option<str> }
+    /// Someone changed it on the server first: their version wins.
+    ChangedOnTheServer
+}
+
+/// Saves an event over the version Scritto has, or as a new one. Fails with `Refused` when only this event is refused.
+pub fn save_event(address: str, calendar_text: str, etag: Option<str>, sign_in: SignIn) -> Saved needs { WebDav } fails { Error } {
+    let condition = match etag { .Some(etag) => ("If-Match", etag.clone()), .None => ("If-None-Match", "*") }
+    let headers: Vec<(str, str)> = [("Content-Type", "text/calendar; charset=utf-8"), condition]
+    let answer = send_change("PUT", address, sign_in, move headers, calendar_text)?
+    if answer.status == 412 { return .ChangedOnTheServer }
+    answer.check_accepted()?
+    .Saved { etag: answer.header("ETag") }
+}
+
+/// An event already gone from the server, or changed there since, counts as deleted.
+pub fn delete_event(address: str, etag: Option<str>, sign_in: SignIn) needs { WebDav } fails { Error } {
+    let headers: Vec<(str, str)> = []
+    if etag is .Some(etag) { headers.push(("If-Match", etag.clone())) }
+    let answer = send_change("DELETE", address, sign_in, move headers, "")?
+    if answer.status != 404 && answer.status != 410 && answer.status != 412 { answer.check_accepted()? }
+}
+
+priv fn send_change(method: str, address: str, sign_in: SignIn, move headers: Vec<(str, str)>, body: str) -> Answer needs { WebDav } fails { Error } {
+    headers.push(("Authorization", sign_in.authorization()))
+    WebDav.send(Request { method: method.clone(), address: address.clone(), headers, body: body.clone() })?
+}
+
+priv fn Answer.check_accepted(answer: Answer) fails { Error } {
+    if answer.status == 401 { fail Error.SignInRefused }
+    if answer.status >= 400 { fail Error.Refused { status: "${answer.status_text}${reason_in(answer.body)}" } }
+}
+
+/// Google's message in an error, as ": message", or "".
+priv fn reason_in(body: str) -> str {
+    let answer = std.json.Value.parse(body) ?? return ""
+    let error = answer.get("error") ?? return ""
+    let message = (error.get("message") ?? return "").as_str() ?? ""
+    if message == "" { "" } else { ": $message" }
+}
+
+/// Where a new event of the calendar is saved.
+pub fn new_event_address(calendar: str, uid: str) -> str fails { Error } {
+    let file = ""
+    for c in std.bytes.of_str(uid) {
+        if c >= 0x80 && c < 0xC0 { continue }
+        file.push(if std.text.is_ascii_digit(c) || std.text.is_ascii_alpha(c) || c == '-' || c == '_' || c == '.' { std.text.from_utf8_lossy([c]) } else { "-" })
+    }
+    let folder = std.url.parse(calendar) ?? fail Error.NotAnAddress { address: calendar.clone() }
+    resolved(calendar, "${folder.path}${if folder.path.ends_with("/") { "" } else { "/" }}$file.ics")?
+}
+
+/// Sends a WebDAV request, following redirects with the same method. Gives the address that answered, too.
+priv fn ask(method: str, address: str, sign_in: SignIn, body: str, depth: str) -> (str, Element) needs { WebDav } fails { Error } {
+    let at = address.clone()
+    for _ in 0..MOST_REDIRECTS {
+        let answer = WebDav.send(Request {
+            method: method.clone()
+            address: at.clone()
+            headers: [("Authorization", sign_in.authorization()), ("Content-Type", "application/xml; charset=utf-8"), ("Depth", depth.clone())]
+            body: body.clone()
+        })?
+        if answer.status >= 300 && answer.status < 400 && answer.header("Location") is .Some(location) {
+            at = resolved(at, location)?
+            continue
+        }
+        answer.check_accepted()?
+        return (at, Element.read(answer.body)?)
+    }
+    fail Error.TooManyRedirects { address: at }
+}
+
+priv fn SignIn.authorization(sign_in: SignIn) -> str {
+    match sign_in {
+        .Password { user_name, password } => "Basic ${std.enc.base64_str(std.bytes.of_str("$user_name:$password"), .Standard)}"
+        .AccessToken(token) => "Bearer $token"
+    }
+}
+
+priv fn resolved(base: str, reference: str) -> str fails { Error } {
+    let url = std.url.resolve(base, std.text.trim(reference)) ?? fail Error.NotAnAddress { address: reference.clone() }
+    url.href()
+}
+
+priv fn last_path_part(address: str) -> str {
+    let url = std.url.parse(address) ?? return "Calendar"
+    let last = ""
+    for part in url.path.split("/") { if part != "" { last = part.clone() } }
+    let name = ""
+    std.url.decode_segment(last, mut name) ?? ()
+    if name == "" { "Calendar" } else { name }
+}
