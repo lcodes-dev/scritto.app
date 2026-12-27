@@ -1,0 +1,81 @@
+/// What the core gives the page of an item of GitHub, Jira or Linear.
+namespace screens
+
+@derive(std.Json, std.Default)
+pub struct WorkItem {
+    @std.Json(rename_all: "camelCase") pub todo_id: str
+    pub connection_id: str
+    /// "github", and its name "GitHub".
+    pub service: str
+    pub service_name: str
+    /// "kiko-shop#234" or "ENG-219 · Studio team".
+    pub heading: str
+    /// "kiko-shop#234" or "ENG-219", for "Comment on …".
+    pub label: str
+    pub title: str
+    pub address: str
+    pub facts: Vec<WorkItemFact>
+    /// Said under the facts: "It can be merged once the checks pass, on GitHub."
+    pub problem: str
+    pub entries: Vec<WorkItemEntry>
+    /// A pull request's changed files.
+    pub changes: Option<PullRequestChanges>
+    /// Close, Merge and Complete only show while it is open.
+    pub is_open: bool
+    pub can_close: bool
+    pub can_complete: bool
+    /// Set for a pull request that can be merged now.
+    pub merge: Option<MergeChoice>
+    /// The connection can only read. Signing in again asks for permission to write.
+    pub needs_sign_in: bool
+    /// The service can't be reached, so this is what was read before.
+    pub is_saved_copy: bool
+    pub synced_label: str
+    pub saved_at_label: str
+}
+
+/// A property as "Checks passed". The tone is "good", "bad", "warn" or empty.
+@derive(std.Json, std.Default)
+pub struct WorkItemFact { @std.Json(rename_all: "camelCase") pub icon: str, pub text: str, pub tone: str }
+
+/// The description, a comment or a review.
+@derive(std.Json, std.Default)
+pub struct WorkItemEntry {
+    @std.Json(rename_all: "camelCase") pub author: str
+    /// "opened this pull request".
+    pub verb: str
+    /// "Approved" or "Changes requested".
+    pub review: str
+    pub review_tone: str
+    pub when_label: str
+    /// In Markdown.
+    pub body: str
+    /// A comment of the person's that waits to be sent.
+    pub is_waiting: bool
+}
+
+@derive(std.Json, std.Default)
+pub struct PullRequestChanges { @std.Json(rename_all: "camelCase") pub files: u64, pub added: u64, pub removed: u64, pub code_comments: u64, pub address: str }
+
+/// What the menu of Merge says and offers.
+@derive(std.Json, std.Default)
+pub struct MergeChoice {
+    /// "Merge kiko-shop#234 into main?"
+    @std.Json(rename_all: "camelCase") pub question: str
+    pub branch: str
+    pub commits: u64
+    /// "Checks passed · Approved by tommaso."
+    pub summary: str
+    /// Those the repository allows: "merge", "squash", "rebase".
+    pub methods: Vec<str>
+    /// The branch is in the same repository.
+    pub can_delete_branch: bool
+    pub deletes_branch_itself: bool
+}
+
+/// Asked when a Jira workflow has more than one way to Done.
+@derive(std.Json, std.Default)
+pub struct JiraStepChoice { @std.Json(rename_all: "camelCase") pub project: str, pub steps: Vec<JiraStep> }
+
+@derive(std.Json, std.Default)
+pub struct JiraStep { @std.Json(rename_all: "camelCase") pub id: str, pub name: str }

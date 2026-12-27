@@ -1,0 +1,269 @@
+/// An item of GitHub, Jira or Linear, over the list and laid out like a conversation: what it is, its description and
+/// comments, and a box to comment. While its service can't be reached the saved copy shows, and comments wait.
+namespace screens
+
+pub struct WorkItemPage {
+    pub item: WorkItem
+    pub comment: richtextview.Field
+    /// The entries' texts, by their place in the item.
+    pub texts: OpenEmails = OpenEmails {}
+    /// How to merge: "merge", "squash" or "rebase".
+    pub method: str = ""
+    pub deletes_branch: bool = false
+    /// The ways to Done that a Jira workflow has, the chosen one, and whether to remember it.
+    pub step_choice: Option<JiraStepChoice> = .None
+    pub step_id: str = ""
+    pub remembers_step: bool = true
+}
+
+pub enum WorkItemMsg {
+    Close, OnText { ix: u64, pointer: emailview.Pointer }, InComment(richtextview.Act), TryAgain, SignIn, SendComment, CloseItem, Complete, CompleteWithStep, Merge
+    PickMethod(str), ToggleDeleteBranch, PickStep(str), ToggleRememberStep
+}
+
+/// How wide the item is, with the room beside it.
+const WORK_ITEM_WIDTH: f32 = COLUMN_WIDTH - 80.0
+const WORK_ITEM_SIDE: f32 = 32.0
+/// How far an entry's text goes in from its card, and in from the author's picture.
+const ENTRY_SIDE: f32 = 20.0
+const ENTRY_INDENT: f32 = 44.0
+
+pub fn WorkItemPage.new(c: Palette, move item: WorkItem) -> WorkItemPage {
+    let comment = plain_text(c, c.card, "", 13.5, 20.0 / 13.5, REGULAR)
+    comment.placeholder = "Comment on ${item.label}…"
+    let page = WorkItemPage { item: move item, comment: move comment }
+    if page.item.merge is .Some(merge) {
+        page.method = if (merge.methods.any { method => method == "squash" }) { "squash" } else { if merge.methods.len() > 0 { merge.methods[0].clone() } else { "" } }
+        page.deletes_branch = offers_to_delete_branch(merge)
+    }
+    page
+}
+
+fn offers_to_delete_branch(merge: MergeChoice) -> bool { merge.can_delete_branch && !merge.deletes_branch_itself }
+
+fn WorkItemPage.has_comment(p: WorkItemPage) -> bool { richtext.plain_text(p.comment.editor.paragraphs).trim() != "" }
+
+fn comment_label(item: WorkItem) -> str { if item.is_saved_copy { "Comment when online" } else { "Comment" } }
+
+/// Changes what the window can change by itself. The rest waits for the core.
+fn WorkItemPage.on(mut p: WorkItemPage, move msg: WorkItemMsg) {
+    match move msg {
+        .OnText { ix, pointer } => p.texts.waiting.push((ix, pointer))
+        .InComment(act) => p.comment.hear(act.clone())
+        .PickMethod(method) => p.method = method.clone()
+        .ToggleDeleteBranch => p.deletes_branch = !p.deletes_branch
+        .PickStep(id) => p.step_id = id.clone()
+        .ToggleRememberStep => p.remembers_step = !p.remembers_step
+        _ => {}
+    }
+}
+
+/// Lays out the entries' texts for the window's width and answers the pointer. Returns whether something looks different.
+fn WorkItemPage.settle(mut p: WorkItemPage, colors: Palette, window_width: f32, mut asks: Vec<Ask>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let card = std.num.min(window_width - SIDEBAR_WIDTH, WORK_ITEM_WIDTH) - 2.0 * WORK_ITEM_SIDE
+    let width = card - 2.0 * ENTRY_SIDE - ENTRY_INDENT
+    let changed = false
+    if p.texts.list.len() == 0 {
+        let repository: Option<str> = if p.item.service == "github" { github_repository(p.item.address) } else { .None }
+        for i in 0..p.item.entries.len() {
+            let shown = emailview.Shown.open(markdown_page(p.item.entries[i].body, repository), [], width, false, email_faces(), email_theme(colors), mut sh)
+            p.texts.list.push(OpenEmail { message_id: "$i", shown: move shown })
+        }
+        changed = true
+    } else if p.texts.list[0].shown.page.width != width {
+        for i in 0..p.texts.list.len() { p.texts.list[i].shown.resize(width, mut sh) }
+        changed = true
+    }
+    let button_width = sh.measure_text(comment_label(p.item), 13.0, MEDIUM, "") + 22.0
+    p.comment.set_size(card - 2.0 - 16.0 - 28.0 - 12.0 - 12.0 - button_width - 12.0, 0.0)
+    p.texts.settle(mut asks, mut sh) || changed
+}
+
+fn work_item_page(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
+    let c = s.look.colors
+    let item = open.item
+    v.col("work item", ui.Box { h: .Fill }) { mut v =>
+        work_item_header(mut v, s, open)
+        line(mut v, "line", c.border)
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            let pane = v.scope_id()
+            let width = std.num.min(page_width(mut v), WORK_ITEM_WIDTH)
+            v.row("column", ui.Box { justify: .Center }) { mut v =>
+                v.col("item", ui.Box { w: .Fixed { pt: width }, gap: 12.0, pad: ui.Insets { left: WORK_ITEM_SIDE, right: WORK_ITEM_SIDE, top: 24.0, bottom: 40.0 } }) { mut v =>
+                    if item.is_saved_copy { saved_copy_bar(mut v, s.look, item) }
+                    v.col("title", ui.Box { gap: 6.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 7.0, bottom: 0.0 } }) { mut v =>
+                        v.row("heading", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                            service_badge(mut v, s.look, "badge", item.service, 20.0)
+                            words_filling(mut v, "text", item.heading, Ink { size: 13.0, color: c.muted_foreground })
+                        }
+                        big_title(mut v, "title", c, item.title, 28.0)
+                    }
+                    fact_chips(mut v, s.look, item.facts, width - 2.0 * WORK_ITEM_SIDE)
+                    if item.problem != "" { paragraph(mut v, "problem", item.problem, Ink { size: 13.0, color: c.muted_foreground }) }
+                    v.col("entries", ui.Box { gap: 12.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 0.0 } }) { mut v => for i in 0..item.entries.len() { work_item_entry(mut v, s, open, i) } }
+                    if item.entries.len() <= 1 {
+                        v.row("no comments", ui.Box { justify: .Center, pad: ui.Insets.xy(0.0, 8.0) }) { mut v => words(mut v, "text", "No comments yet", Ink { size: 13.0, color: c.muted_foreground }) }
+                    }
+                    if item.changes is .Some(changes) { changes_bar(mut v, s.look, changes) }
+                    if item.needs_sign_in { sign_in_again_bar(mut v, s.look, item) } else { comment_box(mut v, s, open, pane) }
+                    v.row("synced", ui.Box { justify: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 0.0 } }) { mut v => words(mut v, "text", item.synced_label, Ink { size: 12.0, color: c.faint }) }
+                }
+            }
+        }
+    }
+}
+
+fn work_item_header(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
+    let look = s.look
+    let item = open.item
+    let can_act = !item.needs_sign_in && !item.is_saved_copy
+    v.row("header", ui.Box { h: .Fixed { pt: 55.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+        button(mut v, look, "back", page_name(s.page), ButtonParts { look: .Quiet, icon: "back", name: "Back to the list", is_on_page: true }, .InWorkItem(.Close))
+        push_apart(mut v, "middle")
+        button(mut v, look, "open", "Open in ${item.service_name}", ButtonParts { icon: "arrow", is_on_page: true }, .OpenAddress(item.address.clone()))
+        if !item.is_open { return }
+        if item.can_close { service_button(mut v, look, item, can_act, "Close", "failed", .InWorkItem(.CloseItem)) }
+        if item.merge is .Some(merge) && can_act {
+            v.row("merge", ui.Box { w: .Hug }) { mut v =>
+                button(mut v, look, "button", "Merge", ButtonParts { icon: "merge", is_on_page: true, is_open: s.menu == .Merge }, .OpenMenu(.Merge))
+                if s.menu == .Merge { merge_menu(mut v, look, open, merge) }
+            }
+        }
+        if item.can_complete {
+            v.row("complete", ui.Box { w: .Hug }) { mut v =>
+                service_button(mut v, look, item, can_act, "Complete", "done", .InWorkItem(.Complete))
+                if s.menu == .JiraStep && open.step_choice is .Some(choice) { jira_step_menu(mut v, look, open, choice) }
+            }
+        }
+    }
+}
+
+/// A button that changes the item on its service, or a faded one while that isn't possible.
+fn service_button(mut v: ui.View<Msg>, look: Look, item: WorkItem, can_act: bool, label: str, icon_name: str, move msg: Msg) {
+    if can_act {
+        button(mut v, look, label, label, ButtonParts { icon: icon_name.clone(), name: "$label it on ${item.service_name}", is_on_page: true }, move msg)
+        return
+    }
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(c.border), border_w: 1.0, radius: RADIUS, opacity: faded_opacity(c, 0.55), group_opacity: true })
+    v.row(label, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
+        icon(mut v, look, "icon", icon_name, 16.0, c.muted_foreground)
+        words(mut v, "label", label, Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
+    }
+    v.describe_image(if item.is_saved_copy { "$label: can't do this while ${item.service_name} can't be reached" } else { "$label: sign in to ${item.service_name} again to do this from Scritto" })
+}
+
+fn saved_copy_bar(mut v: ui.View<Msg>, look: Look, item: WorkItem) {
+    let c = look.colors
+    let style = bordered(mut v, c.warn_soft, tint(c.warn_soft, c.warn.with_alpha(0.3)), RADIUS)
+    v.row("saved copy", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
+        icon(mut v, look, "icon", "offline", 15.0, c.warn)
+        words_filling(mut v, "text", "Can't reach ${item.service_name} · showing what was saved at ${item.saved_at_label}", Ink { size: 13.0, color: c.warn })
+        button(mut v, look, "again", "Try again", ButtonParts { look: .Quiet }, .InWorkItem(.TryAgain))
+    }
+}
+
+/// What is known about the item, each on its own chip.
+fn fact_chips(mut v: ui.View<Msg>, look: Look, facts: [WorkItemFact], room: f32) {
+    let c = look.colors
+    let widths: Vec<f32> = [(26.0 + (if fact.icon == "dot" { 7.0 } else { 13.0 }) + v.measure_text(fact.text, ui.Font.sized(12.5, REGULAR))) for fact in facts]
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: 13.0 })
+    wrapped(mut v, "facts", widths, room, 6.0) { mut v, i =>
+        let fact = facts[i]
+        let color = match fact.tone {
+            "good" => c.ok
+            "bad" => c.destructive
+            "warn" => c.warn
+            _ => c.muted_foreground
+        }
+        v.row_at("fact", i, ui.Box { w: .Hug, h: .Fixed { pt: 26.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
+            if fact.icon == "dot" { dot(mut v, "dot", 7.0, color) } else { icon(mut v, look, "icon", fact.icon, 13.0, color) }
+            words(mut v, "text", fact.text, Ink { size: 12.5, color: if fact.tone == "bad" { c.destructive } else { c.foreground } })
+        }
+    }
+}
+
+/// The description, a comment or a review.
+fn work_item_entry(mut v: ui.View<Msg>, s: State, open: WorkItemPage, ix: u64) {
+    let look = s.look
+    let c = look.colors
+    let entry = open.item.entries[ix]
+    let style = v.style(ui.Style {
+        bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: CARD_RADIUS
+        opacity: if entry.is_waiting { faded_opacity(c, 0.7) } else { 1.0 }, group_opacity: entry.is_waiting
+    })
+    v.col_at("entry", ix, ui.Box { gap: 10.0, pad: ui.Insets.xy(ENTRY_SIDE + 1.0, 17.0), style }) { mut v =>
+        v.row("who", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            avatar(mut v, "avatar", if entry.author == "You" { s.today.own_name() } else { entry.author.clone() }, 32.0)
+            v.row("names", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
+                words(mut v, "author", entry.author, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
+                words(mut v, "verb", entry.verb, Ink { size: 13.5, color: c.muted_foreground })
+            }
+            if entry.review != "" { review_chip(mut v, c, entry) }
+            push_apart(mut v, "middle")
+            words(mut v, "when", if entry.is_waiting { "Waits to be sent" } else { entry.when_label.clone() }, Ink { size: 12.0, color: c.faint })
+        }
+        v.col("body", ui.Box { pad: ui.Insets { left: ENTRY_INDENT, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+            if entry.body == "" { words(mut v, "none", "No description.", Ink { size: 13.5, color: c.faint }) } else if ix < open.texts.list.len() {
+                email_text(mut v, c, open.texts.list[ix], ix, { ix, pointer => .InWorkItem(.OnText { ix, pointer }) })
+            }
+        }
+    }
+}
+
+/// "Approved", beside a review.
+fn review_chip(mut v: ui.View<Msg>, c: Palette, entry: WorkItemEntry) {
+    let is_bad = entry.review_tone == "bad"
+    let style = v.style(ui.Style { bg: .Some(if is_bad { tint(c.card, c.destructive.with_alpha(0.1)) } else { c.ok_soft }), radius: 6.0 })
+    v.row("review", ui.Box { w: .Hug, pad: ui.Insets.xy(8.0, 2.0), style }) { mut v => words(mut v, "text", entry.review, Ink { size: 12.0, color: if is_bad { c.destructive } else { c.ok }, face: MEDIUM }) }
+}
+
+fn changes_bar(mut v: ui.View<Msg>, look: Look, changes: PullRequestChanges) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: CARD_RADIUS - 4.0 })
+    let ink = Ink { size: 13.0, color: c.muted_foreground }
+    v.row("changes", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0), style }) { mut v =>
+        icon(mut v, look, "icon", "code", 15.0, c.muted_foreground)
+        v.row("words", ui.Box {}) { mut v =>
+            words(mut v, "files", "${counted(changes.files, "file")} changed · ", ink)
+            words(mut v, "added", "+${changes.added}", Ink { color: c.ok, ..ink })
+            words(mut v, "removed", " −${changes.removed}", Ink { color: c.destructive, ..ink })
+            words(mut v, "comments", " · ${counted(changes.code_comments, "comment")} on the code", ink)
+        }
+        v.row("see", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+            words(mut v, "text", "See the changes on GitHub", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+            icon(mut v, look, "icon", "arrow", 13.0, c.foreground)
+        }
+        v.on_click(.OpenAddress(changes.address.clone()))
+        v.describe_click_label("See the changes on GitHub")
+    }
+}
+
+fn comment_box(mut v: ui.View<Msg>, s: State, open: WorkItemPage, pane: ui.Id) {
+    let look = s.look
+    let c = look.colors
+    card(mut v, look, "comment", CARD_RADIUS) { mut v =>
+        v.row("write", ui.Box { gap: 12.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 12.0, bottom: 12.0 } }) { mut v =>
+            avatar(mut v, "avatar", s.today.own_name(), 28.0)
+            v.col("text", ui.Box { w: .Hug, pad: ui.Insets.xy(0.0, 4.0) }) { mut v => open.comment.draw(mut v, "text", pane, { act => .InWorkItem(.InComment(act.clone())) }) }
+            button(mut v, look, "send", comment_label(open.item), ButtonParts { look: if open.has_comment() { .Primary } else { .Bordered } }, .InWorkItem(.SendComment))
+        }
+        if open.item.is_saved_copy {
+            line(mut v, "line", c.border)
+            v.row("waits", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
+                icon(mut v, look, "icon", "later", 13.0, c.faint)
+                words_filling(mut v, "text", "Your comment waits here and is sent as soon as ${open.item.service_name} can be reached.", Ink { size: 12.5, color: c.muted_foreground })
+            }
+        }
+    }
+}
+
+/// The first sign-ins to Linear could only read.
+fn sign_in_again_bar(mut v: ui.View<Msg>, look: Look, item: WorkItem) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: CARD_RADIUS - 4.0 })
+    v.row("sign in", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 14.0), style }) { mut v =>
+        paragraph(mut v, "text", "To comment and complete issues from Scritto, sign in to ${item.service_name} again. It asks for permission to write.", Ink { size: 13.0, color: c.foreground })
+        button(mut v, look, "button", "Sign in to ${item.service_name}", ButtonParts {}, .InWorkItem(.SignIn))
+    }
+}

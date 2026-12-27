@@ -1,0 +1,87 @@
+/// The menus of a GitHub, Jira or Linear item. They ask how, and confirm: these changes can't be undone from Scritto.
+namespace screens
+
+/// A menu with a question and what is `about` it, under the button on its left.
+@inline
+fn question_menu(mut v: ui.View<Msg>, look: Look, width: f32, question: str, about: |mut ui.View<Msg>| -> (), inside: |mut ui.View<Msg>| -> ()) {
+    menu(mut v, look, "menu", MenuPlace { width, down: 34.0, is_to_left: true }) { mut v =>
+        // On top of the room that every menu has.
+        v.col("inside", ui.Box { gap: 12.0, pad: ui.Insets.all(10.0) }) { mut v =>
+            v.col("about", ui.Box { gap: 4.0 }) { mut v =>
+                words(mut v, "question", question, Ink { size: 14.0, color: look.colors.foreground, face: SEMIBOLD })
+                about(mut v)
+            }
+            inside(mut v)
+        }
+    }
+}
+
+fn merge_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, merge: MergeChoice) {
+    let c = look.colors
+    let quiet = Ink { size: 12.5, color: c.muted_foreground }
+    question_menu(mut v, look, 380.0, merge.question, { mut v =>
+        v.row("commits", ui.Box {}) { mut v =>
+            words(mut v, "count", "${counted(merge.commits, "commit")} from ", quiet)
+            words(mut v, "branch", merge.branch, Ink { color: c.foreground, face: MEDIUM, ..quiet })
+            words(mut v, "end", ".", quiet)
+        }
+        if merge.summary != "" { paragraph(mut v, "summary", merge.summary, quiet) }
+    }) { mut v =>
+        if merge.methods.len() > 1 {
+            v.col("how", ui.Box { gap: 6.0 }) { mut v =>
+                words(mut v, "label", "How", Ink { size: 12.0, color: c.muted_foreground })
+                segments(mut v, c, "methods") { mut v =>
+                    for method in merge.methods { segment(mut v, c, method_name(method), open.method == method, .InWorkItem(.PickMethod(method.clone()))) }
+                }
+            }
+        }
+        if offers_to_delete_branch(merge) { check_line(mut v, look, "Delete the branch after merging", open.deletes_branch, .InWorkItem(.ToggleDeleteBranch)) }
+        line(mut v, "line", c.border)
+        menu_answers(mut v, look, "Merge", .InWorkItem(.Merge))
+        v.row("warning", ui.Box { justify: .End }) { mut v => words(mut v, "text", "This can't be undone from Scritto.", Ink { size: 12.0, color: c.faint }) }
+    }
+}
+
+fn method_name(method: str) -> str {
+    match method {
+        "squash" => "Squash"
+        "rebase" => "Rebase"
+        _ => "Merge commit"
+    }
+}
+
+/// Which step completes an issue, in a Jira workflow with more than one way to Done.
+fn jira_step_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, choice: JiraStepChoice) {
+    let c = look.colors
+    let box = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
+    question_menu(mut v, look, 330.0, "Which step completes issues in ${choice.project}?", { mut v =>
+        paragraph(mut v, "why", "This workflow has more than one way to Done.", Ink { size: 12.5, color: c.muted_foreground })
+    }) { mut v =>
+        v.col("steps", ui.Box { gap: 2.0, pad: ui.Insets.all(4.0), style: box }) { mut v =>
+            for step in choice.steps {
+                let is_chosen = step.id == open.step_id
+                let row = v.style(ui.Style { bg: .Some(if is_chosen { c.control } else { ui.Color.clear() }), radius: 6.0 })
+                let ring = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(if is_chosen { c.foreground } else { c.faint }), border_w: 1.5, radius: 8.0 })
+                v.row(step.id, ui.Box { h: .Fixed { pt: 34.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: row }) { mut v =>
+                    v.row("ring", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style: ring }) { mut v => if is_chosen { dot(mut v, "dot", 8.0, c.foreground) } }
+                    words_filling(mut v, "name", step.name, Ink { size: 13.0, color: c.foreground })
+                }
+                v.on_click(.InWorkItem(.PickStep(step.id.clone())))
+                v.describe_click_label(step.name)
+            }
+        }
+        v.col("remember", ui.Box { gap: 2.0 }) { mut v =>
+            check_line(mut v, look, "Remember for ${choice.project}", open.remembers_step, .InWorkItem(.ToggleRememberStep))
+            v.row("where", ui.Box { pad: ui.Insets { left: 26.0, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v => words(mut v, "text", "You can change it in Settings › Connections", Ink { size: 12.0, color: c.muted_foreground }) }
+        }
+        menu_answers(mut v, look, "Complete", .InWorkItem(.CompleteWithStep))
+    }
+}
+
+/// Cancel, and the button that does it.
+fn menu_answers(mut v: ui.View<Msg>, look: Look, label: str, move msg: Msg) {
+    v.row("answers", ui.Box { gap: 8.0, justify: .End }) { mut v =>
+        button(mut v, look, "cancel", "Cancel", ButtonParts {}, .CloseMenu)
+        button(mut v, look, "do it", label, ButtonParts { look: .Primary }, move msg)
+    }
+}

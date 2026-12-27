@@ -265,3 +265,32 @@ fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field,
     let style = v.style(if text.is_focused { ui.Style { bg: .Some(c.background), hover_bg: .Some(c.background), ..base } } else { base })
     v.row(key, ui.Box { w: .Hug, pad, style }) { mut v => text.draw(mut v, "text", pane, send) }
 }
+
+/// Choices beside each other, of which one is chosen. `each` draws them with `segment`.
+@inline
+fn segments(mut v: ui.View<Msg>, c: Palette, key: str, each: |mut ui.View<Msg>| -> ()) {
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
+    v.row(key, ui.Box { gap: 2.0, pad: ui.Insets.all(3.0), style }) { mut v => each(mut v) }
+}
+
+fn segment(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
+    let base = ui.Style { bg: .Some(ui.Color.clear()), radius: 6.0 }
+    let style = v.style(if is_chosen { ui.Style { bg: .Some(c.control), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08, ..base } } else { base })
+    v.row(name, ui.Box { h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v =>
+        words(mut v, "name", name, Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: if is_chosen { MEDIUM } else { REGULAR } })
+    }
+    v.on_click(move msg)
+    v.describe_click_label(name)
+}
+
+/// A box to tick and what it means.
+fn check_line(mut v: ui.View<Msg>, look: Look, label: str, is_on: bool, move msg: Msg) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(if is_on { c.foreground } else { ui.Color.clear() }), border: .Some(if is_on { c.foreground } else { c.faint }), border_w: 1.5, radius: 4.0 })
+    v.row("check $label", ui.Box { h: .Fixed { pt: 26.0 }, gap: 10.0, align: .Center }) { mut v =>
+        v.row("box", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style }) { mut v => if is_on { icon(mut v, look, "icon", "done", 12.0, c.background) } }
+        words_filling(mut v, "label", label, Ink { size: 13.0, color: c.foreground })
+    }
+    v.on_click(move msg)
+    v.describe_click_label(label)
+}

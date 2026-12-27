@@ -19,12 +19,44 @@ pub struct OpenEmail {
     pub linked_places: Vec<Vec<emailpage.Rect>> = []
 }
 
+/// The emails or comments that are laid out on a page, of which one at a time has selected text.
+pub struct OpenEmails {
+    pub list: Vec<OpenEmail> = []
+    /// What the pointer did on one, by its place in `list`. Answering needs the window, to measure text.
+    pub waiting: Vec<(u64, emailview.Pointer)> = []
+}
+
+/// Where an opened email is in `list`.
+fn OpenEmails.place_of(e: OpenEmails, message_id: str) -> Option<u64> {
+    for i in 0..e.list.len() { if e.list[i].message_id == message_id { return .Some(i) } }
+    .None
+}
+
+/// The selected text, on one line.
+fn OpenEmails.selected(e: OpenEmails) -> str {
+    for email in e.list {
+        let text = email.shown.selected_text()
+        if text != "" { return std.text.join(text.split_whitespace(), " ") }
+    }
+    ""
+}
+
+/// Answers the pointer. Returns whether something looks different, and adds the links that were clicked to `asks`.
+fn OpenEmails.settle(mut e: OpenEmails, mut asks: Vec<Ask>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let changed = false
+    for (ix, pointer) in move std.mem.take(mut e.waiting) {
+        if ix >= e.list.len() { continue }
+        if pointer is .Press { .. } { for i in 0..e.list.len() { if i != ix { e.list[i].shown.unselect() } } }
+        if e.list[ix].shown.answer(pointer, mut sh) is .OpenLink(address) { asks.push(.OpenLink(address.clone())) }
+        changed = true
+    }
+    changed
+}
+
 pub struct Conversation {
     pub data: ConversationData
     pub find: SearchField
-    pub emails: Vec<OpenEmail> = []
-    /// What the pointer did on an email, by its place in `emails`. Answering needs the window, to measure text.
-    pub waiting: Vec<(u64, emailview.Pointer)> = []
+    pub emails: OpenEmails = OpenEmails {}
     pub picked: DayAndTime = DayAndTime {}
 }
 
@@ -38,21 +70,6 @@ fn Conversation.read(c: Conversation, message_id: str) -> Option<ShownMessage> {
     if !c.is_open(message_id) { return .None }
     for message in c.data.read { if message.message_id == message_id { return .Some(message.clone()) } }
     .None
-}
-
-/// Where an opened email is in `emails`.
-fn Conversation.email_at(c: Conversation, message_id: str) -> Option<u64> {
-    for i in 0..c.emails.len() { if c.emails[i].message_id == message_id { return .Some(i) } }
-    .None
-}
-
-/// The text selected in an email, on one line.
-fn Conversation.selected(c: Conversation) -> str {
-    for email in c.emails {
-        let text = email.shown.selected_text()
-        if text != "" { return std.text.join(text.split_whitespace(), " ") }
-    }
-    ""
 }
 
 /// How wide the subject and the emails are.
@@ -267,7 +284,7 @@ fn Conversation.on(mut c: Conversation, move msg: ConversationMsg) {
         .OpenAll(all) => {
             c.data.open_ids = if all { [message.message_id.clone() for message in c.data.screen.messages] } else { [c.data.screen.shown_message.message_id.clone()] }
         }
-        .OnEmail { ix, pointer } => c.waiting.push((ix, pointer))
+        .OnEmail { ix, pointer } => c.emails.waiting.push((ix, pointer))
         _ => {}
     }
 }
@@ -278,25 +295,19 @@ fn Conversation.settle(mut c: Conversation, colors: Palette, width: f32, mut ask
     let changed = false
     for message in c.data.read {
         if !c.is_open(message.message_id) { continue }
-        let known = c.email_at(message.message_id)
+        let known = c.emails.place_of(message.message_id)
         if known is .Some(ix) {
-            if c.emails[ix].shown.page.width == width { continue }
-            c.emails[ix].shown.resize(width, mut sh)
-            c.emails[ix].linked_places = [c.emails[ix].shown.places_of(linked.passage, sh) for linked in message.linked_passages]
+            if c.emails.list[ix].shown.page.width == width { continue }
+            c.emails.list[ix].shown.resize(width, mut sh)
+            c.emails.list[ix].linked_places = [c.emails.list[ix].shown.places_of(linked.passage, sh) for linked in message.linked_passages]
         } else {
             let shown = emailview.Shown.open(message.body_html, words_to_mark(c.data.find_text), width, false, email_faces(), email_theme(colors), mut sh)
             let linked_places = [shown.places_of(linked.passage, sh) for linked in message.linked_passages]
-            c.emails.push(OpenEmail { message_id: message.message_id.clone(), shown: move shown, linked_places: move linked_places })
+            c.emails.list.push(OpenEmail { message_id: message.message_id.clone(), shown: move shown, linked_places: move linked_places })
         }
         changed = true
     }
-    for (ix, pointer) in move std.mem.take(mut c.waiting) {
-        if ix >= c.emails.len() { continue }
-        if pointer is .Press { .. } { for i in 0..c.emails.len() { if i != ix { c.emails[i].shown.unselect() } } }
-        if c.emails[ix].shown.answer(pointer, mut sh) is .OpenLink(address) { asks.push(.OpenLink(address.clone())) }
-        changed = true
-    }
-    changed
+    c.emails.settle(mut asks, mut sh) || changed
 }
 
 /// The searched words, in small letters. One letter alone isn't marked.
