@@ -28,7 +28,7 @@ pub const APP_ICONS: [str; 4] = ["theme", "paper", "plum", "green"]
 /// "auto" follows the system.
 pub const APPEARANCES: [str; 3] = ["auto", "light", "dark"]
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct SettingsScreen {
     pub switches: Vec<SettingSwitch>
@@ -42,7 +42,7 @@ pub struct SettingsScreen {
     pub app_icon: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct SettingSwitch { pub setting: str, pub name: str, pub detail: str, pub is_on: bool }
 

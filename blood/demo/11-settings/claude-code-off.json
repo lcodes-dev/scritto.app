@@ -40,6 +40,56 @@
   "serverProblem": ""
  },
  "confirmation": null,
+ "connections": {
+  "connected": [
+   {
+    "canSignIn": false,
+    "connectionId": "01MATGK8JZE54ZVEMBCWZBVGSQ",
+    "detail": "3 open items · synced 12:01",
+    "imports": "Issues and pull requests assigned to you, and review requests",
+    "isDemo": true,
+    "name": "GitHub",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "github",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATGK8K07SPC6GR1HBFF03X2",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Open issues assigned to you",
+    "isDemo": true,
+    "name": "Linear",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "linear",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATGK8K07SPC6GR1HBFF03X4",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Your open tasks, with their dates",
+    "isDemo": true,
+    "name": "Todoist",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "todoist",
+    "syncProblem": ""
+   }
+  ],
+  "servicesToAdd": [
+   {
+    "canSignIn": false,
+    "imports": "Issues assigned to you that aren't done",
+    "name": "Jira",
+    "needsSite": true,
+    "service": "jira",
+    "tokenPage": "https://id.atlassian.com/manage-profile/security/api-tokens"
+   }
+  ]
+ },
  "filters": {
   "accountId": null,
   "bundle": null,
@@ -62,6 +112,64 @@
   "trialDaysLeft": null
  },
  "page": "claudeCodeAndCodex",
+ "settings": {
+  "appIcon": "theme",
+  "appearance": "auto",
+  "blockedSenders": [],
+  "bundleModelStatus": "Downloads in the background, 135 MB",
+  "ruleCount": 1,
+  "switches": [
+   {
+    "detail": "New mail in your inbox, reminders, to-dos and events that are due",
+    "isOn": true,
+    "name": "Notifications",
+    "setting": "notifications"
+   },
+   {
+    "detail": "Allow or block first-time senders before they reach the inbox",
+    "isOn": true,
+    "name": "Hold mail from new senders for review",
+    "setting": "hold_new_senders"
+   },
+   {
+    "detail": "Claude Code and Codex can use Scritto, as far as allowed for each account",
+    "isOn": false,
+    "name": "On this computer",
+    "setting": "mcp"
+   },
+   {
+    "detail": "Shared across all accounts, with the calendar",
+    "isOn": false,
+    "name": "Read to-dos and notes",
+    "setting": "ai_read_plans"
+   },
+   {
+    "detail": "Shown in the calendar on their day",
+    "isOn": true,
+    "name": "To-dos with a date",
+    "setting": "calendar_todos"
+   },
+   {
+    "detail": "Shown in the calendar at their time",
+    "isOn": true,
+    "name": "Reminders",
+    "setting": "calendar_reminders"
+   },
+   {
+    "detail": "Join opens a note for the call, without asking first",
+    "isOn": false,
+    "name": "Take notes for every call I join",
+    "setting": "meeting_notes_on_join"
+   },
+   {
+    "detail": "Invitations in emails show in Calendar and on Today, to add with one press",
+    "isOn": true,
+    "name": "Find meetings in mail",
+    "setting": "find_meetings_in_mail"
+   }
+  ],
+  "theme": "paper"
+ },
  "sidebar": {
   "accounts": [
    {

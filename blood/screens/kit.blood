@@ -126,6 +126,8 @@ fn kind_mark(mut v: ui.View<Msg>, look: Look, key: str, name: str, background: u
     disc(mut v, key, 28.0, 14.0, background) { mut v => icon(mut v, look, "icon", name, 15.0, color) }
 }
 
+const WHITE: ui.Color = ui.Color.srgb(255, 255, 255, 1.0)
+
 const AVATAR_COLORS: [u32; 8] = [0xD9480F, 0x0C8599, 0x7048E8, 0xC2255C, 0x1C7ED6, 0x5C940D, 0xE67700, 0x2B8A3E]
 
 /// The first letters of the first two words, in capitals.
@@ -145,14 +147,14 @@ fn avatar(mut v: ui.View<Msg>, key: str, name: str, size: f32) {
     let sum: u64 = 0
     for c in name.chars() { sum += c.to_u64() }
     disc(mut v, key, size, size / 2.0, ui.Color.from_rgb(AVATAR_COLORS[sum % 8], 1.0)) { mut v =>
-        words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: ui.Color.from_rgb(0xFFFFFF, 1.0), face: SEMIBOLD })
+        words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: WHITE, face: SEMIBOLD })
     }
 }
 
 /// A sender's logo on white, or else their initials.
 fn sender_avatar(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32, logo: Option<str>) {
     if logo is .Some(address) && look.logos.get_view_str(address) is .Some(picture) && !picture.is_none() {
-        disc(mut v, key, size, size / 2.0, ui.Color.from_rgb(0xFFFFFF, 1.0)) { mut v =>
+        disc(mut v, key, size, size / 2.0, WHITE) { mut v =>
             let round = v.style(ui.Style { radius: size / 2.0 })
             v.image_styled("logo", ui.Size { w: size, h: size }, picture, round)
         }
@@ -180,7 +182,7 @@ fn service(id: str) -> (str, u32) {
 fn service_badge(mut v: ui.View<Msg>, look: Look, key: str, id: str, size: f32) {
     let (name, color) = service(id)
     // GitHub's near-black disappears on the dark theme.
-    let (background, letter) = if id == "github" { (look.colors.foreground, look.colors.background) } else { (ui.Color.from_rgb(color, 1.0), ui.Color.from_rgb(0xFFFFFF, 1.0)) }
+    let (background, letter) = if id == "github" { (look.colors.foreground, look.colors.background) } else { (ui.Color.from_rgb(color, 1.0), WHITE) }
     disc(mut v, key, size, size / 4.0, background) { mut v => words(mut v, "letter", initials(name), Ink { size: size * 0.62, color: letter, face: BOLD }) }
 }
 

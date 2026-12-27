@@ -3,14 +3,14 @@
 /// From go/core/connections.go.
 namespace core
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ConnectionsScreen {
     pub connected: Vec<ConnectionRow>
     pub services_to_add: Vec<ServiceToAdd>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ConnectionRow {
     pub connection_id: str
@@ -31,7 +31,7 @@ pub struct ConnectionRow {
     pub can_sign_in: bool
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ServiceToAdd {
     pub service: str

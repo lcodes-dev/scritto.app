@@ -81,12 +81,21 @@ func (camera *referenceCamera) saveDemoData(name string) {
 		shown["calendar"], shown["openEvent"], shown["joinedEvent"], shown["calendarView"] = calendarScreen.Peek(), shownEvent.Peek(), joinedEvent.Peek(), chosenCalendarView.Peek()
 	case notesPage:
 		shown["notes"], shown["note"] = notesScreen.Peek(), shownNote.Peek()
-	case settingsPage:
-		shown["settings"] = store.settings.Peek()
-	case connectionsPage:
-		shown["connections"] = connectionsScreen.Peek()
-	case claudeCodeAndCodexPage:
-		shown["aiApps"] = aiAppsScreen.Peek()
+	case settingsPage, blockedSendersPage, connectionsPage, claudeCodeAndCodexPage:
+		shown["settings"], shown["connections"], shown["aiApps"] = store.settings.Peek(), connectionsScreen.Peek(), aiAppsScreen.Peek()
+	case rulesPage:
+		rules, err := camera.scritto.ReadRulesScreen()
+		camera.try(err)
+		shown["rules"] = rules.Rules
+	case senderAddressesPage:
+		addresses, err := camera.scritto.ReadSenderAddressesScreen()
+		camera.try(err)
+		shown["senderAddresses"] = addresses.Accounts
+	}
+	if store.paletteIsOpen.Peek() {
+		capture, err := camera.scritto.ReadQuickCapture(paletteTyped.Peek())
+		camera.try(err)
+		shown["capture"] = capture
 	}
 	camera.writeDemoData(folder, name, shown)
 }

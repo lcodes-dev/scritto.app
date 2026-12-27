@@ -23,7 +23,7 @@ fn new_senders(mut v: ui.View<Msg>, s: State) {
                 gap(mut v, "under", 16.0)
                 sender_to_decide(mut v, look, senders[0])
                 if senders.len() > 1 {
-                    group_title(mut v, "Up next", Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
+                    v.row("label", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 24.0, bottom: 8.0 } }) { mut v => words(mut v, "text", "Up next", Ink { size: 14.0, color: c.foreground, face: SEMIBOLD }) }
                     card(mut v, look, "waiting", CARD_RADIUS) { mut v => for i in 1..senders.len() { waiting_sender(mut v, look, senders[i]) } }
                 }
             }

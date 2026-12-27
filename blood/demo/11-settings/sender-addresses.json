@@ -22,6 +22,34 @@
   "trialDaysLeft": null
  },
  "page": "senderAddresses",
+ "senderAddresses": [
+  {
+   "accountColor": "#E5484D",
+   "accountId": "demo-personal",
+   "accountName": "Personal",
+   "senderAddresses": [
+    {
+     "displayName": "Lorenzo",
+     "emailAddress": "lorenzo@example.com",
+     "id": "demo-personal",
+     "signature": "Lorenzo"
+    }
+   ]
+  },
+  {
+   "accountColor": "#2F6BFF",
+   "accountId": "demo-work",
+   "accountName": "Studio",
+   "senderAddresses": [
+    {
+     "displayName": "Lorenzo",
+     "emailAddress": "hello@studio.example",
+     "id": "demo-work",
+     "signature": "Lorenzo"
+    }
+   ]
+  }
+ ],
  "sidebar": {
   "accounts": [
    {

@@ -1,5 +1,95 @@
 {
+ "aiApps": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "canDraft": true,
+    "canPlan": false,
+    "canRead": true,
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "isArchived": false
+   },
+   {
+    "accountId": "demo-work",
+    "canDraft": true,
+    "canPlan": false,
+    "canRead": true,
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "isArchived": false
+   }
+  ],
+  "activity": [],
+  "apps": [
+   {
+    "detail": "Not set up yet",
+    "name": "Claude Code",
+    "setupCommand": "claude mcp add scritto -- /tmp/scritto-mcp"
+   },
+   {
+    "detail": "Not set up yet",
+    "name": "Codex",
+    "setupCommand": "codex mcp add scritto -- /tmp/scritto-mcp"
+   }
+  ],
+  "canReadTodosAndNotes": false,
+  "isOn": false,
+  "onSinceLabel": "",
+  "sameForEveryAccount": false,
+  "serverProblem": ""
+ },
  "confirmation": null,
+ "connections": {
+  "connected": [
+   {
+    "canSignIn": false,
+    "connectionId": "01MATGKC104V6ZMF16N5XQ8WSR",
+    "detail": "3 open items · synced 12:01",
+    "imports": "Issues and pull requests assigned to you, and review requests",
+    "isDemo": true,
+    "name": "GitHub",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "github",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATGKC11ZT3F5GR9YVRM1ZSM",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Open issues assigned to you",
+    "isDemo": true,
+    "name": "Linear",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "linear",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATGKC11ZT3F5GR9YVRM1ZSP",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Your open tasks, with their dates",
+    "isDemo": true,
+    "name": "Todoist",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "todoist",
+    "syncProblem": ""
+   }
+  ],
+  "servicesToAdd": [
+   {
+    "canSignIn": false,
+    "imports": "Issues assigned to you that aren't done",
+    "name": "Jira",
+    "needsSite": true,
+    "service": "jira",
+    "tokenPage": "https://id.atlassian.com/manage-profile/security/api-tokens"
+   }
+  ]
+ },
  "filters": {
   "accountId": null,
   "bundle": null,
