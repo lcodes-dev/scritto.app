@@ -1,0 +1,20 @@
+/// Signing in to GitHub, Linear and Todoist in the browser, instead of pasting a token. Jira still asks for a token.
+/// From go/core/connection_sign_in.go.
+namespace core
+
+struct ServiceSignIn {
+    client_id: str
+    token_address: str
+}
+
+fn service_sign_in(service: str) -> Option<ServiceSignIn> {
+    match service {
+        "github" => .Some(ServiceSignIn { client_id: GITHUB_CLIENT_ID.clone(), token_address: "https://github.com/login/oauth/access_token" })
+        "linear" => .Some(ServiceSignIn { client_id: LINEAR_CLIENT_ID.clone(), token_address: "https://api.linear.app/oauth/token" })
+        "todoist" => .Some(ServiceSignIn { client_id: TODOIST_CLIENT_ID.clone(), token_address: "https://api.todoist.com/oauth/access_token" })
+        _ => .None
+    }
+}
+
+/// This build can sign in to the service in the browser.
+fn can_sign_in_to(service: str) -> bool { match service_sign_in(service) { .Some(sign_in) => sign_in.client_id != "", .None => false } }

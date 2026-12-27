@@ -1,0 +1,122 @@
+/// Requests to the services Scritto imports work from. From answerOf in go/core/connections.go.
+namespace core
+
+/// The service didn't answer: its item page shows what was saved, and comments wait.
+@derive(Eq, Show)
+pub struct Unreachable { pub service_name: str }
+
+pub fn Unreachable.text(u: Unreachable) -> str { "${u.service_name} can't be reached." }
+
+/// A service's API, for the person signed in.
+struct ServiceApi {
+    service: str
+    server_address: str
+    /// The Authorization header.
+    authorization: str
+}
+
+/// `token` as the person pasted it, or as `authorization_of` gives a signed-in one.
+fn ServiceApi.new(service: str, server_address: str, user_name: str, token: str) -> ServiceApi {
+    let authorization = match service {
+        "linear" => token.clone()
+        "jira" => "Basic ${std.enc.base64_str("$user_name:$token", .Standard)}"
+        _ => "Bearer $token"
+    }
+    ServiceApi { service: service.clone(), server_address: server_address.clone(), authorization }
+}
+
+fn ServiceApi.get(api: ServiceApi, path: str) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
+    api.ask(http.ClientRequest.get("${api.server_address}$path"))?
+}
+
+fn ServiceApi.send(api: ServiceApi, method: http.Method, path: str, body: std.json.Value) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
+    api.ask(http.ClientRequest.new(method, "${api.server_address}$path").with_json_body(body.encode()))?
+}
+
+/// Every page of a list that Todoist gives in parts.
+fn ServiceApi.get_all_pages(api: ServiceApi, path: str) -> Vec<std.json.Value> needs { http.Call } fails { Problem, Unreachable } {
+    let results: Vec<std.json.Value> = []
+    let cursor = ""
+    loop {
+        let query = if cursor == "" { with_query([("limit", "200")]) } else { with_query([("cursor", cursor), ("limit", "200")]) }
+        let answer = api.get("$path$query")?
+        results.append_move(json_list(answer, "results"))
+        cursor = json_text(answer, "next_cursor")
+        if cursor == "" { return results }
+    }
+}
+
+/// Linear's API. GraphQL says what went wrong in the answer; without this check every imported issue would look
+/// closed and be ticked off.
+fn ServiceApi.query(api: ServiceApi, query: str, variables: [(str, str)]) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
+    let body = std.json.object()
+    body.push("query", .Str { value: query.clone() })
+    if variables.len() > 0 { body.push("variables", json_object(variables)) }
+    let answer = api.send(.Post, "/graphql", body.finish())?
+    if json_at(answer, "errors.0.message").as_str() is .Some(message) { fail Problem { text: "Linear refused the request: $message" } }
+    answer
+}
+
+priv fn ServiceApi.ask(api: ServiceApi, move request: http.ClientRequest) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
+    let name = service_name(api.service)
+    let accept = if api.service == "github" { "application/vnd.github+json" } else { "application/json" }
+    let headers = [("Authorization", api.authorization.clone()), ("Accept", accept)]
+    let response = web_answer(request, headers) ?? fail Unreachable { service_name: name }
+    let answer = read_json(response)
+    if response.is_ok() { return answer ?? fail Problem { text: "$name's answer can't be read." } }
+    let answer = answer ?? .Null
+    if response.status == 401 || response.status == 403 || json_text(answer, "errors.0.extensions.code") == "AUTHENTICATION_ERROR" {
+        fail Problem { text: refused_token(name) }
+    }
+    let problem = "$name answered with an error (${response.status})"
+    fail Problem { text: match service_error_message(answer) { .Some(message) => "$problem: $message", .None => "$problem." } }
+}
+
+priv fn refused_token(name: str) -> str { "$name refused the token. Make a new one and connect again." }
+
+/// None when it isn't JSON; an empty answer is null.
+fn read_json(response: http.ClientResponse) -> Option<std.json.Value> {
+    if response.bytes().len() == 0 { return .Some(.Null) }
+    try { .Some(std.json.Value.parse_bytes(response.bytes())?) } catch { std.json.Bad { .. } => .None }
+}
+
+/// What the service says went wrong: GitHub's message, Jira's errorMessages, Linear's errors.
+priv fn service_error_message(answer: std.json.Value) -> Option<str> {
+    for path in ["message", "errorMessages.0", "errors.0.message"] {
+        if json_at(answer, path).as_str() is .Some(message) { return .Some(message) }
+    }
+    .None
+}
+
+/// "?q=is%3Aopen&per_page=100"
+fn with_query(fields: [(str, str)]) -> str { "?${form_of(fields)}" }
+
+/// The fields as a form sends them.
+fn form_of(fields: [(str, str)]) -> str {
+    let form = ""
+    for (name, value) in fields {
+        if form != "" { form.push("&") }
+        std.url.encode_form(mut form, name)
+        form.push("=")
+        std.url.encode_form(mut form, value)
+    }
+    form
+}
+
+/// A request for a token. None when there's no answer.
+fn post_form(address: str, fields: [(str, str)]) -> Option<std.json.Value> needs { http.Call } {
+    let headers = [("Content-Type", "application/x-www-form-urlencoded"), ("Accept", "application/json")]
+    read_json(web_answer(http.ClientRequest.post(address).with_text_body(form_of(fields)), headers) ?? return .None)
+}
+
+/// None when the server can't be reached.
+fn web_answer(move request: http.ClientRequest, headers: [(str, str)]) -> Option<http.ClientResponse> needs { http.Call } {
+    try {
+        let asked = request.with_header("User-Agent", "Scritto")?
+        for (name, value) in headers { asked = asked.with_header(name, value)? }
+        .Some(http.Call.execute(asked)?)
+    } catch {
+        http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => .None
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } => .None
+    }
+}
