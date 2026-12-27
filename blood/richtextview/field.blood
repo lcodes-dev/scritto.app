@@ -1,0 +1,202 @@
+/// The editor in a page. A page keeps a `Field`, draws it with `draw`, gives what `draw` sends to `hear`, and calls
+/// `answer` after each round of input, because only then the window can measure text.
+namespace richtextview
+
+/// What the person did in the editor.
+pub enum Act {
+    Press { x: f32, y: f32, clicks: u32, extend: bool }
+    Drag { x: f32, y: f32 }
+    Release
+    Wheel { dy: f32 }
+    Key { key: ui.KeyIn, mods: ui.Mods }
+    Text { text: str }
+    Compose { text: str, caret: u64 }
+    Focus
+    Blur
+    /// Where the editor is in the window.
+    At { x: f32, y: f32 }
+}
+
+/// What was copied last from an editor of this app, with its formatting. The clipboard itself only holds plain text.
+pub struct Copied { plain: str = "", paragraphs: Vec<richtext.Paragraph> = [], pictures: Vec<richtext.Picture> = [] }
+
+/// How much is selected by dragging.
+@derive(Copy, Eq)
+priv enum Grain { Letters, Words, Paragraphs }
+
+/// How a font is placed: how much higher than its line the box of `ui` starts, and how high the box is.
+@derive(Copy)
+priv struct Fit { font: emailpage.Font, rise: f32, height: f32 }
+
+pub struct Field {
+    pub editor: richtext.Editor
+    pub look: Look
+    pub placeholder: str = ""
+    pub width: f32
+    /// How high the shown part is. 0 shows all of it.
+    pub view_height: f32 = 0.0
+    pub is_focused: bool = false
+    pub layout: richtext.Layout
+    scroll: f32 = 0.0
+    waiting: Vec<Act> = []
+    grain: Option<Grain> = .None
+    /// What was selected first, by words or paragraphs.
+    held: (richtext.Spot, richtext.Spot) = (richtext.Spot {}, richtext.Spot {})
+    // What is drawn, measured by `answer`.
+    selected: Vec<richtext.Rect> = []
+    marked: Vec<richtext.Rect> = []
+    composing: Vec<richtext.Rect> = []
+    caret: richtext.Rect = richtext.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    fits: Vec<Fit> = []
+    images: Vec<ui.ImageId> = []
+    is_blinked_off: bool = false
+    /// When the caret last moved, in milliseconds.
+    moved_at: u64 = 0
+    drawn_version: u64 = 0
+    is_stale: bool = true
+    at_x: f32 = 0.0
+    at_y: f32 = 0.0
+}
+
+/// What the page should do after an answer.
+pub struct Answer {
+    /// Whether something looks different.
+    pub redraw: bool = false
+    /// Whether the text changed.
+    pub changed: bool = false
+    /// The link that was clicked, to open it.
+    pub open: str = ""
+}
+
+pub fn Field.new(move editor: richtext.Editor, look: Look, width: f32) -> Field {
+    Field { editor: move editor, look, width, layout: richtext.Layout.new(look.sizes) }
+}
+
+/// How high all of the text is.
+pub fn Field.text_height(f: Field) -> f32 { std.num.max(f.layout.height, f.look.sizes.line) }
+
+fn Field.shown_height(f: Field) -> f32 { if f.view_height > 0.0 { f.view_height } else { f.text_height() } }
+
+pub fn Field.set_look(mut f: Field, look: Look) {
+    if look.sizes != f.look.sizes { f.layout = richtext.Layout.new(look.sizes) }
+    f.look = look
+    f.is_stale = true
+}
+
+pub fn Field.set_size(mut f: Field, width: f32, view_height: f32) {
+    if width != f.width || view_height != f.view_height { f.is_stale = true }
+    f.width = width
+    f.view_height = view_height
+}
+
+/// Draws again after a change that was made to the editor directly, such as by a button.
+pub fn Field.touch(mut f: Field) {
+    f.is_stale = true
+    f.moved_at = 0
+}
+
+pub fn Field.hear(mut f: Field, move act: Act) { f.waiting.push(move act) }
+
+const BLINK_MS: u64 = 530
+
+/// Does what the person asked for since the last time, and measures what is drawn.
+pub fn Field.answer(mut f: Field, mut sh: ui.Window, mut copied: Copied) -> Answer needs { ui.WindowHost } {
+    let now = std.perf.now_ns() / 1_000_000
+    f.editor.now = now
+    let out = Answer {}
+    let had = f.waiting.len() > 0
+    let before = f.editor.version
+    if had && f.is_stale { f.lay_out(sh) }
+    let moves = false
+    for act in move std.mem.take(mut f.waiting) {
+        if act is .Press { .. } | .Drag { .. } | .Key { .. } | .Text { .. } | .Compose { .. } { moves = true }
+        f.do(move act, mut sh, mut copied, mut out)
+        // The next act may need the places of this one's text.
+        f.lay_out(sh)
+    }
+    out.changed = f.editor.version != before
+    if moves || f.moved_at == 0 { f.moved_at = now }
+    let blinked_off = f.is_focused && (now - f.moved_at) / BLINK_MS % 2 == 1
+    if blinked_off != f.is_blinked_off { out.redraw = true }
+    f.is_blinked_off = blinked_off
+    if had || f.is_stale || f.editor.version != f.drawn_version {
+        f.lay_out(sh)
+        if moves || out.changed { f.show_caret() }
+        f.measure(mut sh)
+        out.redraw = true
+    }
+    out
+}
+
+priv fn Field.lay_out(mut f: Field, sh: ui.Window) needs { ui.WindowHost } {
+    provide { InWindow(sh, f.look.faces) } { f.layout.update(f.editor, f.width) }
+}
+
+/// Scrolls so that the caret can be seen.
+priv fn Field.show_caret(mut f: Field) {
+    let r = f.caret_box_estimate()
+    if f.view_height <= 0.0 { return }
+    if r.y < f.scroll { f.scroll = r.y }
+    if r.y + r.h > f.scroll + f.view_height { f.scroll = r.y + r.h - f.view_height }
+}
+
+/// The caret's line, which needs no measuring.
+priv fn Field.caret_box_estimate(f: Field) -> richtext.Rect {
+    let s = f.editor.shown_caret()
+    let b = f.layout.blocks[s.paragraph]
+    let line = b.lines[b.line_at(s.at, f.editor.caret_before_wrap)]
+    richtext.Rect { x: 0.0, y: b.y + b.above + line.y, w: 1.0, h: line.height }
+}
+
+priv fn Field.measure(mut f: Field, mut sh: ui.Window) needs { ui.WindowHost } {
+    let most = std.num.max(f.text_height() - f.shown_height(), 0.0)
+    f.scroll = std.num.clamp(f.scroll, 0.0, most)
+    let e = f.editor
+    let (a, z) = e.selection()
+    let selected: Vec<richtext.Rect> = []
+    let composing: Vec<richtext.Rect> = []
+    let caret = f.caret
+    provide { InWindow(sh, f.look.faces) } {
+        if a != z { selected = f.layout.boxes_between(a, z) }
+        caret = f.layout.caret(e.shown_caret(), e.caret_before_wrap)
+        if e.composed() is .Some((from, to)) { composing = f.layout.boxes_between(from, to) }
+    }
+    f.selected = move selected
+    f.composing = move composing
+    f.caret = caret
+    for b in f.layout.blocks { for p in b.pieces { fit_for(mut f.fits, p.font, f.look.faces, sh) } }
+    let base = f.look.sizes.font(richtext.Style {}, richtext.Marks {})
+    fit_for(mut f.fits, base, f.look.faces, sh)
+    // Pictures go to the window once.
+    while f.images.len() < f.editor.pictures.len() {
+        let n = f.images.len()
+        f.images.push(uploaded(mut f.editor.pictures[n], mut sh))
+    }
+    f.drawn_version = f.editor.version
+    f.is_stale = false
+    // Input methods show their choices at the caret.
+    let _ = sh.set_ime_cursor(if f.is_focused {
+        ui.ImeCursor.at(ui.Rect { x: f.at_x + caret.x, y: f.at_y + caret.y - f.scroll, w: 1.5, h: caret.h }, 0, 0)
+    } else { ui.ImeCursor.inactive() })
+}
+
+priv fn fit_for(mut fits: Vec<Fit>, font: emailpage.Font, faces: Faces, sh: ui.Window) needs { ui.WindowHost } {
+    for fit in fits { if fit.font == font { return } }
+    fits.push(match sh.font_metrics(font.size, faces.of(font)) {
+        .Some(m) => Fit { font, rise: m.leading / 2.0 + m.ascent, height: m.ascent + m.descent + m.leading }
+        .None => Fit { font, rise: font.size, height: font.size * 1.3 }
+    })
+}
+
+/// Decodes a picture that is in the text itself. One without a size gets its own, at most as large as the Go app's.
+priv fn uploaded(mut p: richtext.Picture, mut sh: ui.Window) -> ui.ImageId needs { ui.WindowHost } {
+    let .Some(data) = emailpage.data_of(p.address, 40_000_000) else { return ui.ImageId.none() }
+    try {
+        let picture = image.decode(data, image.Caps.default())?
+        if p.width <= 0.0 || p.height <= 0.0 {
+            p.width = picture.w.to_f32()
+            p.height = picture.h.to_f32()
+        }
+        sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64())
+    } catch { _ => ui.ImageId.none() }
+}

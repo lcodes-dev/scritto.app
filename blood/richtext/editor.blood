@@ -384,3 +384,14 @@ pub fn Editor.finish_composing(mut e: Editor) {
 pub fn Editor.shown_caret(e: Editor) -> Spot {
     match e.composing { .Some(c) => Spot { paragraph: c.at.paragraph, at: c.at.at + c.caret }, .None => e.caret }
 }
+
+/// Where unfinished text is, to draw a line under it.
+pub fn Editor.composed(e: Editor) -> Option<(Spot, Spot)> {
+    let .Some(c) = e.composing else { return .None }
+    .Some((c.at, Spot { paragraph: c.at.paragraph, at: c.at.at + c.len }))
+}
+
+/// All of the paragraph a place is in.
+pub fn Editor.paragraph_at(e: Editor, s: Spot) -> (Spot, Spot) {
+    (Spot { paragraph: s.paragraph }, Spot { paragraph: s.paragraph, at: e.paragraphs[s.paragraph].len() })
+}

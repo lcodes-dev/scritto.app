@@ -1,0 +1,184 @@
+/// What keys and the pointer do in the editor.
+namespace richtextview
+
+fn is_mac() -> bool { std.os.target_os() == 1 }
+
+fn Field.do(mut f: Field, move act: Act, mut sh: ui.Window, mut copied: Copied, mut out: Answer) needs { ui.WindowHost } {
+    match move act {
+        .At { x, y } => {
+            f.at_x = x
+            f.at_y = y
+        }
+        .Focus => {
+            f.is_focused = true
+            f.moved_at = 0
+        }
+        .Blur => {
+            f.is_focused = false
+            f.editor.finish_composing()
+        }
+        .Wheel { dy } => f.scroll += dy
+        .Press { x, y, clicks, extend } => f.press(x, y + f.scroll, clicks, extend, sh, mut out)
+        .Drag { x, y } => f.drag(x, y, sh)
+        .Release => f.grain = .None
+        .Text { text } => f.editor.type_text(text)
+        .Compose { text, caret } => f.editor.compose(text, caret)
+        .Key { key, mods } => f.press_key(key, mods, mut sh, mut copied)
+    }
+}
+
+priv fn Field.press(mut f: Field, x: f32, y: f32, clicks: u32, extend: bool, sh: ui.Window, mut out: Answer) needs { ui.WindowHost } {
+    f.is_focused = true
+    if f.layout.task_at(f.editor, x, y) is .Some(paragraph) {
+        f.editor.toggle_checked(paragraph)
+        return
+    }
+    let link = f.layout.link_at(f.editor, x, y)
+    if link.len() > 0 && clicks == 1 && !extend {
+        out.open = move link
+    }
+    provide { InWindow(sh, f.look.faces) } { f.editor.point_to(f.layout, x, y, extend) }
+    let s = f.editor.caret
+    f.grain = .Some(if clicks == 2 { .Words } else if clicks >= 3 { .Paragraphs } else { .Letters })
+    if clicks == 2 { f.held = f.editor.word_at(s) }
+    else if clicks >= 3 { f.held = f.editor.paragraph_at(s) }
+    else { f.held = (f.editor.anchor, f.editor.anchor) }
+    if clicks >= 2 { f.editor.select(f.held.0, f.held.1) }
+}
+
+priv fn Field.drag(mut f: Field, x: f32, y: f32, sh: ui.Window) needs { ui.WindowHost } {
+    let .Some(grain) = f.grain else { return }
+    if f.view_height > 0.0 {
+        // Past an edge the text scrolls along.
+        if y < 0.0 { f.scroll = std.num.max(f.scroll + y / 3.0, 0.0) }
+        if y > f.view_height { f.scroll = std.num.min(f.scroll + (y - f.view_height) / 3.0, std.num.max(f.text_height() - f.view_height, 0.0)) }
+    }
+    let (s, before_wrap) = { provide { InWindow(sh, f.look.faces) } { f.layout.spot_at(x, y + f.scroll) } }
+    let (from, to) = match grain { .Letters => (s, s), .Words => f.editor.word_at(s), .Paragraphs => f.editor.paragraph_at(s) }
+    if from.is_before(f.held.0) { f.editor.select(f.held.1, from) }
+    else {
+        f.editor.select(f.held.0, if to.is_before(f.held.1) { f.held.1 } else { to })
+        if grain == .Letters { f.editor.caret_before_wrap = before_wrap }
+    }
+}
+
+/// Whether the editor does something with a key. Others go on to the page, such as Escape.
+pub fn Field.wants(f: Field, key: ui.KeyIn, mods: ui.Mods) -> bool {
+    let mac = is_mac()
+    match key {
+        .Backspace | .Delete | .Left | .Right | .Up | .Down | .Home | .End | .PageUp | .PageDown => mac || !mods.opt
+        .Space => !mods.cmd && !mods.ctrl
+        .Enter => !mods.cmd && !mods.ctrl && !mods.opt
+        .Tab => f.editor.is_in_list() && !mods.cmd && !mods.ctrl && !mods.opt
+        .Char { ch } => mods.cmd && command_of(ch, mods) is .Some(_)
+        _ => false
+    }
+}
+
+@derive(Copy, Eq)
+priv enum Command { SelectAll, Copy, Cut, Paste, PastePlain, Undo, Redo, Bold, Italic, Underline, Strike, Numbers, Bullets, Tasks, Indent, Outdent, Heading { level: u8 } }
+
+priv fn command_of(typed: u32, mods: ui.Mods) -> Option<Command> {
+    // With Shift some systems give the letter or sign of the shifted key.
+    let ch = if typed >= 'A' && typed <= 'Z' { typed + 32 } else { typed }
+    if mods.opt { return if ch >= '0' && ch <= '6' { .Some(.Heading { level: (ch - '0').to_u8() }) } else if ch == 'v' && mods.shift { .Some(.PastePlain) } else { .None } }
+    if mods.shift {
+        return match ch {
+            'z' => .Some(.Redo), 'v' => .Some(.PastePlain), 'x' => .Some(.Strike), 'l' => .Some(.Tasks)
+            '7' | '&' => .Some(.Numbers), '8' | '*' => .Some(.Bullets), _ => .None
+        }
+    }
+    match ch {
+        'a' => .Some(.SelectAll), 'c' => .Some(.Copy), 'x' => .Some(.Cut), 'v' => .Some(.Paste), 'z' => .Some(.Undo)
+        'y' => if is_mac() { .None } else { .Some(.Redo) }
+        'b' => .Some(.Bold), 'i' => .Some(.Italic), 'u' => .Some(.Underline), ']' => .Some(.Indent), '[' => .Some(.Outdent), _ => .None
+    }
+}
+
+priv fn Field.press_key(mut f: Field, key: ui.KeyIn, mods: ui.Mods, mut sh: ui.Window, mut copied: Copied) needs { ui.WindowHost } {
+    let mac = is_mac()
+    let by_word = if mac { mods.opt } else { mods.cmd }
+    let to_edge = mac && mods.cmd
+    let step: Option<richtext.Move> = match key {
+        .Left => .Some(if to_edge { .LineStart } else if by_word { .WordLeft } else { .Left })
+        .Right => .Some(if to_edge { .LineEnd } else if by_word { .WordRight } else { .Right })
+        .Up => .Some(if to_edge { .TextStart } else if by_word { .ParagraphStart } else { .Up })
+        .Down => .Some(if to_edge { .TextEnd } else if by_word { .ParagraphEnd } else { .Down })
+        .Home => .Some(if mods.cmd { .TextStart } else { .LineStart })
+        .End => .Some(if mods.cmd { .TextEnd } else { .LineEnd })
+        .PageUp => .Some(.PageUp)
+        .PageDown => .Some(.PageDown)
+        _ => .None
+    }
+    if step is .Some(how) {
+        let page = if f.view_height > 0.0 { f.view_height } else { 400.0 }
+        provide { InWindow(sh, f.look.faces) } { f.editor.move_caret(f.layout, how, mods.shift, page) }
+        return
+    }
+    let reach: richtext.Reach = if to_edge { .Line } else if by_word { .Word } else { .Letter }
+    match key {
+        .Backspace => f.editor.backspace(reach, f.layout.line_edges(f.editor).0)
+        .Delete => f.editor.delete_forward(reach, f.layout.line_edges(f.editor).1)
+        .Space => f.editor.type_text(" ")
+        .Enter => if mods.shift { f.editor.break_line() } else { f.editor.enter() }
+        .Tab => if mods.shift { f.editor.outdent() } else { f.editor.indent() }
+        .Char { ch } => if command_of(ch, mods) is .Some(command) { f.run(command, mut sh, mut copied) }
+        _ => {}
+    }
+}
+
+priv fn Field.run(mut f: Field, command: Command, mut sh: ui.Window, mut copied: Copied) needs { ui.WindowHost } {
+    match command {
+        .SelectAll => f.editor.select_all()
+        .Copy => f.copy_selected(mut sh, mut copied)
+        .Cut => {
+            f.copy_selected(mut sh, mut copied)
+            f.editor.delete_selection()
+        }
+        .Paste => f.paste(sh, copied, false)
+        .PastePlain => f.paste(sh, copied, true)
+        .Undo => f.editor.undo()
+        .Redo => f.editor.redo()
+        .Bold => f.editor.toggle(.Bold)
+        .Italic => f.editor.toggle(.Italic)
+        .Underline => f.editor.toggle(.Underline)
+        .Strike => f.editor.toggle(.Strike)
+        .Numbers => f.editor.toggle_list(.Numbers)
+        .Bullets => f.editor.toggle_list(.Bullets)
+        .Tasks => f.editor.toggle_list(.Tasks)
+        .Indent => f.editor.indent()
+        .Outdent => f.editor.outdent()
+        .Heading { level } => f.editor.set_heading(level)
+    }
+}
+
+pub fn Field.copy_selected(f: Field, mut sh: ui.Window, mut copied: Copied) needs { ui.WindowHost } {
+    if !f.editor.has_selection() { return }
+    let plain = f.editor.selected_plain()
+    let _ = sh.clipboard_write(plain)
+    copied.plain = move plain
+    copied.paragraphs = f.editor.selected()
+    copied.pictures = f.editor.pictures.clone()
+}
+
+/// Pastes. Text that was copied in this app keeps its formatting, unless it should look like the text around it.
+pub fn Field.paste(mut f: Field, sh: ui.Window, copied: Copied, plain: bool) needs { ui.WindowHost } {
+    let .Some(text) = sh.clipboard_read() else { return }
+    if text.len() == 0 { return }
+    if !plain && copied.paragraphs.len() > 0 && without_returns(text) == copied.plain {
+        let piece = copied.paragraphs.clone()
+        let before = f.editor.pictures.len().to_u32()
+        for p in mut piece {
+            for run in mut p.runs {
+                let n = run.marks.picture
+                if n > 0 && n.to_u64() <= copied.pictures.len() { run.marks.picture = f.editor.add_picture(copied.pictures[n.to_u64() - 1].clone()) }
+            }
+        }
+        let _ = before
+        f.editor.insert(move piece)
+        return
+    }
+    f.editor.insert_plain(text)
+}
+
+priv fn without_returns(text: str) -> str { text.replace("\r\n", "\n") }
