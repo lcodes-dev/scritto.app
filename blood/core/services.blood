@@ -1,0 +1,68 @@
+/// The services Scritto imports open work from. From go/core/connections.go.
+namespace core
+
+pub struct Service {
+    /// As the database keeps it.
+    pub id: str
+    pub name: str
+    pub imports: str
+    /// Where the person makes the token Scritto asks for.
+    pub token_page: str
+    /// Where its API is; Jira's is the person's own site.
+    pub api_address: str
+}
+
+pub const SERVICES: [Service; 4] = [
+    Service {
+        id: "github"
+        name: "GitHub"
+        imports: "Issues and pull requests assigned to you, and review requests"
+        token_page: "https://github.com/settings/personal-access-tokens"
+        api_address: "https://api.github.com"
+    }
+    Service {
+        id: "jira"
+        name: "Jira"
+        imports: "Issues assigned to you that aren't done"
+        token_page: "https://id.atlassian.com/manage-profile/security/api-tokens"
+        api_address: ""
+    }
+    Service {
+        id: "linear"
+        name: "Linear"
+        imports: "Open issues assigned to you"
+        token_page: "https://linear.app/settings/account/security"
+        api_address: "https://api.linear.app"
+    }
+    Service {
+        id: "todoist"
+        name: "Todoist"
+        imports: "Your open tasks, with their dates"
+        token_page: "https://app.todoist.com/app/settings/integrations/developer"
+        api_address: "https://api.todoist.com"
+    }
+]
+
+fn service_with_id(id: str) -> Service fails { Problem } {
+    for service in SERVICES { if service.id == id { return service.clone() } }
+    fail Problem { text: "There is no connection to $id." }
+}
+
+/// "GitHub", or the id itself for a service this version doesn't know.
+fn service_name(id: str) -> str { try { service_with_id(id)?.name } catch { Problem { .. } => id.clone() } }
+
+/// "GitHub issue · kiko-shop#231" or "Todoist task · Inbox".
+fn imported_description(service_id: str, kind: str, label: str) -> str {
+    let name = service_name(service_id)
+    let description = match kind {
+        "" => name.clone()
+        "review requested" => "Review requested on $name"
+        _ => "$name $kind"
+    }
+    if label == "" || label == name { description } else { "$description · $label" }
+}
+
+/// How a problem ends that only signing in again, or a new token, fixes.
+const CONNECT_AGAIN: str = "Connect again."
+
+fn needs_reconnecting(problem: str) -> bool { problem.lower().ends_with(CONNECT_AGAIN.lower()) }

@@ -1,0 +1,28 @@
+/// Small helpers for texts. From go/core/text_helpers.go.
+namespace core
+
+/// The lines of a text without their ends. A last line end starts no line.
+fn text_lines(text: str) -> Vec<str> {
+    if text == "" { return [] }
+    [std.text.strip_suffix(line, "\r") ?? line.clone() for line in (std.text.strip_suffix(text, "\n") ?? text.clone()).split("\n")]
+}
+
+/// At most this many characters.
+fn first_characters(text: str, most: u64) -> str {
+    let at: u64 = 0
+    for _ in 0..most {
+        if at >= text.len() { break }
+        at += std.text.decode_char(text, at).len
+    }
+    text[0..at].clone()
+}
+
+/// At most this many characters, the last one "…" when the text is longer.
+fn shortened(text: str, most: u64) -> str {
+    if first_characters(text, most).len() == text.len() { text.clone() } else { "${first_characters(text, most - 1)}…" }
+}
+
+fn capitalized(text: str) -> str {
+    let first = first_characters(text, 1)
+    "${first.upper()}${text[first.len()..]}"
+}
