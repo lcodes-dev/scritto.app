@@ -1,0 +1,34 @@
+/// Whole screens of the made-up mailbox in answers/data/core/sample.sqlite, as the Go app reads them.
+namespace core
+
+/// A copy of the made-up mailbox. `folder` keeps it.
+fn sample_mailbox(folder: std.r#test.TempDir) -> native.Database needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, std.sys.IoError } {
+    let file = folder.join("sample.sqlite")?
+    std.sys.Fs.write(file, std.sys.Fs.read("answers/data/core/sample.sqlite")?)?
+    open_database(file)?
+}
+
+/// The screen a case asks for, as JSON.
+priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    match ask[0] {
+        "calendar" => std.json.encode(read_calendar_screen(db, if ask[2] == "month" { .Month } else { .Week }, ask[3], now)?)
+        "coming up" => std.json.encode(read_coming_up(db, now, 12)?)
+        "event" => std.json.encode(read_event_detail(db, ask[2], now)?)
+        _ => "unknown"
+    }
+}
+
+test "screens are those of the Go app" {
+    provide { std.sys.Host, native.Sqlite } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let db = sample_mailbox(folder)?
+        defer db.close()
+        let report = answers.Report {}
+        for c in answers.read("core/screens")? {
+            let now = Now { unix: std.num.parse_i64(c.ask[1])?, ..thursday_morning() }
+            report.compare(c, [asked_screen(db, c.ask, now)?])
+        }
+        report.check()?
+    }
+}

@@ -1,0 +1,102 @@
+/// The tests of go/core/invitations_test.go, without the mail servers, and its answers.
+namespace core
+
+test "invitations are read and answered as in the Go app" {
+    provide { std.sys.Host } {
+        let report = answers.Report {}
+        for c in answers.read("core/invitations")? {
+            let got: Vec<str> = []
+            let calendar = Component.read(c.ask[0]) ?? Component { name: "" }
+            for i in invitations_in(calendar, ["me@example.com", "me2@example.com"], thursday_morning().zone) {
+                for text in [
+                    i.uid.clone(), i.title.clone(), i.location.clone(), "${i.span.starts_at}", "${i.span.ends_at}", "${i.span.is_all_day}"
+                    i.method.clone(), "${i.sequence}", i.organizer.address.clone(), i.organizer.name.clone(), i.my_address.clone()
+                    "${i.asks_for_reply}", match i.answer { .Some(a) => a.name(), .None => "" }, address_list([i.organizer.clone()])
+                    i.reply_text(.Tentative, c.ask[1], thursday_morning().unix)
+                ] { got.push(text.clone()) }
+            }
+            report.compare(c, got)
+        }
+        report.check()?
+    }
+}
+
+/// An account that got Anna's invitations.
+priv fn invited_database() -> native.Database needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let db = new_test_database()?
+    add_test_account(db)?
+    db
+}
+
+/// Saves Anna's invitation to a review on 10 December 2026, as a calendar app sends it. `rsvp` is TRUE when she asks for an
+/// answer. Returns the invitation's id.
+priv fn receive_invitation(db: native.Database, method: str, sequence: i64, start_hour: i64, rsvp: str) -> str
+    needs { native.Sqlite, native.Iconv, std.sys.Fs, Ids } fails { native.SqlError, NotFound }
+{
+    let message_id = "$method-$sequence"
+    let raw = "From: Anna Ferri <anna@example.com>\r\nTo: me@example.com\r\nSubject: Design review\r\nMIME-Version: 1.0\r
+Content-Type: multipart/alternative; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nLet's look at the new screens.\r
+--b\r\nContent-Type: text/calendar; charset=utf-8; method=$method\r\n\r\nBEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:$method\r
+BEGIN:VEVENT\r\nUID:review-42@example.com\r\nSEQUENCE:$sequence\r\nDTSTART:20261210T${start_hour}0000Z\r\nDTEND:20261210T${start_hour + 1}0000Z\r
+SUMMARY:Design review\r\nLOCATION:Room 2\r\nORGANIZER;CN=Anna Ferri:mailto:anna@example.com\r
+ATTENDEE;CN=Me;PARTSTAT=NEEDS-ACTION;RSVP=$rsvp:mailto:ME@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n--b--\r\n"
+    add_test_message(db, message_id, "Anna Ferri", "anna@example.com", "Design review", 0)?
+    save_invitations(db, message_id, mailmessage.parse(std.bytes.of_str(raw)).get()?, thursday_morning().zone)?
+    db.text("SELECT id FROM invitations WHERE message_id = ?1", [.Text(message_id)])?
+}
+
+test "accepting an invitation puts it in the calendar and tells the organizer" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let db = invited_database()?
+        defer db.close()
+        let now = thursday_morning()
+        let id = receive_invitation(db, "REQUEST", 2, 15, "TRUE")?
+        assert read_coming_up(db, now, 4)?[0].invitation_id == .Some(id.clone())
+        assert read_calendar_screen(db, .Week, "2026-12-10", now)?.days[3].found_in_mail[0].time_label == "16:00–17:00"
+
+        assert answer_invitation(db, id, .Accepted, now)? == "Accepted, reply sent to Anna Ferri"
+        assert db.int("SELECT count(*) FROM events WHERE uid = 'review-42@example.com' AND deleted_at IS NULL", [])? == 1
+        assert read_offered_invitations(db, 0, std.i64.MAX)?.is_empty()
+        let draft = db.first("SELECT to_addresses, subject, body, calendar_reply FROM drafts", [])?.get()?
+        assert draft.text(0) == "Anna Ferri <anna@example.com>"
+        assert draft.text(1) == "Accepted: Design review"
+        assert draft.text(2) == "Marco accepted this invitation."
+        for line in ["METHOD:REPLY", "UID:review-42@example.com", "SEQUENCE:2", "DTSTART:20261210T150000Z", "ATTENDEE;PARTSTAT=ACCEPTED;CN=Marco:mailto:ME@example.com"] {
+            assert draft.text(3).contains("$line\r\n")
+        }
+
+        assert answer_invitation(db, id, .Declined, now)? == "Declined, reply sent to Anna Ferri"
+        assert db.int("SELECT count(*) FROM events WHERE deleted_at IS NULL", [])? == 0
+    }
+}
+
+test "an invitation that asks for no answer is answered only here" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let db = invited_database()?
+        defer db.close()
+        let id = receive_invitation(db, "REQUEST", 0, 15, "FALSE")?
+        assert answer_invitation(db, id, .Tentative, thursday_morning())? == "Answered maybe"
+        assert db.int("SELECT count(*) FROM drafts", [])? == 0
+    }
+}
+
+test "a moved meeting moves in the calendar, and a cancelled one is no longer offered" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let db = invited_database()?
+        defer db.close()
+        let event_id = add_invitation_to_calendar(db, receive_invitation(db, "REQUEST", 0, 15, "TRUE")?)?
+        let moved = receive_invitation(db, "REQUEST", 1, 16, "TRUE")?
+        assert event_detail(db, event_id)?.starts == "17:00"
+        assert add_invitation_to_calendar(db, moved)? == event_id
+        // An older email that comes late changes nothing.
+        db.run("UPDATE invitations SET sequence = 9 WHERE id = ?1", [.Text(moved)])?
+        let _ = receive_invitation(db, "REQUEST", 2, 11, "TRUE")?
+        assert event_detail(db, event_id)?.starts == "17:00"
+
+        db.run("DELETE FROM events", [])?
+        assert read_offered_invitations(db, 0, std.i64.MAX)?.len() == 1
+        db.run("UPDATE invitations SET sequence = 1 WHERE sequence = 9", [])?
+        let _ = receive_invitation(db, "CANCEL", 3, 16, "TRUE")?
+        assert read_offered_invitations(db, 0, std.i64.MAX)?.is_empty()
+    }
+}

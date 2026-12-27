@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"scritto/bloodanswers"
+	"scritto/mailmessage"
 )
 
 // What the calendar, to-dos, notes and connections answer to made-up input, for the tests of the Blood port.
@@ -256,4 +257,46 @@ func TestBloodAnswersMeetings(t *testing.T) {
 		answers.add([]string{text}, address, service, strings.Join(parts, "|"), ShortAddress(text[6:]))
 	}
 	bloodanswers.Check(t, "core/meetings", answers.cases)
+}
+
+func TestBloodAnswersInvitations(t *testing.T) {
+	answers := newAnswers(8)
+	random := answers.random
+	now := thursdayMorning(t)
+	for range 300 {
+		var ical strings.Builder
+		line := func(text string) { ical.WriteString(text + "\r\n") }
+		line("BEGIN:VCALENDAR")
+		line(pick(random, "METHOD:REQUEST", "METHOD:request", "METHOD:CANCEL", "METHOD:REPLY", "METHOD:PUBLISH", "X-NOTHING:1"))
+		for range 1 + random.IntN(2) {
+			line("BEGIN:VEVENT")
+			line(pick(random, "UID:review-42@example.com", "UID:review-42@example.com", "UID:other", "X-UID:none"))
+			line(pick(random, "SEQUENCE:2", "SEQUENCE: 7 ", "SEQUENCE:x", "X-SEQ:1"))
+			line(pick(random, "DTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z", "DTSTART;VALUE=DATE:20261210", "X-START:1"))
+			line("SUMMARY:" + pick(random, "Design review", `Lunch\, then a walk with a very long title that has to be folded somewhere`, ""))
+			line("LOCATION:Room 2")
+			line(pick(random, "ORGANIZER;CN=Anna Ferri:mailto:anna@example.com", `ORGANIZER;CN="Ferri, Anna":MAILTO:anna@example.com`,
+				"ORGANIZER:anna@example.com", "ORGANIZER;CN=Me:mailto:me@example.com", "X-ORGANIZER:1"))
+			line("ATTENDEE;CN=Anna Ferri;PARTSTAT=ACCEPTED:mailto:anna@example.com")
+			line(pick(random, "ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:ME@example.com", "ATTENDEE;PARTSTAT=tentative;RSVP=false:mailto: me@example.com",
+				"ATTENDEE;RSVP=true;PARTSTAT=DECLINED:mailto:me2@example.com", "X-ATTENDEE:1"))
+			if random.IntN(8) == 0 {
+				line("RECURRENCE-ID:20261210T150000Z")
+			}
+			line("END:VEVENT")
+		}
+		line("END:VCALENDAR")
+		calendar, _ := parseCalendar(ical.String())
+		myName := pick(random, "Marco Rossi", "Rossi; Marco", `Marco "M" Rossi`, "")
+		var answer []any
+		for _, invitation := range invitationsIn(calendar, []string{"me@example.com", "me2@example.com"}) {
+			answer = append(answer, invitation.uid, invitation.title, invitation.location, invitation.startsAt, invitation.endsAt, invitation.isAllDay,
+				invitation.method, invitation.sequence, invitation.organizerAddress, invitation.organizerName, invitation.myAddress,
+				invitation.asksForReply, optional(invitation.answer),
+				addressList([]mailmessage.Address{{Name: invitation.organizerName, Address: invitation.organizerAddress}}),
+				invitationReplyText(invitation, tentativeAnswer, myName, now))
+		}
+		answers.add([]string{ical.String(), myName}, answer...)
+	}
+	bloodanswers.Check(t, "core/invitations", answers.cases)
 }
