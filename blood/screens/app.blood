@@ -411,7 +411,10 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     let width = scene.vp().w
     let over = scene.hovered()
     if s.hint.follow(over, scene.hint_of(over), scene.rect_of(over) ?? ui.Rect.zero(), std.perf.now_ns() / 1_000_000) { scene.invalidate() }
-    if s.look.load_fonts(mut sh) || s.look.make_prints(mut sh) || s.move_blood(scene) { scene.invalidate() }
+    // All of them each time: what one leaves for the next turn would be missing from the first frame.
+    let has_fonts = s.look.load_fonts(mut sh)
+    let has_prints = s.look.make_prints(mut sh)
+    if s.move_blood(scene) || has_fonts || has_prints { scene.invalidate() }
     if s.note_opened_place() { scene.invalidate() }
     s.scroll_to_chosen(mut scene)
     let closed = std.mem.take(mut s.closed_emails)
