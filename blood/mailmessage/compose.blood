@@ -67,7 +67,7 @@ pub fn OutgoingEmail.formatted(e: OutgoingEmail) -> Vec<u8> needs { Boundaries }
 priv fn write_header(mut out: std.bytes.Bytes, name: str, value: str) { if value != "" { out.push_str("$name: $value\r\n") } }
 
 /// "Thu, 03 Dec 2026 10:15:00 +0000"
-priv fn format_date(unix: i64) -> str {
+pub fn format_date(unix: i64) -> str {
     std.time.format_civil(std.time.utc(std.time.Timestamp { ns: unix * 1_000_000_000 }), "%a, %d %b %Y %H:%M:%S +0000")
 }
 

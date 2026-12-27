@@ -1,0 +1,261 @@
+/// The window joined to a real profile and to mail servers on this computer: what the person presses is saved, sent and
+/// shown. The desktop is one that only remembers what it was asked.
+namespace scrittoapp
+
+bundle TestComputer = {
+    std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, core.Ids.Live, core.News.Live, core.Secrets.InMemory, core.KeptEmails.InMemory, core.AiAppServer.Live,
+    mailmessage.Boundaries.Random, ui.desktop.Host.Memory
+}
+/// Without the web: only the mail servers answer.
+bundle TestNetwork = { core.PublicWeb.Live, core.DomainRecords.Live, core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live }
+
+/// Signed with the key of the tests, for tester@scritto.app.
+const TEST_LICENCE: str = "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA"
+const PATIENCE: i64 = 20
+
+linear struct TestWindow { desk: Desk, s: screens.State, folder: std.r#test.TempDir }
+
+/// A window on a new profile, with a licence and no account.
+fn TestWindow.open() -> TestWindow needs { Changing, std.sys.Env } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let folder = std.r#test.TempDir.with_prefix("scritto")?
+    errdefer folder.close() ?? ()
+    let path = folder.join("profile") ?? ""
+    let profile = core.open_profile(path, core.Zone.utc())?
+    core.save_setting(profile.db, "licence_code", TEST_LICENCE)?
+    let desk = Desk.open(profile, core.open_database(core.profile_database(path))?, "computer")
+    let s = state_of(Demo.default(), .Paper, false)
+    desk.start(mut s)
+    TestWindow { desk: move desk, s: move s, folder: move folder }
+}
+
+/// As `open`, with an account that isn't synced.
+fn TestWindow.with_account() -> TestWindow needs { Changing, std.sys.Env } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let w = TestWindow.open()?
+    errdefer w.close()
+    let db = w.desk.profile.db
+    db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES ('account', 'me@example.com', 'Me', 'imap', '#000', 0)", [])?
+    db.run("INSERT INTO sender_addresses (id, account_id, email_address, display_name) VALUES ('account', 'account', 'me@example.com', 'Me')", [])?
+    w.press(.GoTo(.Today))
+    move w
+}
+
+fn TestWindow.close(move w: TestWindow) needs { native.Sqlite, std.sys.Fs } {
+    let TestWindow { desk, s: _, folder } = move w
+    desk.reader.close()
+    desk.profile.db.close()
+    folder.close() ?? ()
+}
+
+/// The person presses it, and all that follows from it is done.
+fn TestWindow.press(mut w: TestWindow, move msg: screens.Msg) needs { Changing } {
+    let _ = screens.on(mut w.s, move msg, ui.Cmds.new())
+    w.turn()
+}
+
+fn TestWindow.turn(mut w: TestWindow) needs { Changing } { let _ = w.desk.turn(mut w.s, std.perf.now_ns(), true) }
+
+/// The person wrote in the text that is open.
+fn TestWindow.type_email(mut w: TestWindow, to: str, subject: str, text: str) needs { Changing } {
+    w.s.writing.to.set(to)
+    w.s.writing.subject.set(subject)
+    w.s.writing.text.editor.type_text(text)
+    w.s.has_new_text = true
+    w.turn()
+}
+
+fn TestWindow.text(w: TestWindow, query: str) -> str needs { native.Sqlite } fails { native.SqlError } { w.desk.profile.db.text(query, [])? }
+fn TestWindow.toast(w: TestWindow) -> str { if w.s.toast is .Some(shown) { shown.confirmation.clone() } else { "" } }
+
+test "a to-do is added, changed while it is open and ticked off" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } {
+        let w = TestWindow.with_account()?
+        defer w.close()
+        w.press(.GoTo(.Todo))
+        w.s.todo.typed.set("Water the plants tomorrow")
+        w.press(.InTodo(.Add))
+        assert w.text("SELECT title FROM todos")? == "Water the plants"
+        let id = w.text("SELECT id FROM todos")?
+        assert w.s.todo.typed.value == ""
+        w.press(.OpenTodo(id.clone()))
+        let .Some(open) = w.s.todo.open else { assert false }
+        assert open.detail.due_on is .Some(_)
+
+        let changed = screens.OpenTodo.new(w.s.look.colors, open.detail.clone())
+        changed.title.editor.type_text("Please: ")
+        w.s.todo.open = .Some(move changed)
+        // Closing it at once saves it too.
+        w.s.has_new_text = true
+        w.turn()
+        w.press(.InTodo(.ClearDates))
+        w.press(.InTodo(.Close))
+        assert w.text("SELECT title || coalesce(due_on, ' without a day') FROM todos")? == "Please: Water the plants without a day"
+        w.press(.Act(.MarkTodoDone(id.clone())))
+        assert w.text("SELECT count(*) FROM todos WHERE done_at IS NOT NULL")? == "1"
+        w.press(.Undo)
+        assert w.text("SELECT count(*) FROM todos WHERE done_at IS NOT NULL")? == "0"
+    }
+}
+
+test "an event and a note are kept, and settings too" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } {
+        let w = TestWindow.with_account()?
+        defer w.close()
+        w.press(.GoTo(.Calendar))
+        w.press(.InCalendar(.NewEvent { day: "2030-05-06", starts: "15:00" }))
+        assert w.text("SELECT title FROM events")? == "New event"
+        assert w.s.calendar.open is .Some(_)
+        assert w.s.calendar.day == "2030-05-06"
+        w.press(.StartNote)
+        assert w.s.page == .Notes
+        w.s.open_note.text.editor.type_text("Lisbon in May")
+        w.s.has_new_text = true
+        w.turn()
+        assert w.text("SELECT title FROM notes")? == "Lisbon in May"
+        w.press(.CloseNote)
+        assert w.s.notes.note_count == 1
+        w.press(.InSettings(.ChooseTheme(.Harbour)))
+        assert core.read_settings_screen(w.desk.reader)?.theme == "harbour"
+    }
+}
+
+test "an email without a word is thrown away, and another keeps its text and files" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } {
+        let w = TestWindow.with_account()?
+        defer w.close()
+        w.press(.WriteEmail)
+        assert w.s.page == .Composer
+        assert w.text("SELECT count(*) FROM drafts")? == "1"
+        w.press(.Write(.SetAside))
+        assert w.s.page == .Today
+        assert w.text("SELECT count(*) FROM drafts")? == "0"
+        assert w.s.set_aside.is_empty()
+
+        w.press(.WriteEmail)
+        w.type_email("anna@example.com", "Lunch", "Shall we?")
+        w.desk.try_to(.Attach { name: "Menu.PDF", data: [b for b in std.bytes.of_str("a menu")] }, mut w.s)
+        assert w.s.writing.draft.attachments.len() == 1
+        assert w.text("SELECT file_name || ' ' || content_type FROM draft_attachments")? == "Menu.PDF application/pdf"
+        w.press(.Write(.SetAside))
+        assert w.s.set_aside.len() == 1
+        assert w.s.set_aside[0].subject == "Lunch"
+        w.press(.OpenDraft(w.s.set_aside[0].draft_id.clone()))
+        assert w.s.set_aside.is_empty()
+        assert w.s.writing.to.value == "anna@example.com"
+        assert richtext.plain_text(w.s.writing.text.editor.paragraphs).starts_with("Shall we?")
+        assert w.s.writing.draft.attachments.len() == 1
+        w.press(.Write(.Discard))
+        assert w.text("SELECT count(*) FROM drafts")? == "0"
+    }
+}
+
+test "a mail link leaves the email that is being written, which comes back afterwards" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } {
+        let w = TestWindow.with_account()?
+        defer w.close()
+        w.press(.WriteEmail)
+        w.type_email("anna@example.com", "Lunch", "Shall we?")
+        w.desk.try_to(.OpenLink("mailto:marco@example.com?subject=Climbing&body=Saturday%3F"), mut w.s)
+        w.turn()
+        assert w.s.writing.to.value == "marco@example.com"
+        assert w.s.writing.subject.value == "Climbing"
+        assert w.text("SELECT count(*) FROM drafts")? == "2"
+        w.press(.Write(.Discard))
+        assert w.s.page == .Composer
+        assert w.s.writing.subject.value == "Lunch"
+        assert w.text("SELECT subject || ' ' || to_addresses FROM drafts")? == "Lunch anna@example.com"
+    }
+}
+
+/// An email that Anna just sent.
+fn deliver_now(server: fakeservers.MailServer, message_id: str, subject: str) needs { std.sys.Clock } {
+    let date = mailmessage.format_date(core.unix_now())
+    server.store("INBOX", std.bytes.of_str("From: Anna Ferri <anna@example.com>\r\nTo: me@example.com\r\nSubject: $subject\r\nDate: $date\r\nMessage-ID: <$message_id>\r\n\r\nHello!\r\n"))
+}
+
+/// What the notification with these words opens, or "" before it was shown.
+fn notification_about(words: str) -> str needs { ui.desktop.MemoryDesktopCtrl } {
+    for shown in ui.desktop.MemoryDesktopCtrl.notifications() { if shown.body.contains(words) { return shown.identifier.clone() ?? "" } }
+    ""
+}
+
+/// Turns until it is so.
+@inline
+fn TestWindow.wait_for(mut w: TestWindow, office: Office, is_so: |TestWindow| -> bool from { is_so }) -> bool needs { Changing, std.tasks.Tasks } {
+    let until = core.unix_now() + PATIENCE
+    while core.unix_now() < until {
+        let _ = between_frames(mut w.desk, mut w.s, office, [], true)
+        if is_so(w) { return true }
+        std.tasks.sleep(std.time.millis(20)) ?? ()
+    }
+    false
+}
+
+test "an account is added, its mail comes, and an answer with a file is sent" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } { provide { http.Client.Stub(.empty()), TestNetwork } {
+        let mail_server = fakeservers.MailServer.start(false)?
+        defer mail_server.close()
+        let smtp_server = fakeservers.SmtpServer.start()?
+        defer smtp_server.close()
+        deliver_now(mail_server, "first@example.com", "Dinner on Friday")
+        let w = TestWindow.open()?
+        defer w.close()
+        let office = Office.new()
+        defer office.release()
+        let profile = w.desk.profile.clone()
+        scope {
+            let serving_mail = fork { mail_server.serve() }
+            defer serving_mail.cancel()
+            let serving_smtp = fork { smtp_server.serve() }
+            defer serving_smtp.cancel()
+            let background = fork { core.work_in_background(profile, core.McpPlace {}) }
+            defer background.cancel()
+            let working = fork { office.work(profile, "computer") }
+            defer working.cancel()
+            defer office.stop()
+
+            // Before the first account, adding one takes the whole window.
+            w.press(.AddAccount(.Choose("imap")))
+            for (i, text) in [(0u64, "me@example.com"), (2, "127.0.0.1"), (3, "${mail_server.port}"), (4, "127.0.0.1"), (5, "${smtp_server.port}")] { w.s.form.fields[i].set(text) }
+            w.s.form.password.text = "wrong"
+            w.press(.AddAccount(.Add))
+            assert w.wait_for(office) { w => w.s.new_account.has_checked }
+            assert w.s.new_account.imap_problem != ""
+            w.s.form.password.text = fakeservers.MAIL_PASSWORD.clone()
+            w.press(.AddAccount(.Add))
+            assert w.wait_for(office) { w => w.s.sidebar.accounts.len() == 1 }
+            w.press(.GoTo(.NewSenders))
+            assert w.wait_for(office) { w => w.s.today.new_senders.len() == 1 }
+            w.press(.Act(.AllowSender(w.s.today.new_senders[0].sender_address.clone())))
+            assert w.s.senders_decided == 1
+
+            // New mail shows by itself, and a pressed notification opens it over an email that is being written.
+            w.press(.WriteEmail)
+            w.type_email("marco@example.com", "Climbing", "Saturday?")
+            deliver_now(mail_server, "second@example.com", "Table for four")
+            assert w.wait_for(office) { _ => notification_about("Table for four") != "" }
+            ui.desktop.MemoryDesktopCtrl.push_notification_click(notification_about("Table for four"))
+            assert w.wait_for(office) { w => w.s.conversation is .Some(_) }
+            assert w.s.set_aside.len() == 1
+
+            // The answer goes out with its file, once the time to undo it is over.
+            w.press(.OpenReply { text: ui.Id.root(), pane: ui.Id.root() })
+            w.s.writing.text.editor.type_text("See you there")
+            w.desk.try_to(.Attach { name: "Map.txt", data: [b for b in std.bytes.of_str("turn left")] }, mut w.s)
+            w.press(.Write(.Send))
+            assert w.toast() == "Sending"
+            assert !w.s.is_replying
+            w.desk.profile.db.run("UPDATE drafts SET send_at = 0 WHERE send_at IS NOT NULL", [])?
+            core.News.announce_by_person()
+            assert w.wait_for(office) { _ => smtp_server.received_emails().len() == 1 }
+            let sent = smtp_server.received_emails()[0]
+            assert sent.data.contains("See you there")
+            assert sent.data.contains("Map.txt")
+
+            // What is archived here moves on the server.
+            let .Some(open) = w.s.conversation else { assert false }
+            w.press(.Act(.ArchiveConversation(open.data.screen.conversation_id.clone())))
+            assert w.s.conversation is .None
+            assert w.wait_for(office) { _ => mail_server.folders_of("second@example.com") == "Archive" }
+        }
+    } }
+}
