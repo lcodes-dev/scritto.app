@@ -119,7 +119,7 @@ priv fn asked_filters(ask: [str]) -> InboxFilters {
 }
 
 test "lists, searches and filter suggestions are those of the Go app" {
-    provide { std.sys.Host, native.Sqlite } {
+    provide { std.sys.Host, native.Sqlite, std.tasks.PoolTasks, News.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
         let db = sample_mailbox(folder)?
@@ -130,6 +130,7 @@ test "lists, searches and filter suggestions are those of the Go app" {
             let now = Now { unix: std.num.parse_i64(c.ask[1])?, ..thursday_morning() }
             report.compare(c, [match c.ask[0] {
                 "inbox" => std.json.encode(read_inbox_screen(db, asked_filters(c.ask), std.num.parse_i64(c.ask[14])?, 25, now)?)
+                "sidebar" => std.json.encode(read_sidebar_screen(db, now)?)
                 "suggestions" => std.json.encode(filter_suggestions(db, c.ask[2], now)?)
                 _ => std.json.encode(read_filter_choices(db, c.ask[2], now)?)
             }])

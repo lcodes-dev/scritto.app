@@ -4,3 +4,169 @@ namespace core
 /// The logo of the sender's domain as a list shows it, for a row called newest: only for an email that passed DMARC.
 const LOGO_OF_VERIFIED_SENDER: str = "(SELECT logo_data_address FROM brand_logos
       WHERE newest.sender_is_verified AND brand_logos.domain = substr(newest.sender_address, instr(newest.sender_address, '@') + 1))"
+
+const LARGEST_LOGO: u64 = 32 * 1024
+const LARGEST_ICON: u64 = 96 * 1024
+/// Longer pages are cut: the links to icons are at the start.
+const PAGE_START: u64 = 512 * 1024
+const LARGEST_PAGE: u64 = 8 * 1024 * 1024
+const LARGEST_MANIFEST: u64 = 64 * 1024
+
+const DOMAINS_IN_A_BATCH: i64 = 25
+const DOMAINS_AT_ONCE: u64 = 5
+const WAIT_BETWEEN_BATCHES: i64 = 60
+
+/// These give addresses to people, not brands: their mail shows initials.
+const PERSONAL_MAIL_DOMAINS: [str; 26] = [
+    "gmail.com", "googlemail.com", "icloud.com", "me.com", "mac.com", "outlook.com", "hotmail.com", "hotmail.it", "live.com", "live.it", "msn.com"
+    "yahoo.com", "yahoo.it", "libero.it", "virgilio.it", "tiscali.it", "alice.it", "tin.it", "fastwebnet.it", "proton.me", "protonmail.com"
+    "fastmail.com", "aol.com", "gmx.com", "gmx.de", "web.de"
+]
+
+bundle LogoSearch = { PublicWeb, DomainRecords }
+
+/// Looks up the logos of verified senders, each domain once, until the task is cancelled.
+fn keep_looking_up_logos(db: native.Database) needs { LogoSearch, native.Sqlite, News, std.tasks.Tasks } {
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.Changes)
+        if look_up_new_logos(db) ?? false {
+            std.tasks.sleep(std.time.seconds(WAIT_BETWEEN_BATCHES)) ?? ()
+        } else {
+            News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY)
+        }
+    }
+}
+
+/// One batch. Returns false when every domain was looked up.
+fn look_up_new_logos(db: native.Database) -> bool needs { LogoSearch, native.Sqlite, News, std.tasks.Tasks } fails { native.SqlError } {
+    let domains = db.texts("SELECT DISTINCT lower(substr(sender_address, instr(sender_address, '@') + 1)) AS domain FROM messages
+         WHERE sender_is_verified AND mailbox NOT IN ('sent', 'trash', 'spam') AND domain NOT IN (SELECT domain FROM brand_logos)
+         LIMIT ?1", [.Int(DOMAINS_IN_A_BATCH)])?
+    for domain in domains { save_brand_logo(db, domain, .None)? }
+    let logos = std.tasks.for_n_bounded(domains.len(), DOMAINS_AT_ONCE) { i => look_up_brand_logo(domains[i]) }
+    for i in 0..domains.len() { if logos[i] is .Some(_) { save_brand_logo(db, domains[i], logos[i])? } }
+    if logos.any({ logo => logo is .Some(_) }) { News.announce() }
+    !domains.is_empty()
+}
+
+priv fn save_brand_logo(db: native.Database, domain: str, logo: Option<str>) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("INSERT OR REPLACE INTO brand_logos (domain, logo_data_address) VALUES (?1, ?2)", [.Text(domain.clone()), native.Value.from_text(logo)])?
+}
+
+/// The logo as a data address: the one the domain, or the domain it belongs to, publishes for its emails, or else the icon
+/// its website gives phones.
+fn look_up_brand_logo(domain: str) -> Option<str> needs { LogoSearch } {
+    let main = main_domain(domain)
+    if has_text(PERSONAL_MAIL_DOMAINS, main) { return .None }
+    let published = published_logo(domain)
+    if published is .None && main != domain { published = published_logo(main) }
+    if published is .Some(_) { return published }
+    for home in ["https://www.$main/", "https://$main/"] {
+        let addresses = icons_on_page(home)
+        addresses.append_move(["${home}apple-touch-icon.png", "${home}favicon.ico"])
+        for address in addresses { if download_icon(address) is .Some(icon) { return .Some(icon.clone()) } }
+    }
+    .None
+}
+
+priv fn published_logo(domain: str) -> Option<str> needs { LogoSearch } {
+    for record in DomainRecords.look_up("default._bimi.$domain", .Txt) {
+        let address = logo_address_in(record.value) ?? { continue }
+        let logo = (get_from_web(address, LARGEST_LOGO) ?? return .None).bytes().to_vec()
+        return if is_svg(logo) { .Some(data_address("image/svg+xml", logo)) } else { .None }
+    }
+    .None
+}
+
+/// Reads "v=BIMI1; l=https://example.com/logo.svg; a=...".
+fn logo_address_in(record: str) -> Option<str> {
+    let tags = record.split(";")
+    if mailmessage.trimmed(tags[0]).lower() != "v=bimi1" { return .None }
+    for tag in tags {
+        let address = std.text.strip_prefix(mailmessage.trimmed(tag), "l=") ?? { continue }
+        return if address.starts_with("https://") { .Some(address) } else { .None }
+    }
+    .None
+}
+
+/// An icon a website offers. The best has the highest score.
+struct SiteIcon { address: str, score: i64 }
+
+/// The icons that the page links to, the best first: apple-touch-icon, those of the manifest, then by size.
+fn icons_on_page(page: str) -> Vec<str> needs { PublicWeb } {
+    let answer = get_from_web(page, LARGEST_PAGE) ?? { return [] }
+    let bytes = answer.bytes()
+    let start = std.text.from_utf8_lossy(bytes[..std.num.min(bytes.len(), PAGE_START)])
+    let tree = emailpage.html.parse(start, emailpage.html.Options {}) ?? { return [] }
+    let icons: Vec<SiteIcon> = []
+    for node in tree.nodes {
+        if node.tag != .Link { continue }
+        let rel = node.value_of("rel").lower()
+        let address = secure_address(answer.url, node.value_of("href")) ?? { continue }
+        if rel == "manifest" { icons.append_move(icons_of_manifest(address)); continue }
+        if !rel.contains("icon") { continue }
+        let score = side_in(node.value_of("sizes"))
+        if rel.contains("apple-touch-icon") { score += 1000 }
+        if address.lower().split("?")[0].ends_with(".ico") { score -= 500 }
+        icons.push(SiteIcon { address, score })
+    }
+    icons.sort_by { a, b => b.score.cmp(a.score) }
+    [icon.address.clone() for icon in icons]
+}
+
+/// The icons that a web app's manifest lists, often the largest a website has.
+priv fn icons_of_manifest(address: str) -> Vec<SiteIcon> needs { PublicWeb } {
+    let answer = get_from_web(address, LARGEST_MANIFEST) ?? { return [] }
+    let icons: Vec<SiteIcon> = []
+    for icon in json_list(read_json(answer) ?? .Null, "icons") {
+        let its_address = secure_address(answer.url, json_text(icon, "src")) ?? { continue }
+        let side = side_in(json_text(icon, "sizes"))
+        icons.push(SiteIcon { address: its_address, score: if side <= 512 { 900 + side } else { 900 } })
+    }
+    icons
+}
+
+/// Where a link on the page goes, when it is a link and secure.
+priv fn secure_address(page: str, link: str) -> Option<str> {
+    if link == "" { return .None }
+    let url = std.url.resolve(page, link) ?? return .None
+    if url.scheme == "https" { .Some(url.text.clone()) } else { .None }
+}
+
+/// 180 for "180x180", and 0 when no size is given.
+priv fn side_in(sizes: str) -> i64 { (std.num.parse_u64(sizes.lower().split("x")[0]) ?? 0).to_i64() }
+
+/// None when it isn't a PNG or SVG picture, or too small to look sharp in a list.
+priv fn download_icon(address: str) -> Option<str> needs { PublicWeb } {
+    let answer = get_from_web(address, LARGEST_ICON) ?? return .None
+    let icon = png_inside_icon(answer.bytes()) ?? answer.bytes().to_vec()
+    if is_png(icon) {
+        let width = emailpage.picture_size(icon) ?? (0, 0)
+        return if width.0 >= 32 { .Some(data_address("image/png", icon)) } else { .None }
+    }
+    if is_svg(icon) { .Some(data_address("image/svg+xml", icon)) } else { .None }
+}
+
+priv fn is_png(picture: [u8]) -> bool { picture.starts_with([0x89, 'P', 'N', 'G']) }
+
+priv fn is_svg(picture: [u8]) -> bool { std.text.from_utf8_lossy(picture).contains("<svg") }
+
+/// The largest PNG picture inside an .ico file, as modern favicons hold them.
+fn png_inside_icon(icon: [u8]) -> Option<Vec<u8>> {
+    if !icon.starts_with([0, 0, 1, 0]) { return .None }
+    let best: Option<Vec<u8>> = .None
+    let best_side: u64 = 0
+    let r = std.bytes.Reader.new(icon[4..])
+    for _ in 0..(r.u16_le() ?? 0) {
+        // The width, 0 for 256; then the height, colours, planes and bits.
+        let side = r.u8() ?? { break }
+        let _ = r.take(7) ?? { break }
+        let size = (r.u32_le() ?? { break }).to_u64()
+        let start = (r.u32_le() ?? { break }).to_u64()
+        if start + size > icon.len() { continue }
+        let picture = icon[start..(start + size)]
+        let its_side: u64 = if side == 0 { 256 } else { side.to_u64() }
+        if is_png(picture) && its_side > best_side { best = .Some(picture.to_vec()); best_side = its_side }
+    }
+    best
+}

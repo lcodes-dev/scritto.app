@@ -11,7 +11,7 @@ const FIRST_WAIT_AFTER_PROBLEM: u64 = 30 * connection.SECOND
 const LONGEST_WAIT_AFTER_PROBLEM: u64 = 15 * MINUTE_OF_WAIT
 
 /// What reaching an account's server takes.
-bundle MailServers = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, Secrets, AccessTokens, http.Client }
+bundle MailServers = { connection.Internet, Secrets, AccessTokens, http.Client }
 
 bundle AccountLoop = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, News, std.tasks.Tasks }
 

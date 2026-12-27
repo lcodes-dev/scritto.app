@@ -1,0 +1,251 @@
+/// What mail needs from websites and DNS, against made-up ones. The tests of brand_logos_test.go, remote_images_test.go,
+/// unsubscribe_test.go and mail_settings_test.go in go/core, and more.
+namespace core
+
+struct MadeUpPage { address: str, content_type: str, contents: Vec<u8> }
+
+fn page(address: str, content_type: str, contents: str) -> MadeUpPage {
+    MadeUpPage { address: address.clone(), content_type: content_type.clone(), contents: std.bytes.of_str(contents) }
+}
+
+service WebLog { fn asked() -> Vec<str> }
+
+/// Has these pages and answers everything else with 404.
+layer MadeUpWeb(move pages: Vec<MadeUpPage>): PublicWeb, WebLog {
+    let log: std.sync.Mutex<Vec<str>> = std.sync.Mutex.new([])
+    fn asked() -> Vec<str> { log.with { all => all.clone() } }
+    fn ask(request: http.ClientRequest) -> Option<http.ClientResponse> {
+        let body = if request.body is .Text { data } { data.clone() } else { "" }
+        log.with { mut all => all.push(mailmessage.trimmed("${request.method} ${request.url} $body")) }
+        for page in pages {
+            if page.address != request.url { continue }
+            let headers = http.ClientHeaders.new()
+            headers.set("Content-Type", page.content_type) ?? ()
+            return .Some(http.ClientResponse { status: 200, headers, body: page.contents.clone(), url: request.url.clone() })
+        }
+        .Some(http.ClientResponse { status: 404, url: request.url.clone() })
+    }
+}
+
+/// Knows these records, each with its name.
+layer MadeUpDomains(move known: Vec<(str, DomainRecord)>): DomainRecords {
+    fn look_up(name: str, kind: RecordKind) -> Vec<DomainRecord> { [record.clone() for (its_name, record) in known if its_name == name] }
+}
+
+/// The start of one, which says how large it is.
+fn made_up_png(width: u8) -> Vec<u8> { [0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, width, 0, 0, 0, width] }
+
+fn png_page(address: str, width: u8) -> MadeUpPage {
+    MadeUpPage { address: address.clone(), content_type: "image/png", contents: made_up_png(width) }
+}
+
+test "the logo address is read from a BIMI record" {
+    assert logo_address_in("v=BIMI1; l=https://shop.example/logo.svg; a=https://shop.example/vmc.pem") == .Some("https://shop.example/logo.svg")
+    for record in ["v=BIMI1; l=", "v=BIMI1; l=http://shop.example/logo.svg", "v=spf1 -all"] { assert logo_address_in(record) is .None }
+}
+
+test "a published logo comes before the website's icon" {
+    let logo = page("https://shop.example/logo.svg", "image/svg+xml", "<svg/>")
+    let record = DomainRecord { value: "v=BIMI1; l=https://shop.example/logo.svg" }
+    provide { MadeUpWeb([logo]), MadeUpDomains([("default._bimi.shop.example", record)]) } {
+        assert look_up_brand_logo("news.shop.example") == .Some("data:image/svg+xml;base64,PHN2Zy8+")
+        assert look_up_brand_logo("mail.gmail.com") is .None
+    }
+}
+
+test "the best icon that a website links to is its logo" {
+    let home = page("https://www.shop.example/", "text/html", "<html><head><link rel='icon' href='/tiny.png' sizes='16x16'>
+        <link rel=\"icon\" href=\"/big.png\" sizes=\"192x192\"><link rel=manifest href=app.json><link rel=\"apple-touch-icon\" href=\"/missing.png\"></head>")
+    let manifest = page("https://www.shop.example/app.json", "application/json", "{\"icons\": [{\"src\": \"app-512.png\", \"sizes\": \"512x512\"}, {\"src\": \"app-1024.png\", \"sizes\": \"1024x1024\"}]}")
+    provide { MadeUpWeb([home, manifest, png_page("https://www.shop.example/app-512.png", 200), png_page("https://www.shop.example/big.png", 192)]), MadeUpDomains([]) } {
+        let base = "https://www.shop.example"
+        assert icons_on_page("$base/") == ["$base/app-512.png", "$base/missing.png", "$base/app-1024.png", "$base/big.png", "$base/tiny.png"]
+        assert look_up_brand_logo("shop.example") == .Some(data_address("image/png", made_up_png(200)))
+    }
+    // Too small to look sharp.
+    provide { MadeUpWeb([png_page("https://shop.example/favicon.ico", 16)]), MadeUpDomains([]) } { assert look_up_brand_logo("shop.example") is .None }
+}
+
+/// The size, and where its 24 bytes are.
+fn icon_entry(side: u8, start: u8) -> Vec<u8> { [side, side, 0, 0, 1, 0, 32, 0, 24, 0, 0, 0, start, 0, 0, 0] }
+
+test "the largest picture inside an icon file is taken" {
+    let small = made_up_png(16)
+    let large = made_up_png(48)
+    let icon: Vec<u8> = [0, 0, 1, 0, 2, 0]
+    icon.append_move(icon_entry(48, 38))
+    icon.append_move(icon_entry(16, 62))
+    icon.append_cloned(large)
+    icon.append_cloned(small)
+    assert png_inside_icon(icon) == .Some(large)
+    // An icon file that says it is longer than it is.
+    icon.truncate(50)
+    assert png_inside_icon(icon) is .None
+    assert png_inside_icon([0, 0, 1, 0, 255, 255]) is .None
+}
+
+test "each verified sender's logo is looked up once" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, MadeUpWeb([png_page("https://example.com/favicon.ico", 64)]), MadeUpDomains([]) } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        for (from, results) in [("anna@example.com", "mx; dmarc=pass"), ("x@other.example", "mx; dmarc=fail")] {
+            let raw = std.bytes.of_str("From: $from\r\nAuthentication-Results: $results\r\nSubject: Hi\r\n\r\nHello\r\n")
+            let _ = save_new_message(mail.db, mail.vault(), NewMessage { account: "account", mailbox: "inbox", raw }, Zone.utc())?
+        }
+        let seen = News.latest(.Changes)
+        assert look_up_new_logos(mail.db)?
+        assert News.latest(.Changes) == seen + 1
+        assert mail.db.texts("SELECT domain FROM brand_logos WHERE logo_data_address LIKE 'data:image/png;%'", [])? == ["example.com"]
+        assert !look_up_new_logos(mail.db)?
+    }
+}
+
+test "remote pictures are found once each and put in the email" {
+    let safe = "<img src=\"https://a.example/1.png?a=1&amp;b=2\"><td background=\"http://b.example/bg.jpg\"><img src=\"https://a.example/1.png?a=1&amp;b=2\"><img src=\"data:image/png;base64,AA\"><a href=\"https://a.example/\">x</a>"
+    assert remote_picture_addresses(safe) == ["https://a.example/1.png?a=1&amp;b=2", "http://b.example/bg.jpg"]
+    provide { std.tasks.PoolTasks, MadeUpWeb([page("https://a.example/1.png?a=1&b=2", "image/gif; charset=x", "GIF"), page("http://b.example/bg.jpg", "image/png\" onerror=\"x", "x")]) } {
+        let shown = put_remote_pictures_in(safe)
+        // The second one isn't a picture's type, so it stays blocked.
+        assert shown == safe.replace("https://a.example/1.png?a=1&amp;b=2", "data:image/gif;base64,R0lG")
+    }
+}
+
+test "only addresses on the public internet are allowed" {
+    for public in ["93.184.215.14", "2606:4700::1111"] { assert !http.is_private(public) }
+    for private in ["127.0.0.1", "10.1.2.3", "192.168.1.10", "172.16.0.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:192.168.1.1"] {
+        assert http.is_private(private)
+    }
+    // Nor through the client that fetches them.
+    let html = "<img src=\"http://127.0.0.1:9/tracker.png\"><img src=\"http://localhost:9/a.png\">"
+    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(PUBLIC_INTERNET), PublicWeb.Live } { assert put_remote_pictures_in(html) == html }
+}
+
+fn way_of(headers: str) -> Option<UnsubscribeWay> needs { native.Iconv } {
+    find_unsubscribe_way(mailmessage.parse(std.bytes.of_str("From: letters@news.example\r\n${headers}Subject: Hi\r\n\r\nHello\r\n")) ?? return .None)
+}
+
+test "one click comes first, then an email, then the web page" {
+    provide { native.Iconv } {
+        let both = "List-Unsubscribe: <mailto:leave@news.example?subject=stop>, <https://news.example/u?id=7>\r\n"
+        assert way_of("${both}List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n") == .Some(.OneClick("https://news.example/u?id=7"))
+        assert way_of(both) == .Some(.Email { to: "leave@news.example", subject: "stop", body: "Unsubscribe" })
+        assert way_of("List-Unsubscribe: <https://news.example/u>\r\n") == .Some(.WebPage("https://news.example/u"))
+        assert way_of("") is .None
+    }
+}
+
+test "unsubscribing asks the list, writes to it or opens its page" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, KeptEmails.InMemory, MadeUpWeb([page("https://news.example/u?id=7", "text/plain", "ok")]) } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        add_own_sender_address(mail.db, "account")?
+        let results: Vec<str> = []
+        let ways = [
+            "List-Unsubscribe: <https://news.example/u?id=7>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"
+            "List-Unsubscribe: <mailto:leave@news.example?subject=stop>\r\n", "List-Unsubscribe: <https://news.example/page>\r\n"
+            "List-Unsubscribe: <https://news.example/gone>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n", ""
+        ]
+        for i in 0..ways.len() {
+            let raw = std.bytes.of_str("From: News $i <letters$i@news.example>\r\nTo: me@example.com\r\nMessage-ID: <$i@news.example>\r\n${ways[i]}Subject: Letter $i\r\n\r\nHello\r\n")
+            let message = save_new_message(mail.db, mail.vault(), NewMessage { account: "account", mailbox: "inbox", raw }, Zone.utc())?
+            let conversation = mail.db.text("SELECT conversation_id FROM messages WHERE id = ?1", [.Text(message)])?
+            let result = try {
+                let done = unsubscribe(mail.profile(), conversation, right_now())?
+                "${done.confirmation} ${done.web_page_to_open ?? ""}"
+            } catch { Problem { text } => text, e => fail e }
+            results.push(result.clone())
+        }
+        assert results == [
+            "Unsubscribed from News 0 ", "Unsubscribed from News 1 ", "News 2's page to unsubscribe opens in your browser https://news.example/page"
+            "The list didn't accept the unsubscribe (404).", "This email doesn't say how to unsubscribe."
+        ]
+        assert WebLog.asked()[0] == "Method.Post https://news.example/u?id=7 List-Unsubscribe=One-Click"
+        assert mail.db.texts("SELECT to_addresses || '|' || subject || '|' || body FROM drafts WHERE send_at IS NOT NULL", [])? == ["leave@news.example|stop|Unsubscribe"]
+        assert mail.db.texts("SELECT sender_address FROM unsubscribed_senders ORDER BY 1", [])? == ["letters0@news.example", "letters1@news.example"]
+    }
+}
+
+test "autoconfig gives the secure servers and the user name" {
+    let file = "<?xml version=\"1.0\"?>
+<clientConfig version=\"1.1\"><emailProvider id=\"example.com\">
+  <incomingServer type=\"pop3\"><hostname>pop.example.com</hostname><port>995</port><socketType>SSL</socketType></incomingServer>
+  <incomingServer type=\"imap\"><hostname>imap.example.com</hostname><port>143</port><socketType>plain</socketType></incomingServer>
+  <incomingServer type=\"imap\"><hostname>imap.example.com</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILLOCALPART%</username></incomingServer>
+  <outgoingServer type=\"smtp\"><hostname>smtp.example.com</hostname><port>587</port><socketType>STARTTLS</socketType><username>%EMAILLOCALPART%</username></outgoingServer>
+</emailProvider></clientConfig>"
+    let settings = MailSettings { imap_host: "imap.example.com", imap_port: 993, smtp_host: "smtp.example.com", smtp_port: 587, sign_in_name: "anna" }
+    assert read_autoconfig(std.bytes.of_str(file), "anna@example.com") == .Some(settings.clone())
+    // The email address as user name needs no typing.
+    let with_address = read_autoconfig(std.bytes.of_str(file.replace("%EMAILLOCALPART%", "%EMAILADDRESS%")), "anna@example.com")
+    assert with_address == .Some(MailSettings { sign_in_name: "", ..settings })
+    // Servers without a secure connection don't count.
+    assert read_autoconfig(std.bytes.of_str(file.replace("STARTTLS", "plain")), "anna@example.com") is .None
+    assert read_autoconfig(std.bytes.of_str("<html><body>Not found"), "anna@example.com") is .None
+}
+
+test "the domains of a mail server start with the shortest" {
+    assert parent_domains("mailserver.purelymail.com") == ["purelymail.com"]
+    assert parent_domains("mx1.mail.example.co.uk") == ["co.uk", "example.co.uk", "mail.example.co.uk"]
+    assert parent_domains("localhost") == []
+}
+
+fn found(address: str) -> str needs { SettingsSearch } {
+    let settings = find_mail_settings(address) ?? { return "nothing" }
+    "${settings.imap_host}:${settings.imap_port} ${settings.smtp_host}:${settings.smtp_port}"
+}
+
+test "settings come from known providers, the domain's file, its records or its provider" {
+    let file = "<clientConfig><emailProvider><incomingServer type='imap'><hostname>in.shop.test</hostname><port>993</port><socketType>SSL</socketType></incomingServer>
+        <outgoingServer type='smtp'><hostname>out.shop.test</hostname><port>465</port><socketType>SSL</socketType></outgoingServer></emailProvider></clientConfig>"
+    let web = http.ClientStubConfig.empty().with_route(http.StubRoute.text(.Get, .Exact { path: "/.well-known/autoconfig/mail/config-v1.1.xml" }, 200, file))
+        .with_default_reply(.Err { kind: .Dns { host: "nowhere.test", detail: "no such host" } })
+    let records: Vec<(str, DomainRecord)> = [
+        ("_imaps._tcp.records.test", DomainRecord { value: "imap.records.test", port: 993 })
+        ("_submission._tcp.records.test", DomainRecord { value: "smtp.records.test", port: 587 })
+        ("hosted.test", DomainRecord { value: "mailserver.purelymail.com", preference: 10 })
+    ]
+    provide { std.sys.Host, std.tasks.PoolTasks, MadeUpDomains(records.clone()), http.Client.Stub(web) } {
+        assert found("someone@gmail.com") == "imap.gmail.com:993 smtp.gmail.com:465"
+        assert found(" Anna@shop.test ") == "in.shop.test:993 out.shop.test:465"
+        assert found("not an address") == "nothing"
+    }
+    provide { std.sys.Host, std.tasks.PoolTasks, MadeUpDomains(records), http.Client.Stub(.empty()) } {
+        assert found("anna@records.test") == "imap.records.test:993 smtp.records.test:587"
+        assert found("anna@hosted.test") == "imap.purelymail.com:993 smtp.purelymail.com:465"
+        assert found("anna@nowhere.test") == "nothing"
+    }
+}
+
+/// "added" and its id, or what went wrong with each server.
+fn TestMail.try_to_add(mail: TestMail, account: NewPasswordAccount) -> str needs { AccountLoop, http.Call } {
+    try { "added ${add_password_account(mail.db, account)?}" } catch {
+        MailServerProblems { imap, smtp } => "$imap|$smtp"
+        Problem { text } => text
+        native.SqlError { message, .. } => message
+    }
+}
+
+test "adding an IMAP account says which server refused the sign-in" {
+    provide { ServersComputer, http.Client.Stub(.empty()), http.Call.FromClient } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, mail_server, smtp_server =>
+            let account = NewPasswordAccount {
+                provider: "imap", email_address: "new@example.com", password: "wrong", imap_host: "127.0.0.1", imap_port: mail_server.port.to_i64()
+                smtp_host: "127.0.0.1", smtp_port: smtp_server.port.to_i64()
+            }
+            let both = mail.try_to_add(account)
+            assert both.starts_with("Getting mail from 127.0.0.1 didn't work: The server didn't accept the sign-in:") && both.contains("|Sending through 127.0.0.1 didn't work: The server didn't accept the sign-in:")
+            let password = fakeservers.MAIL_PASSWORD.clone()
+            let only_smtp = mail.try_to_add(NewPasswordAccount { password: password.clone(), smtp_port: mail_server.port.to_i64(), ..account.clone() })
+            assert only_smtp.starts_with("|Sending through 127.0.0.1 didn't work: ")
+            assert mail.db.int("SELECT count(*) FROM accounts", [])? == 1
+            let added = mail.try_to_add(NewPasswordAccount { password: password.clone(), ..account.clone() })
+            assert added.starts_with("added ")
+            let id = added[6..].clone()
+            assert Secrets.read(id)? == password
+            // Archived and added again, it is the same account, syncing again.
+            archive_account(mail.db, id)?
+            assert mail.try_to_add(NewPasswordAccount { password: password.clone(), ..account.clone() }) == added
+            assert accounts_to_sync(mail.db)?.contains(id)
+        }?
+    }
+}

@@ -1,0 +1,41 @@
+/// Pictures from other websites in an email. They are only fetched when the person asks, as they can tell the sender that
+/// the email was opened. From go/core/remote_images.go.
+namespace core
+
+const MOST_PICTURES: u64 = 60
+const LARGEST_PICTURE: u64 = 5_000_000
+const PICTURES_AT_ONCE: u64 = 6
+
+/// Replaces the addresses of remote pictures in safe HTML with the pictures. The ones that can't be fetched stay blocked.
+fn put_remote_pictures_in(safe_html: str) -> str needs { PublicWeb, std.tasks.Tasks } {
+    let addresses = remote_picture_addresses(safe_html)
+    if addresses.is_empty() { return safe_html.clone() }
+    let pictures = std.tasks.for_n_bounded(addresses.len(), PICTURES_AT_ONCE) { i => fetch_picture(addresses[i]) }
+    let parts = safe_html.split("\"")
+    for i in 0..parts.len() {
+        let which = addresses.index_of(parts[i]) ?? { continue }
+        if pictures[which] is .Some(picture) { parts[i] = picture.clone() }
+    }
+    std.text.join(parts, "\"")
+}
+
+/// Each address once. The safe HTML has every value in double quotes.
+fn remote_picture_addresses(safe_html: str) -> Vec<str> {
+    let parts = safe_html.split("\"")
+    let addresses: Vec<str> = []
+    for i in 1..parts.len() {
+        let is_picture = parts[i - 1].ends_with("src=") || parts[i - 1].ends_with("background=")
+        if is_picture && parts[i].starts_with("http") && !addresses.contains(parts[i]) { addresses.push(parts[i].clone()) }
+    }
+    addresses.truncate(MOST_PICTURES)
+    addresses
+}
+
+priv fn fetch_picture(escaped_address: str) -> Option<str> needs { PublicWeb } {
+    let answer = get_from_web(escaped_address.replace("&amp;", "&"), LARGEST_PICTURE) ?? return .None
+    let written = answer.header("Content-Type") ?? return .None
+    let content_type = mailmessage.trimmed(written.split(";")[0]).lower()
+    // It goes into the HTML, so it must not end the attribute it is in.
+    let is_picture = content_type.starts_with("image/") && std.bytes.of_str(content_type).all { b => std.text.is_ascii_alnum(b) || b == '/' || b == '-' || b == '+' || b == '.' }
+    if is_picture { .Some(data_address(content_type, answer.bytes())) } else { .None }
+}

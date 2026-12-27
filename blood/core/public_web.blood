@@ -1,0 +1,35 @@
+/// Websites that an email or its sender names: their pictures and icons, and their addresses to unsubscribe at.
+/// From go/core/remote_images.go.
+namespace core
+
+/// Only reaches the public internet, so an email can't get at devices on the home or office network.
+pub shareable service PublicWeb {
+    /// Follows a few redirects. None when nothing answers in time, or when the answer is larger than the request allows.
+    fn ask(request: http.ClientRequest) -> Option<http.ClientResponse>
+}
+
+/// For the client that `PublicWeb.Live` asks: it refuses addresses that aren't on the public internet, whatever name or
+/// redirect leads there, and allows the http: addresses that pictures in emails still have.
+pub const PUBLIC_INTERNET: http.ClientFetchConfig = http.ClientFetchConfig { allow_http: true, allow_private_ips: false }
+
+/// Goes after `http.ClientFetch(PUBLIC_INTERNET)` where it is provided.
+pub layer PublicWeb.Live: PublicWeb needs { http.Client } {
+    fn ask(request: http.ClientRequest) -> Option<http.ClientResponse> {
+        // Some websites turn away what isn't a browser.
+        try {
+            let asked = request.clone().with_header("User-Agent", BROWSER)?.with_timeout(http.ClientTimeout { total_ms: 15_000 })
+            .Some(http.execute_with_redirects(asked, http.RedirectConfig { max_redirects: 5 })?)
+        } catch { _ => .None }
+    }
+}
+
+priv const BROWSER: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+
+/// None too when the website answers with an error.
+fn get_from_web(address: str, most_bytes: u64) -> Option<http.ClientResponse> needs { PublicWeb } {
+    let answer = PublicWeb.ask(http.ClientRequest.get(address).with_max_response_bytes(most_bytes)) ?? return .None
+    if answer.is_ok() { .Some(answer) } else { .None }
+}
+
+/// A picture as the pages show it, without asking anyone for it again.
+fn data_address(content_type: str, contents: [u8]) -> str { "data:$content_type;base64,${std.enc.base64_str(contents, .Standard)}" }

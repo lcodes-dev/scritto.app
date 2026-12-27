@@ -1,0 +1,170 @@
+/// What a domain says in DNS besides its address (RFC 1035): text, the servers that receive its mail, and where its
+/// services are. Go's standard library has this; Blood only looks up addresses.
+namespace core
+
+@derive(Copy, Eq)
+pub enum RecordKind { Mx, Txt, Srv }
+
+/// One record: a text, or a server with its preference, the lowest first, and the port of a service.
+@derive(Eq, Show, std.Default)
+pub struct DomainRecord { pub value: str, pub preference: u16 = 0, pub port: u16 = 0 }
+
+pub shareable service DomainRecords {
+    /// Those of one kind, the preferred first. None when the domain has none, or nothing answers.
+    fn look_up(name: str, kind: RecordKind) -> Vec<DomainRecord>
+}
+
+const DNS_PORT: u16 = 53
+const DNS_TRIES: u64 = 2
+const DNS_WAIT: u64 = 3 * connection.SECOND
+
+/// Asks the servers the computer uses for names.
+pub layer DomainRecords.Live: DomainRecords needs { std.sys.Fs, std.sys.Random, connection.Traffic } {
+    fn look_up(name: str, kind: RecordKind) -> Vec<DomainRecord> {
+        let servers = name_servers_in(std.sys.Fs.read_text("/etc/resolv.conf") ?? "")
+        for _ in 0..DNS_TRIES {
+            for server in servers { if ask_name_server(server, name, kind) is .Some(records) { return records.clone() } }
+        }
+        []
+    }
+}
+
+fn name_servers_in(resolv_conf: str) -> Vec<std.sys.SocketAddr> {
+    let servers: Vec<std.sys.SocketAddr> = []
+    for line in resolv_conf.lines() {
+        let words = line.split_whitespace()
+        if words.len() < 2 || words[0] != "nameserver" { continue }
+        servers.push(std.sys.SocketAddr.parse_ip(words[1], DNS_PORT) ?? { continue })
+    }
+    servers
+}
+
+/// None when this server doesn't give an answer.
+fn ask_name_server(server: std.sys.SocketAddr, name: str, kind: RecordKind) -> Option<Vec<DomainRecord>> needs { std.sys.Random, connection.Traffic } {
+    let id = std.sys.Random.bytes(2) ?? return .None
+    let question = question_for(id, name, kind) ?? return .None
+    let (records, is_whole) = ask_over_udp(server, question, kind) ?? return .None
+    if is_whole { return .Some(records) }
+    // An answer too long for UDP comes whole over TCP.
+    .Some(ask_over_tcp(server, question, kind) ?? records)
+}
+
+priv fn ask_over_udp(server: std.sys.SocketAddr, question: [u8], kind: RecordKind) -> Option<(Vec<DomainRecord>, bool)> needs { connection.Traffic } {
+    let c = connection.from_fd(std.sys.dial_udp(server) ?? return .None, std.sys.Clock.now() + DNS_WAIT) ?? return .None
+    defer c.close()
+    c.write(question) ?? return .None
+    loop {
+        let message = c.read_arrived() ?? return .None
+        // Anything can arrive here; only the answer to this question counts.
+        if read_dns_answer(message, question, kind) is .Some(answer) { return .Some(answer.clone()) }
+    }
+}
+
+priv fn ask_over_tcp(server: std.sys.SocketAddr, question: [u8], kind: RecordKind) -> Option<Vec<DomainRecord>> needs { connection.Traffic } {
+    let c = connection.from_fd(std.sys.Net.connect(server, .Some(std.os.Timespec { sec: 3, nsec: 0 })) ?? return .None, std.sys.Clock.now() + DNS_WAIT) ?? return .None
+    defer c.close()
+    let framed = number_bytes(question.len())
+    framed.append_move(question.to_vec())
+    c.write(framed) ?? return .None
+    let length = number_at(c.read_exactly(2) ?? return .None, 0) ?? return .None
+    let (records, _) = read_dns_answer(c.read_exactly(length) ?? return .None, question, kind) ?? return .None
+    .Some(records)
+}
+
+priv fn RecordKind.number(kind: RecordKind) -> u64 { match kind { .Mx => 15, .Txt => 16, .Srv => 33 } }
+
+priv fn number_bytes(number: u64) -> Vec<u8> { [(number >> 8 & 0xff).to_u8(), (number & 0xff).to_u8()] }
+
+priv fn number_at(message: [u8], at: u64) -> Option<u64> {
+    if at + 2 > message.len() { return .None }
+    .Some(message[at].to_u64() << 8 | message[at + 1].to_u64())
+}
+
+/// None for a name DNS can't have.
+fn question_for(id: [u8], name: str, kind: RecordKind) -> Option<Vec<u8>> {
+    let question = id.to_vec()
+    // One question, please look further yourself; and at the end the size that may come back over UDP (RFC 6891).
+    question.append_move([1u8, 0, 0, 1, 0, 0, 0, 0, 0, 1])
+    if name.len() > 253 { return .None }
+    for label in name.split(".") {
+        if label.len() == 0 || label.len() > 63 { return .None }
+        question.push(label.len().to_u8())
+        question.append_move(std.bytes.of_str(label))
+    }
+    question.push(0)
+    question.append_move(number_bytes(kind.number()))
+    question.append_move([0u8, 1, 0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 0])
+    .Some(question)
+}
+
+const DNS_HEADER: u64 = 12
+/// The question's last bytes, which only the asking side sends.
+const SIZE_PART: u64 = 11
+
+/// The records and whether all of them fit. None when this isn't the answer to the question, or can't be read.
+fn read_dns_answer(message: [u8], question: [u8], kind: RecordKind) -> Option<(Vec<DomainRecord>, bool)> {
+    if message.len() < DNS_HEADER || message[0] != question[0] || message[1] != question[1] || message[2] & 0x80 == 0 { return .None }
+    let is_whole = message[2] & 0x02 == 0
+    let problem = message[3] & 0x0f
+    // 3 says that there is no such name.
+    if problem == 3 { return .Some(([], true)) }
+    let asked = question[DNS_HEADER..(question.len() - SIZE_PART)]
+    let at = DNS_HEADER + asked.len()
+    if problem != 0 || message.len() < at || std.text.from_utf8_lossy(message[DNS_HEADER..at]).lower() != std.text.from_utf8_lossy(asked).lower() { return .None }
+    let found: Vec<(u64, DomainRecord)> = []
+    for _ in 0..(number_at(message, 6) ?? 0) {
+        let (_, after_name) = name_at(message, at) ?? { break }
+        let its_kind = number_at(message, after_name) ?? { break }
+        let start = after_name + 10
+        let end = start + (number_at(message, after_name + 8) ?? { break })
+        if end > message.len() { break }
+        at = end
+        if its_kind != kind.number() { continue }
+        found.push(record_at(message, start, end, kind) ?? { continue })
+    }
+    found.sort_by { a, b => a.0.cmp(b.0) }
+    .Some(([record.clone() for (_, record) in found], is_whole))
+}
+
+/// The record and its place among the others: by preference, and the heavier of two services first.
+priv fn record_at(message: [u8], start: u64, end: u64, kind: RecordKind) -> Option<(u64, DomainRecord)> {
+    if kind == .Txt {
+        let text: Vec<u8> = []
+        let at = start
+        while at < end {
+            let next = at + 1 + message[at].to_u64()
+            if next > end { return .None }
+            text.append_move(message[(at + 1)..next].to_vec())
+            at = next
+        }
+        return .Some((0, DomainRecord { value: std.text.from_utf8_lossy(text) }))
+    }
+    let preference = number_at(message, start) ?? return .None
+    let is_service = kind == .Srv
+    let weight = if is_service { number_at(message, start + 2) ?? return .None } else { 0 }
+    let port = if is_service { number_at(message, start + 4) ?? return .None } else { 0 }
+    let (value, _) = name_at(message, if is_service { start + 6 } else { start + 2 }) ?? return .None
+    .Some(((preference << 16) + 0xffff - weight, DomainRecord { value, preference: preference.to_u16(), port: port.to_u16() }))
+}
+
+/// The name that starts there, in lower case, and where what follows it starts. The end of a name can point to an earlier one.
+priv fn name_at(message: [u8], start: u64) -> Option<(str, u64)> {
+    let labels: Vec<str> = []
+    let at = start
+    let after: Option<u64> = .None
+    // A name has at most 127 labels; more steps than this go round in circles.
+    for _ in 0..255 {
+        if at >= message.len() { return .None }
+        let length = message[at].to_u64()
+        if length == 0 { return .Some((std.text.join(labels, "."), after ?? at + 1)) }
+        if length >= 0xc0 {
+            if after is .None { after = .Some(at + 2) }
+            at = (number_at(message, at) ?? return .None) & 0x3fff
+            continue
+        }
+        if length > 63 || at + 1 + length > message.len() { return .None }
+        labels.push(std.text.from_utf8_lossy(message[(at + 1)..(at + 1 + length)]).lower())
+        at += 1 + length
+    }
+    .None
+}

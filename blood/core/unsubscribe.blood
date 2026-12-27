@@ -1,6 +1,42 @@
 /// Unsubscribing from a list with the List-Unsubscribe header (RFC 2369). From go/core/unsubscribe.go.
 namespace core
 
+pub struct UnsubscribeResult {
+    /// "Unsubscribed from The Weekly Desk".
+    pub confirmation: str
+    /// The list's page, when the person has to go on in the browser.
+    pub web_page_to_open: Option<str>
+}
+
+/// Leaves the list that the conversation's newest email came from.
+fn unsubscribe(profile: Profile, conversation: str, now: Now) -> UnsubscribeResult needs { MailStore, PublicWeb, News, std.sys.Clock } fails { native.SqlError, std.sys.IoError, Problem } {
+    let email = read_newest_list_email(profile.db, conversation)?
+    let unknown = Problem { text: "This email doesn't say how to unsubscribe." }
+    let message = mailmessage.parse(read_raw_message(profile.db, profile.vault, email.message)?) ?? fail unknown
+    match find_unsubscribe_way(message) {
+        .None => fail unknown
+        .Some(.WebPage(address)) => return UnsubscribeResult { confirmation: "${email.sender_name}'s page to unsubscribe opens in your browser", web_page_to_open: .Some(address.clone()) }
+        .Some(.OneClick(address)) => unsubscribe_with_one_click(address)?
+        .Some(.Email { to, subject, body }) => {
+            // As a reply to the list's email, it goes from the address the list sends to.
+            let draft = start_draft(profile.db, profile.vault, .Reply { message: email.message.clone(), to_everyone: false }, now)?
+            let sender = profile.db.text("SELECT sender_address_id FROM drafts WHERE id = ?1", [.Text(draft.clone())])?
+            save_draft(profile.db, draft, DraftChanges { sender_address_id: sender, to: to.clone(), subject: subject.clone(), body: body.clone() })?
+            let _ = perform(profile.db, .SendDraft(draft))?
+        }
+    }
+    record_unsubscribed_sender(profile.db, email.sender_address)?
+    News.announce_by_person()
+    UnsubscribeResult { confirmation: "Unsubscribed from ${email.sender_name}", web_page_to_open: .None }
+}
+
+priv fn unsubscribe_with_one_click(address: str) needs { PublicWeb } fails { Problem } {
+    let request = http.ClientRequest.post(address).with_text_body("List-Unsubscribe=One-Click").with_header("Content-Type", "application/x-www-form-urlencoded")
+        ?? fail Problem { text: "The list's address can't be used." }
+    let answer = PublicWeb.ask(request) ?? fail Problem { text: "The list's website can't be reached." }
+    if !answer.is_ok() { fail Problem { text: "The list didn't accept the unsubscribe (${answer.status})." } }
+}
+
 @derive(Eq, Show)
 enum UnsubscribeWay {
     /// A POST to this address, which needs nothing from the person (RFC 8058).

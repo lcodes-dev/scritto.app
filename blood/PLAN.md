@@ -268,6 +268,29 @@ and so are the two changes to very old profiles in `bringSchemaUpToDate`, which 
 abbreviated time zone other than UTC and GMT counts as UTC, where Go on a Mac knows those of the Mac's own zone; parts inside
 parts stop at 100; and text in Chinese, Japanese and Korean encodings is read by the system's `iconv`.
 
+`imap`, `smtp` and the mail parts of `core` are done: mail store, sorting, lists, search and filters, conversations, sending,
+sync over IMAP and JMAP, the sidebar, brand logos, remote pictures, unsubscribing, and finding a provider's settings. The Go
+tests are ported and pass against the fake servers in `fakeservers`, and the answers are the Go app's for 160 emails, 2,500
+typed dates, 700 texts and 250 lists. `work_in_background` in `core/background.blood` starts all loops.
+
+Not done or not checked:
+
+- The bundle model comes with phase 3. Until then a message's bundle is guessed from its headers only.
+- TLS to a real provider can only be tried from the Mac, Proton Mail Bridge too.
+- Name servers are read from `/etc/resolv.conf`; check on the Mac that brand logos arrive.
+- The window has to provide two web clients: `http.ClientFetch(PUBLIC_INTERNET)` with `PublicWeb.Live` for what emails and
+  their senders name, and another one after it for the person's own servers.
+
+Different from the Go app on purpose:
+
+- A change that the server can't make, such as moving mail to a folder it doesn't have, is given up after five tries. In
+  the Go app it stops that account's sync for good.
+- A message on the server without any header is skipped. In the Go app it stops the sync.
+- When a Fastmail server has trouble of its own, changes wait. The Go app counts it as a refusal and drops them after five.
+- New mail counts as new for 14 days in seconds; recipients may also be separated by ";"; and an email can't name a
+  picture type that ends the HTML attribute it is put in.
+- Remote pictures and the one-click unsubscribe ask as a browser does, and only on the public internet.
+
 ### Phase 3: the rest of core
 
 - Calendars, invitations, to-dos, notes, connections, browser sign-in, licence, secrets.

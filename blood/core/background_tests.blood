@@ -1,7 +1,7 @@
 namespace core
 
 test "a conversation that comes back from Later is announced" {
-    provide { ServersComputer, http.Client.Stub(.empty()), TokenRenewals.Live, TestCalendars } {
+    provide { ServersComputer, http.Client.Stub(.empty()), TokenRenewals.Live, TestCalendars, MadeUpWeb([]), MadeUpDomains([]) } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.db.run("UPDATE accounts SET sync_paused = 1", [])?
