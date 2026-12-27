@@ -26,7 +26,7 @@ fn count_for_now(today: core.TodayScreen) -> u64 {
 fn overview(mut v: ui.View<Msg>, s: State) {
     let today = s.today
     v.col("overview", ui.Box { h: .Fill }) { mut v =>
-        page_header(mut v, s.look, today.date_title, "${today.greeting} · ${today.summary}") { mut _v => }
+        page_header(mut v, s, today.date_title, "${today.greeting} · ${today.summary}") { mut _v => }
         let room = page_width(mut v) - 40.0
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             // Side by side when both fit, else the agenda goes under the queue.

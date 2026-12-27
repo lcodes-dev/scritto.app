@@ -4,7 +4,7 @@ namespace screens
 fn notes(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     v.col("notes", ui.Box { h: .Fill }) { mut v =>
-        page_header(mut v, look, "Notes", "${s.notes.note_count}") { mut v =>
+        page_header(mut v, s, "Notes", "${s.notes.note_count}") { mut v =>
             button(mut v, look, "new", "Note", ButtonParts { icon: "add", name: "New note", is_on_page: true }, .StartNote)
         }
         list_column(mut v) { mut v, pane =>

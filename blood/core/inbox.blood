@@ -272,7 +272,7 @@ fn find_people(db: native.Database, typed: str, most: i64) -> Vec<FilterPerson> 
 }
 
 /// Every typed word must appear, as a word or the start of one: "ann quot" finds "Anna" and "quote".
-priv fn full_text_search(typed: str) -> Option<str> {
+fn full_text_search(typed: str) -> Option<str> {
     let words: Vec<str> = []
     for word in mailmessage.words(typed.replace("\"", "")) { words.push("\"$word\"*") }
     if words.is_empty() { .None } else { .Some(std.text.join(words, " ")) }

@@ -208,6 +208,10 @@ func TestBloodAnswersMailTexts(t *testing.T) {
 		screen := must[*DraftScreen](t)(readDraftScreen(database, draftID))
 		answers.add([]string{"mailto", link}, screen.To, screen.Cc, screen.Bcc, screen.Subject, screen.Body)
 	}
+	for _, asked := range [][2]string{{"Ti mando la lettera", "lettera"}, {"Conferma presenza", "confer pres"}, {"La città è bella", "citta"}, {"La citta e bella", "CITTÀ"}, {"lettera", "ettera"}, {"", ""}, {"x", "-"},
+		{"Ordine n.4521/b", "4521 b"}, {"l'altro", "altro"}, {"СЧЁТ за май", "счёт"}, {"日本語 x²", "日 x²"}, {"a\u00a0b_c", "b c"}, {"Straße ÆON", "strasse aeon"}, {"cafe\u0301 noir", "café"}, {"Ⅷ ½", "Ⅷ"}} {
+		answers.add([]string{"every word", asked[0], asked[1]}, HasEveryWord(asked[0], asked[1]))
+	}
 	addWarningsAndLinks(answers)
 	bloodanswers.Check(t, "core/mail_texts", answers.cases)
 }

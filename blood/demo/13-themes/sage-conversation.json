@@ -1,5 +1,248 @@
 {
  "confirmation": null,
+ "conversation": {
+  "dayChoices": [
+   {
+    "day": "2026-12-23",
+    "detail": "Wed",
+    "name": "Today"
+   },
+   {
+    "day": "2026-12-24",
+    "detail": "Thu",
+    "name": "Tomorrow"
+   },
+   {
+    "day": "2026-12-28",
+    "detail": "Mon",
+    "name": "Next week"
+   }
+  ],
+  "dimmed": [],
+  "findTags": [],
+  "findText": "",
+  "laterChoices": [
+   {
+    "name": "Later today",
+    "timeLabel": "Today, 18:00",
+    "until": 1798048800
+   },
+   {
+    "name": "Tomorrow",
+    "timeLabel": "Tomorrow, 09:00",
+    "until": 1798102800
+   },
+   {
+    "name": "This weekend",
+    "timeLabel": "Sat 26 Dec, 09:00",
+    "until": 1798275600
+   },
+   {
+    "name": "Next week",
+    "timeLabel": "Mon 28 Dec, 09:00",
+    "until": 1798448400
+   }
+  ],
+  "openIds": [
+   "01MATHQZ4MTJYQSNABHKACMCXG"
+  ],
+  "read": [
+   {
+    "addressLines": [
+     {
+      "label": "From",
+      "people": [
+       "Anna Ferri \u003canna@kiko.example\u003e"
+      ]
+     },
+     {
+      "label": "To",
+      "people": [
+       "Lorenzo \u003chello@studio.example\u003e"
+      ]
+     }
+    ],
+    "alwaysLoadImagesFromSender": false,
+    "attachmentNames": [],
+    "bodyHtml": "\u003cdiv style=\"white-space: pre-wrap; word-wrap: break-word\"\u003eThanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\nAnna\u003c/div\u003e",
+    "brandLogo": null,
+    "bundle": null,
+    "canUnsubscribe": false,
+    "dateLabel": "Wednesday 23 December 2026, 09:01",
+    "hasRemoteImages": false,
+    "isUnsubscribed": false,
+    "linkedPassages": [],
+    "meeting": null,
+    "messageId": "01MATHQZ4MTJYQSNABHKACMCXG",
+    "phishingHints": [],
+    "recipients": "Lorenzo",
+    "senderAddress": "anna@kiko.example",
+    "senderIsVerified": false,
+    "senderName": "Anna Ferri"
+   }
+  ],
+  "replySenders": {
+   "below": "\nLorenzo\n\nOn Wednesday 23 December 2026, 09:01, Anna Ferri wrote:\n\u003e Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\u003e \n\u003e Anna\n",
+   "senderAddressId": "demo-work",
+   "senderChoices": [
+    {
+     "label": "Lorenzo \u003chello@studio.example\u003e",
+     "senderAddressId": "demo-work"
+    },
+    {
+     "label": "Lorenzo \u003clorenzo@example.com\u003e",
+     "senderAddressId": "demo-personal"
+    }
+   ]
+  },
+  "screen": {
+   "accountColor": "#2F6BFF",
+   "accountId": "demo-work",
+   "accountName": "Studio",
+   "conversationId": "01MATHQZ4MTJYQSNABHKACMCXF",
+   "isInInbox": true,
+   "isUnread": false,
+   "issuesToLink": [
+    {
+     "detail": "Review requested on GitHub · kiko-shop#234",
+     "id": "01MATHQZ4NZH0WZ3CSRQDH0BE4",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Faster checkout on Safari"
+    },
+    {
+     "detail": "GitHub issue · kiko-shop#231",
+     "id": "01MATHQZ4NZH0WZ3CSRQDH0BE5",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Safari: payment page stays blank"
+    },
+    {
+     "detail": "GitHub issue · kiko-shop#228",
+     "id": "01MATHQZ4NZH0WZ3CSRQDH0BE6",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Import B2B price lists from CSV"
+    },
+    {
+     "detail": "Linear issue · ENG-219",
+     "id": "01MATHQZ4NZH0WZ3CSRQDH0BE8",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Launch checklist for January"
+    },
+    {
+     "detail": "Todoist task · Personal",
+     "id": "01MATHQZ4NZH0WZ3CSRQDH0BEA",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Pay the gym membership"
+    }
+   ],
+   "linked": [],
+   "messages": [
+    {
+     "addresses": [
+      "hello@studio.example",
+      "anna@kiko.example"
+     ],
+     "attachmentNames": [],
+     "dateLabel": "Monday 21 December 2026, 20:01",
+     "isShown": false,
+     "isUnread": false,
+     "messageId": "01MATHQZ4MTJYQSNABHKACMCXE",
+     "preview": "Hi Anna, attached the quote for phase 2: catalogue, search and the B2B area. Timeline is 6 weeks. Lorenzo",
+     "receivedAt": 1797883260,
+     "recipients": "Anna Ferri",
+     "senderAddress": "hello@studio.example",
+     "senderName": "Me",
+     "timeLabel": "Mon"
+    },
+    {
+     "addresses": [
+      "anna@kiko.example",
+      "hello@studio.example"
+     ],
+     "attachmentNames": [],
+     "dateLabel": "Wednesday 23 December 2026, 09:01",
+     "isShown": true,
+     "isUnread": false,
+     "messageId": "01MATHQZ4MTJYQSNABHKACMCXG",
+     "preview": "Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it? Anna",
+     "receivedAt": 1798016460,
+     "recipients": "Lorenzo",
+     "senderAddress": "anna@kiko.example",
+     "senderName": "Anna Ferri",
+     "timeLabel": "09:01"
+    }
+   ],
+   "outgoing": [],
+   "shownMessage": {
+    "addressLines": [
+     {
+      "label": "From",
+      "people": [
+       "Anna Ferri \u003canna@kiko.example\u003e"
+      ]
+     },
+     {
+      "label": "To",
+      "people": [
+       "Lorenzo \u003chello@studio.example\u003e"
+      ]
+     }
+    ],
+    "alwaysLoadImagesFromSender": false,
+    "attachmentNames": [],
+    "bodyHtml": "\u003cdiv style=\"white-space: pre-wrap; word-wrap: break-word\"\u003eThanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\nAnna\u003c/div\u003e",
+    "brandLogo": null,
+    "bundle": null,
+    "canUnsubscribe": false,
+    "dateLabel": "Wednesday 23 December 2026, 09:01",
+    "hasRemoteImages": false,
+    "isUnsubscribed": false,
+    "linkedPassages": [],
+    "meeting": null,
+    "messageId": "01MATHQZ4MTJYQSNABHKACMCXG",
+    "phishingHints": [],
+    "recipients": "Lorenzo",
+    "senderAddress": "anna@kiko.example",
+    "senderIsVerified": false,
+    "senderName": "Anna Ferri"
+   },
+   "subject": "Website quote, phase 2",
+   "suggestedReply": null
+  },
+  "suggestions": [],
+  "typedLaterChoices": [
+   {
+    "name": "Later today",
+    "timeLabel": "Today, 18:00",
+    "until": 1798048800
+   },
+   {
+    "name": "Tomorrow",
+    "timeLabel": "Tomorrow, 09:00",
+    "until": 1798102800
+   },
+   {
+    "name": "This weekend",
+    "timeLabel": "Sat 26 Dec, 09:00",
+    "until": 1798275600
+   },
+   {
+    "name": "Next week",
+    "timeLabel": "Mon 28 Dec, 09:00",
+    "until": 1798448400
+   }
+  ],
+  "withAddresses": []
+ },
  "filters": {
   "accountId": null,
   "bundle": null,
@@ -61,7 +304,7 @@
   "firstRowNumber": 0,
   "newSenders": [
    {
-    "conversationId": "01MATDCRBX37ZG7XGPC11DA2TA",
+    "conversationId": "01MATHQY3RDVE57V8T0639KPZ2",
     "preview": "We noticed unusual activity. Confirm your details within 24 hours to keep your account.",
     "senderAddress": "service@paypal-accounts.example",
     "senderName": "PayPal",
@@ -70,7 +313,7 @@
     "timeLabel": "11:30"
    },
    {
-    "conversationId": "01MATDCSEEPNEA6339MXMMFYBM",
+    "conversationId": "01MATHQZ4GPPZFX49F2M9R7S99",
     "preview": "All 184 checks passed in 6 minutes.",
     "senderAddress": "builds@ci.example",
     "senderName": "Studio CI",
@@ -79,7 +322,7 @@
     "timeLabel": "11:01"
    },
    {
-    "conversationId": "01MATDCRBZ7CNZAP4WFSWF8R8F",
+    "conversationId": "01MATHQY3SRD9JZ8YZS3SXCN1D",
     "preview": "This week: why more people keep their mail on their own computer.",
     "senderAddress": "letters@weeklydesk.example",
     "senderName": "The Weekly Desk",
@@ -88,7 +331,7 @@
     "timeLabel": "09:17"
    },
    {
-    "conversationId": "01MATDCSEEPNEA6339MXMMFYBP",
+    "conversationId": "01MATHQZ4H2S52E5SZSX9QRRW2",
     "preview": "It should reach your bank account by Monday.",
     "senderAddress": "notifications@stripe.example",
     "senderName": "Stripe",
@@ -97,7 +340,7 @@
     "timeLabel": "07:01"
    },
    {
-    "conversationId": "01MATDCSEF82678K1G5WY285FR",
+    "conversationId": "01MATHQZ4H2S52E5SZSX9QRRW4",
     "preview": "Variables in prototypes, faster files and a new plugin API.",
     "senderAddress": "news@figma.example",
     "senderName": "Figma",
@@ -106,7 +349,7 @@
     "timeLabel": "Yesterday"
    },
    {
-    "conversationId": "01MATDCSEGP65K9FCX9472EQR8",
+    "conversationId": "01MATHQZ4J7T9300PZFTRHRJVK",
     "preview": "Route new issues to the right team automatically.",
     "senderAddress": "changelog@linear.example",
     "senderName": "Linear",
@@ -115,7 +358,7 @@
     "timeLabel": "Yesterday"
    },
    {
-    "conversationId": "01MATDCSEGP65K9FCX9472EQRA",
+    "conversationId": "01MATHQZ4KRXDJG3ZBH48MYP1T",
     "preview": "Kiko: I can reproduce it on Hyprland too.",
     "senderAddress": "notifications@github.example",
     "senderName": "GitHub",
@@ -127,7 +370,7 @@
   "rows": [
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRBW0VGNND89RWN0X77Q",
+    "conversationId": "01MATHQY3QQQPPCGQT750XGCV4",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -143,7 +386,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRBYAMKYZRM3G6JHB8CK",
+    "conversationId": "01MATHQY3SRD9JZ8YZS3SXCN1B",
     "daySectionLabel": "Today",
     "hasAttachments": true,
     "isInInbox": true,
@@ -159,7 +402,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCSEJZXK1BC3SHDEB99TZ",
+    "conversationId": "01MATHQZ4MTJYQSNABHKACMCXF",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -175,7 +418,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRC0N1XES0H73B5QZQJ3",
+    "conversationId": "01MATHQY3TRPHFXG1VXWV4PASQ",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -191,7 +434,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRC0N1XES0H73B5QZQJ5",
+    "conversationId": "01MATHQY3TRPHFXG1VXWV4PASS",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -207,7 +450,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC10SPJ451VNRNDEYH4",
+    "conversationId": "01MATHQY3VYDTQZQ0F9S5K4PN7",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -223,7 +466,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRC2GYTQ8N0PE9EMVB3M",
+    "conversationId": "01MATHQY3WH3KA9XBNK09VJFTH",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -239,7 +482,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC327ABRYA6MW8MG4YY",
+    "conversationId": "01MATHQY3WH3KA9XBNK09VJFTK",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -255,7 +498,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRC327ABRYA6MW8MG4Z0",
+    "conversationId": "01MATHQY3X7Y3W16NPH4MV1EH8",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -271,7 +514,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC4CPY14RVQCVJ8B7BK",
+    "conversationId": "01MATHQY3X7Y3W16NPH4MV1EHA",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -287,7 +530,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC5E56SZ2J5VAP2MR83",
+    "conversationId": "01MATHQY3YJF16JW9G3CN67171",
     "daySectionLabel": "Today",
     "hasAttachments": false,
     "isInInbox": true,
@@ -303,7 +546,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC65DTYW6SV2RRBAXKB",
+    "conversationId": "01MATHQY3YJF16JW9G3CN67175",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -319,7 +562,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC65DTYW6SV2RRBAXKD",
+    "conversationId": "01MATHQY3ZDNSJ1B8K2ZG9RW25",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -335,7 +578,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC7HSFC4V7JQB6CDG4Q",
+    "conversationId": "01MATHQY3ZDNSJ1B8K2ZG9RW27",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -351,7 +594,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRC8AWER0HH1WQDW0WPG",
+    "conversationId": "01MATHQY406TGYKR4KZAPMBGNB",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -367,7 +610,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRC8AWER0HH1WQDW0WPJ",
+    "conversationId": "01MATHQY406TGYKR4KZAPMBGND",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -383,7 +626,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCSEHQT1P4YJV4S183GK0",
+    "conversationId": "01MATHQZ4KRXDJG3ZBH48MYP1W",
     "daySectionLabel": "Yesterday",
     "hasAttachments": true,
     "isInInbox": true,
@@ -399,7 +642,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRC9WWKY9AQBRHB2Z138",
+    "conversationId": "01MATHQY41SND7PYCMMSSFW8G3",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -415,7 +658,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRC9WWKY9AQBRHB2Z13C",
+    "conversationId": "01MATHQY422GMHTW53DG4E3CKP",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -431,7 +674,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCADSG06WD6MDWCDBX2",
+    "conversationId": "01MATHQY422GMHTW53DG4E3CKR",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -447,7 +690,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCADSG06WD6MDWCDBX4",
+    "conversationId": "01MATHQY4356FHS9NBD266E27D",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -463,7 +706,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCBMTRN0ER7N2QTC9DQ",
+    "conversationId": "01MATHQY4356FHS9NBD266E27F",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -479,7 +722,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCBMTRN0ER7N2QTC9DS",
+    "conversationId": "01MATHQY445SYY42JW9MBGG02W",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -495,7 +738,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCCK1K1SNB0G2F5YJ2V",
+    "conversationId": "01MATHQY445SYY42JW9MBGG02Y",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -511,7 +754,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCDEB3ZKD9M8G072QC5",
+    "conversationId": "01MATHQY457C8K311W9FEDKKXV",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -527,7 +770,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCDEB3ZKD9M8G072QC7",
+    "conversationId": "01MATHQY46GJR742WREG55BHY6",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -543,7 +786,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCE8EXRTTBGE0N3T2XJ",
+    "conversationId": "01MATHQY46GJR742WREG55BHY8",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -559,7 +802,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCE8EXRTTBGE0N3T2XM",
+    "conversationId": "01MATHQY47JMWYWK2TRTQ6FHF6",
     "daySectionLabel": "Yesterday",
     "hasAttachments": false,
     "isInInbox": true,
@@ -575,7 +818,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCFSF317JK3E60GTSR7",
+    "conversationId": "01MATHQY47JMWYWK2TRTQ6FHF8",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -591,7 +834,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCFSF317JK3E60GTSR9",
+    "conversationId": "01MATHQY48EK74E7PNXR6F1HAW",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -607,7 +850,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCGV4QC1F98FW6DYQGQ",
+    "conversationId": "01MATHQY4AHQD95A2YEXZD2QKN",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -623,7 +866,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCH5QSX1WAD5PPDH1P8",
+    "conversationId": "01MATHQY4AHQD95A2YEXZD2QKQ",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -639,7 +882,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCH5QSX1WAD5PPDH1PA",
+    "conversationId": "01MATHQY4B20G1T17850R5281M",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -655,7 +898,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCJE626HTPZ9WRH7DW8",
+    "conversationId": "01MATHQY4B20G1T17850R5281P",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -671,7 +914,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCKRXWQ8R2FWV9Q18SR",
+    "conversationId": "01MATHQY4C4EPND478S149QZ7F",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -687,7 +930,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCKRXWQ8R2FWV9Q18ST",
+    "conversationId": "01MATHQY4C4EPND478S149QZ7H",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -703,7 +946,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCMM490JKQW7FW2880A",
+    "conversationId": "01MATHQY4D6Z56FF7KKRK256FS",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -719,7 +962,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCNXJ3NS6WSBJ3HRXQN",
+    "conversationId": "01MATHQY4E6VG53B6YMBXBQ9GS",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -735,7 +978,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCPKPKEFNCGF65XPMWK",
+    "conversationId": "01MATHQY4E6VG53B6YMBXBQ9GV",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -751,7 +994,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCQXQJP5G452A4VN3WR",
+    "conversationId": "01MATHQY4FR8AW4ZN6106EA6TS",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -767,7 +1010,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCQXQJP5G452A4VN3WT",
+    "conversationId": "01MATHQY4FR8AW4ZN6106EA6TV",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -783,7 +1026,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCRZJ3E2R6QRRH64BHH",
+    "conversationId": "01MATHQY4GVEPDRYW5VQ30VRYK",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -799,7 +1042,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCS6C3FHM9VN8Y8RR7A",
+    "conversationId": "01MATHQY4HMPMBA1FP9ETERE1D",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -815,7 +1058,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCS6C3FHM9VN8Y8RR7C",
+    "conversationId": "01MATHQY4HMPMBA1FP9ETERE1F",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -831,7 +1074,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCT4TH8FN7JPKHKR3S9",
+    "conversationId": "01MATHQY4JEGJWCMMQ5KDKSEY1",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": true,
     "isInInbox": true,
@@ -847,7 +1090,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCT4TH8FN7JPKHKR3SB",
+    "conversationId": "01MATHQY4JEGJWCMMQ5KDKSEY3",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": true,
     "isInInbox": true,
@@ -863,7 +1106,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCV3F5F4K5W9ZN13714",
+    "conversationId": "01MATHQY4K8032RWSXJ5DQSNNC",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -879,7 +1122,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCV3F5F4K5W9ZN13716",
+    "conversationId": "01MATHQY4K8032RWSXJ5DQSNNE",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -895,7 +1138,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCWNPZJ8H27MPR9NQ0N",
+    "conversationId": "01MATHQY4MZH21CT71K27DPY2D",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -911,7 +1154,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRCWNPZJ8H27MPR9NQ0Q",
+    "conversationId": "01MATHQY4NEGW0J6AJ76D4R2FH",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -927,7 +1170,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCXDAP22VH67GT2ECBH",
+    "conversationId": "01MATHQY4PHF91D4ND0Z469FZW",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -943,7 +1186,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCXDAP22VH67GT2ECBK",
+    "conversationId": "01MATHQY4PHF91D4ND0Z469FZY",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -959,7 +1202,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCY8THZHTJCE4GBKS80",
+    "conversationId": "01MATHQY4Q1R8GWESVB5QP44KG",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -975,7 +1218,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRCY8THZHTJCE4GBKS82",
+    "conversationId": "01MATHQY4Q1R8GWESVB5QP44KJ",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": true,
     "isInInbox": true,
@@ -991,7 +1234,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD085SFKEWYF7TVH8ZW",
+    "conversationId": "01MATHQY4S1B9JFRHAA2FW5STA",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1007,7 +1250,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD085SFKEWYF7TVH8ZY",
+    "conversationId": "01MATHQY4S1B9JFRHAA2FW5STC",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1023,7 +1266,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD120HKM6YZDJRJ5TPM",
+    "conversationId": "01MATHQY4T8R3PAX6KJZPDWCTX",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1039,7 +1282,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD120HKM6YZDJRJ5TPP",
+    "conversationId": "01MATHQY4T8R3PAX6KJZPDWCTZ",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1055,7 +1298,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD2FW8WWQE1QQR1PCT3",
+    "conversationId": "01MATHQY4VA52H7CHHQADAE65N",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": true,
     "isInInbox": true,
@@ -1071,7 +1314,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD2FW8WWQE1QQR1PCT5",
+    "conversationId": "01MATHQY4WMZ77S903GKH98R6Q",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1087,7 +1330,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD30WVFQEQCZZ507C11",
+    "conversationId": "01MATHQY4XJXVKJKDSPDJENE2M",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1103,7 +1346,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD30WVFQEQCZZ507C13",
+    "conversationId": "01MATHQY4XJXVKJKDSPDJENE2P",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1119,7 +1362,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD497EWR8FXESPZHE9M",
+    "conversationId": "01MATHQY4YZ02HGHN8J99ZH5Z8",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1135,7 +1378,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD497EWR8FXESPZHE9P",
+    "conversationId": "01MATHQY4YZ02HGHN8J99ZH5ZA",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1151,7 +1394,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD52PEQM9186PTDBR25",
+    "conversationId": "01MATHQY4ZNF9EQ9X9FWXCQCCM",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": true,
     "isInInbox": true,
@@ -1167,7 +1410,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD52PEQM9186PTDBR27",
+    "conversationId": "01MATHQY501KQ8N0D1Y8M24EKX",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1183,7 +1426,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD6SCQE89G4S68JYJ0J",
+    "conversationId": "01MATHQY51FD277AVRF9MY8QAH",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1199,7 +1442,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD79NHHGNF9R5QKDJ1C",
+    "conversationId": "01MATHQY51FD277AVRF9MY8QAK",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1215,7 +1458,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD79NHHGNF9R5QKDJ1E",
+    "conversationId": "01MATHQY52D5AA6DR9VY8Z8WPP",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1231,7 +1474,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD8YGQ5315E0GWT3Z1G",
+    "conversationId": "01MATHQY52D5AA6DR9VY8Z8WPR",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1247,7 +1490,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRD8YGQ5315E0GWT3Z1J",
+    "conversationId": "01MATHQY53P6C1Y4HFEX5NJ1X4",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1263,7 +1506,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRD9CK5R0X9JWVXGSAHY",
+    "conversationId": "01MATHQY5479CJMN6RNMCF6NCE",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1279,7 +1522,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDA3P2CWVRHXPA2NBCN",
+    "conversationId": "01MATHQY556924FDA8FT3J7A8S",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1295,7 +1538,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDA3P2CWVRHXPA2NBCQ",
+    "conversationId": "01MATHQY556924FDA8FT3J7A8V",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1311,7 +1554,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDB8XCHHWVJQC7JXHAD",
+    "conversationId": "01MATHQY56VATXHC9M05A4DSXC",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": true,
     "isInInbox": true,
@@ -1327,7 +1570,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDB8XCHHWVJQC7JXHAF",
+    "conversationId": "01MATHQY57HH3SV1E4FDHXQMHM",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1343,7 +1586,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDCMCM58YBC717AN5K1",
+    "conversationId": "01MATHQY57HH3SV1E4FDHXQMHP",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1359,7 +1602,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDCMCM58YBC717AN5K3",
+    "conversationId": "01MATHQY58Z4KQYFNGCTCJR8C7",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1375,7 +1618,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDD5Z27YT480SAQWK70",
+    "conversationId": "01MATHQY59D6Y4H9T424PQF1PT",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1391,7 +1634,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDEPS97ZGG3F6MEK7HQ",
+    "conversationId": "01MATHQY59D6Y4H9T424PQF1PW",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1407,7 +1650,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDEPS97ZGG3F6MEK7HS",
+    "conversationId": "01MATHQY5AG9XSHXZADG2WPTGR",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1423,7 +1666,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDFZSNV0BS0772EMN7Q",
+    "conversationId": "01MATHQY5BCEBZZSXBVSFFMR93",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1439,7 +1682,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDFZSNV0BS0772EMN7S",
+    "conversationId": "01MATHQY5BCEBZZSXBVSFFMR95",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1455,7 +1698,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDGFEARG8E7WGTBET2N",
+    "conversationId": "01MATHQY5C2VGFEY3X5ZCTVN07",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1471,7 +1714,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDHM10RZ70S1ZEC29GF",
+    "conversationId": "01MATHQY5DBEQTFPRBMY89XW5D",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1487,7 +1730,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDHM10RZ70S1ZEC29GH",
+    "conversationId": "01MATHQY5E9AVCSE0RY7C0FA9P",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1503,7 +1746,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDJ69JZBPV8N6WG9MB7",
+    "conversationId": "01MATHQY5E9AVCSE0RY7C0FA9R",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1519,7 +1762,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDJ69JZBPV8N6WG9MB9",
+    "conversationId": "01MATHQY5FBAMQB695QMA8R7V3",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1535,7 +1778,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDKN2ECV88B7PC8744H",
+    "conversationId": "01MATHQY5FBAMQB695QMA8R7V5",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1551,7 +1794,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDKN2ECV88B7PC8744K",
+    "conversationId": "01MATHQY5GZ10149KCMQ43NJDA",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1567,7 +1810,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDMQ4D1V6ZKRR7R0TRC",
+    "conversationId": "01MATHQY5GZ10149KCMQ43NJDE",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1583,7 +1826,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDNVYZH5NYG980CTQ35",
+    "conversationId": "01MATHQY5HXDDGVKXY99SCXRCH",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1599,7 +1842,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDNVYZH5NYG980CTQ37",
+    "conversationId": "01MATHQY5HXDDGVKXY99SCXRCK",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1615,7 +1858,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDP1DYCKHPHN9E572Q1",
+    "conversationId": "01MATHQY5JE03GM3V3G3J20R4K",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1631,7 +1874,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDP1DYCKHPHN9E572Q3",
+    "conversationId": "01MATHQY5KBB4M59GSP94QCY0V",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1647,7 +1890,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDQYGNAW1112ZA31WBR",
+    "conversationId": "01MATHQY5KBB4M59GSP94QCY0X",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1663,7 +1906,7 @@
    },
    {
     "accountColor": "#2F6BFF",
-    "conversationId": "01MATDCRDRQH2XNRWTG865Z28P",
+    "conversationId": "01MATHQY5MYWF4WYCM5EKYDMYM",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1679,7 +1922,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDS1BK88AW89VXCRE71",
+    "conversationId": "01MATHQY5MYWF4WYCM5EKYDMYP",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1695,7 +1938,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDS1BK88AW89VXCRE73",
+    "conversationId": "01MATHQY5NMM4AZ2HX6KQA587Z",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,
@@ -1711,7 +1954,7 @@
    },
    {
     "accountColor": "#E5484D",
-    "conversationId": "01MATDCRDTN4PD1XK48ZRZESB1",
+    "conversationId": "01MATHQY5NMM4AZ2HX6KQA5881",
     "daySectionLabel": "Earlier this week",
     "hasAttachments": false,
     "isInInbox": true,

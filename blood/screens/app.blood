@@ -36,7 +36,7 @@ pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, Ad
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
-    OpenLaterMenu(str), OpenPalette, InPalette(PaletteMsg), WriteEmail, Reply(str), Join(str), CheckForNewMail, Act(Action), Undo, DismissToast
+    OpenLaterMenu(str), OpenPalette, InPalette(PaletteMsg), WriteEmail, Reply(str), Join(str), CheckForNewMail, CheckForNewMailHere, GoBack, GoToPreviousPlace, FindInConversation, Act(Action), Undo, DismissToast
     Typed(FieldName, ui.FieldChange), OpenMenu(Menu), CloseMenu, Export(str)
     ToggleUnread, ToggleDone, ToggleSpam
     /// For the search field that shows: the open conversation's, or else the page's.
@@ -58,8 +58,7 @@ pub enum Msg {
 pub struct State {
     pub look: Look
     pub page: Page = .Today
-    /// The page before this one, when the back arrow shows.
-    pub previous_place: str = ""
+    places: Vec<PlaceChange> = []
     pub menu: Menu = .None
     pub licence: core.LicenceScreen
     pub sidebar: core.SidebarScreen
@@ -135,6 +134,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             toast(mut v, s)
             return
         }
+        window_shortcuts(mut v, s)
         v.row("beside", ui.Box { h: .Fill }) { mut v =>
             sidebar(mut v, s)
             v.stack("page", ui.Box { h: .Fill }) { mut v =>
@@ -201,6 +201,8 @@ fn toast_action(mut v: ui.View<Msg>, c: Palette, label: str, move msg: Msg) {
     v.on_click(move msg)
 }
 
+fn State.close_note(mut s: State) { s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default()) }
+
 /// Goes back to the page's list.
 fn State.close_open_item(mut s: State) {
     s.conversation = .None
@@ -210,6 +212,7 @@ fn State.close_open_item(mut s: State) {
 
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     s.hint.dismiss()
+    s.remember_place(msg)
     match move msg {
         .GoTo(page) => {
             s.page = page
@@ -345,7 +348,10 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             cmds.focus(text)
         }
         .CloseReply => s.is_replying = false
-        .CloseNote => s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default())
+        .CloseNote => s.close_note()
+        .GoBack => s.go_back()
+        .GoToPreviousPlace => for step in s.take_previous_place() { cmds = on(mut s, step.clone(), move cmds) }
+        .FindInConversation => cmds.focus(find_field_id())
         .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
         .ToggleDone => {
             s.filters.shows_done = !s.filters.shows_done
@@ -366,6 +372,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     let width = scene.vp().w
     let over = scene.hovered()
     if s.hint.follow(over, scene.hint_of(over), scene.rect_of(over) ?? ui.Rect.zero(), std.perf.now_ns() / 1_000_000) { scene.invalidate() }
+    if s.note_opened_place() { scene.invalidate() }
     s.scroll_to_chosen(mut scene)
     for logo in shown_logos(s) {
         if s.look.logos.get_view_str(logo) is .Some(_) { continue }
@@ -379,7 +386,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         scene.invalidate()
     }
     if move std.mem.take(mut s.conversation) is .Some(open) {
-        if open.settle(s.look.colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
+        if open.settle(s.look.colors, reading_width(page_width_in(width)) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
         s.conversation = .Some(move open)
     }
     if move std.mem.take(mut s.work_item) is .Some(item) {
@@ -392,7 +399,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     }
     if s.page == .Composer || s.is_replying {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
-        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(width - SIDEBAR_WIDTH) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
+        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(page_width_in(width)) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
         let answer = s.writing.text.answer(mut sh)
         s.writing.keep_after_pause(answer.changed)
         if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }

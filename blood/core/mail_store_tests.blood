@@ -207,11 +207,49 @@ test "a mailto link can't add a hidden recipient" {
 }
 
 test "removing an account removes its mail" {
-    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory } {
         let mail = new_test_mail()?
         defer mail.close()
         mail.save("inbox", test_email("a@x", ""))?
-        assert remove_account(mail.db, "account")?.len() == 1
+        Secrets.save("account", "password")?
+        let folder = "${mail.vault()}/account"
+        assert std.sys.Fs.list(folder)?.len() == 1
+        remove_account(mail.profile(), "account")?
+        assert std.sys.Fs.list(folder)?.is_empty()
+        assert (try Secrets.read("account")) is .Err(_)
         for table in ["accounts", "messages", "conversations", "message_search", "conversation_message_ids"] { assert mail.db.int("SELECT count(*) FROM $table", [])? == 0 }
+    }
+}
+
+test "a profile opens again as it was left" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let place = folder.join("a/profile")?
+        let first = open_profile(place, Zone.utc())?
+        first.db.run("INSERT INTO rules (id, field, contains, action, created_at) VALUES ('1', 'subject', 'invoice', 'archive', 1)", [])?
+        // The window's connection sees it at once.
+        let screens = open_database(profile_database(place))?
+        assert screens.int("SELECT count(*) FROM rules", [])? == 1
+        screens.close()
+        first.db.close()
+        let again = open_profile(place, Zone.utc())?
+        defer again.db.close()
+        assert again.db.int("SELECT count(*) FROM rules", [])? == 1
+    }
+}
+
+test "words are found in a conversation, but not in the mail it quotes" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        for (id, body) in [("one@x", "La lettera arriva in città."), ("two@x", "Grazie!\r\n\r\nOn Thu, Anna wrote:\r\n> La lettera arriva in città.")] {
+            mail.save("inbox", "From: anna@example.com\r\nTo: me@example.com\r\nSubject: Post\r\nMessage-ID: <$id>\r\nReferences: <one@x>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n$body\r\n")?
+        }
+        let conversation = mail.db.text("SELECT id FROM conversations", [])?
+        let first = mail.db.text("SELECT id FROM messages WHERE message_id_header = 'one@x'", [])?
+        assert find_in_conversation(mail.db, conversation, "lett citta")? == [first]
+        assert find_in_conversation(mail.db, conversation, "post")?.len() == 2
+        assert find_in_conversation(mail.db, conversation, " ")? == []
     }
 }

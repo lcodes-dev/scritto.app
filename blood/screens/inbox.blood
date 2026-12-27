@@ -24,10 +24,9 @@ fn inbox_counts(s: State) -> str {
 }
 
 fn inbox(mut v: ui.View<Msg>, s: State) {
-    let look = s.look
     let is_bundle = s.page == .Inbox && s.filters.bundle is .Some(_)
     v.col("inbox", ui.Box { h: .Fill }) { mut v =>
-        page_header(mut v, look, inbox_title(s), inbox_counts(s)) { mut v => if is_bundle { bundle_actions(mut v, s) } }
+        page_header(mut v, s, inbox_title(s), inbox_counts(s)) { mut v => if is_bundle { bundle_actions(mut v, s) } }
         if s.page == .Inbox && !is_bundle { filter_bar(mut v, s) }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             column(mut v, "top", 8.0, 0.0) { mut v => above_the_mail(mut v, s) }

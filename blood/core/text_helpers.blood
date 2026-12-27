@@ -19,7 +19,7 @@ fn first_characters(text: str, most: u64) -> str {
 }
 
 /// At most this many characters, the last one "…" when the text is longer.
-fn shortened(text: str, most: u64) -> str {
+pub fn shortened(text: str, most: u64) -> str {
     if first_characters(text, most).len() == text.len() { text.clone() } else { "${first_characters(text, most - 1)}…" }
 }
 

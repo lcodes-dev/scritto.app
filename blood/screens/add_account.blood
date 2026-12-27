@@ -62,7 +62,7 @@ fn NewAccount.missing(a: NewAccount, form: Form) -> str {
     else { "" }
 }
 
-fn add_account(mut v: ui.View<Msg>, s: State) { settings_page(mut v, s.look, "Add an account") { mut v => account_steps(mut v, s, false) } }
+fn add_account(mut v: ui.View<Msg>, s: State) { settings_page(mut v, s, "Add an account") { mut v => account_steps(mut v, s, false) } }
 
 /// The providers, or the form of the one that was chosen.
 fn account_steps(mut v: ui.View<Msg>, s: State, is_welcome: bool) {

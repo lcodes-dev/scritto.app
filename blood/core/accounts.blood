@@ -118,10 +118,11 @@ fn record_sync_result(db: native.Database, account: str, problem: Option<str>) n
     }
 }
 
-/// Stops syncing the account and drops the changes it hasn't sent yet. Its mail stays on this computer.
-pub fn archive_account(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
+/// Stops syncing the account, drops the changes it hasn't sent yet and forgets its password. Its mail stays on this computer.
+pub fn archive_account(db: native.Database, account: str) needs { native.Sqlite, Secrets } fails { native.SqlError } {
     db.run("UPDATE accounts SET archived_at = unixepoch() WHERE id = ?1", [.Text(account.clone())])?
     db.run("DELETE FROM pending_changes WHERE state = 'waiting' AND target IN (SELECT id FROM messages WHERE account_id = ?1)", [.Text(account.clone())])?
+    forget_password(account)
 }
 
 /// After signing in again, the account syncs again, its problem cleared.
@@ -132,9 +133,18 @@ pub fn bring_back_account(db: native.Database, account: str) needs { native.Sqli
 /// The migration that removes the demo's sample to-dos, notes and events once no demo mail is left.
 const NO_SAMPLE_ITEMS: u64 = 28
 
-/// Deletes the account and all its mail from this computer. Returns the vault files of its messages, for the caller to delete
-/// once this is kept.
-pub fn remove_account(db: native.Database, account: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+/// Deletes the account and all its mail from this computer, and forgets its password.
+pub fn remove_account(profile: Profile, account: str) needs { native.Sqlite, std.sys.Fs, Secrets } fails { native.SqlError } {
+    // A file left behind is never read again, as no message names it.
+    for file in delete_account(profile.db, account)? { std.sys.Fs.remove("${profile.vault}/$file") ?? () }
+    forget_password(account)
+}
+
+/// One that stays behind is never used again.
+priv fn forget_password(account: str) needs { Secrets } { Secrets.remove(account) ?? () }
+
+/// Returns the files of its messages.
+priv fn delete_account(db: native.Database, account: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
     let t = db.begin()?
     defer t.end()
     let files = db.texts("SELECT raw_message_file FROM messages WHERE account_id = ?1", [.Text(account.clone())])?

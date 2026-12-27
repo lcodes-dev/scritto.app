@@ -4,12 +4,18 @@ namespace screens
 /// How wide the text of a page gets.
 const COLUMN_WIDTH: f32 = 800.0
 
-fn page_width(mut v: ui.View<Msg>) -> f32 { v.width() - SIDEBAR_WIDTH }
+/// Whether a window has too little room for the words of the sidebar and of the bars above a page: only their icons show.
+/// The Go app cuts the bars off.
+fn is_narrow(window_width: f32) -> bool { window_width < 720.0 }
+
+fn page_width_in(window_width: f32) -> f32 { window_width - if is_narrow(window_width) { NARROW_SIDEBAR_WIDTH } else { SIDEBAR_WIDTH } }
+
+fn page_width(mut v: ui.View<Msg>) -> f32 { page_width_in(v.width()) }
 
 /// How wide what a page's column holds is.
 fn column_width(mut v: ui.View<Msg>) -> f32 { column_width_in(v.width()) }
 
-fn column_width_in(window_width: f32) -> f32 { std.num.min(window_width - SIDEBAR_WIDTH - 48.0, COLUMN_WIDTH) }
+fn column_width_in(window_width: f32) -> f32 { std.num.min(page_width_in(window_width) - 48.0, COLUMN_WIDTH) }
 
 /// The calm centered column pages show their content in.
 @inline

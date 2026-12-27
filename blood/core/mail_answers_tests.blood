@@ -45,6 +45,7 @@ priv fn conversation_text(db: native.Database, vault: str, message: str, now: No
 /// The answer to one question about a text.
 priv fn mail_text_answer(ask: [str]) -> Vec<str> needs { native.Sqlite, native.Iconv, Ids, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem, NotFound, std.Malformed, std.Overflow } {
     match ask[0] {
+        "every word" => ["${has_every_word(ask[1], ask[2])}"]
         "before quote" => [before_quoted_mail(ask[1])]
         "preview" => [preview_of(ask[1])]
         "people" => {

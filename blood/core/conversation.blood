@@ -275,3 +275,22 @@ pub fn ConversationMessage.matches(m: ConversationMessage, tag: FilterTag, now: 
         _ => true
     }
 }
+
+/// The conversation's messages whose sender, subject or own text has every word typed, each also as the start of a longer
+/// word. Earlier mail quoted in a reply doesn't count.
+fn find_in_conversation(db: native.Database, conversation: str, typed: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    let search = full_text_search(typed) ?? { return [] }
+    let found = db.all("SELECT message_search.message_id, message_search.sender, message_search.subject, message_search.body_text
+         FROM message_search JOIN messages ON messages.id = message_search.message_id
+         WHERE messages.conversation_id = ?1 AND message_search MATCH ?2", [.Text(conversation.clone()), .Text(search)]) {
+        row => (row.text(0), "${row.text(1)} ${row.text(2)} ${before_quoted_mail(row.text(3))}")
+    }?
+    [message.clone() for (message, text) in found if has_every_word(text, typed)]
+}
+
+/// Whether each typed word starts a word of the text, whatever the case and accents.
+pub fn has_every_word(text: str, typed: str) -> bool {
+    let words = plain_words(without_accents(text.lower()), "")
+    for wanted in plain_words(without_accents(typed.lower()), "") { if !words.any({ word => word.starts_with(wanted) }) { return false } }
+    true
+}

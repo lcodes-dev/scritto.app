@@ -81,9 +81,9 @@ fn State.choose_look(mut s: State, theme: Theme, appearance: str) {
 
 /// A page behind Settings: its title, and what it holds in the middle.
 @inline
-fn settings_page(mut v: ui.View<Msg>, look: Look, title: str, inside: |mut ui.View<Msg>| -> ()) {
+fn settings_page(mut v: ui.View<Msg>, s: State, title: str, inside: |mut ui.View<Msg>| -> ()) {
     v.col("settings", ui.Box { h: .Fill }) { mut v =>
-        page_header(mut v, look, title, "") { mut _v => }
+        page_header(mut v, s, title, "") { mut _v => }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v => column(mut v, "middle", 24.0, 40.0) { mut v => inside(mut v) } }
     }
 }
@@ -157,7 +157,7 @@ fn settings(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let p = s.settings
-    settings_page(mut v, look, "Settings") { mut v =>
+    settings_page(mut v, s, "Settings") { mut v =>
         page_intro(mut v, c, "Mail, to-dos, calendar and notes all live on this computer. Nothing here needs an internet connection.")
         section_label(mut v, look, "Accounts")
         card(mut v, look, "accounts", CARD_RADIUS) { mut v =>

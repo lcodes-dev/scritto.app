@@ -1,0 +1,53 @@
+/// The keys that work anywhere in the window. Menus, dialogs and the palette take theirs first.
+namespace screens
+
+fn window_shortcuts(mut v: ui.View<Msg>, s: State) {
+    let with_command = ui.Mods { cmd: true }
+    let keys: Vec<(u32, ui.Mods, Msg)> = [
+        ('1', with_command, .GoTo(.Today)), ('2', with_command, .GoTo(.Inbox)), ('3', with_command, .GoTo(.Todo)), ('4', with_command, .GoTo(.Calendar)), ('5', with_command, .GoTo(.Notes))
+        ('6', with_command, .GoTo(.Later)), ('k', with_command, .OpenPalette), ('z', with_command, .Undo), ('n', with_command, .WriteEmail), ('n', ui.Mods { cmd: true, shift: true }, .CheckForNewMail)
+        ('r', with_command, .CheckForNewMailHere), ('f', with_command, .FindInConversation)
+    ]
+    if !s.is_writing() { add_letters(mut keys, s) }
+    for (letter, mods, does) in keys { v.key(.Char { ch: letter }, mods, does.clone()) }
+    v.key(.Escape, ui.Mods {}, .GoBack)
+}
+
+/// The letters that work alone. A mail row has its own while the pointer is over it, and so has the page of new senders.
+fn add_letters(mut keys: Vec<(u32, ui.Mods, Msg)>, s: State) {
+    keys.push(('c', ui.Mods {}, .WriteEmail))
+    let .Some(open) = s.conversation else { return }
+    let screen = open.data.screen
+    let message_id = screen.shown_message.message_id
+    if screen.is_in_inbox { keys.push(('e', ui.Mods {}, .Act(.ArchiveConversation(screen.conversation_id.clone())))) }
+    keys.push(('u', ui.Mods {}, .InConversation(.MarkUnread)))
+    keys.push(('r', ui.Mods {}, .InConversation(.Reply { message_id: message_id.clone(), to_everyone: false })))
+    keys.push(('a', ui.Mods {}, .InConversation(.Reply { message_id: message_id.clone(), to_everyone: true })))
+    keys.push(('f', ui.Mods {}, .InConversation(.Forward(message_id.clone()))))
+}
+
+/// Whether an editor has the keyboard. Unlike the fields of `ui`, it leaves letters to the shortcuts.
+fn State.is_writing(s: State) -> bool {
+    if s.is_replying && s.writing.text.is_focused { return true }
+    if s.work_item is .Some(item) && item.comment.is_focused { return true }
+    match s.page {
+        .Todo => s.todo.open is .Some(open) && (open.title.is_focused || open.notes.is_focused)
+        .Calendar => s.calendar.open is .Some(open) && (open.title.is_focused || open.notes.is_focused)
+        .Notes => s.open_note.detail.note_id != "" && s.open_note.text.is_focused
+        .SenderAddresses => s.settings.addresses.any { form => form.signature.is_focused }
+        _ => false
+    }
+}
+
+/// What Escape does: closes the one thing on top.
+fn State.go_back(mut s: State) {
+    if s.is_replying { s.is_replying = false }
+    else if s.conversation is .Some(_) || s.work_item is .Some(_) { s.close_open_item() }
+    else if s.page == .Calendar { s.calendar.open = .None }
+    else if s.page == .Todo { s.todo.open = .None }
+    else if s.page == .Notes { s.close_note() }
+    else if s.page == .Inbox { s.filters.bundle = .None }
+}
+
+/// Where the field to find in the open conversation is.
+fn find_field_id() -> ui.Id { id_of(["window", "beside", "page", "conversation", "header", "bar", "find", "box", "typed"]) }

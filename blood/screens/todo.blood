@@ -45,7 +45,7 @@ fn todo_page(mut v: ui.View<Msg>, s: State) {
     let overdue: u64 = 0
     for group in screen.groups { if group.is_overdue { overdue += group.rows.len() } }
     v.col("todo", ui.Box { h: .Fill }) { mut v =>
-        page_header(mut v, look, "To-do", if overdue > 0 { "${screen.open_count} open · $overdue overdue" } else { "${screen.open_count} open" }) { mut v =>
+        page_header_with_tools(mut v, s, "To-do", if overdue > 0 { "${screen.open_count} open · $overdue overdue" } else { "${screen.open_count} open" }) { mut v =>
             if screen.lists.len() > 0 {
                 v.row("lists", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
                     list_chip(mut v, look, "All", screen.open_count, s.todo.list_id is .None, "", .InTodo(.ChooseList(.None)))
