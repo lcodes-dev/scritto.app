@@ -1,0 +1,211 @@
+/// Days, times and how they are written for the person. From go/core/time_labels.go.
+///
+/// A `std.time.Date` is a day on the calendar. A moment is seconds since 1970. `Now` is the current moment and the time zone
+/// the person is in, passed to everything that reads or writes local times.
+namespace core
+
+pub const DAY: i64 = 86400
+
+/// A time zone and its name, such as "Europe/Rome".
+pub struct Zone { pub name: str, priv rules: time.TimeZone }
+
+pub struct Now { pub unix: i64, pub zone: Zone }
+
+/// A time of day.
+@derive(Copy, Eq, Show)
+pub struct ClockTime { pub hour: i64, pub minute: i64 }
+
+pub fn Zone.utc() -> Zone { Zone { name: "UTC", rules: time.TimeZone.utc() } }
+
+/// The zone with this name, if this computer knows it.
+pub fn Zone.find(name: str) -> Option<Zone> needs { std.sys.Fs } {
+    if name == "UTC" { return .Some(Zone.utc()) }
+    try { .Some(Zone { name: name.clone(), rules: time.load_system(name)? }) } catch { time.TzError { .. } | std.sys.IoError { .. } => .None }
+}
+
+/// The zone this computer is set to, or UTC when that can't be read.
+pub fn Zone.of_this_computer() -> Zone needs { std.sys.Fs, std.sys.Env } {
+    let name = std.sys.Env.var("TZ") ?? ""
+    if name == "" {
+        let target = std.sys.Fs.resolve("/etc/localtime") ?? ""
+        name = (std.text.split_once(target, "zoneinfo/") ?? std.text.Pair { before: "", after: "" }).after
+    }
+    Zone.find(name) ?? Zone.utc()
+}
+
+/// The moment as the clock on the wall shows it.
+pub fn Zone.local(z: Zone, moment: i64) -> std.time.DateTime { utc_time(moment + z.rules.offset_at(moment).offset_secs.to_i64()) }
+
+/// The moment at which the clock on the wall shows this. When the clock skips it or shows it twice, the same choice as
+/// Go's time.Date makes.
+pub fn Zone.moment(z: Zone, day: std.time.Date, seconds: i64) -> i64 {
+    let local = std.time.days_from_civil(day) * DAY + seconds
+    let first = z.rules.offset_at(local).offset_secs.to_i64()
+    if first == 0 { return local }
+    local - z.rules.offset_at(local - first).offset_secs.to_i64()
+}
+
+pub fn Zone.day_start(z: Zone, day: std.time.Date) -> i64 { z.moment(day, 0) }
+
+pub fn ClockTime.seconds(c: ClockTime) -> i64 { c.hour * 3600 + c.minute * 60 }
+/// "09:30".
+pub fn ClockTime.text(c: ClockTime) -> str { "${two_digits(c.hour)}:${two_digits(c.minute)}" }
+/// Reads "9:30" and "09:30".
+pub fn ClockTime.read(text: str) -> Option<ClockTime> {
+    let bytes: [u8] = text
+    let colon = bytes.find_byte(0, bytes.len(), ':')
+    if colon < 1 || colon > 2 || bytes.len() != colon + 3 { return .None }
+    let .Some(hour) = digits(text[0..colon]) else { return .None }
+    let .Some(minute) = digits(text[(colon + 1)..]) else { return .None }
+    if hour > 23 || minute > 59 { return .None }
+    .Some(ClockTime { hour, minute })
+}
+
+/// A number written with digits only.
+fn digits(text: str) -> Option<i64> {
+    let bytes: [u8] = text
+    for c in bytes { if !std.text.is_ascii_digit(c) { return .None } }
+    try { .Some(std.num.parse_i64(text)?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+}
+
+/// At least two digits: "07".
+fn two_digits(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn Now.today(now: Now) -> std.time.Date { now.zone.local(now.unix).date }
+pub fn Now.at(now: Now, day: std.time.Date, clock: ClockTime) -> i64 { now.zone.moment(day, clock.seconds()) }
+pub fn Now.day_of(now: Now, moment: i64) -> std.time.Date { now.zone.local(moment).date }
+pub fn Now.clock_of(now: Now, moment: i64) -> ClockTime {
+    let t = now.zone.local(moment).time
+    ClockTime { hour: t.hour.to_i64(), minute: t.minute.to_i64() }
+}
+/// "09:41".
+pub fn Now.time_label(now: Now, moment: i64) -> str { now.clock_of(moment).text() }
+
+/// A moment on a clock in UTC.
+fn utc_time(moment: i64) -> std.time.DateTime {
+    let seconds = std.i64.rem_floor(moment, DAY)
+    std.time.DateTime {
+        date: all_day_date(moment)
+        time: std.time.TimeOfDay {
+            hour: std.time.Hour((seconds / 3600).to_u8())
+            minute: std.time.Minute((seconds / 60 % 60).to_u8())
+            second: std.time.Second((seconds % 60).to_u8())
+            nano: std.time.Nano(0)
+        }
+    }
+}
+
+/// Midnight UTC of a day, as all-day events keep their days.
+fn all_day_seconds(day: std.time.Date) -> i64 { std.time.days_from_civil(day) * DAY }
+/// The day an all-day time stands for.
+fn all_day_date(seconds: i64) -> std.time.Date { std.time.civil_from_days(std.i64.div_floor(seconds, DAY)) }
+
+fn days_between(earlier: std.time.Date, later: std.time.Date) -> i64 { std.time.days_from_civil(later) - std.time.days_from_civil(earlier) }
+
+/// The day this month has with this number, if it has one.
+fn valid_date(year: i64, month: i64, day: i64) -> Option<std.time.Date> {
+    if month < 1 || month > 12 || day < 1 || day > 31 { return .None }
+    try { .Some(std.time.date(year.to_i32(), std.time.Month(month.to_u8()), std.time.Day(day.to_u8()))?) } catch { std.Malformed { .. } => .None }
+}
+
+/// Reads "2026-12-04".
+fn read_date(text: str) -> Option<std.time.Date> {
+    let bytes: [u8] = text
+    if bytes.len() != 10 || bytes[4] != '-' || bytes[7] != '-' { return .None }
+    read_compact_date("${text[0..4]}${text[5..7]}${text[8..]}")
+}
+
+/// Reads "20261204".
+fn read_compact_date(text: str) -> Option<std.time.Date> {
+    if text.len() != 8 { return .None }
+    let .Some(n) = digits(text) else { return .None }
+    valid_date(n / 10000, n / 100 % 100, n % 100)
+}
+
+/// 0 for Monday.
+fn weekday_number(day: std.time.Date) -> i64 { std.i64.rem_floor(std.time.days_from_civil(day) + 3, 7) }
+fn monday_of(day: std.time.Date) -> std.time.Date { std.time.add_days(day, 0 - weekday_number(day)) }
+/// The first such weekday after `day`; 0 is Monday.
+fn next_weekday(day: std.time.Date, weekday: i64) -> std.time.Date {
+    std.time.add_days(day, std.i64.rem_floor(weekday - weekday_number(day) + 6, 7) + 1)
+}
+
+fn first_of_month(day: std.time.Date) -> std.time.Date { std.time.Date { day: std.time.Day(1), ..day } }
+fn length_of_month(day: std.time.Date) -> i64 { std.time.days_in_month(day.year, day.month).to_i64() }
+
+fn weekday_label(day: std.time.Date) -> str { std.time.weekday_short(std.time.weekday(day)) }
+/// "3 Dec".
+fn short_day(day: std.time.Date) -> str { "${day.day.to_i64()} ${std.time.month_short(day.month)}" }
+/// "3 Dec 2026".
+fn short_day_with_year(day: std.time.Date) -> str { "${short_day(day)} ${four_digits(day.year.to_i64())}" }
+/// "Thursday 3 December".
+fn long_day(day: std.time.Date) -> str { "${std.time.weekday_long(std.time.weekday(day))} ${day.day.to_i64()} ${std.time.month_long(day.month)}" }
+/// "December 2026".
+fn month_with_year(day: std.time.Date) -> str { "${std.time.month_long(day.month)} ${four_digits(day.year.to_i64())}" }
+fn four_digits(n: i64) -> str { "${two_digits(n / 100)}${two_digits(n % 100)}" }
+
+/// "09:41" today, "Yesterday", "Mon" this week, "14 Mar" this year, "14 Mar 2025" before.
+pub fn Now.short_time_label(now: Now, moment: i64) -> str {
+    let day = now.day_of(moment)
+    let today = now.today()
+    let days_ago = days_between(day, today)
+    if days_ago <= 0 { return now.time_label(moment) }
+    if days_ago == 1 { return "Yesterday" }
+    if days_ago < 7 { return weekday_label(day) }
+    if day.year == today.year { short_day(day) } else { short_day_with_year(day) }
+}
+
+/// "Thursday 3 December 2026, 09:41".
+pub fn Now.full_time_label(now: Now, moment: i64) -> str {
+    let day = now.day_of(moment)
+    "${long_day(day)} ${four_digits(day.year.to_i64())}, ${now.time_label(moment)}"
+}
+
+/// The group a list row falls in: "Today", "Yesterday", "Earlier this week", then one per month: "November", or
+/// "November 2025" in another year.
+pub fn Now.day_section_label(now: Now, moment: i64) -> str {
+    let day = now.day_of(moment)
+    let today = now.today()
+    let days_ago = days_between(day, today)
+    if days_ago <= 0 { return "Today" }
+    if days_ago == 1 { return "Yesterday" }
+    if days_ago < 7 { return "Earlier this week" }
+    if day.year == today.year { std.time.month_long(day.month) } else { "${std.time.month_long(day.month)} ${day.year}" }
+}
+
+/// "Thursday 3 December".
+pub fn Now.long_date_label(now: Now) -> str { long_day(now.today()) }
+
+/// "Today, 18:00", "Tomorrow, 09:00", "Sat 5 Dec, 09:00", "Tue 5 Jan 2027, 12:00".
+pub fn Now.later_label(now: Now, moment: i64) -> str {
+    let day = now.day_of(moment)
+    let today = now.today()
+    let name = match days_between(today, day) {
+        0 => "Today"
+        1 => "Tomorrow"
+        _ => weekday_and_day(day, today)
+    }
+    "$name, ${now.time_label(moment)}"
+}
+
+/// "Tue 8 Dec", or "Tue 5 Jan 2027" in another year.
+fn weekday_and_day(day: std.time.Date, today: std.time.Date) -> str {
+    "${weekday_label(day)} ${if day.year == today.year { short_day(day) } else { short_day_with_year(day) }}"
+}
+
+/// "Today", "Tomorrow", "Yesterday", "Fri" within the coming week, "Tue 8 Dec", "Tue 5 Jan 2027".
+fn day_label(day: std.time.Date, today: std.time.Date) -> str {
+    let days = days_between(today, day)
+    if days == 0 { return "Today" }
+    if days == 1 { return "Tomorrow" }
+    if days == -1 { return "Yesterday" }
+    if days >= 2 && days <= 6 { weekday_label(day) } else { weekday_and_day(day, today) }
+}
+
+/// "Today", "Tomorrow", "Saturday 5 December", "Tuesday 5 January 2027".
+fn day_heading(day: std.time.Date, today: std.time.Date) -> str {
+    let days = days_between(today, day)
+    if days == 0 { return "Today" }
+    if days == 1 { return "Tomorrow" }
+    if day.year == today.year { long_day(day) } else { "${long_day(day)} ${four_digits(day.year.to_i64())}" }
+}
