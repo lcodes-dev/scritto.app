@@ -3,6 +3,8 @@ namespace screens
 
 /// The fonts, in the order `main` registers their files from `ui.FACE_USER` on.
 pub const FONT_FILES: [str; 5] = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "Newsreader-SemiBold"]
+/// The files of the slanted fonts, from `ITALIC` on: regular, medium, semibold and bold.
+pub const ITALIC_FILES: [str; 4] = ["Geist-Italic", "Geist-MediumItalic", "Geist-SemiBoldItalic", "Geist-BoldItalic"]
 pub const REGULAR: u8 = 16
 pub const MEDIUM: u8 = 17
 pub const SEMIBOLD: u8 = 18
@@ -10,6 +12,7 @@ pub const BOLD: u8 = 19
 pub const HEADING: u8 = 20
 /// The system's font with letters of one width.
 pub const MONO: u8 = 21
+pub const ITALIC: u8 = 22
 
 const RADIUS: f32 = 8.0
 const CARD_RADIUS: f32 = 16.0
@@ -17,7 +20,12 @@ const CARD_RADIUS: f32 = 16.0
 const LIST_RADIUS: f32 = 14.0
 
 /// How things look now: the theme's colors and the icons.
-pub struct Look { pub colors: Palette, pub icons: Icons }
+pub struct Look {
+    pub colors: Palette
+    pub icons: Icons
+    /// The senders' logos that are in the window, by their data address.
+    pub logos: Map<str, ui.ImageId> = Map.new()
+}
 
 /// A text's size, color and font.
 @derive(Copy)
@@ -55,6 +63,24 @@ fn words(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
 fn words_filling(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
     let style = ink_style(mut v, ink)
     v.text_box(key, text, .Fill, .Fixed { pt: line_height(ink) }, style)
+}
+
+/// One line of text that is no wider than its words, and at most `most` points.
+fn words_up_to(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, most: f32) {
+    if v.measure_text(text, ui.Font.sized(ink.size, ink.face)) <= most { words(mut v, key, text, ink) } else {
+        v.row(key, ui.Box { w: .Fixed { pt: most } }) { mut v => words_filling(mut v, "text", text, ink) }
+    }
+}
+
+/// A page's or an item's big title, on as many lines as it needs. Long ones are smaller, as are those in capitals.
+fn big_title(mut v: ui.View<Msg>, key: str, c: Palette, title: str, size: f32) {
+    let length = title.char_count()
+    if title.upper() == title && title.lower() != title { length = length * 3 / 2 }
+    let shown = if length > 110 { size * 0.72 } else if length > 60 { size * 0.82 } else { size }
+    let font = ui.Font { line_height: shown * 1.25, trim_line_height: false, ..ui.Font.sized(shown, HEADING) }
+    let style = v.style(ui.Style { color: .Some(c.foreground), font })
+    v.text_box(key, title, .Fill, .Hug, style)
+    v.describe_heading()
 }
 
 fn gap(mut v: ui.View<Msg>, key: str, height: f32) { v.spacer(key, .Fill, .Fixed { pt: height }) }
@@ -115,6 +141,22 @@ fn avatar(mut v: ui.View<Msg>, key: str, name: str, size: f32) {
     }
 }
 
+/// A sender's logo on white, or else their initials.
+fn sender_avatar(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32, logo: Option<str>) {
+    if logo is .Some(address) && look.logos.get_view_str(address) is .Some(picture) && !picture.is_none() {
+        disc(mut v, key, size, size / 2.0, ui.Color.from_rgb(0xFFFFFF, 1.0)) { mut v =>
+            let round = v.style(ui.Style { radius: size / 2.0 })
+            v.image_styled("logo", ui.Size { w: size, h: size }, picture, round)
+        }
+    } else { avatar(mut v, key, name, size) }
+}
+
+/// The opacity that makes things on the page look as faded as `opacity` does in the Go app, which doesn't mix in light.
+fn faded(c: Palette, opacity: f32) -> f32 {
+    let page = c.background.g
+    (tint(c.background, c.foreground.with_alpha(opacity)).g - page) / (c.foreground.g - page)
+}
+
 /// A connected service's name and color.
 fn service(id: str) -> (str, u32) {
     match id {
@@ -137,9 +179,9 @@ fn service_badge(mut v: ui.View<Msg>, look: Look, key: str, id: str, size: f32) 
 @derive(Copy, Eq)
 enum ButtonLook { Bordered, Quiet, Soft, Primary, Danger, Confirm }
 
-/// A button's icon, whether it shows its label, its name for screen readers, and whether it is on the page itself
-/// and not on a card.
-struct ButtonParts { look: ButtonLook = .Bordered, icon: str = "", hides_label: bool = false, name: str = "", is_on_page: bool = false }
+/// A button's icon, whether it shows its label, its name for screen readers, whether it is on the page itself and not
+/// on a card, and whether the menu it opens shows.
+struct ButtonParts { look: ButtonLook = .Bordered, icon: str = "", hides_label: bool = false, name: str = "", is_on_page: bool = false, is_open: bool = false }
 
 fn label_color(c: Palette, look: ButtonLook) -> ui.Color {
     match look {
@@ -169,7 +211,9 @@ fn button_box(c: Palette, look: ButtonLook, under: ui.Color) -> ui.Style {
 /// The app's button. `parts.name` is its name for screen readers where the label alone isn't clear.
 fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonParts, move msg: Msg) {
     let c = look.colors
-    let style = v.style(button_box(c, parts.look, if parts.is_on_page { c.background } else { c.card }))
+    let under = if parts.is_on_page { c.background } else { c.card }
+    let box = button_box(c, parts.look, under)
+    let style = v.style(if parts.is_open { ui.Style { bg: .Some(tint(under, c.selected)), hover_bg: .Some(tint(under, c.selected)), ..box } } else { box })
     let border: f32 = if parts.look == .Bordered { 1.0 } else { 0.0 }
     let color = label_color(c, parts.look)
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(10.0 + border, 0.0), style }) { mut v =>

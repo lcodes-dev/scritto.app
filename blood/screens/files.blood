@@ -1,0 +1,73 @@
+/// Attachments: a file's kind at a glance, and the files of an email.
+namespace screens
+
+/// The extensions of each kind of file, its icon and its color. 0 is the theme's main color.
+const FILE_KINDS: [(str, str, u32); 12] = [
+    ("pdf", "fileText", 0xE5484D), ("doc docx odt rtf pages", "fileText", 0x2F6BFF), ("xls xlsx ods csv numbers", "fileSheet", 0x30A46C)
+    ("ppt pptx odp key", "fileSlides", 0xF76B15), ("png jpg jpeg gif heic heif webp bmp tif tiff svg", "fileImage", 0)
+    ("zip rar 7z tar gz tgz", "fileArchive", 0xA18072), ("mp3 m4a wav aac ogg flac", "fileAudio", 0xD6409F)
+    ("mp4 mov m4v avi mkv webm", "fileVideo", 0x6E56CF), ("ics", "calendar", 0x0090FF), ("eml msg", "mail", 0x0090FF)
+    ("txt md", "fileText", 0x8B8D98), ("html htm json xml js ts py rs sh", "fileCode", 0x12A594)
+]
+
+/// "pdf" for "Plan.PDF", and "" for a name without one.
+fn extension_of(name: str) -> str {
+    let at = name.rfind(".") ?? 0
+    if at > 0 { name[(at + 1)..].lower() } else { "" }
+}
+
+fn file_badge(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32) {
+    let extension = extension_of(name)
+    let (icon_name, color): (str, u32) = ("file", 0x8B8D98)
+    for (extensions, kind_icon, kind_color) in FILE_KINDS {
+        if (extensions.split(" ").any { one => one == extension }) {
+            icon_name = kind_icon.clone()
+            color = kind_color
+        }
+    }
+    disc(mut v, key, size, size * 0.26, if color == 0 { look.colors.primary } else { ui.Color.from_rgb(color, 1.0) }) { mut v =>
+        icon(mut v, look, "icon", icon_name, (size * 0.58 + 0.5).floor(), look.colors.primary_foreground)
+    }
+}
+
+/// An open email's files. A press saves one in Downloads and opens it.
+fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: ShownMessage, room: f32) {
+    let c = look.colors
+    let names = message.attachment_names
+    let ink = Ink { size: 12.5, color: c.foreground, face: MEDIUM }
+    let extensions = [extension_of(name).upper() for name in names]
+    let ends = [if extension == "" { 0.0 } else { 6.0 + v.measure_text(extension, ui.Font.sized(11.0, REGULAR)) } for extension in extensions]
+    let widths: Vec<f32> = [std.num.min(41.0 + ends[i] + v.measure_text(names[i], ui.Font.sized(ink.size, ink.face)), 260.0) for i in 0..names.len()]
+    if names.len() > 1 { widths.push(100.0) }
+    wrapped(mut v, "files", widths, room, 6.0) { mut v, i =>
+        if i == names.len() { button(mut v, look, "all", "Download all", ButtonParts { look: .Quiet, name: "Download all as a zip file" }, .InConversation(.DownloadAll(message.message_id.clone()))) }
+        else {
+            let style = v.style(ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.card, c.hover)), border: .Some(c.border), hover_border: .Some(c.ring), border_w: 1.0, radius: RADIUS })
+            v.row_at("file", i, ui.Box { w: .Hug, gap: 6.0, align: .Center, pad: ui.Insets { left: 5.0, right: 9.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
+                file_badge(mut v, look, "kind", names[i], 20.0)
+                words_up_to(mut v, "name", names[i], ink, 219.0 - ends[i])
+                if extensions[i] != "" { words(mut v, "extension", extensions[i], Ink { size: 11.0, color: c.faint }) }
+            }
+            v.on_click(.InConversation(.OpenAttachment { message_id: message.message_id.clone(), ix: i }))
+            v.describe_click_label("Open ${names[i]}")
+        }
+    }
+}
+
+/// A folded email's files: the first three, and how many more.
+fn attachment_pills(mut v: ui.View<Msg>, look: Look, message: ConversationMessage) {
+    let c = look.colors
+    let names = message.attachment_names
+    v.row("files", ui.Box { gap: 4.0, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 4.0, bottom: 0.0 } }) { mut v =>
+        for i in 0..std.num.min(names.len(), 3u64) {
+            let style = v.style(ui.Style { bg: .Some(c.background), border: .Some(c.border), hover_border: .Some(c.ring), border_w: 1.0, radius: 11.0 })
+            v.row_at("file", i, ui.Box { w: .Hug, gap: 4.0, align: .Center, pad: ui.Insets { left: 3.0, right: 9.0, top: 3.0, bottom: 3.0 }, style }) { mut v =>
+                file_badge(mut v, look, "kind", names[i], 15.0)
+                words_up_to(mut v, "name", names[i], Ink { size: 11.5, color: c.foreground, face: MEDIUM }, 159.0)
+            }
+            v.on_click(.InConversation(.OpenAttachment { message_id: message.message_id.clone(), ix: i }))
+            v.describe_click_label("Open ${names[i]}")
+        }
+        if names.len() > 3 { words(mut v, "more", "+${names.len() - 3}", Ink { size: 11.5, color: c.muted_foreground, face: MEDIUM }) }
+    }
+}

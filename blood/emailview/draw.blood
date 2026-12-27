@@ -3,6 +3,16 @@ namespace emailview
 
 pub fn color_of(c: emailpage.Color) -> ui.Color { ui.Color.srgb(c.r, c.g, c.b, c.a) }
 
+/// A color of the window as the email's drawing has them.
+pub fn page_color(c: ui.Color) -> emailpage.Color {
+    emailpage.Color { r: srgb_part(c.r), g: srgb_part(c.g), b: srgb_part(c.b), a: c.a }
+}
+
+priv fn srgb_part(light: f32) -> u8 {
+    let value = if light <= 0.0031308 { light * 12.92 } else { 1.055 * std.f32.pow(light, 1.0 / 2.4) - 0.055 }
+    (255.0 * value + 0.5).floor().to_u8()
+}
+
 /// The email, as wide and as high as its page. `under` draws what goes behind its text. For the pointer, call `on_input`
 /// right after it, with `pointer_of`.
 @inline

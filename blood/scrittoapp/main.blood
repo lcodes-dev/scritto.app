@@ -4,7 +4,7 @@
 ///
 /// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
 /// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
-/// `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
+/// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
 namespace scrittoapp
 
 @derive(std.Json)
@@ -19,6 +19,7 @@ struct Demo {
     @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
     @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
     @std.Json(rename: "previousPlace", default: true) previous_place: str
+    @std.Json(default: true) conversation: Option<screens.ConversationData>
     confirmation: Option<screens.ActionResult>
 }
 
@@ -55,6 +56,15 @@ fn settings(args: [str]) -> Settings {
             "--fonts" => s.fonts = move next
             "--theme" => s.theme = theme_named(next)
             "--picture" => s.picture = move next
+            "--drag" => {
+                // What the pointer does on an email is answered between steps.
+                let at = numbers(next)
+                if at.len() == 4 {
+                    s.steps.push(("--press", "${at[0]},${at[1]}"))
+                    s.steps.push(("--hover", "${at[2]},${at[3]}"))
+                    s.steps.push(("--release", "${at[2]},${at[3]}"))
+                }
+            }
             "--hover" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
             "--size" => {
                 let size = numbers(next)
@@ -105,19 +115,44 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
             let path = "${set.fonts}/${screens.FONT_FILES[i]}.ttf"
             if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
         }
+        for i in 0..screens.ITALIC_FILES.len() {
+            let path = "${set.fonts}/${screens.ITALIC_FILES[i]}.ttf"
+            if !sh.font(screens.ITALIC + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
+        }
         if !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
-                let s = screens.State {
+        let filters = demo.filters ?? screens.InboxFilters.default()
+        let s = screens.State {
             look: screens.Look { colors: screens.palette_of(set.theme, set.dark), icons: screens.Icons.new() }
             page: page_named(demo.page), sidebar: demo.sidebar.clone(), licence: demo.licence.clone(), toast: demo.confirmation.clone()
-            today: demo.today ?? screens.TodayScreen.default(), inbox: demo.inbox ?? screens.InboxScreen.default(), filters: demo.filters ?? screens.InboxFilters.default()
-            suggestions: demo.suggestions.clone(), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
-            previous_place: demo.previous_place.clone()
+            today: demo.today ?? screens.TodayScreen.default(), inbox: demo.inbox ?? screens.InboxScreen.default(), filters: filters.clone()
+            filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
+            previous_place: demo.previous_place.clone(), today_date: std.time.Date { year: 2026, month: 12, day: 23 }
+            conversation: if demo.conversation is .Some(open) { .Some(screens.Conversation.of(open)) } else { .None }
         }
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
-        sh.run_with(mut scene, mut s, 16, screens.draw, screens.on)
+        run(mut sh, mut scene, mut s, set)
         sh.close()
         0
+    }
+}
+
+/// Shows the window until it is closed.
+fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings) needs { ui.WindowHost } {
+    let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let text = ui.OutlineText { advance: 8.5 }
+    let is_open = true
+    while is_open {
+        is_open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
+            sh.poll_inputs_with(12, mut into, mut scene, mut s, text, screens.draw, screens.on)
+        }
+        let links: Vec<str> = []
+        if screens.settle(mut s, mut sh, set.width, mut links) { scene.invalidate() }
+        if is_open {
+            let kind = scene.step_with(s, mut sh, text, screens.draw)
+            if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
+        }
     }
 }
 
@@ -143,6 +178,8 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
             scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
             scene.input_with(mut s, .Move { x: 0.0, y: 0.0 }, screens.draw, screens.on)
         }
+        "--press" => scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
+        "--release" => scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
         "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)
         "--type" => scene.input_with(mut s, .Commit { text: what.clone() }, screens.draw, screens.on)
         _ => scene.input_with(mut s, .Key { key: key_named(what) }, screens.draw, screens.on)
@@ -151,7 +188,9 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
 
 /// Takes the steps and saves the frame after them, once everything that moves has landed.
 fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+    let links: Vec<str> = []
     for turn in 0..set.steps.len() + 1 {
+        let _ = screens.settle(mut s, mut sh, set.width, mut links)
         for _ in 0..2u64 {
             scene.invalidate()
             let kind = scene.step_host_with(s, mut sh, screens.draw)
