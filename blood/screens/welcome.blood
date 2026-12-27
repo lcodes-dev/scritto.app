@@ -62,7 +62,7 @@ fn licence_first(mut v: ui.View<Msg>, s: State) {
     let width = if has_ended { std.num.min(v.width() - 48.0, COLUMN_WIDTH) } else { column_width_of(mut v, true) }
     first_screen(mut v, width) { mut v =>
         if has_ended {
-            gap(mut v, "above", 40.0)
+            gap(mut v, "above", 64.0)
             words_filling(mut v, "title", "Your trial has ended", Ink { size: 28.0, color: c.foreground, face: HEADING })
             v.describe_heading()
             licence_intro(mut v, c, "Thanks for trying Scritto. Buy a licence to keep using it: one payment, yours to keep. Your mail and everything else stay on this computer.", 4.0)

@@ -317,10 +317,20 @@ fn paragraph(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
     v.text_box(key, text, .Fill, .Hug, style)
 }
 
-/// Text on at most `most` lines.
+/// Text on at most `most` lines, cut off after them.
 fn lines_up_to(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, most: f32) {
     let clipped = v.style(ui.Style { clip_children: true })
     v.col(key, ui.Box { max_h: most * line_height(ink), style: clipped }) { mut v => paragraph(mut v, "text", text, ink) }
+}
+
+/// Text on one or two lines, `width` points wide, which ends in "…" when it has too little room.
+fn two_lines(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, width: f32) {
+    let lines = lines_in(mut v, text, ink, width)
+    if lines.len() < 2 { return words_filling(mut v, key, text, ink) }
+    v.col(key, ui.Box {}) { mut v =>
+        words_filling(mut v, "first", lines[0], ink)
+        words_filling(mut v, "second", std.text.join([lines[i].clone() for i in 1..lines.len()], " "), ink)
+    }
 }
 
 /// One line of text with a line through it, for what is done.

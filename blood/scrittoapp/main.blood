@@ -37,6 +37,8 @@ struct Demo {
     @std.Json(default: true) settings: Option<core.SettingsScreen>
     @std.Json(default: true) connections: Option<core.ConnectionsScreen>
     @std.Json(rename: "aiApps", default: true) ai_apps: Option<screens.AiAppsScreen>
+    /// What the palette's typed words mean and find.
+    @std.Json(default: true) capture: Option<core.QuickCapture>
     @std.Json(default: true) rules: Vec<core.RuleRow>
     @std.Json(rename: "senderAddresses", default: true) sender_accounts: Vec<core.AccountSenderAddresses>
 }
@@ -163,7 +165,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
                 screen: demo.settings ?? core.SettingsScreen.default(), connections: demo.connections ?? core.ConnectionsScreen.default(), ai_apps: demo.ai_apps ?? screens.AiAppsScreen.default()
                 rules: demo.rules.clone(), sender_accounts: demo.sender_accounts.clone()
             }
-            is_dark_outside: set.dark
+            is_dark_outside: set.dark, palette: screens.CommandPalette { found: demo.capture ?? core.QuickCapture.default() }
             writing: screens.Writing.new(colors, demo.draft ?? screens.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
         }
         s.settings.open_addresses(colors)

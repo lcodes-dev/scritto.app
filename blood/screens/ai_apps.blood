@@ -88,7 +88,7 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
             server_row(mut v, look, screen)
             for app in screen.apps { ai_app_row(mut v, look, app, s.settings.shown_commands.contains(app.name), s.settings.copied_command) }
             setting_row(mut v, c, "claude app", false) { mut v =>
-                app_badge(mut v, look, "sparkle")
+                framed_icon(mut v, look, "sparkle", 8.0, c.card, c.foreground)
                 name_and_detail(mut v, c, "Claude app", "The desktop app, on its own settings")
                 button(mut v, look, "add", "Add to the Claude app", ButtonParts {}, .InSettings(.AddToApp("Claude")))
             }
@@ -131,11 +131,6 @@ fn server_row(mut v: ui.View<Msg>, look: Look, screen: AiAppsScreen) {
     }
 }
 
-fn app_badge(mut v: ui.View<Msg>, look: Look, icon_name: str) {
-    let style = bordered(mut v, look.colors.card, look.colors.border, 8.0)
-    v.row("badge", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", icon_name, 14.0, look.colors.foreground) }
-}
-
 /// A coding agent, when it was last used and the command that sets it up. Codex can also be added with one press.
 fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: AiAppRow, shows_command: bool, copied: str) {
     let c = look.colors
@@ -143,7 +138,7 @@ fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: AiAppRow, shows_command: boo
     line(mut v, "line above ${app.name}", c.border)
     v.col(app.name, ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
         v.row("app", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            app_badge(mut v, look, "terminal")
+            framed_icon(mut v, look, "terminal", 8.0, c.card, c.foreground)
             name_and_detail(mut v, c, if is_codex { "Codex app, CLI and IDE" } else { app.name }, app.detail)
             button(mut v, look, "command", "Setup command", ButtonParts { look: .Quiet, icon: "chevronDown", name: "Setup command for ${app.name}" }, .InSettings(.ShowCommand(app.name.clone())))
             if is_codex { button(mut v, look, "add", "Add to Codex", ButtonParts {}, .InSettings(.AddToApp(app.name.clone()))) }

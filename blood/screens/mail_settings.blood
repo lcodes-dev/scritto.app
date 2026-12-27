@@ -64,8 +64,10 @@ fn new_rule(mut v: ui.View<Msg>, s: State) {
     ]
     let add_width = v.measure_text("Add rule", ui.Font.sized(13.0, MEDIUM)) + 20.0
     let room = column_width(mut v) - 26.0
-    card(mut v, look, "new rule", 12.0) { mut v =>
-        v.row("sentence", ui.Box { gap: 8.0, align: .End, pad: ui.Insets.all(12.0) }) { mut v =>
+    // Not a card, which would cut off the menus.
+    let style = bordered(mut v, c.card, c.border, 12.0)
+    v.col("new rule", ui.Box { style }) { mut v =>
+        v.row("sentence", ui.Box { gap: 8.0, align: .End, pad: ui.Insets.all(13.0) }) { mut v =>
             v.col("words", ui.Box {}) { mut v =>
                 wrapped(mut v, "parts", widths, room - add_width - 8.0, 8.0) { mut v, i =>
                     match i {

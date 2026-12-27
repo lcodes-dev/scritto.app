@@ -27,19 +27,24 @@ fn Form.type_in(mut f: Form, name: FieldName, change: ui.FieldChange) {
 fn dialog(mut v: ui.View<Msg>, s: State) {
     if s.dialog == .None { return }
     let c = s.look.colors
-    // As dark as 0.3 of black in the Go app, which mixes in another way.
-    let behind = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0, 0, 0, 0.545)) })
     let style = v.style(floating(c, 12.0))
-    v.rect("behind the dialog", ui.Box { h: .Fill, style: behind })
-    v.on_click(.OpenDialog(.None))
-    v.decorative()
-    v.key(.Escape, ui.Mods {}, .OpenDialog(.None))
     let is_about_account = s.dialog is .ArchiveAccount(_) | .RemoveAccount(_) | .SignInAgain(_)
+    dimmed_window(mut v, "behind the dialog", if is_about_account { 0.4 } else { 0.3 }, .OpenDialog(.None))
+    v.key(.Escape, ui.Mods {}, .OpenDialog(.None))
     v.col("dialog place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
         v.col("dialog", ui.Box { w: .Fixed { pt: if is_about_account { 420.0 } else { 460.0 } }, gap: 12.0, pad: ui.Insets.all(21.0), style }) { mut v =>
             if is_about_account { account_dialog(mut v, s) } else { add_calendar_dialog(mut v, s) }
         }
     }
+}
+
+/// The window behind what lies over it, darkened by `darkness` of black. A press there closes that.
+fn dimmed_window(mut v: ui.View<Msg>, key: str, darkness: f32, move closes: Msg) {
+    // `ui` mixes colors as light, the Go app as numbers.
+    let style = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - darkness, 2.2))) })
+    v.rect(key, ui.Box { h: .Fill, style })
+    v.on_click(move closes)
+    v.decorative()
 }
 
 fn dialog_title(mut v: ui.View<Msg>, c: Palette, title: str) {
@@ -79,7 +84,7 @@ fn account_dialog(mut v: ui.View<Msg>, s: State) {
     let asks_for_password = s.dialog is .SignInAgain(_) && !is_by_browser
     let msg: Msg = .InSettings(move does)
     dialog_title(mut v, look.colors, title)
-    if asks_for_password { form_field(mut v, s, "password", "Password", "", .None, .Some(msg.clone())) }
+    if asks_for_password { form_field(mut v, s, "first field", "Password", "", .None, .Some(msg.clone())) }
     paragraph(mut v, "text", text, Ink { size: if asks_for_password { 12.5 } else { 13.5 }, color: look.colors.muted_foreground })
     form_problem(mut v, s, ui.Insets.zero())
     answers(mut v, 8.0) { mut v =>

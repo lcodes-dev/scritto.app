@@ -22,8 +22,6 @@ fn column(mut v: ui.View<Msg>, key: str, top: f32, bottom: f32, inside: |mut ui.
 
 fn bundle_icon(id: str) -> str { if id == "notifications" { "bell" } else { "newsletter" } }
 
-fn bundle_name(id: str) -> str { if id == "notifications" { "Notifications" } else { "Newsletters" } }
-
 /// The small grey label above a group of rows, with how many they are and what is said about them on the right.
 fn section_label(mut v: ui.View<Msg>, look: Look, text: str, count: str = "", note: str = "") {
     let c = look.colors
@@ -49,6 +47,12 @@ fn words_pair(mut v: ui.View<Msg>, key: str, room: f32, first: str, first_ink: I
 /// A box with a border, whose content starts inside the border.
 fn bordered(mut v: ui.View<Msg>, background: ui.Color, border: ui.Color, radius: f32) -> ui.StyleId {
     v.style(ui.Style { bg: .Some(background), border: .Some(border), border_w: 1.0, radius })
+}
+
+/// An icon on a small badge with a border.
+fn framed_icon(mut v: ui.View<Msg>, look: Look, name: str, radius: f32, background: ui.Color, color: ui.Color) {
+    let style = bordered(mut v, background, look.colors.border, radius)
+    v.row("badge", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", name, 14.0, color) }
 }
 
 /// A round with an icon, which sits where a list has nothing in it, and why.
@@ -320,9 +324,13 @@ fn segments(mut v: ui.View<Msg>, c: Palette, key: str, each: |mut ui.View<Msg>| 
     v.row(key, ui.Box { gap: 2.0, pad: ui.Insets.all(3.0), style }) { mut v => each(mut v) }
 }
 
-fn segment(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
+fn segment_style(chosen: ui.Color, is_chosen: bool) -> ui.Style {
     let base = ui.Style { bg: .Some(ui.Color.clear()), radius: 6.0 }
-    let style = v.style(if is_chosen { ui.Style { bg: .Some(c.control), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08, ..base } } else { base })
+    if is_chosen { ui.Style { bg: .Some(chosen), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08, ..base } } else { base }
+}
+
+fn segment(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
+    let style = v.style(segment_style(c.control, is_chosen))
     v.row(name, ui.Box { h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v =>
         words(mut v, "name", name, Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: if is_chosen { MEDIUM } else { REGULAR } })
     }

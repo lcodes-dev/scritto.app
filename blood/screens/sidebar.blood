@@ -74,7 +74,7 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
         if !account.has_sync_problem { continue }
         v.row("sync problem", box) { mut v =>
             dot(mut v, "dot", 8.0, c.destructive)
-            lines_up_to(mut v, "text", "${account.email_address}: ${account.sync_status}", Ink { size: 12.0, color: c.destructive }, 2.0)
+            two_lines(mut v, "text", "${account.email_address}: ${account.sync_status}", Ink { size: 12.0, color: c.destructive }, SIDEBAR_WIDTH - 52.0)
         }
         v.on_click(.GoTo(.Settings))
         return

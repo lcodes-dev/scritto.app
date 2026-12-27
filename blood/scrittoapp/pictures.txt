@@ -160,3 +160,9 @@
 01-start/welcome-other --click 640,651
 01-start/welcome-other-missing-address --click 640,651 --click 852,556
 01-start/welcome-other-set-up-manually --click 640,651 --click 852,556 --click 450,582
+12-palette/palette --click 90,70
+12-palette/palette-capture-todo --click 90,70 --type "call Anna tomorrow 10"
+12-palette/palette-capture-event --click 90,70 --type "lunch with Marco friday 13-14"
+12-palette/palette-search --click 90,70 --type invoice
+12-palette/palette-go-to --click 90,70 --type settings
+12-palette/palette-in-a-conversation --click 90,70 --hover 640,380

@@ -83,22 +83,17 @@ fn mail_providers(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
         for i in 0..MAIL_PROVIDERS.len() {
             let choice = MAIL_PROVIDERS[i]
             choice_row(mut v, look, choice.name, choice.detail, "", i == 0, .AddAccount(.Choose(choice.id.clone()))) { mut v =>
-                if choice.color == 0 { round_badge(mut v, look, "mail", c.muted) } else {
+                if choice.color == 0 { framed_icon(mut v, look, "mail", 14.0, c.muted, c.muted_foreground) } else {
                     disc(mut v, "badge", 28.0, 14.0, ui.Color.from_rgb(choice.color, 1.0)) { mut v => words(mut v, "letter", choice.name[0..1], Ink { size: 12.5, color: WHITE, face: SEMIBOLD }) }
                 }
             }
         }
         choice_row(mut v, look, "Mail from Thunderbird", if is_importing { s.new_account.working } else { "Its Local Folders, kept as an archived account" }, "", false, .AddAccount(.ImportFromThunderbird)) { mut v =>
-            round_badge(mut v, look, "archive", c.muted)
+            framed_icon(mut v, look, "archive", 14.0, c.muted, c.muted_foreground)
         }
     }
     form_problem(mut v, s, ui.Insets { left: 4.0, right: 4.0, top: 8.0, bottom: 0.0 })
     if is_welcome { demo_mail(mut v, look) }
-}
-
-fn round_badge(mut v: ui.View<Msg>, look: Look, icon_name: str, background: ui.Color) {
-    let style = bordered(mut v, background, look.colors.border, 14.0)
-    v.row("badge", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", icon_name, 14.0, look.colors.muted_foreground) }
 }
 
 /// Made-up mail to look around in, on the first start.
@@ -110,7 +105,7 @@ fn demo_mail(mut v: ui.View<Msg>, look: Look) {
     let height: f32 = 62.0
     v.stack("demo mail", ui.Box { h: .Fixed { pt: height }, style }) { mut v =>
         v.row("row", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets.xy(17.0, 13.0) }) { mut v =>
-            round_badge(mut v, look, "sparkle", c.card)
+            framed_icon(mut v, look, "sparkle", 14.0, c.card, c.muted_foreground)
             name_and_detail(mut v, c, "Just looking around?", "Made-up mail you can remove anytime")
             button(mut v, look, "try", "Try with demo mail", ButtonParts {}, .AddAccount(.TryDemoMail))
         }

@@ -167,7 +167,7 @@ fn bundle_bar(mut v: ui.View<Msg>, s: State, message: core.ShownMessage) {
     let bundle = message.bundle ?? ""
     v.row("bundle", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 6.0) }) { mut v =>
         icon(mut v, look, "icon", bundle_icon(bundle), 15.0, c.foreground)
-        let place = if bundle == "" { "In the inbox" } else { "In ${bundle_name(bundle)}" }
+        let place = if bundle == "" { "In the inbox" } else { "In ${core.bundle_name(bundle)}" }
         words_filling(mut v, "place", if message.is_unsubscribed { "$place · Unsubscribed" } else { place }, Ink { size: 12.5, color: c.muted_foreground })
         v.stack("move", ui.Box { w: .Hug }) { mut v =>
             let style = v.style(row_style(c.background, c.hover, RADIUS))
@@ -179,7 +179,7 @@ fn bundle_bar(mut v: ui.View<Msg>, s: State, message: core.ShownMessage) {
             v.describe_click_label("Move this sender")
             if s.menu == .MoveSender {
                 menu(mut v, look, "bundles", MenuPlace { width: 220.0, down: 32.0 }) { mut v =>
-                    for id in ["newsletters", "notifications"] { menu_row(mut v, look, "To ${bundle_name(id)}", "", .InConversation(.PutInBundle(id.clone()))) }
+                    for id in ["newsletters", "notifications"] { menu_row(mut v, look, "To ${core.bundle_name(id)}", "", .InConversation(.PutInBundle(id.clone()))) }
                     menu_row(mut v, look, "Keep in the inbox", "", .InConversation(.KeepInInbox))
                 }
             }
