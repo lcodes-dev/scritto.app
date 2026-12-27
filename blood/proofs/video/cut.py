@@ -18,8 +18,8 @@ POINTS = 1200, 675
 OUT_W, OUT_H = 1920, 1080
 WINDOW_W, WINDOW_H, WINDOW_X, WINDOW_Y = 1520, 855, 200, 138
 SHADOW_ROOM = 120
-CREAM, GREY, AMBER = (247, 241, 231), (168, 158, 147), (242, 169, 97)
-BACKDROP = 33, 29, 27
+CREAM, GREY, RED = (247, 241, 231), (168, 158, 147), (236, 60, 82)
+BACKDROP = 36, 31, 30
 HEADINGS = [  # moment, heading, line under it. It shows from the first action after the moment.
     ("overview", "Overview", "Mail, to-dos, GitHub, Jira and calendar, read from SQLite"),
     ("github", "GitHub", "Review, comment and merge a pull request"),
@@ -28,18 +28,18 @@ HEADINGS = [  # moment, heading, line under it. It shows from the first action a
     ("note", "Notes", "Linked back to the email and the call"),
     ("todos", "To-dos", "Yours and those from GitHub and Jira, in one list"),
     ("search", "Search", "Full text, on this computer"),
-    ("settings", "Themes", "Blood light, Blood dark, then Sage"),
+    ("settings", "Themes", "All eight"),
 ]
 FOOTNOTE = "App time per action: input, database and layout, measured at full speed. Drawing, here on a processor without a GPU, isn't counted. GitHub and Jira are local test servers."
 WHOLE_WINDOW = 600, 337.5, 1
 CAMERA = [  # moment, seconds after it, the middle in points, how close
-    ("github", 0.9, (715, 300, 1.2)), ("github", 5.9, WHOLE_WINDOW), ("jira", 0.8, (715, 250, 1.2)), ("jira", 2.4, WHOLE_WINDOW),
+    ("github", 0.9, (715, 300, 1.2)), ("github", 2.2, (715, 394, 1.2)), ("github", 5.9, WHOLE_WINDOW), ("jira", 0.8, (715, 250, 1.2)), ("jira", 2.4, WHOLE_WINDOW),
     ("thread", 1.0, (720, 230, 1.3)), ("note", 0.75, (710, 400, 1.2)), ("todos", -0.1, WHOLE_WINDOW), ("search", 0, (600, 300, 1.2)), ("found", -1.25, WHOLE_WINDOW),
 ]
 FIRST_LINES = ["Written in Blood, with Blood's own interface library", "20,000 emails in SQLite  ·  4 processor cores  ·  no GPU"]
 LAST_LINES = [  # number, what it is
     ("{Scroll the overview} ms", "slowest step while scrolling the overview"), ("{slowest} ms", "slowest action in this video"),
-    ("0.22 s", "from start to the first frame, 20,000 emails"), ("12 MB", "program, one file without its fonts"),
+    ("0.27 s", "from start to the first frame, 20,000 emails"), ("12 MB", "program, one file without its fonts"),
 ]
 INTRO, OUTRO, CROSSFADE = int(1.9 * FPS), int(4.5 * FPS), 16
 HERE = pathlib.Path(__file__).resolve().parent
@@ -102,17 +102,17 @@ def written(height, words):
 
 
 def heading_picture(heading, line):
-    return np.asarray(written(120, [(heading, HEADING, CREAM, WINDOW_X, 0, "la"), (line, SMALL, GREY, WINDOW_X, 54, "la")]))
+    return np.asarray(written(120, [(heading.upper(), HEADING, CREAM, WINDOW_X, 0, "la"), (line, SMALL, GREY, WINDOW_X, 54, "la")]))
 
 
 def action_picture(name):
     right = WINDOW_X + WINDOW_W
-    return np.asarray(written(120, [(f"{times_measured[name]} ms", NUMBER, AMBER, right, 0, "ra"), (name, SMALL, GREY, right, 54, "ra")]))
+    return np.asarray(written(120, [(f"{times_measured[name]} ms", NUMBER, RED, right, 0, "ra"), (name, SMALL, GREY, right, 54, "ra")]))
 
 
 def first_card():
     middle = OUT_W / 2
-    card = written(OUT_H, [("Scritto", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(FIRST_LINES)])
+    card = written(OUT_H, [("SCRITTO", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(FIRST_LINES)])
     return np.asarray(card)
 
 
@@ -120,7 +120,7 @@ def last_card():
     numbers = {**times_measured, "slowest": max(times_measured.values())}
     words = []
     for i, (number, meaning) in enumerate(LAST_LINES):
-        words += [(number.format_map(numbers), BIG_NUMBER, AMBER, 760, 210 + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, 210 + 130 * i, "ls")]
+        words += [(number.format_map(numbers), BIG_NUMBER, RED, 760, 210 + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, 210 + 130 * i, "ls")]
     words += [(line, SMALL, GREY, OUT_W / 2, 770 + 42 * i, "ma") for i, line in enumerate([
         "App time: input, database and layout. Drawing isn't counted, since this computer draws without a GPU.",
         "Release build on Linux, 4 cores of an Intel Xeon at 2.6 GHz. Made-up mail, local test servers for GitHub and Jira.",
@@ -156,8 +156,8 @@ def pointer_picture():
 
 
 SHAPE, SHADOW, POINTER = window_shape(), window_shadow(), pointer_picture()
-BIG, HEADING, NUMBER, BIG_NUMBER = font("Newsreader-SemiBold", 150), font("Geist-SemiBold", 42), font("Geist-SemiBold", 42), font("Geist-SemiBold", 76)
-MIDDLE, SMALL, TINY = font("Geist-Regular", 36), font("Geist-Regular", 27), font("Geist-Regular", 20)
+BIG, HEADING, NUMBER, BIG_NUMBER = font("Anton-Stamped", 170), font("Anton-Stamped", 44), font("OpenMono-Bold", 42), font("OpenMono-Bold", 72)
+MIDDLE, SMALL, TINY = font("OpenMono-Regular", 32), font("OpenMono-Regular", 23), font("Geist-Regular", 20)
 FIRST_CARD, LAST_CARD = first_card(), last_card()
 FOOTER = np.asarray(written(40, [(FOOTNOTE, TINY, GREY, OUT_W / 2, 0, "ma")]))
 acted_at = presses + [n for _, n in recorded["actions"]]

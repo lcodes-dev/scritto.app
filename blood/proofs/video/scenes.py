@@ -28,10 +28,10 @@ click(1125, 27, 0.7, after=1.4, does="Complete it in Jira")
 mark("thread")
 click(430, 303, 0.7, after=1.2, does="Open the conversation")
 move(560, 189, 0.6, after=0.2)
-click(761, 157, 0.7, after=1.0, does="Tick off a to-do")
+click(812, 157, 0.7, after=1.3, does="Tick off a to-do")
 
 mark("note")
-click(576, 189, 0.6, after=1.2, does="Open the linked note")
+click(640, 189, 0.6, after=1.2, does="Open the linked note")
 click(345, 551, 0.6, after=0.8, does="Tick off a line of the note")
 
 mark("todos")
@@ -57,13 +57,9 @@ wheel(70, 0.01)
 wait(0.8)
 
 mark("themes")
-click(807, 405, 0.6, after=1.7, does="Change to Blood light")
-click(70, 116, 0.6, after=0.8, does="Open the overview in Blood light")
-click(277, 357, 0.6, after=1.6, does="Finish an overdue to-do")
-click(70, 613, 0.6, after=0.5)
-click(1000, 405, 0.6, after=1.5, does="Change to Blood dark")
-click(70, 116, 0.6, after=1.1, does="Open the overview in Blood dark")
-click(430, 303, 0.5, after=1.4, does="Open the conversation again")
-click(70, 613, 0.6, after=0.5)
-click(807, 260, 0.6, after=0.9, does="Change to Sage")
-click(70, 116, 0.6, after=1.8, does="Open the overview in Sage")
+for x, y, theme in [
+    (417, 260, "Paper"), (612, 260, "Night"), (807, 260, "Sage"), (1002, 260, "Harbour"),
+    (612, 405, "Lilac"), (417, 405, "Clay"), (807, 405, "Blood light"), (1002, 405, "Blood dark"),
+]:
+    click(x, y, 0.25, after=0.35, does=theme)
+click(70, 116, 0.6, after=1.6, does="Open the overview again")

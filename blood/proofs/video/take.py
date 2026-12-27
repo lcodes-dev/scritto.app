@@ -30,23 +30,27 @@ encoder = None if log else subprocess.Popen(
 pointer = [760.0, 420.0]
 track, presses, marks, actions = [], [], [], []
 typing = random.Random(4)
+finished = None
 
 
 def is_half_drawn(picture):
     """Whether a part is still the plain light grey from before drawing. Scritto's own colours are never plain grey there."""
     dots = np.frombuffer(picture, np.uint8).reshape(HEIGHT, WIDTH, 4)[::16, ::16, :3]
     greys = dots[(dots[..., 0] == dots[..., 1]) & (dots[..., 1] == dots[..., 2])][:, 0]
-    counts = np.bincount(greys, minlength=256)
-    return counts.max() > 0.003 * dots[..., 0].size and 200 <= counts.argmax() < 246
+    light = np.bincount(greys, minlength=256)[200:246]
+    return light.max() > 0.003 * dots[..., 0].size
 
 
 def grab():
+    """The screen, or the last finished frame when it stays half drawn."""
+    global finished
     for _ in range(12):
         picture = root.get_image(0, 0, WIDTH, HEIGHT, X.ZPixmap, 0xFFFFFFFF).data
         if not is_half_drawn(picture):
+            finished = picture
             break
         time.sleep(0.012)
-    return picture
+    return finished or picture
 
 
 def film_frame():

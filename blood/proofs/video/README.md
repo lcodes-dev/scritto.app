@@ -28,7 +28,7 @@ MEASURE=1 proofs/video/film.sh /tmp/filled /tmp/measured /tmp/times1 1       # 1
 python3 proofs/video/times.py /tmp/times1.txt /tmp/times2.txt /tmp/times3.txt
 python3 proofs/video/startup.py /tmp/filled /tmp/measured
 proofs/video/film.sh /tmp/filled /tmp/scrittoapp /tmp/take 1                 # rehearse: 1 minute, 8 frames a second
-proofs/video/film.sh /tmp/filled /tmp/scrittoapp /tmp/take 10                # film: 10 minutes, 60 frames a second
+proofs/video/film.sh /tmp/filled /tmp/scrittoapp /tmp/take 12                # film: 10 minutes, 60 frames a second
 python3 proofs/video/cut.py /tmp/take --stills /tmp/stills 5 20 40
 python3 proofs/video/cut.py /tmp/take scritto.mp4                            # 4 minutes
 ```
@@ -37,7 +37,7 @@ python3 proofs/video/cut.py /tmp/take scritto.mp4                            # 4
   They leave out drawing, which a computer without a GPU does on its processor, and the video says so.
 - The places that `scenes.py` presses are in points of a 1200 × 675 window. After a change to a page, rehearse and look at the frames first.
 - A software Vulkan driver sometimes shows a frame before it has finished drawing it, with plain grey where nothing is drawn yet.
-  `take.py` looks for that and takes the frame again.
+  `take.py` looks for that and takes the frame again, or repeats the one before when it stays so.
 - The app crashes at its start (SIGILL) when that driver's cache comes from another processor: delete `~/.cache/mesa_shader_cache`.
 - `cut.py` needs a take of 60 frames a second, not a rehearsal.
 - Scritto only talks to servers with a certificate it can check. `stage.sh` makes one, and shows it to the app alone, in a mount of its own.
