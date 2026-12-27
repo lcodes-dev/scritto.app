@@ -23,6 +23,7 @@ say() { echo "$*"; "$PROOF_WORK/desk" "$@" 2>&1 | sed 's/^/  = /;s/^  =     /   
 
 say open
 say open png jpg
+say open ics
 say save "notes è.txt"
 say notify
 say dismiss

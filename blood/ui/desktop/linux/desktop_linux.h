@@ -40,8 +40,6 @@ void desk_close_option(DBusMessageIter *options, DBusMessageIter *entry, DBusMes
 // Lock it, use the connection (which may be NULL) and unlock it.
 DBusConnection *desk_lock_app(void);
 void            desk_unlock_app(void);
-// Reads what has come in and gives each message to the files below. For use between lock and unlock.
-void            desk_read_app(void);
 bool            desk_notification_message(DBusMessage *m); // whether it was one of theirs
 bool            desk_instance_message(DBusConnection *bus, DBusMessage *m);
 // The app's id, such as "app.scritto.blood", once it has started; before that "".
@@ -50,7 +48,9 @@ const char     *desk_app_id(void);
 // Texts that wait for Blood to ask for them: the oldest goes when there are too many.
 typedef struct { char *texts[BLOOD_DESKTOP_NOTIF_CLICK_CAP]; uint32_t count; } DeskQueue;
 void    desk_queue_push(DeskQueue *q, const char *text);
-int32_t desk_queue_pop(DeskQueue *q, uint64_t *out_token, uint64_t *out_len);
+// Reads what has come in and gives the oldest of 'q'. It never waits, so the window can ask at every turn: while the
+// connection is in use, or before the app has started, there is nothing.
+int32_t desk_poll(DeskQueue *q, uint64_t *out_token, uint64_t *out_len);
 
 // "file:///a%20b" for "/a b" and back. Free the answer. NULL for what isn't a file of this computer.
 char *desk_uri_of(const char *path);

@@ -20,8 +20,9 @@ priv const OPEN_FLAG_MULTI: u32 = 4u32
 
 priv const MAX_RESULT_BYTES: u64 = 16777216u64
 
-/// Low-level C ABI backing `Host.Live`.
-pub extern service DesktopSys {
+/// Low-level C ABI backing `Host.Live`. Any thread can call it: on Linux each dialog has a connection of its own and the
+/// rest is locked, and on a Mac what needs the main thread is sent there.
+pub shareable extern service DesktopSys {
     @target(os = "macos", os = "linux", os = "windows")
     fn open_files(
         title: [u8],

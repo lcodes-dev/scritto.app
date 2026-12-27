@@ -129,7 +129,7 @@ DBusConnection *desk_lock_app(void) {
 
 void desk_unlock_app(void) { pthread_mutex_unlock(&g_app_mu); }
 
-void desk_read_app(void) {
+static void read_app(void) {
     if (!g_app) return;
     dbus_connection_read_write(g_app, 0);
     for (DBusMessage *m; (m = dbus_connection_pop_message(g_app)); dbus_message_unref(m)) {
@@ -153,11 +153,17 @@ void desk_queue_push(DeskQueue *q, const char *text) {
     q->texts[q->count++] = copy;
 }
 
-int32_t desk_queue_pop(DeskQueue *q, uint64_t *out_token, uint64_t *out_len) {
-    if (q->count == 0u) return desk_result(NULL, 0u, out_token, out_len);
-    char *text = q->texts[0];
-    memmove(q->texts, q->texts + 1, --q->count * sizeof(q->texts[0]));
-    int32_t answer = desk_result(text, strlen(text), out_token, out_len);
+int32_t desk_poll(DeskQueue *q, uint64_t *out_token, uint64_t *out_len) {
+    char *text = NULL;
+    if (pthread_mutex_trylock(&g_app_mu) == 0) {
+        read_app();
+        if (q->count > 0u) {
+            text = q->texts[0];
+            memmove(q->texts, q->texts + 1, --q->count * sizeof(q->texts[0]));
+        }
+        pthread_mutex_unlock(&g_app_mu);
+    }
+    int32_t answer = desk_result(text, text ? strlen(text) : 0u, out_token, out_len);
     free(text);
     return answer;
 }

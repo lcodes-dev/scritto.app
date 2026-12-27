@@ -1,0 +1,67 @@
+/// The hint above a button that has no words, once the pointer has rested on it. `View.describe_hint` says what it is.
+namespace screens
+
+/// How long the pointer rests on a button before its hint shows, and for how long after a hint the next one shows at once.
+const HINT_DELAY_MS: u64 = 600
+const HINT_STAYS_WARM_MS: u64 = 400
+const HINT_FONT: ui.Font = ui.Font.sized(13.0, REGULAR)
+const HINT_HEIGHT: f32 = 26.0
+/// Between a hint and its button, and between it and the window's edges.
+const HINT_GAP: f32 = 6.0
+const HINT_MARGIN: f32 = 4.0
+
+pub struct Hint {
+    /// What the pointer is over, and since when.
+    pub over: ui.Id = ui.Id.none()
+    pub since: u64 = 0
+    pub is_warm_until: u64 = 0
+    /// Shown now, above `at`.
+    pub text: str = ""
+    pub at: ui.Rect = ui.Rect.zero()
+    /// A press put it away until the pointer goes somewhere else.
+    pub is_dismissed: bool = false
+}
+
+/// The next hint shows without waiting, for pictures.
+pub fn Hint.skip_wait(mut h: Hint) { h.is_warm_until = std.u64.MAX }
+
+/// Follows the pointer, and says whether the window has to be drawn again.
+fn Hint.follow(mut h: Hint, over: ui.Id, hint: str, at: ui.Rect, now: u64) -> bool {
+    let shown = h.text.clone()
+    if over != h.over {
+        if h.text != "" { h.is_warm_until = now + HINT_STAYS_WARM_MS }
+        h.over = over
+        h.since = now
+        h.text = ""
+        h.is_dismissed = false
+    }
+    if h.text == "" && hint != "" && !h.is_dismissed && (now < h.is_warm_until || now - h.since >= HINT_DELAY_MS) {
+        h.text = hint.clone()
+        h.at = at
+    }
+    h.text != shown
+}
+
+fn Hint.dismiss(mut h: Hint) {
+    h.text = ""
+    h.is_dismissed = true
+}
+
+/// Where a hint of `width` goes in a window: above the middle of its button, or under it when there is no room.
+fn hint_place(at: ui.Rect, width: f32, window: f32) -> (f32, f32) {
+    let above = at.y - HINT_GAP - HINT_HEIGHT
+    (std.num.max(std.num.min(at.x + (at.w - width) / 2.0, window - width - HINT_MARGIN), HINT_MARGIN), if above >= HINT_MARGIN { above } else { at.y + at.h + HINT_GAP })
+}
+
+/// Goes last in the window, over everything.
+fn hint(mut v: ui.View<Msg>, c: Palette, h: Hint) {
+    if h.text == "" { return }
+    let width = v.measure_text(h.text, HINT_FONT) + 16.0
+    let (left, top) = hint_place(h.at, width, v.width())
+    let cover = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(ui.Color.clear()) })
+    let style = v.style(ui.Style { bg: .Some(c.toast), radius: 5.0, shadow_blur: 8.0, shadow_dy: 2.0, shadow_alpha: 0.2 })
+    v.col("hint place", ui.Box { h: .Fill, pad: ui.Insets { left, right: 0.0, top, bottom: 0.0 }, style: cover }) { mut v =>
+        v.row("hint", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: HINT_HEIGHT }, align: .Center, justify: .Center, style }) { mut v => words(mut v, "text", h.text, Ink { size: 13.0, color: c.toast_foreground }) }
+        v.decorative()
+    }
+}

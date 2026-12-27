@@ -1,0 +1,20 @@
+namespace core
+
+test "a conversation that comes back from Later is announced" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            mail.db.run("UPDATE accounts SET sync_paused = 1", [])?
+            mail.do_it(.PutConversationOff { conversation: dinner, until: unix_now() + 1, time_label: "soon" })?
+            assert mail.inbox_subjects()? == ""
+            let profile = mail.profile()
+            let seen = News.latest(.Changes)
+            scope {
+                let working = fork { work_in_background(profile) }
+                defer working.cancel()
+                assert News.wait_past(.Changes, seen, 10 * connection.SECOND) == seen + 1
+            }
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
