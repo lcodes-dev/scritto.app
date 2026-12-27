@@ -13,7 +13,7 @@ pub struct DayAndTime {
 
 /// The places a day or a time is picked in.
 @derive(Copy, Eq)
-pub enum Picker { NewEvent, TodoDay, TodoReminder }
+pub enum Picker { NewEvent, TodoDay, TodoReminder, EventDay, EventStarts, EventEnds }
 
 @derive(Copy)
 pub enum PickMsg { ShowMonth(i64), Day(std.time.Date), LaterBy { minutes: i64 } }
@@ -31,7 +31,7 @@ fn day_and_time_picker(mut v: ui.View<Msg>, look: Look, picked: DayAndTime, toda
     day_picker(mut v, look, "day of $label", picked, today, picker)
     v.row("time of $label", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 4.0, right: 4.0, top: 4.0, bottom: 0.0 } }) { mut v =>
         words(mut v, "at", "At", Ink { size: 13.0, color: look.colors.muted_foreground })
-        time_picker(mut v, look, picked.minutes, picker)
+        clock(mut v, look, picked.minutes, picker, Ink { size: 14.0, color: look.colors.foreground })
         push_apart(mut v, "middle")
         if picked.day is .Some(_) { button(mut v, look, "take", label, ButtonParts { look: .Confirm }, move take) }
     }
@@ -81,22 +81,29 @@ fn month_button(mut v: ui.View<Msg>, look: Look, name: str, label: str, move msg
 }
 
 /// Hours, minutes and half of the day. A click moves one on, by a quarter for the minutes.
-fn time_picker(mut v: ui.View<Msg>, look: Look, minutes: i64, picker: Picker) {
+fn clock(mut v: ui.View<Msg>, look: Look, minutes: i64, picker: Picker, ink: Ink) {
     let c = look.colors
     let style = bordered(mut v, c.card, c.border, RADIUS)
-    let hour = minutes / 60
-    let minute = minutes % 60
-    v.row("clock", ui.Box { w: .Hug, align: .Center, pad: ui.Insets.xy(9.0, 7.0), style }) { mut v =>
-        time_part(mut v, c, "hour", "${(hour + 11) % 12 + 1}", .Pick(picker, .LaterBy { minutes: 60 }))
-        v.row("colon", ui.Box { w: .Hug, pad: ui.Insets.xy(1.0, 0.0) }) { mut v => words(mut v, "text", ":", Ink { size: 14.0, color: c.muted_foreground }) }
-        time_part(mut v, c, "minute", if minute < 10 { "0$minute" } else { "$minute" }, .Pick(picker, .LaterBy { minutes: 15 }))
-        v.spacer("space", .Fixed { pt: 4.0 }, .Fixed { pt: 1.0 })
-        time_part(mut v, c, "half", if hour < 12 { "AM" } else { "PM" }, .Pick(picker, .LaterBy { minutes: 720 }))
+    let part = v.style(row_style(c.card, c.hover, 4.0))
+    let parts = clock_parts(minutes)
+    v.row(if picker == .EventEnds { "ends" } else { "clock" }, ui.Box { w: .Hug, h: .Fixed { pt: ink.size + 16.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
+        for i in 0..3u64 {
+            if i == 1 { v.row("colon", ui.Box { w: .Hug, pad: ui.Insets.xy(1.0, 0.0) }) { mut v => words(mut v, "text", ":", Ink { color: c.muted_foreground, ..ink }) } }
+            if i == 2 { v.spacer("space", .Fixed { pt: 4.0 }, .Fixed { pt: 1.0 }) }
+            v.row_at("part", i, ui.Box { w: .Hug, pad: ui.Insets.xy(2.0, 0.0), style: part }) { mut v => words(mut v, "text", parts[i], Ink { color: c.foreground, ..ink }) }
+            v.on_click(.Pick(picker, .LaterBy { minutes: if i == 0 { 60 } else if i == 1 { 15 } else { 720 } }))
+        }
     }
 }
 
-fn time_part(mut v: ui.View<Msg>, c: Palette, key: str, text: str, move msg: Msg) {
-    let style = v.style(row_style(c.card, c.hover, 4.0))
-    v.row(key, ui.Box { w: .Hug, pad: ui.Insets.xy(2.0, 0.0), style }) { mut v => words(mut v, "text", text, Ink { size: 14.0, color: c.foreground }) }
-    v.on_click(move msg)
+/// "3", "45" and "PM".
+fn clock_parts(minutes: i64) -> [str; 3] {
+    let hour = minutes / 60
+    ["${(hour + 11) % 12 + 1}", clock_text(minutes % 60)[3..5].clone(), if hour < 12 { "AM" } else { "PM" }]
+}
+
+fn clock_width(mut v: ui.View<Msg>, minutes: i64, ink: Ink) -> f32 {
+    let width: f32 = 18.0 + 12.0 + 2.0 + 4.0
+    for text in clock_parts(minutes) { width += v.measure_text(text, ui.Font.sized(ink.size, ink.face)) }
+    width + v.measure_text(":", ui.Font.sized(ink.size, ink.face))
 }

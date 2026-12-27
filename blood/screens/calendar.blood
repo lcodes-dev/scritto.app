@@ -1,0 +1,198 @@
+/// The Calendar: a week of hours or a month of days over the whole width, and over it the picked event.
+namespace screens
+
+pub struct CalendarPage {
+    pub screen: core.CalendarScreen
+    pub is_month: bool = false
+    pub open: Option<OpenEvent> = .None
+    /// The call that was just joined, while Scritto asks whether to take notes for it.
+    pub joined: Option<core.ShownEvent> = .None
+    pub always_takes_notes: bool = false
+    /// Where the pointer went down on an empty part of a day, and the event that a drag from there marks out.
+    pub pressed: Option<PressedHour> = .None
+    pub draft: Option<EventDraft> = .None
+    /// Whether the hours were scrolled to the morning.
+    pub is_at_morning: bool = false
+}
+
+pub enum CalendarMsg {
+    ShowDay(str), ShowMonth(bool), ShowWeekOf(str), ShowCalendar { calendar_id: str, is_shown: bool }, SetShowsTodos(bool), SetShowsReminders(bool)
+    OnHours { day: str, pointer: emailview.Pointer }, NewEvent { day: str, starts: str }
+    CloseEvent, InTitle(richtextview.Act), InNotes(richtextview.Act), ToggleAllDay, SetCalendar(str), SetAlert(Option<i64>)
+    AddFound(str), IgnoreFound(str), Join(core.ShownEvent), NotNow, StartNote(str), ToggleAlwaysTakesNotes
+    AcceptOffer(str), DeclineOffer(str), RemoveAccount(str), RemoveCalendar(str), SignInToGoogle, AddCalendarAccount(str), AddCalendarHere
+}
+
+/// Changes what the window can change by itself. The rest waits for the core.
+fn CalendarPage.on(mut p: CalendarPage, move msg: CalendarMsg) {
+    match move msg {
+        .OnHours { day, pointer } => p.point(day, pointer)
+        .CloseEvent => p.open = .None
+        .NotNow | .StartNote(_) => p.joined = .None
+        .ToggleAlwaysTakesNotes => p.always_takes_notes = !p.always_takes_notes
+        .Join(event) => p.joined = .Some(event.clone())
+        what => if move std.mem.take(mut p.open) is .Some(open) {
+            open.on(what)
+            p.open = .Some(move open)
+        }
+    }
+}
+
+fn calendar_page(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let page = s.calendar
+    let screen = page.screen
+    let style = v.style(ui.Style { bg: .Some(c.card) })
+    v.col("calendar", ui.Box { h: .Fill }) { mut v =>
+        page_header(mut v, look, screen.title, "") { mut v =>
+            button(mut v, look, "today", "Today", ButtonParts { is_on_page: true }, .InCalendar(.ShowDay(screen.today.clone())))
+            button(mut v, look, "previous", "Previous", ButtonParts { icon: "back", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.previous_day.clone())))
+            button(mut v, look, "next", "Next", ButtonParts { icon: "next", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.next_day.clone())))
+            view_toggle(mut v, c, page.is_month)
+            v.row("calendars", ui.Box { w: .Hug }) { mut v =>
+                calendars_button(mut v, look, screen.calendars, s.menu == .Calendars)
+                if s.menu == .Calendars { calendars_menu(mut v, look, screen) }
+            }
+            button(mut v, look, "event", "Event", ButtonParts { icon: "add", look: .Primary, is_on_page: true }, .InCalendar(.NewEvent { day: screen.today.clone(), starts: "09:00" }))
+        }
+        for offer in screen.calendar_offers { calendar_offer(mut v, look, offer) }
+        v.stack("content", ui.Box { h: .Fill, style }) { mut v =>
+            v.col("grid", ui.Box { h: .Fill }) { mut v =>
+                if page.is_month { month_grid(mut v, c, screen.days) } else { week_grid(mut v, s) }
+                for account in screen.calendar_accounts {
+                    if account.sync_problem is .Some(problem) {
+                        line(mut v, "line ${account.calendar_account_id}", c.border)
+                        v.row(account.calendar_account_id, ui.Box { pad: ui.Insets.xy(16.0, 6.0) }) { mut v => paragraph(mut v, "problem", "${account.user_name}: $problem", Ink { size: 11.5, color: c.destructive }) }
+                    }
+                }
+            }
+            if page.joined is .Some(event) { take_notes_card(mut v, look, event.event_id, page.always_takes_notes) }
+            if page.open is .Some(open) { event_panel(mut v, s, open) }
+        }
+    }
+}
+
+/// Week or Month.
+fn view_toggle(mut v: ui.View<Msg>, c: Palette, is_month: bool) {
+    let style = bordered(mut v, c.card, c.border, RADIUS)
+    v.row("view", ui.Box { w: .Hug, pad: ui.Insets.all(3.0), style }) { mut v =>
+        for (name, is_chosen) in [("Week", !is_month), ("Month", is_month)] {
+            let base = row_style(c.card, c.hover, 6.0)
+            let chosen = tint(c.card, c.selected)
+            let choice = v.style(if is_chosen { ui.Style { bg: .Some(chosen), hover_bg: .Some(chosen), ..base } } else { base })
+            v.row(name, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: choice }) { mut v =>
+                words(mut v, "text", name, Ink { size: 12.5, color: c.foreground, face: if is_chosen { SEMIBOLD } else { REGULAR } })
+            }
+            v.on_click(.InCalendar(.ShowMonth(name == "Month")))
+            v.describe_click_label("$name view")
+        }
+    }
+}
+
+/// Opens the calendars' menu. It has the colors of the first four that show.
+fn calendars_button(mut v: ui.View<Msg>, look: Look, calendars: [core.CalendarChoice], is_open: bool) {
+    let c = look.colors
+    let colors = [color_from(choice.colour) for choice in calendars if choice.is_shown]
+    let count = std.num.min(colors.len(), 4)
+    let base = row_style(c.card, c.hover, RADIUS)
+    let style = v.style(ui.Style { bg: if is_open { base.hover_bg } else { .Some(c.card) }, border: .Some(c.border), border_w: 1.0, ..base })
+    v.row("button", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
+        if count > 0 {
+            let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+            v.stack("colors", ui.Box { w: .Fixed { pt: 4.0 + 6.0 * count.to_f32() }, h: .Fixed { pt: 10.0 }, style: clear }) { mut v =>
+                for i in 0..count {
+                    let x = 6.0 * i.to_f32()
+                    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, 0.0, 10.0, 10.0), fill: c.card, radius: 5.0 })
+                    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x + 1.0, 1.0, 8.0, 8.0), fill: colors[i], radius: 4.0 })
+                }
+            }
+        }
+        words(mut v, "text", "Calendars", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+        icon(mut v, look, "icon", "chevronDown", 13.0, c.foreground)
+    }
+    v.on_click(.OpenMenu(.Calendars))
+    v.describe_click_label("Calendars")
+}
+
+/// Which calendars show, what else shows, and adding a calendar.
+fn calendars_menu(mut v: ui.View<Msg>, look: Look, screen: core.CalendarScreen) {
+    let c = look.colors
+    menu(mut v, look, "menu", MenuPlace { width: 280.0, down: 34.0, is_to_left: true }) { mut v =>
+        for choice in screen.calendars {
+            let color = color_from(choice.colour)
+            v.row(choice.calendar_id, ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.all(4.0) }) { mut v =>
+                tick_box(mut v, look, 14.0, choice.is_shown, color, color, c.primary_foreground)
+                v.col("names", ui.Box {}) { mut v =>
+                    words_filling(mut v, "name", choice.name, Ink { size: 12.5, color: c.foreground })
+                    words_filling(mut v, "detail", choice.detail, Ink { size: 11.0, color: c.faint })
+                }
+            }
+            v.on_click(.InCalendar(.ShowCalendar { calendar_id: choice.calendar_id.clone(), is_shown: !choice.is_shown }))
+            v.describe_click_label("Show ${choice.name}")
+        }
+        menu_divider(mut v, look, "above what else")
+        menu_action(mut v, look, "To-dos with a date", if screen.shows_todos { "done" } else { "" }, .InCalendar(.SetShowsTodos(!screen.shows_todos)))
+        menu_action(mut v, look, "Reminders", if screen.shows_reminders { "done" } else { "" }, .InCalendar(.SetShowsReminders(!screen.shows_reminders)))
+        menu_divider(mut v, look, "above adding")
+        menu_action(mut v, look, "Add a calendar…", "add", .OpenDialog(.AddCalendar))
+    }
+}
+
+/// A row of a menu with an icon and a name in the middle.
+fn menu_action(mut v: ui.View<Msg>, look: Look, name: str, icon_name: str, move msg: Msg) {
+    let c = look.colors
+    let style = v.style(row_style(c.card, c.hover, 6.0))
+    v.row(name, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, gap: 8.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
+        v.row("icon", ui.Box { w: .Fixed { pt: 16.0 } }) { mut v => if icon_name != "" { icon(mut v, look, "icon", icon_name, 14.0, c.foreground) } }
+        words(mut v, "name", name, Ink { size: 13.0, color: c.foreground })
+    }
+    v.on_click(move msg)
+    v.describe_click_label(name)
+}
+
+/// Offers the calendar of a mail account.
+fn calendar_offer(mut v: ui.View<Msg>, look: Look, offer: core.CalendarOffer) {
+    let c = look.colors
+    let is_icloud = offer.provider == "icloud"
+    let style = v.style(ui.Style { bg: .Some(c.card) })
+    v.col("offer ${offer.account_id}", ui.Box { style }) { mut v =>
+        line(mut v, "line", c.border)
+        v.row("offer", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+            icon(mut v, look, "icon", "calendar", 15.0, c.muted_foreground)
+            v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+                words_filling(mut v, "question", "Bring in the ${if is_icloud { "iCloud" } else { "Google" }} calendar of ${offer.email_address}?", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+                words_filling(mut v, "how", if is_icloud { "It uses the password your mail already has." } else { "Google asks once to let Scritto see your calendar. Your mail stays as it is." }, Ink { size: 12.0, color: c.muted_foreground })
+            }
+            button(mut v, look, "no", "Not now", ButtonParts { look: .Quiet }, .InCalendar(.DeclineOffer(offer.account_id.clone())))
+            button(mut v, look, "yes", "Add calendar", ButtonParts { look: .Primary }, .InCalendar(.AcceptOffer(offer.account_id.clone())))
+        }
+    }
+}
+
+/// The look of what lies over a page: a panel or a dialog.
+fn floating(c: Palette, radius: f32) -> ui.Style {
+    ui.Style { overlay: true, bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius, shadow_blur: 28.0, shadow_dy: 12.0, shadow_alpha: 0.18 }
+}
+
+/// After Join: start the call's notes, or not now.
+fn take_notes_card(mut v: ui.View<Msg>, look: Look, event_id: str, always: bool) {
+    let c = look.colors
+    let style = v.style(floating(c, CARD_RADIUS))
+    v.col("take notes place", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets.all(20.0) }) { mut v =>
+        v.col("take notes", ui.Box { w: .Fixed { pt: 340.0 }, gap: 10.0, pad: ui.Insets.all(17.0), style }) { mut v =>
+            v.row("title", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                icon(mut v, look, "icon", "note", 15.0, c.foreground)
+                words_filling(mut v, "text", "Take notes for this call?", Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
+            }
+            paragraph(mut v, "about", "Starts a note with the agenda from the invite, linked to the call and its email.", Ink { size: 12.5, color: c.muted_foreground })
+            line(mut v, "line", c.border)
+            v.row("answers", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                small_switch(mut v, c, "Always for calls I join", always, .InCalendar(.ToggleAlwaysTakesNotes))
+                paragraph(mut v, "always", "Always for calls I join", Ink { size: 12.0, color: c.muted_foreground })
+                button(mut v, look, "no", "Not now", ButtonParts { look: .Quiet }, .InCalendar(.NotNow))
+                button(mut v, look, "yes", "Start note", ButtonParts { look: .Primary }, .InCalendar(.StartNote(event_id.clone())))
+            }
+        }
+    }
+}

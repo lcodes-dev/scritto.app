@@ -9,6 +9,7 @@ pub struct Look {
     /// The placeholder, finished tasks and the boxes of open ones.
     pub muted: ui.Color
     pub link: ui.Color
+    pub underlines_links: bool = true
     pub caret: ui.Color
     pub selection: ui.Color
     /// The selection while the person is somewhere else.

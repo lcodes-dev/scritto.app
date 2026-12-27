@@ -1,0 +1,311 @@
+/// The Calendar's grids: a week of hours with its events, to-dos, reminders and the meetings found in emails, or a month
+/// of days.
+namespace screens
+
+const HOUR_HEIGHT: f32 = 48.0
+const MINUTE_HEIGHT: f32 = HOUR_HEIGHT / 60.0
+const HOURS_WIDTH: f32 = 48.0
+/// The first hour that shows.
+const MORNING: f32 = 7.0
+const EVENTS_IN_MONTH_DAY: u64 = 3
+/// A drag marks out quarters of an hour.
+const DRAFT_STEP: i64 = 15
+const DAY_MINUTES: i64 = 1440
+
+/// Where the pointer went down on a day.
+pub struct PressedHour { pub day: str, pub y: f32 }
+
+/// An event that a drag marks out, in minutes since midnight.
+pub struct EventDraft { pub day: str, pub starts: i64, pub ends: i64 }
+
+/// The quarters of an hour from one minute to another, in either order.
+fn EventDraft.between(day: str, from: i64, to: i64) -> EventDraft {
+    let low = std.num.max(std.num.min(from, to), 0)
+    let high = std.num.min(std.num.max(from, to), DAY_MINUTES)
+    let starts = std.num.min(low / DRAFT_STEP * DRAFT_STEP, DAY_MINUTES - DRAFT_STEP)
+    EventDraft { day: day.clone(), starts, ends: std.num.max((high + DRAFT_STEP - 1) / DRAFT_STEP * DRAFT_STEP, starts + DRAFT_STEP) }
+}
+
+fn clock_text(minute: i64) -> str { core.ClockTime { hour: minute / 60, minute: minute % 60 }.text() }
+
+/// The pointer on an empty part of a day: a click adds an event of an hour there, and a drag marks one out.
+fn CalendarPage.point(mut p: CalendarPage, day: str, pointer: emailview.Pointer) {
+    match pointer {
+        .Press { y, .. } => p.pressed = .Some(PressedHour { day: day.clone(), y })
+        .Drag { y, .. } => if p.pressed is .Some(from) {
+            // Within a few points of the press it is still a click.
+            if p.draft is .Some(_) || (y - from.y).abs() > 4.0 { p.draft = .Some(EventDraft.between(from.day, minute_at(from.y), minute_at(y))) }
+        }
+        .Release { .. } => {
+            p.pressed = .None
+            p.draft = .None
+        }
+    }
+}
+
+fn minute_at(y: f32) -> i64 { (y / MINUTE_HEIGHT).to_i64() }
+
+/// Where the hours of the week are, to scroll them.
+fn hours_id() -> ui.Id { id_of(["window", "beside", "page", "calendar", "content", "grid", "hours"]) }
+
+fn week_grid(mut v: ui.View<Msg>, s: State) {
+    let c = s.look.colors
+    let days = s.calendar.screen.days
+    let width = (page_width(mut v) - HOURS_WIDTH) / 7.0
+    days_row(mut v, c, "days", width, days) { mut v, day =>
+        let style = v.style(ui.Style { bg: .Some(if day.is_today { c.primary } else { ui.Color.clear() }), radius: 14.0 })
+        v.col("names", ui.Box { h: .Fill, align: .Center, gap: 1.0, pad: ui.Insets.xy(0.0, 6.0), style: today_style(mut v, c, day) }) { mut v =>
+            words(mut v, "weekday", day.weekday_label, Ink { size: 11.0, color: if day.is_today { c.foreground } else { c.muted_foreground }, face: if day.is_today { SEMIBOLD } else { REGULAR } })
+            v.row("number", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v =>
+                words(mut v, "text", day.number_label, Ink { size: 15.0, color: if day.is_today { c.primary_foreground } else { c.foreground }, face: SEMIBOLD })
+            }
+        }
+    }
+    line(mut v, "line under days", c.border)
+    if days.any({ day => day.all_day_events.len() > 0 || day.todos.len() > 0 }) {
+        days_row(mut v, c, "all day", width, days) { mut v, day =>
+            v.col("events", ui.Box { gap: 2.0, pad: ui.Insets.all(2.0) }) { mut v =>
+                for event in day.all_day_events { all_day_event(mut v, c, event) }
+                if day.todos.len() > 0 { todos_of_day(mut v, c, day) }
+            }
+        }
+        line(mut v, "line under all day", c.border)
+    }
+    v.scroll("hours", ui.Box { h: .Fill }) { mut v =>
+        v.row("day", ui.Box { h: .Fixed { pt: 24.0 * HOUR_HEIGHT } }) { mut v =>
+            v.col("clock", ui.Box { w: .Fixed { pt: HOURS_WIDTH }, pad: ui.Insets { left: 0.0, right: 6.0, top: HOUR_HEIGHT - 7.0, bottom: 0.0 } }) { mut v =>
+                for hour in 1..24u64 { v.row_at("hour", hour, ui.Box { h: .Fixed { pt: HOUR_HEIGHT }, justify: .End }) { mut v => words(mut v, "text", clock_text(hour.to_i64() * 60), Ink { size: 10.5, color: c.faint }) } }
+            }
+            for day in days { day_column(mut v, s, day, width) }
+        }
+    }
+}
+
+/// The background of today's column.
+fn today_style(mut v: ui.View<Msg>, c: Palette, day: core.CalendarDay) -> ui.StyleId { v.style(ui.Style { bg: .Some(if day.is_today { c.muted } else { ui.Color.clear() }) }) }
+
+/// Something above each day's column.
+@inline
+fn days_row(mut v: ui.View<Msg>, c: Palette, key: str, width: f32, days: [core.CalendarDay], inside: |mut ui.View<Msg>, core.CalendarDay| -> ()) {
+    let clear = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    v.row(key, ui.Box { pad: ui.Insets { left: HOURS_WIDTH, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+        for day in days {
+            v.stack(day.day, ui.Box { w: .Fixed { pt: width }, h: .Fill, pad: BESIDE_LINE, style: clear }) { mut v =>
+                line_on_left(mut v, c)
+                inside(mut v, day)
+            }
+        }
+    }
+}
+
+const BESIDE_LINE: ui.Insets = ui.Insets { left: 1.0, right: 0.0, top: 0.0, bottom: 0.0 }
+
+/// The line on the left of a day, whose things go beside it.
+fn line_on_left(mut v: ui.View<Msg>, c: Palette) { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 1.0, 24.0 * HOUR_HEIGHT), fill: c.border }) }
+
+fn todos_of_day(mut v: ui.View<Msg>, c: Palette, day: core.CalendarDay) {
+    let label = counted(day.todos.len(), "to-do")
+    let style = v.style(row_style(c.card, c.hover, 4.0))
+    let ring = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(c.faint), border_w: 1.5, radius: 5.0 })
+    v.row("to-dos", ui.Box { w: .Hug, gap: 4.0, align: .Center, pad: ui.Insets.xy(4.0, 2.0), style }) { mut v =>
+        v.rect("ring", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 }, style: ring })
+        words(mut v, "text", label, Ink { size: 11.5, color: c.muted_foreground })
+    }
+    v.on_click(.GoTo(.Todo))
+    v.describe_click_label("$label on ${day.weekday_label} ${day.number_label}")
+}
+
+fn all_day_event(mut v: ui.View<Msg>, c: Palette, event: core.ShownEvent) {
+    let style = v.style(ui.Style { bg: .Some(tint(c.card, color_from(event.colour).with_alpha(0.2))), radius: 4.0 })
+    v.row(event.event_id, ui.Box { pad: ui.Insets.xy(6.0, 2.0), style }) { mut v => words_filling(mut v, "title", event.title, Ink { size: 11.5, color: c.foreground, face: MEDIUM }) }
+    v.on_click(.OpenEvent(event.event_id.clone()))
+    v.describe_click_label("${event.title}, all day")
+}
+
+/// Something `top` points from midnight, on a part of a day's column that starts `left` points from its left.
+@inline
+fn on_day(mut v: ui.View<Msg>, key: str, top: f32, left: f32, width: f32, inside: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { pad: ui.Insets { left, right: 0.0, top, bottom: 0.0 } }) { mut v => v.row("place", ui.Box { w: .Fixed { pt: width } }) { mut v => inside(mut v) } }
+}
+
+fn day_column(mut v: ui.View<Msg>, s: State, day: core.CalendarDay, width: f32) {
+    let c = s.look.colors
+    let under = if day.is_today { c.muted } else { c.card }
+    let inside = width - 1.0
+    v.stack(day.day, ui.Box { w: .Fixed { pt: width }, h: .Fill, pad: BESIDE_LINE, style: today_style(mut v, c, day) }) { mut v =>
+        line_on_left(mut v, c)
+        let hour_style = v.style(row_style(under, c.hover, 0.0))
+        v.col("hours", ui.Box {}) { mut v =>
+            for hour in 0..24u64 { v.col_at("hour", hour, ui.Box { h: .Fixed { pt: HOUR_HEIGHT }, style: hour_style }) { mut v => line(mut v, "line", c.border) } }
+        }
+        let is_pressed = s.calendar.pressed is .Some(_)
+        v.on_input { move e =>
+            match emailview.pointer_of(e) {
+                .Some(pointer) => if is_pressed || !(pointer is .Drag { .. }) { .Send(.InCalendar(.OnHours { day: day.day.clone(), pointer })) } else { .Pass }
+                .None => .Pass
+            }
+        }
+        for event in day.timed_events {
+            let lanes = std.num.max(event.lane_count, 1).to_f32()
+            let is_picked = s.calendar.open is .Some(open) && open.detail.event_id == event.event_id
+            on_day(mut v, event.event_id, event.top_minute.to_f32() * MINUTE_HEIGHT + 1.0, inside * event.lane.to_f32() / lanes, inside * (1.0 / lanes - 0.01)) { mut v => timed_event(mut v, s.look, event, under, is_picked) }
+        }
+        for meeting in day.found_in_mail {
+            on_day(mut v, meeting.invitation_id, meeting.top_minute.to_f32() * MINUTE_HEIGHT + 1.0, 2.0, inside - 4.0) { mut v => found_meeting(mut v, s.look, meeting, inside - 4.0) }
+        }
+        for reminder in day.reminders {
+            on_day(mut v, "reminder ${reminder.todo_id}", reminder.minute.to_f32() * MINUTE_HEIGHT - 8.0, 2.0, inside - 4.0) { mut v => reminder_on_day(mut v, s.look, reminder) }
+        }
+        if s.calendar.draft is .Some(draft) && draft.day == day.day {
+            on_day(mut v, "draft", draft.starts.to_f32() * MINUTE_HEIGHT + 1.0, 2.0, inside - 4.0) { mut v => draft_block(mut v, c, draft, under) }
+        }
+        if day.now_minute is .Some(minute) {
+            on_day(mut v, "now", minute.to_f32() * MINUTE_HEIGHT - 3.0, 0.0, inside) { mut v => now_line(mut v, c, inside) }
+        }
+    }
+}
+
+/// The red line where the day is now.
+fn now_line(mut v: ui.View<Msg>, c: Palette, width: f32) {
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    v.stack("line", ui.Box { h: .Fixed { pt: 8.0 }, style }) { mut v =>
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, 3.0, width, 2.0), fill: c.destructive })
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(-4.0, 0.0, 8.0, 8.0), fill: c.destructive, radius: 4.0 })
+    }
+}
+
+fn timed_event(mut v: ui.View<Msg>, look: Look, event: core.ShownEvent, under: ui.Color, is_picked: bool) {
+    let c = look.colors
+    let color = color_from(event.colour)
+    let minutes = event.bottom_minute - event.top_minute
+    let height = std.num.max(minutes.to_f32() * MINUTE_HEIGHT - 2.0, 16.0)
+    let share: f32 = if is_picked { 0.25 } else { 0.13 }
+    let style = v.style(ui.Style { bg: .Some(tint(under, color.with_alpha(share))), hover_opacity: .Some(0.9), radius: 6.0, clip_children: true })
+    v.stack("event", ui.Box { h: .Fixed { pt: height }, style }) { mut v =>
+        // The hours' lines show through.
+        let line_color = tint(c.border, color.with_alpha(share))
+        for hour in event.top_minute / 60 + 1..(event.bottom_minute + 59) / 60 {
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, (hour * 60 - event.top_minute).to_f32() * MINUTE_HEIGHT - 1.0, 400.0, 1.0), fill: line_color })
+        }
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 3.0, height), fill: color })
+        v.col("words", ui.Box { pad: ui.Insets.xy(6.0, 2.0) }) { mut v =>
+            v.row("title", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                words_filling(mut v, "text", event.title, Ink { size: 11.5, color: c.foreground, face: SEMIBOLD })
+                if event.is_from_email { icon(mut v, look, "email", "mail", 10.0, c.muted_foreground) }
+                if event.repeats { icon(mut v, look, "repeats", "repeat", 10.0, c.muted_foreground) }
+            }
+            if height > 30.0 {
+                v.row("detail", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                    words_filling(mut v, "text", joined(event.time_label, event.location), Ink { size: 10.5, color: c.muted_foreground })
+                    if event.is_starting && event.join_address is .Some(_) { join_label(mut v, c, event) }
+                }
+            }
+        }
+    }
+    v.on_click(.OpenEvent(event.event_id.clone()))
+    v.describe_click_label(if event.location == "" { "${event.title}, ${event.time_label}" } else { "${event.title}, ${event.time_label}, ${event.location}" })
+}
+
+fn join_label(mut v: ui.View<Msg>, c: Palette, event: core.ShownEvent) {
+    let style = v.style(ui.Style { bg: .Some(c.primary), hover_opacity: .Some(0.9), radius: 5.0 })
+    v.row("join", ui.Box { w: .Hug, pad: ui.Insets.xy(6.0, 1.0), style }) { mut v => words(mut v, "text", "Join", Ink { size: 10.5, color: c.primary_foreground, face: SEMIBOLD }) }
+    v.on_click(.InCalendar(.Join(event.clone())))
+    v.describe_click_label("Join ${event.title}")
+}
+
+/// A meeting that an email invites to, with a dashed border where it would go.
+fn found_meeting(mut v: ui.View<Msg>, look: Look, meeting: core.FoundMeeting, width: f32) {
+    let c = look.colors
+    let height = std.num.max((meeting.bottom_minute - meeting.top_minute).to_f32() * MINUTE_HEIGHT - 2.0, 52.0)
+    let style = v.style(ui.Style { bg: .Some(c.card), radius: 6.0, clip_children: true })
+    v.stack("meeting", ui.Box { h: .Fixed { pt: height }, style }) { mut v =>
+        v.col("words", ui.Box { h: .Fill, gap: 2.0, pad: ui.Insets.xy(7.0, 5.0) }) { mut v =>
+            v.row("from", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                icon(mut v, look, "icon", "mail", 10.0, c.primary)
+                words_filling(mut v, "text", "From ${meeting.sender_name}", Ink { size: 10.5, color: c.primary })
+            }
+            words_filling(mut v, "title", meeting.title, Ink { size: 11.5, color: c.foreground, face: SEMIBOLD })
+            words_filling(mut v, "detail", joined(meeting.time_label, meeting.location), Ink { size: 10.5, color: c.muted_foreground })
+            push_apart(mut v, "middle")
+            v.row("answers", ui.Box { gap: 4.0 }) { mut v =>
+                button(mut v, look, "add", "Add", ButtonParts { look: .Primary, name: "Add ${meeting.title} to the calendar" }, .InCalendar(.AddFound(meeting.invitation_id.clone())))
+                button(mut v, look, "ignore", "Ignore", ButtonParts { look: .Quiet }, .InCalendar(.IgnoreFound(meeting.invitation_id.clone())))
+            }
+        }
+        dashed_border(mut v, width, height, 6.0, tint(c.card, c.primary.with_alpha(0.6)))
+    }
+}
+
+fn reminder_on_day(mut v: ui.View<Msg>, look: Look, reminder: core.DayReminder) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.warn_soft), radius: 8.0 })
+    v.row("reminder", ui.Box { gap: 4.0, align: .Center, pad: ui.Insets.xy(6.0, 1.0), style }) { mut v =>
+        icon(mut v, look, "icon", "bell", 11.0, c.warn)
+        words_filling(mut v, "text", "${reminder.time_label} ${reminder.title}", Ink { size: 10.5, color: c.warn, face: MEDIUM })
+    }
+    v.on_click(.OpenTodo(reminder.todo_id.clone()))
+    v.describe_click_label("Reminder: ${reminder.title}, ${reminder.time_label}")
+}
+
+/// The event that a drag marks out.
+fn draft_block(mut v: ui.View<Msg>, c: Palette, draft: EventDraft, under: ui.Color) {
+    let style = bordered(mut v, tint(under, c.primary.with_alpha(0.15)), c.primary, 6.0)
+    v.col("event", ui.Box { h: .Fixed { pt: (draft.ends - draft.starts).to_f32() * MINUTE_HEIGHT - 2.0 }, pad: ui.Insets.xy(7.0, 3.0), style }) { mut v =>
+        words_filling(mut v, "title", "New event", Ink { size: 11.5, color: c.foreground, face: SEMIBOLD })
+        words_filling(mut v, "time", "${clock_text(draft.starts)} – ${clock_text(draft.ends)}", Ink { size: 10.5, color: c.muted_foreground })
+    }
+}
+
+fn month_grid(mut v: ui.View<Msg>, c: Palette, days: [core.CalendarDay]) {
+    v.row("weekdays", ui.Box { pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
+        for i in 0..std.num.min(days.len(), 7) { v.row_at("weekday", i, ui.Box { justify: .Center }) { mut v => words(mut v, "text", days[i].weekday_label, Ink { size: 11.0, color: c.faint }) } }
+    }
+    line(mut v, "line under weekdays", c.border)
+    for week in 0..days.len() / 7 {
+        v.row_at("week", week, ui.Box { h: .Fill }) { mut v =>
+            for i in 0..7u64 { month_day(mut v, c, days[week * 7 + i], i == 0) }
+        }
+        line(mut v, "line under $week", c.border)
+    }
+}
+
+/// A day of the month: its number and its first events and to-dos. A press opens its week.
+fn month_day(mut v: ui.View<Msg>, c: Palette, day: core.CalendarDay, is_first: bool) {
+    let count = day.all_day_events.len() + day.timed_events.len()
+    let under = if day.is_today { c.muted } else { c.card }
+    let style = v.style(row_style(under, c.hover, 0.0))
+    let circle = v.style(ui.Style { bg: .Some(if day.is_today { c.primary } else { ui.Color.clear() }), radius: 12.0 })
+    let color = if day.is_today { c.primary_foreground } else if day.is_in_month { c.foreground } else { c.faint }
+    let today = today_style(mut v, c, day)
+    v.stack(day.day, ui.Box { h: .Fill, pad: if is_first { ui.Insets.zero() } else { BESIDE_LINE }, style: today }) { mut v =>
+        if !is_first { line_on_left(mut v, c) }
+        v.col("inside", ui.Box { h: .Fill, justify: .Center, gap: 2.0, pad: ui.Insets.all(4.0), style }) { mut v =>
+            v.row("number", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style: circle }) { mut v => words(mut v, "text", day.number_label, Ink { size: 12.0, color, face: MEDIUM }) }
+            let left = EVENTS_IN_MONTH_DAY
+            for events in [day.all_day_events.clone(), day.timed_events.clone()] {
+                for event in events {
+                    if left == 0 { break }
+                    left -= 1
+                    month_line(mut v, event.event_id, event.title, c.foreground) { mut v => dot(mut v, "dot", 6.0, color_from(event.colour)) }
+                }
+            }
+            for todo in day.todos {
+                if left == 0 { break }
+                left -= 1
+                let ring = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(color_from(todo.colour)), border_w: 1.0, radius: 3.0 })
+                month_line(mut v, todo.todo_id, todo.title, c.muted_foreground) { mut v => v.rect("ring", ui.Box { w: .Fixed { pt: 6.0 }, h: .Fixed { pt: 6.0 }, style: ring }) }
+            }
+            if count + day.todos.len() > EVENTS_IN_MONTH_DAY { words(mut v, "more", "${count + day.todos.len() - EVENTS_IN_MONTH_DAY} more", Ink { size: 10.5, color: c.faint }) }
+        }
+        v.on_click(.InCalendar(.ShowWeekOf(day.day.clone())))
+        v.describe_click_label("${day.weekday_label} ${day.number_label}, ${counted(count, "event")}")
+    }
+}
+
+@inline
+fn month_line(mut v: ui.View<Msg>, key: str, title: str, color: ui.Color, mark: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { gap: 4.0, align: .Center }) { mut v =>
+        mark(mut v)
+        words_filling(mut v, "title", title, Ink { size: 11.0, color })
+    }
+}

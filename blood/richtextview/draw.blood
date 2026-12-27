@@ -54,7 +54,7 @@ priv fn Field.ink(f: Field, style: richtext.Style, marks: richtext.Marks) -> Ink
     let done = style.list == .Tasks && style.checked
     let is_link = marks.link.len() > 0
     let color = if is_link { f.look.link } else if done { f.look.muted } else if style.quote > 0 { f.look.quote_text } else { f.look.text }
-    Ink { color, underline: marks.underline || is_link, strike: marks.strike || done }
+    Ink { color, underline: marks.underline || (is_link && f.look.underlines_links), strike: marks.strike || done }
 }
 
 /// Everything flat, which `ui` draws below the text: backgrounds, the selection, lines through and under text, boxes
