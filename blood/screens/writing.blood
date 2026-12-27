@@ -3,7 +3,9 @@ namespace screens
 
 pub enum WriteMsg {
     ChooseSender(str), RemindAfter(u64), ShowCcAndBcc, FoldBelow, DropBelow, PickPictures, PickFiles, RemoveAttachment(str)
-    Send, Discard, BackToQuickReply
+    Send, Discard, BackToQuickReply, OpenInWindow
+    /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
+    UseSuggestion(str), DropSuggestion
 }
 
 pub struct Writing {
@@ -18,6 +20,16 @@ pub struct Writing {
     pub shows_below: bool = false
     /// Why it couldn't be sent.
     pub problem: str = ""
+    /// When the text last changed without the draft, in milliseconds. 0 when the draft has it all.
+    changed_at: u64 = 0
+}
+
+const TYPING_PAUSE_MS: u64 = 600
+
+/// Puts the text in the draft once typing pauses.
+fn Writing.keep_after_pause(mut w: Writing, changed: bool) {
+    let now = w.text.editor.now
+    if changed { w.changed_at = now } else if w.changed_at > 0 && now - w.changed_at >= TYPING_PAUSE_MS { w.keep() }
 }
 
 pub fn Writing.new(c: Palette, move draft: DraftScreen, height: f32) -> Writing {
@@ -44,7 +56,8 @@ fn editor_of(draft: DraftScreen) -> richtext.Editor {
 }
 
 /// Puts what was written in the draft, with the signature and the quote below it.
-pub fn Writing.keep(mut w: Writing) {
+fn Writing.keep(mut w: Writing) {
+    w.changed_at = 0
     let written = richtext.plain_text(w.text.editor.paragraphs)
     while written.ends_with("\n") { written = written[0..written.len() - 1].clone() }
     w.draft.body = if w.draft.below == "" { written.clone() } else { "$written\n${w.draft.below}" }
@@ -64,6 +77,10 @@ fn change_writing(mut w: Writing, msg: WriteMsg) {
         .DropBelow => {
             w.draft.below = ""
             w.shows_below = false
+        }
+        .UseSuggestion(text) => {
+            w.text.editor.set_all(richtext.paragraphs_of(text, richtext.Marks {}))
+            w.text.touch()
         }
         .RemoveAttachment(id) => w.draft.attachments.retain { file => file.attachment_id != id }
         _ => {}
@@ -97,6 +114,69 @@ fn reminder_label(days: u64, is_short: bool) -> str {
 fn sender_label(draft: DraftScreen) -> str {
     for choice in draft.sender_choices { if choice.sender_address_id == draft.sender_address_id { return choice.label.clone() } }
     ""
+}
+
+/// The addresses the email can go out from. It goes in a stack after what opens it.
+fn sender_menu(mut v: ui.View<Msg>, s: State) {
+    if s.menu != .Sender || s.writing.draft.sender_choices.len() < 2 { return }
+    menu(mut v, s.look, "senders", MenuPlace { width: 280.0, down: 32.0 }) { mut v =>
+        for choice in s.writing.draft.sender_choices { menu_row(mut v, s.look, choice.label, .Write(.ChooseSender(choice.sender_address_id.clone()))) }
+    }
+}
+
+/// When to be reminded if nobody replies. `is_short` is for the narrow reply box, where the menu ends below the button's
+/// right edge and not its left one.
+fn reminder_menu(mut v: ui.View<Msg>, s: State, is_short: bool) {
+    let label = reminder_label(s.writing.draft.follow_up_after_days, is_short)
+    let is_open = s.menu == .Reminder
+    v.stack("reminder", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
+        if is_open { v.rect("open", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(tint(s.look.colors.card, s.look.colors.selected)), radius: RADIUS }) }) }
+        button(mut v, s.look, "button", label, ButtonParts { icon: "later", look: .Quiet }, .OpenMenu(.Reminder))
+        if is_open {
+            let width = v.measure_text(label, ui.Font.sized(13.0, MEDIUM)) + 42.0
+            menu(mut v, s.look, "reminders", MenuPlace { width: 300.0, down: 4.0, across: if is_short { width - 300.0 } else { 0.0 }, is_above: true }) { mut v =>
+                for (days, long, _) in REMINDERS { menu_row(mut v, s.look, long, .Write(.RemindAfter(days))) }
+            }
+        }
+    }
+}
+
+/// The files that go out with the email, each with a button to take it off, on as many lines as they need.
+fn attached_files(mut v: ui.View<Msg>, look: Look, files: Vec<DraftAttachment>, room: f32) {
+    v.col("files", ui.Box { gap: 6.0 }) { mut v =>
+        let i: u64 = 0
+        while i < files.len() {
+            v.row(files[i].attachment_id, ui.Box { gap: 6.0 }) { mut v =>
+                let used: f32 = 0.0
+                let first = i
+                while i < files.len() {
+                    let width = attached_file_width(mut v, files[i])
+                    if i > first && used + width > room { break }
+                    attached_file(mut v, look, files[i], std.num.min(width, room))
+                    used += width + 6.0
+                    i += 1
+                }
+            }
+        }
+    }
+}
+
+fn attached_file_width(mut v: ui.View<Msg>, file: DraftAttachment) -> f32 {
+    v.measure_text(file.file_name, ui.Font.sized(12.5, REGULAR)) + v.measure_text(file.size_label, ui.Font.sized(11.5, REGULAR)) + 9.0 + 18.0 + 20.0 + 3.0 * 6.0 + 3.0
+}
+
+fn attached_file(mut v: ui.View<Msg>, look: Look, file: DraftAttachment, width: f32) {
+    let c = look.colors
+    let style = bordered(mut v, c.background, c.border, 6.0)
+    v.row(file.attachment_id, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets { left: 9.0, right: 3.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+        file_badge(mut v, look, "badge", file.file_name, 18.0)
+        words_filling(mut v, "name", file.file_name, Ink { size: 12.5, color: c.foreground })
+        words(mut v, "size", file.size_label, Ink { size: 11.5, color: c.faint })
+        let remove = v.style(row_style(c.background, c.hover, 4.0))
+        v.row("remove", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: remove }) { mut v => icon(mut v, look, "icon", "close", 12.0, c.foreground) }
+        v.on_click(.Write(.RemoveAttachment(file.attachment_id.clone())))
+        v.describe_click_label("Remove ${file.file_name}")
+    }
 }
 
 /// A reply's signature and quote, folded behind "•••": they are sent below the text, and can be shown or left out.

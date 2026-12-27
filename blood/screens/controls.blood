@@ -65,9 +65,9 @@ fn empty_state(mut v: ui.View<Msg>, look: Look, name: str, title: str, detail: s
     }
 }
 
-/// Where a menu opens: how far below the top of what it belongs to, and from which side.
+/// Where a menu opens: how far below the top of what it belongs to, or above it, and from which side.
 @derive(Copy)
-struct MenuPlace { width: f32, down: f32, across: f32 = 0.0, is_wide_border: bool = false, gap: f32 = 2.0 }
+struct MenuPlace { width: f32, down: f32, across: f32 = 0.0, is_wide_border: bool = false, gap: f32 = 2.0, is_above: bool = false }
 
 /// A panel over the page. It goes right after what it belongs to, in a stack.
 @inline
@@ -77,11 +77,20 @@ fn menu(mut v: ui.View<Msg>, look: Look, key: str, place: MenuPlace, inside: |mu
     let panel = v.style(if place.is_wide_border { ui.Style { bg: .Some(c.popover), border: .Some(c.input), shadow_blur: 24.0, shadow_alpha: 0.08, ..shadow } } else { shadow })
     v.row(key, ui.Box { w: .Fixed { pt: 0.0 }, h: .Fixed { pt: 0.0 } }) { mut v =>
         v.spacer("across", .Fixed { pt: place.across }, .Fixed { pt: 0.0 })
-        v.col("down", ui.Box { w: .Fixed { pt: place.width } }) { mut v =>
-            v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: place.down })
+        v.col("down", ui.Box { w: .Fixed { pt: place.width }, h: if place.is_above { .Fixed { pt: 0.0 } } else { .Hug }, justify: if place.is_above { .End } else { .Start } }) { mut v =>
+            if !place.is_above { v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: place.down }) }
             v.col("panel", ui.Box { w: .Fixed { pt: place.width }, gap: place.gap, pad: ui.Insets.all(7.0), style: panel }) { mut v => inside(mut v) }
+            if place.is_above { v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: place.down }) }
         }
     }
+}
+
+/// A menu's row with one line of text.
+fn menu_row(mut v: ui.View<Msg>, look: Look, label: str, move msg: Msg) {
+    let c = look.colors
+    let style = v.style(row_style(c.card, c.hover, 6.0))
+    v.row(label, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v => words_filling(mut v, "text", label, Ink { size: 13.0, color: c.foreground }) }
+    v.on_click(move msg)
 }
 
 /// The small title above a group of a menu's rows.

@@ -40,3 +40,5 @@ Then copy `/tmp/demo` to `blood/demo`.
 | Overview | Matches in light and dark (proof 5): 0.7 to 2.4% of the pixels differ, all from the two causes above |
 | Inbox, Later, bundles, spam, one account, saved archive | Match in light and dark: 0.4 to 3.7% differ. Missing: senders' logos in avatars, hints on buttons without words |
 | New senders | Matches in light and dark: 0.4 to 1.5% differ |
+| Notes | Matches in light and dark: 0.4 to 1.5% differ. The open note is written in with the text editor |
+| Composer | Matches in light and dark: 0.5 to 1.3% differ |
