@@ -62,6 +62,16 @@ fn json_fields(fields: [(str, std.json.Value)]) -> std.json.Value {
     object.finish()
 }
 
+/// The object with this field, in the place it had.
+fn with_field(object: std.json.Value, name: str, value: std.json.Value) -> std.json.Value {
+    let changed = std.json.object()
+    if object is .Object { keys, values } {
+        for i in 0..keys.len() { changed.push(keys.get(i), if keys.get(i) == name { value } else { values.get(i) }) }
+        if object.get_view(name).is_none() { changed.push(name, value) }
+    }
+    changed.finish()
+}
+
 fn json_of_texts(texts: [str]) -> std.json.Value { json_of_list([std.json.Value.Str { value: text.clone() } for text in texts]) }
 
 fn json_of_list(items: [std.json.Value]) -> std.json.Value {

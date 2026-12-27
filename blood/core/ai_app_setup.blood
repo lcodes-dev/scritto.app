@@ -1,0 +1,130 @@
+/// Adds Scritto to the Claude app and to Codex (whose app, command line and IDE extension share one config), so that no
+/// terminal is needed. From go/core/ai_app_setup.go.
+namespace core
+
+priv const SECONDS_TO_CONNECT: u64 = 60
+
+/// scritto-mcp is installed next to the app.
+fn mcp_bridge_path() -> str needs { std.sys.Process } {
+    let app = std.sys.Process.self_path() ?? return "scritto-mcp"
+    "${folder_of(app)}/scritto-mcp"
+}
+
+priv fn folder_of(path: str) -> str { try { std.text.rsplit_once(path, "/")?.before.clone() } catch { NotFound { .. } => "." } }
+
+/// Where apps keep their settings; "" without a home folder.
+fn support_folder() -> str needs { std.sys.Env } {
+    if !std.os.macos() { return std.sys.config_dir() ?? "" }
+    match std.sys.home_dir() { .Some(home) => "$home/Library/Application Support", .None => "" }
+}
+
+/// The Claude app keeps its settings by edition (Claude, Claude-Personal, ...): every edition with a settings file, or the
+/// usual one when there is none.
+priv fn claude_app_configs() -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { Problem } {
+    let folder = support_folder()
+    if folder == "" { fail no_home_folder() }
+    let configs = ["$folder/${entry.name}/claude_desktop_config.json" for entry in std.sys.Fs.list(folder) ?? [] if entry.name == "Claude" || entry.name.starts_with("Claude-")]
+    configs.retain { file => std.sys.Fs.exists(file) ?? false }
+    if configs.is_empty() { configs.push("$folder/Claude/claude_desktop_config.json") }
+    configs
+}
+
+priv fn no_home_folder() -> Problem { Problem { text: "Couldn't find your home folder." } }
+
+priv fn codex_config() -> str needs { InstalledPrograms } fails { Problem } {
+    let folder = InstalledPrograms.variable("CODEX_HOME")
+    if folder != "" { return "$folder/config.toml" }
+    let home = InstalledPrograms.variable("HOME")
+    if home == "" { fail no_home_folder() }
+    "$home/.codex/config.toml"
+}
+
+/// Connects Claude Code and Codex when they are installed, so that the person doesn't have to: Claude Code with
+/// "claude mcp add" for every folder, Codex in its config. One that already points at this Scritto is left as it is.
+fn connect_installed_apps() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } {
+    let bridge = mcp_bridge_path()
+    if InstalledPrograms.find("claude") is .Some(claude) {
+        let current = answer_of_claude(claude, ["mcp", "get", "scritto"])
+        if !(current ?? "").contains(bridge) {
+            if current.is_some() { let _ = answer_of_claude(claude, ["mcp", "remove", "--scope", "user", "scritto"]) }
+            let _ = answer_of_claude(claude, ["mcp", "add", "--scope", "user", "scritto", "--", bridge.clone()])
+        }
+    }
+    if InstalledPrograms.find("codex").is_none() { return () }
+    let config = text_of_file(codex_config() ?? return ())
+    if !(config.contains("[mcp_servers.scritto]") && config.contains(bridge)) { add_to_codex() ?? () }
+}
+
+/// None when it fails, such as for a server it doesn't have.
+priv fn answer_of_claude(claude: str, move arguments: Vec<str>) -> Option<str> needs { InstalledPrograms } {
+    let words: Vec<str> = [claude.clone()]
+    words.append_move(arguments)
+    try { .Some(InstalledPrograms.run(words, SECONDS_TO_CONNECT)?.stdout.clone()) } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => .None }
+}
+
+/// Puts Scritto among the Claude app's MCP servers, keeping the others.
+pub fn add_to_claude_app() needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem } {
+    for file in claude_app_configs()? { write_config(file, with_scritto_in_claude_app_config(text_of_file(file), mcp_bridge_path())?)? }
+}
+
+/// Puts Scritto among Codex's MCP servers, in place of an earlier entry for it.
+pub fn add_to_codex() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } fails { Problem } {
+    let file = codex_config()?
+    write_config(file, with_scritto_in_codex_config(text_of_file(file), mcp_bridge_path()))?
+}
+
+priv fn text_of_file(file: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(file) ?? "" }
+
+priv fn write_config(file: str, config: str) needs { std.sys.Fs } fails { Problem } { write_file(file, config) ?? fail Problem { text: "Couldn't write $file" } }
+
+/// Makes its folder first.
+fn write_file(file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder_of(file))?
+    std.sys.Fs.write(file, std.bytes.of_str(text))?
+}
+
+priv fn with_scritto_in_claude_app_config(existing: str, bridge: str) -> str fails { Problem } {
+    let config = if mailmessage.trimmed(existing) == "" { json_fields([]) } else {
+        std.json.Value.parse(existing) ?? fail Problem { text: "The Claude app's settings file isn't valid JSON, so Scritto left it alone." }
+    }
+    if !config.is_object() { fail Problem { text: "The Claude app's settings file isn't what Scritto expects, so it left it alone." } }
+    let servers = config.get("mcpServers") ?? json_fields([])
+    if !servers.is_object() { fail Problem { text: "The Claude app's server list isn't what Scritto expects, so it left it alone." } }
+    let with_scritto = with_field(servers, "scritto", json_object([("command", bridge.clone())]))
+    "${std.json.format_pretty(with_field(config, "mcpServers", with_scritto).encode()) ?? ""}\n"
+}
+
+priv fn with_scritto_in_codex_config(existing: str, bridge: str) -> str {
+    let kept: Vec<str> = []
+    let is_in_scritto_table = false
+    for line in text_lines(existing) {
+        let header = mailmessage.trimmed(line)
+        if header.starts_with("[") { is_in_scritto_table = header == "[mcp_servers.scritto]" || header.starts_with("[mcp_servers.scritto.") }
+        if !is_in_scritto_table { kept.push(line.clone()) }
+    }
+    let rest = std.text.join(kept, "\n").trim_end()
+    let quoted = bridge.replace("\\", "\\\\").replace("\"", "\\\"")
+    "$rest${if rest == "" { "" } else { "\n\n" }}[mcp_servers.scritto]\ncommand = \"$quoted\"\n"
+}
+
+test "the Claude app keeps its other servers and settings" {
+    let written = with_scritto_in_claude_app_config(r#"{"mcpServers":{"files":{"command":"npx"}},"theme":"dark"}"#, "/Apps/scritto-mcp")?
+    let config = std.json.Value.parse(written)?
+    assert json_text(config, "mcpServers.files.command") == "npx"
+    assert json_text(config, "mcpServers.scritto.command") == "/Apps/scritto-mcp"
+    assert json_text(config, "theme") == "dark"
+}
+
+test "a Claude app config that can't be read is left alone" {
+    for config in ["{ not json", "[]", r#"{"mcpServers": 3}"#] {
+        let written: Option<str> = try with_scritto_in_claude_app_config(config, "/Apps/scritto-mcp")
+        assert written is .None
+    }
+}
+
+test "Codex gets one Scritto table and keeps the rest" {
+    let existing = "model = \"o4\"\n\n[mcp_servers.scritto]\ncommand = \"/old/scritto-mcp\"\n\n[mcp_servers.files]\ncommand = \"npx\"\n"
+    assert with_scritto_in_codex_config(existing, "/Apps/Scritto.app/scritto-mcp")
+        == "model = \"o4\"\n\n[mcp_servers.files]\ncommand = \"npx\"\n\n[mcp_servers.scritto]\ncommand = \"/Apps/Scritto.app/scritto-mcp\"\n"
+    assert with_scritto_in_codex_config("", "/b") == "[mcp_servers.scritto]\ncommand = \"/b\"\n"
+}

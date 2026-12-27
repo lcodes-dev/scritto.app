@@ -1,20 +1,11 @@
 /// What Scritto asks GitHub, Linear, Jira and Todoist, and makes of their answers, as in the Go app.
 namespace core
 
-@derive(std.Json)
-struct RecordedAnswer { status: u16, body: str }
-
 service RequestLog { fn requests() -> str }
 
-struct Recorded { left: std.Map<str, Vec<RecordedAnswer>>, requests: Vec<str> = [] }
-
-priv fn recorded_state(recorded: str) -> std.sync.Mutex<Recorded> {
-    std.sync.Mutex.new(Recorded { left: std.json.decode<std.Map<str, Vec<RecordedAnswer>>>(recorded) ?? std.Map.new() })
-}
-
-/// Answers each path with what was recorded for it in JSON: the first request gets the first answer, and the last one stays.
+/// Answers with what was recorded.
 layer RecordedServer(recorded: str): http.App, RequestLog {
-    let state: std.sync.Mutex<Recorded> = recorded_state(recorded)
+    let state: std.sync.Mutex<answers.Recorded> = answers.recorded_server(recorded)
 
     fn requests() -> str { state.with { mut s => std.text.join(s.requests, "\n") } }
 
@@ -30,12 +21,7 @@ layer RecordedServer(recorded: str): http.App, RequestLog {
             req.header("Authorization") ?? ""
             if body.is_null() { "" } else { std.text.join(mailmessage.words(sorted_document(body).encode()), " ") }
         ], " ")
-        let answer: Option<RecordedAnswer> = state.with { mut s =>
-            s.requests.push(request)
-            let answers = s.left.get(path) ?? []
-            if answers.len() > 1 { s.left.put(path, answers[1..].to_vec()) }
-            answers.get_cloned(0)
-        }
+        let answer = state.with { mut s => s.answer(path, request) }
         match answer { .Some(a) => http.Response.text(a.status, a.body), .None => http.Response.empty(404) }
     }
 }
