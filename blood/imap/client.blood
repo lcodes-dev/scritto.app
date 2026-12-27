@@ -287,7 +287,7 @@ pub fn Client.append(mut client: Client, folder: str, flags: str, message: [u8])
     let _ = client.run("APPEND", [.Quoted { text: folder.clone() }, .Plain { text: flags.clone() }, .Literal { bytes: message.to_vec() }])?
 }
 
-/// Another task ends `idle` with it.
+/// Another task ends `idle` with it. Used before `idle` starts, it ends the next one at once.
 pub fn Client.waker(mut client: Client) -> std.sys.Waker fails { connection.Error } { client.c.waker()? }
 
 /// Waits until the selected folder changes, `longest` is over or the waker is used. Returns whether the folder changed.
@@ -302,7 +302,7 @@ pub fn Client.idle(mut client: Client, longest: u64) -> bool needs { connection.
         let now = std.sys.Clock.now()
         client.c.set_time_limit(.Some(if end > now { end - now } else { 0 }))
         // Only the wait for an answer's start may end early: half an answer would spoil the next command.
-        try { let _ = client.c.peek()? } catch { connection.Error.TimedOut | connection.Error.Woken => break, e => fail e }
+        try { let _ = client.c.peek_or_woken()? } catch { connection.Error.TimedOut | connection.Error.Woken => break, e => fail e }
         client.c.set_time_limit(.Some(COMMAND_LIMIT))
         let r = read_response(mut client.c)?
         has_news = r.kind == "EXISTS" || r.kind == "EXPUNGE" || r.kind == "FETCH"

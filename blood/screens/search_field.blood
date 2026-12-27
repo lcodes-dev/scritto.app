@@ -4,13 +4,13 @@ namespace screens
 
 pub struct SearchField {
     pub text: ui.TextField = ui.TextField {}
-    pub tags: Vec<FilterTag> = []
+    pub tags: Vec<core.FilterTag> = []
     /// What is offered for what is typed, and which one Enter takes.
-    pub suggestions: Vec<FilterSuggestion> = []
+    pub suggestions: Vec<core.FilterSuggestion> = []
     pub highlighted: u64 = 0
 }
 
-pub fn SearchField.of(text: str, tags: [FilterTag], suggestions: [FilterSuggestion]) -> SearchField {
+pub fn SearchField.of(text: str, tags: [core.FilterTag], suggestions: [core.FilterSuggestion]) -> SearchField {
     let f = SearchField { tags: tags.to_vec(), suggestions: suggestions.to_vec() }
     f.text.set(text)
     move f
@@ -28,11 +28,11 @@ fn SearchField.words(f: SearchField) -> str {
 fn SearchField.has(f: SearchField, key: str, value: str) -> bool { f.tags.any { tag => tag.key == key && tag.value == value } }
 
 fn SearchField.add(mut f: SearchField, key: str, value: str, shown: str) {
-    if !f.has(key, value) { f.tags.push(FilterTag { key: key.clone(), value: value.clone(), shown: if shown == "" { value.clone() } else { shown.clone() } }) }
+    if !f.has(key, value) { f.tags.push(core.FilterTag { key: key.clone(), value: value.clone(), shown: if shown == "" { value.clone() } else { shown.clone() } }) }
 }
 
 /// What the person did in a search field.
-pub enum SearchMsg { Typed(ui.FieldChange), MoveHighlight(i64), Choose(FilterSuggestion), RemoveTag(u64), Clear }
+pub enum SearchMsg { Typed(ui.FieldChange), MoveHighlight(i64), Choose(core.FilterSuggestion), RemoveTag(u64), Clear }
 
 /// Returns whether its suggestions show from now on.
 fn SearchField.on(mut f: SearchField, move msg: SearchMsg, shows_suggestions: bool) -> bool {
@@ -53,7 +53,7 @@ fn SearchField.on(mut f: SearchField, move msg: SearchMsg, shows_suggestions: bo
             f.text.set(if one.value == "" { "${one.key}:" } else { "" })
             if one.value != "" { f.add(one.key, one.value, one.shown) }
         }
-        .RemoveTag(ix) => { let _ = try { f.tags.remove(ix)? } catch { std.NotFound { .. } => FilterTag.default() } }
+        .RemoveTag(ix) => { let _ = try { f.tags.remove(ix)? } catch { std.NotFound { .. } => core.FilterTag.default() } }
         .Clear => {
             f.text.set("")
             f.tags.clear()
@@ -108,7 +108,7 @@ fn suggestions_menu(mut v: ui.View<Msg>, s: State, f: SearchField, width: f32, d
     }
 }
 
-fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: FilterSuggestion, ix: u64, is_highlighted: bool) {
+fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: core.FilterSuggestion, ix: u64, is_highlighted: bool) {
     let c = look.colors
     let base = row_style(c.popover, c.hover, 7.0)
     let style = v.style(if is_highlighted { ui.Style { bg: .Some(c.muted), ..base } } else { base })
@@ -124,7 +124,7 @@ fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: FilterSuggestion,
     v.on_click(.Search(.Choose(suggestion.clone())))
 }
 
-fn tag_chip(mut v: ui.View<Msg>, look: Look, tag: FilterTag, ix: u64) {
+fn tag_chip(mut v: ui.View<Msg>, look: Look, tag: core.FilterTag, ix: u64) {
     let c = look.colors
     let shown = if tag.shown == "" { tag.value.clone() } else { tag.shown.clone() }
     let style = v.style(ui.Style { bg: .Some(c.muted), radius: 6.0 })

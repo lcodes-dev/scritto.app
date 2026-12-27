@@ -95,7 +95,7 @@ fn archive_note(mut v: ui.View<Msg>, look: Look, account_id: str) {
 }
 
 /// A bundle at the top of the inbox: its name, how much is new, and its latest mail.
-fn bundle_card(mut v: ui.View<Msg>, look: Look, bundle: BundleCard) {
+fn bundle_card(mut v: ui.View<Msg>, look: Look, bundle: core.BundleCard) {
     let c = look.colors
     let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.control), pressed_bg: .Some(c.control), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true })
     let room = (column_width(mut v) - 12.0) / 2.0 - 34.0
@@ -121,14 +121,14 @@ fn bundle_card(mut v: ui.View<Msg>, look: Look, bundle: BundleCard) {
     v.on_click(.OpenBundle(bundle.bundle.clone()))
 }
 
-fn senders_names(senders: Vec<NewSender>) -> str {
+fn senders_names(senders: Vec<core.NewSender>) -> str {
     if senders.len() == 1 { return senders[0].sender_name.clone() }
     if senders.len() == 2 { return "${senders[0].sender_name} and ${senders[1].sender_name}" }
     "${senders[0].sender_name}, ${senders[1].sender_name} and ${senders.len() - 2} more"
 }
 
 /// Who wrote for the first time, in one line; Review lets them in or blocks them.
-fn new_senders_line(mut v: ui.View<Msg>, look: Look, senders: Vec<NewSender>) {
+fn new_senders_line(mut v: ui.View<Msg>, look: Look, senders: Vec<core.NewSender>) {
     let c = look.colors
     let style = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(c.card), pressed_bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS })
     let circle = v.style(ui.Style { border: .Some(c.input), border_w: 1.0, radius: LIST_RADIUS })
@@ -165,7 +165,7 @@ fn mail_by_day(mut v: ui.View<Msg>, s: State) {
 }
 
 /// Unread mail has a dot and dark bold text; read mail is quieter.
-fn mail_row(mut v: ui.View<Msg>, s: State, row: InboxRow) {
+fn mail_row(mut v: ui.View<Msg>, s: State, row: core.InboxRow) {
     let look = s.look
     let c = look.colors
     // The hover color replaces the card's, as in the Go app, so the page is what it is laid on.
@@ -210,7 +210,7 @@ fn done_tag(mut v: ui.View<Msg>, look: Look) {
 
 /// Done (or Back to the inbox), Spam (or Not spam) and Delete, which show while the pointer is over the row. Their
 /// letters E, S and D work then too.
-fn mail_row_actions(mut v: ui.View<Msg>, look: Look, row: InboxRow) {
+fn mail_row_actions(mut v: ui.View<Msg>, look: Look, row: core.InboxRow) {
     let c = look.colors
     let id = row.conversation_id
     let actions: Vec<(str, str, str, Action)> = []
@@ -245,7 +245,7 @@ fn nothing_here(mut v: ui.View<Msg>, s: State) {
 }
 
 fn below_the_mail(mut v: ui.View<Msg>, s: State) {
-    let is_all = s.inbox.first_row_number + s.inbox.rows.len() >= s.inbox.conversation_count
+    let is_all = s.inbox.first_row_number + s.inbox.rows.len().to_i64() >= s.inbox.conversation_count
     if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_done || is_searching(s.filter) || !is_all { return }
     v.row("done mail", ui.Box { gap: 12.0, justify: .Center, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 24.0, bottom: 0.0 } }) { mut v =>
         words(mut v, "text", "Done mail is hidden.", Ink { size: 13.0, color: s.look.colors.muted_foreground })

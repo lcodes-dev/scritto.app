@@ -194,7 +194,7 @@ fn work_item_entry(mut v: ui.View<Msg>, s: State, open: WorkItemPage, ix: u64) {
     })
     v.col_at("entry", ix, ui.Box { gap: 10.0, pad: ui.Insets.xy(ENTRY_SIDE + 1.0, 17.0), style }) { mut v =>
         v.row("who", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            avatar(mut v, "avatar", if entry.author == "You" { s.today.own_name() } else { entry.author.clone() }, 32.0)
+            avatar(mut v, "avatar", if entry.author == "You" { own_name(s.today) } else { entry.author.clone() }, 32.0)
             v.row("names", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
                 words(mut v, "author", entry.author, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
                 words(mut v, "verb", entry.verb, Ink { size: 13.5, color: c.muted_foreground })
@@ -244,7 +244,7 @@ fn comment_box(mut v: ui.View<Msg>, s: State, open: WorkItemPage, pane: ui.Id) {
     let c = look.colors
     card(mut v, look, "comment", CARD_RADIUS) { mut v =>
         v.row("write", ui.Box { gap: 12.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 12.0, bottom: 12.0 } }) { mut v =>
-            avatar(mut v, "avatar", s.today.own_name(), 28.0)
+            avatar(mut v, "avatar", own_name(s.today), 28.0)
             v.col("text", ui.Box { w: .Hug, pad: ui.Insets.xy(0.0, 4.0) }) { mut v => open.comment.draw(mut v, "text", pane, { act => .InWorkItem(.InComment(act.clone())) }) }
             button(mut v, look, "send", comment_label(open.item), ButtonParts { look: if open.has_comment() { .Primary } else { .Bordered } }, .InWorkItem(.SendComment))
         }

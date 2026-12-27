@@ -14,7 +14,7 @@ pub enum Page {
 pub enum Action {
     BlockSender(str), BlockDomain(str), AllowSender(str), MoveToInbox(str), MoveToSpam(str), NotSpam(str), MoveToTrash(str), MarkBundleAsRead(str)
     StopFollowingUp(str), ArchiveConversation(str), ArchiveBundle(str), MarkTodoDone(str), DeleteTodo(str)
-    MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str), MarkTodoNotDone(str)
+    MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str), MarkTodoNotDone(str), DeleteEvent(str)
 }
 
 /// What the program does outside of the window. `give_files` takes the files it finds, and `show_attached` what it attached.
@@ -27,11 +27,11 @@ pub enum FilePlace { Text, Attachments }
 
 /// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
 @derive(Copy, Eq)
-pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject }
+pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject, Place, Form(u8), Password }
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
@@ -43,6 +43,7 @@ pub enum Msg {
     InConversation(ConversationMsg)
     InTodo(TodoMsg)
     InWorkItem(WorkItemMsg)
+    InCalendar(CalendarMsg), OpenDialog(Dialog)
     /// A day or a time in a calendar.
     Pick(Picker, PickMsg)
     OpenAddress(str)
@@ -60,9 +61,9 @@ pub struct State {
     pub menu: Menu = .None
     pub licence: LicenceScreen
     pub sidebar: SidebarScreen
-    pub today: TodayScreen
+    pub today: core.TodayScreen
     pub senders_decided: u64 = 0
-    pub inbox: InboxScreen
+    pub inbox: core.InboxScreen
     pub filters: InboxFilters
     pub archived_account: Option<str> = .None
     pub filter: SearchField
@@ -75,7 +76,10 @@ pub struct State {
     pub todo: TodoPage
     /// The GitHub, Jira or Linear item that shows over the page.
     pub work_item: Option<WorkItemPage> = .None
-    pub notes: NotesScreen
+    pub calendar: CalendarPage
+    pub dialog: Dialog = .None
+    pub form: Form = Form {}
+    pub notes: core.NotesScreen
     pub note_filter: ui.TextField = ui.TextField {}
     pub open_note: OpenNote
     /// The email in the composer, or the reply under the open conversation.
@@ -109,20 +113,24 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     }
     let c = s.look.colors
     let style = v.style(ui.Style { bg: .Some(c.background) })
-    v.row("window", ui.Box { h: .Fill, style }) { mut v =>
-        sidebar(mut v, s)
-        v.stack("page", ui.Box { h: .Fill }) { mut v =>
-            menu_cover(mut v, s.menu)
-            if s.conversation is .Some(open) { conversation_page(mut v, s, open) } else if s.work_item is .Some(item) { work_item_page(mut v, s, item) } else { match s.page {
-                .Today => overview(mut v, s)
-                .Inbox | .Later | .ArchivedAccount => inbox(mut v, s)
-                .NewSenders => new_senders(mut v, s)
-                .Todo => todo_page(mut v, s)
-                .Notes => notes(mut v, s)
-                _ => {}
-            } }
-            toast(mut v, s)
+    v.stack("window", ui.Box { h: .Fill, style }) { mut v =>
+        v.row("beside", ui.Box { h: .Fill }) { mut v =>
+            sidebar(mut v, s)
+            v.stack("page", ui.Box { h: .Fill }) { mut v =>
+                menu_cover(mut v, s.menu)
+                if s.conversation is .Some(open) { conversation_page(mut v, s, open) } else if s.work_item is .Some(item) { work_item_page(mut v, s, item) } else { match s.page {
+                    .Today => overview(mut v, s)
+                    .Inbox | .Later | .ArchivedAccount => inbox(mut v, s)
+                    .NewSenders => new_senders(mut v, s)
+                    .Todo => todo_page(mut v, s)
+                    .Calendar => calendar_page(mut v, s)
+                    .Notes => notes(mut v, s)
+                    _ => {}
+                } }
+                toast(mut v, s)
+            }
         }
+        dialog(mut v, s)
     }
 }
 
@@ -229,6 +237,29 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             item.on(move what)
             s.work_item = .Some(move item)
         }
+        .InCalendar(what) => {
+            s.calendar.on(move what)
+            s.menu = .None
+        }
+        .OpenDialog(dialog) => {
+            s.dialog = dialog
+            s.menu = .None
+            s.form = Form { focused: if dialog == .None { .None } else { .Some(.Form(0)) } }
+            cmds.focus(first_field_id())
+        }
+        .Typed(name, change) if name is .Form(_) || name == .Password => s.form.type_in(name, change)
+        .Typed(.Place, change) => if move std.mem.take(mut s.calendar.open) is .Some(open) {
+            let _ = open.place.apply_change(change)
+            s.calendar.open = .Some(move open)
+        }
+        .Pick(picker, what) if picker == .EventDay || picker == .EventStarts || picker == .EventEnds => if move std.mem.take(mut s.calendar.open) is .Some(open) {
+            match picker {
+                .EventDay => open.day.on(what)
+                .EventStarts => open.starts.on(what)
+                _ => open.ends.on(what)
+            }
+            s.calendar.open = .Some(move open)
+        }
         .Pick(.NewEvent, what) => if move std.mem.take(mut s.conversation) is .Some(open) {
             open.picked.on(what)
             s.conversation = .Some(move open)
@@ -262,7 +293,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             cmds.focus(text)
         }
         .CloseReply => s.is_replying = false
-        .CloseNote => s.open_note = OpenNote.new(s.look.colors, NoteDetail.default())
+        .CloseNote => s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default())
         .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
         .ToggleDone => {
             s.filters.shows_done = !s.filters.shows_done
@@ -312,11 +343,24 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         for answer in [open.title.answer(mut sh, mut s.copied), open.notes.answer(mut sh, mut s.copied)] { s.heed(answer, mut scene) }
         s.todo.open = .Some(move open)
         for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
+    } else if s.page == .Calendar {
+        s.settle_calendar(mut scene, mut sh)
     } else if s.page == .Notes && s.open_note.detail.note_id != "" {
         if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.open_note.text.set_size(column_width_in(width) - NOTE_TEXT_INSET, 0.0)
         let answer = s.open_note.text.answer(mut sh, mut s.copied)
         s.heed(answer, mut scene)
+    }
+}
+
+fn State.settle_calendar(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs { ui.WindowHost } {
+    if !s.calendar.is_at_morning && !s.calendar.is_month && scene.rect_of(hours_id()) is .Some(at) {
+        s.calendar.is_at_morning = true
+        scene.input_with(mut s, .Wheel { x: at.x + 1.0, y: at.y + 1.0, dy: MORNING * HOUR_HEIGHT }, draw, on)
+    }
+    if move std.mem.take(mut s.calendar.open) is .Some(open) {
+        for answer in [open.title.answer(mut sh, mut s.copied), open.notes.answer(mut sh, mut s.copied)] { s.heed(answer, mut scene) }
+        s.calendar.open = .Some(move open)
     }
 }
 

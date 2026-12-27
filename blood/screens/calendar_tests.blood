@@ -1,0 +1,30 @@
+namespace screens
+
+test "a drag marks out quarters of an hour, in either direction and inside the day" {
+    for (from, to, starts, ends) in [(600i64, 652i64, 600i64, 660i64), (652, 600, 600, 660), (607, 609, 600, 615), (-20, 10, 0, 15), (1435, 1500, 1425, 1440), (1440, 1440, 1425, 1440)] {
+        let draft = EventDraft.between("2026-12-23", from, to)
+        assert (draft.starts, draft.ends) == (starts, ends)
+    }
+}
+
+fn change(operation: ui.FieldOperation, text: str, anchor: u64, caret: u64) -> ui.FieldChange {
+    ui.FieldChange { operation, text: text.clone(), selection: ui.FieldSelection { anchor: anchor * DOT.len(), caret: caret * DOT.len() } }
+}
+
+test "a password shows dots, and changes where they are selected" {
+    let field = SecretField {}
+    for (operation, text, anchor, caret, expected) in [
+        (ui.FieldOperation.Type, "pàss", 0u64, 0u64, "pàss")
+        (.Paste, "wörd\n", 4, 4, "pàsswörd")
+        (.Backspace, "", 2, 2, "psswörd")
+        (.ForwardDelete, "", 6, 6, "psswör")
+        (.Type, "X", 5, 1, "pXr")
+        (.Cut, "", 0, 2, "r")
+        (.Undo, "", 1, 1, "r")
+        (.Backspace, "", 0, 0, "r")
+    ] {
+        field.apply_change(change(operation, text, anchor, caret))
+        assert field.text == expected
+        assert field.shown.value == std.text.join([DOT.clone() for _ in 0..graphemes_of(expected).len()], "")
+    }
+}

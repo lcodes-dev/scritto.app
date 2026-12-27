@@ -34,7 +34,7 @@ pub struct InboxFilters {
     pub tags: Vec<FilterTag> = []
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct InboxScreen {
     pub title: str
@@ -48,7 +48,7 @@ pub struct InboxScreen {
     pub bundles: Vec<BundleCard>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct InboxRow {
     pub conversation_id: str

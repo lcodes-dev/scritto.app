@@ -107,3 +107,23 @@
 07-work-items/github-issue-without-comments
 07-work-items/github-issue-writing-a-comment --click 700,407 --type "I'll take this one."
 07-work-items/linear-issue
+08-calendar/calendar-week
+08-calendar/calendar-week-tall-window
+08-calendar/calendar-calendars-menu --scroll 700,500,-2000 --click 1113,31
+08-calendar/calendar-add-a-calendar --scroll 700,500,-2000 --click 1113,31 --click 1158,251
+08-calendar/calendar-add-google --scroll 700,500,-2000 --click 1113,31 --click 1158,251 --click 640,267
+08-calendar/calendar-add-icloud --scroll 700,500,-2000 --click 1113,31 --click 1158,251 --click 640,320
+08-calendar/calendar-add-fastmail --scroll 700,500,-2000 --click 1113,31 --click 1158,251 --click 640,373
+08-calendar/calendar-add-other-caldav --scroll 700,500,-2000 --click 1113,31 --click 1158,251 --click 640,426
+08-calendar/calendar-add-on-this-computer --scroll 700,500,-2000 --click 1113,31 --click 1158,251 --click 640,480
+08-calendar/calendar-event --scroll 400,500,-2000
+08-calendar/calendar-event-calendar-menu --scroll 400,500,-2000 --click 1055,178
+08-calendar/calendar-event-alert-menu --scroll 400,500,-2000 --click 1170,178
+08-calendar/calendar-event-day-menu --scroll 400,500,-2000 --click 987,144
+08-calendar/calendar-repeating-event --scroll 400,500,-2000
+08-calendar/calendar-new-event --scroll 400,500,-2000 --click 1060,103
+08-calendar/calendar-dragging-a-new-event --scroll 400,500,-2000 --press 1150,330 --hover 1150,420
+08-calendar/calendar-month
+08-calendar/calendar-next-month
+08-calendar/calendar-offer-from-account-staged
+08-calendar/calendar-take-notes-for-the-call

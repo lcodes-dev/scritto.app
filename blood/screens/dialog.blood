@@ -1,0 +1,64 @@
+/// Dialogs, which lie over the whole window, and the fields in them.
+namespace screens
+
+@derive(Copy, Eq)
+pub enum Dialog { None, AddCalendar, AddGoogleCalendar, AddICloudCalendar, AddFastmailCalendar, AddCalDavCalendar, AddCalendarHere }
+
+/// What is typed in the open dialog.
+pub struct Form {
+    /// Besides the password.
+    pub fields: Vec<ui.TextField> = [ui.TextField {}, ui.TextField {}, ui.TextField {}, ui.TextField {}]
+    pub password: SecretField = SecretField {}
+    /// The field that has the keyboard.
+    pub focused: Option<FieldName> = .None
+    pub problem: str = ""
+}
+
+/// The first field of a dialog, which has the keyboard when the dialog opens.
+fn first_field_id() -> ui.Id { id_of(["window", "dialog place", "dialog", "first field", "box", "typed"]) }
+
+fn Form.type_in(mut f: Form, name: FieldName, change: ui.FieldChange) {
+    f.focused = .Some(name)
+    if name is .Form(ix) { let _ = f.fields[ix.to_u64()].apply_change(change) } else { f.password.apply_change(change) }
+}
+
+fn dialog(mut v: ui.View<Msg>, s: State) {
+    if s.dialog == .None { return }
+    let c = s.look.colors
+    // As dark as 0.3 of black in the Go app, which mixes in another way.
+    let behind = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0, 0, 0, 0.545)) })
+    let style = v.style(floating(c, 12.0))
+    v.rect("behind the dialog", ui.Box { h: .Fill, style: behind })
+    v.on_click(.OpenDialog(.None))
+    v.decorative()
+    v.key(.Escape, ui.Mods {}, .OpenDialog(.None))
+    v.col("dialog place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.col("dialog", ui.Box { w: .Fixed { pt: 460.0 }, gap: 12.0, pad: ui.Insets.all(21.0), style }) { mut v => add_calendar_dialog(mut v, s) }
+    }
+}
+
+fn dialog_title(mut v: ui.View<Msg>, c: Palette, title: str) {
+    words(mut v, "title", title, Ink { size: 15.0, color: c.foreground, face: SEMIBOLD })
+    v.describe_heading()
+}
+
+/// The buttons at the bottom of a dialog.
+@inline
+fn dialog_buttons(mut v: ui.View<Msg>, buttons: |mut ui.View<Msg>| -> ()) {
+    v.row("buttons", ui.Box { gap: 8.0, justify: .End, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 0.0 } }) { mut v => buttons(mut v) }
+}
+
+/// A field with its name above it. `ix` is its place in the form, and none is the password.
+fn form_field(mut v: ui.View<Msg>, s: State, key: str, label: str, hint: str, ix: Option<u8>, move enter: Option<Msg>) {
+    let c = s.look.colors
+    let name: FieldName = if ix is .Some(place) { .Form(place) } else { .Password }
+    let field = if ix is .Some(place) { s.form.fields[place.to_u64()] } else { s.form.password.shown }
+    let style = bordered(mut v, c.control, if s.form.focused == .Some(name) { c.ring } else { c.input }, RADIUS)
+    v.col(key, ui.Box { gap: 4.0 }) { mut v =>
+        words(mut v, "label", label, Ink { size: 12.0, color: c.muted_foreground, face: SEMIBOLD })
+        v.row("box", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
+            field_input(mut v, s.look, "typed", hint, field, FieldLook { size: 13.5, height: 28.0 }, name)
+            if move enter is .Some(msg) { v.on_key(.Enter, ui.Mods {}, move msg) }
+        }
+    }
+}

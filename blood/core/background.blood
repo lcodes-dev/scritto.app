@@ -1,0 +1,31 @@
+/// The work that goes on behind the screens while Scritto runs. From go/core/scritto_sync.go.
+namespace core
+
+/// Keeps mail in step, sends the outbox and announces what time brings, until the task is cancelled.
+fn work_in_background(profile: Profile) needs { AccountLoop, Sending } {
+    scope {
+        let syncing = fork { keep_accounts_in_sync(profile, []) }
+        defer syncing.cancel()
+        let sending = fork { keep_sending_outbox(profile) }
+        defer sending.cancel()
+        announce_timed_changes(profile)
+    }
+}
+
+/// Announces a change when a conversation comes back from Later or a notification is due, and looks again after every change.
+priv fn announce_timed_changes(profile: Profile) needs { native.Sqlite, std.sys.Fs, std.sys.Clock, News } {
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.Changes)
+        let now = Now { unix: unix_now(), zone: profile.here.clone() }
+        let next = now.unix + 3600
+        for at in [next_return_from_later(profile.db, now.unix) ?? .None, next_notification_at(profile.db, now) ?? .None] {
+            next = std.num.min(next, at ?? next)
+        }
+        let seconds = std.num.max(next - now.unix, 1).to_u64()
+        if News.wait_past(.Changes, seen, seconds * connection.SECOND) == seen && !std.tasks.scope_cancelled() { News.announce() }
+    }
+}
+
+priv fn next_return_from_later(db: native.Database, now: i64) -> Option<i64> needs { native.Sqlite } fails { native.SqlError } {
+    match db.first("SELECT min(later_until) FROM conversations WHERE later_until > ?1", [.Int(now)])? { .Some(row) => row.optional_int(0), .None => .None }
+}

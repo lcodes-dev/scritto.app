@@ -1,0 +1,89 @@
+/// Adds calendars: Google in the browser, iCloud, Fastmail and other servers with a password, or one that stays on this
+/// computer. The ones already added can be removed here too.
+namespace screens
+
+/// What a calendar can come from: the dialog that adds it, its name and how it is added.
+fn calendar_origins() -> Vec<(Dialog, str, str)> {
+    [
+        (.AddGoogleCalendar, "Google Calendar", "Sign in with Google in your browser")
+        (.AddICloudCalendar, "iCloud", "With an app-specific password")
+        (.AddFastmailCalendar, "Fastmail", "With an app password")
+        (.AddCalDavCalendar, "Other CalDAV calendar", "Nextcloud, Synology, your own server…")
+        (.AddCalendarHere, "On this computer", "Kept only here, never synced")
+    ]
+}
+
+fn add_calendar_dialog(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    dialog_title(mut v, look.colors, "Add a calendar")
+    match s.dialog {
+        .AddGoogleCalendar => {
+            paragraph(mut v, "how", "Google's sign-in page opens in your browser. Scritto never sees your password.", Ink { size: 13.5, color: look.colors.foreground })
+            calendar_answers(mut v, s, "Continue in the browser", .SignInToGoogle)
+        }
+        .AddICloudCalendar => calendar_password_form(mut v, s, "icloud", "Make an app-specific password at account.apple.com, under Sign-In and Security.")
+        .AddFastmailCalendar => calendar_password_form(mut v, s, "fastmail", "Make an app password in Fastmail under Settings, Privacy & Security, Manage app passwords, with calendar access.")
+        .AddCalDavCalendar => calendar_password_form(mut v, s, "caldav", "Your calendar server's address is often shown in its settings, under CalDAV.")
+        .AddCalendarHere => {
+            form_field(mut v, s, "first field", "Name", "Personal", .Some(0), .Some(.InCalendar(.AddCalendarHere)))
+            calendar_answers(mut v, s, "Add calendar", .AddCalendarHere)
+        }
+        _ => calendar_providers(mut v, look, s.calendar.screen)
+    }
+}
+
+fn calendar_password_form(mut v: ui.View<Msg>, s: State, provider: str, hint: str) {
+    if provider == "caldav" {
+        form_field(mut v, s, "first field", "Server address", "https://cloud.example.com", .Some(0), .None)
+        form_field(mut v, s, "user name", "User name", "", .Some(1), .None)
+    } else { form_field(mut v, s, "first field", "Email address", "you@example.com", .Some(0), .None) }
+    form_field(mut v, s, "password", "Password", "", .None, .Some(.InCalendar(.AddCalendarAccount(provider.clone()))))
+    paragraph(mut v, "hint", hint, Ink { size: 12.5, color: s.look.colors.muted_foreground })
+    calendar_answers(mut v, s, "Add calendars", .AddCalendarAccount(provider.clone()))
+}
+
+/// What went wrong, Back, and the button that adds.
+fn calendar_answers(mut v: ui.View<Msg>, s: State, label: str, move add: CalendarMsg) {
+    if s.form.problem != "" { paragraph(mut v, "problem", s.form.problem, Ink { size: 13.0, color: s.look.colors.destructive }) }
+    dialog_buttons(mut v) { mut v =>
+        button(mut v, s.look, "back", "Back", ButtonParts {}, .OpenDialog(.AddCalendar))
+        button(mut v, s.look, "add", label, ButtonParts { look: .Confirm }, .InCalendar(move add))
+    }
+}
+
+fn calendar_providers(mut v: ui.View<Msg>, look: Look, screen: core.CalendarScreen) {
+    let c = look.colors
+    v.col("providers and added", ui.Box { gap: 4.0 }) { mut v =>
+        let list = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: 8.0, clip_children: true })
+        let row = v.style(row_style(c.card, c.hover, 0.0))
+        v.col("providers", ui.Box { pad: ui.Insets.all(1.0), style: list }) { mut v =>
+            for (opens, name, detail) in calendar_origins() {
+                if opens != .AddGoogleCalendar { line(mut v, "line above $name", c.border) }
+                v.row(name, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(12.0, 8.0), style: row }) { mut v =>
+                    icon(mut v, look, "icon", "calendar", 16.0, c.foreground)
+                    v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+                        words_filling(mut v, "name", name, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
+                        words_filling(mut v, "detail", detail, Ink { size: 12.0, color: c.muted_foreground })
+                    }
+                }
+                v.on_click(.OpenDialog(opens))
+                v.describe_click_label("$name, $detail")
+            }
+        }
+        if screen.calendar_accounts.len() > 0 || screen.calendars.any({ choice => choice.is_on_this_computer }) {
+            v.row("added", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 12.0, bottom: 0.0 } }) { mut v => words(mut v, "text", "Added", Ink { size: 12.0, color: c.faint, face: SEMIBOLD }) }
+            for account in screen.calendar_accounts { added_calendar(mut v, look, account.user_name, "Remove ${account.user_name} and its calendars", .RemoveAccount(account.calendar_account_id.clone())) }
+            for choice in screen.calendars {
+                if choice.is_on_this_computer { added_calendar(mut v, look, "${choice.name} · On this computer", "Delete ${choice.name} and its events", .RemoveCalendar(choice.calendar_id.clone())) }
+            }
+        }
+        dialog_buttons(mut v) { mut v => button(mut v, look, "done", "Done", ButtonParts {}, .OpenDialog(.None)) }
+    }
+}
+
+fn added_calendar(mut v: ui.View<Msg>, look: Look, name: str, remove_name: str, move remove: CalendarMsg) {
+    v.row(name, ui.Box { h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+        words_filling(mut v, "name", name, Ink { size: 13.0, color: look.colors.foreground })
+        button(mut v, look, "remove", "Remove", ButtonParts { look: .Quiet, name: remove_name.clone() }, .InCalendar(move remove))
+    }
+}

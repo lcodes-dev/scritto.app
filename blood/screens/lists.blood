@@ -10,6 +10,16 @@ fn beside_open_card(mut v: ui.View<Msg>, key: str, inside: |mut ui.View<Msg>| ->
     v.col(key, ui.Box { pad: ui.Insets.xy(OPEN_CARD_REACH, 0.0) }) { mut v => inside(mut v) }
 }
 
+/// The scrolling column of a page with one list, in which an item opens in place. `inside` also gets the pane's id.
+@inline
+fn list_column(mut v: ui.View<Msg>, inside: |mut ui.View<Msg>, ui.Id| -> ()) {
+    v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+        let pane = v.scope_id()
+        let width = column_width(mut v) + 2.0 * OPEN_CARD_REACH
+        v.row("column", ui.Box { justify: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 16.0, bottom: 40.0 } }) { mut v => v.col("list", ui.Box { w: .Fixed { pt: width } }) { mut v => inside(mut v, pane) } }
+    }
+}
+
 /// The wide field above a list, with what `after` puts on its right.
 @inline
 fn wide_field(mut v: ui.View<Msg>, look: Look, icon_name: str, icon_size: f32, hint: str, typed: ui.TextField, name: FieldName, move enter: Msg, after: |mut ui.View<Msg>| -> ()) {

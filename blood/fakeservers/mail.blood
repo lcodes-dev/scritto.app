@@ -126,6 +126,15 @@ priv fn MailServer.converse(server: MailServer, mut c: connection.Connection) ne
                 c.write("$tag NO [AUTHENTICATIONFAILED] wrong password\r\n")?
                 continue
             }
+            // With an access token, which is the password here too.
+            "AUTHENTICATE" => {
+                c.write("+ \r\n")?
+                let sent = std.text.from_utf8_lossy(std.enc.base64_decode_vec(std.text.from_utf8_lossy(c.read_line(100_000)?), .Standard) ?? [])
+                if !sent.contains("auth=Bearer $MAIL_PASSWORD\u{1}") {
+                    c.write("$tag NO [AUTHENTICATIONFAILED] wrong token\r\n")?
+                    continue
+                }
+            }
             "LIST" => reply = server.mail.with { m => m.listed() }
             "SELECT" | "EXAMINE" => {
                 selected = unquoted(words[2])

@@ -1,0 +1,240 @@
+/// The event that is open over the Calendar's right side: its title, day, time, calendar and alert, place, notes, and
+/// what it is tied to. Read-only calendars and repeating events are only shown.
+namespace screens
+
+pub struct OpenEvent {
+    pub detail: core.EventDetail
+    pub title: richtextview.Field
+    pub notes: richtextview.Field
+    pub place: ui.TextField
+    /// The month in the menu of its day.
+    pub day: DayAndTime = DayAndTime {}
+    pub starts: DayAndTime = DayAndTime {}
+    pub ends: DayAndTime = DayAndTime {}
+}
+
+const PANEL_WIDTH: f32 = 360.0
+/// How far what is under the title goes in, and how wide it is.
+const UNDER_EVENT_TITLE: f32 = 22.0
+const UNDER_EVENT_WIDTH: f32 = PANEL_WIDTH - 34.0 - UNDER_EVENT_TITLE
+const TIME_INK: Ink = Ink { size: 12.5, color: ui.Color.clear(), face: MEDIUM }
+
+/// What an alert can say, by how many minutes before the event it comes.
+fn alerts() -> Vec<(i64, str)> {
+    [(0, "At the start"), (5, "5 minutes before"), (10, "10 minutes before"), (15, "15 minutes before"), (30, "30 minutes before"), (60, "1 hour before"), (1440, "1 day before")]
+}
+
+pub fn OpenEvent.new(c: Palette, move detail: core.EventDetail) -> OpenEvent {
+    let title = plain_text(c, c.card, detail.title, 18.0, 23.0 / 18.0, SEMIBOLD)
+    title.set_size(PANEL_WIDTH - 34.0 - 12.0 - 16.0 - 38.0 - 8.0, 0.0)
+    let notes = plain_text(c, c.card, detail.notes, 14.0, 20.0 / 14.0, REGULAR)
+    notes.placeholder = "Add notes"
+    notes.min_height = 32.0
+    notes.set_size(UNDER_EVENT_WIDTH - 16.0, 0.0)
+    let place = ui.TextField {}
+    place.set(detail.location)
+    let day = DayAndTime { day: core.read_date(detail.day) }
+    let starts = DayAndTime { minutes: minutes_of(detail.starts) }
+    let ends = DayAndTime { minutes: minutes_of(detail.ends) }
+    OpenEvent { detail: move detail, title: move title, notes: move notes, place: move place, day, starts, ends }
+}
+
+/// "15:45" is minute 945.
+fn minutes_of(clock: str) -> i64 {
+    let parts = clock.split(":")
+    if parts.len() == 2 { (std.num.parse_i64(parts[0]) ?? 9) * 60 + (std.num.parse_i64(parts[1]) ?? 0) } else { 540 }
+}
+
+fn OpenEvent.on(mut e: OpenEvent, msg: CalendarMsg) {
+    match msg {
+        .InTitle(act) => e.title.hear(act.clone())
+        .InNotes(act) => e.notes.hear(act.clone())
+        .ToggleAllDay => e.detail.is_all_day = !e.detail.is_all_day
+        .SetAlert(minutes) => e.detail.alert_minutes_before = minutes
+        .SetCalendar(id) => for choice in e.detail.calendars {
+            if choice.calendar_id == id {
+                e.detail.calendar_id = id.clone()
+                e.detail.calendar_name = choice.name.clone()
+                e.detail.colour = choice.colour.clone()
+                break
+            }
+        }
+        _ => {}
+    }
+}
+
+fn event_panel(mut v: ui.View<Msg>, s: State, open: OpenEvent) {
+    let look = s.look
+    let c = look.colors
+    let event = open.detail
+    // Not an overlay, or its menus would go behind it.
+    let style = v.style(ui.Style { overlay: false, ..floating(c, CARD_RADIUS) })
+    v.row("panel place", ui.Box { h: .Fill, justify: .End, pad: ui.Insets.all(10.0) }) { mut v =>
+        v.col("panel", ui.Box { w: .Fixed { pt: PANEL_WIDTH }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 17.0, right: 17.0, top: 15.0, bottom: 17.0 }, style }) { mut v =>
+            let pane = v.scope_id()
+            v.row("top", ui.Box { gap: 8.0 }) { mut v =>
+                v.col("color", ui.Box { w: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: 9.0, bottom: 0.0 } }) { mut v => disc(mut v, "square", 12.0, 4.0, color_from(event.colour)) { mut _v => } }
+                if event.can_be_changed { text_box(mut v, c, "title", open.title, ui.Insets.xy(4.0, 2.0), pane, { act => .InCalendar(.InTitle(act.clone())) }) } else {
+                    v.row("title", ui.Box { pad: ui.Insets.xy(4.0, 2.0) }) { mut v => paragraph(mut v, "text", event.title, Ink { size: 18.0, color: c.foreground, face: SEMIBOLD }) }
+                }
+                push_apart(mut v, "middle")
+                button(mut v, look, "close", "Close", ButtonParts { look: .Quiet, icon: "close", hides_label: true }, .InCalendar(.CloseEvent))
+            }
+            v.col("details", ui.Box { gap: 12.0, pad: ui.Insets { left: UNDER_EVENT_TITLE, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+                if event.upload_problem != "" { paragraph(mut v, "problem", "Not saved on the server. ${event.upload_problem}", Ink { size: 13.0, color: c.destructive }) }
+                if event.can_be_changed { event_fields(mut v, s, open, pane) } else { read_only_event(mut v, look, event) }
+                if event.todo is .Some(todo) {
+                    v.row("to-do", ui.Box {}) { mut v => chip(mut v, look, "To-do: ${todo.title}", if todo.is_done { "done" } else { "todo" }, "", .Set, .OpenTodo(todo.todo_id.clone())) }
+                }
+                if event.source_email is .Some(email) { source_email_card(mut v, c, email) }
+            }
+            push_apart(mut v, "space")
+            if event.can_be_changed {
+                line(mut v, "line", c.border)
+                v.row("bottom", ui.Box {}) { mut v =>
+                    button(mut v, look, "delete", "Delete", ButtonParts { icon: "trash", look: .Danger }, .Act(.DeleteEvent(event.event_id.clone())))
+                    push_apart(mut v, "middle")
+                    button(mut v, look, "done", "Done", ButtonParts { look: .Confirm }, .InCalendar(.CloseEvent))
+                }
+            }
+        }
+    }
+}
+
+fn event_fields(mut v: ui.View<Msg>, s: State, open: OpenEvent, pane: ui.Id) {
+    let look = s.look
+    let c = look.colors
+    let event = open.detail
+    event_chips(mut v, s, open)
+    let place = v.style(row_style(c.card, c.hover, RADIUS))
+    v.row("place", ui.Box { h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: place }) { mut v =>
+        icon(mut v, look, "icon", "place", 15.0, c.faint)
+        field_input(mut v, look, "typed", "Add a place or video link", open.place, FieldLook { size: 14.0, height: 28.0 }, .Place)
+    }
+    meeting_row(mut v, look, event)
+    text_box(mut v, c, "notes", open.notes, ui.Insets.xy(8.0, 6.0), pane, { act => .InCalendar(.InNotes(act.clone())) })
+}
+
+/// Its day, times, calendar and alert.
+fn event_chips(mut v: ui.View<Msg>, s: State, open: OpenEvent) {
+    let look = s.look
+    let c = look.colors
+    let event = open.detail
+    let alert = alert_name(event.alert_minutes_before)
+    let keys: Vec<str> = if event.is_all_day { ["day", "all day", "calendar", "alert"] } else { ["day", "starts", "to", "ends", "all day", "calendar", "alert"] }
+    let widths: Vec<f32> = []
+    for key in keys {
+        widths.push(match key {
+            "day" => chip_width(mut v, event.day_label, "calendar", "")
+            "starts" => clock_width(mut v, open.starts.minutes, TIME_INK)
+            "ends" => clock_width(mut v, open.ends.minutes, TIME_INK)
+            "to" => v.measure_text("to", ui.Font.sized(12.5, REGULAR))
+            "all day" => 28.0 + v.measure_text("All day", ui.Font.sized(12.5, REGULAR))
+            "calendar" => chip_width(mut v, event.calendar_name, "", event.colour)
+            _ => chip_width(mut v, alert, "bell", "")
+        })
+    }
+    wrapped(mut v, "chips", widths, UNDER_EVENT_WIDTH, 6.0) { mut v, i =>
+        // A menu starts at its chip, but ends inside the window.
+        let room = UNDER_EVENT_WIDTH + 22.0 - across_in_wrapped(widths, UNDER_EVENT_WIDTH, 6.0, i)
+        match keys[i] {
+            "day" => v.stack("day", ui.Box { w: .Hug }) { mut v =>
+                chip(mut v, look, event.day_label, "calendar", "", if s.menu == .EventDay { .Open } else { .Set }, .OpenMenu(.EventDay))
+                if s.menu == .EventDay { menu(mut v, look, "days", MenuPlace { width: 300.0, down: 34.0 }) { mut v => day_picker(mut v, look, "day", open.day, s.today_date, .EventDay) } }
+            }
+            "starts" => clock(mut v, look, open.starts.minutes, .EventStarts, TIME_INK)
+            "ends" => clock(mut v, look, open.ends.minutes, .EventEnds, TIME_INK)
+            "to" => words(mut v, "to", "to", Ink { size: 12.5, color: c.faint })
+            "all day" => all_day_check(mut v, look, event.is_all_day)
+            "calendar" => v.stack("calendar", ui.Box { w: .Fixed { pt: widths[i] } }) { mut v =>
+                chip(mut v, look, event.calendar_name, "", event.colour, if s.menu == .EventCalendar { .Open } else { .Set }, .OpenMenu(.EventCalendar))
+                if s.menu == .EventCalendar {
+                    menu(mut v, look, "calendars", menu_within(room, 280.0)) { mut v =>
+                        for choice in event.calendars { if !choice.is_read_only { menu_row(mut v, look, choice.name, choice.detail, .InCalendar(.SetCalendar(choice.calendar_id.clone())), choice.colour) } }
+                    }
+                }
+            }
+            _ => v.stack("alert", ui.Box { w: .Fixed { pt: widths[i] } }) { mut v =>
+                chip(mut v, look, alert, "bell", "", if s.menu == .EventAlert { .Open } else if event.alert_minutes_before is .Some(_) { .Set } else { .Unset }, .OpenMenu(.EventAlert))
+                if s.menu == .EventAlert {
+                    menu(mut v, look, "alerts", menu_within(room, 240.0)) { mut v =>
+                        menu_row(mut v, look, "No alert", "", .InCalendar(.SetAlert(.None)))
+                        menu_divider(mut v, look, "line")
+                        for (minutes, name) in alerts() { menu_row(mut v, look, name, "", .InCalendar(.SetAlert(.Some(minutes)))) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A menu under its chip, with `room` points from there to the window's right side.
+fn menu_within(room: f32, width: f32) -> MenuPlace { MenuPlace { width, down: 34.0, across: if room < width { room } else { 0.0 }, is_to_left: room < width } }
+
+fn alert_name(minutes_before: Option<i64>) -> str {
+    let .Some(asked) = minutes_before else { return "Add an alert" }
+    for (minutes, name) in alerts() { if minutes == asked { return name.clone() } }
+    "$asked minutes before"
+}
+
+fn all_day_check(mut v: ui.View<Msg>, look: Look, is_on: bool) {
+    let c = look.colors
+    v.row("all day", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+        tick_box(mut v, look, 14.0, is_on, ui.Color.clear(), c.border, c.foreground)
+        words(mut v, "text", "All day", Ink { size: 12.5, color: c.muted_foreground })
+    }
+    v.on_click(.InCalendar(.ToggleAllDay))
+    v.describe_click_label("All day")
+}
+
+fn read_only_event(mut v: ui.View<Msg>, look: Look, event: core.EventDetail) {
+    let c = look.colors
+    paragraph(mut v, "when", "${event.day_label}, ${if event.is_all_day { "All day" } else { "${event.starts}–${event.ends}" }}", Ink { size: 13.5, color: c.foreground })
+    for (name, text, color) in [("repeat", event.repeat_label.clone(), c.muted_foreground), ("place", event.location.clone(), c.foreground)] {
+        if text != "" {
+            v.row(name, ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                icon(mut v, look, "icon", name, 14.0, c.faint)
+                paragraph(mut v, "text", text, Ink { size: 13.0, color })
+            }
+        }
+    }
+    meeting_row(mut v, look, event)
+    let notes = ""
+    for part in event.tidy_notes { notes.push(part.text) }
+    if notes != "" { paragraph(mut v, "notes", notes, Ink { size: 13.0, color: c.foreground }) }
+    let note = if event.repeat_label != "" { "Repeating events are changed in the calendar app they come from." } else { "This calendar can only be read." }
+    paragraph(mut v, "why", note, Ink { size: 12.0, color: c.faint })
+}
+
+/// The event's online meeting.
+fn meeting_row(mut v: ui.View<Msg>, look: Look, event: core.EventDetail) {
+    let .Some(address) = event.join_address else { return }
+    let c = look.colors
+    let style = bordered(mut v, tint(c.card, c.primary.with_alpha(0.07)), tint(c.card, c.primary.with_alpha(0.14 + 0.07)), 10.0)
+    v.row("meeting", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets { left: 13.0, right: 9.0, top: 9.0, bottom: 9.0 }, style }) { mut v =>
+        icon(mut v, look, "icon", "join", 15.0, c.primary)
+        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+            words_filling(mut v, "service", "${event.meeting_service} meeting", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+            words_filling(mut v, "address", core.short_address(address), Ink { size: 11.5, color: c.muted_foreground })
+        }
+        button(mut v, look, "join", "Join", ButtonParts { look: .Primary, name: "Join ${event.title}" }, .Join(address.clone()))
+    }
+}
+
+/// The email the event was made from. A press opens it.
+fn source_email_card(mut v: ui.View<Msg>, c: Palette, email: core.SourceEmail) {
+    let style = v.style(ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.background, c.hover)), border: .Some(c.border), border_w: 1.0, radius: RADIUS })
+    v.row("email", ui.Box { gap: 10.0, pad: ui.Insets.all(11.0), style }) { mut v =>
+        avatar(mut v, "avatar", email.sender_name, 28.0)
+        v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+            v.row("who", ui.Box { gap: 8.0 }) { mut v =>
+                words_filling(mut v, "sender", email.sender_name, Ink { size: 13.0, color: c.foreground, face: SEMIBOLD })
+                words(mut v, "time", email.time_label, Ink { size: 12.0, color: c.faint })
+            }
+            words_filling(mut v, "subject", email.subject, Ink { size: 13.0, color: c.foreground })
+            lines_up_to(mut v, "preview", email.preview, Ink { size: 12.0, color: c.muted_foreground }, 2.0)
+        }
+    }
+    v.on_click(.OpenConversation(email.conversation_id.clone()))
+    v.describe_click_label("Email from ${email.sender_name}: ${email.subject}")
+}

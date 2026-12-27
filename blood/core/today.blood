@@ -2,7 +2,7 @@
 namespace core
 
 /// A sent email nobody replied to.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NoReplyYet {
     pub message_id: str
@@ -37,7 +37,7 @@ fn read_no_reply_yet(db: native.Database, due_before: i64, now: Now) -> Vec<NoRe
 }
 
 /// A to-do or reminder on Today.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct PlanRow {
     /// The to-do's id.
@@ -56,15 +56,15 @@ pub struct PlanRow {
 }
 
 /// `heading` is "Tomorrow" or "Monday 14 December".
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ComingDay { pub heading: str, pub plans: Vec<PlanRow> }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct SignedOutConnection { pub connection_id: str, pub service: str, pub name: str, pub problem: str }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NotSentEmail { pub draft_id: str, pub subject: str, pub send_problem: str }
 
@@ -164,7 +164,7 @@ fn read_not_sent_emails(db: native.Database) -> Vec<NotSentEmail> needs { native
     }?
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodayScreen {
     /// "Good morning, Anna".
@@ -196,11 +196,11 @@ pub struct TodayScreen {
     pub in_an_hour_label: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodaySection { pub title: str, pub rows: Vec<TodayRow> }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodayRow {
     pub conversation_id: str

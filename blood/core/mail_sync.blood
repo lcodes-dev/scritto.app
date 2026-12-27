@@ -1,0 +1,292 @@
+/// Keeps one account in step with its IMAP server. From go/core/mail_sync.go.
+///
+/// A pass first sends the changes made in Scritto, then looks at every folder in two rounds: first it notes which messages
+/// left each folder, then it saves new ones and updates what is read. So a message moved on another device is found in its
+/// new folder in one pass.
+///
+/// Messages are recognised across folders by their Message-ID. A saved message whose place on the server is unknown (it left
+/// a folder, or Scritto moved it) takes the place of the first copy found with its Message-ID.
+namespace core
+
+const HEADERS_PER_FETCH: u64 = 200
+const MESSAGES_PER_FETCH: u64 = 25
+const MOST_ATTEMPTS_PER_CHANGE: i64 = 5
+
+/// What the loops work on.
+struct Profile {
+    db: native.Database
+    /// The folder of the messages as they came.
+    vault: str
+    here: Zone
+}
+
+/// What a pass needs.
+struct AccountSync {
+    profile: Profile
+    account: str
+    /// What the server can do.
+    can_move: bool
+    can_report_changes: bool
+}
+
+bundle MailSync = { native.Sqlite, native.Iconv, Ids, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, News }
+
+/// What a folder was like, to see whether anything changed in it since.
+@derive(Copy, Eq)
+struct FolderState { uid_validity: i64, next_uid: i64, message_count: i64, highest_change_number: i64 }
+
+struct ChangedFolder { folder: ServerFolder, saved: FolderState, on_server: FolderState, uids: Vec<u32> }
+
+fn new_account_sync(profile: Profile, account: str, mut client: imap.Client) -> AccountSync needs { connection.Traffic } fails { connection.Error, imap.Error } {
+    let can_report_changes = client.has("CONDSTORE")? || client.has("QRESYNC")?
+    AccountSync { profile: profile.clone(), account: account.clone(), can_move: client.has("MOVE")?, can_report_changes }
+}
+
+/// One full pass: sends the person's changes, then brings every folder up to date.
+fn AccountSync.run(sync: AccountSync, mut client: imap.Client) needs { MailSync } fails { connection.Error, imap.Error, native.SqlError, std.sys.IoError, Problem } {
+    let folders = find_server_folders(mut client)?
+    save_server_folders(sync.profile.db, sync.account, folders)?
+    sync.send_changes(mut client)?
+    let requests = News.new_mail_requests_of(sync.account)
+    let changed: Vec<ChangedFolder> = []
+    for folder in folders {
+        if sync.note_messages_that_left(mut client, folder)? is .Some(c) { changed.push(c) }
+    }
+    for c in changed {
+        // When the person asked for new mail, the next pass starts again from the inbox and carries on with this folder after it.
+        if !sync.save_new_messages_and_read_states(mut client, c, requests)? { break }
+    }
+}
+
+fn AccountSync.value(sync: AccountSync) -> native.Value { .Text(sync.account.clone()) }
+
+/// A change of the person that the server doesn't know yet.
+struct WaitingChange { id: str, message: str, kind: ChangeKind, value: str, server_folder: Option<str>, server_uid: Option<i64>, message_id: str, attempts: i64 }
+
+const WAITING_CHANGES: str = "FROM pending_changes JOIN messages ON messages.id = pending_changes.target WHERE state = 'waiting' AND messages.account_id = ?1"
+
+/// The message has no change that waits to be sent: what the server says about it holds.
+const NOTHING_WAITS: str = "NOT EXISTS (SELECT 1 FROM pending_changes WHERE target = messages.id AND state = 'waiting')"
+
+fn read_waiting_changes(db: native.Database, account: str) -> Vec<WaitingChange> needs { native.Sqlite } fails { native.SqlError } {
+    let changes: Vec<WaitingChange> = []
+    for row in db.rows("SELECT pending_changes.id, target, change_kind, value_after, server_folder, server_uid, message_id_header, attempts
+         $WAITING_CHANGES ORDER BY pending_changes.id", [.Text(account.clone())])? {
+        let .Some(kind) = change_kind_named(row.text(2)) else { continue }
+        changes.push(WaitingChange {
+            id: row.text(0), message: row.text(1), kind, value: row.text(3), server_folder: row.optional_text(4), server_uid: row.optional_int(5)
+            message_id: row.text(6), attempts: row.int(7)
+        })
+    }
+    changes
+}
+
+fn has_waiting_changes(db: native.Database, account: str) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    db.int("SELECT EXISTS (SELECT 1 $WAITING_CHANGES)", [.Text(account.clone())])? != 0
+}
+
+fn AccountSync.send_changes(sync: AccountSync, mut client: imap.Client) needs { native.Sqlite, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError } {
+    for change in read_waiting_changes(sync.profile.db, sync.account)? {
+        // A change the server refuses is tried again at the next passes, and doesn't hold up the others.
+        let problem = try { sync.send_change(mut client, change)?; "" } catch {
+            imap.Error.Refused { status, text } => "$status $text"
+            Problem { text } => text
+            e => fail e
+        }
+        record_change_result(sync.profile.db, change, problem)?
+    }
+    forget_old_changes(sync.profile.db)?
+}
+
+fn record_change_result(db: native.Database, change: WaitingChange, problem: str) needs { native.Sqlite } fails { native.SqlError } {
+    if problem == "" { db.run("UPDATE pending_changes SET state = 'sent' WHERE id = ?1", [.Text(change.id.clone())])?; return }
+    let attempts = change.attempts + 1
+    db.run("UPDATE pending_changes SET attempts = ?2, last_error = ?3, state = ?4 WHERE id = ?1", [
+        .Text(change.id.clone()), .Int(attempts), .Text(problem.clone()), .Text(if attempts >= MOST_ATTEMPTS_PER_CHANGE { "failed" } else { "waiting" })
+    ])?
+}
+
+/// Changes are kept a day for Undo and to look into problems.
+fn forget_old_changes(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("DELETE FROM pending_changes WHERE state != 'waiting' AND created_at < unixepoch() - 86400", [])?
+}
+
+priv fn AccountSync.send_change(sync: AccountSync, mut client: imap.Client, change: WaitingChange) needs { native.Sqlite, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError, Problem } {
+    // A message without a known folder is only in Scritto now.
+    let .Some(folder) = change.server_folder else { return }
+    let _ = client.select(folder, false)?
+    let .Some(uid) = find_uid(mut client, change)? else { return }
+    let seen = if change.value == "true" { "+" } else { "-" }
+    if change.kind == .Read { client.uid_store("$uid", "${seen}FLAGS.SILENT (\\Seen)")? }
+    if change.kind != .Mailbox { return }
+
+    let targets = sync.profile.db.texts("SELECT name FROM server_folders WHERE account_id = ?1 AND mailbox = ?2", [sync.value(), .Text(change.value.clone())])?
+    if targets.is_empty() { fail Problem { text: "The server has no folder for ${change.value}." } }
+    let target = targets[0]
+    if target == folder { return }
+    let keeps_copies = sync.profile.db.int("SELECT coalesce(max(keeps_copies_of_other_folders), 0) FROM server_folders WHERE account_id = ?1 AND name = ?2", [sync.value(), .Text(folder.clone())])? != 0
+    if !keeps_copies && sync.can_move {
+        client.uid_move("$uid", target)?
+    } else {
+        client.uid_copy("$uid", target)?
+        // Copying out of Gmail's All Mail adds a label; taking it out of there would delete it.
+        if !keeps_copies {
+            client.uid_store("$uid", "+FLAGS.SILENT (\\Deleted)")?
+            client.expunge()?
+        }
+    }
+    sync.profile.db.run("UPDATE messages SET server_folder = ?2, server_uid = NULL WHERE id = ?1", [.Text(change.message.clone()), .Text(target.clone())])?
+}
+
+/// The message's UID in the selected folder.
+priv fn find_uid(mut client: imap.Client, change: WaitingChange) -> Option<i64> needs { connection.Traffic } fails { connection.Error, imap.Error } {
+    if change.server_uid is .Some(uid) { return .Some(uid) }
+    if change.message_id == "" { return .None }
+    let quoted = change.message_id.replace("\\", "\\\\").replace("\"", "\\\"")
+    let newest: Option<i64> = .None
+    for uid in client.uid_search("HEADER Message-ID \"$quoted\"")? { if uid.to_i64() > (newest ?? 0) { newest = .Some(uid.to_i64()) } }
+    newest
+}
+
+/// Returns the folder for the second round, unless nothing changed in it.
+priv fn AccountSync.note_messages_that_left(sync: AccountSync, mut client: imap.Client, folder: ServerFolder) -> Option<ChangedFolder> needs { native.Sqlite, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError } {
+    let selected = client.select(folder.name, sync.can_report_changes)?
+    let on_server = FolderState {
+        uid_validity: selected.uid_validity.to_i64(), next_uid: selected.uid_next.to_i64(), message_count: selected.exists.to_i64()
+        highest_change_number: selected.highest_modseq.to_i64()
+    }
+    let saved = sync.read_folder_state(folder)?
+    if sync.can_report_changes && on_server == saved { return .None }
+    if saved.uid_validity != on_server.uid_validity {
+        // The server numbered the folder anew: find every message again.
+        sync.profile.db.run("UPDATE messages SET server_uid = NULL WHERE account_id = ?1 AND server_folder = ?2", [sync.value(), .Text(folder.name.clone())])?
+    }
+    let uids = client.uid_search("ALL")?
+    let still_there: Set<i64> = Set.new()
+    for uid in uids { still_there.insert(uid.to_i64()) }
+    let t = sync.profile.db.begin()?
+    defer t.end()
+    for row in sync.known_messages(folder)? {
+        if still_there.contains(row.int(0)) { continue }
+        // Mail that leaves the inbox was archived, or is found in its new folder below. Mail deleted on the server stays in Scritto.
+        sync.profile.db.run("UPDATE messages SET server_folder = NULL, server_uid = NULL, mailbox = CASE WHEN mailbox = 'inbox' THEN 'archive' ELSE mailbox END
+             WHERE id = ?1 AND $NOTHING_WAITS", [row.value(1)])?
+    }
+    t.commit()?
+    .Some(ChangedFolder { folder: folder.clone(), saved, on_server, uids })
+}
+
+/// The UID and the id of each message saved from the folder.
+priv fn AccountSync.known_messages(sync: AccountSync, folder: ServerFolder) -> Vec<native.Row> needs { native.Sqlite } fails { native.SqlError } {
+    sync.profile.db.rows("SELECT server_uid, id FROM messages WHERE account_id = ?1 AND server_folder = ?2 AND server_uid IS NOT NULL", [sync.value(), .Text(folder.name.clone())])?
+}
+
+/// Returns false when it stopped halfway, as the person asked for new mail.
+priv fn AccountSync.save_new_messages_and_read_states(sync: AccountSync, mut client: imap.Client, changed: ChangedFolder, requests: u64) -> bool needs { MailSync } fails { connection.Error, imap.Error, native.SqlError, std.sys.IoError, Problem } {
+    let folder = changed.folder
+    let _ = client.select(folder.name, sync.can_report_changes)?
+    let known: Set<i64> = Set.new()
+    for row in sync.known_messages(folder)? { known.insert(row.int(0)) }
+    let new_uids = changed.uids.filter { uid => !known.contains(uid.to_i64()) }
+    // The newest first.
+    new_uids.sort_by { a, b => b.cmp(a) }
+
+    for some in groups_of(HEADERS_PER_FETCH, new_uids) {
+        let to_download = sync.place_known_messages(folder, client.uid_fetch(uid_set(some), "(UID FLAGS ENVELOPE)")?)?
+        for few in groups_of(MESSAGES_PER_FETCH, to_download) {
+            sync.save_downloaded(folder, client.uid_fetch(uid_set(few), "(UID FLAGS BODY.PEEK[])")?)?
+            News.announce()
+        }
+        // The folder's state isn't kept, so the next pass gets the rest.
+        if folder.mailbox != "inbox" && News.new_mail_requests_of(sync.account) != requests { return false }
+    }
+
+    if changed.on_server.message_count > 0 {
+        let saved = changed.saved
+        let has_state = sync.can_report_changes && saved.uid_validity == changed.on_server.uid_validity && saved.highest_change_number > 0
+        let since = if has_state { " (CHANGEDSINCE ${saved.highest_change_number})" } else { "" }
+        sync.save_read_states(folder, client.uid_fetch("1:*", "(UID FLAGS)$since")?)?
+    }
+    sync.save_folder_state(folder, changed.on_server)?
+    News.announce()
+    true
+}
+
+priv fn groups_of(size: u64, uids: [u32]) -> Vec<Vec<u32>> {
+    let groups: Vec<Vec<u32>> = []
+    let from: u64 = 0
+    while from < uids.len() {
+        let to = std.num.min(from + size, uids.len())
+        groups.push(uids[from..to].to_vec())
+        from = to
+    }
+    groups
+}
+
+priv fn uid_set(uids: [u32]) -> str { std.text.join(["$uid" for uid in uids], ",") }
+
+/// Gives saved messages whose place was unknown their place in this folder. Returns the UIDs of those that still need downloading.
+priv fn AccountSync.place_known_messages(sync: AccountSync, folder: ServerFolder, headers: [imap.Fetched]) -> Vec<u32> needs { native.Sqlite } fails { native.SqlError } {
+    let to_download: Vec<u32> = []
+    for fetched in headers {
+        let .Some(uid) = fetched.uid() else { continue }
+        if fetched.has_flag("\\Draft") { continue }
+        let message_id = mailmessage.parse_message_ids(fetched.message_id()).get_cloned(0) ?? ""
+        match find_saved_message(sync.profile.db, sync.account, message_id)? {
+            .Some(message) => sync.place(message, folder, uid)?
+            .None => to_download.push(uid)
+        }
+    }
+    to_download
+}
+
+priv fn AccountSync.place(sync: AccountSync, message: str, folder: ServerFolder, uid: u32) needs { native.Sqlite } fails { native.SqlError } {
+    sync.profile.db.run("UPDATE messages SET server_folder = ?2, server_uid = ?3, mailbox = CASE WHEN ?4 AND $NOTHING_WAITS THEN ?5 ELSE mailbox END
+         WHERE id = ?1 AND server_uid IS NULL",
+        [.Text(message.clone()), .Text(folder.name.clone()), .Int(uid.to_i64()), native.Value.from_bool(!folder.keeps_copies), .Text(folder.mailbox.clone())])?
+}
+
+priv fn AccountSync.save_downloaded(sync: AccountSync, folder: ServerFolder, move messages: Vec<imap.Fetched>) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let t = sync.profile.db.begin()?
+    defer t.end()
+    for i in 0..messages.len() {
+        let .Some(uid) = messages[i].uid() else { continue }
+        let is_read = messages[i].has_flag("\\Seen")
+        let .Some(raw) = messages[i].take_body() else { continue }
+        // The same mail can come twice in one download, or be saved from another folder since its headers were looked at
+        // (Gmail shows new mail in the inbox and in All Mail).
+        let message_id = match mailmessage.parse(raw) { .Some(email) => email.message_id(), .None => "" }
+        if find_saved_message(sync.profile.db, sync.account, message_id)? is .Some(message) { sync.place(message, folder, uid)?; continue }
+        let _ = save_new_message(sync.profile.db, sync.profile.vault, NewMessage {
+            account: sync.account.clone(), mailbox: folder.mailbox.clone(), raw, is_read
+            server_folder: .Some(folder.name.clone()), server_uid: .Some(uid.to_i64())
+        }, sync.profile.here)?
+    }
+    t.commit()?
+}
+
+priv fn AccountSync.save_read_states(sync: AccountSync, folder: ServerFolder, flags: [imap.Fetched]) needs { native.Sqlite } fails { native.SqlError } {
+    let t = sync.profile.db.begin()?
+    defer t.end()
+    for fetched in flags {
+        let .Some(uid) = fetched.uid() else { continue }
+        sync.profile.db.run("UPDATE messages SET is_read = ?4 WHERE account_id = ?1 AND server_folder = ?2 AND server_uid = ?3 AND is_read != ?4 AND $NOTHING_WAITS",
+            [sync.value(), .Text(folder.name.clone()), .Int(uid.to_i64()), native.Value.from_bool(fetched.has_flag("\\Seen"))])?
+    }
+    t.commit()?
+}
+
+priv fn AccountSync.read_folder_state(sync: AccountSync, folder: ServerFolder) -> FolderState needs { native.Sqlite } fails { native.SqlError } {
+    let row = sync.profile.db.first("SELECT uid_validity, next_uid, message_count, highest_change_number FROM server_folders WHERE account_id = ?1 AND name = ?2",
+        [sync.value(), .Text(folder.name.clone())])?
+    match row {
+        .Some(r) => FolderState { uid_validity: r.int(0), next_uid: r.int(1), message_count: r.int(2), highest_change_number: r.int(3) }
+        .None => FolderState { uid_validity: 0, next_uid: 0, message_count: 0, highest_change_number: 0 }
+    }
+}
+
+priv fn AccountSync.save_folder_state(sync: AccountSync, folder: ServerFolder, state: FolderState) needs { native.Sqlite } fails { native.SqlError } {
+    sync.profile.db.run("UPDATE server_folders SET uid_validity = ?3, next_uid = ?4, message_count = ?5, highest_change_number = ?6 WHERE account_id = ?1 AND name = ?2", [
+        sync.value(), .Text(folder.name.clone()), .Int(state.uid_validity), .Int(state.next_uid), .Int(state.message_count), .Int(state.highest_change_number)
+    ])?
+}

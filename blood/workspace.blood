@@ -6,6 +6,7 @@ Workspace {
     // One to a line, so that sessions that work side by side can both add one.
     members: [
         "answers"
+        "caldav"
         "connection"
         "core"
         "emailpage"

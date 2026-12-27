@@ -2,7 +2,7 @@
 namespace screens
 
 /// The person's name, from "Good morning, Lorenzo".
-fn TodayScreen.own_name(today: TodayScreen) -> str {
+fn own_name(today: core.TodayScreen) -> str {
     let parts = today.greeting.split(", ")
     if parts.len() == 2 { parts[1].clone() } else { "" }
 }
@@ -16,7 +16,7 @@ const MOST_ROWS_PER_SECTION: u64 = 20
 /// The queue, 460 points at least, the space, and the side column, 280 at least.
 const LEAST_FOR_TWO_COLUMNS: f32 = 756.0
 
-fn count_for_now(today: TodayScreen) -> u64 {
+fn count_for_now(today: core.TodayScreen) -> u64 {
     let count = today.not_sent.len() + today.signed_out.len() + today.no_reply_yet.len() + today.todos_and_reminders.len()
         + std.num.min(today.new_senders.len(), NEW_SENDERS_IN_UP_NEXT + 1)
     for section in today.needs_you { if section.title != "To read" { count += section.rows.len() } }
@@ -181,11 +181,11 @@ fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, move open: Msg,
     v.on_click(move open)
 }
 
-fn not_sent_item(mut v: ui.View<Msg>, look: Look, email: NotSentEmail) {
+fn not_sent_item(mut v: ui.View<Msg>, look: Look, email: core.NotSentEmail) {
     problem_item(mut v, look, "not sent ${email.draft_id}", email.subject, email.send_problem, "Open", .OpenDraft(email.draft_id.clone()))
 }
 
-fn signed_out_item(mut v: ui.View<Msg>, look: Look, connection: SignedOutConnection) {
+fn signed_out_item(mut v: ui.View<Msg>, look: Look, connection: core.SignedOutConnection) {
     problem_item(mut v, look, "signed out ${connection.name}", "${connection.name} is disconnected", connection.problem, "Reconnect", .GoTo(.Connections))
 }
 
@@ -199,7 +199,7 @@ fn problem_item(mut v: ui.View<Msg>, look: Look, key: str, title: str, problem: 
 }
 
 /// Someone writing for the first time, to let in or block.
-fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: NewSender) {
+fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
     let row = UpNextRow {
         key: "sender ${sender.sender_address}", title: sender.sender_name.clone(), title_note: sender.subject.clone()
         detail: "New sender, waiting to be let in", detail_look: .Waiting, time_label: sender.time_label.clone()
@@ -218,7 +218,7 @@ fn more_new_senders_item(mut v: ui.View<Msg>, look: Look, count: u64) {
     }
 }
 
-fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: NoReplyYet) {
+fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: core.NoReplyYet) {
     let c = look.colors
     let row = UpNextRow {
         key: "no reply ${sent.message_id}", title: sent.recipients.clone(), title_note: sent.subject.clone()
@@ -230,7 +230,7 @@ fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: NoReplyYet) {
     }
 }
 
-fn mail_item(mut v: ui.View<Msg>, look: Look, mail: TodayRow, main_action: str) {
+fn mail_item(mut v: ui.View<Msg>, look: Look, mail: core.TodayRow, main_action: str) {
     let row = UpNextRow { key: "mail ${mail.conversation_id}", title: mail.title.clone(), detail: mail.detail.clone(), time_label: mail.time_label.clone() }
     up_next_item(mut v, look, row, .OpenConversation(mail.conversation_id.clone()), { mut v => sender_avatar(mut v, look, "avatar", mail.title, 28.0, mail.sender_logo) }) { mut v =>
         button(mut v, look, "later", "Later", ButtonParts { look: .Quiet, icon: "later" }, .OpenLaterMenu(mail.conversation_id.clone()))
@@ -240,7 +240,7 @@ fn mail_item(mut v: ui.View<Msg>, look: Look, mail: TodayRow, main_action: str) 
 }
 
 /// A to-do or a reminder: tick it off or move it on.
-fn plan_item(mut v: ui.View<Msg>, look: Look, plan: PlanRow) {
+fn plan_item(mut v: ui.View<Msg>, look: Look, plan: core.PlanRow) {
     let c = look.colors
     let row = UpNextRow {
         key: "plan ${plan.id}", title: plan.title.clone()
@@ -303,7 +303,7 @@ fn agenda(mut v: ui.View<Msg>, s: State) {
 }
 
 /// An event, or one found in an email that Add puts in the calendar.
-fn agenda_item(mut v: ui.View<Msg>, look: Look, event: ComingUpEvent, ix: u64) {
+fn agenda_item(mut v: ui.View<Msg>, look: Look, event: core.ComingUpEvent, ix: u64) {
     let c = look.colors
     let color = color_from(event.colour)
     let detail = if event.meeting_service != "" && !event.detail.contains(event.meeting_service) {
@@ -350,7 +350,7 @@ fn dashes(mut v: ui.View<Msg>, key: str, color: ui.Color) {
 }
 
 /// A bundle as one row: how many, and from whom. It opens the bundle, and Clear archives it.
-fn bundle_item(mut v: ui.View<Msg>, look: Look, bundle: BundleCard) {
+fn bundle_item(mut v: ui.View<Msg>, look: Look, bundle: core.BundleCard) {
     let c = look.colors
     let style = v.style(row_style(c.card, c.hover, 0.0))
     let shows = v.style(ON_HOVER)

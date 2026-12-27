@@ -1,0 +1,192 @@
+/// The loop of each account: one connection kept open to the mail server, a sync pass after each piece of news, and the
+/// person's changes sent as soon as they are made. From go/core/account_sync.go.
+namespace core
+
+const MINUTE_OF_WAIT: u64 = 60 * connection.SECOND
+const LONGEST_IDLE: u64 = 25 * MINUTE_OF_WAIT
+const CHECK_WITHOUT_IDLE_EVERY: u64 = 2 * MINUTE_OF_WAIT
+const LOOK_AGAIN_EVERY: u64 = 60 * MINUTE_OF_WAIT
+const FIRST_WAIT_AFTER_PROBLEM: u64 = 30 * connection.SECOND
+const LONGEST_WAIT_AFTER_PROBLEM: u64 = 15 * MINUTE_OF_WAIT
+
+/// What reaching an account's server takes.
+bundle MailServers = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, Secrets, AccessTokens }
+
+bundle AccountLoop = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, News, std.tasks.Tasks }
+
+/// Keeps every account in step until the task is cancelled, also those added or resumed later. `started` have a task already.
+fn keep_accounts_in_sync(profile: Profile, started: [str]) needs { AccountLoop } {
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        let new = (accounts_to_sync(profile.db) ?? []).filter { account => !started.any({ one => one == account }) }
+        if new.is_empty() { News.wait_past(.ChangesByThePerson, seen, LOOK_AGAIN_EVERY); continue }
+        let with_new = started.to_vec()
+        with_new.push(new[0].clone())
+        // Each account's task lasts as long as this call, which goes on to the next account.
+        scope {
+            let syncing = fork { keep_account_in_sync(profile, new[0]) }
+            defer syncing.cancel()
+            keep_accounts_in_sync(profile, with_new)
+        }
+    }
+}
+
+/// How a connection went that is over now.
+enum Ended {
+    /// It worked for a while. Servers close idle connections, and Gmail and Outlook those whose access token ran out.
+    AfterSyncing
+    Problem(str)
+    /// The person paused, archived or removed the account.
+    NotSynced
+}
+
+/// Connects again right away after a connection that worked. A problem shows only when that fails, and then the waits get longer.
+fn keep_account_in_sync(profile: Profile, account: str) needs { AccountLoop } {
+    let wait = FIRST_WAIT_AFTER_PROBLEM
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        if !still_syncs(profile.db, account) { News.wait_past(.ChangesByThePerson, seen, LOOK_AGAIN_EVERY); continue }
+        let ended = race { wait_until_not_synced(profile.db, account, seen), sync_until_disconnected(profile, account) }
+        match ended {
+            .NotSynced => {}
+            .AfterSyncing => {
+                wait = FIRST_WAIT_AFTER_PROBLEM
+                std.tasks.sleep(std.time.seconds(2)) ?? ()
+            }
+            .Problem(problem) => {
+                let seen_now = News.latest(.ChangesByThePerson)
+                record_sync_result(profile.db, account, .Some(problem)) ?? ()
+                News.announce()
+                News.wait_past(.ChangesByThePerson, seen_now, wait)
+                wait = std.num.min(wait * 2, LONGEST_WAIT_AFTER_PROBLEM)
+            }
+        }
+    }
+}
+
+priv fn still_syncs(db: native.Database, account: str) -> bool needs { native.Sqlite } { (accounts_to_sync(db) ?? []).contains(account) }
+
+priv fn wait_until_not_synced(db: native.Database, account: str, since: u64) -> Ended needs { native.Sqlite, News } {
+    let seen = since
+    while !std.tasks.scope_cancelled() && still_syncs(db, account) { seen = News.wait_past(.ChangesByThePerson, seen, LOOK_AGAIN_EVERY) }
+    .NotSynced
+}
+
+priv fn sync_until_disconnected(profile: Profile, account: str) -> Ended needs { AccountLoop } {
+    let has_synced = false
+    let host = ""
+    let port: u16 = 0
+    let problem = try {
+        let server = read_mail_server(profile.db, account)?
+        host = server.imap_host.clone()
+        port = server.imap_port.to_u16()
+        let client = sign_in_to_imap(server, account)?
+        defer client.close()
+        sync_over_and_over(profile, account, mut client, mut has_synced)?
+        ""
+    } catch {
+        Problem { text } => text
+        native.SqlError { message, .. } => message
+        std.sys.IoError { path, kind } => "$path: $kind"
+        imap.Error.Refused { status, text } => "$status $text"
+        imap.Error.NoStartTls => imap.Error.NoStartTls.explained(host, port)
+        imap.Error.Unreadable => imap.Error.Unreadable.explained(host, port)
+        e => e.explained(host, port)
+    }
+    if has_synced { .AfterSyncing } else { .Problem(problem) }
+}
+
+/// Connects and signs in. A refused access token may have ended early, so then it tries once more with a new one.
+fn sign_in_to_imap(server: MailServer, account: str) -> imap.Client needs { MailServers } fails { connection.Error, imap.Error, Problem } {
+    let refusal = ""
+    for _ in 0..2 {
+        let secret = sign_in_for(account, server.provider)?
+        let client = imap.connect(server.imap_host, server.imap_port.to_u16())?
+        errdefer client.close()
+        refusal = try {
+            match secret {
+                .Password { text } => client.login(server.sign_in_name, text)?
+                .AccessToken { text } => client.sign_in_with_access_token(server.sign_in_name, text)?
+            }
+            return client
+        } catch {
+            imap.Error.Refused { status, text } => "$status $text"
+            e => fail e
+        }
+        client.close()
+        if secret is .Password { .. } { break }
+        AccessTokens.forget(account)
+    }
+    fail Problem { text: "The server didn't accept the sign-in: $refusal" }
+}
+
+/// Syncs, waits for news and syncs again, until the connection fails or the task is cancelled.
+priv fn sync_over_and_over(profile: Profile, account: str, mut client: imap.Client, mut has_synced: bool) needs { AccountLoop }
+    fails { connection.Error, imap.Error, native.SqlError, std.sys.IoError, Problem }
+{
+    let sync = new_account_sync(profile, account, mut client)?
+    let can_idle = client.has("IDLE")?
+    let has_only_changes_to_send = false
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        let requests = News.new_mail_requests_of(account)
+        if has_only_changes_to_send {
+            sync.send_changes(mut client)?
+        } else {
+            News.show_syncing(account, true)
+            defer News.show_syncing(account, false)
+            sync.run(mut client)?
+        }
+        finish_sync_pass(sync)?
+        has_synced = true
+        let is_woken_by_the_person = if can_idle {
+            idle_until_news_or_work(profile.db, account, mut client, seen, requests)?
+        } else {
+            wait_for_work(profile.db, account, seen, requests, CHECK_WITHOUT_IDLE_EVERY)
+        }
+        has_only_changes_to_send = is_woken_by_the_person && News.new_mail_requests_of(account) == requests
+    }
+}
+
+/// Waits in the inbox for news of the server. Returns true when the person left work for this account first.
+priv fn idle_until_news_or_work(db: native.Database, account: str, mut client: imap.Client, seen: u64, requests: u64) -> bool needs { AccountLoop } fails { connection.Error, imap.Error } {
+    let _ = client.select("INBOX", false)?
+    let waker = client.waker()?
+    defer waker.release()
+    let is_woken: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+    scope {
+        let waiting = fork {
+            if wait_for_work(db, account, seen, requests, LONGEST_IDLE) {
+                is_woken.store(true, .Release)
+                waker.wake()
+            }
+        }
+        defer waiting.cancel()
+        let has_news = client.idle(LONGEST_IDLE)?
+        !has_news && is_woken.load(.Acquire)
+    }
+}
+
+/// Returns true once the person changed something that left work for this account, and false after `longest` or when the
+/// task is cancelled. Work is only looked for after a change, so one the server keeps refusing can't make the loop spin.
+priv fn wait_for_work(db: native.Database, account: str, since: u64, requests: u64, longest: u64) -> bool needs { native.Sqlite, News, std.sys.Clock } {
+    let seen = since
+    let end = std.sys.Clock.now() + longest
+    while true {
+        let now = std.sys.Clock.now()
+        if now >= end { return false }
+        let latest = News.wait_past(.ChangesByThePerson, seen, end - now)
+        if latest == seen { return false }
+        seen = latest
+        if News.new_mail_requests_of(account) != requests || (has_waiting_changes(db, account) ?? false) { return true }
+    }
+    false
+}
+
+/// Notes that the account synced, and looks a little further through older mail.
+fn finish_sync_pass(sync: AccountSync) needs { MailStore, News } fails { native.SqlError } {
+    record_sync_result(sync.profile.db, sync.account, .None)?
+    check_senders_of_older_mail(sync.profile)?
+    read_older_invitations_again(sync.profile)?
+    News.announce()
+}

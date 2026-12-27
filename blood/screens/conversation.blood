@@ -8,7 +8,7 @@ pub enum ConversationMsg {
     OpenLinked { kind: str, id: str }, Unlink(str), OpenAttachment { message_id: str, ix: u64 }, DownloadAll(str), LoadImages(str), AlwaysLoadImages(str)
     Answer { invitation_id: str, answer: str }, IgnoreInvitation(str), DeleteEvent(str), Reply { message_id: str, to_everyone: bool }, Forward(str)
     TryAgain(str), EditDraft(str), PutInBundle(str), KeepInInbox, Unsubscribe
-    PutOff(LaterChoice), PutOffTyped, BringBack, MarkUnread, AddTodo(str), AddReminder(LaterChoice), AddReminderTyped, AddNote, AddEvent, LinkIssue(str)
+    PutOff(core.LaterChoice), PutOffTyped, BringBack, MarkUnread, AddTodo(str), AddReminder(core.LaterChoice), AddReminderTyped, AddNote, AddEvent, LinkIssue(str)
 }
 
 /// An email that was opened, laid out in the window.
@@ -66,7 +66,7 @@ pub fn Conversation.of(data: ConversationData) -> Conversation {
 
 fn Conversation.is_open(c: Conversation, message_id: str) -> bool { c.data.open_ids.any { id => id == message_id } }
 
-fn Conversation.read(c: Conversation, message_id: str) -> Option<ShownMessage> {
+fn Conversation.read(c: Conversation, message_id: str) -> Option<core.ShownMessage> {
     if !c.is_open(message_id) { return .None }
     for message in c.data.read { if message.message_id == message_id { return .Some(message.clone()) } }
     .None
@@ -120,7 +120,7 @@ fn conversation_top(mut v: ui.View<Msg>, s: State, open: Conversation) {
 
 /// What is tied to a conversation, on quiet lines under its subject: a press opens it, a to-do's box ticks it off, and an
 /// issue's × unlinks it.
-fn linked_line(mut v: ui.View<Msg>, look: Look, items: [LinkedItem]) {
+fn linked_line(mut v: ui.View<Msg>, look: Look, items: [core.LinkedItem]) {
     // Each is at most 340 points wide, with the title giving way.
     let titles: Vec<f32> = []
     let widths: Vec<f32> = []
@@ -132,9 +132,9 @@ fn linked_line(mut v: ui.View<Msg>, look: Look, items: [LinkedItem]) {
     wrapped(mut v, "linked", widths, reading_width(page_width(mut v)), 6.0) { mut v, i => linked_item(mut v, look, items[i], titles[i]) }
 }
 
-fn detail_of(item: LinkedItem) -> str { if item.kind == "event" || item.is_due { item.detail.clone() } else { "" } }
+fn detail_of(item: core.LinkedItem) -> str { if item.kind == "event" || item.is_due { item.detail.clone() } else { "" } }
 
-fn linked_item(mut v: ui.View<Msg>, look: Look, item: LinkedItem, title: f32) {
+fn linked_item(mut v: ui.View<Msg>, look: Look, item: core.LinkedItem, title: f32) {
     let c = look.colors
     let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.muted), pressed_bg: .Some(c.muted), border: .Some(c.border), border_w: 1.0, radius: 13.0 })
     let detail = detail_of(item)
@@ -143,7 +143,7 @@ fn linked_item(mut v: ui.View<Msg>, look: Look, item: LinkedItem, title: f32) {
     let is_issue = item.kind == "issue"
     v.row(item.id, ui.Box { w: .Hug, h: .Fixed { pt: 26.0 }, align: .Center, gap: 6.0, pad: ui.Insets { left: 9.0, right: 11.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
         if item.kind == "todo" || is_issue {
-            done_check(mut v, look, "done", item.is_done, color_from("#9aa0aa"), 12.0, item.title, .Act(.MarkTodoDone(item.id.clone())))
+            done_check(mut v, look, "done", item.is_done, color_from("#9aa0aa"), 12.0, item.title, .Act(ticked(item.id, item.is_done)))
         } else { icon(mut v, look, "icon", if item.kind == "event" { "calendar" } else if item.kind == "note" { "note" } else { "link" }, 12.0, c.muted_foreground) }
         v.row("words", ui.Box { w: .Fixed { pt: title } }) { mut v => words_filling(mut v, "title", item.title, ink) }
         if detail != "" { words(mut v, "detail", detail, detail_ink) }
@@ -159,7 +159,7 @@ fn linked_item(mut v: ui.View<Msg>, look: Look, item: LinkedItem, title: f32) {
 }
 
 /// Above a newsletter or notification: which bundle its sender is in, moving them elsewhere, and unsubscribing.
-fn bundle_bar(mut v: ui.View<Msg>, s: State, message: ShownMessage) {
+fn bundle_bar(mut v: ui.View<Msg>, s: State, message: core.ShownMessage) {
     let look = s.look
     let c = look.colors
     let bundle = message.bundle ?? ""
@@ -238,7 +238,7 @@ fn menu_button(mut v: ui.View<Msg>, s: State, label: str, name: str, menu: Menu)
 }
 
 /// What is used less: reply to everyone, forward, unread and trash.
-fn more_menu(mut v: ui.View<Msg>, look: Look, screen: ConversationScreen, across: f32) {
+fn more_menu(mut v: ui.View<Msg>, look: Look, screen: core.ConversationScreen, across: f32) {
     let message_id = screen.shown_message.message_id
     menu(mut v, look, "more", MenuPlace { width: 200.0, down: 46.0, across }) { mut v =>
         menu_row(mut v, look, "Reply to everyone", "", .InConversation(.Reply { message_id: message_id.clone(), to_everyone: true }))

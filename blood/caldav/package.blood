@@ -1,0 +1,15 @@
+/// Talks to calendar servers: CalDAV (RFC 4791) on top of WebDAV (RFC 4918). Finds the person's calendars, reads their
+/// events and saves changes. From go/core/caldav.go. Blood's `http` can't send WebDAV's methods.
+Package {
+    name: "caldav"
+    caps: [.Fs, .Net, .Clock, .Random]
+    test_caps: [.Stdio, .Env, .Scheduler]
+    deps: [
+        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "xml", source: .Blood }
+    ]
+    test_deps: [
+        Dep { name: "answers", caps: [.Fs, .Stdio] }
+        Dep { name: "fakeservers", caps: [.Fs, .Net, .Clock, .Random] }
+    ]
+}

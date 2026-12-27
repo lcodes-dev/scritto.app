@@ -22,7 +22,7 @@ pub struct SavedEmail {
     can_unsubscribe: bool
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct AddressLine {
     /// "From", "Reply to", "To", "Cc" or "Bcc".
     pub label: str
