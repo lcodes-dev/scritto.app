@@ -210,6 +210,12 @@ type pendingChange struct {
 	attempts        int
 }
 
+// changeRefusedError: the server can be reached, but can't take this change. It is tried again a few
+// times without holding up the rest of the sync; after any other error the changes wait.
+type changeRefusedError string
+
+func (refusal changeRefusedError) Error() string { return string(refusal) }
+
 func sendImapPendingChanges(scritto *Scritto, accountID string, session *imap.Client, abilities serverAbilities) error {
 	changes, err := readWaitingChanges(scritto.changes, accountID)
 	if err != nil {
@@ -218,7 +224,8 @@ func sendImapPendingChanges(scritto *Scritto, accountID string, session *imap.Cl
 	for _, change := range changes {
 		err := sendChange(scritto, accountID, session, abilities, change)
 		var refused imap.RefusedError
-		if err != nil && !errors.As(err, &refused) {
+		var changeRefused changeRefusedError
+		if err != nil && !errors.As(err, &refused) && !errors.As(err, &changeRefused) {
 			return err
 		}
 		if err := recordChangeResult(scritto.changes, change.id, change.attempts, err); err != nil {
@@ -332,7 +339,7 @@ func folderForMove(runner sqlRunner, accountID string, sourceFolder string, targ
 		return "", false, err
 	}
 	if !found {
-		return "", false, fmt.Errorf("The server has no folder for %s.", targetMailbox)
+		return "", false, changeRefusedError(fmt.Sprintf("The server has no folder for %s.", targetMailbox))
 	}
 	var sourceKeepsCopies bool
 	_, err = queryOptional(runner, "SELECT keeps_copies_of_other_folders FROM server_folders WHERE account_id = ?1 AND name = ?2",
@@ -532,19 +539,22 @@ func saveDownloadedMessages(scritto *Scritto, accountID string, folder ServerFol
 			if !hasUID || !hasBody {
 				continue
 			}
+			// One without any header isn't an email, and must not stop the others.
+			parsed, isEmail := mailmessage.Parse(rawMessage)
+			if !isEmail {
+				continue
+			}
 			// The same mail can come twice in one download, or be saved from another folder
 			// since its headers were looked at (Gmail shows new mail in the inbox and in All Mail).
-			if parsed, found := mailmessage.Parse(rawMessage); found {
-				savedMessageID, err := findSavedMessage(transaction, accountID, parsed.MessageID())
-				if err != nil {
+			savedMessageID, err := findSavedMessage(transaction, accountID, parsed.MessageID())
+			if err != nil {
+				return err
+			}
+			if savedMessageID != "" {
+				if err := placeSavedMessage(transaction, savedMessageID, folder, uid); err != nil {
 					return err
 				}
-				if savedMessageID != "" {
-					if err := placeSavedMessage(transaction, savedMessageID, folder, uid); err != nil {
-						return err
-					}
-					continue
-				}
+				continue
 			}
 			folderName := folder.Name
 			if _, err := saveNewMessage(transaction, scritto.savedMessages.folder, newMessage{

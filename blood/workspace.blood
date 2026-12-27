@@ -16,6 +16,7 @@ Workspace {
         "imap"
         "mailmessage"
         "native"
+        "onnx"
         "proofs"
         "proofs/desktop"
         "proofs/editor"
@@ -32,6 +33,7 @@ Workspace {
         "ui/handoff"
         "ui/render_plan"
         "ui/tokens"
+        "unigram"
     ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }

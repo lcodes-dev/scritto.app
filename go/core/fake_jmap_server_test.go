@@ -50,6 +50,15 @@ type fakeJmapServer struct {
 	changes     []fakeJmapChange
 	uploads     []string
 	submissions []fakeJmapSubmission
+	// trouble is "", "status" for an error instead of every answer to a call, or "unavailable" for a refusal that says so.
+	trouble string
+}
+
+// setTrouble makes calls fail, though the session can still be read.
+func (server *fakeJmapServer) setTrouble(trouble string) {
+	server.lock.Lock()
+	defer server.lock.Unlock()
+	server.trouble = trouble
 }
 
 func startFakeJmapServer(t *testing.T) *fakeJmapServer {
@@ -180,6 +189,17 @@ func (server *fakeJmapServer) answer(response http.ResponseWriter, request *http
 			MethodCalls [][]json.RawMessage `json:"methodCalls"`
 		}
 		json.Unmarshal(body, &call)
+		server.lock.Lock()
+		trouble := server.trouble
+		server.lock.Unlock()
+		if trouble == "status" {
+			response.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if trouble == "unavailable" {
+			io.WriteString(response, `{"methodResponses": [["error", {"type": "serverUnavailable"}, "0"]]}`)
+			return
+		}
 		var method string
 		var arguments map[string]any
 		json.Unmarshal(call.MethodCalls[0][0], &method)

@@ -1,0 +1,231 @@
+/// What each operator does with its inputs.
+namespace onnx
+
+@derive(Copy)
+enum Arithmetic { Add, Sub, Mul, Div, Pow }
+
+fn arithmetic(first: Tensor, second: Tensor, kind: Arithmetic) -> Tensor fails { Unsupported } {
+    let rows = Rows.of(first.shape, second.shape)?
+    let elements: Elements = if first.elements is .Integers(a) && second.elements is .Integers(b) {
+        .Integers(match kind {
+            .Add => rows.combine(a, b, |a, b| a + b),
+            .Sub => rows.combine(a, b, |a, b| a - b),
+            .Mul => rows.combine(a, b, |a, b| a * b),
+            _ => fail Unsupported { why: "integers can only be added, subtracted and multiplied" },
+        })
+    } else {
+        let a = first.floats()?
+        let b = second.floats()?
+        .Floats(match kind {
+            .Add => rows.combine(a, b, |a, b| a + b),
+            .Sub => rows.combine(a, b, |a, b| a - b),
+            .Mul => rows.combine(a, b, |a, b| a * b),
+            .Div => rows.combine(a, b, |a, b| a / b),
+            .Pow => rows.combine(a, b, |a, b| if b == 2.0 { a * a } else { a.pow(b) }),
+        })
+    }
+    Tensor { shape: move rows.shape, elements: move elements }
+}
+
+/// Two tensors lined up as numpy does: where each row of the result starts in both, and how far to go for each element
+/// of the row, which is 0 for one that is repeated.
+struct Rows { shape: Vec<u64>, length: u64, first: Vec<u64>, first_step: u64, second: Vec<u64>, second_step: u64 }
+
+fn Rows.of(first: [u64], second: [u64]) -> Rows fails { Unsupported } {
+    let rank = std.num.max(std.num.max(first.len(), second.len()), 1)
+    let a = with_rank(first, rank)
+    let b = with_rank(second, rank)
+    let shape: Vec<u64> = []
+    for i in 0..rank {
+        if a[i] != b[i] && a[i] != 1 && b[i] != 1 { fail Unsupported { why: "two shapes don't fit together" } }
+        shape.push(if a[i] == 1 { b[i] } else { a[i] })
+    }
+    let a_strides = repeated_strides(a)
+    let b_strides = repeated_strides(b)
+    let outer = shape[..rank - 1]
+    Rows {
+        length: shape[rank - 1]
+        first: places(outer, a_strides, 0)
+        first_step: a_strides[rank - 1]
+        second: places(outer, b_strides, 0)
+        second_step: b_strides[rank - 1]
+        shape: if first.len() + second.len() == 0 { [] } else { shape.clone() }
+    }
+}
+
+fn with_rank(shape: [u64], rank: u64) -> Vec<u64> {
+    let padded: Vec<u64> = Vec.filled(rank - shape.len(), 1)
+    push_all(mut padded, shape)
+    padded
+}
+
+/// The strides of a shape whose dimensions of one element are repeated as often as needed.
+fn repeated_strides(shape: [u64]) -> Vec<u64> {
+    let strides = strides_of(shape)
+    for i in 0..shape.len() { if shape[i] == 1 { strides[i] = 0 } }
+    strides
+}
+
+fn Rows.combine<T: std.Copy>(r: Rows, a: [T], b: [T], f: |T, T| -> T from {}) -> Vec<T> {
+    let made: Vec<T> = Vec.with_capacity(r.first.len() * r.length)
+    for row in 0..r.first.len() {
+        let x = a[r.first[row]..r.first[row] + (r.length - 1) * r.first_step + 1]
+        let y = b[r.second[row]..r.second[row] + (r.length - 1) * r.second_step + 1]
+        // Each of the usual cases has its own loop, which the compiler can make fast.
+        if x.len() == y.len() {
+            for i in 0..x.len() { made.push(f(x[i], y[i])) }
+        } else if y.len() == 1 {
+            let one = y[0]
+            for value in x { made.push(f(value, one)) }
+        } else {
+            let one = x[0]
+            for value in y { made.push(f(one, value)) }
+        }
+    }
+    made
+}
+
+fn each_float(tensor: Tensor, f: |f32| -> f32 from {}) -> Tensor fails { Unsupported } {
+    Tensor { shape: tensor.shape.clone(), elements: .Floats([f(value) for value in tensor.floats()?]) }
+}
+
+fn to_floats(tensor: Tensor) -> Tensor {
+    let elements: Elements = match tensor.elements {
+        .Floats(v) => .Floats(v.clone()),
+        .Integers(v) => .Floats([value.to_f32() for value in v]),
+        .Bytes(v) => .Floats([value.to_f32() for value in v]),
+    }
+    Tensor { shape: tensor.shape.clone(), elements: move elements }
+}
+
+fn to_integers(tensor: Tensor) -> Tensor {
+    let elements: Elements = match tensor.elements {
+        .Floats(v) => .Integers([value.to_i64() for value in v]),
+        .Integers(v) => .Integers(v.clone()),
+        .Bytes(v) => .Integers([value.to_i64() for value in v]),
+    }
+    Tensor { shape: tensor.shape.clone(), elements: move elements }
+}
+
+/// A dimension as counted from the first one; negative ones count from the last.
+fn positive_axis(axis: i64, rank: u64) -> u64 { if axis < 0 { rank - (-axis).to_u64() } else { axis.to_u64() } }
+
+fn unsqueeze(tensor: Tensor, axes: [i64]) -> Tensor {
+    let rank = tensor.shape.len() + axes.len()
+    let added = [positive_axis(axis, rank) for axis in axes]
+    let shape: Vec<u64> = []
+    let from: u64 = 0
+    for i in 0..rank {
+        if added.contains(i) { shape.push(1) } else {
+            shape.push(tensor.shape[from])
+            from += 1
+        }
+    }
+    tensor.in_shape(move shape)
+}
+
+/// 0 keeps a dimension, and -1 is what is left for it.
+fn reshape(tensor: Tensor, wanted: [i64]) -> Tensor fails { Unsupported } {
+    let shape: Vec<u64> = []
+    for i in 0..wanted.len() { shape.push(if wanted[i] == 0 { tensor.shape[i] } else if wanted[i] < 0 { 1 } else { wanted[i].to_u64() }) }
+    let known = size_of(shape)
+    for i in 0..wanted.len() { if wanted[i] < 0 { shape[i] = tensor.len() / known } }
+    if size_of(shape) != tensor.len() { fail Unsupported { why: "a tensor has too many or too few elements for its new shape" } }
+    tensor.in_shape(move shape)
+}
+
+/// The model only joins shapes, which have one dimension.
+fn Model.concat(m: Model, inputs: [u64], axis: i64) -> Tensor fails { Unsupported } {
+    let joined: Vec<i64> = []
+    for input in inputs {
+        if input == 0 { break }
+        if axis != 0 || m.values[input].shape.len() != 1 { fail Unsupported { why: "only lists can be joined" } }
+        push_all(mut joined, m.values[input].integers()?)
+    }
+    Tensor { shape: [joined.len()], elements: .Integers(move joined) }
+}
+
+fn gather(data: Tensor, indexes: [i64], indexes_shape: [u64], axis: i64) -> Tensor fails { Unsupported } {
+    let at = positive_axis(axis, data.shape.len())
+    let inner = size_of(data.shape[at + 1..])
+    let length = data.shape[at]
+    let starts: Vec<u64> = []
+    for block in 0..size_of(data.shape[..at]) {
+        for index in indexes {
+            let chosen = if index < 0 { index + length.to_i64() } else { index }
+            if chosen < 0 || chosen >= length.to_i64() { fail Unsupported { why: "there is no number $index of $length" } }
+            starts.push((block * length + chosen.to_u64()) * inner)
+        }
+    }
+    let shape = data.shape[..at].to_vec()
+    push_all(mut shape, indexes_shape)
+    push_all(mut shape, data.shape[at + 1..])
+    data.stretches(move shape, starts, inner)
+}
+
+fn slice(data: Tensor, starts: [i64], ends: [i64], axes: [i64], steps: [i64]) -> Tensor fails { Unsupported } {
+    for step in steps { if step != 1 { fail Unsupported { why: "a slice can't skip elements" } } }
+    let strides = strides_of(data.shape)
+    let shape = data.shape.clone()
+    let from: u64 = 0
+    for i in 0..starts.len() {
+        let axis = if axes.is_empty() { i } else { positive_axis(axes[i], shape.len()) }
+        let length = data.shape[axis].to_i64()
+        let first = place_within(starts[i], length)
+        shape[axis] = std.num.max(place_within(ends[i], length) - first, 0).to_u64()
+        from += first.to_u64() * strides[axis]
+    }
+    let last = shape.len() - 1
+    let starts_of_rows = places(shape[..last], strides, from)
+    let length = shape[last]
+    data.stretches(move shape, starts_of_rows, length)
+}
+
+/// Negative places count from the end.
+fn place_within(at: i64, length: i64) -> i64 { std.num.clamp(if at < 0 { at + length } else { at }, 0, length) }
+
+fn transpose(tensor: Tensor, order: [i64]) -> Tensor {
+    let strides = strides_of(tensor.shape)
+    let shape = [tensor.shape[from.to_u64()] for from in order]
+    let moved = [strides[from.to_u64()] for from in order]
+    // Rows that stay rows are copied whole.
+    let last = shape.len() - 1
+    if moved[last] == 1 {
+        let starts = places(shape[..last], moved, 0)
+        let length = shape[last]
+        return tensor.stretches(move shape, starts, length)
+    }
+    let starts = places(shape, moved, 0)
+    tensor.stretches(move shape, starts, 1)
+}
+
+fn mean_of_rows(tensor: Tensor) -> Tensor fails { Unsupported } {
+    let length = tensor.row_length()
+    let values = tensor.floats()?
+    let means = [sum(nth_row(values, length, row)) / length.to_f32() for row in 0..values.len() / length]
+    let shape = tensor.shape.clone()
+    shape[shape.len() - 1] = 1
+    Tensor { shape: move shape, elements: .Floats(move means) }
+}
+
+fn sum(values: [f32]) -> f32 {
+    let sum: f32 = 0.0
+    for value in values { sum += value }
+    sum
+}
+
+fn softmax(tensor: Tensor, axis: i64) -> Tensor fails { Unsupported } {
+    if positive_axis(axis, tensor.shape.len()) + 1 != tensor.shape.len() { fail Unsupported { why: "only a softmax over the last dimension is supported" } }
+    let values = tensor.floats()?
+    let length = tensor.row_length()
+    let shares: Vec<f32> = Vec.with_capacity(values.len())
+    for i in 0..values.len() / length {
+        let row = nth_row(values, length, i)
+        let largest = std.f32.NEG_INFINITY
+        for value in row { largest = std.f32.max(largest, value) }
+        let raised: Vec<f32> = [(value - largest).exp() for value in row]
+        let total = sum(raised)
+        for value in raised { shares.push(value / total) }
+    }
+    Tensor { shape: tensor.shape.clone(), elements: .Floats(move shares) }
+}

@@ -59,3 +59,16 @@ func TestEventNotesAreTidied(t *testing.T) {
 		t.Errorf("shown as:\n%s", text)
 	}
 }
+
+func TestEventNotesMayStartWithALink(t *testing.T) {
+	for notes, expected := range map[string]NotePart{
+		"<https://zoom.us/j/1>":     {Text: "zoom.us/j/1", Address: "https://zoom.us/j/1"},
+		"Join<https://zoom.us/j/1>": {Text: "Join", Address: "https://zoom.us/j/1"},
+	} {
+		parts := TidyEventNotes(notes)
+		if len(parts) != 1 || parts[0] != expected {
+			t.Errorf("%q shows as %+v", notes, parts)
+		}
+	}
+	expectEqual(t, len(TidyEventNotes("<https://zoom.us/j/1><https://zoom.us/j/2>")), 2)
+}

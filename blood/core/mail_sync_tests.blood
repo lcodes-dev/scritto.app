@@ -171,15 +171,35 @@ test "a change the server can't take doesn't stop the sync, and is given up afte
     provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             with_dinner_synced(mail, server)?
-            mail.db.run("INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target, change_kind, value_before, value_after, state, created_at)
-                 SELECT 'x', 'x', 'x', 0, id, 'move_to_mailbox', 'inbox', 'nowhere', 'waiting', unixepoch() FROM messages", [])?
+            mail.add_move_nobody_can_make()?
             server.deliver("INBOX", "second@example.com", "Lunch")
             mail.sync()?
             assert mail.inbox("")?.conversation_count == 2
             for _ in 0..4 { mail.sync()? }
-            let row = mail.db.rows("SELECT state, last_error FROM pending_changes WHERE id = 'x'", [])?[0]
-            assert row.text(0) == "failed"
-            assert row.text(1) == "The server has no folder for nowhere."
+            assert mail.given_up()? == "The server has no folder for nowhere."
+        }?
+    }
+}
+
+/// Queues a move of every message to a mailbox the server has no folder for.
+fn TestMail.add_move_nobody_can_make(mail: TestMail) needs { native.Sqlite } fails { native.SqlError } {
+    mail.db.run("INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target, change_kind, value_before, value_after, state, created_at)
+         SELECT 'x', 'x', 'x', 0, id, 'move_to_mailbox', 'inbox', 'nowhere', 'waiting', unixepoch() FROM messages", [])?
+}
+
+/// Why that move is no longer tried.
+fn TestMail.given_up(mail: TestMail) -> str needs { native.Sqlite } fails { native.SqlError } {
+    mail.db.text("SELECT last_error FROM pending_changes WHERE id = 'x' AND state = 'failed'", [])?
+}
+
+test "a message without headers doesn't stop the others" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        with_mail_server(false) { mail, server =>
+            server.store("INBOX", std.bytes.of_str("no headers at all"))
+            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+            mail.sync()?
+            mail.sync()?
+            assert mail.inbox_subjects()? == "Dinner on Friday"
         }?
     }
 }

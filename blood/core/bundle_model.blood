@@ -1,0 +1,207 @@
+/// The on-device model for bundles: multilingual-e5-small, quantized, downloaded in the background once Scritto is
+/// licensed. Mail the headers didn't put in a bundle is read once and goes with the closest kind of example mail. Nothing
+/// leaves the computer. From go/core/bundle_model.go.
+namespace core
+
+/// Where the two files are downloaded from, and the SHA-256 each must have.
+pub struct ModelSource { pub address: str, pub network_sha256: str, pub tokenizer_sha256: str }
+
+/// The model that Scritto uses.
+pub const BUNDLE_MODEL: ModelSource = ModelSource {
+    address: "https://huggingface.co/Xenova/multilingual-e5-small/resolve/main"
+    network_sha256: "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193"
+    tokenizer_sha256: "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+}
+
+const NETWORK_FILE: str = "onnx/model_quantized.onnx"
+const TOKENIZER_FILE: str = "tokenizer.json"
+const LARGEST_MODEL_FILE: u64 = 300_000_000
+
+const MESSAGES_READ_AT_ONCE: i64 = 50
+const LONGEST_TEXT_IN_TOKENS: u64 = 256
+
+// Examples of each kind of mail, in a few languages; the model knows the rest.
+const NEWSLETTERS: [str; 8] = [
+    "The Weekly Desk: five stories you missed this week"
+    "Our autumn sale starts today, 30% off everything"
+    "Issue 142 of the design newsletter: typography, tools and links"
+    "New on the blog: how we rebuilt our pricing page"
+    "La newsletter di dicembre: novità, eventi e offerte"
+    "Ihr wöchentlicher Newsletter mit den besten Angeboten"
+    "Les nouveautés du mois et nos offres exclusives"
+    "Últimas noticias y promociones de esta semana"
+]
+const NOTIFICATIONS: [str; 9] = [
+    "Your order has shipped and will arrive on Thursday"
+    "Your verification code is 482913"
+    "New sign-in to your account from a Mac in Milan"
+    "Your invoice for November is ready to download"
+    "Anna commented on your pull request"
+    "Il tuo pacco è stato consegnato"
+    "Ihre Zahlung wurde erfolgreich verarbeitet"
+    "Votre mot de passe a été modifié"
+    "Recordatorio: tu cita es mañana a las 10:00"
+]
+const FROM_PEOPLE: [str; 8] = [
+    "Hi Lorenzo, are you free for dinner on Friday? Let me know"
+    "Can we move our call to Tuesday afternoon?"
+    "Here are my notes from the meeting, what do you think about the second point?"
+    "Thanks for the quote, we would like to go ahead with phase two"
+    "Ciao, ti mando le foto del weekend, ci sentiamo stasera?"
+    "Hallo, hast du am Wochenende Zeit? Ich würde gern vorbeikommen"
+    "Salut, est-ce qu'on peut se voir lundi pour en parler ?"
+    "Hola, ¿me puedes mandar el contrato firmado cuando puedas?"
+]
+
+/// Compares mail with each kind of mail.
+struct BundleModel { tokenizer: unigram.Tokenizer, network: onnx.Model, kinds: Vec<KindOfMail> }
+
+/// The bundle, "" for mail from a person, and the average meaning of its examples.
+struct KindOfMail { bundle: str, meaning: Vec<f32> }
+
+fn BundleModel.read(network: [u8], tokenizer: [u8]) -> BundleModel fails { onnx.Unsupported, unigram.NotATokenizer } {
+    let model = BundleModel { tokenizer: unigram.Tokenizer.read(tokenizer)?, network: onnx.Model.read(network)?, kinds: [] }
+    model.learn("newsletters", NEWSLETTERS)?
+    model.learn("notifications", NOTIFICATIONS)?
+    model.learn("", FROM_PEOPLE)?
+    model
+}
+
+priv fn BundleModel.learn(mut m: BundleModel, bundle: str, examples: [str]) fails { onnx.Unsupported } {
+    let meanings: Vec<Vec<f32>> = []
+    for example in examples { meanings.push(m.meaning_of(example)?) }
+    m.kinds.push(KindOfMail { bundle: bundle.clone(), meaning: normalized_sum(meanings) })
+}
+
+/// "newsletters", "notifications", or "" for mail from a person.
+fn BundleModel.guess(mut m: BundleModel, text: str) -> str fails { onnx.Unsupported } {
+    let meaning = m.meaning_of(text)?
+    let closest = ""
+    let closeness = std.f32.NEG_INFINITY
+    for kind in m.kinds {
+        let product: f32 = 0.0
+        for i in 0..meaning.len() { product += kind.meaning[i] * meaning[i] }
+        if product > closeness {
+            closest = kind.bundle.clone()
+            closeness = product
+        }
+    }
+    closest
+}
+
+/// The text's meaning as e5 gives it: the mean of its tokens, of length one.
+fn BundleModel.meaning_of(mut m: BundleModel, text: str) -> Vec<f32> fails { onnx.Unsupported } {
+    let ids = m.tokenizer.encode("query: $text")
+    ids.truncate(LONGEST_TEXT_IN_TOKENS)
+    let count = ids.len()
+    let output = m.network.run([
+        ("input_ids", onnx.row_of(move ids)),
+        ("attention_mask", onnx.row_of(Vec.filled(count, 1))),
+        ("token_type_ids", onnx.row_of(Vec.filled(count, 0))),
+    ])?
+    let values = output.floats()?
+    let width = values.len() / count
+    normalized_sum([values[token * width..(token + 1) * width].to_vec() for token in 0..count])
+}
+
+/// The direction the vectors have together, as a vector of length one.
+priv fn normalized_sum(vectors: [Vec<f32>]) -> Vec<f32> {
+    let sum: Vec<f32> = Vec.filled(vectors[0].len(), 0.0)
+    for vector in vectors { for i in 0..sum.len() { sum[i] += vector[i] } }
+    let squares: f32 = 0.0
+    for value in sum { squares += value * value }
+    let length = squares.sqrt()
+    [value / length for value in sum]
+}
+
+/// Downloads the bundle model as soon as Scritto is licensed, then reads the mail the headers didn't bundle, as it arrives,
+/// until the task is cancelled.
+fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
+    needs { native.Sqlite, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, News }
+{
+    wait_until_licensed(profile.db)
+    News.show_bundle_model("Downloading in the background, 135 MB")
+    let folder = "${std.path.parent(profile.vault) ?? "."}/bundle-model"
+    while !std.tasks.scope_cancelled() {
+        try {
+            let network = model_file(source.address, NETWORK_FILE, source.network_sha256, folder)?
+            let tokenizer = model_file(source.address, TOKENIZER_FILE, source.tokenizer_sha256, folder)?
+            let model = BundleModel.read(network, tokenizer)?
+            News.show_bundle_model("Ready, reads new mail on this computer")
+            return keep_guessing(profile.db, mut model)
+        } catch {
+            onnx.Unsupported { .. } | unigram.NotATokenizer { .. } => return News.show_bundle_model("Couldn't start; bundles go by the headers"),
+            _ => {
+                News.show_bundle_model("Couldn't download yet, tries again in an hour")
+                std.tasks.sleep(std.time.seconds(3600)) ?? ()
+            },
+        }
+    }
+}
+
+priv fn wait_until_licensed(db: native.Database)
+    needs { native.Sqlite, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, News }
+{
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.Changes)
+        let is_licensed = try { read_licence_screen(db, unix_now(), this_computer(db)?)?.is_licensed } catch { _ => false }
+        if is_licensed { return }
+        News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY)
+    }
+}
+
+/// The contents of a file of the model, which is downloaded when it is missing or not right, and only kept when it is.
+fn model_file(address: str, name: str, sha256: str, folder: str) -> Vec<u8>
+    needs { http.Client, std.sys.Fs } fails { http.ClientError, std.sys.IoError, Problem }
+{
+    let path = "$folder/$name"
+    let saved = std.sys.Fs.read(path) ?? []
+    if has_sha256(saved, sha256) { return saved }
+    let request = http.ClientRequest.get("$address/$name").with_max_response_bytes(LARGEST_MODEL_FILE).with_timeout(http.ClientTimeout.streaming())
+    let answer = http.execute_with_redirects(request, http.RedirectConfig {})?
+    if !answer.is_ok() || !has_sha256(answer.body, sha256) { fail Problem { text: "$name didn't download right." } }
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? folder)?
+    std.sys.Fs.write("$path.part", answer.body)?
+    std.sys.Fs.rename("$path.part", path)?
+    answer.body
+}
+
+priv fn has_sha256(contents: [u8], sha256: str) -> bool { std.enc.hex_str(std.crypto.sha256(contents)) == sha256 }
+
+priv fn keep_guessing(db: native.Database, mut model: BundleModel) needs { native.Sqlite, std.tasks.Tasks, News } {
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.Changes)
+        match guess_bundles(db, mut model) ?? .SomeFailed {
+            .NothingToRead => News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY),
+            .AllRead => News.announce(),
+            .SomeFailed => {
+                News.announce()
+                std.tasks.sleep(std.time.seconds(60)) ?? ()
+            },
+        }
+    }
+}
+
+@derive(Copy)
+enum Guessed { NothingToRead, AllRead, SomeFailed }
+
+/// Reads one batch of inbox mail that the headers left out of bundles, newest first, with its subject and first lines. A
+/// message the model can't read is left for a later try.
+fn guess_bundles(db: native.Database, mut model: BundleModel) -> Guessed needs { native.Sqlite } fails { native.SqlError } {
+    let messages = db.rows("SELECT id, subject || '. ' || preview FROM messages
+         WHERE mailbox = 'inbox' AND bundle_guess IS NULL AND checked_by_bundle_model = 0
+           AND lower(sender_address) NOT IN (SELECT email_address FROM people_i_wrote_to)
+           AND lower(sender_address) NOT IN (SELECT email_address FROM accounts)
+         ORDER BY received_at DESC LIMIT ?1", [.Int(MESSAGES_READ_AT_ONCE)])?
+    if messages.is_empty() { return .NothingToRead }
+    let result: Guessed = .AllRead
+    for message in messages {
+        if std.tasks.scope_cancelled() { break }
+        let bundle = model.guess(message.text(1)) ?? {
+            result = .SomeFailed
+            continue
+        }
+        db.run("UPDATE messages SET bundle_guess = nullif(?2, ''), checked_by_bundle_model = 1 WHERE id = ?1", [.Text(message.text(0)), .Text(bundle)])?
+    }
+    result
+}

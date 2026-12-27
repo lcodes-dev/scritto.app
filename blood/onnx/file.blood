@@ -1,0 +1,91 @@
+/// The parts of an `.onnx` file, which is a protobuf message.
+namespace onnx
+
+// The element types the reader knows.
+const FLOAT: i64 = 1
+const UINT8: i64 = 2
+const INT8: i64 = 3
+const INT64: i64 = 7
+
+fn read_name(file: [u8], move reader: proto.Reader) -> str fails { proto.Error } {
+    while reader.next(file)? is .Some(field) { if field.number() == 1 { return reader.string(file, field)? } }
+    ""
+}
+
+fn read_node(file: [u8], move reader: proto.Reader) -> Node fails { Unsupported, proto.Error } {
+    let node = Node { operator: "", inputs: [], outputs: [], attributes: Map.new() }
+    while reader.next(file)? is .Some(field) {
+        match field.number() {
+            1 => node.inputs.push(reader.string(file, field)?),
+            2 => node.outputs.push(reader.string(file, field)?),
+            4 => node.operator = reader.string(file, field)?,
+            5 => {
+                let (name, attribute) = read_attribute(file, reader.child(file, field)?)?
+                node.attributes.insert(move name, move attribute)
+            },
+            _ => {},
+        }
+    }
+    node
+}
+
+fn read_attribute(file: [u8], move reader: proto.Reader) -> (str, Attribute) fails { Unsupported, proto.Error } {
+    let name = ""
+    let attribute = Attribute {}
+    while reader.next(file)? is .Some(field) {
+        match field.number() {
+            1 => name = reader.string(file, field)?,
+            3 => attribute.integer = reader.int64(file, field)?,
+            5 => {
+                let (_, tensor) = read_tensor(file, reader.child(file, field)?)?
+                attribute.tensor = .Some(move tensor)
+            },
+            8 => reader.read_repeated_int64(file, field, mut attribute.integers)?,
+            _ => {},
+        }
+    }
+    (name, attribute)
+}
+
+fn read_tensor(file: [u8], move reader: proto.Reader) -> (str, Tensor) fails { Unsupported, proto.Error } {
+    let name = ""
+    let lengths: Vec<i64> = []
+    let kind: i64 = 0
+    let floats: Vec<f32> = []
+    let integers: Vec<i64> = []
+    // The bytes of the elements, which most weights have instead of numbers.
+    let raw: [u8] = file[0..0]
+    while reader.next(file)? is .Some(field) {
+        match field.number() {
+            1 => reader.read_repeated_int64(file, field, mut lengths)?,
+            2 => kind = reader.int64(file, field)?,
+            4 => reader.read_repeated_float(file, field, mut floats)?,
+            5 | 7 => reader.read_repeated_int64(file, field, mut integers)?,
+            8 => name = reader.string(file, field)?,
+            9 => raw = reader.bytes_view(file, field)?,
+            13 => fail Unsupported { why: "$name keeps its data in another file" },
+            _ => {},
+        }
+    }
+    let numbers = std.bytes.Reader.new(raw)
+    let elements: Elements = match kind {
+        FLOAT => {
+            while numbers.u32_le() is .Some(bits) { floats.push(std.f32.from_bits(bits)) }
+            .Floats(move floats)
+        },
+        INT64 => {
+            while numbers.u64_le() is .Some(bits) { integers.push(bits.cast_signed()) }
+            .Integers(move integers)
+        },
+        INT8 | UINT8 => {
+            let first: u8 = if kind == UINT8 { 0x80 } else { 0 }
+            let bytes: Vec<i8> = [(byte ^ first).to_i8() for byte in raw]
+            for number in integers { bytes.push((number.to_u8() ^ first).to_i8()) }
+            .Bytes(move bytes)
+        },
+        _ => fail Unsupported { why: "$name has elements of type $kind, which the reader doesn't know" },
+    }
+    let tensor = Tensor { shape: [length.to_u64() for length in lengths], elements: move elements }
+    if tensor.len() != size_of(tensor.shape) { fail Unsupported { why: "$name has other elements than its shape says" } }
+    (name, tensor)
+}

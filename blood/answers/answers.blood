@@ -50,3 +50,17 @@ priv fn excerpt(text: str, from: u64) -> str {
 /// Bytes that Go wrote as base64.
 pub fn bytes(text: str) -> Vec<u8> { std.enc.base64_decode_vec(text, .Standard) ?? [] }
 pub fn base64(bytes: [u8]) -> str { std.enc.base64_str(bytes, .Standard) }
+
+/// The numbers of a list that Go wrote as `[1 2.5 3]`.
+pub fn numbers(list: str) -> Vec<f64> fails { std.Malformed } {
+    let found: Vec<f64> = []
+    for number in list[1..list.len() - 1].clone().split(" ") { found.push(std.num.parse_f64(number)?) }
+    found
+}
+
+/// Whether the numbers are Go's, but for the last decimals, which rounding can change.
+pub fn are_close(blood: [f32], go: [f64], within: f64) -> bool {
+    if blood.len() != go.len() { return false }
+    for i in 0..go.len() { if (blood[i].to_f64() - go[i]).abs() >= within { return false } }
+    true
+}

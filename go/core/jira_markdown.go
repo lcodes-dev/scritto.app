@@ -27,15 +27,12 @@ func jiraBlockMarkdown(block any) string {
 	case "paragraph":
 		return jiraInlineMarkdown(content)
 	case "heading":
-		level, _ := jsonAt(block, "attrs", "level").(float64)
-		return strings.Repeat("#", min(max(int(level), 1), 6)) + " " + jiraInlineMarkdown(content)
+		level := jsonWholeNumber(jsonAt(block, "attrs", "level"), 1)
+		return strings.Repeat("#", min(max(level, 1), 6)) + " " + jiraInlineMarkdown(content)
 	case "bulletList":
 		return jiraListMarkdown(content, func(int) string { return "- " })
 	case "orderedList":
-		first := 1
-		if order, isNumber := jsonAt(block, "attrs", "order").(float64); isNumber {
-			first = int(order)
-		}
+		first := jsonWholeNumber(jsonAt(block, "attrs", "order"), 1)
 		return jiraListMarkdown(content, func(index int) string { return strconv.Itoa(first+index) + ". " })
 	case "taskList":
 		lines := []string{}

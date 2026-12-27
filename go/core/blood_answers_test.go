@@ -238,14 +238,13 @@ func TestBloodAnswersSubjects(t *testing.T) {
 
 func TestBloodAnswersMeetings(t *testing.T) {
 	answers := newAnswers(6)
-	// Not a "<" of its own: the Go app stops when a link in "<>" comes right at the start or right after another.
 	pieces := []string{"Join Zoom", " ", " ", "\n", "\n\n", "\r\n", "https://us02web.zoom.us/j/8123?pwd=x.", "https://teams.microsoft.com/meetingOptions/?a=1",
-		"https://teams.microsoft.com/meet/39246163394474?p=fnv", "http://", "https://a", "https://www.example.it/uc/5xmille/", "\nSite: <https://www.example.it/uc>",
+		"https://teams.microsoft.com/meet/39246163394474?p=fnv", "http://", "https://a", "https://www.example.it/uc/5xmille/", "\nSite: <https://www.example.it/uc>", "<https://zoom.us/j/1>",
 		"\nServe aiuto?<https://aka.ms/JoinTeamsMeeting?omkt=it-IT>", "Partecipa a: ", " | ", "Serve aiuto?", "[https://static.example.it/a%20b.jpg]", "[ http://static.example.it/firma.jpg ]",
 		"________", "-::~:~::~:~", "====", "·····", "(https://meet.google.com/abc-defg-hij)", "\"https://meet.jit.si/Room\"", "https://evilzoom.us/j/1", "HTTPS://zoom.us/j/1",
 		"https://user@WHEREBY.com:443/room", ">", "[", "]", "e così via…", "https://example.com/" + strings.Repeat("très-long/", 6) + "?q#f", "http://zoom.us", "\t", "http"}
 	for range 600 {
-		text := "Notes\n"
+		text := pick(answers.random, "Notes\n", "Notes ")
 		for range 1 + answers.random.IntN(12) {
 			text += pick(answers.random, pieces...)
 		}

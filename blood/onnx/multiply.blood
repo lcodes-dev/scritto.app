@@ -1,0 +1,126 @@
+/// Multiplying matrices, where nearly all of the time goes.
+namespace onnx
+
+/// Multiplies the last two dimensions; the others are the same in both, or the second has none.
+fn multiply(first: Tensor, second: Tensor) -> Tensor fails { Unsupported } {
+    let a = first.floats()?
+    let b = second.floats()?
+    let inner = first.row_length()
+    let columns = second.row_length()
+    let matrix = inner * columns
+    if second.shape.len() < 2 || second.shape[second.shape.len() - 2] != inner || first.shape.len() < 2 {
+        fail Unsupported { why: "two matrices don't multiply" }
+    }
+    let rows = first.shape[first.shape.len() - 2]
+    let made: Vec<f32> = Vec.filled(a.len() / inner * columns, 0.0)
+    for row in 0..a.len() / inner {
+        let start = row / rows * matrix % b.len()
+        for k in 0..inner { add_scaled(mut made[row * columns..(row + 1) * columns], b[start + k * columns..start + (k + 1) * columns], a[row * inner + k]) }
+    }
+    let shape = first.shape.clone()
+    shape[shape.len() - 1] = columns
+    Tensor { shape: move shape, elements: .Floats(move made) }
+}
+
+fn add_scaled(mut to: [f32], values: [f32], factor: f32) {
+    for i in 0..std.num.min(to.len(), values.len()) { to[i] += factor * values[i] }
+}
+
+/// A matrix of 8-bit weights, kept column after column, because each of them is multiplied with whole rows.
+struct Weights { rows: u64, columns: Vec<i8>, zeros: Vec<i32>, sums: Vec<i32> }
+
+fn Weights.new(matrix: Tensor, zeros: Tensor) -> Weights fails { Unsupported } {
+    if matrix.shape.len() != 2 { fail Unsupported { why: "only a matrix of weights is supported" } }
+    let values = matrix.bytes()?
+    let rows = matrix.shape[0]
+    let width = matrix.shape[1]
+    let zero = zeros.bytes()?
+    let weights = Weights { rows, columns: Vec.with_capacity(values.len()), zeros: [], sums: [] }
+    for column in 0..width {
+        let sum: i32 = 0
+        for row in 0..rows {
+            let value = values[row * width + column]
+            weights.columns.push(value)
+            sum += value.to_i32()
+        }
+        weights.sums.push(sum)
+        weights.zeros.push(zero[if zero.len() == 1 { 0 } else { column }].to_i32())
+    }
+    weights
+}
+
+/// Multiplies rows of 8-bit numbers by the weights, each less its zero point.
+fn Weights.multiply(w: Weights, tensor: Tensor, zero_point: Tensor) -> Tensor fails { Unsupported } {
+    if tensor.row_length() != w.rows { fail Unsupported { why: "a tensor and its weights don't multiply" } }
+    let zero = zero_point.bytes()?[0].to_i32()
+    let values = tensor.bytes()?
+    let made: Vec<i64> = Vec.with_capacity(values.len() / w.rows * w.sums.len())
+    for i in 0..values.len() / w.rows {
+        let row = nth_row(values, w.rows, i)
+        let sum: i32 = 0
+        for value in row { sum += value.to_i32() }
+        for column in 0..w.sums.len() {
+            let product = dot(row, nth_row(w.columns, w.rows, column))
+            // The zero points are taken off afterwards: (a - zero) * (w - zeros[column]), summed over the row.
+            made.push((product - w.zeros[column] * sum - zero * (w.sums[column] - w.rows.to_i32() * w.zeros[column])).to_i64())
+        }
+    }
+    let shape = tensor.shape.clone()
+    shape[shape.len() - 1] = w.sums.len()
+    Tensor { shape: move shape, elements: .Integers(move made) }
+}
+
+/// The sum of the products of two rows of the same length. Two sums at a time, so that they don't wait for each other.
+fn dot(a: [i8], b: [i8]) -> i32 {
+    let even = std.simd.i32x8.splat(0)
+    let odd = std.simd.i32x8.splat(0)
+    let at: u64 = 0
+    while at + 32 <= a.len() {
+        even = std.simd.i32x8.wrapping_add(even, products(a, b, at))
+        odd = std.simd.i32x8.wrapping_add(odd, products(a, b, at + 16))
+        at += 32
+    }
+    let sum = std.simd.i32x8.reduce_add(std.simd.i32x8.wrapping_add(even, odd))
+    while at < a.len() {
+        sum += a[at].to_i32() * b[at].to_i32()
+        at += 1
+    }
+    sum
+}
+
+/// The products of 16 numbers, added in pairs.
+@inline(always)
+fn products(a: [i8], b: [i8], at: u64) -> simd<i32, 8> {
+    std.simd.i16x16.madd(
+        std.simd.i16x16.widen_i8(std.simd.i8x16.load_slice(a, at)),
+        std.simd.i16x16.widen_i8(std.simd.i8x16.load_slice(b, at)),
+    )
+}
+
+fn dequantize(tensor: Tensor, scale: Tensor, zero: Tensor) -> Tensor fails { Unsupported } {
+    if scale.len() != 1 || zero.len() != 1 { fail Unsupported { why: "only one scale for a whole tensor is supported" } }
+    let by = scale.floats()?[0]
+    let from = zero.bytes()?[0].to_i32()
+    Tensor { shape: tensor.shape.clone(), elements: .Floats([(value.to_i32() - from).to_f32() * by for value in tensor.bytes()?]) }
+}
+
+/// Turns floats into 0 to 255, and gives the scale and zero point that span them and 0.
+fn quantize(tensor: Tensor) -> Vec<Tensor> fails { Unsupported } {
+    let smallest: f32 = 0.0
+    let largest: f32 = 0.0
+    for value in tensor.floats()? {
+        smallest = std.f32.min(smallest, value)
+        largest = std.f32.max(largest, value)
+    }
+    let scale = (largest - smallest) / 255.0
+    let zero = if scale == 0.0 { 0.0f32 } else { std.f32.clamp(-smallest / scale, 0.0, 255.0).round_ties_even() }
+    let bytes = [byte_of(if scale == 0.0 { zero } else { (value / scale).round_ties_even() + zero }) for value in tensor.floats()?]
+    [
+        Tensor { shape: tensor.shape.clone(), elements: .Bytes(move bytes) },
+        Tensor { shape: [], elements: .Floats([scale]) },
+        Tensor { shape: [], elements: .Bytes([byte_of(zero)]) },
+    ]
+}
+
+/// An unsigned 8-bit number, kept less 128.
+fn byte_of(level: f32) -> i8 { (std.f32.clamp(level, 0.0, 255.0) - 128.0).to_i8() }

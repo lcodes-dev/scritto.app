@@ -1,7 +1,7 @@
 namespace core
 
 test "settings start as the app comes and keep what the person chose" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, News.Live } {
         let db = new_test_database()?
         defer db.close()
         for info in SETTINGS { assert is_setting_on(db, info.name)? == info.is_on_at_first }

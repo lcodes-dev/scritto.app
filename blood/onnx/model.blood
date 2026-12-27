@@ -1,0 +1,200 @@
+namespace onnx
+
+/// A model, and the values of the run it is in. Values are kept by number; 0 is nothing.
+pub struct Model { steps: Vec<Step>, values: Vec<Tensor>, inputs: Map<str, u64>, output: u64 }
+
+struct Step {
+    operator: Operator
+    /// The values it takes, filled up with 0 to `MOST_INPUTS`.
+    inputs: Vec<u64>
+    outputs: Vec<u64>
+    /// The values no later step takes.
+    done_with: Vec<u64>
+}
+
+const MOST_INPUTS: u64 = 5
+
+enum Operator {
+    Arithmetic(Arithmetic),
+    Sqrt,
+    Erf,
+    ToFloats,
+    ToIntegers,
+    Shape,
+    Unsqueeze { axes: Vec<i64> },
+    Reshape,
+    Concat { axis: i64 },
+    Gather { axis: i64 },
+    Slice,
+    Transpose { order: Vec<i64> },
+    MeanOfRows,
+    Softmax { axis: i64 },
+    Multiply,
+    MultiplyWeights(Weights),
+    Dequantize,
+    Quantize,
+}
+
+/// A node of the file's graph.
+struct Node { operator: str, inputs: Vec<str>, outputs: Vec<str>, attributes: Map<str, Attribute> }
+
+struct Attribute { integer: i64 = 0, integers: Vec<i64> = [], tensor: Option<Tensor> = .None }
+
+/// The attribute, or one without values when the node doesn't have it.
+fn Node.attribute(n: Node, name: str) -> Attribute { n.attributes.get(name) ?? Attribute {} }
+
+/// Well over the bundle model's 118 MB.
+const LARGEST_FILE: u64 = 1_000_000_000
+
+/// Reads an `.onnx` file.
+pub fn Model.read(file: [u8]) -> Model fails { Unsupported } {
+    try {
+        let reader = proto.Reader.new(file, proto.Options { max_message_bytes: LARGEST_FILE })?
+        while reader.next(file)? is .Some(field) {
+            if field.number() == 7 { return read_graph(file, reader.child(file, field)?)? }
+        }
+        fail Unsupported { why: "the model file has no graph" }
+    } catch {
+        proto.Error { .. } => fail Unsupported { why: "the model file is damaged" },
+        Unsupported { why } => fail Unsupported { why },
+    }
+}
+
+fn read_graph(file: [u8], move reader: proto.Reader) -> Model fails { Unsupported, proto.Error } {
+    let nodes: Vec<Node> = []
+    let values: Vec<Tensor> = [nothing()]
+    let numbers: Map<str, u64> = Map.new()
+    numbers.insert("", 0)
+    let inputs: Vec<str> = []
+    let output = ""
+    while reader.next(file)? is .Some(field) {
+        match field.number() {
+            1 => nodes.push(read_node(file, reader.child(file, field)?)?),
+            5 => {
+                let (name, tensor) = read_tensor(file, reader.child(file, field)?)?
+                numbers.insert(name, values.len())
+                values.push(move tensor)
+            },
+            11 => inputs.push(read_name(file, reader.child(file, field)?)?),
+            12 => output = read_name(file, reader.child(file, field)?)?,
+            _ => {},
+        }
+    }
+    let model = Model { steps: [], values: move values, inputs: Map.new(), output: 0 }
+    for name in move inputs {
+        if numbers.contains(name) { continue }
+        numbers.insert(name.clone(), model.values.len())
+        model.inputs.insert(move name, model.values.len())
+        model.values.push(nothing())
+    }
+    for node in move nodes { model.add_step(move node, mut numbers)? }
+    model.output = numbers.get(output) ?? fail Unsupported { why: "nothing makes the model's output" }
+    model.note_last_uses()
+    model
+}
+
+fn Model.add_step(mut m: Model, move node: Node, mut numbers: Map<str, u64>) fails { Unsupported } {
+    let inputs: Vec<u64> = []
+    for name in node.inputs {
+        inputs.push(numbers.get(name) ?? fail Unsupported { why: "${node.operator} needs $name, which nothing makes" })
+    }
+    inputs.append_move(Vec.filled(MOST_INPUTS.saturating_sub(inputs.len()), 0))
+    let outputs: Vec<u64> = []
+    for name in node.outputs {
+        numbers.insert(name.clone(), m.values.len())
+        outputs.push(m.values.len())
+        m.values.push(nothing())
+    }
+    if node.operator == "Constant" {
+        // Known already, so no step makes it.
+        m.values[outputs[0]] = node.attribute("value").tensor ?? fail Unsupported { why: "a constant has no value" }
+        return
+    }
+    let operator = m.operator_of(node, inputs)?
+    m.steps.push(Step { operator: move operator, inputs: move inputs, outputs: move outputs, done_with: [] })
+}
+
+fn Model.operator_of(m: Model, node: Node, inputs: [u64]) -> Operator fails { Unsupported } {
+    match node.operator {
+        "Add" => .Arithmetic(.Add),
+        "Sub" => .Arithmetic(.Sub),
+        "Mul" => .Arithmetic(.Mul),
+        "Div" => .Arithmetic(.Div),
+        "Pow" => .Arithmetic(.Pow),
+        "Sqrt" => .Sqrt,
+        "Erf" => .Erf,
+        "Cast" => if node.attribute("to").integer == FLOAT { .ToFloats } else { .ToIntegers },
+        "Shape" => .Shape,
+        "Unsqueeze" => .Unsqueeze { axes: node.attribute("axes").integers },
+        "Reshape" => .Reshape,
+        "Concat" => .Concat { axis: node.attribute("axis").integer },
+        "Gather" => .Gather { axis: node.attribute("axis").integer },
+        "Slice" => .Slice,
+        "Transpose" => .Transpose { order: node.attribute("perm").integers },
+        "ReduceMean" if node.attribute("axes").integers == [-1] => .MeanOfRows,
+        "Softmax" => .Softmax { axis: node.attribute("axis").integer },
+        "MatMul" => .Multiply,
+        "MatMulInteger" => .MultiplyWeights(Weights.new(m.values[inputs[1]], m.values[inputs[3]])?),
+        "DequantizeLinear" => .Dequantize,
+        "DynamicQuantizeLinear" => .Quantize,
+        other => fail Unsupported { why: "the operator $other isn't one the runner knows" },
+    }
+}
+
+/// Finds after which step each value can go. Weights and constants, which are there before any run, stay.
+fn Model.note_last_uses(mut m: Model) {
+    let seen: Set<u64> = Set.new()
+    seen.insert(m.output)
+    let i = m.steps.len()
+    while i > 0 {
+        i -= 1
+        let done: Vec<u64> = []
+        for input in m.steps[i].inputs { if m.values[input].len() == 0 && seen.insert(input) { done.push(input) } }
+        for output in m.steps[i].outputs { if seen.insert(output) { done.push(output) } }
+        m.steps[i].done_with = move done
+    }
+}
+
+/// Works out the model's output from its inputs, step by step.
+pub fn Model.run(mut m: Model, move inputs: Vec<(str, Tensor)>) -> Tensor fails { Unsupported } {
+    for (name, tensor) in move inputs {
+        let place = m.inputs.get(name) ?? fail Unsupported { why: "the model has no input $name" }
+        m.values[place] = move tensor
+    }
+    for i in 0..m.steps.len() {
+        let made = m.work_out(m.steps[i])?
+        let place: u64 = 0
+        for tensor in move made {
+            m.values[m.steps[i].outputs[place]] = move tensor
+            place += 1
+        }
+        for value in m.steps[i].done_with { m.values[value] = nothing() }
+    }
+    std.mem.replace(mut m.values[m.output], nothing())
+}
+
+fn Model.work_out(m: Model, step: Step) -> Vec<Tensor> fails { Unsupported } {
+    let first = m.values[step.inputs[0]]
+    let second = m.values[step.inputs[1]]
+    let third = m.values[step.inputs[2]]
+    match step.operator {
+        .Arithmetic(kind) => [arithmetic(first, second, kind)?],
+        .Sqrt => [each_float(first, |a| a.sqrt())?],
+        .Erf => [each_float(first, |a| a.erf())?],
+        .ToFloats => [to_floats(first)],
+        .ToIntegers => [to_integers(first)],
+        .Shape => [Tensor { shape: [first.shape.len()], elements: .Integers([length.to_i64() for length in first.shape]) }],
+        .Unsqueeze { axes } => [unsqueeze(first, axes)],
+        .Reshape => [reshape(first, second.integers()?)?],
+        .Concat { axis } => [m.concat(step.inputs, axis)?],
+        .Gather { axis } => [gather(first, second.integers()?, second.shape, axis)?],
+        .Slice => [slice(first, second.integers()?, third.integers()?, m.values[step.inputs[3]].integers()?, m.values[step.inputs[4]].integers()?)?],
+        .Transpose { order } => [transpose(first, order)],
+        .MeanOfRows => [mean_of_rows(first)?],
+        .Softmax { axis } => [softmax(first, axis)?],
+        .Multiply => [multiply(first, second)?],
+        .MultiplyWeights(weights) => [weights.multiply(first, third)?],
+        .Dequantize => [dequantize(first, second, third)?],
+        .Quantize => quantize(first)?,
+    }
+}
