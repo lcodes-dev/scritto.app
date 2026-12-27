@@ -124,6 +124,7 @@ fn page_named(name: str) -> screens.Page {
 /// Not the Go app's id: both can be installed. The desktop knows the window by it, since Linux takes that from the
 /// title the window opens with.
 const APP_ID: str = "app.scritto.blood"
+/// The Linux package brings its own, and emoji too.
 const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 
 pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
@@ -140,10 +141,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
             let path = "${set.fonts}/${screens.FONT_FILES[i]}.ttf"
             if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
         }
-        if !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
+        if !sh.font(screens.MONO, "${set.fonts}/DejaVuSansMono.ttf", 0) && !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
         for i in 0..screens.SLANTED_FILES.len() {
             if !sh.font(screens.ITALIC + i.to_u8(), "${set.fonts}/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
         }
+        let _ = sh.font(screens.EMOJI, "${set.fonts}/NotoColorEmoji.ttf", 0)
         let colors = screens.palette_of(set.theme, set.dark)
         let filters = demo.filters ?? screens.InboxFilters.default()
         let s = screens.State {

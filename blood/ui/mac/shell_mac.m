@@ -1433,7 +1433,34 @@ static void dispatch_edit_action(NSView *view, uint64_t handle, SEL action) {
     if (wake) post_wakeup_event();
 }
 
+// Files dragged over a window (1) or dropped on it (2), for blood_ui_drag. Only the main thread uses these.
+static uint64_t g_drag_host, g_drag_stage;
+static NSPoint  g_drag_at; // in points from the top left of the window's page
+static NSData  *g_dropped;
+static NSData  *uri_list_of(NSPasteboard *pb);
+
 @implementation UiMetalView
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info {
+    if (g_drag_stage == 2u || ![info.draggingPasteboard availableTypeFromArray:@[NSPasteboardTypeFileURL]]) return NSDragOperationNone;
+    BORROW_SHELL(s, self.shellHandle);
+    if (!s) return NSDragOperationNone;
+    NSPoint at = [self convertPoint:info.draggingLocation fromView:nil];
+    float zoom = s->ui_scale > 0.0f ? s->ui_scale : 1.0f;
+    g_drag_at = NSMakePoint(at.x / zoom, at.y / zoom);
+    g_drag_host = self.shellHandle;
+    g_drag_stage = 1u;
+    return NSDragOperationCopy;
+}
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info { return [self draggingUpdated:info]; }
+- (void)draggingExited:(id<NSDraggingInfo>)info {
+    (void)info;
+    if (g_drag_stage == 1u) g_drag_stage = 0u;
+}
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
+    g_dropped = uri_list_of(info.draggingPasteboard);
+    g_drag_stage = g_dropped ? 2u : 0u;
+    return g_dropped != nil;
+}
 - (CALayer *)makeBackingLayer { return [CAMetalLayer layer]; }
 - (BOOL)isFlipped { return YES; }
 - (BOOL)wantsUpdateLayer { return YES; }
@@ -2665,6 +2692,7 @@ uint64_t blood_ui_open(uint64_t w, uint64_t h, const uint8_t *title, uint64_t ti
         // contentsGravity to top-left instead of kCAGravityResize (preventing frame stretch).
         UiMetalView *mv = [[UiMetalView alloc] initWithFrame:rect];
         mv.shellHandle = handle;
+        [mv registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
         mv.layerContentsPlacement = NSViewLayerContentsPlacementTopLeft;
         mv.layerContentsRedrawPolicy = NSViewLayerContentsRedrawDuringViewResize;
         mv.wantsLayer = YES;
@@ -3934,6 +3962,80 @@ uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
     }
 }
 
+// Scritto's, not Blood's, and not yet tried on a Mac: the clipboard's other types, and files dropped on the window.
+static NSMutableDictionary<NSString *, NSData *> *g_staged; // by NSPasteboardType, for the next clipboard_write
+
+static NSPasteboardType pasteboard_type(const uint8_t *type, uint64_t len) {
+    NSString *mime = [[NSString alloc] initWithBytes:type length:len encoding:NSUTF8StringEncoding];
+    if ([mime isEqualToString:@"text/html"]) return NSPasteboardTypeHTML;
+    if ([mime isEqualToString:@"image/png"]) return NSPasteboardTypePNG;
+    return nil;
+}
+
+// The files on a pasteboard as a URI list, with one on each line.
+static NSData *uri_list_of(NSPasteboard *pb) {
+    NSArray<NSURL *> *urls = [pb readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+    if (!urls.count) return nil;
+    NSMutableString *list = [NSMutableString string];
+    // The Finder can give "file:///.file/id=…", which only filePathURL makes a path.
+    for (NSURL *url in urls) [list appendFormat:@"%@\n", (url.filePathURL ?: url).absoluteString];
+    return [list dataUsingEncoding:NSUTF8StringEncoding];
+}
+
+// Something that is asked for twice: for its length, and then to have it.
+static uint64_t give_once(NSData *__strong *kept, uint8_t *out, uint64_t cap) {
+    uint64_t len = (*kept).length;
+    if (cap == 0uLL) return len;
+    if (len > cap) len = 0uLL;
+    if (len) memcpy(out, (*kept).bytes, len);
+    *kept = nil;
+    return len;
+}
+
+uint64_t blood_ui_clipboard_add(uint64_t host, const uint8_t *type, uint64_t type_len, const uint8_t *data, uint64_t len) {
+    (void)host;
+    @autoreleasepool {
+        NSPasteboardType kind = pasteboard_type(type, type_len);
+        if (!kind || !len) return 0;
+        if (!g_staged) g_staged = [NSMutableDictionary dictionary];
+        g_staged[kind] = [NSData dataWithBytes:data length:len];
+        return 1;
+    }
+}
+
+uint64_t blood_ui_clipboard_read_as(uint64_t host, const uint8_t *type, uint64_t type_len, uint8_t *out, uint64_t cap) {
+    static NSData *kept;
+    BORROW_SHELL(s, host);
+    if (!s || !s->window) return 0;
+    @autoreleasepool {
+        if (cap == 0uLL) {
+            NSPasteboard *pb = NSPasteboard.generalPasteboard;
+            NSPasteboardType kind = pasteboard_type(type, type_len);
+            kept = kind ? [pb dataForType:kind] : uri_list_of(pb);
+            // Screenshots and some apps only give a TIFF.
+            if (!kept && [kind isEqualToString:NSPasteboardTypePNG]) {
+                NSData *tiff = [pb dataForType:NSPasteboardTypeTIFF];
+                if (tiff) kept = [[NSBitmapImageRep imageRepWithData:tiff] representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            }
+        }
+        return give_once(&kept, out, cap);
+    }
+}
+
+uint64_t blood_ui_drag(uint64_t host, float *at, uint64_t at_len) {
+    if (at_len < 2uLL || g_drag_host != host || !g_drag_stage) return 0;
+    at[0] = (float)g_drag_at.x;
+    at[1] = (float)g_drag_at.y;
+    return g_drag_stage;
+}
+
+uint64_t blood_ui_dropped_files(uint64_t host, uint8_t *out, uint64_t cap) {
+    (void)host;
+    uint64_t len = give_once(&g_dropped, out, cap);
+    if (cap > 0uLL || len == 0uLL) g_drag_stage = 0;
+    return len;
+}
+
 uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t len) {
     BORROW_SHELL(s, host);
     if (!s || !s->window || (len > 0uLL && !text)) return 0;
@@ -3946,7 +4048,10 @@ uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t l
         NSString *str = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
         if (!str) return 0;
         [pb clearContents];
-        return [pb setString:str forType:NSPasteboardTypeString] ? 1 : 0;
+        BOOL written = [pb setString:str forType:NSPasteboardTypeString];
+        for (NSPasteboardType kind in g_staged) [pb setData:g_staged[kind] forType:kind];
+        g_staged = nil;
+        return written ? 1 : 0;
     }
 }
 
