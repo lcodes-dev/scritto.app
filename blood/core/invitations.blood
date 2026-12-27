@@ -1,0 +1,274 @@
+/// Calendar invitations that come by email (a text/calendar part, RFC 6047). Today shows them under Coming up until a
+/// calendar has the event. When the person is among the attendees, the email's card answers the invitation: Accept, Maybe or
+/// Decline, sent to the organizer as an iCalendar REPLY (RFC 5546). From go/core/invitations.go.
+namespace core
+
+/// An SQL condition on an invitation called invitations: no calendar has its event.
+const NOT_IN_A_CALENDAR_YET: str = "
+    invitations.uid NOT IN (SELECT uid FROM events WHERE deleted_at IS NULL)
+    AND invitations.message_id NOT IN (SELECT from_message_id FROM events WHERE deleted_at IS NULL AND from_message_id IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM events WHERE deleted_at IS NULL AND events.starts_at = invitations.starts_at
+                     AND lower(trim(events.title)) = lower(trim(invitations.title)))
+    AND (SELECT mailbox FROM messages WHERE id = invitations.message_id) != 'trash'"
+
+/// Another one: it is the newest email about its event, which isn't cancelled or declined.
+const STILL_OFFERED: str = "
+    invitations.method != 'CANCEL' AND invitations.answer IS NOT 'declined'
+    AND NOT EXISTS (SELECT 1 FROM invitations AS newer WHERE newer.uid = invitations.uid
+                     AND (newer.sequence > invitations.sequence OR (newer.sequence = invitations.sequence AND newer.id > invitations.id)))"
+
+@derive(Copy, Eq, Show)
+pub enum InvitationAnswer { Accepted, Tentative, Declined }
+
+/// As the database keeps it, and, in capitals, as calendars write it.
+fn InvitationAnswer.name(a: InvitationAnswer) -> str { match a { .Accepted => "accepted", .Tentative => "tentative", .Declined => "declined" } }
+
+fn InvitationAnswer.named(name: str) -> Option<InvitationAnswer> {
+    match name { "accepted" => .Some(.Accepted), "tentative" => .Some(.Tentative), "declined" => .Some(.Declined), _ => .None }
+}
+
+struct Invitation {
+    uid: str
+    title: str
+    location: str
+    span: Span
+    /// "REQUEST", "PUBLISH" or "CANCEL".
+    method: str
+    sequence: i64
+    organizer: mailmessage.Address
+    /// The attendee that is the person, or empty.
+    my_address: str = ""
+    asks_for_reply: bool = false
+    answer: Option<InvitationAnswer> = .None
+}
+
+/// A meeting found in mail that no calendar has yet.
+struct OfferedInvitation { id: str, title: str, location: str, sender_name: str, span: Span }
+
+/// None when the person switched off finding meetings in mail.
+fn read_offered_invitations(db: native.Database, from: i64, until: i64) -> Vec<OfferedInvitation> needs { native.Sqlite } fails { native.SqlError } {
+    if !is_setting_on(db, "find_meetings_in_mail")? { return [] }
+    db.all("SELECT invitations.id, invitations.title, invitations.location, messages.sender_name,
+                invitations.starts_at, invitations.ends_at, invitations.is_all_day
+         FROM invitations JOIN messages ON messages.id = invitations.message_id
+         WHERE invitations.starts_at < ?2 AND invitations.ends_at >= ?1 AND $NOT_IN_A_CALENDAR_YET AND $STILL_OFFERED
+         ORDER BY invitations.starts_at", [.Int(from), .Int(until)]) { row =>
+        OfferedInvitation {
+            id: row.text(0)
+            title: row.text(1)
+            location: row.text(2)
+            sender_name: row.text(3)
+            span: Span { starts_at: row.int(4), ends_at: row.int(5), is_all_day: row.bool(6) }
+        }
+    }?
+}
+
+/// Keeps the invitations in a new email. An event put in the calendar from an earlier email about the same meeting takes the
+/// new time, title and place.
+fn save_invitations(db: native.Database, message_id: str, message: mailmessage.Message, here: Zone)
+    needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError }
+{
+    let my_addresses = db.texts("SELECT lower(email_address) FROM sender_addresses", [])?
+    for part in message.parts {
+        if !part.content_type.is("text", "calendar") { continue }
+        let .Some(calendar) = Component.read(std.text.from_utf8_lossy(part.contents)) else { continue }
+        for invitation in invitations_in(calendar, my_addresses, here) {
+            insert_invitation(db, message_id, invitation)?
+            if invitation.method == "REQUEST" { bring_event_up_to_date(db, message_id, invitation)? }
+        }
+    }
+}
+
+priv fn insert_invitation(db: native.Database, message_id: str, i: Invitation) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let _ = db.run("INSERT INTO invitations (id, message_id, uid, title, starts_at, ends_at, is_all_day, location,
+                                         method, sequence, organizer_address, organizer_name, my_address, asks_for_reply, answer)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)", [
+        .Text(Ids.next()), .Text(message_id.clone()), .Text(i.uid.clone()), .Text(i.title.clone()), .Int(i.span.starts_at), .Int(i.span.ends_at)
+        native.Value.from_bool(i.span.is_all_day), .Text(i.location.clone()), .Text(i.method.clone()), .Int(i.sequence)
+        .Text(i.organizer.address.clone()), .Text(i.organizer.name.clone()), .Text(i.my_address.clone()), native.Value.from_bool(i.asks_for_reply)
+        match i.answer { .Some(answer) => .Text(answer.name()), .None => .Null }
+    ])?
+}
+
+/// The events a calendar email invites to, or cancels. Answers to the person's own invitations (REPLY) and other scheduling
+/// messages are left out.
+fn invitations_in(calendar: Component, my_addresses: [str], here: Zone) -> Vec<Invitation> needs { std.sys.Fs } {
+    let method = calendar.text("METHOD").upper()
+    if method == "" { method = "PUBLISH" }
+    let invitations: Vec<Invitation> = []
+    if !(method is "REQUEST" | "PUBLISH" | "CANCEL") { return invitations }
+    for component in calendar.components {
+        if component.name != "VEVENT" || component.has("RECURRENCE-ID") { continue }
+        let .Some(event) = component.event([], here) else { continue }
+        if event.uid == "" { continue }
+        let invitation = Invitation {
+            uid: event.uid
+            title: event.title
+            location: event.location
+            span: Span { starts_at: event.starts_at, ends_at: event.ends_at, is_all_day: event.is_all_day }
+            method: method.clone()
+            sequence: std.num.parse_i64(mailmessage.trimmed(component.text("SEQUENCE"))) ?? 0
+            organizer: match component.property("ORGANIZER") { .Some(p) => p.person(), .None => mailmessage.Address { name: "", address: "" } }
+        }
+        for attendee in component.properties {
+            let address = attendee.person().address
+            if attendee.name != "ATTENDEE" || address == "" || !has_text(my_addresses, address.lower()) { continue }
+            invitation.my_address = address
+            invitation.asks_for_reply = (attendee.parameter("RSVP") ?? "").upper() == "TRUE"
+            invitation.answer = InvitationAnswer.named((attendee.parameter("PARTSTAT") ?? "").lower())
+            break
+        }
+        invitations.push(invitation)
+    }
+    invitations
+}
+
+/// Only when this email is a newer version of the invitation than the ones before.
+priv fn bring_event_up_to_date(db: native.Database, message_id: str, i: Invitation) needs { native.Sqlite } fails { native.SqlError } {
+    let _ = db.run("UPDATE events SET title = ?3, starts_at = ?4, ends_at = ?5, is_all_day = ?6, location = ?7,
+                         needs_upload = needs_upload OR (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = events.calendar_id),
+                         updated_at = unixepoch()
+         WHERE uid = ?1 AND deleted_at IS NULL AND from_message_id IS NOT NULL
+           AND ?8 > (SELECT max(sequence) FROM invitations WHERE uid = ?1 AND message_id != ?2)", [
+        .Text(i.uid.clone()), .Text(message_id.clone()), .Text(i.title.clone()), .Int(i.span.starts_at), .Int(i.span.ends_at)
+        native.Value.from_bool(i.span.is_all_day), .Text(i.location.clone()), .Int(i.sequence)
+    ])?
+}
+
+/// Who an ORGANIZER or ATTENDEE line names: "CN=Anna Ferri:mailto:anna@example.com". Without "mailto:" there is no address.
+fn Property.person(p: Property) -> mailmessage.Address {
+    let value = mailmessage.trimmed(p.value)
+    let scheme = "mailto:"
+    let address = if value.lower().starts_with(scheme) { mailmessage.trimmed(value[scheme.len()..]) } else { "" }
+    mailmessage.Address { name: std.text.trim_matches(p.parameter("CN") ?? "", "\"").clone(), address }
+}
+
+/// An ORGANIZER or ATTENDEE line, with the name in quotes when it needs them.
+fn Property.of_person(name: str, person: mailmessage.Address, answer: Option<InvitationAnswer>) -> Property {
+    let property = Property.plain(name, "mailto:${person.address}")
+    if answer is .Some(a) { property.parameters.push(Parameter { name: "PARTSTAT", value: a.name().upper() }) }
+    let shown = person.name.replace("\"", "")
+    if shown == "" { return property }
+    if shown.contains(",") || shown.contains(";") || shown.contains(":") { shown = "\"$shown\"" }
+    property.parameters.push(Parameter { name: "CN", value: shown })
+    property
+}
+
+/// Puts the invited event in a calendar, unless one has it already. Returns the event's id.
+fn add_invitation_to_calendar(db: native.Database, invitation_id: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let (message_id, invitation) = read_invitation(db, invitation_id)?
+    // An event already there with the same UID is the one this invitation is: no second copy.
+    let known = db.text("SELECT id FROM events WHERE (uid = ?1 OR from_message_id = ?2) AND deleted_at IS NULL",
+        [.Text(invitation.uid.clone()), .Text(message_id.clone())])?
+    if known != "" { return known }
+    let id = Ids.next()
+    insert_event(db, EventRow {
+        id: id.clone()
+        uid: invitation.uid
+        calendar_id: calendar_of_the_account_that_got(db, message_id)?
+        title: invitation.title
+        span: invitation.span
+        location: invitation.location
+        from_message_id: .Some(message_id)
+    })?
+    id
+}
+
+/// The calendar of the mail account the email came to, as its calendar is named after the address; without one, the calendar
+/// new events go to.
+priv fn calendar_of_the_account_that_got(db: native.Database, message_id: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = db.text("SELECT calendars.id FROM calendars
+         JOIN accounts ON lower(accounts.email_address) = lower(calendars.name)
+         JOIN messages ON messages.account_id = accounts.id
+         WHERE messages.id = ?1 AND NOT calendars.is_read_only AND calendars.calendar_account_id IS NOT NULL
+         ORDER BY calendars.created_at LIMIT 1", [.Text(message_id.clone())])?
+    if id == "" { calendar_for_new_events(db)? } else { id }
+}
+
+/// The email it came with, and what it says.
+priv fn read_invitation(db: native.Database, invitation_id: str) -> (str, Invitation) needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let .Some(row) = db.first("SELECT message_id, uid, title, location, starts_at, ends_at, is_all_day, method, sequence,
+                organizer_name, organizer_address, my_address, asks_for_reply, answer
+         FROM invitations WHERE id = ?1", [.Text(invitation_id.clone())])? else { fail Problem { text: "This invitation is gone." } }
+    (row.text(0), Invitation {
+        uid: row.text(1)
+        title: row.text(2)
+        location: row.text(3)
+        span: Span { starts_at: row.int(4), ends_at: row.int(5), is_all_day: row.bool(6) }
+        method: row.text(7)
+        sequence: row.int(8)
+        organizer: mailmessage.Address { name: row.text(9), address: row.text(10) }
+        my_address: row.text(11)
+        asks_for_reply: row.bool(12)
+        answer: InvitationAnswer.named(row.text(13))
+    })
+}
+
+/// The meeting is no longer offered, in Calendar or on Today.
+fn ignore_invitation(db: native.Database, invitation_id: str) needs { native.Sqlite } fails { native.SqlError } {
+    let _ = db.run("DELETE FROM invitations WHERE id = ?1", [.Text(invitation_id.clone())])?
+}
+
+/// Keeps the person's answer and changes the calendar to match: accepted and tentative meetings are in it, declined ones are
+/// taken out. When the invitation asks for an answer, it goes to the organizer by email right away. Returns what to confirm to
+/// the person.
+fn answer_invitation(db: native.Database, invitation_id: str, answer: InvitationAnswer, now: Now) -> str
+    needs { native.Sqlite, Ids } fails { native.SqlError, Problem }
+{
+    let (message_id, invitation) = read_invitation(db, invitation_id)?
+    if invitation.my_address == "" { fail Problem { text: "This invitation isn't addressed to you." } }
+    let _ = db.run("UPDATE invitations SET answer = ?2 WHERE id = ?1", [.Text(invitation_id.clone()), .Text(answer.name())])?
+    if answer == .Declined {
+        let _ = db.run("UPDATE events SET deleted_at = unixepoch(), needs_upload = (remote_address IS NOT NULL OR needs_upload)
+             WHERE deleted_at IS NULL AND from_message_id IS NOT NULL
+               AND (uid = ?1 OR from_message_id IN (SELECT message_id FROM invitations WHERE uid = ?1))", [.Text(invitation.uid.clone())])?
+    } else {
+        let _ = add_invitation_to_calendar(db, invitation_id)?
+    }
+    let confirmation = match answer { .Accepted => "Accepted", .Tentative => "Answered maybe", .Declined => "Declined" }
+    let organizer = invitation.organizer.clone()
+    if !invitation.asks_for_reply || organizer.address == "" || organizer.address.lower() == invitation.my_address.lower() { return confirmation }
+    send_invitation_reply(db, message_id, invitation, answer, now)?
+    "$confirmation, reply sent to ${if organizer.name == "" { organizer.address } else { organizer.name }}"
+}
+
+/// Puts the answer in the outbox, from the address the invitation was sent to.
+priv fn send_invitation_reply(db: native.Database, message_id: str, invitation: Invitation, answer: InvitationAnswer, now: Now)
+    needs { native.Sqlite, Ids } fails { native.SqlError }
+{
+    let sender_address_id = sender_address_named(db, invitation.my_address)?
+    if sender_address_id == "" { sender_address_id = sender_address_the_original_went_to(db, message_id)? }
+    let my_name = db.text("SELECT display_name FROM sender_addresses WHERE id = ?1", [.Text(sender_address_id.clone())])?
+    let me = if my_name == "" { invitation.my_address.clone() } else { my_name.clone() }
+    let (subject, body) = match answer {
+        .Accepted => ("Accepted", "$me accepted this invitation.")
+        .Tentative => ("Tentative", "$me might attend.")
+        .Declined => ("Declined", "$me declined this invitation.")
+    }
+    let _ = db.run("INSERT INTO drafts (id, sender_address_id, to_addresses, subject, body, calendar_reply, send_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)", [
+        .Text(Ids.next()), .Text(sender_address_id), .Text(address_list([invitation.organizer.clone()])), .Text("$subject: ${invitation.title}")
+        .Text(body), .Text(invitation.reply_text(answer, my_name, now.unix)), .Int(now.unix)
+    ])?
+}
+
+/// The iCalendar REPLY: the meeting, and only the person's own attendee line.
+fn Invitation.reply_text(i: Invitation, answer: InvitationAnswer, my_name: str, now: i64) -> str {
+    let event = Component { name: "VEVENT", properties: [
+        Property.plain("UID", i.uid)
+        Property.plain("SEQUENCE", "${i.sequence}")
+        Property.plain("DTSTAMP", utc_text(now))
+        Property.moment("DTSTART", i.span.starts_at, i.span.is_all_day)
+        Property.moment("DTEND", i.span.ends_at, i.span.is_all_day)
+        Property.text("SUMMARY", i.title)
+        Property.of_person("ORGANIZER", i.organizer, .None)
+        Property.of_person("ATTENDEE", mailmessage.Address { name: my_name.clone(), address: i.my_address.clone() }, .Some(answer))
+    ] }
+    let text = ""
+    Component { name: "VCALENDAR", properties: [
+        Property.plain("VERSION", "2.0")
+        Property.plain("PRODID", "-//Scritto//Scritto//EN")
+        Property.plain("METHOD", "REPLY")
+    ], components: [event] }.write(mut text)
+    text
+}

@@ -18,7 +18,8 @@ pub fn Report.compare(mut r: Report, c: Case, got: [str]) {
     if is_same { return }
     r.wrong += 1
     if r.wrong > 5 { return }
-    r.text.push("\nasked: ${shown(c.ask)}\n  Go:    ${shown(c.answer)}\n  Blood: ${shown(got)}")
+    let from = first_difference(c.answer, got)
+    r.text.push("\nasked: ${shown(c.ask, 0)}\n  Go:    ${shown(c.answer, from)}\n  Blood: ${shown(got, from)}")
 }
 
 /// Fails the test when an answer differed. `blood test --show-output` shows the differences in full.
@@ -27,11 +28,22 @@ pub fn Report.check(r: Report) needs { std.sys.Stdio } fails { std.sys.IoError }
     assert r.wrong == 0
 }
 
-priv fn shown(all: [str]) -> str {
+/// In single long answers, such as a whole screen, where they start to differ, with a little before it.
+priv fn first_difference(go: [str], blood: [str]) -> u64 {
+    if go.len() != 1 || blood.len() != 1 { return 0 }
+    let a: [u8] = go[0]
+    let b: [u8] = blood[0]
+    let at: u64 = 0
+    while at < std.num.min(a.len(), b.len()) && a[at] == b[at] { at += 1 }
+    if at < 300 { 0 } else { at - 200 }
+}
+
+priv fn shown(all: [str], from: u64) -> str {
     let out = "["
     for i in 0..all.len() {
         if i > 0 { out.push(", ") }
-        out.push(std.json.encode(if all[i].len() > 400 { "${all[i][0..all[i].floor_char_boundary(400)]}…" } else { all[i].clone() }))
+        let text = all[i][all[i].floor_char_boundary(std.num.min(from, all[i].len()))..].clone()
+        out.push(std.json.encode(if text.len() > 400 { "${text[0..text.floor_char_boundary(400)]}…" } else { text }))
     }
     out.push("]")
     out

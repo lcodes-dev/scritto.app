@@ -106,9 +106,9 @@ priv fn Property.read(line: str) -> Option<Property> {
     .Some(Property { name: mailmessage.trimmed(parts[0]).upper(), parameters, value: line[(colon + 1)..].clone() })
 }
 
-priv fn Property.plain(name: str, value: str) -> Property { Property { name: name.clone(), value: value.clone() } }
-priv fn Property.text(name: str, text: str) -> Property { Property { name: name.clone(), value: escaped_calendar_text(text) } }
-priv fn Property.moment(name: str, moment: i64, is_all_day: bool) -> Property {
+fn Property.plain(name: str, value: str) -> Property { Property { name: name.clone(), value: value.clone() } }
+fn Property.text(name: str, text: str) -> Property { Property { name: name.clone(), value: escaped_calendar_text(text) } }
+fn Property.moment(name: str, moment: i64, is_all_day: bool) -> Property {
     if !is_all_day { return Property.plain(name, utc_text(moment)) }
     Property { name: name.clone(), parameters: [Parameter { name: "VALUE", value: "DATE" }], value: compact_day(all_day_date(moment)) }
 }
@@ -122,7 +122,7 @@ fn utc_text(moment: i64) -> str {
     "${compact_day(local.date)}T${std.time.format_civil(local, "%H%M%S")}Z"
 }
 
-priv fn Property.parameter(p: Property, name: str) -> Option<str> {
+fn Property.parameter(p: Property, name: str) -> Option<str> {
     for item in p.parameters { if item.name == name { return .Some(item.value.clone()) } }
     .None
 }
@@ -171,7 +171,7 @@ fn Component.events(calendar: Component, here: Zone) -> Vec<EventFromServer> nee
     events
 }
 
-priv fn Component.event(c: Component, changed_starts: [i64], here: Zone) -> Option<EventFromServer> needs { std.sys.Fs } {
+fn Component.event(c: Component, changed_starts: [i64], here: Zone) -> Option<EventFromServer> needs { std.sys.Fs } {
     let (start, time_zone) = c.property("DTSTART")?.when(here)?
     let end = start.unix + if start.is_all_day { DAY } else { 0 }
     if c.has("DTEND") {

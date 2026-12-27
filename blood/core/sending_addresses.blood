@@ -1,0 +1,28 @@
+/// The person's own addresses, and addresses written in a "To" field. From go/core/drafts.go.
+namespace core
+
+/// `Anna Ferri <anna@example.com>, "Rossi, Marco" <marco@example.com>, info@example.com`.
+fn address_list(people: [mailmessage.Address]) -> str {
+    let written: Vec<str> = []
+    for p in people {
+        let name = if p.name.contains(",") || p.name.contains(";") || p.name.contains("\"") { "\"${p.name.replace("\"", "")}\"" } else { p.name.clone() }
+        written.push(if name == "" { p.address.clone() } else { "$name <${p.address}>" })
+    }
+    std.text.join(written, ", ")
+}
+
+/// The id of the person's sender address with this email address, an account's own before an extra one. "" without one.
+fn sender_address_named(db: native.Database, email_address: str) -> str needs { native.Sqlite } fails { native.SqlError } {
+    db.text("SELECT id FROM sender_addresses WHERE lower(email_address) = lower(?1) ORDER BY id != account_id LIMIT 1", [.Text(email_address.clone())])?
+}
+
+/// The id of the sender address an email was sent to, or of its account's own.
+fn sender_address_the_original_went_to(db: native.Database, message_id: str) -> str needs { native.Sqlite } fails { native.SqlError } {
+    db.text("SELECT coalesce(
+             (SELECT sender_addresses.id FROM sender_addresses
+              WHERE sender_addresses.account_id = messages.account_id
+                AND instr(messages.recipient_addresses, ' ' || lower(sender_addresses.email_address) || ' ')
+              ORDER BY sender_addresses.id != sender_addresses.account_id DESC LIMIT 1),
+             messages.account_id)
+         FROM messages WHERE id = ?1", [.Text(message_id.clone())])?
+}
