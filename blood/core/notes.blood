@@ -248,16 +248,6 @@ priv fn ticked_as_todos(node: std.json.Value, ticks: [LineTick], mut lines: Vec<
     with_field(changed, "content", .List { items })
 }
 
-/// The object with this field, in the place it had.
-priv fn with_field(object: std.json.Value, name: str, value: std.json.Value) -> std.json.Value {
-    let changed = std.json.object()
-    if object is .Object { keys, values } {
-        for i in 0..keys.len() { changed.push(keys.get(i), if keys.get(i) == name { value } else { values.get(i) }) }
-        if object.get_view(name).is_none() { changed.push(name, value) }
-    }
-    changed.finish()
-}
-
 priv fn read_document(text: str) -> std.json.Value fails { Problem } {
     try { std.json.decode<std.json.Value>(text)? } catch { std.json.Bad { .. } => fail Problem { text: "This note can't be read." } }
 }

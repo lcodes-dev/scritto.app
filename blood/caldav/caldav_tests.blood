@@ -1,15 +1,10 @@
 namespace caldav
 
-@derive(std.Json)
-struct RecordedAnswer { status: u16, body: str, location: str = "" }
-
-struct Recorded { left: std.Map<str, Vec<RecordedAnswer>>, requests: Vec<str> = [] }
-
 service RequestLog { fn requests() -> str }
 
-/// Answers each path with what was recorded for it in JSON: the first request gets the first answer, and the last one stays.
+/// Answers with what was recorded.
 layer RecordedServer(recorded: str): WebDav, RequestLog {
-    let state: std.sync.Mutex<Recorded> = recorded_state(recorded)
+    let state: std.sync.Mutex<answers.Recorded> = answers.recorded_server(recorded)
 
     fn requests() -> str { state.with { mut s => std.text.join(s.requests, "\n") } }
 
@@ -17,19 +12,10 @@ layer RecordedServer(recorded: str): WebDav, RequestLog {
         let path = web_address(request.address)?.path
         let body = std.text.join([word.clone() for word in request.body.replace("\n", " ").split(" ") if word != ""], " ")
         let (_, authorization) = [header.clone() for header in request.headers if header.0 == "Authorization"][0].clone()
-        let answer: Option<RecordedAnswer> = state.with { mut s =>
-            s.requests.push("${request.method} $path $authorization $body")
-            let answers = s.left.get(path) ?? []
-            if answers.len() > 1 { s.left.put(path, answers[1..].to_vec()) }
-            answers.get_cloned(0)
-        }
+        let answer = state.with { mut s => s.answer(path, "${request.method} $path $authorization $body") }
         let a = answer ?? return Answer { status: 404, status_text: "404 Not Found" }
         Answer { status: a.status, status_text: "${a.status}", headers: if a.location == "" { [] } else { [("Location", a.location)] }, body: a.body }
     }
-}
-
-priv fn recorded_state(recorded: str) -> std.sync.Mutex<Recorded> {
-    std.sync.Mutex.new(Recorded { left: std.json.decode<std.Map<str, Vec<RecordedAnswer>>>(recorded) ?? std.Map.new() })
 }
 
 /// The calendars and events of a server, one to a line.

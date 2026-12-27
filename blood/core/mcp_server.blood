@@ -1,0 +1,175 @@
+/// A local MCP server (Model Context Protocol over HTTP, with plain JSON answers) for Claude Code and Codex on this computer,
+/// which reach it through scritto-mcp. It listens on 127.0.0.1 only, needs the key, and does only what the person allowed for
+/// each account. From go/core/mcp_server.go.
+namespace core
+
+priv const LARGEST_MESSAGE: u64 = 1_000_000
+priv const PROTOCOL_VERSION: str = "2025-06-18"
+priv const APP_VERSION: str = "1.0.0"
+priv const TIME_FOR_A_REQUEST: u64 = 10 * connection.SECOND
+/// How long to wait before trying a taken port again.
+priv const TRY_AGAIN_AFTER: u64 = 60 * connection.SECOND
+
+/// Where the server is, and whether it introduces itself.
+pub struct McpPlace {
+    pub port: u16 = 47823
+    /// Tells scritto-mcp the port and the key; "" writes none. Only the profile the person uses writes it.
+    pub key_file: str = ""
+    /// Adds Scritto to the Claude Code and Codex that are installed. Only for the app the person uses.
+    pub connects_installed_apps: bool = false
+}
+
+/// What serving Claude Code and Codex takes.
+bundle McpServing = { AiTools, News, InstalledPrograms, connection.Traffic, std.sys.Process, std.tasks.Tasks }
+
+/// Listens while the person has the MCP server switched on.
+fn keep_mcp_server_running(profile: Profile, place: McpPlace) needs { McpServing } {
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        if !(is_setting_on(profile.db, "mcp") ?? false) {
+            let _ = News.wait_past(.ChangesByThePerson, seen, std.u64.MAX / 4)
+            continue
+        }
+        let served = try { serve_until_switched_off(profile, place)?; true } catch { std.sys.IoError { .. } => false }
+        if served { continue }
+        show_server_state(AiAppServerState {
+            problem: "Another app uses port ${place.port}, so Claude Code and Codex can't reach Scritto. Tries again every minute."
+        })
+        let _ = News.wait_past(.ChangesByThePerson, seen, TRY_AGAIN_AFTER)
+    }
+}
+
+/// Announces it when it's new.
+priv fn show_server_state(state: AiAppServerState) needs { AiAppServer, News } {
+    if AiAppServer.state() == state { return () }
+    AiAppServer.show_state(state)
+    News.announce()
+}
+
+/// Fails when the port is taken.
+priv fn serve_until_switched_off(profile: Profile, place: McpPlace) needs { McpServing } fails { std.sys.IoError } {
+    let listener = listen_on_this_computer(place.port)?
+    defer std.sys.Net.close_quiet(move listener)
+    write_key_file(profile.db, place)
+    defer if place.key_file != "" { std.sys.Fs.remove(place.key_file) ?? () }
+    show_server_state(AiAppServerState { listening_since: .Some(unix_now()) })
+    defer show_server_state(AiAppServerState {})
+    scope {
+        let serving = fork { serve_ai_apps(listener, profile) }
+        defer serving.cancel()
+        let connecting = fork { if place.connects_installed_apps { connect_installed_apps() } }
+        defer connecting.cancel()
+        while !std.tasks.scope_cancelled() {
+            let seen = News.latest(.ChangesByThePerson)
+            if !(is_setting_on(profile.db, "mcp") ?? false) { break }
+            let _ = News.wait_past(.ChangesByThePerson, seen, std.u64.MAX / 4)
+        }
+    }
+}
+
+/// Readable by the person only, as it holds the key.
+priv fn write_key_file(db: native.Database, place: McpPlace) needs { native.Sqlite, std.sys.Fs } {
+    if place.key_file == "" { return () }
+    let key = mcp_key(db)
+    let contents = std.json.encode(McpAddress { port: place.port, key })
+    // A new file is only for the person; one that was there keeps who may read it.
+    std.sys.Fs.remove(place.key_file) ?? ()
+    write_file(place.key_file, contents) ?? ()
+}
+
+fn mcp_key(db: native.Database) -> str needs { native.Sqlite } { try { read_setting(db, "mcp_key")? ?? "" } catch { native.SqlError { .. } => "" } }
+
+/// What the key file holds.
+@derive(std.Json)
+struct McpAddress { port: u16, key: str }
+
+/// One request at a time: each tool only reads or writes the database.
+priv fn serve_ai_apps(listener: std.os.Fd, profile: Profile) needs { McpServing } {
+    while !std.tasks.scope_cancelled() {
+        try { answer_ai_app(std.sys.Net.accept(listener) ?? break, profile)? } catch { _ => () }
+    }
+}
+
+priv fn answer_ai_app(move socket: std.os.Fd, profile: Profile) needs { McpServing } fails { connection.Error } {
+    let c = connection.from_fd(move socket, std.sys.Clock.now() + TIME_FOR_A_REQUEST)?
+    defer c.close()
+    let request = read_local_request(mut c)?
+    let refusal = refusal_of(request, mcp_key(profile.db))
+    if refusal != "" { write_local_answer(mut c, refusal, [], "")?; return () }
+    let body = c.read_exactly((digits(request.header("content-length")) ?? 0).to_u64())?
+    let message = std.json.Value.parse_bytes(body) ?? .Null
+    let answer = answer_mcp_message(profile, message, request.header("mcp-session-id"), profile.now()) ?? {
+        write_local_answer(mut c, if message is .Object { .. } { "202 Accepted" } else { "400 Bad Request" }, [], "")?
+        return ()
+    }
+    let headers: Vec<(str, str)> = [("Content-Type", "application/json")]
+    if answer.new_session != "" { headers.push(("Mcp-Session-Id", answer.new_session.clone())) }
+    write_local_answer(mut c, "200 OK", headers, answer.message.encode())?
+}
+
+/// The status for a request that isn't answered, "" for a good one.
+priv fn refusal_of(request: LocalRequest, key: str) -> str {
+    // A web page in the browser could otherwise reach this server.
+    let origin = request.header("origin")
+    if origin != "" && !origin.starts_with("http://127.0.0.1") && !origin.starts_with("http://localhost") { return "403 Forbidden" }
+    if request.path != "/mcp" { return "404 Not Found" }
+    if request.method != "POST" { return "405 Method Not Allowed" }
+    if key == "" || !std.crypto.ct_eq(std.bytes.of_str(request.header("authorization")), std.bytes.of_str("Bearer $key")) { return "401 Unauthorized" }
+    if (digits(request.header("content-length")) ?? 0).to_u64() > LARGEST_MESSAGE { return "400 Bad Request" }
+    ""
+}
+
+struct McpAnswer { message: std.json.Value, new_session: str = "" }
+
+/// None for a notification, and for what isn't a message.
+priv fn answer_mcp_message(profile: Profile, message: std.json.Value, session: str, now: Now) -> Option<McpAnswer> needs { AiTools, News } {
+    let id = message.get("id") ?? return .None
+    let client = client_name_in(session)
+    let new_session = ""
+    let result = match json_text(message, "method") {
+        "initialize" => {
+            let client = json_text(message, "params.clientInfo.name")
+            record_app_used(profile.db, client, now) ?? ()
+            News.announce()
+            new_session = session_id_for(client)
+            introduction(json_text(message, "params.protocolVersion"))
+        }
+        "ping" => json_fields([])
+        "tools/list" => json_fields([("tools", allowed_tools(profile.db) ?? json_of_list([]))])
+        "tools/call" => {
+            record_app_used(profile.db, client, now) ?? ()
+            defer News.announce()
+            let (text, is_error) = try { (call_tool(profile, app_label(client), json_at(message, "params"), now)?, false) } catch {
+                Problem { text } => (text, true)
+                native.SqlError { message: reason, .. } => (reason, true)
+                std.sys.IoError { .. } => ("The email can't be read.", true)
+            }
+            let content = json_object([("type", "text"), ("text", text)])
+            json_fields([("content", json_of_list([content])), ("isError", .Bool { value: is_error })])
+        }
+        _ => return .Some(McpAnswer { message: error_answer(id, -32601, "Unknown method") })
+    }
+    .Some(McpAnswer { message: json_fields([("jsonrpc", .Str { value: "2.0" }), ("id", id), ("result", result)]), new_session })
+}
+
+priv fn introduction(asked_version: str) -> std.json.Value {
+    json_fields([
+        ("protocolVersion", .Str { value: if asked_version == "" { PROTOCOL_VERSION } else { asked_version.clone() } })
+        ("capabilities", json_fields([("tools", json_fields([]))]))
+        ("serverInfo", json_object([("name", "Scritto"), ("version", APP_VERSION)]))
+        ("instructions", .Str { value: "The person's mail, to-dos, notes and calendar in Scritto, as far as they allowed. Nothing you write is sent: it waits in Scritto for the person." })
+    ])
+}
+
+fn error_answer(id: std.json.Value, code: i64, text: str) -> std.json.Value {
+    let error = json_fields([("code", std.json.Value.parse("$code") ?? .Null), ("message", .Str { value: text.clone() })])
+    json_fields([("jsonrpc", .Str { value: "2.0" }), ("id", id.clone()), ("error", error)])
+}
+
+/// Carries the app's own name, so every call says which app made it.
+priv fn session_id_for(client_name: str) -> str needs { Ids } {
+    let name = std.text.from_utf8_lossy([b for b in std.bytes.of_str(client_name) if b == '-' || std.text.is_ascii_alnum(b)])
+    "$name.${Ids.next()}"
+}
+
+priv fn client_name_in(session: str) -> str { try { std.text.rsplit_once(session, ".")?.before.clone() } catch { _ => "" } }

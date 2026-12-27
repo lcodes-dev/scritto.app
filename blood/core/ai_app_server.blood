@@ -1,0 +1,36 @@
+/// What the window and the MCP server tell each other: whether Claude Code and Codex can reach Scritto, and the emails they
+/// wrote, which have to open for the person.
+namespace core
+
+@derive(Eq, Show)
+pub struct AiAppServerState {
+    /// None while the server isn't listening.
+    pub listening_since: Option<i64> = .None
+    /// Why the switched-on server isn't listening.
+    pub problem: str = ""
+}
+
+pub shareable service AiAppServer {
+    fn state() -> AiAppServerState
+    fn show_state(state: AiAppServerState)
+    /// Asks the window to open an email that an app wrote.
+    fn show_draft(draft: str)
+    /// The emails to open since the last call. The window asks after every change.
+    fn take_drafts_to_show() -> Vec<str>
+}
+
+linear struct AiAppServerFacts { state: AiAppServerState, drafts: Vec<str> }
+
+priv fn no_facts_yet() -> std.sync.Mutex<AiAppServerFacts> { std.sync.Mutex.new(AiAppServerFacts { state: AiAppServerState {}, drafts: [] }) }
+
+priv fn close_facts(move facts: std.sync.Mutex<AiAppServerFacts>) { let AiAppServerFacts { .. } = std.sync.Mutex.into_inner(move facts) }
+
+pub layer AiAppServer.Live: AiAppServer {
+    let facts: std.sync.Mutex<AiAppServerFacts> = no_facts_yet()
+    defer close_facts(move facts)
+
+    fn state() -> AiAppServerState { facts.with { f => f.state.clone() } }
+    fn show_state(state: AiAppServerState) { facts.with { mut f => f.state = state.clone() } }
+    fn show_draft(draft: str) { facts.with { mut f => f.drafts.push(draft.clone()) } }
+    fn take_drafts_to_show() -> Vec<str> { facts.with { mut f => std.mem.replace(mut f.drafts, []) } }
+}

@@ -1,0 +1,215 @@
+/// Claude Code and Codex on this computer: what they may do with each account's mail, which of them connected, and what
+/// they made, which the person can review or undo for 30 days. They never send mail. From go/core/ai_apps.go.
+namespace core
+
+const KEEP_ACTIVITY_FOR: i64 = 30 * DAY
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct ClaudeCodeAndCodexScreen {
+    /// The MCP server is switched on.
+    pub is_on: bool
+    /// "on since 09:12"; "" while off.
+    pub on_since_label: str
+    /// Why the switched-on server isn't listening, such as its port being taken.
+    pub server_problem: str
+    pub apps: Vec<AiAppRow>
+    pub same_for_every_account: bool
+    pub can_read_todos_and_notes: bool
+    pub accounts: Vec<AccountPermissions>
+    /// "Today", "Yesterday", ... newest first.
+    pub activity: Vec<ActivityGroup>
+}
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct AiAppRow {
+    /// "Claude Code" or "Codex".
+    pub name: str
+    /// "Last used 11:26 · 12 actions today", or "Not set up yet".
+    pub detail: str
+    /// What to run in a terminal to set it up.
+    pub setup_command: str
+}
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct AccountPermissions {
+    pub account_id: str
+    pub email_address: str
+    pub color: str
+    pub is_archived: bool
+    pub can_read: bool
+    pub can_draft: bool
+    pub can_plan: bool
+}
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct ActivityGroup { pub title: str, pub rows: Vec<ActivityRow> }
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct ActivityRow {
+    pub activity_id: str
+    pub summary: str
+    /// "Claude Code · 11:26 · Re: Q4 budget", or "... · undone by you".
+    pub detail: str
+    /// "draft", "todo" or "note".
+    pub made_kind: str
+    pub made_id: str
+    /// For a reply: Review opens the conversation.
+    pub conversation_id: Option<str>
+    pub is_undone: bool
+    /// Still there to review and undo; a draft that was sent is not.
+    pub still_exists: bool
+}
+
+/// What an account allows. Reading and drafting are allowed before the person chose, so connecting Claude Code or Codex
+/// is enough for Draft reply.
+@derive(Copy, Eq, Show)
+pub enum AiPermission { Read, Draft, Plan }
+
+priv fn AiPermission.column(p: AiPermission) -> str { match p { .Read => "can_read", .Draft => "can_draft", .Plan => "can_plan" } }
+
+/// The name an app shows under: Claude Code and Codex by theirs, others as they call themselves.
+fn app_label(client_name: str) -> str {
+    let lower = client_name.lower()
+    if lower.contains("claude") { "Claude Code" } else if lower.contains("codex") { "Codex" } else if client_name == "" { "An AI app" } else { client_name.clone() }
+}
+
+pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> ClaudeCodeAndCodexScreen
+    needs { native.Sqlite, AiAppServer, std.sys.Process } fails { native.SqlError }
+{
+    let is_on = is_setting_on(db, "mcp")?
+    let server = AiAppServer.state()
+    ClaudeCodeAndCodexScreen {
+        is_on
+        on_since_label: match server.listening_since { .Some(since) if is_on => "on since ${now.short_time_label(since)}", _ => "" }
+        server_problem: if is_on { server.problem.clone() } else { "" }
+        apps: [read_app_row(db, name, tool, now)? for (name, tool) in [("Claude Code", "claude"), ("Codex", "codex")]]
+        same_for_every_account: is_setting_on(db, "ai_same_for_every_account")?
+        can_read_todos_and_notes: is_setting_on(db, "ai_read_plans")?
+        accounts: db.all("SELECT accounts.id, accounts.email_address, accounts.color, accounts.archived_at IS NOT NULL,
+                 coalesce(can_read, 1), coalesce(can_draft, 1), coalesce(can_plan, 0)
+             FROM accounts LEFT JOIN ai_permissions ON ai_permissions.account_id = accounts.id ORDER BY accounts.created_at", []) { row =>
+            AccountPermissions {
+                account_id: row.text(0), email_address: row.text(1), color: row.text(2), is_archived: row.bool(3)
+                can_read: row.bool(4), can_draft: row.bool(5), can_plan: row.bool(6)
+            }
+        }?
+        activity: read_activity(db, now)?
+    }
+}
+
+priv fn read_app_row(db: native.Database, name: str, tool: str, now: Now) -> AiAppRow needs { native.Sqlite, std.sys.Process } fails { native.SqlError } {
+    let used = db.first("SELECT max(last_used_at) FROM ai_apps WHERE lower(name) LIKE ?1", [.Text("%$tool%")])?
+    let last_used_at: Option<i64> = match used { .Some(row) => row.optional_int(0), .None => .None }
+    let actions_today = db.int("SELECT count(*) FROM ai_activity WHERE app_name = ?1 AND happened_at >= ?2", [.Text(name.clone()), .Int(now.days_ago(0))])?
+    let actions = if actions_today == 0 { "" } else { " · ${counted(actions_today, "action", "actions")} today" }
+    let bridge = mcp_bridge_path()
+    AiAppRow {
+        name: name.clone()
+        detail: match last_used_at { .Some(at) => "Last used ${now.short_time_label(at)}$actions", .None => "Not set up yet" }
+        setup_command: "$tool mcp add scritto -- ${if bridge.contains(" ") { "\"$bridge\"" } else { bridge }}"
+    }
+}
+
+/// With "Same for every account" on, the change is made on every account.
+pub fn set_ai_permission(db: native.Database, account: str, permission: AiPermission, is_allowed: bool) needs { native.Sqlite } fails { native.SqlError } {
+    let accounts: Vec<str> = [account.clone()]
+    if is_setting_on(db, "ai_same_for_every_account")? { accounts = db.texts("SELECT id FROM accounts", [])? }
+    for account in accounts {
+        db.run("INSERT OR IGNORE INTO ai_permissions (account_id, can_read, can_draft, can_plan) VALUES (?1, 1, 1, 0)", [.Text(account.clone())])?
+        db.run("UPDATE ai_permissions SET ${permission.column()} = ?2 WHERE account_id = ?1", [.Text(account.clone()), .from_bool(is_allowed)])?
+    }
+}
+
+/// Switching it on gives every account the first account's permissions.
+pub fn set_same_ai_permissions_for_every_account(db: native.Database, is_on: bool) needs { native.Sqlite } fails { native.SqlError } {
+    save_setting(db, "ai_same_for_every_account", if is_on { "on" } else { "off" })?
+    if !is_on { return () }
+    db.run("INSERT INTO ai_permissions (account_id, can_read, can_draft, can_plan)
+         SELECT accounts.id, coalesce(first.can_read, 1), coalesce(first.can_draft, 1), coalesce(first.can_plan, 0)
+         FROM accounts LEFT JOIN (
+             SELECT ai_permissions.* FROM accounts JOIN ai_permissions ON ai_permissions.account_id = accounts.id
+             ORDER BY accounts.created_at LIMIT 1
+         ) AS first
+         WHERE true
+         ON CONFLICT (account_id) DO UPDATE SET
+             can_read = excluded.can_read, can_draft = excluded.can_draft, can_plan = excluded.can_plan", [])?
+}
+
+/// The accounts that allow it, oldest first.
+fn accounts_that_allow(db: native.Database, permission: AiPermission) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    let allowed_at_first = if permission == .Plan { "0" } else { "1" }
+    db.texts("SELECT accounts.id FROM accounts LEFT JOIN ai_permissions ON ai_permissions.account_id = accounts.id
+         WHERE coalesce(ai_permissions.${permission.column()}, $allowed_at_first) ORDER BY accounts.created_at", [])?
+}
+
+fn record_app_used(db: native.Database, client_name: str, now: Now) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("INSERT INTO ai_apps (name, last_used_at) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET last_used_at = ?2", [.Text(client_name.clone()), .Int(now.unix)])?
+}
+
+/// What an app made for the person.
+struct MadeByAnApp {
+    app_name: str
+    summary: str
+    about: str
+    /// "draft", "todo" or "note".
+    kind: str
+    id: str
+    conversation: Option<str>
+}
+
+/// Also forgets what is older than 30 days.
+fn log_activity(db: native.Database, made: MadeByAnApp, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    db.run("DELETE FROM ai_activity WHERE happened_at < ?1", [.Int(now.unix - KEEP_ACTIVITY_FOR)])?
+    db.run("INSERT INTO ai_activity (id, app_name, happened_at, summary, about, made_kind, made_id, conversation_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)", [
+        .Text(Ids.next()), .Text(made.app_name.clone()), .Int(now.unix), .Text(made.summary.clone()), .Text(made.about.clone())
+        .Text(made.kind.clone()), .Text(made.id.clone()), .from_text(made.conversation)
+    ])?
+}
+
+priv fn read_activity(db: native.Database, now: Now) -> Vec<ActivityGroup> needs { native.Sqlite } fails { native.SqlError } {
+    let rows = db.rows("SELECT id, app_name, happened_at, summary, about, made_kind, made_id, conversation_id, undone_at IS NOT NULL,
+             CASE made_kind
+                 WHEN 'draft' THEN EXISTS (SELECT 1 FROM drafts WHERE drafts.id = made_id AND send_at IS NULL)
+                 WHEN 'todo' THEN EXISTS (SELECT 1 FROM todos WHERE todos.id = made_id AND deleted_at IS NULL)
+                 ELSE EXISTS (SELECT 1 FROM notes WHERE notes.id = made_id AND deleted_at IS NULL)
+             END
+         FROM ai_activity WHERE happened_at >= ?1 ORDER BY happened_at DESC", [.Int(now.unix - KEEP_ACTIVITY_FOR)])?
+    let groups: Vec<ActivityGroup> = []
+    for row in rows {
+        let happened_at = row.int(2)
+        let about = row.text(4)
+        let is_undone = row.bool(8)
+        let ending = if is_undone { " · undone by you" } else if about == "" { "" } else { " · $about" }
+        let title = now.day_section_label(happened_at)
+        if groups.is_empty() || groups[groups.len() - 1].title != title { groups.push(ActivityGroup { title, rows: [] }) }
+        groups[groups.len() - 1].rows.push(ActivityRow {
+            activity_id: row.text(0), summary: row.text(3), detail: "${row.text(1)} · ${now.time_label(happened_at)}$ending"
+            made_kind: row.text(5), made_id: row.text(6), conversation_id: row.optional_text(7), is_undone, still_exists: row.bool(9)
+        })
+    }
+    groups
+}
+
+/// Deletes the draft, to-do or note an AI app made.
+pub fn undo_ai_activity(db: native.Database, activity: str, now: Now) needs { native.Sqlite, native.Iconv, Ids, std.sys.Clock } fails { native.SqlError, Problem } {
+    let row = db.first("SELECT made_kind, made_id FROM ai_activity WHERE id = ?1", [.Text(activity.clone())])? ?? return ()
+    db.run("UPDATE ai_activity SET undone_at = ?2 WHERE id = ?1", [.Text(activity.clone()), .Int(now.unix)])?
+    let id = row.text(1)
+    match row.text(0) {
+        "draft" => discard_draft(db, id)?
+        "todo" => { let _ = perform(db, .DeleteTodo(id))? }
+        _ => { let _ = perform(db, .DeleteNote(id))? }
+    }
+}
+
+/// Stops the MCP server and forgets the apps; what they made stays.
+pub fn disconnect_ai_apps(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+    save_setting(db, "mcp", "off")?
+    db.run("DELETE FROM settings WHERE name = 'mcp_key'", [])?
+    db.run("DELETE FROM ai_apps", [])?
+}

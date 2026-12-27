@@ -6,9 +6,9 @@ priv const PULL_REQUEST: str = r#"{"title": "Faster checkout", "state": "open", 
 
 /// What a server records for each path that answers once, with one JSON text.
 priv fn recorded(paths: [(str, str)]) -> str {
-    let answers = std.Map<str, Vec<RecordedAnswer>>.new()
-    for (path, body) in paths { answers.put(path.clone(), [RecordedAnswer { status: 200, body: body.clone() }]) }
-    std.json.encode(answers)
+    let all = std.Map<str, Vec<answers.RecordedAnswer>>.new()
+    for (path, body) in paths { all.put(path.clone(), [answers.RecordedAnswer { status: 200, body: body.clone(), location: "" }]) }
+    std.json.encode(all)
 }
 
 /// One open item, assigned to the person, as the service lists it.

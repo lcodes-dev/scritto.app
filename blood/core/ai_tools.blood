@@ -1,0 +1,217 @@
+/// The tools Claude Code and Codex get, each doing only what the person allowed for the account. Nothing is ever sent from
+/// here: what they write waits in Scritto for the person. From go/core/mcp_server.go.
+namespace core
+
+bundle AiTools = { MailStore, AiAppServer }
+
+struct AiTool {
+    name: str
+    /// What the person has to allow for an account; None for reading to-dos, notes and the calendar, which is one setting.
+    needs_permission: Option<AiPermission>
+    description: str
+    /// JSON.
+    input_schema: str
+}
+
+priv const AI_TOOLS: [AiTool; 9] = [
+    AiTool {
+        name: "search_mail", needs_permission: .Some(.Read)
+        description: "Searches the person's mail. Returns conversations, newest first, with their ids."
+        input_schema: r#"{"type":"object","properties":{"query":{"type":"string","description":"Words to find in senders, subjects and text"},"limit":{"type":"integer","description":"At most this many conversations (20 if left out)"}},"required":["query"]}"#
+    }
+    AiTool {
+        name: "read_conversation", needs_permission: .Some(.Read)
+        description: "Reads every email of a conversation as plain text, with the to-dos, events and notes made from it."
+        input_schema: r#"{"type":"object","properties":{"conversation_id":{"type":"string","description":"From search_mail"}},"required":["conversation_id"]}"#
+    }
+    AiTool {
+        name: "write_reply", needs_permission: .Some(.Draft)
+        description: "Drafts a reply to the newest email of a conversation. It waits in the conversation for the person to use, change or drop. It is never sent by this tool."
+        input_schema: r#"{"type":"object","properties":{"conversation_id":{"type":"string","description":"From search_mail"},"text":{"type":"string","description":"The reply, plain text, without the quoted email or a signature"}},"required":["conversation_id","text"]}"#
+    }
+    AiTool {
+        name: "write_email", needs_permission: .Some(.Draft)
+        description: "Writes a new email and opens it in Scritto for the person to check and send. It is never sent by this tool."
+        input_schema: r#"{"type":"object","properties":{"to":{"type":"string","description":"Addresses, separated by commas"},"cc":{"type":"string"},"subject":{"type":"string"},"body":{"type":"string","description":"Plain text"}},"required":["to","subject","body"]}"#
+    }
+    AiTool {
+        name: "add_todo", needs_permission: .Some(.Plan)
+        description: "Adds a to-do, made from a conversation when given one."
+        input_schema: r#"{"type":"object","properties":{"title":{"type":"string"},"due_on":{"type":"string","description":"A day as YYYY-MM-DD"},"conversation_id":{"type":"string","description":"From search_mail"}},"required":["title"]}"#
+    }
+    AiTool {
+        name: "write_note", needs_permission: .Some(.Plan)
+        description: "Writes a note, about a conversation when given one. Lines starting with TODO: become to-dos."
+        input_schema: r#"{"type":"object","properties":{"title":{"type":"string"},"text":{"type":"string","description":"Plain text, one paragraph per line"},"conversation_id":{"type":"string","description":"From search_mail"}},"required":["title","text"]}"#
+    }
+    AiTool {
+        name: "list_todos", needs_permission: .None
+        description: "Lists the open to-dos with when they are due."
+        input_schema: r#"{"type":"object","properties":{}}"#
+    }
+    AiTool {
+        name: "read_note", needs_permission: .None
+        description: "Reads a note as plain text."
+        input_schema: r#"{"type":"object","properties":{"note_id":{"type":"string","description":"From read_conversation"}},"required":["note_id"]}"#
+    }
+    AiTool {
+        name: "list_events", needs_permission: .None
+        description: "Lists the calendar's events from one day to another."
+        input_schema: r#"{"type":"object","properties":{"from":{"type":"string","description":"First day, YYYY-MM-DD"},"until":{"type":"string","description":"Last day, YYYY-MM-DD"}},"required":["from","until"]}"#
+    }
+]
+
+priv const SWITCHED_OFF: str = "The person switched this off in Scritto."
+
+/// The person allowed it for at least one account.
+priv fn AiTool.is_allowed(tool: AiTool, db: native.Database) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    match tool.needs_permission { .Some(permission) => !accounts_that_allow(db, permission)?.is_empty(), .None => is_setting_on(db, "ai_read_plans")? }
+}
+
+/// The tools the person allows for some account, as MCP lists them.
+fn allowed_tools(db: native.Database) -> std.json.Value needs { native.Sqlite } fails { native.SqlError } {
+    let tools: Vec<std.json.Value> = []
+    for tool in AI_TOOLS {
+        if !tool.is_allowed(db)? { continue }
+        tools.push(json_fields([
+            ("name", .Str { value: tool.name.clone() }), ("description", .Str { value: tool.description.clone() })
+            ("inputSchema", std.json.Value.parse(tool.input_schema) ?? .Null)
+        ]))
+    }
+    json_of_list(tools)
+}
+
+/// What the tool answers, or why it can't. `asked` has its "name" and "arguments".
+fn call_tool(profile: Profile, app_name: str, asked: std.json.Value, now: Now) -> str needs { AiTools } fails { native.SqlError, std.sys.IoError, Problem } {
+    let name = json_text(asked, "name")
+    let tool = AI_TOOLS.to_vec().find({ t => t.name == name }) ?? fail Problem { text: "There is no tool called $name." }
+    let db = profile.db
+    if !tool.is_allowed(db)? { fail Problem { text: SWITCHED_OFF } }
+    let given = json_at(asked, "arguments")
+    let conversation = json_text(given, "conversation_id")
+    match name {
+        "search_mail" => search_mail_for_app(db, json_text(given, "query"), json_at(given, "limit").as_i64() ?? 20, now)?
+        "read_conversation" => read_conversation_for_app(db, conversation, now)?
+        "write_reply" => write_reply_for_app(profile, app_name, conversation, json_text(given, "text"), now)?
+        "write_email" => write_email_for_app(profile, given, now)?
+        "add_todo" => add_todo_for_app(db, app_name, json_text(given, "title"), json_text(given, "due_on"), conversation, now)?
+        "write_note" => write_note_for_app(db, app_name, json_text(given, "title"), json_text(given, "text"), conversation, now)?
+        "list_todos" => list_todos_for_app(db, now)?
+        "read_note" => db.first("SELECT text FROM notes WHERE id = ?1 AND deleted_at IS NULL", [.Text(json_text(given, "note_id"))])?.map({ move row => row.text(0) })
+            ?? fail Problem { text: "There is no note with this id." }
+        _ => list_events_for_app(db, json_text(given, "from"), json_text(given, "until"), now)?
+    }
+}
+
+/// The newest email of a conversation.
+struct NewestEmail { subject: str, id: str, sender_name: str }
+
+/// Fails unless the conversation's account allows it.
+priv fn newest_email_allowing(db: native.Database, conversation: str, permission: AiPermission) -> NewestEmail needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let row = db.first("SELECT account_id, subject, id, sender_name FROM messages WHERE conversation_id = ?1 ORDER BY received_at DESC LIMIT 1", [.Text(conversation.clone())])?
+        ?? fail Problem { text: "There is no conversation with this id." }
+    if !accounts_that_allow(db, permission)?.contains(row.text(0)) { fail Problem { text: "The person switched this off in Scritto for this account." } }
+    NewestEmail { subject: row.text(1), id: row.text(2), sender_name: row.text(3) }
+}
+
+priv fn search_mail_for_app(db: native.Database, query: str, limit: i64, now: Now) -> str needs { native.Sqlite } fails { native.SqlError } {
+    let lines: Vec<str> = []
+    for account in accounts_that_allow(db, .Read)? {
+        let found = read_inbox_screen(db, InboxFilters { search_text: query.clone(), account_id: .Some(account.clone()) }, 0, std.num.min(std.num.max(limit, 1), 100), now)?
+        for row in found.rows { lines.push("conversation_id ${row.conversation_id} · ${row.time_label} · ${row.sender_names} · ${row.subject} · ${row.preview}") }
+    }
+    lines_or(lines, "Nothing found.")
+}
+
+priv fn lines_or(lines: Vec<str>, nothing: str) -> str { if lines.is_empty() { nothing.clone() } else { std.text.join(lines, "\n") } }
+
+priv fn read_conversation_for_app(db: native.Database, conversation: str, now: Now) -> str needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let _ = newest_email_allowing(db, conversation, .Read)?
+    let parts = db.all("SELECT messages.sender_name, messages.sender_address, messages.recipients, messages.received_at, messages.subject, message_search.body_text
+         FROM messages JOIN message_search ON message_search.message_id = messages.id
+         WHERE messages.conversation_id = ?1 ORDER BY messages.received_at", [.Text(conversation.clone())]) { row =>
+        "From: ${row.text(0)} <${row.text(1)}>\nTo: ${row.text(2)}\nDate: ${now.full_time_label(row.int(3))}\nSubject: ${row.text(4)}\n\n${row.text(5)}"
+    }?
+    let linked = if is_setting_on(db, "ai_read_plans")? { read_linked_to_conversation(db, conversation, now)? } else { [] }
+    if !linked.is_empty() {
+        let lines: Vec<str> = ["Made from this conversation:"]
+        lines.append_move(["${item.kind} ${item.id} · ${item.title}${if item.is_done { " (done)" } else { "" }} · ${item.detail}" for item in linked])
+        parts.push(std.text.join(lines, "\n"))
+    }
+    std.text.join(parts, "\n\n----------\n\n")
+}
+
+/// Replaces the reply the apps drafted before in the same conversation.
+priv fn write_reply_for_app(profile: Profile, app_name: str, conversation: str, text: str, now: Now) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let db = profile.db
+    let newest = newest_email_allowing(db, conversation, .Draft)?
+    let draft = start_draft(db, profile.vault, .Reply { message: newest.id.clone(), to_everyone: false }, now)?
+    db.run("DELETE FROM drafts WHERE suggested_by != '' AND id != ?1 AND replying_to_message_id IN (SELECT id FROM messages WHERE conversation_id = ?2)",
+        [.Text(draft.clone()), .Text(conversation.clone())])?
+    db.run("UPDATE drafts SET body = ?2 || body, suggested_by = ?3, suggested_text = ?2 WHERE id = ?1",
+        [.Text(draft.clone()), .Text(mailmessage.trimmed(text)), .Text(app_name.clone())])?
+    log_activity(db, MadeByAnApp {
+        app_name: app_name.clone(), summary: "Drafted a reply to ${newest.sender_name}", about: newest.subject.clone()
+        kind: "draft", id: draft, conversation: .Some(conversation.clone())
+    }, now)?
+    "The reply waits in the conversation for the person to use. It has not been sent."
+}
+
+/// Writes from the first address of an account that allows drafts.
+priv fn write_email_for_app(profile: Profile, given: std.json.Value, now: Now) -> str needs { AiTools } fails { native.SqlError, std.sys.IoError, Problem } {
+    let db = profile.db
+    let account = accounts_that_allow(db, .Draft)?.get_cloned(0) ?? fail Problem { text: SWITCHED_OFF }
+    let sender = db.text("SELECT id FROM sender_addresses WHERE account_id = ?1 ORDER BY id = account_id DESC LIMIT 1", [.Text(account)])?
+    let draft = start_draft(db, profile.vault, .Blank, now)?
+    let signature = db.text("SELECT body FROM drafts WHERE id = ?1", [.Text(draft.clone())])?
+    save_draft(db, draft, DraftChanges {
+        sender_address_id: sender, to: json_text(given, "to"), cc: json_text(given, "cc"), subject: json_text(given, "subject")
+        body: "${json_text(given, "body")}$signature"
+    })?
+    AiAppServer.show_draft(draft)
+    "The email is open in Scritto for the person to check and send. It has not been sent."
+}
+
+/// The id and the subject of the email that a to-do or note is made from; None and "" without a conversation.
+priv fn email_to_plan_from(db: native.Database, conversation: str) -> (Option<str>, str) needs { native.Sqlite } fails { native.SqlError, Problem } {
+    if conversation == "" { return (.None, "") }
+    let NewestEmail { id, subject, .. } = newest_email_allowing(db, conversation, .Plan)?
+    (.Some(id), subject)
+}
+
+priv fn add_todo_for_app(db: native.Database, app_name: str, title: str, due_on: str, conversation: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let (from_message_id, about) = email_to_plan_from(db, conversation)?
+    let id = add_todo(db, NewTodo { typed: title.clone(), from_message_id, due_on: text_or_none(due_on) }, now)?
+    log_activity(db, MadeByAnApp {
+        app_name: app_name.clone(), summary: "Added a to-do, $title", about, kind: "todo", id, conversation: text_or_none(conversation)
+    }, now)?
+    "Added."
+}
+
+priv fn write_note_for_app(db: native.Database, app_name: str, title: str, text: str, conversation: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let (from_message_id, about) = email_to_plan_from(db, conversation)?
+    let id = write_note(db, from_message_id, title, text, now)?
+    log_activity(db, MadeByAnApp {
+        app_name: app_name.clone(), summary: "Wrote a note, $title", about, kind: "note", id: id.clone(), conversation: text_or_none(conversation)
+    }, now)?
+    "Written, as note $id."
+}
+
+priv fn text_or_none(text: str) -> Option<str> { if text == "" { .None } else { .Some(text.clone()) } }
+
+priv fn list_todos_for_app(db: native.Database, now: Now) -> str needs { native.Sqlite } fails { native.SqlError } {
+    let lines: Vec<str> = []
+    for group in read_todo_screen(db, .None, now)?.groups {
+        for row in group.rows { lines.push("${group.title} · ${row.title} · ${row.due_label}") }
+    }
+    lines_or(lines, "No open to-dos.")
+}
+
+priv fn list_events_for_app(db: native.Database, from: str, until: str, now: Now) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, Problem } {
+    let first = asked_day(from)?
+    let last = asked_day(until)?
+    let events = read_occurrences(db, now.zone.day_start(first), now.zone.day_start(last) + DAY, now)?
+    lines_or(["${now.full_time_label(e.span.starts_at)} · ${e.title}${if e.location == "" { "" } else { " · ${e.location}" }}" for e in events], "No events.")
+}
+
+priv fn asked_day(text: str) -> std.time.Date fails { Problem } { read_date(text) ?? fail Problem { text: "$text is not a day as YYYY-MM-DD." } }

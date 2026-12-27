@@ -1,0 +1,11 @@
+/// scritto-mcp, the small program that Claude Code and Codex start to talk to the Scritto that is open. It is installed next
+/// to the app. From go/cmd/scritto-mcp.
+Package {
+    name: "scrittomcp"
+    entry: "scrittomcp.main"
+    caps: [.Fs, .Net, .Clock, .Random, .Env, .Stdio, .Process, .Scheduler]
+    deps: [
+        Dep { name: "core", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}
