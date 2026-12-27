@@ -1,0 +1,236 @@
+/// Connections against made-up services. From the tests of connections, work items and sign-ins in go/core.
+namespace core
+
+priv const ISSUE: str = r#"{"title": "Payment page stays blank", "state": "open", "body": "Safari only.", "user": {"login": "me"}}"#
+priv const PULL_REQUEST: str = r#"{"title": "Faster checkout", "state": "open", "pull_request": {}, "user": {"login": "marco"}}"#
+
+/// What a server records for each path that answers once, with one JSON text.
+priv fn recorded(paths: [(str, str)]) -> str {
+    let answers = std.Map<str, Vec<RecordedAnswer>>.new()
+    for (path, body) in paths { answers.put(path.clone(), [RecordedAnswer { status: 200, body: body.clone() }]) }
+    std.json.encode(answers)
+}
+
+/// One open item, assigned to the person, as the service lists it.
+priv fn one_open_item(service: str) -> (str, str) {
+    match service {
+        "github" => ("/search/issues", r#"{"items": [{"id": 7, "number": 7, "title": "Fix rounding", "html_url": "https://github.com/studio/kiko-shop/issues/7", "repository_url": "https://api.github.com/repos/studio/kiko-shop"}]}"#)
+        "linear" => ("/graphql", r#"{"data": {"viewer": {"assignedIssues": {"nodes": [{"id": "7", "identifier": "ENG-7", "title": "Fix rounding", "url": "https://linear.app/ENG-7"}]}}}}"#)
+        "jira" => ("/rest/api/3/search/jql", r#"{"issues": [{"id": "7", "key": "KIKO-7", "fields": {"summary": "Fix rounding", "duedate": "2026-12-04"}}]}"#)
+        _ => ("/api/v1/tasks", r#"{"results": [{"id": "7", "content": "Fix rounding"}]}"#)
+    }
+}
+
+/// Connects to a service with one open item, and gives the id of its to-do.
+priv fn connect_to(db: native.Database, service: str) -> str
+    needs { native.Sqlite, Ids, Secrets, std.sys.Fs } fails { native.SqlError, Problem, Unreachable, NotFound }
+{
+    let answers = recorded([one_open_item(service), ("/api/v1/projects", "{}")])
+    provide { RecordedServer(answers), http.Call.Loopback } {
+        add_connection(db, NewConnection { service: service.clone(), token: " token ", server_address: "service.test/", user_name: "me@studio.example" }, thursday_morning())?
+    }
+    db.texts("SELECT id FROM todos", [])?.get(0)?
+}
+
+priv fn connection_id(db: native.Database) -> str needs { native.Sqlite } fails { native.SqlError } { db.text("SELECT id FROM connections", [])? }
+
+priv fn open_todos(db: native.Database) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } { db.texts("SELECT title FROM todos WHERE done_at IS NULL", [])? }
+
+test "a connection lists what it imports, and goes with its to-dos" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        for service in SERVICES {
+            let todo = connect_to(db, service.id)?
+            let screen = read_connections_screen(db, now)?
+            assert screen.connected[0].detail == "1 open item · synced 10:15"
+            assert !screen.connected[0].needs_sign_in
+            assert screen.services_to_add.len() == 3
+            assert read_imported_todo(db, todo)?.connection.server_address == "https://service.test"
+            remove_connection(db, connection_id(db)?)?
+            assert open_todos(db)? == []
+        }
+    }
+}
+
+test "a refused token adds no connection" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, RecordedServer(r#"{"/api/v1/projects": [{"status": 401, "body": ""}]}"#), http.Call.Loopback } {
+        let db = new_test_database()?
+        defer db.close()
+        let refused = try { add_connection(db, NewConnection { service: "todoist", token: "wrong" }, thursday_morning())?; "" } catch {
+            Problem { text } => text
+            _ => ?
+        }
+        assert refused == "Todoist refused the token. Make a new one and connect again."
+        assert read_connections_screen(db, thursday_morning())?.connected.len() == 0
+        let no_site = try { add_connection(db, NewConnection { service: "jira", token: "t" }, thursday_morning())?; "" } catch {
+            Problem { text } => text
+            _ => ?
+        }
+        assert no_site == "Type your Jira site's address."
+    }
+}
+
+test "an item closed in its app is ticked off at the next sync" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let db = new_test_database()?
+        defer db.close()
+        let _ = connect_to(db, "linear")?
+        provide { RecordedServer(recorded([("/graphql", r#"{"data": {"viewer": {"assignedIssues": {"nodes": [{"id": "8", "title": "Write the changelog"}]}}}}"#)])), http.Call.Loopback } {
+            sync_connection(db, connection_id(db)?, thursday_morning())?
+        }
+        assert open_todos(db)? == ["Write the changelog"]
+    }
+}
+
+test "a GitHub issue takes comments and closes" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "github")?
+        let issue = "/repos/studio/kiko-shop/issues/7"
+        provide { RecordedServer(recorded([("/user", r#"{"login": "me"}"#), (issue.clone(), ISSUE), ("$issue/comments", "[]")])), http.Call.Loopback } {
+            let item = read_work_item(db, todo, now)?
+            assert item.title == "Payment page stays blank"
+            assert item.synced_label == "Synced just now"
+            assert item.can_close
+            comment_on_work_item(db, todo, " On it ", now)?
+            close_work_item(db, todo, now)?
+            assert RequestLog.requests().ends_with("POST $issue/comments Bearer token {\"body\":\"On it\"}\nPATCH $issue Bearer token {\"state\":\"closed\"}")
+        }
+        assert open_todos(db)? == []
+    }
+}
+
+test "a merged pull request's branch is deleted when asked" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "github")?
+        let pull = "/repos/studio/kiko-shop/pulls/7"
+        let answers = recorded([(pull.clone(), r#"{"head": {"sha": "abc", "ref": "safari", "repo": {"full_name": "studio/kiko-shop"}}}"#), ("$pull/merge", "{}")])
+        provide { RecordedServer(answers), http.Call.Loopback } {
+            merge_pull_request(db, todo, "squash", true, thursday_morning())?
+            assert RequestLog.requests() == "GET $pull Bearer token \nPUT $pull/merge Bearer token {\"merge_method\":\"squash\",\"sha\":\"abc\"}\nDELETE /repos/studio/kiko-shop/git/refs/heads/safari Bearer token "
+        }
+        assert open_todos(db)? == []
+    }
+}
+
+test "a Linear issue completes in its team's first done state" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "linear")?
+        let states = r#"{"data": {"issue": {"team": {"states": {"nodes": [{"id": "released", "position": 2.5}, {"id": "done", "position": 1}]}}}}}"#
+        provide { RecordedServer(recorded([("/graphql", states)])), http.Call.Loopback } {
+            assert complete_work_item(db, todo, "", false, thursday_morning())? is .None
+            assert RequestLog.requests().ends_with("\"variables\":{\"id\":\"7\",\"stateId\":\"done\"}}")
+        }
+        assert open_todos(db)? == []
+    }
+}
+
+test "Jira asks once which step completes a project's issues" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "jira")?
+        let steps = r#"{"transitions": [{"id": "11", "name": "Start", "to": {"statusCategory": {"key": "new"}}},
+            {"id": "31", "name": "Done", "to": {"statusCategory": {"key": "done"}}}, {"id": "41", "name": "Won't do", "to": {"statusCategory": {"key": "done"}}}]}"#
+        provide { RecordedServer(recorded([("/rest/api/3/issue/7/transitions", steps)])), http.Call.Loopback } {
+            let choice = complete_work_item(db, todo, "", false, now)?.get()?
+            assert choice.project == "KIKO"
+            assert [step.name.clone() for step in choice.steps] == ["Done", "Won't do"]
+            assert open_todos(db)?.len() == 1
+            assert complete_work_item(db, todo, "31", true, now)? is .None
+            // The next one takes the remembered step.
+            assert complete_work_item(db, todo, "", false, now)? is .None
+            assert RequestLog.requests().ends_with("{\"transition\":{\"id\":\"31\"}}")
+            forget_jira_steps(db)?
+            assert complete_work_item(db, todo, "", false, now)? is .Some(_)
+        }
+    }
+}
+
+test "a Todoist task ticked off here is done there, and Undo brings it back" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory } {
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "todoist")?
+        assert perform(db, .MarkTodoDone(todo))?.confirmation == "Done in Todoist"
+        assert something_waits_for_a_service(db)?
+        let answers = recorded([("/api/v1/tasks/7/close", ""), ("/api/v1/tasks/7/reopen", ""), ("/api/v1/projects", "{}"), ("/api/v1/tasks", "{}")])
+        provide { RecordedServer(answers), http.Call.Loopback } {
+            send_what_waits(db, connection_id(db)?, thursday_morning())?
+            assert RequestLog.requests() == "POST /api/v1/tasks/7/close Bearer token "
+            assert !something_waits_for_a_service(db)?
+            let _ = perform(db, .UndoLastAction)?
+        }
+        // Todoist is told first, and then lists it again.
+        provide { RecordedServer(recorded([("/api/v1/tasks/7/reopen", ""), ("/api/v1/projects", "{}"), one_open_item("todoist")])), http.Call.Loopback } {
+            sync_connection(db, connection_id(db)?, thursday_morning())?
+            assert RequestLog.requests().starts_with("POST /api/v1/tasks/7/reopen")
+        }
+        assert open_todos(db)? == ["Fix rounding"]
+    }
+}
+
+test "while the service can't be reached the saved copy shows and comments wait" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "github")?
+        let issue = "/repos/studio/kiko-shop/issues/7"
+        provide { RecordedServer(recorded([("/user", "{}"), (issue.clone(), ISSUE), ("$issue/comments", "[]"), one_open_item("github")])), http.Call.Loopback } {
+            let _ = read_work_item(db, todo, now)?
+            // An address without a server.
+            db.run("UPDATE connections SET server_address = 'https://'", [])?
+            comment_on_work_item(db, todo, "Back on it Monday", now)?
+            let item = read_work_item(db, todo, Now { unix: now.unix + 3 * 86_400, ..now.clone() })?
+            assert item.is_saved_copy
+            assert item.synced_label == "Last synced Thu"
+            assert item.entries[item.entries.len() - 1].is_waiting
+            assert item.entries[item.entries.len() - 1].when_label == "Thursday 3 December, 10:15"
+
+            db.run("UPDATE connections SET server_address = 'https://service.test'", [])?
+            sync_connection(db, connection_id(db)?, now)?
+            assert RequestLog.requests().contains("POST $issue/comments Bearer token {\"body\":\"Back on it Monday\"}")
+            assert !std.slice.any(read_work_item(db, todo, now)?.entries, { entry => entry.is_waiting })
+        }
+    }
+}
+
+test "a sign-in is renewed when it runs out, and says when it ended" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        let _ = connect_to(db, "github")?
+        let id = connection_id(db)?
+        let connection = read_connection(db, id)?
+        let old = ConnectionTokens { access_token: "ghu_old", refresh_token: "ghr_old", expires_at: now.unix + 100, can_write: true }
+        Secrets.save(id, old.kept())?
+        provide { RecordedServer(recorded([("/login/oauth/access_token", r#"{"access_token": "ghu_new", "refresh_token": "ghr_new", "expires_in": 28800}"#)])), http.Call.Loopback } {
+            assert connection_api(db, connection, now)?.authorization == "Bearer ghu_new"
+            // Read again, it needs no new one.
+            assert connection_api(db, connection, now)?.authorization == "Bearer ghu_new"
+            assert RequestLog.requests().split("\n").len() == 1
+        }
+        provide { RecordedServer(recorded([("/login/oauth/access_token", r#"{"error": "bad_refresh_token"}"#)])), http.Call.Loopback } {
+            Secrets.save(id, old.kept())?
+            assert connection_api(db, connection, now)?.authorization == "Bearer ghu_old"
+            Secrets.save(id, ConnectionTokens { expires_at: 1, ..old }.kept())?
+            let ended: Option<ServiceApi> = try connection_api(db, connection, now)
+            assert ended is .None
+        }
+        let row = read_connections_screen(db, now)?.connected[0].clone()
+        assert row.sync_problem == "GitHub ended the sign-in. Connect again."
+        assert row.needs_reconnecting && !row.needs_sign_in
+        assert read_signed_out_connections(db)?.len() == 1
+    }
+}
