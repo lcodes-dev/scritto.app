@@ -1,6 +1,6 @@
-/// The logos of verified senders. From go/core/brand_logos.go.
+/// The logos that brands publish for their emails (BIMI). From go/core/brand_logos.go.
 namespace core
 
-/// An SQL value for an email called newest: the logo of the sender's domain, only for an email that passed DMARC.
+/// The logo of the sender's domain as a list shows it, for a row called newest: only for an email that passed DMARC.
 const LOGO_OF_VERIFIED_SENDER: str = "(SELECT logo_data_address FROM brand_logos
       WHERE newest.sender_is_verified AND brand_logos.domain = substr(newest.sender_address, instr(newest.sender_address, '@') + 1))"

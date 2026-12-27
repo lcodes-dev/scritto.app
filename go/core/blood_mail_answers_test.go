@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"scritto/bloodanswers"
 )
@@ -161,3 +162,109 @@ func TestBloodAnswersMailTexts(t *testing.T) {
 	}
 	bloodanswers.Check(t, "core/mail_texts", answers.cases)
 }
+
+// Dates as people type them, made of the words the filter field knows, in any order.
+func TestBloodAnswersFilterDates(t *testing.T) {
+	answers := newAnswers(32)
+	random := answers.random
+	words := []string{"last", "this", "next", "week", "month", "year", "scorsa", "settimana", "mese", "anno", "quest'anno", "il", "la", "l'altro", "ieri", "yesterday", "today", "avant-hier", "monday", "lunedì", "ven", "friday",
+		"scorso", "3", "days", "ago", "fa", "giorni", "vor", "2", "Wochen", "il", "y", "a", "jours", "hace", "un", "mes", "dic", "dec", "décembre", "Dezember", "1st", "1er", "31", "of", "di", "2024", "2017", "march", "marzo", "mar", "m", "ju", "giu",
+		"sett", "set", "29", "feb", "30.", "12/25", "1/12", "1.12.2026", "01-12-26", "2026-12-01", "12/2025", "2026-11", "31/2", "2/3/99", "5/5/2", "99", "prossimo", "prossima", "que", "viene", "letzte", "Woche", "mois", "dernier", "w", "ten", "years"}
+	for index := range 2500 {
+		zone := answers.zone(t)
+		now := time.Unix(answers.moment(), 0).In(zone)
+		typed := pick(random, words...)
+		if index >= len(words) {
+			for range random.IntN(4) {
+				typed += pick(random, " ", " ", " ", ", ") + pick(random, words...)
+			}
+		} else {
+			typed = words[index]
+		}
+		date, found := ReadFilterDate(typed, now)
+		if !found {
+			if random.IntN(4) == 0 {
+				answers.add([]string{zone.String(), fmt.Sprint(now.Unix()), typed}, "nothing")
+			}
+			continue
+		}
+		answers.add([]string{zone.String(), fmt.Sprint(now.Unix()), typed}, date.First, date.AfterLast, date.Label, date.IsPeriod)
+	}
+	bloodanswers.Check(t, "core/filter_dates", answers.cases)
+}
+
+func TestBloodAnswersMailLists(t *testing.T) {
+	database := sampleMailbox(t)
+	start := thursdayMorning(t)
+	answers := newAnswers(33)
+	random := answers.random
+	mustExec(t, database, sampleMailChanges)
+	answers.add([]string{"change", sampleMailChanges})
+	accountIDs := must[[]string](t)(queryStrings(database, "SELECT id FROM accounts ORDER BY id"))
+	senders := must[[]string](t)(queryStrings(database, "SELECT DISTINCT sender_address FROM messages ORDER BY 1"))
+	flag := func(oneIn int) bool { return random.IntN(oneIn) == 0 }
+	for range 250 {
+		now := start.Add(time.Duration(random.IntN(10*24)-48) * time.Hour)
+		filters := InboxFilters{View: InboxView(pick(random, "inbox", "inbox", "inbox", "inbox", "later", "archivedAccount")), OnlyUnread: flag(5), OnlyWithAttachments: flag(8), ShowsSpam: flag(8), ShowsDone: flag(3)}
+		if flag(4) {
+			filters.SearchText = pick(random, "an", "invoice", "re \"plan\"", "the me", "zzz", "ferri")
+		}
+		if flag(5) {
+			filters.AccountID = &accountIDs[random.IntN(len(accountIDs))]
+		}
+		for flag(5) {
+			filters.People = append(filters.People, pick(random, senders...))
+		}
+		if flag(6) {
+			year := 2025 + random.IntN(3)
+			filters.Year = &year
+			if month := random.IntN(14); flag(2) {
+				filters.Month = &month
+			}
+		}
+		if flag(6) {
+			bundle := pick(random, "newsletters", "notifications")
+			filters.Bundle = &bundle
+		}
+		for flag(4) {
+			filters.Tags = append(filters.Tags, FilterTag{Key: pick(random, "from", "to", "is", "has", "before", "after", "on"), Value: pick(random, "an", "me@", "Unread", "read", "attachments", "files", "last week", "1 dec", "november", "2026", senders[0], "")})
+		}
+		text := func(value *string) string {
+			if value == nil {
+				return "-"
+			}
+			return *value
+		}
+		number := func(value *int) string {
+			if value == nil {
+				return "-"
+			}
+			return fmt.Sprint(*value)
+		}
+		var tags []string
+		for _, tag := range filters.Tags {
+			tags = append(tags, tag.Key+":"+tag.Value)
+		}
+		first := random.IntN(2) * 5
+		answers.add([]string{"inbox", fmt.Sprint(now.Unix()), string(filters.View), filters.SearchText, fmt.Sprint(filters.OnlyUnread), fmt.Sprint(filters.OnlyWithAttachments), text(filters.AccountID),
+			strings.Join(filters.People, "\n"), number(filters.Year), number(filters.Month), text(filters.Bundle), fmt.Sprint(filters.ShowsSpam), fmt.Sprint(filters.ShowsDone), strings.Join(tags, "\n"), fmt.Sprint(first)},
+			screenText(t, must[InboxScreen](t)(readInboxScreen(database, filters, first, 25, now))))
+	}
+	for _, typed := range []string{"", "a", "an", "fr", "from:", "from:an", "To: me", "is:", "is:r", "is:u", "has:", "has:x", "last w", "last week", "before:last", "on: 2017", "after:1 dec", "before:31/12/2025", "ques", "oggi", "nothing:here", "Marco Ferri", "no", "to:github", "yesterday"} {
+		answers.add([]string{"suggestions", fmt.Sprint(start.Unix()), typed}, screenText(t, must[[]FilterSuggestion](t)(filterSuggestions(database, typed, start))))
+		answers.add([]string{"choices", fmt.Sprint(start.Unix()), typed}, screenText(t, must[FilterChoices](t)(readFilterChoices(database, typed, start))))
+	}
+	bloodanswers.Check(t, "core/mail_lists", answers.cases)
+}
+
+// sampleMailChanges puts mail of the made-up mailbox in every state the lists tell apart.
+const sampleMailChanges = `
+UPDATE messages SET mailbox = 'spam' WHERE rowid % 11 = 3;
+UPDATE messages SET mailbox = 'archive' WHERE rowid % 7 = 2;
+UPDATE messages SET later_until = 1796400000 + rowid * 3600 WHERE rowid % 9 = 1;
+UPDATE messages SET is_read = 1 - is_read WHERE rowid % 5 = 0;
+UPDATE messages SET received_at = received_at - 86400 * 400 WHERE rowid % 13 = 5;
+UPDATE messages SET subject = 'Re: ' || subject, sender_is_verified = 1 WHERE rowid % 4 = 1;
+INSERT OR IGNORE INTO brand_logos (domain, logo_data_address) SELECT DISTINCT substr(sender_address, instr(sender_address, '@') + 1), 'data:image/png;base64,x' FROM messages WHERE rowid % 3 = 0;
+INSERT OR REPLACE INTO settings (name, value) VALUES ('hold_new_senders', 'on');
+`

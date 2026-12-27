@@ -60,3 +60,53 @@ test "previews, quotes, typed addresses, file names and mailto links are read as
         report.check()?
     }
 }
+
+test "filter dates are read as in the Go app" {
+    provide { std.sys.Host } {
+        let report = answers.Report {}
+        for c in answers.read("core/filter_dates")? {
+            let got: Vec<str> = ["nothing"]
+            if read_filter_date(c.ask[2], asked_now(c)?) is .Some(d) { got = ["${d.first}", "${d.after_last}", d.label.clone(), "${d.is_period}"] }
+            report.compare(c, got)
+        }
+        report.check()?
+    }
+}
+
+/// The filters of a question: each in its place, "-" for none.
+priv fn asked_filters(ask: [str]) -> InboxFilters {
+    let tags: Vec<FilterTag> = []
+    for tag in ask[13].split("\n") {
+        let parts = std.text.split_once(tag, ":") ?? { continue }
+        tags.push(FilterTag { key: parts.before.clone(), value: parts.after.clone(), shown: "" })
+    }
+    InboxFilters {
+        view: match ask[2] { "later" => .Later, "archivedAccount" => .ArchivedAccount, _ => .Inbox }
+        search_text: ask[3].clone(), only_unread: ask[4] == "true", only_with_attachments: ask[5] == "true"
+        account: if ask[6] == "-" { .None } else { .Some(ask[6].clone()) }
+        people: [p.clone() for p in ask[7].split("\n") if p != ""]
+        year: digits(ask[8]), month: digits(ask[9])
+        bundle: if ask[10] == "-" { .None } else { .Some(ask[10].clone()) }
+        shows_spam: ask[11] == "true", shows_done: ask[12] == "true", tags
+    }
+}
+
+test "lists, searches and filter suggestions are those of the Go app" {
+    provide { std.sys.Host, native.Sqlite } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let db = sample_mailbox(folder)?
+        defer db.close()
+        let report = answers.Report {}
+        for c in answers.read("core/mail_lists")? {
+            if c.ask[0] == "change" { db.script(c.ask[1])?; continue }
+            let now = Now { unix: std.num.parse_i64(c.ask[1])?, ..thursday_morning() }
+            report.compare(c, [match c.ask[0] {
+                "inbox" => std.json.encode(read_inbox_screen(db, asked_filters(c.ask), std.num.parse_i64(c.ask[14])?, 25, now)?)
+                "suggestions" => std.json.encode(filter_suggestions(db, c.ask[2], now)?)
+                _ => std.json.encode(read_filter_choices(db, c.ask[2], now)?)
+            }])
+        }
+        report.check()?
+    }
+}
