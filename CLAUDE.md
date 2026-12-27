@@ -26,4 +26,5 @@ compiles, tests and renders a small window. It is safe to run again. `--check` o
 - Blood's `ui` works on Linux as a fetched dependency since 0.0.24: see `blood/emailviewer/package.blood`, and run
   `blood pkg lock && blood pkg fetch` in `blood/` first.
 - The email renderer is `blood/emailpage`. `blood/EMAIL-RENDERER.md` says how to compare it with the Go page.
+- The pages are in `blood/screens`. `blood/PAGES.md` says how to compare them with the Go app and which ones are done.
 - The Mac app, signing, the Keychain and the look on macOS can only be checked on a Mac.

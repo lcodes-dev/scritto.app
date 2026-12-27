@@ -1,0 +1,125 @@
+package screens
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+	"unsafe"
+
+	"scritto/core"
+)
+
+// The Blood port shows the same demo mail as the reference pictures. With SCRITTO_BLOOD_DEMO set to a folder,
+// TestTakeReferenceScreenshots also writes, for each light picture, what the app was showing in it as JSON:
+//
+//	SCRITTO_REFERENCE=/tmp/reference SCRITTO_BLOOD_DEMO=/tmp/demo SCRITTO_BLOOD_NOW=2026-12-23T12:01:00Z \
+//	  go test ./screens -run 'TestTakeReferenceScreenshots/02-overview'
+//
+// SCRITTO_BLOOD_NOW is the time the app then believes it is.
+
+// pretendTime sets the core's clock, which only its own tests can reach.
+func pretendTime(t *testing.T, scritto *core.Scritto) time.Time {
+	wanted := os.Getenv("SCRITTO_BLOOD_NOW")
+	if wanted == "" {
+		return time.Now()
+	}
+	now, err := time.Parse(time.RFC3339, wanted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.In(time.Local)
+	field := reflect.ValueOf(scritto).Elem().FieldByName("fixedTime")
+	*(**time.Time)(unsafe.Pointer(field.UnsafeAddr())) = &now
+	return now
+}
+
+// saveDemoData writes the values the picture called name shows.
+func (camera *referenceCamera) saveDemoData(name string) {
+	folder := os.Getenv("SCRITTO_BLOOD_DEMO")
+	if folder == "" || camera.look != "light" {
+		return
+	}
+	shown := map[string]any{
+		"page": store.page.Peek(), "licence": store.licence.Peek(), "sidebar": store.sidebar.Peek(),
+		"filters": store.filters.Peek(), "confirmation": store.confirmation.Peek(),
+	}
+	switch store.page.Peek() {
+	case todayPage:
+		shown["today"] = store.today.Peek()
+	case inboxPage, laterPage, archivedAccountPage:
+		shown["inbox"] = inboxScreen.Peek()
+	case todoPage:
+		shown["todo"] = todoScreen.Peek()
+	case calendarPage:
+		shown["calendar"] = calendarScreen.Peek()
+	case notesPage:
+		shown["notes"] = notesScreen.Peek()
+	case settingsPage:
+		shown["settings"] = store.settings.Peek()
+	case connectionsPage:
+		shown["connections"] = connectionsScreen.Peek()
+	case claudeCodeAndCodexPage:
+		shown["aiApps"] = aiAppsScreen.Peek()
+	}
+	data, err := json.MarshalIndent(withEmptyLists(reflect.ValueOf(shown)), "", " ")
+	if err != nil {
+		camera.t.Fatal(err)
+	}
+	area := filepath.Join(folder, filepath.Base(camera.folder))
+	if err := os.MkdirAll(area, 0o755); err != nil {
+		camera.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(area, name+".json"), append(data, '\n'), 0o644); err != nil {
+		camera.t.Fatal(err)
+	}
+}
+
+// withEmptyLists is value as JSON's own kinds, with [] for a list that was never made, which JSON would write as null.
+func withEmptyLists(value reflect.Value) any {
+	switch value.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		if value.IsNil() {
+			return nil
+		}
+		return withEmptyLists(value.Elem())
+	case reflect.Slice, reflect.Array:
+		list := make([]any, value.Len())
+		for index := range list {
+			list[index] = withEmptyLists(value.Index(index))
+		}
+		return list
+	case reflect.Map:
+		made := map[string]any{}
+		for _, key := range value.MapKeys() {
+			made[key.String()] = withEmptyLists(value.MapIndex(key))
+		}
+		return made
+	case reflect.Struct:
+		made := map[string]any{}
+		for index := range value.NumField() {
+			field := value.Type().Field(index)
+			if field.Anonymous {
+				if inside, ok := withEmptyLists(value.Field(index)).(map[string]any); ok {
+					for key, one := range inside {
+						made[key] = one
+					}
+				}
+				continue
+			}
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if !field.IsExported() || name == "-" {
+				continue
+			}
+			if name == "" {
+				name = field.Name
+			}
+			made[name] = withEmptyLists(value.Field(index))
+		}
+		return made
+	}
+	return value.Interface()
+}

@@ -1,0 +1,82 @@
+{
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [
+   {
+    "key": "from",
+    "shown": "Anna",
+    "value": "anna@kiko.example"
+   },
+   {
+    "key": "from",
+    "shown": "nobody-at-all",
+    "value": "nobody-at-all"
+   }
+  ],
+  "view": "",
+  "year": null
+ },
+ "inbox": {
+  "bundles": [],
+  "conversationCount": 0,
+  "firstRowNumber": 0,
+  "newSenders": [],
+  "rows": [],
+  "title": "All mail",
+  "unreadConversationCount": 0
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "inbox",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 24
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 0,
+  "openTodos": 16,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 42
+ }
+}

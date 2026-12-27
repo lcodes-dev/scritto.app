@@ -1,0 +1,141 @@
+/// What the core gives each page to show, with the names go/core has for them.
+namespace screens
+
+@derive(std.Json)
+pub struct SidebarAccount {
+    @std.Json(rename_all: "camelCase") pub account_id: str
+    pub name: str
+    pub email_address: str
+    pub color: str
+    pub sync_status: str
+    pub has_sync_problem: bool
+    pub is_syncing: bool
+    pub is_paused: bool
+    pub is_archived: bool
+    pub notifications_off: bool
+    pub sign_in: str
+    pub unread_conversations_in_inbox: u64
+}
+
+@derive(std.Json)
+pub struct SidebarScreen {
+    @std.Json(rename_all: "camelCase") pub things_needing_you: u64
+    pub unread_conversations_in_inbox: u64
+    pub open_todos: u64
+    pub conversations_in_later: u64
+    pub accounts: Vec<SidebarAccount>
+}
+
+@derive(std.Json)
+pub struct LicenceScreen {
+    @std.Json(rename_all: "camelCase") pub is_licensed: bool
+    pub licensed_to: str
+    pub trial_days_left: Option<u64>
+    pub has_trial_ended: bool
+    pub buy_address: str
+}
+
+/// A to-do, or a reminder: a to-do with a time.
+@derive(std.Json)
+pub struct PlanRow {
+    @std.Json(rename_all: "camelCase") pub id: str
+    pub title: str
+    pub is_reminder: bool
+    pub detail: str
+    pub time_label: str
+    pub is_overdue: bool
+    pub conversation_id: Option<str>
+    /// The service an imported to-do came from, as "github"; empty for Scritto's own.
+    pub source: str
+}
+
+@derive(std.Json)
+pub struct ComingDay { pub heading: str, pub plans: Vec<PlanRow> }
+
+@derive(std.Json)
+pub struct TodayRow {
+    @std.Json(rename_all: "camelCase") pub conversation_id: str
+    pub title: str
+    pub detail: str
+    pub time_label: str
+    pub sender_logo: Option<str>
+}
+
+@derive(std.Json)
+pub struct TodaySection { pub title: str, pub rows: Vec<TodayRow> }
+
+@derive(std.Json)
+pub struct NotSentEmail {
+    @std.Json(rename_all: "camelCase") pub draft_id: str
+    pub subject: str
+    pub send_problem: str
+}
+
+@derive(std.Json)
+pub struct SignedOutConnection { pub name: str, pub problem: str }
+
+@derive(std.Json)
+pub struct NoReplyYet {
+    @std.Json(rename_all: "camelCase") pub message_id: str
+    pub conversation_id: str
+    pub recipients: str
+    pub subject: str
+    pub time_label: str
+}
+
+@derive(std.Json)
+pub struct NewSender {
+    @std.Json(rename_all: "camelCase") pub sender_address: str
+    pub sender_name: str
+    pub subject: str
+    pub time_label: str
+}
+
+@derive(std.Json)
+pub struct ComingUpEvent {
+    @std.Json(rename_all: "camelCase") pub event_id: str
+    pub title: str
+    pub day_heading: str
+    pub time_label: str
+    pub detail: str
+    pub colour: str
+    pub meeting_service: str
+    pub join_address: Option<str>
+    pub is_starting: bool
+    /// Set for an event found in an email, which isn't in the calendar yet.
+    pub invitation_id: Option<str>
+}
+
+@derive(std.Json)
+pub struct BundleCard {
+    @std.Json(rename_all: "camelCase") pub bundle: str
+    pub name: str
+    pub conversation_count: u64
+    pub senders: str
+}
+
+@derive(std.Json)
+pub struct TodayScreen {
+    @std.Json(rename_all: "camelCase") pub greeting: str
+    pub date_title: str
+    pub summary: str
+    pub not_sent: Vec<NotSentEmail>
+    pub signed_out: Vec<SignedOutConnection>
+    pub needs_you: Vec<TodaySection>
+    pub no_reply_yet: Vec<NoReplyYet>
+    pub new_senders: Vec<NewSender>
+    pub todos_and_reminders: Vec<PlanRow>
+    pub coming_up: Vec<ComingUpEvent>
+    pub coming_days: Vec<ComingDay>
+    pub without_a_date: Vec<PlanRow>
+    pub bundles: Vec<BundleCard>
+}
+
+/// What an action did: "Archived", and whether it can be undone.
+@derive(std.Json)
+pub struct ActionResult {
+    @std.Json(rename_all: "camelCase", default: true) pub confirmation: str
+    pub can_be_undone: bool
+    @std.Json(default: true) pub reply_to_message_id: str
+    @std.Json(default: true) pub service: str
+}

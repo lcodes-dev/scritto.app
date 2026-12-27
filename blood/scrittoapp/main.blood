@@ -1,0 +1,105 @@
+/// Opens Scritto's window. Usage:
+///
+///     scrittoapp [--demo DATA.json] [--dark] [--theme NAME] [--size W,H] [--hover X,Y] [--picture OUT.png]
+///
+/// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
+/// shows and stops, without a screen. `--hover` puts the pointer somewhere first.
+namespace scrittoapp
+
+@derive(std.Json)
+struct Demo {
+    sidebar: screens.SidebarScreen
+    licence: screens.LicenceScreen
+    today: screens.TodayScreen
+    confirmation: Option<screens.ActionResult>
+}
+
+struct Settings {
+    demo: str = "demo/02-overview/overview.json", dark: bool = false, theme: screens.Theme = .Paper, width: f32 = 1280.0, height: f32 = 860.0
+    hover: Vec<f32> = [], picture: str = "", fonts: str = "fonts"
+}
+
+fn numbers(text: str) -> Vec<f32> { [std.num.parse_f32(part) ?? 0.0 for part in text.split(",")] }
+
+fn theme_named(name: str) -> screens.Theme {
+    match name {
+        "night" => .Night
+        "sage" => .Sage
+        "harbour" => .Harbour
+        "clay" => .Clay
+        "lilac" => .Lilac
+        _ => .Paper
+    }
+}
+
+fn settings(args: [str]) -> Settings {
+    let s = Settings {}
+    let i: u64 = 0
+    while i < args.len() {
+        let next: str = if i + 1 < args.len() { args[i + 1].clone() } else { "" }
+        match args[i] {
+            "--dark" => {
+                s.dark = true
+                i += 1
+                continue
+            }
+            "--demo" => s.demo = move next
+            "--fonts" => s.fonts = move next
+            "--theme" => s.theme = theme_named(next)
+            "--picture" => s.picture = move next
+            "--hover" => s.hover = numbers(next)
+            "--size" => {
+                let size = numbers(next)
+                if size.len() == 2 {
+                    s.width = size[0]
+                    s.height = size[1]
+                }
+            }
+            _ => {}
+        }
+        i += 2
+    }
+    s
+}
+
+const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+
+pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    provide { ui.WindowHost, std.sys.Host } {
+        let args = std.os.args()
+        let set = settings(args)
+        let demo = std.json.decode<Demo>(std.sys.Fs.read_text(set.demo)?)?
+        let mode: ui.SurfaceMode = if set.picture != "" { .Headless {} } else { .Standard { min_w_pt: 480.0, min_h_pt: 400.0 } }
+        let sh = ui.Window.open(set.width, set.height, "Scritto", if set.dark { .Dark } else { .Light }, mode)
+        if !sh.is_open() { return 3 }
+        for i in 0..screens.FONT_FILES.len() {
+            let path = "${set.fonts}/${screens.FONT_FILES[i]}.ttf"
+            if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
+        }
+        if !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
+        let Demo { sidebar, licence, today, confirmation } = move demo
+        let s = screens.State {
+            look: screens.Look { colors: screens.palette_of(set.theme, set.dark), icons: screens.Icons.new() }
+            sidebar: move sidebar, licence: move licence, today: move today, toast: move confirmation
+        }
+        let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
+        if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
+        sh.run_with(mut scene, mut s, 16, screens.draw, screens.on)
+        sh.close()
+        0
+    }
+}
+
+/// Draws a few frames, so that everything that moves has landed, and saves the last one.
+fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+    for frame in 0..4u64 {
+        if frame == 2 && set.hover.len() == 2 { scene.input_with(mut s, .Move { x: set.hover[0], y: set.hover[1] }, screens.draw, screens.on) }
+        scene.invalidate()
+        let kind = scene.step_host_with(s, mut sh, screens.draw)
+        let _ = sh.present_offscreen(mut scene, kind, false)
+    }
+    let saved = sh.screenshot(set.picture)
+    if !saved { std.sys.Stdio.eprintln("Couldn't save ${set.picture}") }
+    sh.close()
+    if saved { 0 } else { 1 }
+}

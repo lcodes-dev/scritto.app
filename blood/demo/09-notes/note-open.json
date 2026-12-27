@@ -1,0 +1,88 @@
+{
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "notes": {
+  "groups": [
+   {
+    "rows": [
+     {
+      "emailSender": "Sara Monti",
+      "noteId": "01MATCX1RWZ4FZAPDVP3PTPJK7",
+      "preview": "Agenda · Launch date: Anna wants January · B2B price lists per customer, imported from their ERP as CSV · Can we move the launch to January? Our warehouse closes for inventory in December. · Ask Paolo about the test window · Send the revised timeline after the call · Decisions · TODO: confirm the new launch date to Anna in writing",
+      "timeLabel": "12:01",
+      "title": "Call with Kiko",
+      "todosLabel": "1/3"
+     },
+     {
+      "emailSender": "",
+      "noteId": "01MATCX1RWZ4FZAPDVP3PTPJKB",
+      "preview": "Flights from Bergamo, 9 May. Areas: Principe Real or Alfama. · Compare two hotels",
+      "timeLabel": "12:01",
+      "title": "Lisbon in May",
+      "todosLabel": "0/1"
+     }
+    ],
+    "title": "Today"
+   }
+  ],
+  "noteCount": 2
+ },
+ "page": "notes",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 24
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 0,
+  "openTodos": 16,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 42
+ }
+}

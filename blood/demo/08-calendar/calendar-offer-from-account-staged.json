@@ -1,0 +1,396 @@
+{
+ "calendar": {
+  "calendarAccounts": [],
+  "calendarOffers": [
+   {
+    "accountId": "gmail-account",
+    "emailAddress": "lorenzo@example.com",
+    "provider": "gmail"
+   }
+  ],
+  "calendars": [
+   {
+    "calendarId": "01MATCWYT7784MXQHHFHHM2RVB",
+    "colour": "#16a34a",
+    "detail": "On this computer",
+    "isOnThisComputer": true,
+    "isReadOnly": false,
+    "isShown": true,
+    "name": "Personal"
+   },
+   {
+    "calendarId": "01MATCWYT6Q4QEB6C9108RY3DN",
+    "colour": "#2f6bff",
+    "detail": "On this computer",
+    "isOnThisComputer": true,
+    "isReadOnly": false,
+    "isShown": true,
+    "name": "Work"
+   }
+  ],
+  "days": [
+   {
+    "allDayEvents": [],
+    "day": "2026-12-21",
+    "foundInMail": [],
+    "isInMonth": true,
+    "isPast": true,
+    "isToday": false,
+    "nowMinute": null,
+    "numberLabel": "21",
+    "reminders": [],
+    "timedEvents": [
+     {
+      "bottomMinute": 600,
+      "colour": "#2f6bff",
+      "eventId": "01MATCX5KR5R6JKQZPEEQGKJ27",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "",
+      "repeats": false,
+      "timeLabel": "09:00–10:00",
+      "title": "New event",
+      "topMinute": 540
+     },
+     {
+      "bottomMinute": 1200,
+      "colour": "#16a34a",
+      "eventId": "01MATCWYT7784MXQHHFHHM2RVJ",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "",
+      "repeats": true,
+      "timeLabel": "19:00–20:00",
+      "title": "Gym",
+      "topMinute": 1140
+     }
+    ],
+    "todos": [
+     {
+      "colour": "#2f6bff",
+      "title": "Send the Q3 report",
+      "todoId": "01MATCWYT6Q4QEB6C9108RY3DC"
+     }
+    ],
+    "weekdayLabel": "Mon"
+   },
+   {
+    "allDayEvents": [],
+    "day": "2026-12-22",
+    "foundInMail": [],
+    "isInMonth": true,
+    "isPast": true,
+    "isToday": false,
+    "nowMinute": null,
+    "numberLabel": "22",
+    "reminders": [],
+    "timedEvents": [
+     {
+      "bottomMinute": 660,
+      "colour": "#2f6bff",
+      "eventId": "01MATCWYT7784MXQHHFHHM2RVE",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "",
+      "repeats": false,
+      "timeLabel": "10:00–11:00",
+      "title": "Design review",
+      "topMinute": 600
+     }
+    ],
+    "todos": [],
+    "weekdayLabel": "Tue"
+   },
+   {
+    "allDayEvents": [],
+    "day": "2026-12-23",
+    "foundInMail": [],
+    "isInMonth": true,
+    "isPast": false,
+    "isToday": true,
+    "nowMinute": 721,
+    "numberLabel": "23",
+    "reminders": [
+     {
+      "conversationId": "01MATCWXN3MAZ23BF86DBGAHGV",
+      "minute": 690,
+      "timeLabel": "11:30",
+      "title": "Answer Anna about the launch date",
+      "todoId": "01MATCWYT6Q4QEB6C9108RY3DB"
+     },
+     {
+      "conversationId": null,
+      "minute": 1080,
+      "timeLabel": "18:00",
+      "title": "Call mum",
+      "todoId": "01MATCWYT6Q4QEB6C9108RY3DK"
+     }
+    ],
+    "timedEvents": [
+     {
+      "bottomMinute": 810,
+      "colour": "#16a34a",
+      "eventId": "01MATCWYT7784MXQHHFHHM2RVD",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "Pescaria",
+      "repeats": false,
+      "timeLabel": "12:30–13:30",
+      "title": "Lunch with Marco",
+      "topMinute": 750
+     },
+     {
+      "bottomMinute": 945,
+      "colour": "#2f6bff",
+      "eventId": "01MATCWYT7784MXQHHFHHM2RVC",
+      "isFromEmail": true,
+      "isStarting": false,
+      "joinAddress": "https://meet.google.com/kfr-wqzt-bnd",
+      "lane": 0,
+      "laneCount": 1,
+      "location": "Google Meet",
+      "repeats": false,
+      "timeLabel": "15:00–15:45",
+      "title": "Call with Kiko",
+      "topMinute": 900
+     }
+    ],
+    "todos": [
+     {
+      "colour": "#2f6bff",
+      "title": "Renew the domain",
+      "todoId": "01MATCWYT6Q4QEB6C9108RY3DD"
+     },
+     {
+      "colour": "#9aa0aa",
+      "title": "Pay the gym membership",
+      "todoId": "01MATCWYT86ABDVF9FGFZR5EZ4"
+     }
+    ],
+    "weekdayLabel": "Wed"
+   },
+   {
+    "allDayEvents": [],
+    "day": "2026-12-24",
+    "foundInMail": [
+     {
+      "bottomMinute": 1320,
+      "invitationId": "01MATCWYT5DZZMJSFZXBVEKTZE",
+      "location": "Via Borsieri",
+      "senderName": "Sara Monti",
+      "timeLabel": "20:00–22:00",
+      "title": "Dinner in Isola",
+      "topMinute": 1200
+     }
+    ],
+    "isInMonth": true,
+    "isPast": false,
+    "isToday": false,
+    "nowMinute": null,
+    "numberLabel": "24",
+    "reminders": [],
+    "timedEvents": [
+     {
+      "bottomMinute": 1200,
+      "colour": "#16a34a",
+      "eventId": "01MATCWYT7784MXQHHFHHM2RVJ",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "",
+      "repeats": true,
+      "timeLabel": "19:00–20:00",
+      "title": "Gym",
+      "topMinute": 1140
+     }
+    ],
+    "todos": [
+     {
+      "colour": "#2f6bff",
+      "title": "Send the November invoices to the accountant",
+      "todoId": "01MATCWYT6Q4QEB6C9108RY3DE"
+     }
+    ],
+    "weekdayLabel": "Thu"
+   },
+   {
+    "allDayEvents": [],
+    "day": "2026-12-25",
+    "foundInMail": [],
+    "isInMonth": true,
+    "isPast": false,
+    "isToday": false,
+    "nowMinute": null,
+    "numberLabel": "25",
+    "reminders": [
+     {
+      "conversationId": null,
+      "minute": 600,
+      "timeLabel": "10:00",
+      "title": "Water the plants",
+      "todoId": "01MATCWYT6Q4QEB6C9108RY3DM"
+     }
+    ],
+    "timedEvents": [
+     {
+      "bottomMinute": 990,
+      "colour": "#2f6bff",
+      "eventId": "01MATCWYT7784MXQHHFHHM2RVF",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "",
+      "repeats": false,
+      "timeLabel": "14:00–16:30",
+      "title": "Focus: B2B area",
+      "topMinute": 840
+     }
+    ],
+    "todos": [],
+    "weekdayLabel": "Fri"
+   },
+   {
+    "allDayEvents": [],
+    "day": "2026-12-26",
+    "foundInMail": [],
+    "isInMonth": true,
+    "isPast": false,
+    "isToday": false,
+    "nowMinute": null,
+    "numberLabel": "26",
+    "reminders": [],
+    "timedEvents": [
+     {
+      "bottomMinute": 870,
+      "colour": "#16a34a",
+      "eventId": "01MATCWYT7784MXQHHFHHM2RVG",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "Monza",
+      "repeats": false,
+      "timeLabel": "12:30–14:30",
+      "title": "Lunch with parents",
+      "topMinute": 750
+     }
+    ],
+    "todos": [],
+    "weekdayLabel": "Sat"
+   },
+   {
+    "allDayEvents": [],
+    "day": "2026-12-27",
+    "foundInMail": [],
+    "isInMonth": true,
+    "isPast": false,
+    "isToday": false,
+    "nowMinute": null,
+    "numberLabel": "27",
+    "reminders": [],
+    "timedEvents": [
+     {
+      "bottomMinute": 345,
+      "colour": "#2f6bff",
+      "eventId": "01MATCX6EM0E2E9R6A0CH87N6T",
+      "isFromEmail": false,
+      "isStarting": false,
+      "joinAddress": null,
+      "lane": 0,
+      "laneCount": 1,
+      "location": "",
+      "repeats": false,
+      "timeLabel": "03:45–05:45",
+      "title": "New event",
+      "topMinute": 225
+     }
+    ],
+    "todos": [],
+    "weekdayLabel": "Sun"
+   }
+  ],
+  "nextDay": "2026-12-28",
+  "previousDay": "2026-12-14",
+  "showsReminders": true,
+  "showsTodos": true,
+  "title": "21 – 27 Dec 2026",
+  "today": "2026-12-23"
+ },
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "calendar",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 24
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 0,
+  "openTodos": 16,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 42
+ }
+}

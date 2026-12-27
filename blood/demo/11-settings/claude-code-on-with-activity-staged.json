@@ -1,0 +1,138 @@
+{
+ "aiApps": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "canDraft": true,
+    "canPlan": false,
+    "canRead": true,
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "isArchived": false
+   },
+   {
+    "accountId": "demo-work",
+    "canDraft": true,
+    "canPlan": false,
+    "canRead": true,
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "isArchived": false
+   }
+  ],
+  "activity": [
+   {
+    "rows": [
+     {
+      "activityId": "1",
+      "conversationId": "none",
+      "detail": "Claude Code · 11:26 · Re: Website quote, phase 2",
+      "isUndone": false,
+      "madeId": "1",
+      "madeKind": "draft",
+      "stillExists": true,
+      "summary": "Drafted a reply to Anna Ferri"
+     },
+     {
+      "activityId": "2",
+      "conversationId": null,
+      "detail": "Claude Code · 11:20",
+      "isUndone": false,
+      "madeId": "2",
+      "madeKind": "todo",
+      "stillExists": true,
+      "summary": "Added the to-do “Send the revised timeline”"
+     },
+     {
+      "activityId": "3",
+      "conversationId": null,
+      "detail": "Claude Code · 11:02 · undone by you",
+      "isUndone": true,
+      "madeId": "3",
+      "madeKind": "note",
+      "stillExists": false,
+      "summary": "Wrote the note “January launch”"
+     }
+    ],
+    "title": "Today"
+   }
+  ],
+  "apps": [
+   {
+    "detail": "Last used 11:26 · 3 actions today",
+    "name": "Claude Code",
+    "setupCommand": "claude mcp add scritto -- /tmp/scritto-mcp"
+   },
+   {
+    "detail": "Not set up yet",
+    "name": "Codex",
+    "setupCommand": "codex mcp add scritto -- /tmp/scritto-mcp"
+   }
+  ],
+  "canReadTodosAndNotes": false,
+  "isOn": true,
+  "onSinceLabel": "on since 09:12",
+  "sameForEveryAccount": false,
+  "serverProblem": ""
+ },
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "claudeCodeAndCodex",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 24
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 0,
+  "openTodos": 16,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 42
+ }
+}

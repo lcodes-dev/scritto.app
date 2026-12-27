@@ -1,0 +1,380 @@
+/// Overview: one "Up next" queue beside a column with the agenda and the bundles.
+namespace screens
+
+/// How many events the agenda shows.
+const AGENDA_LENGTH: u64 = 8
+/// More new senders than this show as one row that opens New senders.
+const NEW_SENDERS_IN_UP_NEXT: u64 = 3
+/// The most rows the core gives a section.
+const MOST_ROWS_PER_SECTION: u64 = 20
+
+fn count_for_now(today: TodayScreen) -> u64 {
+    let count = today.not_sent.len() + today.signed_out.len() + today.no_reply_yet.len() + today.todos_and_reminders.len()
+        + std.num.min(today.new_senders.len(), NEW_SENDERS_IN_UP_NEXT + 1)
+    for section in today.needs_you { if section.title != "To read" { count += section.rows.len() } }
+    count
+}
+
+fn overview(mut v: ui.View<Msg>, s: State) {
+    let today = s.today
+    v.col("overview", ui.Box { h: .Fill }) { mut v =>
+        page_header(mut v, s.look, today.date_title, "${today.greeting} · ${today.summary}") { mut _v => }
+        let room = v.width() - SIDEBAR_WIDTH - 40.0
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            // Side by side when both fit, else the agenda goes under the queue.
+            if room >= 460.0 + 16.0 + 280.0 {
+                let (left, right) = overview_columns(room, v.width() - SIDEBAR_WIDTH)
+                v.row("columns", ui.Box { gap: 16.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 20.0, bottom: 40.0 } }) { mut v =>
+                    v.col("queue", ui.Box { w: .Fixed { pt: left } }) { mut v => up_next(mut v, s) }
+                    v.col("side", ui.Box { w: .Fixed { pt: right }, gap: 16.0 }) { mut v => overview_side(mut v, s) }
+                }
+            } else {
+                v.col("columns", ui.Box { gap: 16.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 20.0, bottom: 40.0 } }) { mut v =>
+                    v.col("queue", ui.Box { max_w: 680.0 }) { mut v => up_next(mut v, s) }
+                    v.col("side", ui.Box { max_w: 680.0, gap: 16.0 }) { mut v => overview_side(mut v, s) }
+                }
+            }
+        }
+    }
+}
+
+/// How wide the queue and the side column are: they share what is left beyond 460 and 280 points, up to 680 and to
+/// 320 on a wide page.
+fn overview_columns(room: f32, page: f32) -> (f32, f32) {
+    let most_left: f32 = 680.0
+    let most_right: f32 = if page >= 1000.0 { 320.0 } else { 680.0 }
+    let spare = (room - 16.0 - 460.0 - 280.0) / 2.0
+    let left = 460.0 + spare
+    let right = 280.0 + spare
+    if right > most_right {
+        right = most_right
+        left = std.num.min(room - 16.0 - right, most_left)
+    } else if left > most_left {
+        left = most_left
+        right = std.num.min(room - 16.0 - left, most_right)
+    }
+    (left, right)
+}
+
+fn overview_side(mut v: ui.View<Msg>, s: State) {
+    agenda(mut v, s)
+    if s.today.bundles.len() > 0 {
+        card(mut v, s.look, "bundles") { mut v =>
+            card_title(mut v, s.look, "Bundles") { mut _v => }
+            for bundle in s.today.bundles { bundle_item(mut v, s.look, bundle) }
+        }
+    }
+}
+
+fn up_next(mut v: ui.View<Msg>, s: State) {
+    let today = s.today
+    let look = s.look
+    card(mut v, look, "up next") { mut v =>
+        card_title(mut v, look, "Up next") { mut _v => }
+        let now = count_for_now(today)
+        if now > 0 {
+            group_label(mut v, look, "Now", now)
+            for email in today.not_sent { not_sent_item(mut v, look, email) }
+            for connection in today.signed_out { signed_out_item(mut v, look, connection) }
+            for i in 0..std.num.min(today.new_senders.len(), NEW_SENDERS_IN_UP_NEXT) { new_sender_item(mut v, look, today.new_senders[i]) }
+            if today.new_senders.len() > NEW_SENDERS_IN_UP_NEXT { more_new_senders_item(mut v, look, today.new_senders.len() - NEW_SENDERS_IN_UP_NEXT) }
+            for section in today.needs_you { if section.title != "To read" { for row in section.rows { mail_item(mut v, look, row, "Reply") } } }
+            for sent in today.no_reply_yet { no_reply_item(mut v, look, sent) }
+            for plan in today.todos_and_reminders { plan_item(mut v, look, plan) }
+        }
+        for day in today.coming_days {
+            group_label(mut v, look, day.heading, day.plans.len())
+            for plan in day.plans { plan_item(mut v, look, plan) }
+        }
+        if today.without_a_date.len() > 0 {
+            group_label(mut v, look, "No date", today.without_a_date.len())
+            for plan in today.without_a_date { plan_item(mut v, look, plan) }
+        }
+        for section in today.needs_you {
+            if section.title != "To read" || section.rows.len() == 0 { continue }
+            group_label(mut v, look, "Unread", section.rows.len())
+            for row in section.rows { mail_item(mut v, look, row, "Read") }
+            if section.rows.len() == MOST_ROWS_PER_SECTION { open_inbox_row(mut v, look) }
+        }
+        if today.summary == "Nothing needs you right now" && today.coming_days.len() == 0 && today.without_a_date.len() == 0 {
+            v.row("all done", ui.Box { pad: ui.Insets.all(32.0) }) { mut v =>
+                words_filling(mut v, "text", "All done. Enjoy the quiet.", Ink { size: 14.0, color: look.colors.muted_foreground, align: .Center })
+            }
+        }
+    }
+}
+
+fn open_inbox_row(mut v: ui.View<Msg>, look: Look) {
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(tint(look.colors.card, look.colors.hover)) })
+    v.row("open the inbox", ui.Box { pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
+        words(mut v, "text", "Open the inbox for the rest", Ink { size: 13.0, color: look.colors.muted_foreground })
+    }
+    v.on_click(.GoTo(.Inbox))
+}
+
+fn group_label(mut v: ui.View<Msg>, look: Look, text: str, count: u64) {
+    v.row("group $text", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 6.0 } }) { mut v =>
+        words(mut v, "text", text, Ink { size: 12.5, color: look.colors.muted_foreground, face: MEDIUM })
+        words(mut v, "count", "$count", Ink { size: 12.5, color: look.colors.faint })
+    }
+    line(mut v, "group line $text", look.colors.border)
+}
+
+@derive(Copy, Eq)
+enum DetailLook { Plain, Problem, Waiting }
+
+struct UpNextRow {
+    key: str
+    title: str
+    title_note: str = ""
+    detail: str = ""
+    detail_look: DetailLook = .Plain
+    /// The service an imported to-do came from, shown as its badge before the detail.
+    source: str = ""
+    time_label: str = ""
+}
+
+/// A row of Up next. Its buttons show while the pointer is over it, in place of its time.
+@inline
+fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, move open: Msg, lead: |mut ui.View<Msg>| -> (), actions: |mut ui.View<Msg>| -> ()) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(tint(c.card, c.hover)), pressed_bg: .Some(tint(c.card, c.hover)) })
+    let detail_color = match row.detail_look {
+        .Plain => c.muted_foreground
+        .Problem => c.destructive
+        .Waiting => c.warn
+    }
+    v.stack(row.key, ui.Box { style }) { mut v =>
+        v.col("content", ui.Box {}) { mut v =>
+            v.row("line", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+                v.row("lead", ui.Box { w: .Fixed { pt: 28.0 }, justify: .Center, align: .Center }) { mut v => lead(mut v) }
+                v.col("texts", ui.Box { gap: 2.0 }) { mut v =>
+                    title_line(mut v, c, row.title, row.title_note)
+                    v.row("detail", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                        if row.source != "" { service_badge(mut v, look, "badge", row.source, 16.0) }
+                        words_filling(mut v, "words", row.detail, Ink { size: 12.5, color: detail_color })
+                    }
+                }
+                if row.time_label != "" {
+                    let ink = Ink { size: 12.0, color: c.faint, face: MONO }
+                    let time = v.style(ui.Style { color: .Some(c.faint), font: ui.Font.sized(12.0, MONO), inherit_hover: true, hover_opacity: .Some(0.0) })
+                    v.text_box("time", row.time_label, .Hug, .Fixed { pt: line_height(ink) }, time)
+                }
+            }
+            line(mut v, "line under", c.border)
+        }
+        row_actions(mut v, c) { mut v => actions(mut v) }
+    }
+    v.on_click(move open)
+}
+
+/// A row's buttons on its right edge, which show while the pointer is over the row.
+@inline
+fn row_actions(mut v: ui.View<Msg>, c: Palette, actions: |mut ui.View<Msg>| -> ()) {
+    let place = v.style(ui.Style { opacity: 0.0, inherit_hover: true, hover_opacity: .Some(1.0) })
+    let panel = v.style(ui.Style { bg: .Some(c.card), radius: 10.0 })
+    v.row("actions", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, right: 12.0, top: 0.0, bottom: 0.0 }, style: place }) { mut v =>
+        v.row("panel", ui.Box { w: .Hug, gap: 4.0, pad: ui.Insets.all(4.0), style: panel }) { mut v => actions(mut v) }
+    }
+}
+
+/// A title, then a note about it in grey.
+fn title_line(mut v: ui.View<Msg>, c: Palette, title: str, note: str) {
+    let ink = Ink { size: 13.5, color: c.foreground, face: MEDIUM }
+    if note == "" {
+        words_filling(mut v, "title", title, ink)
+        return
+    }
+    v.row("title", ui.Box {}) { mut v =>
+        words(mut v, "words", title, ink)
+        words_filling(mut v, "note", "  $note", Ink { size: 13.5, color: c.muted_foreground })
+    }
+}
+
+fn not_sent_item(mut v: ui.View<Msg>, look: Look, email: NotSentEmail) {
+    let c = look.colors
+    let row = UpNextRow { key: "not sent ${email.draft_id}", title: email.subject.clone(), detail: email.send_problem.clone(), detail_look: .Problem }
+    up_next_item(mut v, look, row, .OpenDraft(email.draft_id.clone()), { mut v =>
+        kind_mark(mut v, look, "mark", "warning", tint(c.card, c.destructive.with_alpha(0.1)), c.destructive)
+    }) { mut v => button(mut v, look, "open", "Open", ButtonParts { look: .Primary }, .OpenDraft(email.draft_id.clone())) }
+}
+
+fn signed_out_item(mut v: ui.View<Msg>, look: Look, connection: SignedOutConnection) {
+    let c = look.colors
+    let row = UpNextRow { key: "signed out ${connection.name}", title: "${connection.name} is disconnected", detail: connection.problem.clone(), detail_look: .Problem }
+    up_next_item(mut v, look, row, .GoTo(.Connections), { mut v =>
+        kind_mark(mut v, look, "mark", "warning", tint(c.card, c.destructive.with_alpha(0.1)), c.destructive)
+    }) { mut v => button(mut v, look, "reconnect", "Reconnect", ButtonParts { look: .Primary }, .GoTo(.Connections)) }
+}
+
+/// Someone writing for the first time, to let in or block.
+fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: NewSender) {
+    let row = UpNextRow {
+        key: "sender ${sender.sender_address}", title: sender.sender_name.clone(), title_note: sender.subject.clone()
+        detail: "New sender, waiting to be let in", detail_look: .Waiting, time_label: sender.time_label.clone()
+    }
+    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => avatar(mut v, "avatar", sender.sender_name, 28.0) }) { mut v =>
+        button(mut v, look, "block", "Block", ButtonParts { look: .Quiet }, .Act(.BlockSender(sender.sender_address.clone())))
+        button(mut v, look, "allow", "Allow", ButtonParts { look: .Primary }, .Act(.AllowSender(sender.sender_address.clone())))
+    }
+}
+
+fn more_new_senders_item(mut v: ui.View<Msg>, look: Look, count: u64) {
+    let c = look.colors
+    let row = UpNextRow { key: "more senders", title: "$count more new senders", detail: "Waiting to be let in" }
+    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => kind_mark(mut v, look, "mark", "people", c.warn_soft, c.warn) }) { mut v =>
+        button(mut v, look, "review", "Review", ButtonParts { look: .Primary }, .GoTo(.NewSenders))
+    }
+}
+
+fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: NoReplyYet) {
+    let c = look.colors
+    let row = UpNextRow {
+        key: "no reply ${sent.message_id}", title: sent.recipients.clone(), title_note: sent.subject.clone()
+        detail: "No reply yet", detail_look: .Waiting, time_label: sent.time_label.clone()
+    }
+    up_next_item(mut v, look, row, .OpenConversation(sent.conversation_id.clone()), { mut v => kind_mark(mut v, look, "mark", "later", c.warn_soft, c.warn) }) { mut v =>
+        button(mut v, look, "done", "Done", ButtonParts {}, .Act(.StopFollowingUp(sent.message_id.clone())))
+        button(mut v, look, "follow up", "Follow up", ButtonParts { look: .Primary }, .Reply(sent.message_id.clone()))
+    }
+}
+
+fn mail_item(mut v: ui.View<Msg>, look: Look, mail: TodayRow, main_action: str) {
+    let row = UpNextRow { key: "mail ${mail.conversation_id}", title: mail.title.clone(), detail: mail.detail.clone(), time_label: mail.time_label.clone() }
+    up_next_item(mut v, look, row, .OpenConversation(mail.conversation_id.clone()), { mut v => avatar(mut v, "avatar", mail.title, 28.0) }) { mut v =>
+        button(mut v, look, "later", "Later", ButtonParts { look: .Quiet, icon: "later" }, .OpenLaterMenu(mail.conversation_id.clone()))
+        button(mut v, look, "done", "Done", ButtonParts { look: .Quiet }, .Act(.ArchiveConversation(mail.conversation_id.clone())))
+        button(mut v, look, "main", main_action, ButtonParts { look: .Primary }, .OpenConversation(mail.conversation_id.clone()))
+    }
+}
+
+/// A to-do or a reminder: tick it off or move it on.
+fn plan_item(mut v: ui.View<Msg>, look: Look, plan: PlanRow) {
+    let c = look.colors
+    let row = UpNextRow {
+        key: "plan ${plan.id}", title: plan.title.clone()
+        detail: if plan.is_overdue { "Overdue · ${plan.detail}" } else { plan.detail.clone() }
+        detail_look: if plan.is_overdue { .Problem } else { .Plain }
+        time_label: if plan.is_overdue { "" } else { plan.time_label.clone() }
+    }
+    let (move_label, move_on): (str, Action) = if plan.is_reminder { ("In 1 hour", .RemindInAnHour(plan.id.clone())) } else { ("Tomorrow", .MoveToTomorrow(plan.id.clone())) }
+    if opens_on_its_own_page(plan.source) {
+        // Done in its own app, from its page: the badge says where it lives.
+        up_next_item(mut v, look, row, .OpenWorkItem(plan.id.clone()), { mut v => service_badge(mut v, look, "badge", plan.source, 28.0) }) { mut v =>
+            button(mut v, look, "move", move_label, ButtonParts { look: .Quiet }, .Act(move_on.clone()))
+            button(mut v, look, "open", "Open", ButtonParts { look: .Primary }, .OpenWorkItem(plan.id.clone()))
+        }
+        return
+    }
+    row.source = plan.source.clone()
+    up_next_item(mut v, look, row, .OpenTodo(plan.id.clone()), { mut v =>
+        if plan.is_reminder {
+            kind_mark(mut v, look, "mark", "bell", c.warn_soft, c.warn)
+        } else {
+            done_check(mut v, look, "check", false, color_from("#a59d91"), 18.0, "Tick off ${plan.title}", .Act(.MarkTodoDone(plan.id.clone())))
+        }
+    }) { mut v =>
+        button(mut v, look, "delete", "Delete", ButtonParts { look: .Quiet, icon: "trash", hides_label: true, name: "Delete ${plan.title}" }, .Act(.DeleteTodo(plan.id.clone())))
+        button(mut v, look, "move", move_label, ButtonParts { look: .Quiet }, .Act(move_on.clone()))
+        button(mut v, look, "done", "Done", ButtonParts { look: .Primary }, .Act(.MarkTodoDone(plan.id.clone())))
+    }
+}
+
+/// GitHub, Jira and Linear items have a page of their own; a Todoist task opens as a to-do.
+fn opens_on_its_own_page(source: str) -> bool { source == "github" || source == "jira" || source == "linear" }
+
+fn agenda(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    card(mut v, look, "agenda") { mut v =>
+        card_title(mut v, look, "Agenda") { mut v =>
+            button(mut v, look, "week", "Week", ButtonParts { look: .Quiet, name: "Open the calendar" }, .GoTo(.Calendar))
+        }
+        v.col("events", ui.Box { pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
+            let events = s.today.coming_up
+            let heading: str = "Today"
+            for i in 0..std.num.min(events.len(), AGENDA_LENGTH) {
+                if events[i].day_heading != heading {
+                    heading = events[i].day_heading.clone()
+                    v.row("day $heading", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 4.0 } }) { mut v =>
+                        words(mut v, "text", heading, Ink { size: 12.0, color: c.muted_foreground })
+                    }
+                }
+                agenda_item(mut v, look, events[i], i)
+            }
+            if events.len() == 0 {
+                v.row("nothing", ui.Box { pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+                    words(mut v, "text", "Nothing in the next two weeks.", Ink { size: 12.5, color: c.muted_foreground })
+                }
+            }
+        }
+    }
+}
+
+/// An event, or one found in an email that Add puts in the calendar.
+fn agenda_item(mut v: ui.View<Msg>, look: Look, event: ComingUpEvent, ix: u64) {
+    let c = look.colors
+    let color = color_from(event.colour)
+    let detail = if event.meeting_service != "" && !event.detail.contains(event.meeting_service) {
+        if event.detail == "" { event.meeting_service.clone() } else { "${event.detail} · ${event.meeting_service}" }
+    } else { event.detail.clone() }
+    v.row_ix(ix, ui.Box { gap: 12.0, pad: ui.Insets.xy(16.0, 6.0) }) { mut v =>
+        v.row("event", ui.Box { gap: 12.0 }) { mut v =>
+            v.col("time", ui.Box { w: .Fixed { pt: 44.0 }, pad: ui.Insets { left: 0.0, right: 0.0, top: 1.0, bottom: 0.0 } }) { mut v =>
+                let ink = Ink { size: 12.0, color: c.muted_foreground, face: MONO, align: .Right }
+                // "All day" is wider than a time, and takes two lines.
+                let part: u64 = 0
+                for word in event.time_label.split(" ") {
+                    words_filling(mut v, "word$part", word, ink)
+                    part += 1
+                }
+            }
+            if event.invitation_id is .Some(_) { dashes(mut v, "color", color) } else {
+                let bar = v.style(ui.Style { bg: .Some(color), radius: 2.0 })
+                v.rect("color", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fill, style: bar })
+            }
+            v.col("texts", ui.Box { gap: 1.0 }) { mut v =>
+                words_filling(mut v, "title", event.title, Ink { size: 13.5, color: c.foreground, face: MEDIUM })
+                words_filling(mut v, "detail", detail, Ink { size: 12.0, color: c.muted_foreground })
+                if event.invitation_id is .Some(id) {
+                    v.row("add", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 6.0, bottom: 0.0 } }) { mut v =>
+                        button(mut v, look, "button", "Add", ButtonParts { look: .Soft, name: "Add ${event.title} to the calendar" }, .Act(.AddInvitation(id.clone())))
+                    }
+                }
+            }
+        }
+        if event.invitation_id is .None { v.on_click(.OpenEvent(event.event_id.clone())) }
+        if event.join_address is .Some(address) && event.day_heading == "Today" {
+            button(mut v, look, "join", "Join", ButtonParts { look: if event.is_starting { .Primary } else { .Soft }, name: "Join ${event.title}" }, .Join(address.clone()))
+        }
+    }
+}
+
+/// A dashed line down the side of an event that isn't in the calendar yet, 71 points high.
+fn dashes(mut v: ui.View<Msg>, key: str, color: ui.Color) {
+    let style = v.style(ui.Style { bg: .Some(color) })
+    v.col(key, ui.Box { w: .Fixed { pt: 3.0 }, h: .Fill, justify: .SpaceBetween }) { mut v =>
+        for i in 0..4u64 { v.rect("dash$i", ui.Box { h: .Fixed { pt: 10.0 }, style }) }
+    }
+}
+
+/// A bundle as one row: how many, and from whom. It opens the bundle, and Clear archives it.
+fn bundle_item(mut v: ui.View<Msg>, look: Look, bundle: BundleCard) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(tint(c.card, c.hover)), pressed_bg: .Some(tint(c.card, c.hover)) })
+    let shows = v.style(ui.Style { opacity: 0.0, inherit_hover: true, hover_opacity: .Some(1.0) })
+    v.col("bundle ${bundle.bundle}", ui.Box { style }) { mut v =>
+        v.row("content", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
+            icon(mut v, look, "icon", if bundle.bundle == "notifications" { "bell" } else { "newsletter" }, 15.0, c.muted_foreground)
+            v.col("texts", ui.Box { gap: 1.0 }) { mut v =>
+                words_filling(mut v, "count", "${bundle.conversation_count} ${bundle.name.lower()}", Ink { size: 13.5, color: c.foreground, face: MEDIUM })
+                words_filling(mut v, "senders", bundle.senders, Ink { size: 12.0, color: c.muted_foreground })
+            }
+            v.row("actions", ui.Box { w: .Hug, style: shows }) { mut v =>
+                button(mut v, look, "clear", "Clear", ButtonParts { look: .Quiet }, .Act(.ArchiveBundle(bundle.bundle.clone())))
+            }
+        }
+        line(mut v, "line under", c.border)
+    }
+    v.on_click(.OpenBundle(bundle.bundle.clone()))
+}

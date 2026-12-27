@@ -1,0 +1,88 @@
+{
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "zzzz",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "inbox": {
+  "bundles": [],
+  "conversationCount": 1,
+  "firstRowNumber": 0,
+  "newSenders": [],
+  "rows": [
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATCWJ6VEP1CRBY93369WES6",
+    "daySectionLabel": "Coming back",
+    "hasAttachments": false,
+    "isInInbox": true,
+    "isSpam": false,
+    "isUnread": false,
+    "messageCount": 1,
+    "preview": "Hi Lorenzo, Weather looks fine, 8:30 at the usual place? See you soon, Chiara",
+    "senderAddress": "chiara@lodi.example",
+    "senderLogo": null,
+    "senderNames": "Chiara Lodi",
+    "subject": "Saturday climbing?",
+    "timeLabel": "Today, 18:00"
+   }
+  ],
+  "title": "Later",
+  "unreadConversationCount": 0
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "later",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 21
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 1,
+  "openTodos": 16,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 39
+ }
+}

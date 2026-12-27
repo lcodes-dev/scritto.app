@@ -232,8 +232,7 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 | 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
 Proof 3 is done and [passes](EMAIL-RENDERER.md#results-of-the-first-version), and so is proof 1, which
-[passes](proofs/mail/README.md) against test servers; a real provider still has to be tried from a Mac. Proof 5 and the cloud
-part of 4 don't depend on each other, so they can run at once. Proof 2 and the
+[passes](proofs/mail/README.md) against test servers; a real provider still has to be tried from a Mac. Proof 5 [passes](PAGES.md#pages) too. Proof 2 and the
 Mac part of 4 fit in one session on the Mac, which needs Blood installed there, with Lorenzo's OK.
 
 **Decision after phase 0:**
