@@ -303,6 +303,18 @@ func TestBloodAnswersMailLists(t *testing.T) {
 		answers.add([]string{"suggestions", fmt.Sprint(start.Unix()), typed}, screenText(t, must[[]FilterSuggestion](t)(filterSuggestions(database, typed, start))))
 		answers.add([]string{"choices", fmt.Sprint(start.Unix()), typed}, screenText(t, must[FilterChoices](t)(readFilterChoices(database, typed, start))))
 	}
+	for _, change := range []string{
+		"", "UPDATE accounts SET provider = 'imap', last_synced_at = 1796289300 - rowid * 90000", "UPDATE accounts SET sync_problem = 'No answer.', notifications_off = 1 WHERE rowid = 1",
+		"UPDATE accounts SET sync_paused = 1, provider = 'gmail' WHERE rowid = 1", "UPDATE accounts SET archived_at = 1, last_synced_at = NULL WHERE rowid = 1",
+		"UPDATE accounts SET archived_at = NULL, sync_paused = 0, sync_problem = ''",
+	} {
+		mustExec(t, database, change)
+		answers.add([]string{"change", change})
+		for _, hours := range []int{-48, 0, 100} {
+			now := start.Add(time.Duration(hours) * time.Hour)
+			answers.add([]string{"sidebar", fmt.Sprint(now.Unix())}, screenText(t, must[SidebarScreen](t)(readSidebarScreen(database, now))))
+		}
+	}
 	bloodanswers.Check(t, "core/mail_lists", answers.cases)
 }
 

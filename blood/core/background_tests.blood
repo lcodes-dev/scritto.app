@@ -1,7 +1,7 @@
 namespace core
 
 test "a conversation that comes back from Later is announced" {
-    provide { ServersComputer, http.Client.Stub(.empty()) } {
+    provide { ServersComputer, http.Client.Stub(.empty()), TokenRenewals.Live, TestCalendars, MadeUpWeb([]), MadeUpDomains([]) } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.db.run("UPDATE accounts SET sync_paused = 1", [])?
@@ -16,5 +16,49 @@ test "a conversation that comes back from Later is announced" {
             }
             assert mail.inbox_subjects()? == "Dinner on Friday"
         }?
+    }
+}
+
+test "a changed event and a ticked task go to their servers soon" {
+    provide { CalendarComputer, std.tasks.PoolTasks, http.Client.Stub(.empty()), TokenRenewals.Live, News.Live } {
+        with_calendars { c =>
+            let todo = connect_to(c.db, "todoist")?
+            for (path, answer) in [("/api/v1/projects", "{}"), one_open_item("todoist")] { http.ClientStubCtrl.on_get(path, 200, answer) }
+            http.ClientStubCtrl.on_post("/api/v1/tasks/7/close", 200, "")
+            let profile = Profile { db: c.db, vault: "", here: thursday_morning().zone }
+            scope {
+                let calendars = fork { keep_calendars_in_sync(profile) }
+                defer calendars.cancel()
+                let connections = fork { keep_connections_in_sync(profile) }
+                defer connections.cancel()
+                assert wait_until { => http.ClientStubCtrl.request_count() >= 2 }
+                c.rename_call("Call with Kiko, phase 2")?
+                perform(c.db, .MarkTodoDone(todo))?
+                News.announce_by_person()
+                assert wait_until { => CalendarServer.event_text(CALL_PATH).contains("phase 2") }
+                assert wait_until { => std.slice.any(http.ClientStubCtrl.requests(), { r => r.url.ends_with("/close") }) }
+            }
+        }?
+    }
+}
+
+test "the layers of the real app fit together" {
+    provide {
+        std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, Secrets.InMemory, KeptEmails.InMemory
+        mailmessage.Boundaries.Random, http.DnsLookup, http.ClientFetch(PUBLIC_INTERNET), PublicWeb.Live, DomainRecords.Live
+    } {
+        // The person's own servers are asked by a client that only uses secure connections.
+        provide { http.ClientFetch(http.ClientFetchConfig {}), AccessTokens.Live, TokenRenewals.Live, caldav.WebDav.Live } {
+            let mail = new_test_mail()?
+            defer mail.close()
+            // Nothing to sync, so nothing asks the network.
+            mail.db.run("DELETE FROM accounts", [])?
+            let profile = mail.profile()
+            scope {
+                let working = fork { work_in_background(profile) }
+                defer working.cancel()
+                std.tasks.sleep(std.time.millis(100))?
+            }
+        }
     }
 }

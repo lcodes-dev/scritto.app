@@ -1,0 +1,42 @@
+namespace core
+
+fn mbox_with(message_id: str, subject: str) -> Vec<u8> {
+    std.bytes.of_str("From anna@example.com Thu Dec  3 09:00:00 2026\nFrom: Anna Ferri <anna@example.com>\nTo: me@example.com\nSubject: $subject\nDate: Thu, 03 Dec 2026 09:00:00 +0000\nMessage-ID: <$message_id>\n\nHello!\n\n")
+}
+
+test "Local Folders come in as an archived account, once, and go out as an mbox" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let home = mail.folder.join("home")?
+        let without = try { "${import_from_thunderbird(mail.db, mail.vault(), home)?}" } catch { Problem { text } => text, e => fail e }
+        assert without == "Thunderbird has no mail in Local Folders on this computer."
+
+        let folders = "$home/.thunderbird/abc123.default-release/Mail/Local Folders"
+        std.sys.Fs.make_dir_all("$folders/Projects.sbd")?
+        std.sys.Fs.write("$home/.thunderbird/profiles.ini", std.bytes.of_str("[Profile0]\nName=default-release\nIsRelative=1\nPath=abc123.default-release\nDefault=1\n"))?
+        std.sys.Fs.write("$folders/Inbox", mbox_with("one@example.com", "Old invoice"))?
+        std.sys.Fs.write("$folders/Inbox.msf", std.bytes.of_str("index, not mail"))?
+        std.sys.Fs.write("$folders/Trash", mbox_with("gone@example.com", "Thrown away"))?
+        std.sys.Fs.write("$folders/Projects.sbd/Website", mbox_with("two@example.com", "Website quote"))?
+        assert import_from_thunderbird(mail.db, mail.vault(), home)? == 2
+        assert import_from_thunderbird(mail.db, mail.vault(), home)? == 0
+
+        let accounts = read_sidebar_screen(mail.db, right_now())?.accounts
+        let thunderbird = accounts[accounts.len() - 1].clone()
+        assert thunderbird.name == "Thunderbird" && thunderbird.is_archived
+        let archived = InboxFilters { view: .ArchivedAccount, account: .Some(thunderbird.account_id.clone()) }
+        let subjects = [row.subject.clone() for row in read_inbox_screen(mail.db, archived, 0, 10, right_now())?.rows]
+        subjects.sort()
+        assert subjects == ["Old invoice", "Website quote"]
+        assert mail.inbox_subjects()? == ""
+
+        let file = export_as_mbox(mail.db, mail.vault(), thunderbird.account_id, home)?
+        assert file == "$home/Thunderbird.mbox"
+        let exported = std.sys.Fs.read(file)?
+        let at: u64 = 0
+        let count: u64 = 0
+        while next_in_mbox(exported, mut at) is .Some(_) { count += 1 }
+        assert count == 2
+    }
+}

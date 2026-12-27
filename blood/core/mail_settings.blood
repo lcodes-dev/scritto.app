@@ -1,0 +1,290 @@
+/// Finds the servers of an email address, as other mail apps do, and adds accounts that sign in with a password.
+/// From go/core/mail_settings.go and go/core/scritto_sync.go.
+namespace core
+
+/// Where an IMAP and SMTP account's mail is, as found for its address.
+@derive(Eq, Show, std.Default)
+pub struct MailSettings {
+    pub imap_host: str = ""
+    pub imap_port: i64 = 0
+    pub smtp_host: str = ""
+    pub smtp_port: i64 = 0
+    /// The user name, when it is not the email address.
+    pub sign_in_name: str = ""
+}
+
+priv fn MailSettings.when_complete(settings: MailSettings) -> Option<MailSettings> {
+    if settings.imap_host != "" && settings.imap_port != 0 && settings.smtp_host != "" && settings.smtp_port != 0 { .Some(settings.clone()) } else { .None }
+}
+
+/// The settings of the providers most people have. All get mail on port 993.
+priv fn known_mail_settings(domain: str) -> Option<MailSettings> {
+    let (imap_host, smtp_host, smtp_port): (str, str, i64) = match domain {
+        "gmail.com" | "google.com" | "googlemail.com" => ("imap.gmail.com", "smtp.gmail.com", 465)
+        "outlook.com" | "hotmail.com" | "live.com" => ("outlook.office365.com", "smtp-mail.outlook.com", 587)
+        "icloud.com" | "me.com" | "mac.com" => ("imap.mail.me.com", "smtp.mail.me.com", 587)
+        "yahoo.com" => ("imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465)
+        "aol.com" => ("imap.aol.com", "smtp.aol.com", 465)
+        "fastmail.com" => ("imap.fastmail.com", "smtp.fastmail.com", 465)
+        "zoho.com" => ("imap.zoho.com", "smtp.zoho.com", 465)
+        "gmx.com" => ("imap.gmx.com", "mail.gmx.com", 465)
+        "gmx.net" => ("imap.gmx.net", "mail.gmx.net", 465)
+        "purelymail.com" => ("imap.purelymail.com", "smtp.purelymail.com", 465)
+        "libero.it" => ("imapmail.libero.it", "smtp.libero.it", 465)
+        _ => return .None
+    }
+    .Some(MailSettings { imap_host, imap_port: 993, smtp_host, smtp_port })
+}
+
+bundle SettingsSearch = { connection.Internet, DomainRecords, http.Client, std.tasks.Tasks }
+
+const WAYS_TO_FIND_SETTINGS: u64 = 6
+const LONGEST_SEARCH: i64 = 15
+const AUTOCONFIG_LIMIT: http.ClientTimeout = http.ClientTimeout { total_ms: 8_000 }
+const LARGEST_AUTOCONFIG: u64 = 256 * 1024
+const TRY_LIMIT: u64 = 5 * connection.SECOND
+
+/// The providers Scritto knows; else the domain's autoconfig file, Thunderbird's list of providers, the DNS SRV records, the
+/// provider that receives the domain's mail (MX), or the usual names of the domain, whichever comes first in this order.
+/// None when nothing answered.
+fn find_mail_settings(email_address: str) -> Option<MailSettings> needs { SettingsSearch } {
+    let address = mailmessage.trimmed(email_address)
+    let domain = domain_of(address)
+    if domain == "" || before_at(address) == "" { return .None }
+    if known_mail_settings(domain) is .Some(known) { return .Some(known) }
+    // All at once, as each can take a while.
+    let found = std.tasks.for_n_bounded(WAYS_TO_FIND_SETTINGS, WAYS_TO_FIND_SETTINGS) { way =>
+        race { find_mail_settings_by(way, domain, address), give_up_searching() }
+    }
+    for settings in found { if settings is .Some(_) { return settings.clone() } }
+    .None
+}
+
+priv fn give_up_searching() -> Option<MailSettings> needs { std.tasks.Tasks } {
+    std.tasks.sleep(std.time.seconds(LONGEST_SEARCH)) ?? ()
+    .None
+}
+
+priv fn find_mail_settings_by(way: u64, domain: str, address: str) -> Option<MailSettings> needs { SettingsSearch } {
+    let query = with_query([("emailaddress", address.clone())])
+    match way {
+        0 => autoconfig_at("https://autoconfig.$domain/mail/config-v1.1.xml$query", address)
+        1 => autoconfig_at("https://$domain/.well-known/autoconfig/mail/config-v1.1.xml$query", address)
+        2 => thunderbird_settings(domain, address)
+        3 => settings_from_srv(domain)
+        4 => settings_of_mail_provider(domain, address)
+        _ => settings_answering_at(domain)
+    }
+}
+
+/// Settings only count when they came over HTTPS.
+priv fn autoconfig_at(address: str, email_address: str) -> Option<MailSettings> needs { http.Client } {
+    let request = http.ClientRequest.get(address).with_timeout(AUTOCONFIG_LIMIT).with_max_response_bytes(LARGEST_AUTOCONFIG)
+    let answer = try { http.execute_with_redirects(request, http.RedirectConfig {})? } catch { _ => return .None }
+    if answer.status == 200 { read_autoconfig(answer.bytes(), email_address) } else { .None }
+}
+
+priv fn thunderbird_settings(domain: str, email_address: str) -> Option<MailSettings> needs { http.Client } {
+    autoconfig_at("https://autoconfig.thunderbird.net/v1.1/$domain", email_address)
+}
+
+/// The _imaps, _imap, _submissions and _submission records of RFC 6186.
+priv fn settings_from_srv(domain: str) -> Option<MailSettings> needs { DomainRecords } {
+    let imap = service_at("_imaps._tcp.$domain", { _ => true }) ?? service_at("_imap._tcp.$domain", { port => port == 143 }) ?? return .None
+    let smtp = service_at("_submissions._tcp.$domain", { port => port == 465 }) ?? service_at("_submission._tcp.$domain", { port => port != 465 }) ?? return .None
+    .Some(MailSettings { imap_host: imap.value, imap_port: imap.port.to_i64(), smtp_host: smtp.value, smtp_port: smtp.port.to_i64() })
+}
+
+/// The preferred server of a service, when Scritto can connect securely to its port.
+priv fn service_at(name: str, is_secure_on: |u16| -> bool) -> Option<DomainRecord> needs { DomainRecords } {
+    for record in DomainRecords.look_up(name, .Srv) {
+        if record.value != "" && record.port != 0 { return if is_secure_on(record.port) { .Some(record.clone()) } else { .None } }
+    }
+    .None
+}
+
+/// For a domain whose mail a provider receives, as mailserver.purelymail.com does for some: the provider's settings.
+priv fn settings_of_mail_provider(domain: str, address: str) -> Option<MailSettings> needs { SettingsSearch } {
+    let servers = DomainRecords.look_up(domain, .Mx)
+    if servers.is_empty() { return .None }
+    for provider in parent_domains(servers[0].value) {
+        if provider == domain { continue }
+        let settings = known_mail_settings(provider) ?? thunderbird_settings(provider, address) ?? settings_answering_at(provider) ?? { continue }
+        return .Some(settings)
+    }
+    .None
+}
+
+/// co.uk, example.co.uk and mail.example.co.uk for mx1.mail.example.co.uk: the shortest first, as a provider's own domain
+/// is usually the last two labels.
+fn parent_domains(host: str) -> Vec<str> {
+    let labels = host.split(".")
+    let count = labels.len()
+    [std.text.join(labels[(count - kept)..].to_vec(), ".") for kept in 2..count]
+}
+
+/// The usual names of the domain, the first of each that takes a connection.
+priv fn settings_answering_at(domain: str) -> Option<MailSettings> needs { connection.Internet } {
+    let (imap_host, _) = first_answering([("imap.$domain", 993), ("mail.$domain", 993)]) ?? return .None
+    let (smtp_host, smtp_port) = first_answering([("smtp.$domain", 465), ("smtp.$domain", 587), ("mail.$domain", 465), ("mail.$domain", 587)]) ?? return .None
+    .Some(MailSettings { imap_host, imap_port: 993, smtp_host, smtp_port: smtp_port.to_i64() })
+}
+
+priv fn first_answering(places: [(str, u16)]) -> Option<(str, u16)> needs { connection.Internet } {
+    for (host, port) in places {
+        let opened = connection.open(host, port, TRY_LIMIT) ?? { continue }
+        opened.close()
+        return .Some((host.clone(), port))
+    }
+    .None
+}
+
+/// One server in an autoconfig file, with what its elements say.
+@derive(std.Default)
+struct AutoconfigServer { type_: str = "", host: str = "", port: i64 = 0, socket: str = "", user_name: str = "" }
+
+/// The IMAP server with TLS, or STARTTLS on 143, and the SMTP server with TLS on 465 or STARTTLS on another port: the ones
+/// Scritto connects to securely.
+fn read_autoconfig(contents: [u8], email_address: str) -> Option<MailSettings> {
+    let scanner = xml.Scanner.new()
+    scanner.push(contents)
+    scanner.finish()
+    let server = AutoconfigServer {}
+    let incoming: Vec<AutoconfigServer> = []
+    let outgoing: Vec<AutoconfigServer> = []
+    let text = ""
+    loop {
+        let token = match scanner.next() ?? return .None { .Token { token } => token, .NeedMore | .Eof => return .None }
+        let buffer = scanner.buffer()
+        let name = std.text.from_utf8_lossy(token.local(buffer))
+        match token.kind {
+            .StartTag => {
+                text = ""
+                if name is "incomingServer" | "outgoingServer" {
+                    server = AutoconfigServer { type_: match token.attr(buffer, "type") { .Some(kind) => kind.value(buffer).lower(), .None => "" } }
+                }
+            }
+            .Text => text.push(xml.decode(token.content(buffer)))
+            .EndTag => {
+                let value = mailmessage.trimmed(text)
+                match name {
+                    "hostname" => server.host = value
+                    "port" => server.port = (std.num.parse_u64(value) ?? 0).to_i64()
+                    "socketType" => server.socket = value.upper()
+                    "username" => server.user_name = user_name_in(value, email_address)
+                    "incomingServer" => incoming.push(server.clone())
+                    "outgoingServer" => outgoing.push(server.clone())
+                    "emailProvider" => {
+                        if settings_of_servers(incoming, outgoing) is .Some(settings) { return .Some(settings) }
+                        incoming = []
+                        outgoing = []
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// "" for the email address, which needs no typing.
+priv fn user_name_in(template: str, email_address: str) -> str {
+    let name = template.replace("%EMAILADDRESS%", email_address).replace("%EMAILLOCALPART%", before_at(email_address)).replace("%EMAILDOMAIN%", domain_of(email_address))
+    if name.lower() == email_address.lower() { "" } else { name }
+}
+
+priv fn settings_of_servers(incoming: [AutoconfigServer], outgoing: [AutoconfigServer]) -> Option<MailSettings> {
+    let imap = first_server(incoming, { s => s.type_ == "imap" && s.socket == "SSL" }) ?? first_server(incoming, { s => s.type_ == "imap" && s.socket == "STARTTLS" && s.port == 143 }) ?? return .None
+    let smtp = first_server(outgoing, { s => s.type_ == "smtp" && (s.socket == "SSL" && s.port == 465 || s.socket == "STARTTLS" && s.port != 465) }) ?? return .None
+    let sign_in_name = if imap.user_name == smtp.user_name { imap.user_name } else { "" }
+    MailSettings { imap_host: imap.host, imap_port: imap.port, smtp_host: smtp.host, smtp_port: smtp.port, sign_in_name }.when_complete()
+}
+
+priv fn first_server(servers: [AutoconfigServer], fits: |AutoconfigServer| -> bool) -> Option<AutoconfigServer> {
+    for server in servers { if server.host != "" && fits(server) { return .Some(server.clone()) } }
+    .None
+}
+
+/// What went wrong with signing in to each server; "" where it worked.
+@derive(Eq, Show)
+pub struct MailServerProblems { pub imap: str, pub smtp: str }
+
+/// Checks the password with the server, then adds the account and returns its id; the loops start syncing it. For "imap"
+/// both servers are checked. An account that is here already, archived or not, gets the new password. The calendar that comes
+/// with an iCloud account is added with `add_calendar_account`.
+fn add_password_account(db: native.Database, new_account: NewPasswordAccount) -> str needs { MailServers, native.Sqlite, Ids, News, http.Call, std.tasks.Tasks }
+    fails { native.SqlError, Problem, MailServerProblems }
+{
+    let server = mail_server_for(new_account)?
+    if server.provider == "imap" { check_both_servers(server, new_account.password)? } else { check_password(server, new_account.password)? }
+    if find_account(db, server.email_address, server.provider)? is .Some(known) {
+        keep_new_password(db, known, new_account.password)?
+        return known
+    }
+    let account = insert_account(db, server)?
+    Secrets.save(account, new_account.password)?
+    News.announce_by_person()
+    account
+}
+
+/// Checks the new password with the server, keeps it and syncs the account again.
+fn sign_in_again_with_password(db: native.Database, account: str, password: str) needs { MailServers, native.Sqlite, News, http.Call } fails { native.SqlError, Problem } {
+    check_password(read_mail_server(db, account)?, password)?
+    keep_new_password(db, account, password)?
+}
+
+priv fn keep_new_password(db: native.Database, account: str, password: str) needs { native.Sqlite, Secrets, News } fails { native.SqlError, Problem } {
+    Secrets.save(account, password)?
+    bring_back_account(db, account)?
+    News.announce_by_person()
+}
+
+priv fn check_password(server: MailServer, password: str) needs { MailServers, http.Call } fails { Problem } {
+    if server.jmap_session_address == "" {
+        let problem = imap_problem_with(server, password)
+        if problem != "" { fail Problem { text: problem } }
+        return
+    }
+    try { let _ = connect_to_jmap(server.jmap_session_address, password)? } catch { Problem { text } | ServerTrouble { text } => fail Problem { text } }
+}
+
+priv fn check_both_servers(server: MailServer, password: str) needs { MailServers, std.tasks.Tasks } fails { MailServerProblems } {
+    let (imap_problem, smtp_problem) = all { imap_problem_with(server, password), smtp_problem_with(server, password) }
+    if imap_problem == "" && smtp_problem == "" { return }
+    let imap = if imap_problem == "" { "" } else { "Getting mail from ${server.imap_host} didn't work: $imap_problem" }
+    let smtp = if smtp_problem == "" { "" } else { "Sending through ${server.smtp_host} didn't work: $smtp_problem" }
+    fail MailServerProblems { imap, smtp }
+}
+
+/// Signs in and out. Returns "" when that works.
+priv fn imap_problem_with(server: MailServer, password: str) -> str needs { MailServers } {
+    let host = server.imap_host
+    let port = server.imap_port.to_u16()
+    try {
+        let client = imap.connect(host, port)?
+        errdefer client.close()
+        client.login(server.sign_in_name, password)?
+        client.logout()
+        ""
+    } catch {
+        imap.Error.Refused { status, text } => "The server didn't accept the sign-in: $status $text"
+        imap.Error.NoStartTls => imap.Error.NoStartTls.explained(host, port)
+        imap.Error.Unreadable => imap.Error.Unreadable.explained(host, port)
+        e => e.explained(host, port)
+    }
+}
+
+priv fn smtp_problem_with(server: MailServer, password: str) -> str needs { MailServers } {
+    let host = server.smtp_host
+    let port = server.smtp_port.to_u16()
+    try {
+        smtp.sign_in(host, port, server.sign_in_name, .Password { text: password.clone() })?.quit()
+        ""
+    } catch {
+        smtp.Error.Refused { code, text } => "The server didn't accept the sign-in: $code $text"
+        smtp.Error.NoStartTls => smtp.Error.NoStartTls.explained(host, port)
+        smtp.Error.BadAddress { address } => smtp.Error.BadAddress { address }.explained(host, port)
+        smtp.Error.Unreadable => smtp.Error.Unreadable.explained(host, port)
+        e => e.explained(host, port)
+    }
+}

@@ -239,7 +239,7 @@ fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { nativ
     screen
 }
 
-priv fn TodayScreen.things_that_need_you(screen: TodayScreen) -> u64 {
+fn TodayScreen.things_that_need_you(screen: TodayScreen) -> u64 {
     let count = screen.not_sent.len() + screen.signed_out.len() + screen.no_reply_yet.len() + screen.new_senders.len() + screen.todos_and_reminders.len()
     for section in screen.needs_you { count += section.rows.len() }
     count

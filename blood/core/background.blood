@@ -1,14 +1,63 @@
 /// The work that goes on behind the screens while Scritto runs. From go/core/scritto_sync.go.
 namespace core
 
-/// Keeps mail in step, sends the outbox and announces what time brings, until the task is cancelled.
-fn work_in_background(profile: Profile) needs { AccountLoop, Sending } {
+priv const SYNC_CALENDARS_EVERY: i64 = 300
+priv const SYNC_CONNECTIONS_EVERY: i64 = 300
+
+/// Keeps mail, calendars and connections in step, sends the outbox, looks up brand logos and announces what time brings, until
+/// the task is cancelled.
+fn work_in_background(profile: Profile) needs { AccountLoop, Sending, LogoSearch, caldav.WebDav, TokenRenewals } {
     scope {
         let syncing = fork { keep_accounts_in_sync(profile, []) }
         defer syncing.cancel()
         let sending = fork { keep_sending_outbox(profile) }
         defer sending.cancel()
+        let calendars = fork { keep_calendars_in_sync(profile) }
+        defer calendars.cancel()
+        let connections = fork { keep_connections_in_sync(profile) }
+        defer connections.cancel()
+        let logos = fork { keep_looking_up_logos(profile.db) }
+        defer logos.cancel()
         announce_timed_changes(profile)
+    }
+}
+
+/// Every few minutes, and soon after the person changed an event.
+priv fn keep_calendars_in_sync(profile: Profile) needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, std.sys.Clock, News } {
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        for account in calendar_accounts_to_sync(profile.db) ?? [] {
+            // What goes wrong is kept on the account.
+            sync_calendar_account(profile.db, account, profile.now()) ?? ()
+            News.announce()
+        }
+        let seconds = match next_deletion_to_send_at(profile.db) ?? .None {
+            .Some(at) => std.num.min(std.num.max(at - unix_now(), 1), SYNC_CALENDARS_EVERY)
+            .None => SYNC_CALENDARS_EVERY
+        }
+        News.wait_for_work(seen, seconds.to_u64() * connection.SECOND) { => events_wait_to_be_sent(profile.db) ?? false }
+    }
+}
+
+/// Imports every few minutes, and soon sends what the person changed, such as a Todoist task they ticked off.
+priv fn keep_connections_in_sync(profile: Profile) needs { native.Sqlite, Ids, Secrets, TokenRenewals, http.Client, std.sys.Clock, News } {
+    let next_import = unix_now()
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        let imports = unix_now() >= next_import
+        for id in connections_to_sync(profile.db) ?? [] {
+            // `http.Call` can't be shared between tasks. What goes wrong is kept on the connection.
+            provide { http.Call.FromClient } {
+                if imports {
+                    sync_connection(profile.db, id, profile.now()) ?? ()
+                    News.announce()
+                } else {
+                    send_what_waits(profile.db, id, profile.now()) ?? ()
+                }
+            }
+        }
+        if imports { next_import = unix_now() + SYNC_CONNECTIONS_EVERY }
+        News.wait_for_work(seen, std.num.max(next_import - unix_now(), 1).to_u64() * connection.SECOND) { => something_waits_for_a_service(profile.db) ?? false }
     }
 }
 
@@ -16,7 +65,7 @@ fn work_in_background(profile: Profile) needs { AccountLoop, Sending } {
 priv fn announce_timed_changes(profile: Profile) needs { native.Sqlite, std.sys.Fs, std.sys.Clock, News } {
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.Changes)
-        let now = Now { unix: unix_now(), zone: profile.here.clone() }
+        let now = profile.now()
         let next = now.unix + 3600
         for at in [next_return_from_later(profile.db, now.unix) ?? .None, next_notification_at(profile.db, now) ?? .None] {
             next = std.num.min(next, at ?? next)

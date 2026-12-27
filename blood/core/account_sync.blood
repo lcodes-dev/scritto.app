@@ -11,7 +11,7 @@ const FIRST_WAIT_AFTER_PROBLEM: u64 = 30 * connection.SECOND
 const LONGEST_WAIT_AFTER_PROBLEM: u64 = 15 * MINUTE_OF_WAIT
 
 /// What reaching an account's server takes.
-bundle MailServers = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, Secrets, AccessTokens, http.Client }
+bundle MailServers = { connection.Internet, Secrets, AccessTokens, http.Client }
 
 bundle AccountLoop = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, News, std.tasks.Tasks }
 
@@ -175,17 +175,7 @@ priv fn idle_until_news_or_work(db: native.Database, account: str, mut client: i
 /// Returns true once the person changed something that left work for this account, and false after `longest` or when the
 /// task is cancelled. Work is only looked for after a change, so one the server keeps refusing can't make the loop spin.
 priv fn wait_for_work(db: native.Database, account: str, since: u64, requests: u64, longest: u64) -> bool needs { native.Sqlite, News, std.sys.Clock } {
-    let seen = since
-    let end = std.sys.Clock.now() + longest
-    while true {
-        let now = std.sys.Clock.now()
-        if now >= end { return false }
-        let latest = News.wait_past(.ChangesByThePerson, seen, end - now)
-        if latest == seen { return false }
-        seen = latest
-        if News.new_mail_requests_of(account) != requests || (has_waiting_changes(db, account) ?? false) { return true }
-    }
-    false
+    News.wait_for_work(since, longest) { => News.new_mail_requests_of(account) != requests || (has_waiting_changes(db, account) ?? false) }
 }
 
 /// JMAP servers are asked for news every minute, and soon after the person changed something.

@@ -1,0 +1,65 @@
+/// The sidebar: the counts beside the pages, and the accounts with how their syncing goes. From go/core/sidebar.go.
+namespace core
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct SidebarScreen {
+    pub things_needing_you: u64
+    pub unread_conversations_in_inbox: i64 = 0
+    pub todos_due_by_today: u64
+    pub open_todos: i64
+    pub conversations_in_later: i64
+    pub accounts: Vec<SidebarAccount> = []
+}
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct SidebarAccount {
+    pub account_id: str
+    pub name: str
+    pub email_address: str
+    pub color: str
+    /// "Up to date, 09:41", or what went wrong the last time.
+    pub sync_status: str
+    pub has_sync_problem: bool
+    /// Scritto is talking to its server right now, getting or sending changes.
+    pub is_syncing: bool
+    /// The person paused syncing it.
+    pub is_paused: bool
+    pub is_archived: bool
+    /// Its mail, and what came of it, shows no notifications.
+    pub notifications_off: bool
+    /// "browser", "password", or "" when it doesn't sign in (demo mail).
+    pub sign_in: str
+    pub unread_conversations_in_inbox: i64
+}
+
+fn read_sidebar_screen(db: native.Database, now: Now) -> SidebarScreen needs { native.Sqlite, std.sys.Fs, News } fails { native.SqlError } {
+    let today = read_today_screen(db, now)?
+    let screen = SidebarScreen {
+        things_needing_you: today.things_that_need_you()
+        todos_due_by_today: today.todos_and_reminders.len()
+        open_todos: db.int("SELECT count(*) FROM todos WHERE done_at IS NULL AND deleted_at IS NULL", [])?
+        conversations_in_later: db.int("SELECT count(*) FROM conversations WHERE is_in_inbox = 1 AND shown_at > ?1 AND later_until > ?1", [.Int(now.unix)])?
+    }
+    // An archived account's mail doesn't count.
+    screen.accounts = db.all("SELECT id, display_name, email_address, color, sync_problem, last_synced_at, provider, archived_at IS NOT NULL, sync_paused, notifications_off,
+                (SELECT count(*) FROM conversations WHERE account_id = accounts.id AND is_in_inbox = 1 AND shown_at <= ?1 AND unread_count > 0
+                   AND NOT is_from_blocked_sender AND $NOT_IN_AN_ARCHIVED_ACCOUNT)
+         FROM accounts ORDER BY archived_at IS NOT NULL, created_at, display_name", [.Int(now.unix)]) { row =>
+        let problem = row.text(4)
+        let is_archived = row.bool(7)
+        let is_paused = row.bool(8)
+        let syncs = !is_archived && !is_paused
+        let sync_status = if is_archived { "Archived, kept on this computer" } else if is_paused { "Syncing paused" }
+            else if problem != "" { problem.clone() } else if row.text(6) == "demo" { "Demo mail, not synced" }
+            else { match row.optional_int(5) { .Some(at) => "Up to date, ${now.short_time_label(at)}", .None => "Getting your mail…" } }
+        SidebarAccount {
+            account_id: row.text(0), name: row.text(1), email_address: row.text(2), color: row.text(3), sync_status
+            has_sync_problem: problem != "" && syncs, is_syncing: News.is_syncing(row.text(0)), is_paused, is_archived
+            notifications_off: row.bool(9), sign_in: sign_in_kind(row.text(6)), unread_conversations_in_inbox: row.int(10)
+        }
+    }?
+    for account in screen.accounts { screen.unread_conversations_in_inbox += account.unread_conversations_in_inbox }
+    screen
+}

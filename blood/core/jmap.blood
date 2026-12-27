@@ -32,7 +32,7 @@ fn connect_to_jmap(session_address: str, token: str) -> JmapClient needs { http.
 priv fn jmap_answer(token: str, move request: http.ClientRequest, headers: [(str, str)]) -> http.ClientResponse needs { http.Call } fails { Problem, ServerTrouble } {
     let with_token: Vec<(str, str)> = [("Authorization", "Bearer $token")]
     with_token.append_move(headers.to_vec())
-    let prepared = request.with_timeout(EMAIL_TIME_LIMIT.clone()).with_max_response_bytes(LARGEST_ANSWER)
+    let prepared = request.with_timeout(EMAIL_TIME_LIMIT).with_max_response_bytes(LARGEST_ANSWER)
     let answer = web_answer(prepared, with_token) ?? fail ServerTrouble { text: "Couldn't reach the mail server." }
     if answer.status == 401 { fail Problem { text: "The server didn't accept the API token." } }
     if !answer.is_ok() { fail ServerTrouble { text: "The mail server answered with an error (${answer.status})." } }

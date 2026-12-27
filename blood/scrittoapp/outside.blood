@@ -8,8 +8,8 @@ struct Chooser {
     is_open: std.sync.Atomic<bool>
 }
 
-/// The files that the person chose, which are none after closing the dialog.
-struct Chosen { place: screens.FilePlace, files: Vec<(str, Vec<u8>)> }
+/// The files that the person chose, which are none after closing the dialog, or why it didn't open.
+struct Chosen { place: screens.FilePlace, files: Vec<(str, Vec<u8>)>, problem: str = "" }
 
 fn Chooser.new() -> Chooser { Chooser { asked: std.sync.Channel.new(0), chosen: std.sync.Channel.new(0), is_open: std.sync.Atomic.new(false) } }
 
@@ -17,8 +17,10 @@ fn Chooser.new() -> Chooser { Chooser { asked: std.sync.Channel.new(0), chosen: 
 fn Chooser.work(c: Chooser) needs { ui.desktop.Host, std.sys.Fs } {
     loop {
         let place = c.asked.recv() catch { _ => return }
-        let files = choose(place) catch { _ => [] }
-        let _ = c.chosen.try_send(Chosen { place, files })
+        let chosen = try { Chosen { place, files: choose(place)? } } catch {
+            _ => Chosen { place, files: [], problem: "Your desktop didn’t open a window to choose files. You can drag files here instead." }
+        }
+        let _ = c.chosen.try_send(move chosen)
         c.is_open.store(false, .Release)
     }
 }
@@ -80,6 +82,7 @@ fn take_what_came_in(mut s: screens.State, chooser: Chooser) -> bool needs { ui.
     let any = false
     while chooser.chosen.try_recv() is .Ok(found) {
         screens.give_files(mut s, found.place, found.files)
+        s.writing.problem = found.problem.clone()
         any = true
     }
     while (ui.desktop.Host.poll_opened() catch { _ => .None }) is .Some(link) {

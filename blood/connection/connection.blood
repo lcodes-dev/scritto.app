@@ -251,6 +251,14 @@ pub fn Connection.read_line(mut c: Connection, most: u64) -> Vec<u8> needs { Tra
     []
 }
 
+/// All that has arrived, waiting for something: over UDP, one message.
+pub fn Connection.read_arrived(mut c: Connection) -> Vec<u8> needs { Traffic } fails { Error } {
+    let _ = c.peek()?
+    let read = c.arrived.view_of()[c.at..].to_vec()
+    c.at = c.arrived.len()
+    read
+}
+
 /// The next `count` bytes.
 pub fn Connection.read_exactly(mut c: Connection, count: u64) -> Vec<u8> needs { Traffic } fails { Error } {
     let all = std.bytes.Bytes.new()

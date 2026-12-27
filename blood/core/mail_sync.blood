@@ -20,6 +20,8 @@ struct Profile {
     here: Zone
 }
 
+fn Profile.now(profile: Profile) -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: profile.here.clone() } }
+
 /// What a pass needs.
 struct AccountSync {
     profile: Profile
