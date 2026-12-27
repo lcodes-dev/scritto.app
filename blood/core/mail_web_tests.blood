@@ -249,3 +249,14 @@ test "adding an IMAP account says which server refused the sign-in" {
         }?
     }
 }
+
+test "what emails name and the person's own servers have clients of their own" {
+    let for_emails = http.ClientStubConfig.empty().with_route(http.StubRoute.text(.Get, .Any, 200, "public"))
+    let for_servers = http.ClientStubConfig.empty().with_route(http.StubRoute.text(.Get, .Any, 200, "own"))
+    provide { http.Client.Stub(for_emails), PublicWeb.Live } {
+        provide { http.Client.Stub(for_servers) } {
+            assert (get_from_web("https://shop.test/", 100).get()?).bytes() == std.bytes.of_str("public")
+            assert http.Client.execute(http.ClientRequest.get("https://shop.test/"))?.bytes() == std.bytes.of_str("own")
+        }
+    }
+}

@@ -279,7 +279,8 @@ Not done or not checked:
 - TLS to a real provider can only be tried from the Mac, Proton Mail Bridge too.
 - Name servers are read from `/etc/resolv.conf`; check on the Mac that brand logos arrive.
 - The window has to provide two web clients: `http.ClientFetch(PUBLIC_INTERNET)` with `PublicWeb.Live` for what emails and
-  their senders name, and another one after it for the person's own servers.
+  their senders name, and inside it another one for the person's own servers. The last test in
+  `core/background_tests.blood` has all layers of the real app.
 
 Different from the Go app on purpose:
 

@@ -12,7 +12,7 @@ pub shareable service PublicWeb {
 /// redirect leads there, and allows the http: addresses that pictures in emails still have.
 pub const PUBLIC_INTERNET: http.ClientFetchConfig = http.ClientFetchConfig { allow_http: true, allow_private_ips: false }
 
-/// Goes after `http.ClientFetch(PUBLIC_INTERNET)` where it is provided.
+/// Provided together with `http.ClientFetch(PUBLIC_INTERNET)`, around the client for the person's own servers.
 pub layer PublicWeb.Live: PublicWeb needs { http.Client } {
     fn ask(request: http.ClientRequest) -> Option<http.ClientResponse> {
         // Some websites turn away what isn't a browser.
