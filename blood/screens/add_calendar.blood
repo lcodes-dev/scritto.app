@@ -54,7 +54,7 @@ fn calendar_answers(mut v: ui.View<Msg>, s: State, label: str, move add: Calenda
 fn calendar_providers(mut v: ui.View<Msg>, look: Look, screen: core.CalendarScreen) {
     let c = look.colors
     v.col("providers and added", ui.Box { gap: 4.0 }) { mut v =>
-        let list = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: 8.0, clip_children: true })
+        let list = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(8.0), clip_children: true })
         let row = v.style(row_style(c.card, c.hover, 0.0))
         v.col("providers", ui.Box { pad: ui.Insets.all(1.0), style: list }) { mut v =>
             for (opens, name, detail) in calendar_origins() {

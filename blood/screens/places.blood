@@ -82,7 +82,7 @@ fn State.take_previous_place(mut s: State) -> Vec<Msg> {
 fn back_arrow(mut v: ui.View<Msg>, s: State) {
     let .Some(place) = s.previous_place() else { return }
     let c = s.look.colors
-    let style = v.style(row_style(c.background, c.hover, RADIUS))
+    let style = v.style(row_style(c.background, c.hover, c.corner(RADIUS)))
     v.row("back to place", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, s.look, "icon", "back", 17.0, c.foreground) }
     v.on_click(.GoToPreviousPlace)
     named(mut v, "Back to ${place.name}")

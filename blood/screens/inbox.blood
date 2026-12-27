@@ -47,11 +47,15 @@ fn bundle_actions(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let .Some(shown) = s.filters.bundle else { return }
-    let track = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
-    v.row("bundles", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
+    let track = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: RADIUS })
+    v.row("bundles", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
         for (id, name) in [("newsletters", "Newsletters"), ("notifications", "Notifications")] {
             let is_chosen = shown == id
-            let style = v.style(if is_chosen { ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: 6.0 } } else { row_style(c.muted, c.hover, 6.0) })
+            if c.is_blood {
+                tab(mut v, c, name, is_chosen, .OpenBundle(id.clone()))
+                continue
+            }
+            let style = v.style(if is_chosen { ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: c.corner(6.0) } } else { row_style(c.muted, c.hover, c.corner(6.0)) })
             v.row(id, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, pad: ui.Insets.xy(if is_chosen { 11.0 } else { 10.0 }, 0.0), style }) { mut v =>
                 words(mut v, "name", name, Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: if is_chosen { MEDIUM } else { REGULAR } })
             }
@@ -85,7 +89,7 @@ fn above_the_mail(mut v: ui.View<Msg>, s: State) {
 fn archive_note(mut v: ui.View<Msg>, look: Look, account_id: str) {
     let c = look.colors
     gap(mut v, "above the note", 16.0)
-    let style = bordered(mut v, c.card, c.border, CARD_RADIUS)
+    let style = bordered(mut v, c.card, c.border, c.corner(CARD_RADIUS))
     v.row("archive note", ui.Box { gap: 12.0, pad: ui.Insets.xy(15.0, 13.0), style }) { mut v =>
         disc(mut v, "mark", 32.0, 9.0, tint(c.card, c.selected)) { mut v => icon(mut v, look, "icon", "archive", 17.0, c.muted_foreground) }
         v.col("texts", ui.Box { gap: 4.0 }) { mut v =>
@@ -102,7 +106,7 @@ fn archive_note(mut v: ui.View<Msg>, look: Look, account_id: str) {
 /// A bundle at the top of the inbox: its name, how much is new, and its latest mail.
 fn bundle_card(mut v: ui.View<Msg>, look: Look, bundle: core.BundleCard) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.control), pressed_bg: .Some(c.control), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true })
+    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.control), pressed_bg: .Some(c.control), border: .Some(c.border), border_w: 1.0, radius: c.corner(LIST_RADIUS), clip_children: true })
     let room = (column_width(mut v) - 12.0) / 2.0 - 34.0
     v.col(bundle.bundle, ui.Box { h: .Fixed { pt: 124.0 }, gap: 6.0, pad: ui.Insets.xy(17.0, 15.0), style }) { mut v =>
         v.row("title", ui.Box { h: .Fixed { pt: 24.0 }, align: .Start, gap: 8.0 }) { mut v =>
@@ -110,7 +114,7 @@ fn bundle_card(mut v: ui.View<Msg>, look: Look, bundle: core.BundleCard) {
                 icon(mut v, look, "icon", bundle_icon(bundle.bundle), 16.0, c.muted_foreground)
                 words(mut v, "name", bundle.name, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
                 words_filling(mut v, "count", "${bundle.conversation_count}", Ink { size: 13.0, color: c.muted_foreground })
-                if bundle.unread_count > 0 {
+                if bundle.unread_count > 0 && c.is_blood { stamped_words(mut v, c, "new", "${bundle.unread_count} new", 12.0) } else if bundle.unread_count > 0 {
                     let pill = v.style(ui.Style { bg: .Some(c.primary), radius: 10.0 })
                     v.row("new", ui.Box { w: .Hug, pad: ui.Insets.xy(8.0, 2.0), style: pill }) { mut v =>
                         words(mut v, "text", "${bundle.unread_count} new", Ink { size: 12.0, color: c.primary_foreground, face: SEMIBOLD })
@@ -135,9 +139,9 @@ fn senders_names(senders: Vec<core.NewSender>) -> str {
 /// Who wrote for the first time, in one line; Review lets them in or blocks them.
 fn new_senders_line(mut v: ui.View<Msg>, look: Look, senders: Vec<core.NewSender>) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(c.card), pressed_bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS })
+    let style = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(c.card), pressed_bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(LIST_RADIUS) })
     let circle = v.style(ui.Style { border: .Some(c.input), border_w: 1.0, radius: LIST_RADIUS })
-    let review = bordered(mut v, c.control, c.input, RADIUS)
+    let review = bordered(mut v, c.control, c.input, c.corner(RADIUS))
     let count = if senders.len() == 1 { "1 new sender" } else { "${senders.len()} new senders" }
     let room = column_width(mut v) - 160.0
     v.row("new senders", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center, gap: 12.0, pad: ui.Insets { left: 15.0, right: 11.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
@@ -180,7 +184,7 @@ fn mail_row(mut v: ui.View<Msg>, s: State, row: core.InboxRow) {
     v.stack(row.conversation_id, ui.Box { style }) { mut v =>
         v.row("mail", ui.Box { align: .Center, gap: 10.0, pad: ui.Insets { left: 8.0, right: 16.0, top: 7.0, bottom: 7.0 } }) { mut v =>
             if shows_account {
-                let bar = v.style(ui.Style { bg: .Some(tint(c.card, color_from(row.account_color).with_alpha(0.85))), radius: 1.0 })
+                let bar = v.style(ui.Style { bg: .Some(tint(c.card, color_from(row.account_color).with_alpha(0.85))), radius: c.corner(1.0) })
                 v.rect("account", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 24.0 }, style: bar })
             }
             v.row("unread", ui.Box { w: .Fixed { pt: 8.0 } }) { mut v => if row.is_unread { dot(mut v, "dot", 8.0, c.primary) } }
@@ -206,7 +210,7 @@ fn mail_row(mut v: ui.View<Msg>, s: State, row: core.InboxRow) {
 
 fn done_tag(mut v: ui.View<Msg>, look: Look) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.selected)), radius: 6.0 })
+    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.selected)), radius: c.corner(6.0) })
     v.row("done", ui.Box { w: .Hug, align: .Center, gap: 3.0, pad: ui.Insets.xy(6.0, 1.0), style }) { mut v =>
         icon(mut v, look, "icon", "done", 11.0, c.muted_foreground)
         words(mut v, "text", "Done", Ink { size: 11.5, color: c.muted_foreground })

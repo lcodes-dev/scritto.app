@@ -61,11 +61,11 @@ fn page_named(name: str) -> screens.Page {
 }
 
 /// The window with what the demo shows. An empty demo is an empty window.
-fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool) -> screens.State {
+fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) -> screens.State {
     let colors = screens.palette_of(theme, is_dark)
     let filters = demo.filters ?? core.InboxFilters.default()
     let s = screens.State {
-        look: screens.Look { theme, colors, icons: screens.Icons.new() }
+        look: screens.Look { theme, colors, icons: screens.Icons.new(), fonts: fonts.clone() }
         page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? core.SidebarScreen.default(), licence: demo.licence ?? core.LicenceScreen.default(), toast: demo.confirmation.clone()
         today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
         filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
@@ -95,7 +95,7 @@ fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool) -> screens.Sta
 /// Shows the example mail. What the person does only changes the window.
 fn show_demo(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, std.sys.Host, std.tasks.Tasks } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
     let demo = std.json.decode<Demo>(std.sys.Fs.read_text(set.demo)?)?
-    let s = state_of(move demo, set.theme, set.dark)
+    let s = state_of(move demo, set.theme, set.dark, set.fonts)
     let chooser = Chooser.new()
     scope {
         let choosing = fork { chooser.work() }

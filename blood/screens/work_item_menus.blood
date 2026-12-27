@@ -53,14 +53,14 @@ fn method_name(method: str) -> str {
 /// Which step completes an issue, in a Jira workflow with more than one way to Done.
 fn jira_step_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, choice: core.JiraStepChoice) {
     let c = look.colors
-    let box = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
+    let box = v.style(ui.Style { bg: .Some(c.muted), radius: c.corner(RADIUS) })
     question_menu(mut v, look, 330.0, "Which step completes issues in ${choice.project}?", { mut v =>
         paragraph(mut v, "why", "This workflow has more than one way to Done.", Ink { size: 12.5, color: c.muted_foreground })
     }) { mut v =>
         v.col("steps", ui.Box { gap: 2.0, pad: ui.Insets.all(4.0), style: box }) { mut v =>
             for step in choice.steps {
                 let is_chosen = step.id == open.step_id
-                let row = v.style(ui.Style { bg: .Some(if is_chosen { c.control } else { ui.Color.clear() }), radius: 6.0 })
+                let row = v.style(ui.Style { bg: .Some(if is_chosen { c.control } else { ui.Color.clear() }), radius: c.corner(6.0) })
                 let ring = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(if is_chosen { c.foreground } else { c.faint }), border_w: 1.5, radius: 8.0 })
                 v.row(step.id, ui.Box { h: .Fixed { pt: 34.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: row }) { mut v =>
                     v.row("ring", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style: ring }) { mut v => if is_chosen { dot(mut v, "dot", 8.0, c.foreground) } }

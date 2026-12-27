@@ -86,9 +86,13 @@ A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 | Themes | Overview, inbox and a conversation match in the Go app's six: 1.7 to 3.0% differ. "Blood light" and "Blood dark" are only here, so Settings shows two rows of four |
 | Window sizes | Match at 1680 and 900 points: 0.6 to 3.7% differ. Under 720 points ours is better on purpose: the Go app cuts its bars off there, ours shows the sidebar and the bars as icons (`is_narrow`) |
 
-The Blood themes print moving ink in dots, after the drawings on blood-lang.org (`blood_ink.blood`): a pool in the sidebar that
-fills when the theme is chosen and gets a drop for each change or new mail, rings where the person presses, and a stamp as
-the chosen row. The ink rests after at most 3 seconds, and the window is then not drawn again. `--theme "blood dark"` shows one.
+The two Blood themes look like blood-lang.org, and only there `Palette.is_blood` is true. `blood_print.blood` has what they
+are printed with: stamps with worn edges, hand-drawn lines, hatching, and pictures in dots (the ground, the balls that tick
+off, the drop). `Palette.corner` and `Palette.caps` make corners square and titles capital, and `tab` takes the place of
+grey choices. `Look.load_fonts` puts OpenMono and Anton in the window instead of Geist and Newsreader: `fonts/make_fonts.py`
+gives them the same heights, so no layout changes. `blood_ink.blood` has the ring where the person presses and the drops
+that fly off when something is done. They rest within a second, and the window is then not drawn again.
+`--theme "blood dark"` shows one.
 
 The window's keys are in `shortcuts.blood`, and the back arrow in `places.blood`: it shows after something linked was
 opened, and goes back to where that was. No Go picture shows it, so its look comes from the Go code.

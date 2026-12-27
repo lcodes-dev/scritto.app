@@ -56,7 +56,7 @@ fn Written.edited(w: Written, edit: Edit) -> Msg { if w.is_note { .InNote(.Edit(
 @inline
 fn small_button(mut v: ui.View<Msg>, look: Look, hint: str, width: f32, under: ui.Color, is_on: bool, move msg: Msg, inside: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
-    let base = row_style(under, c.hover, 6.0)
+    let base = row_style(under, c.hover, c.corner(6.0))
     let style = v.style(if is_on { ui.Style { bg: .Some(tint(under, c.selected)), hover_bg: .None, ..base } } else { base })
     v.row(hint, ui.Box { w: .Fixed { pt: std.num.max(width + 12.0, 28.0) }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => inside(mut v) }
     v.on_click(move msg)
@@ -77,7 +77,7 @@ fn edit_letter(mut v: ui.View<Msg>, look: Look, w: Written, hint: str, letter: s
     let width = v.measure_text(letter, ui.Font.sized(ink.size, ink.face))
     let is_mark = edit == .Format(.Highlight)
     small_button(mut v, look, hint, if is_mark { width + 8.0 } else { width }, w.under, is_on(w.text.editor, edit), w.edited(edit)) { mut v =>
-        let style = v.style(if is_mark { ui.Style { bg: .Some(c.warn_soft), radius: 3.0 } } else { ui.Style {} })
+        let style = v.style(if is_mark { ui.Style { bg: .Some(c.warn_soft), radius: c.corner(3.0) } } else { ui.Style {} })
         v.stack("letter", ui.Box { w: .Fixed { pt: if is_mark { width + 8.0 } else { width } }, h: .Fixed { pt: line_height(ink) }, pad: ui.Insets.xy(if is_mark { 4.0 } else { 0.0 }, 0.0), style }) { mut v =>
             let line: Option<f32> = if edit == .Format(.Underline) { .Some(15.0) } else if edit == .Format(.Strike) { .Some(10.0) } else { .None }
             if line is .Some(y) { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, y, width, 1.0), fill: ink.color }) }

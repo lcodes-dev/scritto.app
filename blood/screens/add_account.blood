@@ -99,7 +99,7 @@ fn mail_providers(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
 /// Made-up mail to look around in, on the first start.
 fn demo_mail(mut v: ui.View<Msg>, look: Look) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(tint(c.background, c.muted.with_alpha(0.4))), radius: CARD_RADIUS })
+    let style = v.style(ui.Style { bg: .Some(tint(c.background, c.muted.with_alpha(0.4))), radius: c.corner(CARD_RADIUS) })
     gap(mut v, "above demo mail", 14.0)
     let width = column_width_of(mut v, true)
     let height: f32 = 62.0
@@ -109,7 +109,7 @@ fn demo_mail(mut v: ui.View<Msg>, look: Look) {
             name_and_detail(mut v, c, "Just looking around?", "Made-up mail you can remove anytime")
             button(mut v, look, "try", "Try with demo mail", ButtonParts {}, .AddAccount(.TryDemoMail))
         }
-        dashed_border(mut v, width, height, CARD_RADIUS, c.border)
+        dashed_border(mut v, width, height, c.corner(CARD_RADIUS), c.border)
     }
 }
 

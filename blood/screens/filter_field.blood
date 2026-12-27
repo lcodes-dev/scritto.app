@@ -45,7 +45,7 @@ fn unread_toggle(mut v: ui.View<Msg>, s: State) {
 }
 
 fn toggle_style(mut v: ui.View<Msg>, c: Palette, is_on: bool, border: ui.Color) -> ui.StyleId {
-    let base = ui.Style { border: .Some(border), border_w: 1.0, radius: RADIUS }
+    let base = ui.Style { border: .Some(border), border_w: 1.0, radius: c.corner(RADIUS) }
     v.style(if is_on { ui.Style { bg: .Some(c.primary_soft), hover_bg: .Some(c.primary_soft), ..base } } else { ui.Style { bg: .Some(c.control), hover_bg: .Some(c.muted), pressed_bg: .Some(c.muted), ..base } })
 }
 
@@ -65,9 +65,9 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     v.stack("field", ui.Box { h: .Fixed { pt: 36.0 } }) { mut v =>
-        let style = bordered(mut v, c.control, c.input, RADIUS)
+        let style = bordered(mut v, c.control, c.input, c.corner(RADIUS))
         v.row("box", ui.Box { h: .Fixed { pt: 36.0 }, align: .Center, gap: 6.0, pad: ui.Insets { left: 5.0, right: 9.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
-            let keys = v.style(if s.menu == .FilterKeys { ui.Style { bg: .Some(c.muted), radius: 6.0 } } else { row_style(c.control, c.muted, 6.0) })
+            let keys = v.style(if s.menu == .FilterKeys { ui.Style { bg: .Some(c.muted), radius: c.corner(6.0) } } else { row_style(c.control, c.muted, c.corner(6.0)) })
             v.row("keys", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 1.0, pad: ui.Insets { left: 6.0, right: 4.0, top: 0.0, bottom: 0.0 }, style: keys }) { mut v =>
                 icon(mut v, look, "icon", "filter", 15.0, c.muted_foreground)
                 icon(mut v, look, "arrow", "chevronDown", 10.0, c.muted_foreground)

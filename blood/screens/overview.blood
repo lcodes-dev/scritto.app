@@ -127,7 +127,8 @@ fn open_inbox_row(mut v: ui.View<Msg>, look: Look) {
 
 fn group_label(mut v: ui.View<Msg>, look: Look, text: str, count: u64) {
     v.row("group $text", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 6.0 } }) { mut v =>
-        words(mut v, "text", text, Ink { size: 12.5, color: look.colors.muted_foreground, face: MEDIUM })
+        if look.colors.is_blood && text == "Now" { return stamped_words(mut v, look.colors, "text", "$text $count", 12.0) }
+        words(mut v, "text", look.colors.caps(text), Ink { size: 12.5, color: look.colors.muted_foreground, face: MEDIUM })
         words(mut v, "count", "$count", Ink { size: 12.5, color: look.colors.faint })
     }
     line(mut v, "group line $text", look.colors.border)
@@ -204,7 +205,7 @@ fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
         key: "sender ${sender.sender_address}", title: sender.sender_name.clone(), title_note: sender.subject.clone()
         detail: "New sender, waiting to be let in", detail_look: .Waiting, time_label: sender.time_label.clone()
     }
-    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => avatar(mut v, "avatar", sender.sender_name, 28.0) }) { mut v =>
+    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => avatar(mut v, look.colors, "avatar", sender.sender_name, 28.0) }) { mut v =>
         button(mut v, look, "block", "Block", ButtonParts { look: .Quiet }, .Act(.BlockSender(sender.sender_address.clone())))
         button(mut v, look, "allow", "Allow", ButtonParts { look: .Primary }, .Act(.AllowSender(sender.sender_address.clone())))
     }
@@ -288,7 +289,7 @@ fn agenda(mut v: ui.View<Msg>, s: State) {
                 if events[i].day_heading != heading {
                     heading = events[i].day_heading.clone()
                     v.row("day $heading", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 4.0 } }) { mut v =>
-                        words(mut v, "text", heading, Ink { size: 12.0, color: c.muted_foreground })
+                        words(mut v, "text", c.caps(heading), Ink { size: 12.0, color: c.muted_foreground })
                     }
                 }
                 agenda_item(mut v, look, events[i], i)
@@ -321,7 +322,7 @@ fn agenda_item(mut v: ui.View<Msg>, look: Look, event: core.ComingUpEvent, ix: u
                 }
             }
             if event.invitation_id is .Some(_) { dashes(mut v, "color", color) } else {
-                let bar = v.style(ui.Style { bg: .Some(color), radius: 2.0 })
+                let bar = v.style(ui.Style { bg: .Some(color), radius: c.corner(2.0) })
                 v.rect("color", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fill, style: bar })
             }
             v.col("texts", ui.Box { gap: 1.0 }) { mut v =>

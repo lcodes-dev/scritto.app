@@ -117,7 +117,7 @@ fn todo_steps(mut v: ui.View<Msg>, look: Look, open: OpenTodo) {
             }
         }
         for step in todo.steps {
-            let style = v.style(row_style(c.control, c.hover, 6.0))
+            let style = v.style(row_style(c.control, c.hover, c.corner(6.0)))
             v.row(step.step_id, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 10.0, pad: ui.Insets.xy(2.0, 0.0), style }) { mut v =>
                 done_check(mut v, look, "done", step.is_done, color_from(todo.colour), 15.0, step.title, .InTodo(.SetStepDone { step_id: step.step_id.clone(), is_done: !step.is_done }))
                 let ink = Ink { size: 13.5, color: if step.is_done { c.faint } else { c.foreground } }
@@ -169,10 +169,10 @@ fn link_line(mut v: ui.View<Msg>, look: Look, name: str, kind: str, title: str, 
 /// Once a to-do made from an email is done: reply to say so, or have a reply drafted.
 fn let_them_know(mut v: ui.View<Msg>, look: Look, email: core.SourceEmail) {
     let c = look.colors
-    let style = bordered(mut v, c.background, c.border, CARD_RADIUS)
+    let style = bordered(mut v, c.background, c.border, c.corner(CARD_RADIUS))
     v.col("offer", ui.Box { gap: 10.0, pad: ui.Insets.all(15.0), style }) { mut v =>
         v.row("who", ui.Box { gap: 10.0 }) { mut v =>
-            avatar(mut v, "avatar", email.sender_name, 26.0)
+            avatar(mut v, c, "avatar", email.sender_name, 26.0)
             v.col("words", ui.Box { gap: 2.0 }) { mut v =>
                 words_filling(mut v, "question", "Let ${email.sender_name.split(" ")[0]} know it's done?", Ink { size: 13.5, color: c.foreground, face: MEDIUM })
                 words_filling(mut v, "email", "${email.subject} · ${email.time_label}", Ink { size: 12.5, color: c.muted_foreground })

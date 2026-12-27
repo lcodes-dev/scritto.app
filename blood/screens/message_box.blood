@@ -80,7 +80,7 @@ fn message_recipients(mut v: ui.View<Msg>, look: Look, message: core.Conversatio
 /// The names in an email's top. Their hover color reaches 4 points further on both sides.
 @inline
 fn toggle_addresses(mut v: ui.View<Msg>, c: Palette, key: str, message_id: str, shows_addresses: bool, gap: f32, names: |mut ui.View<Msg>| -> ()) {
-    let style = v.style(row_style(c.card, c.hover, 6.0))
+    let style = v.style(row_style(c.card, c.hover, c.corner(6.0)))
     v.col(key, ui.Box { w: .Hug, gap, style }) { mut v => names(mut v) }
     v.on_click(.InConversation(.ToggleAddresses(message_id.clone())))
     v.describe_click_label(if shows_addresses { "Hide the addresses" } else { "Show the addresses" })
@@ -127,7 +127,7 @@ fn email_text(mut v: ui.View<Msg>, c: Palette, email: OpenEmail, ix: u64, send: 
 
 fn phishing_warning(mut v: ui.View<Msg>, look: Look, hints: [str]) {
     let c = look.colors
-    let style = bordered(mut v, c.warn_soft, tint(c.warn_soft, c.warn.with_alpha(0.4)), RADIUS)
+    let style = bordered(mut v, c.warn_soft, tint(c.warn_soft, c.warn.with_alpha(0.4)), c.corner(RADIUS))
     v.col("warning", ui.Box { gap: 4.0, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
         v.row("title", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             icon(mut v, look, "icon", "warning", 15.0, c.warn)
@@ -142,7 +142,7 @@ fn phishing_warning(mut v: ui.View<Msg>, look: Look, hints: [str]) {
 /// Pictures from other websites wait until asked for, as they can tell the sender the email was read.
 fn remote_images_bar(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage) {
     let c = look.colors
-    let style = bordered(mut v, c.background, c.border, RADIUS)
+    let style = bordered(mut v, c.background, c.border, c.corner(RADIUS))
     v.row("images", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
         icon(mut v, look, "icon", "image", 15.0, c.muted_foreground)
         words_filling(mut v, "text", "Images are hidden, so the sender can't tell you opened this.", Ink { size: 12.5, color: c.muted_foreground })
@@ -154,7 +154,7 @@ fn remote_images_bar(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage
 /// A meeting the email invites to. Someone who is invited answers it, and others can put it in their calendar.
 fn meeting_card(mut v: ui.View<Msg>, look: Look, meeting: core.MeetingInEmail) {
     let c = look.colors
-    let style = bordered(mut v, c.background, c.border, RADIUS)
+    let style = bordered(mut v, c.background, c.border, c.corner(RADIUS))
     let quiet = ButtonParts { look: .Quiet, is_on_page: true }
     let show_event = Msg.OpenEvent(meeting.event_id.clone())
     v.row("meeting", ui.Box { w: .Hug, gap: 12.0, align: .Center, pad: ui.Insets { left: 13.0, right: 9.0, top: 9.0, bottom: 9.0 }, style }) { mut v =>
@@ -190,9 +190,9 @@ fn outgoing_box(mut v: ui.View<Msg>, look: Look, reply: core.OutgoingReply) {
     let c = look.colors
     let failed = reply.problem != ""
     let (state, state_icon, color) = if failed { ("Not sent", "warning", c.destructive) } else { ("Sending…", "sync", c.faint) }
-    let style = v.style(ui.Style { bg: .Some(c.card), border: .Some(if failed { c.destructive } else { c.border }), border_w: 1.0, radius: CARD_RADIUS })
+    let style = v.style(ui.Style { bg: .Some(c.card), border: .Some(if failed { c.destructive } else { c.border }), border_w: 1.0, radius: c.corner(CARD_RADIUS) })
     v.row(reply.draft_id, ui.Box { gap: 12.0, pad: ui.Insets { left: 21.0, right: 21.0, top: 15.0, bottom: 13.0 }, style }) { mut v =>
-        avatar(mut v, "avatar", "Me", 34.0)
+        avatar(mut v, c, "avatar", "Me", 34.0)
         v.col("words", ui.Box { gap: 2.0 }) { mut v =>
             v.row("top", ui.Box { gap: 6.0, align: .Center }) { mut v =>
                 words_filling(mut v, "name", "Me", Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })

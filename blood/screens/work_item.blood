@@ -147,7 +147,7 @@ fn service_button(mut v: ui.View<Msg>, look: Look, item: core.WorkItem, can_act:
         return
     }
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(c.border), border_w: 1.0, radius: RADIUS, opacity: faded_opacity(c, 0.55), group_opacity: true })
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(c.border), border_w: 1.0, radius: c.corner(RADIUS), opacity: faded_opacity(c, 0.55), group_opacity: true })
     v.row(label, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
         icon(mut v, look, "icon", icon_name, 16.0, c.muted_foreground)
         words(mut v, "label", label, Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
@@ -157,7 +157,7 @@ fn service_button(mut v: ui.View<Msg>, look: Look, item: core.WorkItem, can_act:
 
 fn saved_copy_bar(mut v: ui.View<Msg>, look: Look, item: core.WorkItem) {
     let c = look.colors
-    let style = bordered(mut v, c.warn_soft, tint(c.warn_soft, c.warn.with_alpha(0.3)), RADIUS)
+    let style = bordered(mut v, c.warn_soft, tint(c.warn_soft, c.warn.with_alpha(0.3)), c.corner(RADIUS))
     v.row("saved copy", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
         icon(mut v, look, "icon", "offline", 15.0, c.warn)
         words_filling(mut v, "text", "Can't reach ${item.service_name} · showing what was saved at ${item.saved_at_label}", Ink { size: 13.0, color: c.warn })
@@ -169,7 +169,7 @@ fn saved_copy_bar(mut v: ui.View<Msg>, look: Look, item: core.WorkItem) {
 fn fact_chips(mut v: ui.View<Msg>, look: Look, facts: [core.WorkItemFact], room: f32) {
     let c = look.colors
     let widths: Vec<f32> = [(26.0 + (if fact.icon == "dot" { 7.0 } else { 13.0 }) + v.measure_text(fact.text, ui.Font.sized(12.5, REGULAR))) for fact in facts]
-    let style = v.style(ui.Style { bg: .Some(c.muted), radius: 13.0 })
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: c.corner(13.0) })
     wrapped(mut v, "facts", widths, room, 6.0) { mut v, i =>
         let fact = facts[i]
         let color = match fact.tone {
@@ -191,12 +191,12 @@ fn work_item_entry(mut v: ui.View<Msg>, s: State, open: WorkItemPage, ix: u64) {
     let c = look.colors
     let entry = open.item.entries[ix]
     let style = v.style(ui.Style {
-        bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: CARD_RADIUS
+        bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(CARD_RADIUS)
         opacity: if entry.is_waiting { faded_opacity(c, 0.7) } else { 1.0 }, group_opacity: entry.is_waiting
     })
     v.col_at("entry", ix, ui.Box { gap: 10.0, pad: ui.Insets.xy(ENTRY_SIDE + 1.0, 17.0), style }) { mut v =>
         v.row("who", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            avatar(mut v, "avatar", if entry.author == "You" { own_name(s.today) } else { entry.author.clone() }, 32.0)
+            avatar(mut v, c, "avatar", if entry.author == "You" { own_name(s.today) } else { entry.author.clone() }, 32.0)
             v.row("names", ui.Box { w: .Hug, gap: 7.0, align: .Center }) { mut v =>
                 words(mut v, "author", entry.author, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
                 words(mut v, "verb", entry.verb, Ink { size: 13.5, color: c.muted_foreground })
@@ -216,13 +216,13 @@ fn work_item_entry(mut v: ui.View<Msg>, s: State, open: WorkItemPage, ix: u64) {
 /// "Approved", beside a review.
 fn review_chip(mut v: ui.View<Msg>, c: Palette, entry: core.WorkItemEntry) {
     let is_bad = entry.review_tone == "bad"
-    let style = v.style(ui.Style { bg: .Some(if is_bad { tint(c.card, c.destructive.with_alpha(0.1)) } else { c.ok_soft }), radius: 6.0 })
+    let style = v.style(ui.Style { bg: .Some(if is_bad { tint(c.card, c.destructive.with_alpha(0.1)) } else { c.ok_soft }), radius: c.corner(6.0) })
     v.row("review", ui.Box { w: .Hug, pad: ui.Insets.xy(8.0, 2.0), style }) { mut v => words(mut v, "text", entry.review, Ink { size: 12.0, color: if is_bad { c.destructive } else { c.ok }, face: MEDIUM }) }
 }
 
 fn changes_bar(mut v: ui.View<Msg>, look: Look, changes: core.PullRequestChanges) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.muted), radius: CARD_RADIUS - 4.0 })
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: c.corner(CARD_RADIUS - 4.0) })
     let ink = Ink { size: 13.0, color: c.muted_foreground }
     v.row("changes", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0), style }) { mut v =>
         icon(mut v, look, "icon", "code", 15.0, c.muted_foreground)
@@ -246,7 +246,7 @@ fn comment_box(mut v: ui.View<Msg>, s: State, open: WorkItemPage, pane: ui.Id) {
     let c = look.colors
     card(mut v, look, "comment", CARD_RADIUS) { mut v =>
         v.row("write", ui.Box { gap: 12.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 12.0, bottom: 12.0 } }) { mut v =>
-            avatar(mut v, "avatar", own_name(s.today), 28.0)
+            avatar(mut v, c, "avatar", own_name(s.today), 28.0)
             v.col("text", ui.Box { w: .Hug, pad: ui.Insets.xy(0.0, 4.0) }) { mut v => open.comment.draw(mut v, "text", pane, { act => .InWorkItem(.InComment(act.clone())) }) }
             button(mut v, look, "send", comment_label(open.item), ButtonParts { look: if open.has_comment() { .Primary } else { .Bordered } }, .InWorkItem(.SendComment))
         }
@@ -263,7 +263,7 @@ fn comment_box(mut v: ui.View<Msg>, s: State, open: WorkItemPage, pane: ui.Id) {
 /// The first sign-ins to Linear could only read.
 fn sign_in_again_bar(mut v: ui.View<Msg>, look: Look, item: core.WorkItem, signing_in: BrowserSignIn) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.muted), radius: CARD_RADIUS - 4.0 })
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: c.corner(CARD_RADIUS - 4.0) })
     v.col("sign in", ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 14.0), style }) { mut v =>
         v.row("row", ui.Box { gap: 12.0, align: .Center }) { mut v =>
             paragraph(mut v, "text", "To comment and complete issues from Scritto, sign in to ${item.service_name} again. It asks for permission to write.", Ink { size: 13.0, color: c.foreground })

@@ -67,7 +67,7 @@ fn server_row(mut v: ui.View<Msg>, look: Look, screen: core.ClaudeCodeAndCodexSc
             v.row("name", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 words(mut v, "text", "On this computer", Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
                 if screen.is_on && screen.server_problem == "" {
-                    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)), radius: 9.0 })
+                    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)), radius: c.corner(9.0) })
                     v.row("running", ui.Box { w: .Hug, gap: 4.0, align: .Center, pad: ui.Insets.xy(8.0, 1.0), style }) { mut v =>
                         dot(mut v, "dot", 9.0, c.muted_foreground)
                         words(mut v, "text", "Running", Ink { size: 11.5, color: c.muted_foreground })
@@ -100,7 +100,7 @@ fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: core.AiAppRow, shows_command
 /// The command to run in a terminal, to copy.
 fn setup_command(mut v: ui.View<Msg>, look: Look, command: str, is_copied: bool) {
     let c = look.colors
-    let style = bordered(mut v, tint(c.card, c.hover), c.border, RADIUS)
+    let style = bordered(mut v, tint(c.card, c.hover), c.border, c.corner(RADIUS))
     v.col("setup", ui.Box { gap: 6.0, pad: ui.Insets { left: 40.0, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
         v.row("line", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, right: 5.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
             paragraph(mut v, "text", "$$ $command", Ink { size: 12.5, color: c.foreground, face: MONO })

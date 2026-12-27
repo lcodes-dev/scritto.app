@@ -42,7 +42,7 @@ fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage,
     wrapped(mut v, "files", widths, room, 6.0) { mut v, i =>
         if i == names.len() { button(mut v, look, "all", "Download all", ButtonParts { look: .Quiet, name: "Download all as a zip file" }, .InConversation(.DownloadAll(message.message_id.clone()))) }
         else {
-            let style = v.style(ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.card, c.hover)), border: .Some(c.border), hover_border: .Some(c.ring), border_w: 1.0, radius: RADIUS })
+            let style = v.style(ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.card, c.hover)), border: .Some(c.border), hover_border: .Some(c.ring), border_w: 1.0, radius: c.corner(RADIUS) })
             v.row_at("file", i, ui.Box { w: .Hug, gap: 6.0, align: .Center, pad: ui.Insets { left: 5.0, right: 9.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
                 file_badge(mut v, look, "kind", names[i], 20.0)
                 words_up_to(mut v, "name", names[i], ink, 219.0 - ends[i])
@@ -60,7 +60,7 @@ fn attachment_pills(mut v: ui.View<Msg>, look: Look, message: core.ConversationM
     let names = message.attachment_names
     v.row("files", ui.Box { gap: 4.0, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 4.0, bottom: 0.0 } }) { mut v =>
         for i in 0..std.num.min(names.len(), 3u64) {
-            let style = v.style(ui.Style { bg: .Some(c.background), border: .Some(c.border), hover_border: .Some(c.ring), border_w: 1.0, radius: 11.0 })
+            let style = v.style(ui.Style { bg: .Some(c.background), border: .Some(c.border), hover_border: .Some(c.ring), border_w: 1.0, radius: c.corner(11.0) })
             v.row_at("file", i, ui.Box { w: .Hug, gap: 4.0, align: .Center, pad: ui.Insets { left: 3.0, right: 9.0, top: 3.0, bottom: 3.0 }, style }) { mut v =>
                 file_badge(mut v, look, "kind", names[i], 15.0)
                 words_up_to(mut v, "name", names[i], Ink { size: 11.5, color: c.foreground, face: MEDIUM }, 159.0)

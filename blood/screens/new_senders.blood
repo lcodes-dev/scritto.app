@@ -16,14 +16,19 @@ fn new_senders(mut v: ui.View<Msg>, s: State) {
                     }
                     return
                 }
-                let track = v.style(ui.Style { bg: .Some(c.border), radius: 2.0 })
-                let done = v.style(ui.Style { bg: .Some(c.primary), radius: 2.0 })
+                let track = v.style(ui.Style { bg: .Some(c.border), radius: c.corner(2.0) })
+                let done = v.style(ui.Style { bg: .Some(c.primary), radius: c.corner(2.0) })
                 let width = column_width(mut v) * s.senders_decided.to_f32() / total.to_f32()
-                v.row("progress", ui.Box { h: .Fixed { pt: 4.0 }, style: track }) { mut v => v.rect("done", ui.Box { w: .Fixed { pt: width }, h: .Fill, style: done }) }
+                if c.is_blood {
+                    v.stack("progress", ui.Box { h: .Fixed { pt: 12.0 } }) { mut v =>
+                        hatching(mut v, "hatching", column_width(mut v), 12.0, 5.0, c.faint)
+                        v.stack("done", ui.Box { w: .Fixed { pt: width }, h: .Fill }) { mut v => print_stamp(mut v, width, 12.0, c.primary) }
+                    }
+                } else { v.row("progress", ui.Box { h: .Fixed { pt: 4.0 }, style: track }) { mut v => v.rect("done", ui.Box { w: .Fixed { pt: width }, h: .Fill, style: done }) } }
                 gap(mut v, "under", 16.0)
                 sender_to_decide(mut v, look, senders[0])
                 if senders.len() > 1 {
-                    v.row("label", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 24.0, bottom: 8.0 } }) { mut v => words(mut v, "text", "Up next", Ink { size: 14.0, color: c.foreground, face: SEMIBOLD }) }
+                    v.row("label", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 24.0, bottom: 8.0 } }) { mut v => words(mut v, "text", c.caps("Up next"), Ink { size: 14.0, color: c.foreground, face: SEMIBOLD }) }
                     card(mut v, look, "waiting", CARD_RADIUS) { mut v => for i in 1..senders.len() { waiting_sender(mut v, look, senders[i]) } }
                 }
             }
@@ -38,7 +43,7 @@ fn new_senders(mut v: ui.View<Msg>, s: State) {
 fn waiting_sender(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
     let c = look.colors
     v.row(sender.sender_address, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
-        avatar(mut v, "avatar", sender.sender_name, 24.0)
+        avatar(mut v, c, "avatar", sender.sender_name, 24.0)
         v.row("words", ui.Box { gap: 8.0 }) { mut v =>
             words(mut v, "name", sender.sender_name, Ink { size: 13.0, color: c.foreground })
             words_filling(mut v, "subject", sender.subject, Ink { size: 13.0, color: c.muted_foreground })
@@ -55,13 +60,13 @@ fn sender_to_decide(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
     for part in address.split("@") { domain = part.clone() }
     card(mut v, look, "sender", CARD_RADIUS) { mut v =>
         v.row("who", ui.Box { gap: 14.0, align: .Center, pad: ui.Insets.xy(20.0, 16.0) }) { mut v =>
-            avatar(mut v, "avatar", sender.sender_name, 40.0)
+            avatar(mut v, c, "avatar", sender.sender_name, 40.0)
             v.col("words", ui.Box { gap: 2.0 }) { mut v =>
                 words_filling(mut v, "name", sender.sender_name, Ink { size: 17.0, color: c.foreground, face: SEMIBOLD })
                 words_filling(mut v, "address", address, Ink { size: 12.5, color: c.muted_foreground })
             }
             if sender.tag != "" {
-                let tag = v.style(ui.Style { bg: .Some(c.ok_soft), radius: 5.0 })
+                let tag = v.style(ui.Style { bg: .Some(c.ok_soft), radius: c.corner(5.0) })
                 v.row("tag", ui.Box { w: .Hug, pad: ui.Insets.xy(8.0, 2.0), style: tag }) { mut v => words(mut v, "text", sender.tag, Ink { size: 12.0, color: c.ok }) }
             }
         }

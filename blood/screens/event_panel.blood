@@ -106,7 +106,7 @@ fn event_fields(mut v: ui.View<Msg>, s: State, open: OpenEvent, pane: ui.Id) {
     let c = look.colors
     let event = open.detail
     event_chips(mut v, s, open)
-    let place = v.style(row_style(c.card, c.hover, RADIUS))
+    let place = v.style(row_style(c.card, c.hover, c.corner(RADIUS)))
     v.row("place", ui.Box { h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: place }) { mut v =>
         icon(mut v, look, "icon", "place", 15.0, c.faint)
         field_input(mut v, look, "typed", "Add a place or video link", open.place, FieldLook { size: 14.0, height: 28.0 }, .Place)
@@ -210,7 +210,7 @@ fn read_only_event(mut v: ui.View<Msg>, look: Look, event: core.EventDetail) {
 fn meeting_row(mut v: ui.View<Msg>, look: Look, event: core.EventDetail) {
     let .Some(address) = event.join_address else { return }
     let c = look.colors
-    let style = bordered(mut v, tint(c.card, c.primary.with_alpha(0.07)), tint(c.card, c.primary.with_alpha(0.14 + 0.07)), 10.0)
+    let style = bordered(mut v, tint(c.card, c.primary.with_alpha(0.07)), tint(c.card, c.primary.with_alpha(0.14 + 0.07)), c.corner(10.0))
     v.row("meeting", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets { left: 13.0, right: 9.0, top: 9.0, bottom: 9.0 }, style }) { mut v =>
         icon(mut v, look, "icon", "join", 15.0, c.primary)
         v.col("words", ui.Box { gap: 1.0 }) { mut v =>
@@ -223,9 +223,9 @@ fn meeting_row(mut v: ui.View<Msg>, look: Look, event: core.EventDetail) {
 
 /// The email the event was made from. A press opens it.
 fn source_email_card(mut v: ui.View<Msg>, c: Palette, email: core.SourceEmail) {
-    let style = v.style(ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.background, c.hover)), border: .Some(c.border), border_w: 1.0, radius: RADIUS })
+    let style = v.style(ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.background, c.hover)), border: .Some(c.border), border_w: 1.0, radius: c.corner(RADIUS) })
     v.row("email", ui.Box { gap: 10.0, pad: ui.Insets.all(11.0), style }) { mut v =>
-        avatar(mut v, "avatar", email.sender_name, 28.0)
+        avatar(mut v, c, "avatar", email.sender_name, 28.0)
         v.col("words", ui.Box { gap: 2.0 }) { mut v =>
             v.row("who", ui.Box { gap: 8.0 }) { mut v =>
                 words_filling(mut v, "sender", email.sender_name, Ink { size: 13.0, color: c.foreground, face: SEMIBOLD })

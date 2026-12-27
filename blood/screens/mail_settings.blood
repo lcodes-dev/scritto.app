@@ -65,7 +65,7 @@ fn new_rule(mut v: ui.View<Msg>, s: State) {
     let add_width = v.measure_text("Add rule", ui.Font.sized(13.0, MEDIUM)) + 20.0
     let room = column_width(mut v) - 26.0
     // Not a card, which would cut off the menus.
-    let style = bordered(mut v, c.card, c.border, 12.0)
+    let style = bordered(mut v, c.card, c.border, c.corner(12.0))
     v.col("new rule", ui.Box { style }) { mut v =>
         v.row("sentence", ui.Box { gap: 8.0, align: .End, pad: ui.Insets.all(13.0) }) { mut v =>
             v.col("words", ui.Box {}) { mut v =>
@@ -89,7 +89,7 @@ fn new_rule(mut v: ui.View<Msg>, s: State) {
 fn rule_choice(mut v: ui.View<Msg>, s: State, label: str, chosen: u64, opens: Menu, choices: [core.Choice], choose: |u64| -> SettingsMsg) {
     let look = s.look
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.background), border: .Some(c.border), border_w: 1.0, hover_bg: .Some(tint(c.background, c.hover)), radius: RADIUS })
+    let style = v.style(ui.Style { bg: .Some(c.background), border: .Some(c.border), border_w: 1.0, hover_bg: .Some(tint(c.background, c.hover)), radius: c.corner(RADIUS) })
     v.row(label, ui.Box { w: .Hug }) { mut v =>
         if s.menu == opens {
             menu(mut v, look, "menu", MenuPlace { width: 200.0, down: 36.0 }) { mut v => for i in 0..choices.len() { menu_row(mut v, look, choices[i].name, "", .InSettings(choose(i))) } }
@@ -165,7 +165,7 @@ fn address_form(mut v: ui.View<Msg>, look: Look, f: AddressForm, ix: u8, is_acco
     v.col(f.address.id, ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
         words_filling(mut v, "address", f.address.email_address, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
         field_box(mut v, look, "name", "Your name, as people see it", f.name, 13.0, .Fill, c.border, .AddressName(ix)) { mut _v => }
-        let style = bordered(mut v, c.background, c.border, RADIUS)
+        let style = bordered(mut v, c.background, c.border, c.corner(RADIUS))
         v.row("signature", ui.Box { pad: ui.Insets.xy(9.0, 7.0), style }) { mut v => f.signature.draw(mut v, "text", ui.Id.root(), { act => .InSettings(.InSignature(ix, act.clone())) }) }
         v.row("answers", ui.Box { gap: 8.0, justify: .End }) { mut v =>
             if !is_accounts_own { button(mut v, look, "remove", "Remove", ButtonParts { look: .Quiet }, .InSettings(.RemoveAddress(f.address.id.clone()))) }

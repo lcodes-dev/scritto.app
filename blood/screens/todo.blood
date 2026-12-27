@@ -47,7 +47,7 @@ fn todo_page(mut v: ui.View<Msg>, s: State) {
     v.col("todo", ui.Box { h: .Fill }) { mut v =>
         page_header_with_tools(mut v, s, "To-do", if overdue > 0 { "${screen.open_count} open · $overdue overdue" } else { "${screen.open_count} open" }) { mut v =>
             if screen.lists.len() > 0 {
-                v.row("lists", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                v.row("lists", ui.Box { w: .Hug, gap: if look.colors.is_blood { TAB_GAP } else { 4.0 } }) { mut v =>
                     list_chip(mut v, look, "All", screen.open_count, s.todo.list_id is .None, "", .InTodo(.ChooseList(.None)))
                     for list in screen.lists { list_chip(mut v, look, list.name, list.open_count.to_u64(), s.todo.list_id == .Some(list.list_id.clone()), list.colour, .InTodo(.ChooseList(.Some(list.list_id.clone())))) }
                 }
@@ -76,7 +76,8 @@ fn ticked(todo_id: str, is_done: bool) -> Action { if is_done { .MarkTodoNotDone
 /// A list's name and how many open to-dos it has. A press shows only those.
 fn list_chip(mut v: ui.View<Msg>, look: Look, name: str, count: u64, is_chosen: bool, colour: str, move msg: Msg) {
     let c = look.colors
-    let base = row_style(c.background, c.hover, 14.0)
+    if c.is_blood { return tab(mut v, c, "$name $count", is_chosen, move msg) }
+    let base = row_style(c.background, c.hover, c.corner(14.0))
     let chosen = tint(c.background, c.selected)
     let style = v.style(if is_chosen { ui.Style { bg: .Some(chosen), hover_bg: .Some(chosen), ..base } } else { base })
     v.row("list $name", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
@@ -124,7 +125,7 @@ fn add_todo_field(mut v: ui.View<Msg>, look: Look, page: TodoPage) {
 
 fn meaning_chip(mut v: ui.View<Msg>, look: Look, name: str, label: str) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.primary_soft), radius: 6.0 })
+    let style = v.style(ui.Style { bg: .Some(c.primary_soft), radius: c.corner(6.0) })
     v.row(name, ui.Box { w: .Hug, align: .Center, gap: 4.0, pad: ui.Insets.xy(6.0, 2.0), style }) { mut v =>
         icon(mut v, look, "icon", name, 12.0, c.primary)
         words(mut v, "label", label, Ink { size: 12.0, color: c.primary_soft_foreground, face: MEDIUM })

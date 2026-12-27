@@ -24,7 +24,7 @@ fn list_column(mut v: ui.View<Msg>, inside: |mut ui.View<Msg>, ui.Id| -> ()) {
 @inline
 fn wide_field(mut v: ui.View<Msg>, look: Look, icon_name: str, icon_size: f32, hint: str, typed: ui.TextField, name: FieldName, move enter: Msg, after: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
-    let style = bordered(mut v, c.muted, c.border, CARD_RADIUS)
+    let style = bordered(mut v, c.muted, c.border, c.corner(CARD_RADIUS))
     v.row("field", ui.Box { h: .Fixed { pt: 44.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(17.0, 0.0), style }) { mut v =>
         icon(mut v, look, "icon", icon_name, icon_size, c.faint)
         field_input(mut v, look, "typed", hint, typed, FieldLook { size: 13.5, height: 32.0 }, name)
@@ -37,7 +37,7 @@ fn wide_field(mut v: ui.View<Msg>, look: Look, icon_name: str, icon_size: f32, h
 fn counted_title(mut v: ui.View<Msg>, c: Palette, title: str, count: u64, color: ui.Color, note: str) {
     let side = 4.0 + OPEN_CARD_REACH
     v.row("label $title", ui.Box { gap: 6.0, pad: ui.Insets { left: side, right: side, top: 24.0, bottom: 8.0 } }) { mut v =>
-        words(mut v, "title", title, Ink { size: 13.0, color, face: MEDIUM })
+        words(mut v, "title", c.caps(title), Ink { size: 13.0, color, face: MEDIUM })
         v.describe_heading()
         words_filling(mut v, "count", "$count", Ink { size: 13.0, color: c.faint })
         if note != "" { words(mut v, "note", note, Ink { size: 12.0, color: c.faint }) }
@@ -49,7 +49,7 @@ fn counted_title(mut v: ui.View<Msg>, c: Palette, title: str, count: u64, color:
 fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_quiet: bool, row: |mut ui.View<Msg>, u64| -> ()) {
     if from >= to { return }
     let style = v.style(ui.Style {
-        bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true
+        bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(LIST_RADIUS), clip_children: true
         opacity: if is_quiet { faded_opacity(c, 0.6) } else { 1.0 }, group_opacity: is_quiet
     })
     beside_open_card(mut v, key) { mut v =>
@@ -65,6 +65,6 @@ fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_q
 /// The card of the open item.
 @inline
 fn open_card(mut v: ui.View<Msg>, c: Palette, key: str, pad: ui.Insets, gap: f32, inside: |mut ui.View<Msg>| -> ()) {
-    let style = v.style(ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: CARD_RADIUS, shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 })
+    let style = v.style(ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: c.corner(CARD_RADIUS), shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 })
     v.col(key, ui.Box { gap, pad, style }) { mut v => inside(mut v) }
 }

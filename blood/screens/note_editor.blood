@@ -53,7 +53,7 @@ fn open_note(mut v: ui.View<Msg>, s: State, pane: ui.Id) {
 /// One thing the note belongs to. A press opens it.
 fn linked_part(mut v: ui.View<Msg>, look: Look, name: str, title: str, move msg: Msg) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(tint(c.control, c.selected)), radius: 14.0 })
+    let style = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(tint(c.control, c.selected)), radius: c.corner(14.0) })
     v.row(title, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
         icon(mut v, look, "icon", name, 13.0, c.muted_foreground)
         words(mut v, "title", title, Ink { size: 12.5, color: c.foreground })
@@ -65,7 +65,7 @@ fn linked_part(mut v: ui.View<Msg>, look: Look, name: str, title: str, move msg:
 fn follow_up_strip(mut v: ui.View<Msg>, look: Look, email: core.SourceEmail) {
     let c = look.colors
     let first_name = email.sender_name.split(" ")[0]
-    let style = bordered(mut v, c.card, c.border, CARD_RADIUS)
+    let style = bordered(mut v, c.card, c.border, c.corner(CARD_RADIUS))
     v.row("strip", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(17.0, 11.0), style }) { mut v =>
         icon(mut v, look, "icon", "sparkle", 15.0, c.foreground)
         v.row("words", ui.Box { gap: 4.0 }) { mut v =>

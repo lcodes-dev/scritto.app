@@ -1,254 +1,99 @@
-/// The moving ink of the two Blood themes: a pool at the foot of the sidebar, and a splash where the person presses.
-/// Both are printed in staggered dots, as the drawings on blood-lang.org are.
+/// The ink that moves in the two Blood themes: a ring of dots where the person presses, and drops that fly off when
+/// something is done.
 ///
-/// The ink moves only after something happened, and rests within seconds: a window nobody touches isn't drawn again.
+/// The ink moves only after something happened, and rests within a second: a window nobody touches isn't drawn again.
 namespace screens
 
 /// The ink that moves now. Times are in milliseconds.
 pub struct BloodInk {
     now: u64 = 0
-    /// How far the swell of the pool has drifted. It goes on only while the pool is stirred, so the pool never jumps.
-    drift: f32 = 0.0
     splashes: Vec<Splash> = []
-    waves: Vec<Wave> = []
-    /// When each falling drop let go.
-    drops: Vec<u64> = []
-    /// Drops that are to fall, one for each thing that was done.
-    waiting: u64 = 0
-    /// Since when the pool fills. `.None` when it is about to.
-    poured: Option<u64> = .Some(0)
+    /// Whether something was done, for which drops fly from the last press.
+    spatters: bool = false
     pressed: ui.Id = ui.Id.none()
-    unread: Option<i64> = .None
 }
 
 @derive(Copy)
-struct Splash { x: f32, y: f32, at: u64 }
+struct Splash { x: f32, y: f32, at: u64, has_drops: bool = false }
 
-/// A wave that spreads in the pool from `x`, as a part of its width.
-@derive(Copy)
-struct Wave { x: f32, height: f32, at: u64 }
-
-const SPLASH_LASTS: u64 = 520
-const WAVE_LASTS: u64 = 2800
-const DROP_FALLS: u64 = 460
-const POUR_LASTS: u64 = 1100
-/// Where in the pool a drop falls, as a part of its width.
-const DROP_X: f32 = 0.5
-/// A drop makes a wave as high as this, and a press this part of it.
-const DROP_WAVE: f32 = 11.0
-const PRESS_WAVE: f32 = 0.35
+const SPLASH_LASTS: u64 = 640
 /// Something else has to happen before more ink moves than this.
 const MOST_AT_ONCE: u64 = 6
-
-const POOL_HEIGHT: f32 = 168.0
-/// How deep the pool is when it rests.
-const POOL_DEPTH: f32 = 84.0
 /// Between the middles of two dots.
-const POOL_DOTS: f32 = 3.0
-const SPLASH_DOTS: f32 = 4.0
-const SPLASH_REACH: f32 = 46.0
+const SPLASH_DOTS: f32 = 3.0
+const SPLASH_REACH: f32 = 34.0
+const DROPS: u64 = 16
 
-pub fn Theme.is_blood(theme: Theme) -> bool { theme == .BloodLight || theme == .BloodDark }
-
-/// How much of something that began `at` and lasts `lasts` is over, from 0 to 1.
-fn BloodInk.part(b: BloodInk, at: u64, lasts: u64) -> f32 { std.num.min((b.now - std.num.min(at, b.now)).to_f32() / lasts.to_f32(), 1.0) }
-
-/// How full the pool is, from 0 to 1.
-fn BloodInk.fullness(b: BloodInk) -> f32 {
-    let left = 1.0 - b.part(b.poured ?? b.now, POUR_LASTS)
-    1.0 - left * left * left
-}
-
-fn BloodInk.is_moving(b: BloodInk) -> bool { b.fullness() < 1.0 || !b.splashes.is_empty() || !b.waves.is_empty() || !b.drops.is_empty() }
-
-fn BloodInk.stir(mut b: BloodInk, x: f32, height: f32) { if b.waves.len() < MOST_AT_ONCE { b.waves.push(Wave { x, height, at: b.now }) } }
+/// How much of a splash is over, from 0 to 1.
+fn BloodInk.part(b: BloodInk, splash: Splash) -> f32 { std.num.min((b.now - std.num.min(splash.at, b.now)).to_f32() / SPLASH_LASTS.to_f32(), 1.0) }
 
 /// Moves the ink on to `now`, and says whether the window has to be drawn again.
 fn BloodInk.advance(mut b: BloodInk, now: u64) -> bool {
-    let was_moving = b.is_moving()
-    let passed = if was_moving { std.num.min(now - std.num.min(b.now, now), 50) } else { 0 }
+    let was_moving = !b.splashes.is_empty()
     b.now = now
-    b.drift += passed.to_f32() * 0.0016 * b.unrest()
-    if b.poured is .None {
-        b.poured = .Some(now)
-        b.stir(0.0, DROP_WAVE)
-    }
-    if b.waiting > 0 && b.drops.len() < MOST_AT_ONCE { b.drops.push(now) }
-    b.waiting = 0
-    for at in b.drops { if now - at >= DROP_FALLS { b.stir(DROP_X, DROP_WAVE) } }
-    b.drops.retain { at => now - at < DROP_FALLS }
+    if b.spatters && was_moving { b.splashes[b.splashes.len() - 1].has_drops = true }
+    b.spatters = false
     b.splashes.retain { splash => now - splash.at < SPLASH_LASTS }
-    b.waves.retain { wave => now - wave.at < WAVE_LASTS }
-    was_moving || b.is_moving()
+    was_moving
 }
 
-/// How much the pool still moves, from 0 to 1.
-fn BloodInk.unrest(b: BloodInk) -> f32 {
-    let most: f32 = 0.0
-    for wave in b.waves { most = std.num.max(most, 1.0 - b.part(wave.at, WAVE_LASTS)) }
-    most
-}
-
-/// How far the ink stands above its rest at `x`, a part of the pool's width `width`.
-fn BloodInk.level(b: BloodInk, x: f32, width: f32) -> f32 {
-    let level = 2.6 * std.f32.sin(x * 5.2 + b.drift) + 1.4 * std.f32.sin(x * 11.0 - b.drift * 1.7 + 1.0)
-    for wave in b.waves {
-        let over = b.part(wave.at, WAVE_LASTS)
-        let seconds = over * WAVE_LASTS.to_f32() / 1000.0
-        let away = std.f32.abs(x - wave.x) * width
-        // The wave has reached this far.
-        let front = std.num.clamp<f32>((seconds * 190.0 - away) / 24.0 + 1.0, 0.0, 1.0)
-        level += wave.height * front * (1.0 - over) * std.f32.exp(-1.6 * seconds - away / 130.0) * std.f32.cos(away * 0.085 - seconds * 13.0)
-    }
-    level
-}
-
-/// Follows what the person does and what comes in. Returns whether the window has to be drawn again.
+/// Follows what the person does. Returns whether the window has to be drawn again.
 fn State.move_blood(mut s: State, scene: ui.Scene<Msg>) -> bool {
-    if !s.look.theme.is_blood() { return false }
-    let unread = s.sidebar.unread_conversations_in_inbox
-    if s.blood.unread is .Some(before) && unread > before { s.blood.waiting = 1 }
-    s.blood.unread = .Some(unread)
+    if !s.look.colors.is_blood { return false }
     let is_moving = s.blood.advance(std.perf.now_ns() / 1_000_000)
     let pressed = scene.pressed()
     if pressed == s.blood.pressed { return is_moving }
     s.blood.pressed = pressed
-    if pressed == ui.Id.none() { return is_moving }
+    if pressed == ui.Id.none() || s.blood.splashes.len() == MOST_AT_ONCE { return is_moving }
     let (x, y) = scene.pointer_at()
-    if s.blood.splashes.len() < MOST_AT_ONCE { s.blood.splashes.push(Splash { x, y, at: s.blood.now }) }
-    s.blood.stir(std.num.min(x / SIDEBAR_WIDTH, 1.0), DROP_WAVE * PRESS_WAVE)
+    s.blood.splashes.push(Splash { x, y, at: s.blood.now })
     true
 }
 
-/// The three inks things are printed in: in the shade, plain, and where the light falls.
-fn blood_inks(c: Palette) -> [ui.Color; 3] {
-    if c.is_dark { [ui.Color.from_rgb(0xA31429, 1.0), c.primary, ui.Color.from_rgb(0xFF9AA8, 1.0)] } else { [ui.Color.from_rgb(0x8E1024, 1.0), c.primary, ui.Color.from_rgb(0xF0697E, 1.0)] }
-}
-
-/// A square dot that covers `amount` of its place, from 0 to 1.
-fn ink_dot(mut v: ui.View<Msg>, x: f32, y: f32, place: f32, amount: f32, fill: ui.Color) {
-    if amount < 0.02 { return }
-    let size = place * std.f32.sqrt(std.num.min(amount, 1.0))
-    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - size / 2.0, y - size / 2.0, size, size), fill })
-}
-
-/// How far every other row of dots is moved to the side.
-fn stagger(row: u64, place: f32) -> f32 { if row % 2 == 0 { place * 0.25 } else { place * 0.75 } }
-
-/// Prints a pool `depth` points deep at the foot of the open box: solid at its surface, and thinner further down.
-fn print_pool(mut v: ui.View<Msg>, c: Palette, b: BloodInk, width: f32, height: f32, depth: f32, place: f32) {
-    let inks = blood_inks(c)
-    for column in 0..(width / place).to_u64() {
-        let left = column.to_f32() * place
-        let x = left / width
-        let surface = height - depth - b.level(x, width) * std.num.min(depth / POOL_DEPTH, 1.0)
-        // The light comes from the left, and falls on the side of a wave that rises to the right.
-        let slope = if b.waves.is_empty() { 0.0 } else { (b.level(x + 0.02, width) - b.level(x, width)) / (0.02 * width) }
-        let glint = if slope > 0.12 { std.num.min(slope * 24.0, 10.0) } else { 0.0 }
-        let first = (std.num.max(surface, 0.0) / place).to_u64()
-        for row in first..(height / place).to_u64() {
-            let y = (row.to_f32() + 0.5) * place
-            let deep = y - surface
-            let thinned = std.num.max(1.0 - std.num.max(deep, 0.0) / std.num.max(depth, 1.0), 0.0)
-            // The uppermost dots are as large as the part of them that is under the surface.
-            let wet = std.num.clamp<f32>(deep / place + 0.5, 0.0, 1.0)
-            let fill = if deep < glint { inks[2] } else if thinned > 0.5 { inks[1] } else { inks[0] }
-            ink_dot(mut v, left + stagger(row, place), y, place, wet * 1.1 * thinned * thinned, fill)
-        }
-    }
-}
-
-/// How bright a drop of ink is at a place in it, from -1 to 1 each way with its tip at the top. `.None` is outside.
-fn drop_light(x: f32, y: f32) -> Option<f32> {
-    // A round belly, and a tip that gets narrower up to the top.
-    let half = if y > 0.1 { let from_middle = (y - 0.3) / 0.7; 0.7 * std.f32.sqrt(std.num.max(1.0 - from_middle * from_middle, 0.0)) } else { 0.67 * std.f32.pow(std.num.max((y + 1.0) / 1.1, 0.0), 1.25) }
-    if std.f32.abs(x) >= half { return .None }
-    let from_glint = (x + 0.24) * (x + 0.24) + (y - 0.12) * (y - 0.12)
-    .Some(std.num.clamp<f32>(1.0 - from_glint * 0.9, 0.2, 1.0))
-}
-
-/// Prints a drop whose middle is at `x` and `y`, and which is `size` points from its middle to its tip.
-fn print_drop(mut v: ui.View<Msg>, c: Palette, x: f32, y: f32, size: f32, place: f32) {
-    let inks = blood_inks(c)
-    let across = (size * 2.0 / place).to_u64()
-    for row in 0..across {
-        for column in 0..across {
-            let (left, top) = (column.to_f32() * place - size + stagger(row, place), (row.to_f32() + 0.5) * place - size)
-            if drop_light(left / size, top / size) is .Some(light) { ink_dot(mut v, x + left, y + top, place, light, if light > 0.93 { inks[2] } else if light > 0.5 { inks[1] } else { inks[0] }) }
-        }
-    }
-}
-
-/// The pool, in the room left between the accounts and the foot of the sidebar. A drop falls in it when something is
-/// done, or when mail comes in.
-fn blood_pool(mut v: ui.View<Msg>, look: Look, b: BloodInk) {
-    let width = v.width() - page_width(mut v) - 1.0
-    let clipped = v.style(ui.Style { clip_children: true })
-    v.col("middle", ui.Box { h: .Fill, justify: .End, style: clipped }) { mut v =>
-        v.stack("pool", ui.Box { h: .Fixed { pt: POOL_HEIGHT } }) { mut v =>
-            print_pool(mut v, look.colors, b, width, POOL_HEIGHT, POOL_DEPTH * b.fullness(), POOL_DOTS)
-            for at in b.drops {
-                let fallen = b.part(at, DROP_FALLS)
-                print_drop(mut v, look.colors, DROP_X * width, fallen * fallen * (POOL_HEIGHT - POOL_DEPTH), 13.0, POOL_DOTS / 2.0)
-            }
-        }
-        v.decorative()
-    }
-}
-
-/// Rings of dots that spread from where the person pressed. Goes over the page and takes no presses.
-fn blood_splashes(mut v: ui.View<Msg>, look: Look, b: BloodInk) {
-    if !look.theme.is_blood() || b.splashes.is_empty() { return }
-    let inks = blood_inks(look.colors)
+/// The splashes, over the page. They take no presses.
+fn blood_splashes(mut v: ui.View<Msg>, c: Palette, b: BloodInk) {
+    if b.splashes.is_empty() { return }
     let cover = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(ui.Color.clear()) })
     v.stack("splashes", ui.Box { h: .Fill, style: cover }) { mut v =>
         for splash in b.splashes {
-            let over = b.part(splash.at, SPLASH_LASTS)
-            let ring = SPLASH_REACH * (1.0 - (1.0 - over) * (1.0 - over))
-            let across = (SPLASH_REACH * 2.0 / SPLASH_DOTS).to_u64() + 2
-            for row in 0..across {
-                for column in 0..across {
-                    let (left, top) = (column.to_f32() * SPLASH_DOTS - SPLASH_REACH + stagger(row, SPLASH_DOTS), row.to_f32() * SPLASH_DOTS - SPLASH_REACH)
-                    let off = (std.f32.sqrt(left * left + top * top) - ring) / 7.0
-                    ink_dot(mut v, splash.x + left, splash.y + top, SPLASH_DOTS, (1.0 - off * off) * (1.0 - over) * 0.8, if over < 0.25 { inks[2] } else { inks[1] })
-                }
-            }
+            print_splash(mut v, splash, b.part(splash), c.primary)
+            if splash.has_drops { print_spatter(mut v, splash, b.part(splash), c.primary) }
         }
     }
     v.decorative()
 }
 
-/// Bites small pieces out of the upper and lower edge of the open box, so that it looks stamped.
-fn stamped_edges(mut v: ui.View<Msg>, under: ui.Color, width: f32, height: f32) {
-    let piece: f32 = 2.0
-    for i in 0..(width / piece).to_u64() + 1 {
-        let x = i.to_f32() * piece
-        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, 0.0, piece, bite(x)), fill: under })
-        let below = bite(x + 400.0)
-        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x, height - below, piece, below), fill: under })
+/// A ring of dots that gets wider and thinner.
+fn print_splash(mut v: ui.View<Msg>, splash: Splash, over: f32, ink: ui.Color) {
+    let ring = SPLASH_REACH * (1.0 - (1.0 - over) * (1.0 - over))
+    let across = (SPLASH_REACH * 2.0 / SPLASH_DOTS).to_u64() + 2
+    for row in 0..across {
+        for column in 0..across {
+            let (left, top) = ((column.to_f32() + if row % 2 == 0 { 0.0 } else { 0.5 }) * SPLASH_DOTS - SPLASH_REACH, row.to_f32() * SPLASH_DOTS - SPLASH_REACH)
+            let off = (std.f32.sqrt(left * left + top * top) - ring) / 5.0
+            let amount = (1.0 - off * off) * (1.0 - over)
+            if amount < 0.03 { continue }
+            let size = SPLASH_DOTS * std.f32.sqrt(amount)
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(splash.x + left - size / 2.0, splash.y + top - size / 2.0, size, size), fill: ink })
+        }
     }
 }
 
-/// How much of a stamp's edge is missing at `x`: never the same over its length, and always the same at one place.
-fn bite(x: f32) -> f32 { std.num.max(0.7 + 0.8 * std.f32.sin(x * 0.17) + 0.6 * std.f32.sin(x * 0.61 + 2.0) + 0.5 * std.f32.sin(x * 1.37), 0.0) }
-
-test "the ink moves after a drop, and then rests" {
-    let b = BloodInk { now: 1000, waiting: 1 }
-    assert b.advance(1000) && b.drops.len() == 1
-    assert b.advance(1000 + DROP_FALLS) && b.drops.is_empty() && b.waves.len() == 1
-    let _ = b.advance(1000 + DROP_FALLS + WAVE_LASTS)
-    assert !b.is_moving() && !b.advance(9000)
+/// Drops that fly to all sides, slow down, sink and dry up.
+fn print_spatter(mut v: ui.View<Msg>, splash: Splash, over: f32, ink: ui.Color) {
+    let gone = 1.0 - (1.0 - over) * (1.0 - over) * (1.0 - over)
+    for i in 0..DROPS {
+        let turn = (i.to_f32() + scattered(i + splash.at)) / DROPS.to_f32() * 6.2832
+        let far = 22.0 + 70.0 * scattered(i + splash.at + 50)
+        let size = (2.5 + 6.0 * scattered(i + splash.at + 90)) * (1.0 - over * over)
+        let (x, y) = (splash.x + std.f32.cos(turn) * far * gone, splash.y + std.f32.sin(turn) * far * gone * 0.8 + 26.0 * over * over)
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - size / 2.0, y - size / 2.0, size, size), fill: ink, radius: size / 2.0 })
+    }
 }
 
-test "the pool fills when a Blood theme is chosen" {
-    let b = BloodInk { poured: .None }
-    assert b.advance(5000) && b.fullness() == 0.0
-    assert b.advance(5000 + POUR_LASTS / 2) && b.fullness() > 0.5
-    let _ = b.advance(5000 + POUR_LASTS)
-    assert b.fullness() == 1.0
-}
-
-test "a drop has a tip at the top and a round belly" {
-    assert drop_light(0.0, 0.3) is .Some(_) && drop_light(0.6, 0.3) is .Some(_)
-    assert drop_light(0.3, -0.7) is .None && drop_light(0.0, 1.1) is .None
+test "drops fly from the last press when something was done, and then the ink rests" {
+    let b = BloodInk { now: 1000, splashes: [Splash { x: 5.0, y: 5.0, at: 1000 }], spatters: true }
+    assert b.advance(1016) && b.splashes[0].has_drops
+    let _ = b.advance(1000 + SPLASH_LASTS)
+    assert b.splashes.is_empty() && !b.advance(9000)
 }

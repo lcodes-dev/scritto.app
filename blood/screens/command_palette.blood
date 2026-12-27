@@ -224,10 +224,10 @@ fn palette_keys(mut v: ui.View<Msg>) {
 
 fn palette_row(mut v: ui.View<Msg>, look: Look, row: PaletteRow, is_chosen: bool) {
     let c = look.colors
-    let base = row_style(c.card, c.hover, RADIUS)
+    let base = row_style(c.card, c.hover, c.corner(RADIUS))
     let style = v.style(if is_chosen { ui.Style { bg: base.hover_bg, ..base } } else { base })
     v.row(row.id, ui.Box { h: .Fixed { pt: 40.0 }, gap: 12.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0), style }) { mut v =>
-        if row.person != "" { avatar(mut v, "avatar", row.person, 24.0) }
+        if row.person != "" { avatar(mut v, c, "avatar", row.person, 24.0) }
         if row.icon != "" { disc(mut v, "mark", 24.0, 6.0, c.muted) { mut v => icon(mut v, look, "icon", row.icon, 14.0, c.muted_foreground) } }
         words_up_to(mut v, "label", row.label, Ink { size: 14.0, color: c.foreground, face: MEDIUM }, (PALETTE_WIDTH - 42.0) * 0.6)
         words_filling(mut v, "detail", row.detail, Ink { size: 13.5, color: c.muted_foreground })
@@ -242,7 +242,7 @@ fn capture_card(mut v: ui.View<Msg>, look: Look, p: CommandPalette) {
     let c = look.colors
     let found = p.found
     let (_, kind, kind_icon) = CAPTURE_KINDS[p.kind]
-    let style = bordered(mut v, tint(c.card, c.muted.with_alpha(0.4)), c.border, 12.0)
+    let style = bordered(mut v, tint(c.card, c.muted.with_alpha(0.4)), c.border, c.corner(12.0))
     v.col("capture", ui.Box { pad: ui.Insets.xy(0.0, 4.0) }) { mut v =>
         v.col("card", ui.Box { gap: 12.0, pad: ui.Insets.all(17.0), style }) { mut v =>
             v.row("what", ui.Box { gap: 12.0 }) { mut v =>
@@ -250,7 +250,7 @@ fn capture_card(mut v: ui.View<Msg>, look: Look, p: CommandPalette) {
                 v.col("words", ui.Box { gap: 6.0 }) { mut v =>
                     paragraph(mut v, "title", core.capitalized(found.title), Ink { size: 16.0, color: c.foreground, face: SEMIBOLD })
                     if found.when_label != "" {
-                        let tag = bordered(mut v, c.card, c.border, 6.0)
+                        let tag = bordered(mut v, c.card, c.border, c.corner(6.0))
                         v.row("when", ui.Box { w: .Hug, gap: 6.0, align: .Center, pad: ui.Insets.xy(9.0, 3.0), style: tag }) { mut v =>
                             icon(mut v, look, "icon", "calendar", 13.0, c.muted_foreground)
                             words(mut v, "text", found.when_label, Ink { size: 12.5, color: c.foreground })
@@ -263,7 +263,7 @@ fn capture_card(mut v: ui.View<Msg>, look: Look, p: CommandPalette) {
             line(mut v, "line", c.border)
             v.row("answers", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 paragraph(mut v, "how", "Keep typing to change it, like “at 15”, “in 3 days” or “next week”", Ink { size: 12.5, color: c.muted_foreground })
-                let box = v.style(ui.Style { hover_bg: .Some(tint(c.card, c.hover)), bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: 6.0 })
+                let box = v.style(ui.Style { hover_bg: .Some(tint(c.card, c.hover)), bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(6.0) })
                 v.row("open", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(11.0, 0.0), style: box }) { mut v =>
                     words(mut v, "text", "Add and open", Ink { size: 12.5, color: c.foreground, face: MEDIUM })
                     key_cap(mut v, c, shortcut_text("Enter"))
@@ -271,8 +271,9 @@ fn capture_card(mut v: ui.View<Msg>, look: Look, p: CommandPalette) {
                 v.on_click(.InPalette(.Add { opens: true }))
                 v.describe_click_label("Add and open")
                 let label = "Add ${kind.lower()}"
-                let filled = v.style(ui.Style { bg: .Some(c.primary), hover_opacity: .Some(0.9), radius: 6.0 })
+                let filled = v.style(ui.Style { hover_opacity: .Some(0.9), radius: 6.0, ..button_box(c, .Primary, c.card) })
                 v.row("add", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: filled }) { mut v =>
+                    if c.is_blood { print_stamp(mut v, 20.0 + v.measure_text(label, ui.Font.sized(12.5, SEMIBOLD)), 28.0, c.primary) }
                     words(mut v, "text", label, Ink { size: 12.5, color: c.primary_foreground, face: SEMIBOLD })
                 }
                 v.on_click(.InPalette(.Add { opens: false }))
@@ -284,12 +285,16 @@ fn capture_card(mut v: ui.View<Msg>, look: Look, p: CommandPalette) {
 
 fn capture_kinds(mut v: ui.View<Msg>, look: Look, chosen: u64) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
-    v.row("kinds", ui.Box { w: .Hug, pad: ui.Insets.all(2.0), style }) { mut v =>
+    let style = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: RADIUS })
+    v.row("kinds", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style }) { mut v =>
         for i in 0..CAPTURE_KINDS.len() {
             let (_, name, icon_name) = CAPTURE_KINDS[i]
+            if c.is_blood {
+                tab(mut v, c, name, i == chosen, .InPalette(.ChooseKind(i)))
+                continue
+            }
             let color = if i == chosen { c.foreground } else { c.muted_foreground }
-            let box = v.style(segment_style(c.card, i == chosen))
+            let box = v.style(segment_style(c, c.card, i == chosen))
             v.row(name, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: box }) { mut v =>
                 icon(mut v, look, "icon", icon_name, 13.0, color)
                 words(mut v, "name", name, Ink { size: 12.5, color, face: if i == chosen { MEDIUM } else { REGULAR } })
@@ -319,7 +324,7 @@ fn palette_footer(mut v: ui.View<Msg>, c: Palette) {
 
 /// A key of the keyboard.
 fn key_cap(mut v: ui.View<Msg>, c: Palette, keys: str) {
-    let style = bordered(mut v, c.card, c.border, 4.0)
+    let style = bordered(mut v, c.card, c.border, c.corner(4.0))
     v.row("key $keys", ui.Box { w: .Hug, pad: ui.Insets.xy(7.0, 2.0), style }) { mut v => words(mut v, "text", keys, Ink { size: 11.0, color: c.muted_foreground, face: MONO }) }
 }
 

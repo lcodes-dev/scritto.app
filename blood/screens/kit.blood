@@ -1,8 +1,7 @@
 /// The controls every page is made of: text, buttons, cards, avatars. Sizes and colors are those of go/screens/kit.go.
 namespace screens
 
-/// The fonts, in the order `main` registers their files from `ui.FACE_USER` on.
-pub const FONT_FILES: [str; 5] = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "Newsreader-SemiBold"]
+/// The places of the fonts in the window. `Look.load_fonts` fills them.
 pub const REGULAR: u8 = 16
 pub const MEDIUM: u8 = 17
 pub const SEMIBOLD: u8 = 18
@@ -10,8 +9,6 @@ pub const BOLD: u8 = 19
 pub const HEADING: u8 = 20
 /// The system's font with letters of one width.
 pub const MONO: u8 = 21
-/// The files of the slanted fonts, from `ITALIC` on.
-pub const SLANTED_FILES: [str; 4] = ["Geist-Italic", "Geist-MediumItalic", "Geist-SemiBoldItalic", "Geist-BoldItalic"]
 pub const ITALIC: u8 = 22
 pub const MEDIUM_ITALIC: u8 = 23
 pub const SEMIBOLD_ITALIC: u8 = 24
@@ -19,10 +16,30 @@ pub const BOLD_ITALIC: u8 = 25
 /// Emoji, when the app comes with them.
 pub const EMOJI: u8 = 26
 
+/// The system's font for code. The Linux package brings its own, and emoji too.
+const LINUX_MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+const MAC_MONO: str = "/System/Library/Fonts/Menlo.ttc"
+
 const RADIUS: f32 = 8.0
 const CARD_RADIUS: f32 = 16.0
 /// The cards of a mail list.
 const LIST_RADIUS: f32 = 14.0
+
+/// Puts the theme's letters in the window when it has others. Returns whether the window has to be drawn again.
+fn Look.load_fonts(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    if look.fonts_shown == .Some(look.colors.is_blood) { return false }
+    look.fonts_shown = .Some(look.colors.is_blood)
+    let (family, heading): (str, str) = if look.colors.is_blood { ("OpenMono", "Anton-Stamped") } else { ("Geist", "Newsreader-SemiBold") }
+    for (face, file) in [
+        (REGULAR, "$family-Regular"), (MEDIUM, "$family-Medium"), (SEMIBOLD, "$family-SemiBold"), (BOLD, "$family-Bold"), (HEADING, heading)
+        (ITALIC, "$family-Italic"), (MEDIUM_ITALIC, "$family-MediumItalic"), (SEMIBOLD_ITALIC, "$family-SemiBoldItalic"), (BOLD_ITALIC, "$family-BoldItalic")
+    ] { let _ = sh.font(face, "${look.fonts}/$file.ttf", 0) }
+    if !(look.colors.is_blood && sh.font(MONO, "${look.fonts}/OpenMono-Regular.ttf", 0)) && !sh.font(MONO, "${look.fonts}/DejaVuSansMono.ttf", 0) {
+        let _ = sh.font(MONO, if std.os.macos() { MAC_MONO } else { LINUX_MONO }, 0)
+    }
+    let _ = sh.font(EMOJI, "${look.fonts}/NotoColorEmoji.ttf", 0)
+    true
+}
 
 /// How things look now: the theme's colors and the icons.
 pub struct Look {
@@ -31,6 +48,10 @@ pub struct Look {
     pub icons: Icons
     /// The senders' logos that are in the window, by their data address.
     pub logos: Map<str, ui.ImageId> = Map.new()
+    pub prints: Prints = Prints {}
+    /// The folder with the font files, and whether the letters in the window are those of a Blood theme.
+    pub fonts: str = "fonts"
+    pub fonts_shown: Option<bool> = .None
 }
 
 /// A text's size, color and font.
@@ -159,7 +180,7 @@ fn disc(mut v: ui.View<Msg>, key: str, size: f32, radius: f32, color: ui.Color, 
 
 /// The round colored mark in front of a reminder, or of an email that wasn't sent.
 fn kind_mark(mut v: ui.View<Msg>, look: Look, key: str, name: str, background: ui.Color, color: ui.Color) {
-    disc(mut v, key, 28.0, 14.0, background) { mut v => icon(mut v, look, "icon", name, 15.0, color) }
+    disc(mut v, key, 28.0, look.colors.corner(14.0), background) { mut v => icon(mut v, look, "icon", name, 15.0, color) }
 }
 
 const WHITE: ui.Color = ui.Color.srgb(255, 255, 255, 1.0)
@@ -178,23 +199,45 @@ fn initials(name: str) -> str {
     letters
 }
 
-/// A sender's initials on a color picked from their name.
-fn avatar(mut v: ui.View<Msg>, key: str, name: str, size: f32) {
+/// A sender's initials on a color picked from their name. A Blood theme prints them on red, wine, bone or grey.
+fn avatar(mut v: ui.View<Msg>, c: Palette, key: str, name: str, size: f32) {
     let sum: u64 = 0
     for c in name.chars() { sum += c.to_u64() }
+    if c.is_blood {
+        let (block, ink) = [(c.primary, c.primary_foreground), (ui.Color.from_rgb(0x7A1022, 1.0), WHITE), (c.foreground, c.background), (tint(c.card, c.foreground.with_alpha(0.22)), c.foreground)][sum % 4]
+        printed(mut v, key, size, size, block, sum % 97) { mut v => words(mut v, "initials", initials(name), Ink { size: size * 0.46, color: ink, face: BOLD }) }
+        return
+    }
     disc(mut v, key, size, size / 2.0, ui.Color.from_rgb(AVATAR_COLORS[sum % 8], 1.0)) { mut v =>
         words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: WHITE, face: SEMIBOLD })
     }
 }
 
+/// A stamp of `w` by `h` points, and what is in its middle.
+@inline
+fn printed(mut v: ui.View<Msg>, key: str, w: f32, h: f32, ink: ui.Color, seed: u64, inside: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center }) { mut v =>
+        print_stamp(mut v, w, h, ink, seed)
+        inside(mut v)
+    }
+}
+
+/// Words on a stamp as wide as they need, in capitals.
+fn stamped_words(mut v: ui.View<Msg>, c: Palette, key: str, text: str, size: f32) {
+    let ink = Ink { size, color: c.primary_foreground, face: SEMIBOLD }
+    let label = text.upper()
+    printed(mut v, key, v.measure_text(label, ui.Font.sized(size, SEMIBOLD)) + size, line_height(ink) + 1.0, c.primary, 0) { mut v => words(mut v, "text", label, ink) }
+}
+
 /// A sender's logo on white, or else their initials.
 fn sender_avatar(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32, logo: Option<str>) {
     if logo is .Some(address) && look.logos.get_view_str(address) is .Some(picture) && !picture.is_none() {
-        disc(mut v, key, size, size / 2.0, WHITE) { mut v =>
-            let round = v.style(ui.Style { radius: size / 2.0 })
+        let radius = look.colors.corner(size / 2.0)
+        disc(mut v, key, size, radius, WHITE) { mut v =>
+            let round = v.style(ui.Style { radius })
             v.image_styled("logo", ui.Size { w: size, h: size }, picture, round)
         }
-    } else { avatar(mut v, key, name, size) }
+    } else { avatar(mut v, look.colors, key, name, size) }
 }
 
 /// The opacity that makes things on the page look as faded as `opacity` does in the Go app, which doesn't mix in light.
@@ -217,9 +260,9 @@ fn service(id: str) -> (str, u32) {
 /// The first letter of a service on its color.
 fn service_badge(mut v: ui.View<Msg>, look: Look, key: str, id: str, size: f32) {
     let (name, color) = service(id)
-    // GitHub's near-black disappears on the dark theme.
-    let (background, letter) = if id == "github" { (look.colors.foreground, look.colors.background) } else { (ui.Color.from_rgb(color, 1.0), WHITE) }
-    disc(mut v, key, size, size / 4.0, background) { mut v => words(mut v, "letter", initials(name), Ink { size: size * 0.62, color: letter, face: BOLD }) }
+    // GitHub's near-black disappears on the dark theme, and a Blood theme has no other colors.
+    let (background, letter) = if id == "github" || look.colors.is_blood { (look.colors.foreground, look.colors.background) } else { (ui.Color.from_rgb(color, 1.0), WHITE) }
+    disc(mut v, key, size, look.colors.corner(size / 4.0), background) { mut v => words(mut v, "letter", initials(name), Ink { size: size * 0.62, color: letter, face: BOLD }) }
 }
 
 @derive(Copy, Eq)
@@ -245,10 +288,12 @@ fn tint(under: ui.Color, color: ui.Color) -> ui.Color { ui.Color.over_srgb(under
 
 /// The fill of a button on `under`: at rest, with the pointer over it, and pressed.
 fn button_box(c: Palette, look: ButtonLook, under: ui.Color) -> ui.Style {
-    let base = ui.Style { radius: RADIUS }
+    let base = ui.Style { radius: c.corner(RADIUS) }
     match look {
         .Quiet | .Danger => ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(tint(under, c.hover)), pressed_bg: .Some(tint(under, c.selected)), ..base }
         .Soft => ui.Style { bg: .Some(c.primary_soft), hover_opacity: .Some(0.9), pressed_opacity: .Some(0.8), ..base }
+        // The stamp is under it.
+        .Primary | .Confirm if c.is_blood => ui.Style { bg: .Some(ui.Color.clear()), hover_opacity: .Some(0.85), pressed_opacity: .Some(0.7), ..base }
         .Primary | .Confirm => ui.Style { bg: .Some(c.primary), hover_opacity: .Some(0.9), pressed_opacity: .Some(0.8), ..base }
         .Bordered => ui.Style { bg: .Some(c.control), hover_bg: .Some(c.muted), pressed_bg: .Some(tint(c.control, c.selected)), border_w: 1.0, border: .Some(c.input), ..base }
     }
@@ -269,11 +314,17 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
     let style = v.style(if parts.is_open { ui.Style { bg: .Some(tint(under, c.selected)), hover_bg: .Some(tint(under, c.selected)), ..box } } else { box })
     let border: f32 = if parts.look == .Bordered { 1.0 } else { 0.0 }
     let color = label_color(c, parts.look)
+    let is_stamp = c.is_blood && (parts.look == .Primary || parts.look == .Confirm)
+    let face = if parts.look == .Soft || is_stamp { SEMIBOLD } else { MEDIUM }
+    let shown = if is_stamp { label.upper() } else { label.clone() }
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(10.0 + border, 0.0), style }) { mut v =>
+        if is_stamp {
+            let icon_width: f32 = if parts.icon == "" { 0.0 } else if parts.hides_label { 16.0 } else { 22.0 }
+            print_stamp(mut v, 20.0 + icon_width + if parts.hides_label { 0.0 } else { v.measure_text(shown, ui.Font.sized(13.0, face)) }, 28.0, c.primary)
+        }
         if parts.icon != "" { icon(mut v, look, "icon", parts.icon, 16.0, if parts.look == .Bordered { c.muted_foreground } else { color }) }
         if !parts.hides_label {
-            let face = if parts.look == .Soft { SEMIBOLD } else { MEDIUM }
-            words(mut v, "label", label, Ink { size: 13.0, color, face, hover: if parts.look == .Quiet { .Some(c.foreground) } else { .None } })
+            words(mut v, "label", shown, Ink { size: 13.0, color, face, hover: if parts.look == .Quiet { .Some(c.foreground) } else { .None } })
         }
     }
     v.on_click(move msg)
@@ -285,7 +336,7 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
 @inline
 fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, inside: |mut ui.View<Msg>| -> ()) {
     let style = v.style(ui.Style {
-        bg: .Some(look.colors.card), border: .Some(look.colors.border), border_w: 1.0, radius, clip_children: true
+        bg: .Some(look.colors.card), border: .Some(look.colors.border), border_w: 1.0, radius: look.colors.corner(radius), clip_children: true
     })
     v.col(key, ui.Box { pad: ui.Insets.all(1.0), style }) { mut v => inside(mut v) }
 }
@@ -294,7 +345,10 @@ fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, inside: |mut ui.
 @inline
 fn card_title(mut v: ui.View<Msg>, look: Look, title: str, right: |mut ui.View<Msg>| -> ()) {
     v.row("title", ui.Box { h: .Fixed { pt: 47.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 0.0, bottom: 0.0 } }) { mut v =>
-        words_filling(mut v, "words", title, Ink { size: 14.5, color: look.colors.foreground, face: SEMIBOLD })
+        let c = look.colors
+        let ink = Ink { size: 14.5, color: c.foreground, face: SEMIBOLD }
+        if c.is_blood { print_line(mut v, 16.0, 46.0, v.measure_text(c.caps(title), ui.Font.sized(ink.size, ink.face)), c.primary) }
+        words_filling(mut v, "words", c.caps(title), ink)
         right(mut v)
     }
     line(mut v, "title line", look.colors.border)
@@ -306,6 +360,7 @@ fn page_header(mut v: ui.View<Msg>, s: State, title: str, subtitle: str, right: 
     v.row("header", ui.Box { h: .Fixed { pt: 64.0 }, align: .Center, gap: 12.0, pad: ui.Insets { left: 32.0, right: 24.0, top: 0.0, bottom: 0.0 } }) { mut v =>
         back_arrow(mut v, s)
         let ink = Ink { size: 28.0, color: s.look.colors.foreground, face: HEADING }
+        let title = s.look.colors.caps(title)
         if subtitle == "" { words_filling(mut v, "title", title, ink) } else { words(mut v, "title", title, ink) }
         v.describe_heading()
         if subtitle != "" { words_filling(mut v, "subtitle", subtitle, Ink { size: 13.0, color: s.look.colors.muted_foreground }) }
@@ -374,11 +429,15 @@ fn icon_words(mut v: ui.View<Msg>, look: Look, key: str, name: str, icon_color: 
 /// Two labels with a dot between them, or the one that isn't empty.
 fn joined(first: str, second: str) -> str { if first == "" { second.clone() } else if second == "" { first.clone() } else { "$first · $second" } }
 
-/// The round box that ticks off a to-do, a step or a reminder, in its list's color.
+/// The round box that ticks off a to-do, a step or a reminder, in its list's color. In a Blood theme it is a ball in a ring
+/// of dots.
 fn done_check(mut v: ui.View<Msg>, look: Look, key: str, is_done: bool, color: ui.Color, size: f32, name: str, move msg: Msg) {
     let style = v.style(ui.Style { bg: .Some(if is_done { color } else { ui.Color.clear() }), border: .Some(color), border_w: 1.6, radius: size / 2.0 })
-    v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style }) { mut v =>
-        if is_done { icon(mut v, look, "icon", "done", size - 6.0, look.colors.primary_foreground) }
+    v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: if look.colors.is_blood { ui.StyleId.none() } else { style } }) { mut v =>
+        if look.colors.is_blood {
+            print_ring(mut v, size, color)
+            v.image("ball", ui.Size { w: size - 5.0, h: size - 5.0 }, if is_done { look.prints.ball } else { look.prints.ghost })
+        } else if is_done { icon(mut v, look, "icon", "done", size - 6.0, look.colors.primary_foreground) }
     }
     v.on_click(move msg)
     v.describe_click_label(if is_done { "$name, done" } else { name })

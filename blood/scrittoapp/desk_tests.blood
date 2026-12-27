@@ -24,7 +24,7 @@ fn TestWindow.open() -> TestWindow needs { Changing, std.sys.Env } fails { nativ
     let profile = core.open_profile(path, core.Zone.utc())?
     core.save_setting(profile.db, "licence_code", TEST_LICENCE)?
     let desk = Desk.open(profile, core.open_database(core.profile_database(path))?, "computer")
-    let s = state_of(Demo.default(), .Paper, false)
+    let s = state_of(Demo.default(), .Paper, false, "fonts")
     desk.start(mut s)
     TestWindow { desk: move desk, s: move s, folder: move folder }
 }

@@ -138,7 +138,7 @@ fn detail_of(item: core.LinkedItem) -> str { if item.kind == "event" || item.is_
 
 fn linked_item(mut v: ui.View<Msg>, look: Look, item: core.LinkedItem, title: f32) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.muted), pressed_bg: .Some(c.muted), border: .Some(c.border), border_w: 1.0, radius: 13.0 })
+    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.muted), pressed_bg: .Some(c.muted), border: .Some(c.border), border_w: 1.0, radius: c.corner(13.0) })
     let detail = detail_of(item)
     let ink = Ink { size: 12.5, color: if item.is_done { c.faint } else { c.foreground } }
     let detail_ink = Ink { size: 12.0, color: if item.is_due { c.warn } else { c.muted_foreground } }
@@ -170,7 +170,7 @@ fn bundle_bar(mut v: ui.View<Msg>, s: State, message: core.ShownMessage) {
         let place = if bundle == "" { "In the inbox" } else { "In ${core.bundle_name(bundle)}" }
         words_filling(mut v, "place", if message.is_unsubscribed { "$place · Unsubscribed" } else { place }, Ink { size: 12.5, color: c.muted_foreground })
         v.stack("move", ui.Box { w: .Hug }) { mut v =>
-            let style = v.style(row_style(c.background, c.hover, RADIUS))
+            let style = v.style(row_style(c.background, c.hover, c.corner(RADIUS)))
             v.row("button", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 4.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
                 words(mut v, "label", "Move sender", Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
                 icon(mut v, look, "arrow", "chevronDown", 13.0, c.faint)
@@ -258,7 +258,7 @@ fn find_field(mut v: ui.View<Msg>, s: State, open: Conversation) {
     let look = s.look
     let c = look.colors
     v.stack("find", ui.Box { h: .Fixed { pt: 34.0 }, min_w: 160.0, max_w: 520.0 }) { mut v =>
-        let style = bordered(mut v, c.control, c.input, RADIUS)
+        let style = bordered(mut v, c.control, c.input, c.corner(RADIUS))
         v.row("box", ui.Box { h: .Fill, align: .Center, gap: 6.0, pad: ui.Insets { left: 11.0, right: 7.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
             icon(mut v, look, "icon", "search", 14.0, c.muted_foreground)
             search_input(mut v, s, open.find, "Find in this conversation… try has:attachment")

@@ -73,10 +73,6 @@ test "the fonts are in Scritto.app, or beside it while it is built" {
     assert fonts_folder("/tmp/scrittoapp") == "fonts"
 }
 
-/// The system's font for code. The Linux package brings its own, and emoji too.
-const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
-const MAC_MONO: str = "/System/Library/Fonts/Menlo.ttc"
-
 pub fn main() -> u8 {
     provide { ui.WindowHost, ui.desktop.Host.Live, ui.desktop.CredentialHost.Live, std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv } {
         let set = settings(std.os.args())
@@ -106,22 +102,6 @@ fn failed(why: str) -> u8 needs { std.sys.Stdio } {
 fn open_window(set: Settings, title: str, width: f32, height: f32, least_width: f32, least_height: f32, is_dark: bool) -> ui.Window needs { ui.WindowHost, std.sys.Stdio } {
     let mode: ui.SurfaceMode = if set.picture != "" { .Headless {} } else { .Standard { min_w_pt: least_width, min_h_pt: least_height } }
     let sh = ui.Window.open(width, height, APP_ID, if is_dark { .Dark } else { .Light }, mode)
-    if sh.is_open() {
-        let _ = sh.set_title(title)
-        load_fonts(mut sh, set.fonts)
-    }
+    if sh.is_open() { let _ = sh.set_title(title) }
     sh
-}
-
-fn load_fonts(mut sh: ui.Window, folder: str) needs { ui.WindowHost, std.sys.Stdio } {
-    for i in 0..screens.FONT_FILES.len() {
-        let path = "$folder/${screens.FONT_FILES[i]}.ttf"
-        if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
-    }
-    let mono = if std.os.macos() { MAC_MONO } else { MONO }
-    if !sh.font(screens.MONO, "$folder/DejaVuSansMono.ttf", 0) && !sh.font(screens.MONO, mono, 0) { std.sys.Stdio.eprintln("Missing font: $mono") }
-    for i in 0..screens.SLANTED_FILES.len() {
-        if !sh.font(screens.ITALIC + i.to_u8(), "$folder/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
-    }
-    let _ = sh.font(screens.EMOJI, "$folder/NotoColorEmoji.ttf", 0)
 }

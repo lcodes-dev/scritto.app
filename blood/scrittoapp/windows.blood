@@ -10,7 +10,7 @@ const COMPOSER_HEIGHT: f32 = 620.0
 /// The state of a composer, with the look of the main window.
 fn composer_of(main: screens.State, move email: screens.EmailToOpen) -> screens.State {
     let screens.EmailToOpen { draft, is_new } = move email
-    let s = state_of(Demo { draft: .Some(move draft), ..Demo.default() }, main.look.theme, main.look.colors.is_dark)
+    let s = state_of(Demo { draft: .Some(move draft), ..Demo.default() }, main.look.theme, main.look.colors.is_dark, main.look.fonts)
     s.writing.is_untouched = is_new
     s.keyboard = .IsWanted
     s.learn_edits()

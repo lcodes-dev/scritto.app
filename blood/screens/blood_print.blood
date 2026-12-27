@@ -1,0 +1,229 @@
+/// What the two Blood themes are printed with, as blood-lang.org is: stamps with worn edges, rough lines, hatching, and
+/// pictures in a screen of dots. One red ink, on black or on paper.
+namespace screens
+
+/// The pictures of a Blood theme, which are made when it is first shown.
+@derive(Copy)
+pub struct Prints {
+    /// The colors they are made for.
+    pub is_dark: bool = false
+    /// The grain of the ground, and on black a glow of wine in its corner.
+    pub ground: ui.ImageId = ui.ImageId.none()
+    /// A ball in red for what is done, and one that waits for it in grey.
+    pub ball: ui.ImageId = ui.ImageId.none()
+    pub ghost: ui.ImageId = ui.ImageId.none()
+    /// The drop where a page has nothing to show.
+    pub drop: ui.ImageId = ui.ImageId.none()
+    /// The flat drop beside the app's name.
+    pub mark: ui.ImageId = ui.ImageId.none()
+}
+
+const GROUND: ui.Size = ui.Size { w: 760.0, h: 600.0 }
+const BALL: f32 = 18.0
+const DROP: f32 = 104.0
+const MARK: f32 = 18.0
+/// Pixels for each point, as on the screens of most computers the app runs on.
+const PRINT_SCALE: f32 = 2.0
+
+/// Corners are almost square in a Blood theme.
+fn Palette.corner(c: Palette, radius: f32) -> f32 { if c.is_blood { std.num.min(radius, 2.0) } else { radius } }
+
+/// Titles and labels are in capitals in a Blood theme.
+fn Palette.caps(c: Palette, text: str) -> str { if c.is_blood { text.upper() } else { text.clone() } }
+
+/// How far an edge is out at `place`: mostly not at all, and here and there one step in or out. `make_fonts.py` wears the
+/// titles' letters in the same way.
+fn worn(place: f32) -> f32 {
+    let wave = std.f32.sin(place * 0.31) + std.f32.sin(place * 0.53 + 1.7) + std.f32.sin(place * 0.17 + 4.1)
+    if wave > 1.75 { 1.0 } else if wave < -1.75 { -1.0 } else { 0.0 }
+}
+
+/// Prints a stamp over the open box, which is `w` by `h` points large. Its edges are worn, and the ink has small holes.
+fn print_stamp(mut v: ui.View<Msg>, w: f32, h: f32, ink: ui.Color, seed: u64 = 0) {
+    // Stamps of another size or `seed` are worn in other places.
+    let from = w * 3.7 + h + seed.to_f32() * 13.0
+    let start: f32 = 0.0
+    while start < w {
+        let (up, down) = (worn(from + start), worn(from + start + 211.0))
+        let end = start + 2.0
+        while end < w && worn(from + end) == up && worn(from + end + 211.0) == down { end += 2.0 }
+        end = std.num.min(end, w)
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(start, -up * 0.8, end - start, h + (up + down) * 0.8), fill: ink })
+        start = end
+    }
+    let hole = ui.Color.srgb(0, 0, 0, 0.16)
+    for i in 0..(w * h / 240.0).to_u64() {
+        let (x, y) = (scattered(i * 2 + from.to_u64()) * (w - 2.0), scattered(i * 2 + 1 + from.to_u64()) * (h - 2.0))
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x.floor(), y.floor(), 1.0, 1.0), fill: hole })
+    }
+}
+
+/// A line drawn by hand in the open box from `x`, `w` points long and with its middle at `y`.
+fn print_line(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, ink: ui.Color) {
+    let from = w * 2.3
+    let start: f32 = 0.0
+    while start < w {
+        let out = worn(from + start * 1.6)
+        let end = start + 1.0
+        while end < w && worn(from + end * 1.6) == out { end += 1.0 }
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x + start, y - 1.0 - std.num.max(out, 0.0) * 0.8, std.num.min(end, w) - start, 2.2 + std.f32.abs(out) * 0.6), fill: ink })
+        start = end
+    }
+}
+
+/// Slanted lines over a box of `w` by `h` points, `apart` points from each other.
+fn hatching(mut v: ui.View<Msg>, key: str, w: f32, h: f32, apart: f32, ink: ui.Color) {
+    let style = ui.canvas.StrokeStyle { width: 1.0, ink }
+    v.canvas_static(key, ui.Size { w, h }) { mut c =>
+        let at = apart
+        while at < w + h {
+            let (left, right) = (std.num.max(at - h, 0.0), std.num.min(at, w))
+            c.line(ui.canvas.Pt.new(left, at - left), ui.canvas.Pt.new(right, at - right), style)
+            at += apart
+        }
+    }
+}
+
+/// A ring of dots on the edge of the open round, `size` points across.
+fn print_ring(mut v: ui.View<Msg>, size: f32, ink: ui.Color) {
+    let count = (size * 0.9).to_u64()
+    for i in 0..count {
+        let turn = i.to_f32() / count.to_f32() * 6.2832
+        let (x, y) = (size / 2.0 + std.f32.cos(turn) * (size / 2.0 - 0.75), size / 2.0 + std.f32.sin(turn) * (size / 2.0 - 0.75))
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - 0.75, y - 0.75, 1.5, 1.5), fill: ink })
+    }
+}
+
+/// A number from 0 to 1 that looks picked at random, and is the same each time for one `seed`.
+fn scattered(seed: u64) -> f32 {
+    let mixed = (seed + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    mixed = (mixed ^ (mixed >> 29)).wrapping_mul(0xBF58_476D_1CE4_E5B9)
+    ((mixed ^ (mixed >> 32)) & 0xFFFF).to_f32() / 65535.0
+}
+
+// The pictures.
+
+/// The red of an ink from black over red to white, for `light` from 0 to 1.
+fn glossy(light: f32) -> (f32, f32, f32) {
+    if light < 0.75 { let part = light / 0.75; (40.0 + 190.0 * part, 2.0 + 24.0 * part, 6.0 + 42.0 * part) }
+    else { let part = (light - 0.75) / 0.25; (230.0 + 25.0 * part, 26.0 + 218.0 * part, 48.0 + 190.0 * part) }
+}
+
+/// The same in grey: dark on black, and pale on paper.
+fn ghostly(light: f32) -> (f32, f32, f32) { grey(40.0 + 70.0 * light) }
+fn ghostly_on_paper(light: f32) -> (f32, f32, f32) { grey(150.0 + 75.0 * light) }
+fn grey(level: f32) -> (f32, f32, f32) { (level, level * 0.97, level * 0.93) }
+
+/// How bright a drop or a ball is at a place, from -1 to 1 each way. `half` is how far it reaches to the side at each
+/// height. `.None` is outside.
+fn light_at(x: f32, y: f32, half: fn(f32) -> f32) -> Option<f32> {
+    let reach = half(y)
+    if std.f32.abs(x) >= reach { return .None }
+    let z = std.f32.sqrt(reach * reach - x * x)
+    // The side leans up where the shape gets narrower.
+    let lean = -reach * (half(y + 0.02) - half(y - 0.02)) / 0.04
+    let long = std.f32.sqrt(x * x + lean * lean + z * z)
+    let (nx, ny, nz) = (x / long, lean / long, z / long)
+    let lit = std.num.max(nx * -0.5 + ny * -0.55 + nz * 0.67, 0.0)
+    let glint = std.f32.pow(std.num.max(nx * -0.33 + ny * -0.36 + nz * 0.87, 0.0), 34.0)
+    let rim = std.num.max(nx * 0.7 + ny * 0.5 - nz * 0.35, 0.0)
+    .Some(std.num.clamp<f32>(0.1 + 0.62 * lit + 0.75 * glint + 0.35 * rim, 0.0, 1.0))
+}
+
+fn ball_half(y: f32) -> f32 { std.f32.sqrt(std.num.max(0.98 - y * y, 0.0)) }
+
+/// A drop with its tip at the top and a round belly.
+fn drop_half(y: f32) -> f32 {
+    if y > 0.1 { let from_middle = (y - 0.32) / 0.66; 0.66 * std.f32.sqrt(std.num.max(1.0 - from_middle * from_middle, 0.0)) }
+    else { 0.622 * std.f32.pow(std.num.max((y + 0.98) / 1.08, 0.0), 1.15) }
+}
+
+/// Pixels from the light at each place, in a screen of dots `place` pixels apart. Bright places are filled.
+fn screened(side: u64, place: u64, half: fn(f32) -> f32, ink: fn(f32) -> (f32, f32, f32)) -> Vec<u8> {
+    let pixels: Vec<u8> = []
+    let middle = side.to_f32() / 2.0
+    for y in 0..side {
+        for x in 0..side {
+            let light = light_at((x.to_f32() + 0.5 - middle) / middle, (y.to_f32() + 0.5 - middle) / middle, half)
+            let across = (x + if (y / place) % 2 == 0 { 0 } else { place / 2 }) % place
+            let from_dot = std.num.max(std.f32.abs(across.to_f32() + 0.5 - place.to_f32() / 2.0), std.f32.abs((y % place).to_f32() + 0.5 - place.to_f32() / 2.0)) * 2.0 / place.to_f32()
+            let (red, green, blue, cover): (f32, f32, f32, f32) = match light {
+                .Some(l) => {
+                    let (r, g, b) = ink(l)
+                    // Outside its dot the ink is thin.
+                    (r, g, b, if from_dot <= std.f32.sqrt(l) * 1.12 { 1.0 } else { l * 0.55 })
+                }
+                .None => (0.0, 0.0, 0.0, 0.0)
+            }
+            for part in [red, green, blue, cover * 255.0] { pixels.push(std.num.clamp<f32>(part, 0.0, 255.0).to_u8()) }
+        }
+    }
+    pixels
+}
+
+/// The app's drop, flat and in one color.
+fn flat_drop(side: u64, ink: emailpage.Color) -> Vec<u8> {
+    let pixels: Vec<u8> = []
+    let middle = side.to_f32() / 2.0
+    for y in 0..side {
+        for x in 0..side {
+            let reach = drop_half((y.to_f32() + 0.5 - middle) / middle) * middle
+            let cover = std.num.clamp<f32>(reach - std.f32.abs(x.to_f32() + 0.5 - middle) + 0.5, 0.0, 1.0)
+            for part in [ink.r, ink.g, ink.b, (cover * 255.0).to_u8()] { pixels.push(part) }
+        }
+    }
+    pixels
+}
+
+/// The grain of the ground, which thins out to the right and the bottom, and on black the glow in the corner.
+fn grain(is_dark: bool) -> Vec<u8> {
+    let (across, down) = (GROUND.w.to_u64(), GROUND.h.to_u64())
+    let pixels: Vec<u8> = []
+    for y in 0..down {
+        for x in 0..across {
+            let noise = scattered(y * across + x)
+            let (left, top) = (x.to_f32() / GROUND.w, y.to_f32() / GROUND.h)
+            let from_corner = std.f32.sqrt(left * left + top * top)
+            let near = std.num.max(1.0 - from_corner, 0.0)
+            let part = if is_dark { 0.15 * near * near + 0.05 * near * (noise - 0.5) } else { 0.07 * near * noise }
+            let color: [u8; 3] = if is_dark { [150, 8, 30] } else { [90, 20, 20] }
+            // Between two steps of the 256 the noise decides, so the glow has no bands.
+            for c in color { pixels.push(c) }
+            pixels.push(std.num.clamp<f32>(part * 255.0 + scattered(y * across + x + 7_000_000), 0.0, 255.0).to_u8())
+        }
+    }
+    pixels
+}
+
+/// Makes the pictures when a Blood theme shows and they aren't there. Returns whether the window has to be drawn again.
+fn Look.make_prints(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let c = look.colors
+    let old = look.prints
+    if !c.is_blood || (!old.ground.is_none() && old.is_dark == c.is_dark) { return false }
+    let (ball, drop, mark) = ((BALL * PRINT_SCALE).to_u64(), (DROP * PRINT_SCALE).to_u64(), (MARK * PRINT_SCALE).to_u64())
+    look.prints = Prints {
+        is_dark: c.is_dark
+        ground: sh.replace_image(old.ground, grain(c.is_dark), GROUND.w.to_u64(), GROUND.h.to_u64())
+        ball: sh.replace_image(old.ball, screened(ball, 3, ball_half, glossy), ball, ball)
+        ghost: sh.replace_image(old.ghost, screened(ball, 3, ball_half, if c.is_dark { ghostly } else { ghostly_on_paper }), ball, ball)
+        drop: sh.replace_image(old.drop, screened(drop, 4, drop_half, glossy), drop, drop)
+        mark: sh.replace_image(old.mark, flat_drop(mark, emailview.page_color(c.primary)), mark, mark)
+    }
+    true
+}
+
+test "a drop has a tip at the top and a round belly" {
+    assert drop_half(0.3) > 0.6 && drop_half(-0.7) < 0.2 && drop_half(1.0) == 0.0
+    assert light_at(0.0, 0.3, drop_half) is .Some(_) && light_at(0.5, -0.7, drop_half) is .None
+}
+
+test "the light falls on a ball from the upper left" {
+    let (lit, shaded) = (light_at(-0.35, -0.35, ball_half) ?? 0.0, light_at(0.3, 0.3, ball_half) ?? 1.0)
+    assert lit > shaded
+}
+
+test "an edge is mostly straight" {
+    let out: u64 = 0
+    for i in 0..500u64 { if worn(i.to_f32() * 2.0) != 0.0 { out += 1 } }
+    assert out > 20 && out < 150
+}

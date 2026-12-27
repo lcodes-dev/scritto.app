@@ -59,7 +59,7 @@ fn day_picker(mut v: ui.View<Msg>, look: Look, key: str, picked: DayAndTime, tod
                     let number = start + (week * 7 + i).to_i64()
                     let day = std.time.civil_from_days(number)
                     let is_chosen = number == chosen && (picked.day is .Some(_) || picked.months_away == 0)
-                    let base = row_style(c.card, c.hover, RADIUS)
+                    let base = row_style(c.card, c.hover, c.corner(RADIUS))
                     let style = v.style(if is_chosen { ui.Style { bg: .Some(c.primary), hover_bg: .Some(c.primary), ..base } } else { base })
                     let color = if is_chosen { c.primary_foreground } else if day.month == first.month { c.foreground } else { c.muted_foreground }
                     v.row_at("day", i, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => words(mut v, "text", "${day.day.to_u64()}", Ink { size: 14.0, color }) }
@@ -74,7 +74,7 @@ fn days_after_sunday(day: std.time.Date) -> i64 { (std.time.days_from_civil(day)
 
 fn month_button(mut v: ui.View<Msg>, look: Look, name: str, label: str, move msg: Msg) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.muted), border: .Some(c.border), border_w: 1.0, radius: RADIUS })
+    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.muted), border: .Some(c.border), border_w: 1.0, radius: c.corner(RADIUS) })
     v.row(name, ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", name, 14.0, c.foreground) }
     v.on_click(move msg)
     v.describe_click_label(label)
@@ -83,8 +83,8 @@ fn month_button(mut v: ui.View<Msg>, look: Look, name: str, label: str, move msg
 /// Hours, minutes and half of the day. A click moves one on, by a quarter for the minutes.
 fn clock(mut v: ui.View<Msg>, look: Look, minutes: i64, picker: Picker, ink: Ink) {
     let c = look.colors
-    let style = bordered(mut v, c.card, c.border, RADIUS)
-    let part = v.style(row_style(c.card, c.hover, 4.0))
+    let style = bordered(mut v, c.card, c.border, c.corner(RADIUS))
+    let part = v.style(row_style(c.card, c.hover, c.corner(4.0)))
     let parts = clock_parts(minutes)
     v.row(if picker == .EventEnds { "ends" } else { "clock" }, ui.Box { w: .Hug, h: .Fixed { pt: ink.size + 16.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
         for i in 0..3u64 {

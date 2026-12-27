@@ -42,7 +42,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             let computer = core.this_computer(profile.db)?
             // It would take the place of the Go app in the installed Claude Code and Codex. The person can still add it by hand.
             let place = core.McpPlace { port: MCP_PORT, key_file: if is_own { core.mcp_key_file() } else { "" } }
-            let s = state_of(Demo.default(), set.theme, set.dark)
+            let s = state_of(Demo.default(), set.theme, set.dark, set.fonts)
             let desk = Desk.open(profile, reader, computer)
             desk.start(mut s)
             if is_own && set.picture == "" { desk.app_icon = .Some("") }

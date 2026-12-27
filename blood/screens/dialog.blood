@@ -98,7 +98,7 @@ fn form_field(mut v: ui.View<Msg>, s: State, key: str, label: str, hint: str, ix
     let c = s.look.colors
     let name: FieldName = if ix is .Some(place) { .Form(place) } else { .Password }
     let field = if ix is .Some(place) { s.form.fields[place.to_u64()] } else { s.form.password.shown }
-    let style = bordered(mut v, c.control, if s.form.focused == .Some(name) { c.ring } else { c.input }, RADIUS)
+    let style = bordered(mut v, c.control, if s.form.focused == .Some(name) { c.ring } else { c.input }, c.corner(RADIUS))
     v.col(key, ui.Box { gap: 4.0 }) { mut v =>
         words(mut v, "label", label, Ink { size: 12.0, color: c.muted_foreground, face: SEMIBOLD })
         v.row("box", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>

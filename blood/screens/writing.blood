@@ -119,7 +119,7 @@ fn sender_label(draft: core.DraftScreen) -> str {
 fn sender_button(mut v: ui.View<Msg>, s: State, is_field: bool) {
     let c = s.look.colors
     let label = sender_label(s.writing.draft)
-    let bare = ui.Style { bg: .Some(ui.Color.clear()), radius: 6.0 }
+    let bare = ui.Style { bg: .Some(ui.Color.clear()), radius: c.corner(6.0) }
     let style = v.style(if is_field { ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.background, c.hover)), border: .Some(c.border), border_w: 1.0, ..bare } } else { bare })
     let ink = if is_field { Ink { size: 12.5, color: c.foreground, face: MEDIUM } } else { Ink { size: 13.5, color: c.foreground } }
     v.stack("sender", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
@@ -183,12 +183,12 @@ fn attached_file_width(mut v: ui.View<Msg>, file: core.DraftAttachment) -> f32 {
 
 fn attached_file(mut v: ui.View<Msg>, look: Look, file: core.DraftAttachment, width: f32) {
     let c = look.colors
-    let style = bordered(mut v, c.background, c.border, 6.0)
+    let style = bordered(mut v, c.background, c.border, c.corner(6.0))
     v.row(file.attachment_id, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets { left: 9.0, right: 3.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
         file_badge(mut v, look, "badge", file.file_name, 18.0)
         words_filling(mut v, "name", file.file_name, Ink { size: 12.5, color: c.foreground })
         words(mut v, "size", file.size_label, Ink { size: 11.5, color: c.faint })
-        let remove = v.style(row_style(c.background, c.hover, 4.0))
+        let remove = v.style(row_style(c.background, c.hover, c.corner(4.0)))
         v.row("remove", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: remove }) { mut v => icon(mut v, look, "icon", "close", 12.0, c.foreground) }
         v.on_click(.Write(.RemoveAttachment(file.attachment_id.clone())))
         named(mut v, "Remove ${file.file_name}", "Remove")
@@ -201,7 +201,7 @@ fn quoted_below(mut v: ui.View<Msg>, look: Look, w: Writing) {
     let c = look.colors
     v.col("below", ui.Box { gap: 6.0 }) { mut v =>
         v.row("buttons", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-            let fold = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)), hover_bg: .Some(tint(c.card, c.selected)), radius: 6.0 })
+            let fold = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)), hover_bg: .Some(tint(c.card, c.selected)), radius: c.corner(6.0) })
             v.row("fold", ui.Box { w: .Hug, h: .Fixed { pt: 20.0 }, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: fold }) { mut v =>
                 words(mut v, "dots", "•••", Ink { size: 12.0, color: c.muted_foreground, face: BOLD })
             }
@@ -220,7 +220,7 @@ fn quoted_below(mut v: ui.View<Msg>, look: Look, w: Writing) {
 /// A button that is only its words, until the pointer is over it.
 fn word_button(mut v: ui.View<Msg>, look: Look, label: str, size: f32, move msg: Msg) {
     let c = look.colors
-    let style = v.style(row_style(c.card, c.hover, 6.0))
+    let style = v.style(row_style(c.card, c.hover, c.corner(6.0)))
     v.row(label, ui.Box { w: .Hug, pad: ui.Insets.xy(6.0, 2.0), style }) { mut v => words(mut v, "text", label, Ink { size, color: c.muted_foreground }) }
     v.on_click(move msg)
 }

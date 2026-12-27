@@ -12,8 +12,8 @@ fn theme_cards() -> Vec<ThemeCard> {
         ThemeCard { theme: .Harbour, name: "Harbour", detail: "Crisp blue, for a tidy morning", page: 0xF7F9FD, accent: 0x2F49B8, sidebar: 0xE6ECF6 }
         ThemeCard { theme: .Clay, name: "Clay", detail: "Terracotta warmth, sunny all day", page: 0xFEF8F3, accent: 0xC4532C, sidebar: 0xF6E6DA }
         ThemeCard { theme: .Lilac, name: "Lilac", detail: "A soft violet with a bit of character", page: 0xFBF8FD, accent: 0x6D45D9, sidebar: 0xEEE6F4 }
-        ThemeCard { theme: .BloodLight, name: "Blood light", detail: "Red ink on paper, and it moves", page: 0xF8F7F3, accent: 0xC8172F, sidebar: 0xE2DFD7 }
-        ThemeCard { theme: .BloodDark, name: "Blood dark", detail: "Red ink at night, and it moves", page: 0x141312, accent: 0xE8304A, sidebar: 0x0E0D0D }
+        ThemeCard { theme: .BloodLight, name: "Blood light", detail: "Red stamps on paper, like a printed page", page: 0xF8F7F3, accent: 0xC8172F, sidebar: 0xE2DFD7 }
+        ThemeCard { theme: .BloodDark, name: "Blood dark", detail: "Red stamps on black, always dark", page: 0x141312, accent: 0xE8304A, sidebar: 0x0E0D0D }
     ]
 }
 
@@ -41,11 +41,15 @@ fn appearance(mut v: ui.View<Msg>, look: Look, screen: core.SettingsScreen) {
     }
     setting_row(mut v, c, "light or dark", false) { mut v =>
         name_and_detail(mut v, c, "Light or dark", "Match system follows your computer")
-        let track = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
-        v.row("choices", ui.Box { w: .Hug, pad: ui.Insets.all(2.0), style: track }) { mut v =>
+        let track = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: RADIUS })
+        v.row("choices", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
             for (id, name) in [("light", "Light"), ("dark", "Dark"), ("auto", "Match system")] {
                 let is_chosen = screen.appearance == id
-                let style = v.style(if is_chosen { ui.Style { bg: .Some(c.card), radius: 6.0, shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08 } } else { row_style(c.muted, c.hover, 6.0) })
+                if c.is_blood {
+                    tab(mut v, c, name, is_chosen, .InSettings(.ChooseAppearance(id.clone())))
+                    continue
+                }
+                let style = v.style(if is_chosen { ui.Style { bg: .Some(c.card), radius: c.corner(6.0), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08 } } else { row_style(c.muted, c.hover, c.corner(6.0)) })
                 v.row(id, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
                     words(mut v, "name", name, Ink { size: 12.5, color: c.foreground, face: if is_chosen { SEMIBOLD } else { REGULAR } })
                 }
@@ -57,7 +61,7 @@ fn appearance(mut v: ui.View<Msg>, look: Look, screen: core.SettingsScreen) {
     setting_row(mut v, c, "app icon", false) { mut v =>
         name_and_detail(mut v, c, "App icon", "In the Dock or your app list. Your theme changes with the theme and with light or dark")
         for (id, name) in APP_ICONS {
-            let style = v.style(ui.Style { border: .Some(if screen.app_icon == id { c.primary } else { ui.Color.clear() }), border_w: 2.0, ..row_style(c.card, c.hover, 12.0) })
+            let style = v.style(ui.Style { border: .Some(if screen.app_icon == id { c.primary } else { ui.Color.clear() }), border_w: 2.0, ..row_style(c.card, c.hover, c.corner(12.0)) })
             v.col(id, ui.Box { w: .Hug, gap: 3.0, align: .Center, pad: ui.Insets.xy(8.0, 6.0), style }) { mut v =>
                 app_picture(mut v, look, "picture", id, 40.0)
                 words(mut v, "name", name, Ink { size: 11.5, color: c.muted_foreground })
@@ -85,16 +89,17 @@ fn theme_card(mut v: ui.View<Msg>, c: Palette, shown: ThemeCard, width: f32, is_
     let page = ui.Color.from_rgb(shown.page, 1.0)
     let sidebar = ui.Color.from_rgb(shown.sidebar, 1.0)
     let grey = ui.Color.srgb(140, 140, 140, 0.33)
-    let style = v.style(ui.Style { border: .Some(if is_chosen { c.primary } else { c.border }), border_w: if is_chosen { 2.0 } else { 1.0 }, ..row_style(c.card, c.hover, 12.0) })
-    let picture = v.style(ui.Style { bg: .Some(page), border: .Some(c.border), border_w: 1.0, radius: 8.0, clip_children: true })
+    let style = v.style(ui.Style { border: .Some(if is_chosen { c.primary } else { c.border }), border_w: if is_chosen { 2.0 } else { 1.0 }, ..row_style(c.card, c.hover, c.corner(12.0)) })
+    let picture = v.style(ui.Style { bg: .Some(page), border: .Some(c.border), border_w: 1.0, radius: c.corner(8.0), clip_children: true })
     let side = v.style(ui.Style { bg: .Some(sidebar) })
     let inside = width - 20.0
     v.col(shown.name, ui.Box { w: .Fixed { pt: width }, gap: 8.0, pad: ui.Insets.all(9.0), style }) { mut v =>
         v.row("picture", ui.Box { h: .Fixed { pt: 58.0 }, pad: ui.Insets.all(1.0), style: picture }) { mut v =>
             v.col("sidebar", ui.Box { w: .Fixed { pt: inside * 0.34 }, h: .Fill, gap: 4.0, pad: ui.Insets.all(6.0), style: side }) { mut v =>
-                if shown.theme.is_blood() { print_pool(mut v, palette_of(shown.theme, false), BloodInk {}, inside * 0.34, 56.0, 18.0, 2.0) }
                 let room = inside * 0.34 - 12.0
-                bar(mut v, "chosen", room * 0.8, 6.0, ui.Color.from_rgb(shown.accent, 1.0))
+                if palette_of(shown.theme, false).is_blood {
+                    printed(mut v, "chosen", room, 8.0, ui.Color.from_rgb(shown.accent, 1.0), 0) { mut _v => }
+                } else { bar(mut v, "chosen", room * 0.8, 6.0, ui.Color.from_rgb(shown.accent, 1.0)) }
                 bar(mut v, "second", room * 0.6, 6.0, tint(sidebar, grey))
                 bar(mut v, "third", room * 0.75, 6.0, tint(sidebar, grey))
             }

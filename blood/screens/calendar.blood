@@ -77,10 +77,14 @@ fn calendar_page(mut v: ui.View<Msg>, s: State) {
 
 /// Week or Month.
 fn view_toggle(mut v: ui.View<Msg>, c: Palette, is_month: bool) {
-    let style = bordered(mut v, c.card, c.border, RADIUS)
-    v.row("view", ui.Box { w: .Hug, pad: ui.Insets.all(3.0), style }) { mut v =>
+    let style = if c.is_blood { ui.StyleId.none() } else { bordered(mut v, c.card, c.border, RADIUS) }
+    v.row("view", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(3.0), style }) { mut v =>
         for (name, is_chosen) in [("Week", !is_month), ("Month", is_month)] {
-            let base = row_style(c.card, c.hover, 6.0)
+            if c.is_blood {
+                tab(mut v, c, name, is_chosen, .InCalendar(.ShowMonth(name == "Month")))
+                continue
+            }
+            let base = row_style(c.card, c.hover, c.corner(6.0))
             let chosen = tint(c.card, c.selected)
             let choice = v.style(if is_chosen { ui.Style { bg: .Some(chosen), hover_bg: .Some(chosen), ..base } } else { base })
             v.row(name, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: choice }) { mut v =>
@@ -97,7 +101,7 @@ fn calendars_button(mut v: ui.View<Msg>, look: Look, calendars: [core.CalendarCh
     let c = look.colors
     let colors = [color_from(choice.colour) for choice in calendars if choice.is_shown]
     let count = std.num.min(colors.len(), 4)
-    let base = row_style(c.card, c.hover, RADIUS)
+    let base = row_style(c.card, c.hover, c.corner(RADIUS))
     let style = v.style(ui.Style { bg: if is_open { base.hover_bg } else { .Some(c.card) }, border: .Some(c.border), border_w: 1.0, ..base })
     v.row("button", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
         if count > 0 {
@@ -144,7 +148,7 @@ fn calendars_menu(mut v: ui.View<Msg>, look: Look, screen: core.CalendarScreen) 
 /// A row of a menu with an icon and a name in the middle.
 fn menu_action(mut v: ui.View<Msg>, look: Look, name: str, icon_name: str, move msg: Msg) {
     let c = look.colors
-    let style = v.style(row_style(c.card, c.hover, 6.0))
+    let style = v.style(row_style(c.card, c.hover, c.corner(6.0)))
     v.row(name, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, gap: 8.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
         v.row("icon", ui.Box { w: .Fixed { pt: 16.0 } }) { mut v => if icon_name != "" { icon(mut v, look, "icon", icon_name, 14.0, c.foreground) } }
         words(mut v, "name", name, Ink { size: 13.0, color: c.foreground })
@@ -174,7 +178,7 @@ fn calendar_offer(mut v: ui.View<Msg>, look: Look, offer: core.CalendarOffer) {
 
 /// The look of what lies over a page: a panel or a dialog.
 fn floating(c: Palette, radius: f32) -> ui.Style {
-    ui.Style { overlay: true, bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius, shadow_blur: 28.0, shadow_dy: 12.0, shadow_alpha: 0.18 }
+    ui.Style { overlay: true, bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(radius), shadow_blur: 28.0, shadow_dy: 12.0, shadow_alpha: 0.18 }
 }
 
 /// After Join: start the call's notes, or not now.
