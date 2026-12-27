@@ -36,6 +36,8 @@ priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { n
             due.sort_by { a, b => a.notification_id.cmp(b.notification_id) }
             std.json.encode(due)
         }
+        "typed" => std.json.encode(read_quick_capture(db, ask[2], now)?)
+        "more mail" => std.json.encode(read_more_found_mail(db, ask[2], 3, now)?)
         "change" => { db.run(ask[2], [])?; "done" }
         _ => "unknown"
     }

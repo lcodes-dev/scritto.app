@@ -205,6 +205,13 @@ func TestBloodAnswersScreens(t *testing.T) {
 	for _, id := range must[[]string](t)(queryStrings(database, "SELECT id FROM notes ORDER BY id")) {
 		add([]string{"note", at(start), id}, must[*NoteDetail](t)(readNoteDetail(database, id, start)))
 	}
+	for _, typed := range []string{"call Anna tomorrow 10", "", "a", "lunch friday 13:00 #home", "Lisbon", "meet Marco 9", "10:30", "review 15:15", "buy milk 4 dec", "the invoice today 23:30",
+		"design", "write to Anna", "monday", "Kiko 14:00", "Immacolata 8 december 0:00", "e"} {
+		for _, now := range []time.Time{start, start.Add(-7 * time.Hour)} {
+			add([]string{"typed", at(now), typed}, must[QuickCapture](t)(readQuickCapture(database, typed, now)))
+			add([]string{"more mail", at(now), typed}, must[[]InboxRow](t)(readMoreFoundMail(database, typed, 3, now)))
+		}
+	}
 	for hours := range 10 {
 		now := start.Add(time.Duration(hours*17) * time.Hour)
 		add([]string{"plans", at(now)}, plansOfToday{must[string](t)(greeting(database, now)), must[[]PlanRow](t)(readTodosAndReminders(database, now)),
