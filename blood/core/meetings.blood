@@ -1,0 +1,189 @@
+/// Online meetings found in an event's place or notes, and its notes made calm to read. From go/core/meetings.go.
+namespace core
+
+struct MeetingService { name: str, hosts: str, skipped_path: str = "" }
+
+const MEETING_SERVICES: [MeetingService; 10] = [
+    // Its options page isn't the meeting.
+    MeetingService { name: "Microsoft Teams", hosts: "teams.microsoft.com|teams.live.com", skipped_path: "/meetingoptions" }
+    MeetingService { name: "Zoom", hosts: "zoom.us|zoomgov.com" }
+    MeetingService { name: "Google Meet", hosts: "meet.google.com" }
+    MeetingService { name: "Webex", hosts: "webex.com" }
+    MeetingService { name: "Whereby", hosts: "whereby.com" }
+    MeetingService { name: "Jitsi", hosts: "meet.jit.si" }
+    MeetingService { name: "FaceTime", hosts: "facetime.apple.com" }
+    MeetingService { name: "GoTo Meeting", hosts: "gotomeeting.com|meet.goto.com" }
+    MeetingService { name: "Amazon Chime", hosts: "chime.aws" }
+    MeetingService { name: "Skype", hosts: "join.skype.com" }
+]
+
+pub struct Meeting { pub address: str, pub service: str }
+
+/// The first address in the texts that joins an online meeting.
+fn find_meeting(texts: [str]) -> Option<Meeting> {
+    for text in texts {
+        let from: u64 = 0
+        while next_address(text, from) is .Some(place) {
+            let address = text[place.first..place.end]
+            if meeting_service_of(address) is .Some(service) { return .Some(Meeting { address: address.clone(), service }) }
+            from = place.end
+        }
+    }
+    .None
+}
+
+priv fn meeting_service_of(address: str) -> Option<str> {
+    let url = std.url.parse_view(address) ?? { return .None }
+    let host = url.host.lower()
+    let path = url.path.lower()
+    for service in MEETING_SERVICES {
+        if service.skipped_path != "" && path.starts_with(service.skipped_path) { continue }
+        for known in service.hosts.split("|") { if host == known || host.ends_with(".$known") { return .Some(service.name.clone()) } }
+    }
+    .None
+}
+
+fn is_space(c: u8) -> bool { c is ' ' | '\t' | '\n' | '\r' | 12 }
+
+/// Where the next web address in a text is, from `from`. Punctuation at its end isn't part of it.
+fn next_address(text: str, from: u64) -> Option<Range> {
+    let bytes: [u8] = text
+    let first = from
+    while next_scheme(bytes, first) is .Some(scheme) {
+        let end = scheme.end
+        while end < bytes.len() && !is_space(bytes[end]) && !(bytes[end] is '<' | '>' | '"' | '[' | ']') { end += 1 }
+        while end > scheme.end && bytes[end - 1] is '.' | ',' | ';' | ':' | '!' | '?' | ')' | '\'' { end -= 1 }
+        if text[scheme.end..end].len() > 1 { return .Some(Range { first: scheme.first, end }) }
+        first = scheme.end
+    }
+    .None
+}
+
+/// Where the next "https://" or "http://" is.
+priv fn next_scheme(bytes: [u8], from: u64) -> Option<Range> {
+    let at = from
+    while true {
+        at = bytes.find(at, bytes.len(), "http")
+        if at == bytes.len() { return .None }
+        for scheme in ["https://", "http://"] { if bytes[at..].starts_with(scheme) { return .Some(Range { first: at, end: at + scheme.len() }) } }
+        at += 4
+    }
+    .None
+}
+
+/// A piece of an event's notes: text, or a link when it has an address.
+@derive(std.Json, Eq, Show)
+pub struct NotePart { pub text: str, pub address: str = "" }
+
+/// Drops separator lines and left-out pictures, shows "label<address>" as the label linked, and keeps other addresses as
+/// short links.
+fn tidy_event_notes(notes: str) -> Vec<NotePart> {
+    let kept: Vec<str> = []
+    for line in notes.replace("\r\n", "\n").split("\n") {
+        let shown = std.text.trim_end(without_left_out_pictures(line))
+        // Two empty lines in a row become one.
+        if is_separator_line(shown) { shown = "" }
+        kept.push(shown)
+    }
+    let rest = mailmessage.trimmed(std.text.join(kept, "\n"))
+    while rest.contains("\n\n\n") { rest = rest.replace("\n\n\n", "\n\n") }
+    let parts: Vec<NotePart> = []
+    while address_between(rest, '<', '>') is .Some(place) {
+        let address = rest[(place.first + 1)..(place.end - 1)].clone()
+        let before = rest[0..place.first].clone()
+        let label_start = start_of_label(before)
+        let label = mailmessage.trimmed(before[label_start..])
+        add_text(mut parts, if label == "" { before } else { before[0..label_start].clone() })
+        parts.push(NotePart { text: if label == "" { short_address(address) } else { label }, address })
+        rest = rest[place.end..].clone()
+    }
+    add_text(mut parts, rest)
+    parts
+}
+
+/// A label starts after the line's start, "| " or ": ", whichever comes last.
+priv fn start_of_label(before: str) -> u64 {
+    let start: u64 = 0
+    for mark in ["\n", "| ", ": "] {
+        let at = before.rfind(mark) ?? { continue }
+        start = std.num.max(start, at + mark.len())
+    }
+    start
+}
+
+/// A line drawn with dashes, underscores or Google's "-::~:~::~" pattern.
+priv fn is_separator_line(line: str) -> bool {
+    let count: u64 = 0
+    for c in line.chars() {
+        if !(c is ' ' | '\t' | '-' | '_' | '=' | '~' | '*' | '.' | ':' | '·' | '•') { return false }
+        count += 1
+    }
+    count >= 5
+}
+
+/// Without "[https://…/signature.jpg]", which a mail program writes where it left out a picture.
+priv fn without_left_out_pictures(line: str) -> str {
+    let rest = line.clone()
+    while address_between(rest, '[', ']') is .Some(place) { rest = mailmessage.trimmed("${rest[0..place.first]}${rest[place.end..]}") }
+    rest
+}
+
+/// Where the next web address between two brackets is, with the brackets. Square ones may have spaces in them.
+priv fn address_between(text: str, open: u8, close: u8) -> Option<Range> {
+    let bytes: [u8] = text
+    for first in 0..bytes.len() {
+        if bytes[first] != open { continue }
+        let start = first + 1
+        while open == '[' && start < bytes.len() && is_space(bytes[start]) { start += 1 }
+        let .Some(scheme) = next_scheme(bytes, start) else { return .None }
+        if scheme.first != start { continue }
+        let end = scheme.end
+        while end < bytes.len() && bytes[end] != close && !is_space(bytes[end]) { end += 1 }
+        if end == scheme.end { continue }
+        while open == '[' && end < bytes.len() && is_space(bytes[end]) { end += 1 }
+        if end < bytes.len() && bytes[end] == close { return .Some(Range { first, end: end + 1 }) }
+    }
+    .None
+}
+
+/// Adds a text, its addresses as links.
+priv fn add_text(mut parts: Vec<NotePart>, text: str) {
+    let from: u64 = 0
+    while next_address(text, from) is .Some(place) {
+        add_plain_text(mut parts, text[from..place.first].clone())
+        let address = text[place.first..place.end].clone()
+        parts.push(NotePart { text: short_address(address), address })
+        from = place.end
+    }
+    add_plain_text(mut parts, text[from..].clone())
+}
+
+priv fn add_plain_text(mut parts: Vec<NotePart>, move text: str) {
+    if text == "" { return }
+    let count = parts.len()
+    if count > 0 && parts[count - 1].address == "" { parts[count - 1].text.push(text) } else { parts.push(NotePart { text }) }
+}
+
+/// "teams.microsoft.com/meet/3924…": the site and the start of the path.
+pub fn short_address(address: str) -> str {
+    let shown = address.clone()
+    for prefix in ["https://", "http://", "www."] { shown = std.text.strip_prefix(shown, prefix) ?? shown }
+    let bytes: [u8] = shown
+    let end = std.num.min(bytes.find_byte(0, bytes.len(), '?'), bytes.find_byte(0, bytes.len(), '#'))
+    if end > 0 && bytes[end - 1] == '/' { end -= 1 }
+    shortened(shown[0..end].clone(), 36)
+}
+
+/// At most this many characters, the last one "…" when the text is longer.
+fn shortened(text: str, most: u64) -> str {
+    let at: u64 = 0
+    let cut: u64 = 0
+    let count: u64 = 0
+    while at < text.len() {
+        count += 1
+        if count == most { cut = at }
+        if count > most { return "${text[0..cut]}…" }
+        at += std.text.decode_char(text, at).len
+    }
+    text.clone()
+}

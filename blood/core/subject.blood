@@ -1,0 +1,51 @@
+/// "Re:" and "Fwd:" in subjects. A reply's subject starts with exactly one "Re: ", whatever prefixes other apps stacked up
+/// ("R: RE: Re[2]:"): RFC 5322 allows one, and Gmail joins a thread only when the rest of the subject matches. The screens
+/// show subjects without them. From go/core/subject.go.
+namespace core
+
+/// In the languages mail apps write them in: Re (English and most), R and Rif (Italian), AW and Antw (German, Dutch),
+/// SV (Nordic), VS (Finnish), Odp (Polish), RES (Portuguese), Ref.
+const REPLY_PREFIXES: str = "re|r|rif|ri|aw|antw|sv|vs|odp|res|ref"
+/// Fwd and Fw (English), I (Italian, "Inoltrato"), WG (German), TR (French), RV and Enc (Spanish, Portuguese), Doorst (Dutch).
+const FORWARD_PREFIXES: str = "fwd|fw|i|wg|tr|rv|enc|doorst"
+
+/// One "Re: " before the original's subject without its reply prefixes. A forward keeps its "Fwd:".
+fn reply_subject(original: str) -> str { "Re: ${without_prefixes(original, REPLY_PREFIXES)}" }
+
+fn forward_subject(original: str) -> str { "Fwd: ${without_prefixes(original, FORWARD_PREFIXES)}" }
+
+/// As the screens show it: without the replies' "Re:", which only repeats what the conversation already says.
+fn shown_subject(subject: str) -> str { without_prefixes(subject, REPLY_PREFIXES) }
+
+/// Without any reply or forward prefix, for file names.
+fn base_subject(subject: str) -> str { without_prefixes(subject, "$REPLY_PREFIXES|$FORWARD_PREFIXES") }
+
+/// Takes off every leading prefix, each written in any case, with a count ("Re[2]:", "Re(3):") or a space before the colon.
+priv fn without_prefixes(subject: str, prefixes: str) -> str {
+    let rest = mailmessage.trimmed(subject)
+    while after_prefix(rest, prefixes) is .Some(after) { rest = mailmessage.trimmed(after) }
+    rest
+}
+
+priv fn after_prefix(subject: str, prefixes: str) -> Option<str> {
+    let at: u64 = 0
+    while at < subject.len() {
+        let c = std.text.decode_char(subject, at)
+        if !std.text.is_alphabetic(c.c) { break }
+        at += c.len
+    }
+    if at == subject.len() || !is_word_of(prefixes, subject[0..at].lower()) { return .None }
+    at = after_count(subject, after_count(subject, at, '[', ']'), '(', ')')
+    while at < subject.len() && subject.byte(at) == ' ' { at += 1 }
+    for colon in [":", "："] { if std.text.matches_at(subject, at, colon) { return .Some(subject[(at + colon.len())..].clone()) } }
+    .None
+}
+
+/// Where the text goes on after a number in brackets.
+priv fn after_count(text: str, from: u64, open: u8, close: u8) -> u64 {
+    let bytes: [u8] = text
+    if from == bytes.len() || bytes[from] != open { return from }
+    let at = from + 1
+    while at < bytes.len() && std.text.is_ascii_digit(bytes[at]) { at += 1 }
+    if at > from + 1 && at < bytes.len() && bytes[at] == close { at + 1 } else { from }
+}

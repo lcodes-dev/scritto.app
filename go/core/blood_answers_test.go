@@ -220,3 +220,40 @@ func TestBloodAnswersCalendars(t *testing.T) {
 	}
 	bloodanswers.Check(t, "core/calendars", answers.cases)
 }
+
+func TestBloodAnswersSubjects(t *testing.T) {
+	answers := newAnswers(5)
+	pieces := []string{"Re:", "RE: ", "R:", "Re[2]:", "Re(3): ", "AW : ", "Fwd: ", "fw:", "I: ", "TR:", "WG: ", "Re：", "Re", "Re [2]:", "Re[x]:", "Re[]:", "Rè:", "re[2](3):",
+		"Plan", "Order: 12", " ", "Città", "", "Refund:", "\u00a0", ":", "[list] "}
+	for range 400 {
+		subject := ""
+		for range answers.random.IntN(6) {
+			subject += pick(answers.random, pieces...)
+		}
+		answers.add([]string{subject}, replySubject(subject), forwardSubject(subject), shownSubject(subject), baseSubject(subject))
+	}
+	bloodanswers.Check(t, "core/subjects", answers.cases)
+}
+
+func TestBloodAnswersMeetings(t *testing.T) {
+	answers := newAnswers(6)
+	// Not a "<" of its own: the Go app stops when a link in "<>" comes right at the start or right after another.
+	pieces := []string{"Join Zoom", " ", " ", "\n", "\n\n", "\r\n", "https://us02web.zoom.us/j/8123?pwd=x.", "https://teams.microsoft.com/meetingOptions/?a=1",
+		"https://teams.microsoft.com/meet/39246163394474?p=fnv", "http://", "https://a", "https://www.example.it/uc/5xmille/", "\nSite: <https://www.example.it/uc>",
+		"\nServe aiuto?<https://aka.ms/JoinTeamsMeeting?omkt=it-IT>", "Partecipa a: ", " | ", "Serve aiuto?", "[https://static.example.it/a%20b.jpg]", "[ http://static.example.it/firma.jpg ]",
+		"________", "-::~:~::~:~", "====", "·····", "(https://meet.google.com/abc-defg-hij)", "\"https://meet.jit.si/Room\"", "https://evilzoom.us/j/1", "HTTPS://zoom.us/j/1",
+		"https://user@WHEREBY.com:443/room", ">", "[", "]", "e così via…", "https://example.com/" + strings.Repeat("très-long/", 6) + "?q#f", "http://zoom.us", "\t", "http"}
+	for range 600 {
+		text := "Notes\n"
+		for range 1 + answers.random.IntN(12) {
+			text += pick(answers.random, pieces...)
+		}
+		address, service := findMeeting("Room 4", text)
+		parts := []string{}
+		for _, part := range TidyEventNotes(text) {
+			parts = append(parts, part.Text, part.Address)
+		}
+		answers.add([]string{text}, address, service, strings.Join(parts, "|"), ShortAddress(text[6:]))
+	}
+	bloodanswers.Check(t, "core/meetings", answers.cases)
+}
