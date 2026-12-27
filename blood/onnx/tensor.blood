@@ -1,0 +1,95 @@
+/// Reads the model's `.onnx` file and works out each step of its graph in order. It knows the operators that the bundle
+/// model has, and refuses a model with others when it is read.
+namespace onnx
+
+/// Why a model can't be read or run.
+@derive(Eq, Show)
+pub struct Unsupported { pub why: str }
+
+/// A value of the graph: its elements row after row.
+pub struct Tensor { pub shape: Vec<u64>, pub elements: Elements }
+
+pub enum Elements {
+    Floats(Vec<f32>),
+    Integers(Vec<i64>),
+    /// 8-bit numbers. Unsigned ones are kept less 128, and so is the zero point that is always taken from them.
+    Bytes(Vec<i8>),
+}
+
+/// One row of integers, as the model takes its tokens.
+pub fn row_of(move values: Vec<i64>) -> Tensor { Tensor { shape: [1, values.len()], elements: .Integers(move values) } }
+
+/// The value of an input that isn't there.
+fn nothing() -> Tensor { Tensor { shape: [], elements: .Integers([]) } }
+
+fn Tensor.len(t: Tensor) -> u64 {
+    match t.elements { .Floats(v) => v.len(), .Integers(v) => v.len(), .Bytes(v) => v.len() }
+}
+
+/// How many elements a shape has.
+fn size_of(shape: [u64]) -> u64 {
+    let size: u64 = 1
+    for length in shape { size *= length }
+    size
+}
+
+pub fn Tensor.floats(t: Tensor) -> [f32] fails { Unsupported } {
+    match t.elements { .Floats(v) => v.view_of(), _ => fail Unsupported { why: "an operator needs floats" } }
+}
+
+fn Tensor.integers(t: Tensor) -> [i64] fails { Unsupported } {
+    match t.elements { .Integers(v) => v.view_of(), _ => fail Unsupported { why: "an operator needs integers" } }
+}
+
+fn Tensor.bytes(t: Tensor) -> [i8] fails { Unsupported } {
+    match t.elements { .Bytes(v) => v.view_of(), _ => fail Unsupported { why: "an operator needs 8-bit numbers" } }
+}
+
+/// The length of the last dimension.
+fn Tensor.row_length(t: Tensor) -> u64 { if t.shape.is_empty() { 1 } else { t.shape[t.shape.len() - 1] } }
+
+/// The same elements in another shape.
+fn Tensor.in_shape(t: Tensor, move shape: Vec<u64>) -> Tensor { Tensor { shape: move shape, elements: t.elements.clone() } }
+
+/// A tensor of the stretches of `length` elements that start at `starts`.
+fn Tensor.stretches(t: Tensor, move shape: Vec<u64>, starts: [u64], length: u64) -> Tensor {
+    let elements: Elements = match t.elements {
+        .Floats(v) => .Floats(stretches_of(v, starts, length)),
+        .Integers(v) => .Integers(stretches_of(v, starts, length)),
+        .Bytes(v) => .Bytes(stretches_of(v, starts, length)),
+    }
+    Tensor { shape: move shape, elements: move elements }
+}
+
+fn stretches_of<T: std.Copy>(values: [T], starts: [u64], length: u64) -> Vec<T> {
+    let picked: Vec<T> = Vec.with_capacity(starts.len() * length)
+    for start in starts { push_all(mut picked, values[start..start + length]) }
+    picked
+}
+
+fn push_all<T: std.Copy>(mut to: Vec<T>, values: [T]) { for value in values { to.push(value.clone()) } }
+
+/// One of the rows of `length` elements.
+fn nth_row<T>(values: [T], length: u64, row: u64) -> [T] { values[row * length..(row + 1) * length] }
+
+/// How far apart the elements of each dimension are.
+fn strides_of(shape: [u64]) -> Vec<u64> {
+    let strides: Vec<u64> = Vec.filled(shape.len(), 1)
+    let i = shape.len()
+    while i > 1 {
+        i -= 1
+        strides[i - 1] = strides[i] * shape[i]
+    }
+    strides
+}
+
+/// The place of each element of a shape, in order, when its dimensions are `strides` apart and the first is at `from`.
+fn places(shape: [u64], strides: [u64], from: u64) -> Vec<u64> {
+    let found: Vec<u64> = [from]
+    for i in 0..shape.len() {
+        let next: Vec<u64> = Vec.with_capacity(found.len() * shape[i])
+        for place in found { for step in 0..shape[i] { next.push(place + step * strides[i]) } }
+        found = move next
+    }
+    found
+}

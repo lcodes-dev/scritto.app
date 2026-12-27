@@ -46,13 +46,13 @@ pub struct SettingsScreen {
 @std.Json(rename_all: "camelCase")
 pub struct SettingSwitch { pub setting: str, pub name: str, pub detail: str, pub is_on: bool }
 
-pub fn read_settings_screen(db: native.Database) -> SettingsScreen needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_settings_screen(db: native.Database) -> SettingsScreen needs { native.Sqlite, News } fails { native.SqlError } {
     let theme = read_setting(db, "theme")? ?? ""
     SettingsScreen {
         switches: [SettingSwitch { setting: s.name.clone(), name: s.title.clone(), detail: s.detail.clone(), is_on: is_setting_on(db, s.name)? } for s in SETTINGS]
         blocked_senders: db.texts("SELECT sender_or_domain FROM sender_decisions WHERE decision = 'blocked' ORDER BY sender_or_domain", [])?
         rule_count: db.int("SELECT count(*) FROM rules", [])?
-        bundle_model_status: ""
+        bundle_model_status: News.bundle_model()
         theme: if has_text(THEMES, theme) { theme } else { THEMES[0].clone() }
         appearance: read_setting(db, "appearance")? ?? APPEARANCES[0].clone()
         app_icon: read_setting(db, "app_icon")? ?? APP_ICONS[0].clone()

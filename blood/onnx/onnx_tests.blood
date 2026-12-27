@@ -1,0 +1,26 @@
+namespace onnx
+
+test "the made-up model gives the numbers Go gives" {
+    provide { std.sys.Host } {
+        let model = Model.read(std.sys.Fs.read("answers/data/bundle_model/onnx/model_quantized.onnx")?)?
+        let tokens = answers.read("core/bundle_tokens")?
+        let number: i64 = 0
+        for c in answers.read("core/bundle_meanings")? {
+            let ids = [id.to_i64() for id in answers.numbers(tokens[number.to_u64()].answer[0])?]
+            number += 1
+            let mask: Vec<i64> = Vec.filled(ids.len(), 1)
+            mask[ids.len() - 1] = number % 2
+            let kinds = [i.to_i64() % 2 for i in 0..ids.len()]
+            let output = model.run([("input_ids", row_of(ids.clone())), ("attention_mask", row_of(move mask)), ("token_type_ids", row_of(move kinds))])?
+            let shape = ["$length" for length in output.shape]
+            assert "[${std.text.join(shape, " ")}]" == c.answer[0]
+            let some = [output.floats()?[i * 97] for i in 0..(output.len() - 1) / 97 + 1]
+            assert answers.are_close(some, answers.numbers(c.answer[1])?, 0.002)
+        }
+    }
+}
+
+test "a damaged model file is refused" {
+    assert (try Model.read([])) is .Err(Unsupported { why: "the model file has no graph" })
+    assert (try Model.read([0xffu8, 0xff])) is .Err(Unsupported { why: "the model file is damaged" })
+}

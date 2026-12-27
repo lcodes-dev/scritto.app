@@ -26,6 +26,10 @@ pub shareable service News {
     /// Scritto is talking to the account's server right now, or stopped.
     fn show_syncing(account: str, is_syncing: bool)
     fn is_syncing(account: str) -> bool
+
+    /// What the model that sorts newsletters and notifications is doing, for the Settings page.
+    fn show_bundle_model(status: str)
+    fn bundle_model() -> str
 }
 
 /// Waits at most `longest` nanoseconds until the person changed something that left work for a loop, and gives whether it
@@ -44,6 +48,8 @@ fn News.wait_for_work(since: u64, longest: u64, has_work: || -> bool from { has_
     false
 }
 
+const NO_BUNDLE_MODEL_YET: str = "Downloads in the background, 135 MB"
+
 /// Goes up on every change. Each number has its own flag, set when the next one comes.
 linear struct Counter { number: u64, passed: std.sync.Shared<std.sync.WaitFlag> }
 
@@ -53,6 +59,7 @@ linear struct NewsSoFar {
     /// "" for the ones for every account.
     asked_for_new_mail: Vec<str>
     syncing: Vec<str>
+    bundle_model: str
 }
 
 priv fn new_counter() -> Counter { Counter { number: 0, passed: std.sync.Shared.new(std.sync.WaitFlag.new()) } }
@@ -73,7 +80,7 @@ priv fn Counter.close(move c: Counter) {
 }
 
 priv fn no_news_yet() -> std.sync.Mutex<NewsSoFar> {
-    std.sync.Mutex.new(NewsSoFar { changes: new_counter(), by_person: new_counter(), asked_for_new_mail: [], syncing: [] })
+    std.sync.Mutex.new(NewsSoFar { changes: new_counter(), by_person: new_counter(), asked_for_new_mail: [], syncing: [], bundle_model: NO_BUNDLE_MODEL_YET.clone() })
 }
 
 priv fn close_news(move news: std.sync.Mutex<NewsSoFar>) {
@@ -124,6 +131,15 @@ pub layer News.Live: News needs { std.sys.Clock } {
     }
 
     fn is_syncing(account: str) -> bool { news.with { n => n.syncing.contains(account) } }
+
+    fn show_bundle_model(status: str) {
+        news.with { mut n =>
+            n.bundle_model = status.clone()
+            n.changes.increase()
+        }
+    }
+
+    fn bundle_model() -> str { news.with { n => n.bundle_model.clone() } }
 }
 
 test "waiting ends with the next change, at its time limit, and when its task is cancelled" {

@@ -5,7 +5,7 @@ priv const SOLD_KEY: str = "SCRT-4F2K-9QX1"
 priv const TRIAL_ENDS: str = "2026-12-10T10:00:00Z"
 
 /// As the licence server makes them, with the test key.
-priv fn licence_code(text: str) -> str {
+fn licence_code(text: str) -> str {
     "${std.enc.base64_str(std.bytes.of_str(text), .UrlNoPad)}.${std.enc.base64_str(std.crypto.ed25519_sign_bytes(TEST_SEED, std.bytes.of_str(text)), .UrlNoPad)}"
 }
 

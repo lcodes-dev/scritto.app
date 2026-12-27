@@ -11,6 +11,8 @@ Package {
         Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
         Dep { name: "imap", caps: [.Fs, .Net, .Clock, .Random] }
         Dep { name: "smtp", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "unigram" }
+        Dep { name: "onnx" }
         Dep { name: "regex", source: .Blood }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "zip", source: .Blood }

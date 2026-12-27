@@ -1,0 +1,81 @@
+/// The bundle model, with a small made-up one of the same form in `answers/data/bundle_model`. From
+/// bundle_model_download_test.go and bundle_model_run_test.go in go/core.
+namespace core
+
+fn made_up_model_file(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.read("answers/data/bundle_model/$name")? }
+
+fn made_up_model() -> BundleModel needs { std.sys.Fs } fails { std.sys.IoError, onnx.Unsupported, unigram.NotATokenizer } {
+    BundleModel.read(made_up_model_file(NETWORK_FILE)?, made_up_model_file(TOKENIZER_FILE)?)?
+}
+
+/// Where a stub serves the made-up model.
+fn made_up_source() -> ModelSource needs { std.sys.Fs } fails { std.sys.IoError } {
+    ModelSource {
+        address: "https://models.example/small"
+        network_sha256: std.enc.hex_str(std.crypto.sha256(made_up_model_file(NETWORK_FILE)?))
+        tokenizer_sha256: std.enc.hex_str(std.crypto.sha256(made_up_model_file(TOKENIZER_FILE)?))
+    }
+}
+
+fn serve_made_up_model() needs { std.sys.Fs, http.ClientStubCtrl } fails { std.sys.IoError } {
+    for name in [NETWORK_FILE, TOKENIZER_FILE] {
+        let file = http.StubReply.Ok { status: 200, headers: http.ClientHeaders.new(), body: made_up_model_file(name)? }
+        http.ClientStubCtrl.add_route(http.StubRoute.any(.Exact { path: "/small/$name" }, move file))
+    }
+}
+
+test "the model finds the meanings and bundles that Go finds" {
+    provide { std.sys.Host } {
+        let model = made_up_model()?
+        for c in answers.read("core/bundle_meanings")? {
+            let meaning = model.meaning_of(c.ask[0])?
+            assert answers.are_close(meaning[..12], answers.numbers(c.answer[2])?, 0.0002)
+            assert model.guess(c.ask[0])? == c.answer[3]
+        }
+    }
+}
+
+test "a model file is kept only when it downloaded right" {
+    provide { std.sys.Host, http.Client.Stub(.empty()) } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close() ?? ()
+        let place = folder.join("model")?
+        serve_made_up_model()?
+        let source = made_up_source()?
+        let expected = made_up_model_file(NETWORK_FILE)?
+        assert model_file(source.address, NETWORK_FILE, source.network_sha256, place)? == expected
+        assert std.sys.Fs.read("$place/$NETWORK_FILE")? == expected
+        // The saved one is right, so it isn't downloaded again.
+        assert model_file(source.address, NETWORK_FILE, source.network_sha256, place)? == expected
+        assert http.ClientStubCtrl.request_count() == 1
+        let problem = try { let _ = model_file(source.address, TOKENIZER_FILE, "not its sum", place)?; "" } catch { Problem { text } => text, _ => ? }
+        assert problem == "tokenizer.json didn't download right."
+        assert !std.sys.Fs.exists("$place/$TOKENIZER_FILE")? && !std.sys.Fs.exists("$place/$TOKENIZER_FILE.part")?
+    }
+}
+
+test "once licensed, the model is downloaded and reads the mail that the headers left out" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        serve_made_up_model()?
+        let by_person = mail.save("inbox", test_email("1@example.com", ""))?
+        let known = mail.save("inbox", test_email("2@example.com", "").replace("a@example.com", "friend@example.com"))?
+        mail.db.run("INSERT INTO people_i_wrote_to (email_address) VALUES ('friend@example.com')", [])?
+        let model = made_up_model()?
+        let expected = model.guess(mail.db.text("SELECT subject || '. ' || preview FROM messages WHERE id = ?1", [.Text(by_person.clone())])?)?
+        let profile = mail.profile()
+        scope {
+            let bundling = fork { keep_bundling_with_the_model(profile, made_up_source() ?? BUNDLE_MODEL) }
+            defer bundling.cancel()
+            std.tasks.sleep(std.time.millis(50))?
+            assert News.bundle_model() == NO_BUNDLE_MODEL_YET && http.ClientStubCtrl.request_count() == 0
+            save_setting(mail.db, "licence_code", licence_code("anna@example.com"))?
+            News.announce()
+            assert wait_until { => (mail.value("checked_by_bundle_model", by_person) ?? "") == "1" }
+            assert News.bundle_model() == "Ready, reads new mail on this computer"
+        }
+        assert mail.value("coalesce(bundle_guess, '')", by_person)? == expected
+        assert mail.value("checked_by_bundle_model", known)? == "0"
+    }
+}

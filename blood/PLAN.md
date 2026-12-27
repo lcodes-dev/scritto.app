@@ -275,7 +275,6 @@ typed dates, 700 texts and 250 lists. `work_in_background` in `core/background.b
 
 Not done or not checked:
 
-- The bundle model comes with phase 3. Until then a message's bundle is guessed from its headers only.
 - TLS to a real provider can only be tried from the Mac, Proton Mail Bridge too.
 - Name servers are read from `/etc/resolv.conf`; check on the Mac that brand logos arrive.
 - The window has to provide two web clients: `http.ClientFetch(PUBLIC_INTERNET)` with `PublicWeb.Live` for what emails and
@@ -299,9 +298,16 @@ Different from the Go app on purpose:
 - The bundle model. The Go version takes about 50 ms a message, which is the number to match.
 - Done when all core tests are ported and passing, and the comparison tool finds no differences.
 
-**State.** All but the bundle model is in `core` and `caldav`, with the Go tests ported and the same answers as the Go code.
+**State.** Everything is in `core` and `caldav`, with the Go tests ported and the same answers as the Go code.
 `work_in_background` keeps calendars and connections in step and serves Claude Code and Codex. `scritto-mcp` is the package
 `scrittomcp`; build it with `blood build scrittomcp.main -o scritto-mcp` and install it next to the app.
+
+The bundle model is `core/bundle_model.blood`, with the packages `unigram` (splits text into tokens) and `onnx` (runs the
+model). The model isn't in the repository: `blood/tools/make_bundle_model.py` makes a small one of the same form with random
+weights, which is in `answers/data/bundle_model`, and Blood gives Go's answers with it. With one of the real size, and without
+the Go app's use of all processor cores, a message of 55 tokens takes 110 ms on the cloud machine, where Go takes 540 ms. Still to try:
+the real model's download and guesses, and its speed on a Mac. Go keeps the word list as 32-bit numbers and this keeps it as
+8-bit ones, so it takes about 100 MB of memory instead of 400.
 
 What the window has to provide:
 
