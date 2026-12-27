@@ -22,7 +22,7 @@ test "invitations are read and answered as in the Go app" {
 }
 
 /// An account that got Anna's invitations.
-priv fn invited_database() -> native.Database needs { native.Sqlite } fails { native.SqlError, Problem } {
+priv fn invited_database() -> native.Database needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let db = new_test_database()?
     add_test_account(db)?
     db

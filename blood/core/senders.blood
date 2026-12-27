@@ -1,0 +1,94 @@
+/// New senders and blocked ones. A sender is new while nobody decided about them, the person never wrote to them, and their
+/// first mail is recent. Mail from a blocked address or domain is hidden everywhere. From go/core/senders.go.
+namespace core
+
+const NEW_FOR_DAYS: i64 = 14
+const MOST_NEW_SENDERS: i64 = 20
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct NewSender {
+    pub sender_address: str
+    pub sender_name: str
+    /// Their newest conversation in the inbox.
+    pub conversation_id: str
+    pub subject: str
+    pub preview: str
+    pub time_label: str
+    /// "Same company as Anna Ferri" when someone the person wrote to has an address at their domain.
+    pub tag: str
+}
+
+/// Anyone can have an address at these, so sharing one says nothing.
+const SHARED_MAIL_DOMAINS: [str; 14] = [
+    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "me.com", "mac.com", "proton.me"
+    "protonmail.com", "fastmail.com", "gmx.com", "libero.it"
+]
+
+/// An SQL condition on a row called conversations: its newest email is from a new sender.
+fn from_a_new_sender(now: Now) -> str {
+    let since = now.unix - NEW_FOR_DAYS * DAY
+    "conversations.shown_at >= $since
+         AND conversations.newest_sender_address NOT IN (SELECT sender_or_domain FROM sender_decisions)
+         AND conversations.newest_sender_address NOT IN (SELECT email_address FROM people_i_wrote_to)
+         AND conversations.newest_sender_address NOT IN (SELECT email_address FROM accounts)
+         AND (SELECT min(received_at) FROM messages WHERE sender_address = conversations.newest_sender_address) >= $since"
+}
+
+/// None while the person lets new senders straight into the inbox.
+fn read_new_senders(db: native.Database, now: Now) -> Vec<NewSender> needs { native.Sqlite } fails { native.SqlError } {
+    if !is_setting_on(db, "hold_new_senders")? { return [] }
+    let rows = db.rows("SELECT newest.sender_address, newest.sender_name, conversations.id, newest.subject, newest.preview, max(conversations.shown_at) AS shown_at
+         FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+         WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND newest.mailbox = 'inbox'
+           AND NOT conversations.is_from_blocked_sender AND $NOT_IN_AN_ARCHIVED_ACCOUNT AND ${from_a_new_sender(now)}
+         GROUP BY newest.sender_address ORDER BY shown_at DESC LIMIT ?2", [.Int(now.unix), .Int(MOST_NEW_SENDERS)])?
+    let senders: Vec<NewSender> = []
+    for row in rows {
+        let colleague = known_person_at(db, domain_of(row.text(0)))?
+        senders.push(NewSender {
+            sender_address: row.text(0)
+            sender_name: row.text(1)
+            conversation_id: row.text(2)
+            subject: shown_subject(row.text(3))
+            preview: row.text(4)
+            time_label: now.short_time_label(row.int(5))
+            tag: if colleague == "" { "" } else { "Same company as $colleague" }
+        })
+    }
+    senders
+}
+
+/// Someone at the domain that the person wrote to, or "".
+priv fn known_person_at(db: native.Database, domain: str) -> str needs { native.Sqlite } fails { native.SqlError } {
+    if domain == "" || has_text(SHARED_MAIL_DOMAINS, domain) { return "" }
+    db.text("SELECT coalesce(nullif(messages.sender_name, ''), people_i_wrote_to.email_address)
+         FROM people_i_wrote_to LEFT JOIN messages ON messages.sender_address = people_i_wrote_to.email_address
+         WHERE people_i_wrote_to.email_address LIKE '%@' || ?1 ORDER BY messages.received_at DESC LIMIT 1", [.Text(domain.clone())])?
+}
+
+/// Whether the person wrote to them or let them in.
+fn is_trusted_sender(db: native.Database, address: str) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    db.int("SELECT EXISTS (SELECT 1 FROM people_i_wrote_to WHERE email_address = ?1)
+         OR EXISTS (SELECT 1 FROM sender_decisions WHERE sender_or_domain = ?1 AND decision = 'allowed')", [.Text(address.lower())])? != 0
+}
+
+/// Keeps the decision ("" takes it back) and sorts the sender's conversations again.
+fn decide_about_sender(db: native.Database, sender_or_domain: str, decision: str) needs { native.Sqlite } fails { native.SqlError } {
+    if decision == "" {
+        db.run("DELETE FROM sender_decisions WHERE sender_or_domain = ?1", [.Text(sender_or_domain.clone())])?
+    } else {
+        db.run("INSERT INTO sender_decisions (sender_or_domain, decision) VALUES (?1, ?2) ON CONFLICT (sender_or_domain) DO UPDATE SET decision = ?2",
+            [.Text(sender_or_domain.clone()), .Text(decision.clone())])?
+    }
+    sort_conversations_from(db, sender_or_domain)?
+}
+
+/// Works out again the bundle and blocked state of the conversations whose newest email is from the sender, or from anyone
+/// at "@domain".
+fn sort_conversations_from(db: native.Database, sender_or_domain: str) needs { native.Sqlite } fails { native.SqlError } {
+    let from_them = if sender_or_domain.starts_with("@") { "newest_sender_address LIKE '%' || ?1" } else { "newest_sender_address = ?1" }
+    db.run("UPDATE conversations SET (bundle, is_from_blocked_sender) =
+             (SELECT bundle, is_from_blocked_sender FROM message_sorting WHERE message_id = conversations.newest_message_id)
+         WHERE $from_them", [.Text(sender_or_domain.clone())])?
+}

@@ -13,7 +13,11 @@ fn open_database(file: str) -> native.Database needs { native.Sqlite } fails { n
     db
 }
 
-fn bring_schema_up_to_date(db: native.Database) needs { native.Sqlite } fails { native.SqlError, Problem } {
+/// Mail saved before these versions is looked through once more.
+const CONVERSATIONS_MERGE_FROM: u64 = 14
+const PREVIEWS_WITHOUT_QUOTES_FROM: u64 = 26
+
+fn bring_schema_up_to_date(db: native.Database) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let known = MIGRATIONS.len()
     let applied = db.int("PRAGMA user_version", [])?.to_u64()
     if applied > known {
@@ -26,6 +30,8 @@ fn bring_schema_up_to_date(db: native.Database) needs { native.Sqlite } fails { 
             native.SqlError { code, message } => fail native.SqlError { code, message: "applying migration ${i + 1}: $message" }
         }
     }
+    if applied > 0 && applied < CONVERSATIONS_MERGE_FROM { join_split_conversations(db)? }
+    if applied > 0 && applied < PREVIEWS_WITHOUT_QUOTES_FROM { clean_saved_previews(db)? }
     db.script("PRAGMA user_version = $known")?
     t.commit()?
 }

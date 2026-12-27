@@ -47,6 +47,7 @@ pub enum Value { Null, Int(i64), Real(f64), Text(str), Blob(Vec<u8>) }
 
 pub fn Value.from_bool(b: bool) -> Value { .Int(if b { 1 } else { 0 }) }
 /// `None` is NULL.
+pub fn Value.from_text(t: Option<str>) -> Value { match t { .Some(v) => .Text(v.clone()), .None => .Null } }
 pub fn Value.from_time(t: Option<i64>) -> Value { match t { .Some(v) => .Int(v), .None => .Null } }
 
 /// One row of an answer. Columns count from 0. As in Go's `Scan`, but a NULL reads as nothing instead of failing.
@@ -158,8 +159,11 @@ priv fn Database.prepared(db: Database, sql: str, values: [Value]) -> u64 needs 
     s
 }
 
+/// Runs one statement.
+pub fn Database.run(db: Database, sql: str, values: [Value]) needs { Sqlite } fails { SqlError } { let _ = db.changed_by(sql, values)? }
+
 /// Runs one statement and returns how many rows it changed.
-pub fn Database.run(db: Database, sql: str, values: [Value]) -> i64 needs { Sqlite } fails { SqlError } {
+pub fn Database.changed_by(db: Database, sql: str, values: [Value]) -> i64 needs { Sqlite } fails { SqlError } {
     Sqlite.lock(db.handle)
     defer Sqlite.unlock(db.handle)
     let s = db.prepared(sql, values)?

@@ -1,0 +1,133 @@
+/// Every change the person makes is applied to the database at once and kept as a pending change. Changes to messages wait
+/// there until the sync sends them to the mail server; the others stay on this computer. The same rows give Undo: it restores
+/// the values from before, and either drops the pending change (not sent yet) or adds the opposite one (already sent).
+/// From go/core/user_actions.go.
+namespace core
+
+/// What a change is made to: its kind says what the target is and what its values mean.
+@derive(Copy, Eq)
+pub enum ChangeKind {
+    /// Of a message: "true" or "false".
+    Read
+    /// Of a message: its mailbox.
+    Mailbox
+    /// Of a message or a draft: a moment, or "".
+    LaterUntil
+    SendAt
+    /// Of a sender's address or "@domain": "allowed", "blocked", a bundle, or "".
+    SenderDecision
+    /// Of a to-do, an event or a note: a moment or a day, or "".
+    TodoDoneAt
+    TodoDeletedAt
+    TodoDueOn
+    TodoRemindAt
+    EventDeletedAt
+    NoteDeletedAt
+}
+
+struct ChangeInfo {
+    /// As the database has it.
+    name: str
+    /// Where the value is; "" for a sender's decision.
+    table: str
+    column: str
+}
+
+fn ChangeKind.info(kind: ChangeKind) -> ChangeInfo {
+    match kind {
+        .Read => ChangeInfo { name: "set_read", table: "messages", column: "is_read" }
+        .Mailbox => ChangeInfo { name: "move_to_mailbox", table: "messages", column: "mailbox" }
+        .LaterUntil => ChangeInfo { name: "set_later_until", table: "messages", column: "later_until" }
+        .SendAt => ChangeInfo { name: "set_send_at", table: "drafts", column: "send_at" }
+        .SenderDecision => ChangeInfo { name: "set_sender_decision", table: "", column: "" }
+        .TodoDoneAt => ChangeInfo { name: "set_todo_done_at", table: "todos", column: "done_at" }
+        .TodoDeletedAt => ChangeInfo { name: "set_todo_deleted_at", table: "todos", column: "deleted_at" }
+        .TodoDueOn => ChangeInfo { name: "set_todo_due_on", table: "todos", column: "due_on" }
+        .TodoRemindAt => ChangeInfo { name: "set_todo_remind_at", table: "todos", column: "remind_at" }
+        .EventDeletedAt => ChangeInfo { name: "set_event_deleted_at", table: "events", column: "deleted_at" }
+        .NoteDeletedAt => ChangeInfo { name: "set_note_deleted_at", table: "notes", column: "deleted_at" }
+    }
+}
+
+const CHANGE_KINDS: [ChangeKind; 11] = [
+    .Read, .Mailbox, .LaterUntil, .SendAt, .SenderDecision, .TodoDoneAt, .TodoDeletedAt, .TodoDueOn, .TodoRemindAt, .EventDeletedAt, .NoteDeletedAt
+]
+
+fn change_kind_named(name: str) -> Option<ChangeKind> {
+    for kind in CHANGE_KINDS { if kind.info().name == name { return .Some(kind) } }
+    .None
+}
+
+/// Only these go to the mail server. Events of calendars on a server are sent by the calendar sync.
+fn ChangeKind.goes_to_the_server(kind: ChangeKind) -> bool { kind == .Read || kind == .Mailbox }
+
+/// One thing the person did, which can be several changes.
+struct ActionRecord { id: str, label: str, can_be_undone: bool }
+
+fn new_action(label: str, can_be_undone: bool) -> ActionRecord needs { Ids } { ActionRecord { id: Ids.next(), label: label.clone(), can_be_undone } }
+
+/// Changes one target and keeps the change.
+fn change(db: native.Database, action: ActionRecord, target: str, kind: ChangeKind, value: str) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let before = current_value(db, target, kind)?
+    if before == value { return }
+    apply_change(db, target, kind, value)?
+    db.run("INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target, change_kind, value_before, value_after, state, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())", [
+        .Text(Ids.next()), .Text(action.id.clone()), .Text(action.label.clone()), native.Value.from_bool(action.can_be_undone), .Text(target.clone()),
+        .Text(kind.info().name.clone()), .Text(before), .Text(value.clone()), .Text(if kind.goes_to_the_server() { "waiting" } else { "local" })
+    ])?
+}
+
+fn current_value(db: native.Database, target: str, kind: ChangeKind) -> str needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let info = kind.info()
+    let sql = match kind {
+        .SenderDecision => "SELECT coalesce((SELECT decision FROM sender_decisions WHERE sender_or_domain = ?1), '')"
+        .Read => "SELECT CASE WHEN is_read THEN 'true' ELSE 'false' END FROM messages WHERE id = ?1"
+        _ => "SELECT coalesce(CAST(${info.column} AS TEXT), '') FROM ${info.table} WHERE id = ?1"
+    }
+    match db.first(sql, [.Text(target.clone())])? {
+        .Some(row) => row.text(0)
+        .None => fail Problem { text: "This email no longer exists." }
+    }
+}
+
+fn apply_change(db: native.Database, target: str, kind: ChangeKind, value: str) needs { native.Sqlite } fails { native.SqlError } {
+    let info = kind.info()
+    let new_values = match kind {
+        .SenderDecision => { decide_about_sender(db, target, value)?; return }
+        .Read => "is_read = (?2 = 'true')"
+        .Mailbox => "mailbox = ?2"
+        // Ticked off, or brought back, a task of Todoist is sent there by the sync of the connections.
+        .TodoDoneAt => "done_at = nullif(?2, ''),
+             imported_state_to_send = CASE WHEN connection_id IN (SELECT id FROM connections WHERE service = 'todoist')
+                 THEN CASE WHEN ?2 = '' THEN 'open' ELSE 'done' END ELSE imported_state_to_send END"
+        // Deleted, an event of a calendar on a server is deleted there by the calendar sync.
+        .EventDeletedAt => "deleted_at = nullif(?2, ''), needs_upload = (remote_address IS NOT NULL OR needs_upload)"
+        _ => "${info.column} = nullif(?2, '')"
+    }
+    db.run("UPDATE ${info.table} SET $new_values WHERE id = ?1", [.Text(target.clone()), .Text(value.clone())])?
+}
+
+/// Undo takes back only what the person did in the last few minutes.
+const SECONDS_UNDO_REACHES_BACK: i64 = 300
+
+fn undo_last_action(db: native.Database) -> ActionResult needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let last = db.first("SELECT user_action_id, user_action_label FROM pending_changes
+         WHERE can_be_undone AND created_at >= unixepoch() - ?1 ORDER BY id DESC LIMIT 1", [.Int(SECONDS_UNDO_REACHES_BACK)])?
+    let .Some(action) = last else { return ActionResult { confirmation: "Nothing to undo" } }
+    let undo = new_action("Undo", false)
+    let result = ActionResult { confirmation: "Undone: ${action.text(1).lower()}" }
+    for row in db.rows("SELECT id, target, change_kind, value_before, state = 'sent' FROM pending_changes WHERE user_action_id = ?1 ORDER BY id DESC", [.Text(action.text(0))])? {
+        let (id, target, before) = (row.text(0), row.text(1), row.text(3))
+        let .Some(kind) = change_kind_named(row.text(2)) else { continue }
+        if kind == .SendAt { result.draft_to_reopen = target.clone() }
+        if row.bool(4) {
+            db.run("UPDATE pending_changes SET can_be_undone = 0 WHERE id = ?1", [.Text(id)])?
+            change(db, undo, target, kind, before)?
+        } else {
+            apply_change(db, target, kind, before)?
+            db.run("DELETE FROM pending_changes WHERE id = ?1", [.Text(id)])?
+        }
+    }
+    result
+}

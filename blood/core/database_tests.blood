@@ -2,7 +2,7 @@
 namespace core
 
 /// An empty database with Scritto's tables, in memory.
-fn new_test_database() -> native.Database needs { native.Sqlite } fails { native.SqlError, Problem } {
+fn new_test_database() -> native.Database needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let db = open_database(":memory:")?
     errdefer db.close()
     bring_schema_up_to_date(db)?
@@ -19,14 +19,14 @@ fn add_test_account(db: native.Database) needs { native.Sqlite } fails { native.
 fn add_test_message(db: native.Database, id: str, sender_name: str, sender_address: str, subject: str, received_at: i64)
     needs { native.Sqlite } fails { native.SqlError }
 {
-    let _ = db.run("INSERT INTO messages (id, account_id, conversation_id, mailbox, message_id_header, replied_to_message_ids, sender_name,
+    db.run("INSERT INTO messages (id, account_id, conversation_id, mailbox, message_id_header, replied_to_message_ids, sender_name,
             sender_address, recipients, recipient_addresses, subject, preview, received_at, raw_message_file)
         VALUES (?1, 'me', ?1, 'inbox', ?1, '', ?2, ?3, 'me@example.com', ' me@example.com ', ?4, '', ?5, '')",
         [.Text(id.clone()), .Text(sender_name.clone()), .Text(sender_address.clone()), .Text(subject.clone()), .Int(received_at)])?
 }
 
 test "an older build refuses a profile a newer one updated" {
-    provide { native.Sqlite } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let db = new_test_database()?
         defer db.close()
         db.script("PRAGMA user_version = 9999")?
@@ -46,7 +46,7 @@ test "the migrations are those of the Go app" {
 }
 
 test "search finds a word without its accents" {
-    provide { native.Sqlite } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let db = new_test_database()?
         defer db.close()
         db.run("INSERT INTO message_search (message_id, sender, subject, body_text) VALUES (?, ?, ?, ?)",
@@ -57,7 +57,7 @@ test "search finds a word without its accents" {
 }
 
 test "a second connection reads what the first one wrote" {
-    provide { std.sys.Host, native.Sqlite } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
         let changes = open_database(folder.join("scritto.sqlite"))?
