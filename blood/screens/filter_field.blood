@@ -89,7 +89,7 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
             v.on_click(.OpenMenu(.FilterKeys))
             v.describe_click_label("Filters you can use")
             for i in 0..s.filters.tags.len() { tag_chip(mut v, look, s.filters.tags[i], i) }
-            field_input(mut v, look, "typed", filter_hint(s), s.filter_text, 13.0, 28.0, .Filter)
+            field_input(mut v, look, "typed", filter_hint(s), s.filter_text, FieldLook { size: 13.0, height: 28.0 }, .Filter)
             if s.menu == .Suggestions && s.suggestions.len() > 0 {
                 v.on_key(.Down, ui.Mods {}, .MoveHighlight(1))
                 v.on_key(.Up, ui.Mods {}, .MoveHighlight(-1))

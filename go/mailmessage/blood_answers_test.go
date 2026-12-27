@@ -213,12 +213,6 @@ func messageTexts(raw []byte) []string {
 	return texts
 }
 
-// messageTextsUnlessItPanics: decodeTransferEncoding panics on base64 whose "=" at the end is missing.
-func messageTextsUnlessItPanics(raw []byte) (texts []string, isRead bool) {
-	defer func() { recover() }()
-	return messageTexts(raw), true
-}
-
 func TestBloodAnswersMessages(t *testing.T) {
 	random := rand.New(rand.NewPCG(5, 5))
 	var cases []bloodanswers.Case
@@ -229,9 +223,7 @@ func TestBloodAnswersMessages(t *testing.T) {
 				raw = []byte(scrambledBytes(random, raw))
 			}
 		}
-		if texts, isRead := messageTextsUnlessItPanics(raw); isRead {
-			cases = append(cases, bloodanswers.Case{Ask: []string{bloodanswers.Base64(raw)}, Answer: texts})
-		}
+		cases = append(cases, bloodanswers.Case{Ask: []string{bloodanswers.Base64(raw)}, Answer: messageTexts(raw)})
 	}
 	bloodanswers.Check(t, "mailmessage/messages", cases)
 }

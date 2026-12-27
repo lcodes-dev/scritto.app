@@ -1,0 +1,85 @@
+/// Writing an email in a window of its own.
+namespace screens
+
+/// The room beside the text, and the height it has at least.
+const COMPOSER_SIDE: f32 = 16.0
+pub const COMPOSER_TEXT_HEIGHT: f32 = 300.0
+
+fn composer(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let w = s.writing
+    let style = v.style(ui.Style { bg: .Some(c.card) })
+    v.col("composer", ui.Box { h: .Fill, style }) { mut v =>
+        let pane = v.scope_id().child("scroll")
+        let text = pane.child("text")
+        gap(mut v, "title bar", 28.0)
+        if w.draft.send_problem != "" { send_warning(mut v, look, w.draft.send_problem) }
+        composer_row(mut v, look, "From") { mut v => word_menu(mut v, look, sender_label(w.draft)) }
+        composer_row(mut v, look, "To") { mut v =>
+            address_field(mut v, look, w.to, .To)
+            if !w.shows_cc_and_bcc { word_button(mut v, look, "Cc Bcc", 12.5, .Write(.ShowCcAndBcc)) }
+        }
+        if w.shows_cc_and_bcc {
+            composer_row(mut v, look, "Cc") { mut v => address_field(mut v, look, w.cc, .Cc) }
+            composer_row(mut v, look, "Bcc") { mut v => address_field(mut v, look, w.bcc, .Bcc) }
+        }
+        composer_row(mut v, look, "Subject") { mut v => field_input(mut v, look, "typed", "", w.subject, FieldLook { size: 13.5, height: 32.0, face: SEMIBOLD }, .Subject) }
+        v.row("buttons", ui.Box { align: .Center, pad: ui.Insets.xy(12.0, 4.0) }) { mut v =>
+            email_buttons(mut v, look, Written { text: w.text, id: text, under: c.card, is_note: false })
+            push_apart(mut v, "space")
+            if w.draft.replying_to_conversation_id != "" { button(mut v, look, "back", "Back to quick reply", ButtonParts { icon: "back", look: .Quiet }, .Write(.BackToQuickReply)) }
+        }
+        line(mut v, "line under buttons", c.border)
+        v.scroll("scroll", ui.Box { h: .Fill, pad: ui.Insets.xy(COMPOSER_SIDE, 12.0) }) { mut v =>
+            w.text.draw(mut v, "text", pane, { act => .InEmail(.Act(act.clone())) })
+            quoted_below(mut v, look, w)
+        }
+        gap(mut v, "above foot", 8.0)
+        if w.problem != "" {
+            v.row("problem", ui.Box { pad: ui.Insets { left: COMPOSER_SIDE, right: COMPOSER_SIDE, top: 0.0, bottom: 8.0 } }) { mut v => paragraph(mut v, "text", w.problem, Ink { size: 13.0, color: c.destructive }) }
+        }
+        line(mut v, "line above foot", c.border)
+        v.row("foot", ui.Box { h: .Fixed { pt: 51.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(COMPOSER_SIDE, 0.0) }) { mut v =>
+            button(mut v, look, "send", "Send", ButtonParts { look: .Confirm }, .Write(.Send))
+            button(mut v, look, "reminder", reminder_label(w.draft.follow_up_after_days, false), ButtonParts { icon: "later", look: .Quiet }, .OpenMenu(.Reminder))
+            push_apart(mut v, "space")
+            button(mut v, look, "discard", "Discard", ButtonParts { icon: "trash", look: .Quiet }, .Write(.Discard))
+        }
+    }
+}
+
+/// Why the last try to send it failed.
+fn send_warning(mut v: ui.View<Msg>, look: Look, problem: str) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.warn_soft) })
+    v.row("warning", ui.Box { gap: 8.0, pad: ui.Insets.xy(COMPOSER_SIDE, 8.0), style }) { mut v =>
+        icon(mut v, look, "icon", "warning", 15.0, c.warn)
+        paragraph(mut v, "text", "Not sent: $problem", Ink { size: 12.5, color: c.foreground })
+    }
+}
+
+@inline
+fn composer_row(mut v: ui.View<Msg>, look: Look, label: str, inside: |mut ui.View<Msg>| -> ()) {
+    v.row(label, ui.Box { h: .Fixed { pt: 39.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(COMPOSER_SIDE, 0.0) }) { mut v =>
+        v.row("label", ui.Box { w: .Fixed { pt: 56.0 } }) { mut v => words(mut v, "text", label, Ink { size: 13.0, color: look.colors.faint }) }
+        inside(mut v)
+    }
+    line(mut v, "line under $label", look.colors.border)
+}
+
+fn address_field(mut v: ui.View<Msg>, look: Look, typed: ui.TextField, name: FieldName) {
+    field_input(mut v, look, "typed", "Name <address>, …", typed, FieldLook { size: 13.5, height: 32.0 }, name)
+}
+
+/// The address the email goes out from, which opens a menu with the others.
+fn word_menu(mut v: ui.View<Msg>, look: Look, sender: str) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: 6.0 })
+    v.row("sender", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 4.0, align: .Center, pad: ui.Insets.xy(4.0, 0.0), style }) { mut v =>
+        words(mut v, "label", sender, Ink { size: 13.5, color: c.foreground })
+        icon(mut v, look, "icon", "chevronDown", 13.0, c.faint)
+    }
+    v.on_click(.OpenMenu(.Sender))
+    v.describe_click_label("From $sender")
+}

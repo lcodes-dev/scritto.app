@@ -9,9 +9,9 @@ namespace scrittoapp
 
 @derive(std.Json)
 struct Demo {
-    sidebar: screens.SidebarScreen
-    licence: screens.LicenceScreen
-    page: str
+    @std.Json(default: true) sidebar: Option<screens.SidebarScreen>
+    @std.Json(default: true) licence: Option<screens.LicenceScreen>
+    @std.Json(default: true) page: str
     @std.Json(default: true) today: Option<screens.TodayScreen>
     @std.Json(default: true) inbox: Option<screens.InboxScreen>
     @std.Json(default: true) filters: Option<screens.InboxFilters>
@@ -19,7 +19,10 @@ struct Demo {
     @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
     @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
     @std.Json(rename: "previousPlace", default: true) previous_place: str
-    confirmation: Option<screens.ActionResult>
+    @std.Json(default: true) confirmation: Option<screens.ActionResult>
+    @std.Json(default: true) notes: Option<screens.NotesScreen>
+    @std.Json(default: true) note: Option<screens.NoteDetail>
+    @std.Json(default: true) draft: Option<screens.DraftScreen>
 }
 
 struct Settings {
@@ -94,7 +97,7 @@ fn page_named(name: str) -> screens.Page {
 const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 
 pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
-    provide { ui.WindowHost, std.sys.Host } {
+    provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host } {
         let args = std.os.args()
         let set = settings(args)
         let demo = std.json.decode<Demo>(std.sys.Fs.read_text(set.demo)?)?
@@ -106,19 +109,61 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
             if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
         }
         if !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
-                let s = screens.State {
-            look: screens.Look { colors: screens.palette_of(set.theme, set.dark), icons: screens.Icons.new() }
-            page: page_named(demo.page), sidebar: demo.sidebar.clone(), licence: demo.licence.clone(), toast: demo.confirmation.clone()
+        for i in 0..screens.SLANTED_FILES.len() {
+            if !sh.font(screens.ITALIC + i.to_u8(), "${set.fonts}/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
+        }
+        let colors = screens.palette_of(set.theme, set.dark)
+        let s = screens.State {
+            look: screens.Look { colors, icons: screens.Icons.new() }
+            page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? screens.SidebarScreen.default(), licence: demo.licence ?? screens.LicenceScreen.default(), toast: demo.confirmation.clone()
             today: demo.today ?? screens.TodayScreen.default(), inbox: demo.inbox ?? screens.InboxScreen.default(), filters: demo.filters ?? screens.InboxFilters.default()
             suggestions: demo.suggestions.clone(), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
-            previous_place: demo.previous_place.clone()
+            previous_place: demo.previous_place.clone(), notes: demo.notes ?? screens.NotesScreen.default()
+            open_note: screens.OpenNote.new(colors, demo.note ?? screens.NoteDetail.default())
+            writing: screens.Writing.new(colors, demo.draft ?? screens.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
         }
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
-        sh.run_with(mut scene, mut s, 16, screens.draw, screens.on)
+        run(mut sh, mut scene, mut s)
         sh.close()
         0
     }
+}
+
+/// Shows the window until it is closed.
+fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State) needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs } {
+    let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let text = ui.OutlineText { advance: 8.5 }
+    loop {
+        let is_open = {
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
+            sh.poll_inputs_with(16, mut into, mut scene, mut s, text, screens.draw, screens.on)
+        }
+        if !is_open { return }
+        screens.settle(mut s, mut scene, mut sh)
+        for ask in std.mem.take(mut s.asks) {
+            let files = answer(ask) catch { _ => [] }
+            screens.give_files(mut s, files)
+        }
+        let kind = scene.step_host_with(s, mut sh, screens.draw)
+        if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
+    }
+}
+
+/// Does what the window asks for, and returns the files that are for it.
+fn answer(ask: screens.Ask) -> Vec<(str, Vec<u8>)> needs { ui.desktop.Host, std.sys.Fs } fails { ui.desktop.Error, std.sys.IoError } {
+    let paths = match ask {
+        .OpenLink(address) => {
+            ui.desktop.open_url(address)?
+            return []
+        }
+        .PickPictures => ui.desktop.open_files(ui.desktop.OpenFileOptions { allows_multiple: true, allowed_extensions: ["png", "jpg", "jpeg", "gif", "webp"] })? ?? []
+        .PasteFiles => {
+            if ui.desktop.Host.clipboard_read_png()? is .Some(picture) { return [("picture.png", picture.clone())] }
+            ui.desktop.Host.clipboard_read_files()?
+        }
+    }
+    [(std.path.file_name(path) catch { _ => path.clone() }, std.sys.Fs.read(path)?) for path in paths]
 }
 
 fn key_named(name: str) -> ui.KeyIn {
@@ -152,6 +197,7 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
 /// Takes the steps and saves the frame after them, once everything that moves has landed.
 fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
     for turn in 0..set.steps.len() + 1 {
+        screens.settle(mut s, mut scene, mut sh)
         for _ in 0..2u64 {
             scene.invalidate()
             let kind = scene.step_host_with(s, mut sh, screens.draw)

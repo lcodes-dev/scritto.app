@@ -1,0 +1,27 @@
+{
+ "draft": {
+  "attachments": [],
+  "bcc": "",
+  "below": "",
+  "body": "\n\nLorenzo\n\n",
+  "bodyHtml": "",
+  "cc": "",
+  "draftId": "01MATDRW8FC8TAJ6D5P2C79TE6",
+  "followUpAfterDays": 0,
+  "replyingToConversationId": "",
+  "sendProblem": "",
+  "senderAddressId": "demo-personal",
+  "senderChoices": [
+   {
+    "label": "Lorenzo \u003chello@studio.example\u003e",
+    "senderAddressId": "demo-work"
+   },
+   {
+    "label": "Lorenzo \u003clorenzo@example.com\u003e",
+    "senderAddressId": "demo-personal"
+   }
+  ],
+  "subject": "",
+  "to": ""
+ }
+}

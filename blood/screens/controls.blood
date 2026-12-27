@@ -7,7 +7,9 @@ const COLUMN_WIDTH: f32 = 800.0
 fn page_width(mut v: ui.View<Msg>) -> f32 { v.width() - SIDEBAR_WIDTH }
 
 /// How wide what a page's column holds is.
-fn column_width(mut v: ui.View<Msg>) -> f32 { std.num.min(page_width(mut v) - 48.0, COLUMN_WIDTH) }
+fn column_width(mut v: ui.View<Msg>) -> f32 { column_width_in(v.width()) }
+
+fn column_width_in(window_width: f32) -> f32 { std.num.min(window_width - SIDEBAR_WIDTH - 48.0, COLUMN_WIDTH) }
 
 /// The calm centered column pages show their content in.
 @inline
@@ -114,12 +116,15 @@ fn row_style(under: ui.Color, hover: ui.Color, radius: f32) -> ui.Style {
     ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(over), pressed_bg: .Some(over), radius }
 }
 
+@derive(Copy)
+struct FieldLook { size: f32, height: f32, face: u8 = REGULAR }
+
 /// Text to write in. `hint` shows while it is empty.
-fn field_input(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, size: f32, height: f32, name: FieldName) {
+fn field_input(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, looks: FieldLook, name: FieldName) {
     let c = look.colors
     let style = v.style(ui.Style {
         bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(if field.value == "" { c.faint } else { c.foreground })
-        caret_ink: .Some(c.foreground), font: ui.Font.sized(size, REGULAR), pad: ui.Insets.zero()
+        caret_ink: .Some(c.foreground), font: ui.Font.sized(looks.size, looks.face), pad: ui.Insets.zero()
     })
-    v.text_field(key, hint, field, ui.FieldSpec { h: .Fixed { pt: height }, style }) { move change => .Typed(name, move change) }
+    v.text_field(key, hint, field, ui.FieldSpec { h: .Fixed { pt: looks.height }, style }) { move change => .Typed(name, move change) }
 }

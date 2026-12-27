@@ -10,6 +10,11 @@ pub const BOLD: u8 = 19
 pub const HEADING: u8 = 20
 /// The system's font with letters of one width.
 pub const MONO: u8 = 21
+pub const SLANTED_FILES: [str; 4] = ["Geist-Italic", "Geist-MediumItalic", "Geist-SemiBoldItalic", "Geist-BoldItalic"]
+pub const ITALIC: u8 = 22
+pub const MEDIUM_ITALIC: u8 = 23
+pub const SEMIBOLD_ITALIC: u8 = 24
+pub const BOLD_ITALIC: u8 = 25
 
 const RADIUS: f32 = 8.0
 const CARD_RADIUS: f32 = 16.0

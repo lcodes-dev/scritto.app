@@ -133,3 +133,37 @@ priv fn push_run(mut out: std.bytes.Bytes, run: Run, pictures: Vec<Picture>) {
     }
     for k in 0..tags.len() { out.push_str("</${tags[tags.len() - 1 - k]}>") }
 }
+
+/// Plain text as HTML: the lines that start with ">" in a quote, as mail apps draw them, the others a paragraph each.
+/// Empty text stays empty.
+pub fn html_of_quoted(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    push_quoted_lines(mut out, text)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn push_quoted_lines(mut out: std.bytes.Bytes, text: str) {
+    if text == "" { return }
+    let quoted: Vec<str> = []
+    for line in text.split("\n") {
+        if line.starts_with(">") {
+            quoted.push(line[(if line.starts_with("> ") { 2u64 } else { 1 })..line.len()].clone())
+            continue
+        }
+        push_quote(mut out, mut quoted)
+        if line == "" { out.push_str("<br>") } else {
+            out.push_str("<p>")
+            emailpage.html.push_escaped(mut out, line)
+            out.push_str("</p>")
+        }
+    }
+    push_quote(mut out, mut quoted)
+}
+
+priv fn push_quote(mut out: std.bytes.Bytes, mut lines: Vec<str>) {
+    if lines.len() == 0 { return }
+    out.push_str("<blockquote style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\">")
+    push_quoted_lines(mut out, std.text.join(lines, "\n"))
+    out.push_str("</blockquote>")
+    lines.clear()
+}

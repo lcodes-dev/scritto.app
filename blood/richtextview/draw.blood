@@ -1,8 +1,10 @@
 /// Draws the editor.
 namespace richtextview
 
-/// Draws the editor as one item with the key `key`. `send` makes the page's own message.
-pub fn Field.draw<Msg>(f: Field, mut v: ui.View<Msg>, key: str, send: fn(Act) -> Msg) {
+/// Draws the editor as one item with the key `key`. `pane` is what the page scrolls it in, or none. `send` makes the
+/// page's own message.
+pub fn Field.draw<Msg>(f: Field, mut v: ui.View<Msg>, key: str, pane: ui.Id, send: fn(Act) -> Msg) {
+    let id = v.scope_id().child(key)
     let height = f.shown_height()
     let style = v.style(ui.Style { clip_children: f.view_height > 0.0 })
     v.stack(key, ui.Box { w: .Fixed { pt: f.width }, h: .Fixed { pt: height }, style }) { mut v =>
@@ -10,10 +12,10 @@ pub fn Field.draw<Msg>(f: Field, mut v: ui.View<Msg>, key: str, send: fn(Act) ->
         f.paint_texts(mut v, height)
         f.draw_children(mut v, height)
     }
-    v.on_input { move e => f.reply(move e, send) }
+    v.on_input { move e => f.reply(move e, id, pane, send) }
 }
 
-priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, send: fn(Act) -> Msg) -> ui.Reply<Msg> {
+priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, id: ui.Id, pane: ui.Id, send: fn(Act) -> Msg) -> ui.Reply<Msg> {
     let x = e.x
     let y = e.y
     let mods = e.mods
@@ -28,7 +30,7 @@ priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, send: fn(Act) -> Msg) 
         .Key { key, .. } => if f.wants(key, mods) { .Send(send(.Key { key, mods })) } else { .Pass }
         .Text { text } => .Send(send(.Text { text: move text }))
         .Composing { text, caret } => .Send(send(.Compose { text: move text, caret }))
-        .Focus => .Send(send(.Focus))
+        .Focus => .Send(send(.Focus { id, pane }))
         .Blur => .Send(send(.Blur))
         _ => .Pass
     }
