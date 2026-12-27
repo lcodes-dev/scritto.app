@@ -1,0 +1,331 @@
+/// A small IMAP server. It keeps mail in memory and acts either like a usual IMAP server, with each message in one folder,
+/// or like Gmail: with labels, and an All Mail that holds everything that isn't in Trash or Spam.
+///
+///     let server = fakeservers.MailServer.start(false)?
+///     defer server.close()
+///     scope {
+///         let serving = fork { server.serve() }
+///         defer serving.cancel()
+///         server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+///         ... connect to server.port ...
+///     }
+namespace fakeservers
+
+pub const MAIL_PASSWORD: str = "correct horse"
+pub const GMAIL_ALL_MAIL: str = "[Gmail]/All Mail"
+
+struct Folder { name: str, attribute: str = "" }
+
+struct Message { id: str, raw: Vec<u8>, labels: Vec<str>, is_read: bool = false, change_number: u64 }
+
+/// A message's place in a folder. `number` is its place in `Mailbox.messages`.
+struct Member { folder: str, number: u64, uid: u32 }
+
+struct Mailbox {
+    acts_like_gmail: bool
+    folders: Vec<Folder>
+    messages: Vec<Message> = []
+    members: Vec<Member> = []
+    next_uid: Map<str, u32> = Map.new()
+    change_number: u64 = 1
+    /// How many messages arrived.
+    arrivals: u64 = 0
+    /// What the server was asked, without tags, such as "UID STORE 3 +FLAGS.SILENT (\Seen)".
+    commands: Vec<str> = []
+}
+
+pub struct MailServer { pub port: u16, priv listener: std.os.Fd, priv mail: std.sync.Mutex<Mailbox> }
+
+pub fn MailServer.start(acts_like_gmail: bool) -> MailServer needs { std.sys.Net } fails { std.sys.IoError } {
+    let (listener, port) = listen()?
+    let folders: Vec<Folder> = if acts_like_gmail {
+        [
+            Folder { name: "INBOX" }, Folder { name: "[Gmail]", attribute: "\\Noselect" }, Folder { name: "[Gmail]/Sent Mail", attribute: "\\Sent" }
+            Folder { name: "[Gmail]/Trash", attribute: "\\Trash" }, Folder { name: "[Gmail]/Spam", attribute: "\\Junk" }
+            Folder { name: GMAIL_ALL_MAIL, attribute: "\\All" }
+        ]
+    } else {
+        [
+            Folder { name: "INBOX" }, Folder { name: "Sent", attribute: "\\Sent" }, Folder { name: "Trash", attribute: "\\Trash" }
+            Folder { name: "Junk", attribute: "\\Junk" }, Folder { name: "Archive", attribute: "\\Archive" }
+        ]
+    }
+    MailServer { port, listener, mail: std.sync.Mutex.new(Mailbox { acts_like_gmail, folders }) }
+}
+
+pub fn MailServer.close(move server: MailServer) needs { std.sys.Net } {
+    let MailServer { listener, mail, .. } = move server
+    std.sys.Net.close_quiet(move listener)
+    let _ = std.sync.Mutex.into_inner(move mail)
+}
+
+/// Puts an email into a folder.
+pub fn MailServer.deliver(server: MailServer, folder: str, message_id: str, subject: str) {
+    let people = "From: Anna Ferri <anna@example.com>\r\nTo: me@example.com"
+    server.store(folder, std.bytes.of_str(
+        "$people\r\nSubject: $subject\r\nDate: Thu, 03 Dec 2026 09:00:00 +0000\r\nMessage-ID: <$message_id>\r\n\r\nHello!\r\n"
+    ))
+}
+
+pub fn MailServer.store(server: MailServer, folder: str, raw: [u8]) { server.mail.with { mut m => m.store(folder, raw) } }
+
+/// What another device does: moves a message between folders.
+pub fn MailServer.move_message(server: MailServer, message_id: str, from: str, to: str) {
+    server.mail.with { mut m =>
+        let number = m.number_of(message_id)
+        m.move_to(number, from, to)
+    }
+}
+
+pub fn MailServer.set_read(server: MailServer, message_id: str, is_read: bool) {
+    server.mail.with { mut m =>
+        let number = m.number_of(message_id)
+        m.mark_read(number, is_read)
+    }
+}
+
+pub fn MailServer.is_read(server: MailServer, message_id: str) -> bool { server.mail.with { m => m.messages[m.number_of(message_id)].is_read } }
+
+/// The folders a message is in, All Mail too, in order and with commas.
+pub fn MailServer.folders_of(server: MailServer, message_id: str) -> str {
+    server.mail.with { m =>
+        let number = m.number_of(message_id)
+        let folders: Vec<str> = [member.folder.clone() for member in m.members if member.number == number]
+        folders.sort()
+        std.text.join(folders, ",")
+    }
+}
+
+/// The commands asked since the last call.
+pub fn MailServer.take_commands(server: MailServer) -> Vec<str> { server.mail.with { mut m => std.mem.replace(mut m.commands, []) } }
+
+/// Whether the last command was IDLE.
+pub fn MailServer.is_idling(server: MailServer) -> bool {
+    server.mail.with { m => !m.commands.is_empty() && m.commands[m.commands.len() - 1] == "IDLE" }
+}
+
+/// Answers every connection until the task is cancelled.
+pub fn MailServer.serve(server: MailServer) needs { Serving } {
+    serve_each(server.listener) { mut c => try server.converse(mut c) }
+}
+
+priv fn MailServer.converse(server: MailServer, mut c: connection.Connection) needs { connection.Traffic } fails { connection.Error } {
+    let selected = ""
+    c.write("* OK fake mail server ready\r\n")?
+    while true {
+        let words = split_words(std.text.from_utf8_lossy(c.read_line(100_000)?))
+        if words.len() < 2 { fail .Closed }
+        let tag = words[0].clone()
+        let command = words[1].upper()
+        let asked = std.text.join(words[1..].to_vec(), " ")
+        server.mail.with { mut m => m.commands.push(asked) }
+        let reply = ""
+        match command {
+            "CAPABILITY" => reply = "* CAPABILITY IMAP4rev1 IDLE MOVE CONDSTORE UIDPLUS SPECIAL-USE\r\n"
+            "LOGIN" => if words.len() < 4 || unquoted(words[3]) != MAIL_PASSWORD {
+                c.write("$tag NO [AUTHENTICATIONFAILED] wrong password\r\n")?
+                continue
+            }
+            "LIST" => reply = server.mail.with { m => m.listed() }
+            "SELECT" | "EXAMINE" => {
+                selected = unquoted(words[2])
+                reply = server.mail.with { mut m => m.selected(selected) }
+            }
+            "CREATE" => server.mail.with { mut m => m.folders.push(Folder { name: unquoted(words[2]) }) }
+            "APPEND" => {
+                let size = std.num.parse_u64(std.text.trim_matches(words[words.len() - 1], "{}+")) ?? { fail connection.Error.Closed }
+                c.write("+ go ahead\r\n")?
+                let raw = c.read_exactly(size)?
+                let _ = c.read_line(100)?
+                server.store(unquoted(words[2]), raw)
+            }
+            "UID" => reply = server.mail.with { mut m => m.uid_command(selected, words[2..]) }
+            "EXPUNGE" | "NOOP" => {}
+            "IDLE" => server.idle(mut c, selected)?
+            "LOGOUT" => { c.write("* BYE\r\n$tag OK LOGOUT completed\r\n")?; return }
+            _ => { c.write("$tag BAD unknown command $command\r\n")?; continue }
+        }
+        c.write("$reply$tag OK $command completed\r\n")?
+    }
+}
+
+/// Tells of new mail until the client is done.
+priv fn MailServer.idle(server: MailServer, mut c: connection.Connection, folder: str) needs { connection.Traffic } fails { connection.Error } {
+    let seen = server.mail.with { m => m.arrivals }
+    c.write("+ idling\r\n")?
+    while true {
+        c.set_time_limit(.Some(connection.SECOND / 100))
+        let is_done = try { let _ = c.peek()?; true } catch { connection.Error.TimedOut => false, e => fail e }
+        c.set_time_limit(.None)
+        if is_done { break }
+        let (arrivals, count) = server.mail.with { m => (m.arrivals, m.members_of(folder).len()) }
+        if arrivals != seen { c.write("* $count EXISTS\r\n")?; break }
+    }
+    let _ = c.read_line(100)?
+}
+
+priv fn Mailbox.listed(m: Mailbox) -> str {
+    let reply = ""
+    for f in m.folders { reply.push("* LIST (\\HasNoChildren ${f.attribute}) \"/\" \"${f.name}\"\r\n") }
+    reply
+}
+
+priv fn Mailbox.selected(m: Mailbox, folder: str) -> str {
+    let next = m.next_uid.get_cloned(folder) ?? 1
+    let count = m.members_of(folder).len()
+    "* $count EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT $next] ok\r\n* OK [HIGHESTMODSEQ ${m.change_number}] ok\r\n"
+}
+
+/// The places in `members` of a folder's messages, by UID.
+priv fn Mailbox.members_of(m: Mailbox, folder: str) -> Vec<u64> {
+    let found: Vec<u64> = []
+    for i in 0..m.members.len() { if m.members[i].folder == folder { found.push(i) } }
+    found.sort_by_key { i => m.members[i].uid }
+    found
+}
+
+priv fn Mailbox.uid_command(mut m: Mailbox, folder: str, words: [str]) -> str {
+    let all = m.members_of(folder)
+    let kind = words[0].upper()
+    if kind == "SEARCH" {
+        let wanted = if words.len() > 3 { std.text.trim_matches(unquoted(words[3]), "<>") } else { "" }
+        let reply = "* SEARCH"
+        for i in all { if wanted == "" || m.messages[m.members[i].number].id == wanted { reply.push(" ${m.members[i].uid}") } }
+        return "$reply\r\n"
+    }
+    let reply = ""
+    // Changes give the members other places, so first what to change.
+    let numbers: Vec<u64> = []
+    for at in 0..all.len() {
+        let member = all[at]
+        if !holds(words[1], m.members[member].uid) { continue }
+        numbers.push(m.members[member].number)
+        if kind == "FETCH" { reply.push(m.fetched(member, at + 1, words)) }
+    }
+    for number in numbers {
+        match kind {
+            "STORE" => if words[3].contains("Deleted") { m.remove_label(number, folder) } else { m.mark_read(number, words[2].starts_with("+")) }
+            "MOVE" => m.move_to(number, folder, unquoted(words[2]))
+            "COPY" => m.copy_to(number, unquoted(words[2]))
+            _ => {}
+        }
+    }
+    reply
+}
+
+priv fn Mailbox.fetched(m: Mailbox, member: u64, sequence: u64, words: [str]) -> str {
+    let message = m.messages[m.members[member].number]
+    // "(CHANGEDSINCE 12)"
+    if words.len() > 3 {
+        let since = std.text.trim_matches(words[3], "()").split(" ")
+        if since.len() > 1 && message.change_number <= (std.num.parse_u64(since[1]) ?? 0) { return "" }
+    }
+    let reply = "* $sequence FETCH (UID ${m.members[member].uid} FLAGS (${if message.is_read { "\\Seen" } else { "" }}) MODSEQ (${message.change_number})"
+    let items = words[2].upper()
+    if items.contains("ENVELOPE") { reply.push(" ENVELOPE (NIL NIL NIL NIL NIL NIL NIL NIL NIL \"<${message.id}>\")") }
+    if items.contains("BODY.PEEK[]") { reply.push(" BODY[] {${message.raw.len()}}\r\n${std.text.from_utf8_lossy(message.raw)}") }
+    "$reply)\r\n"
+}
+
+priv fn Mailbox.store(mut m: Mailbox, folder: str, raw: [u8]) {
+    let text = std.text.from_utf8_lossy(raw)
+    let start: Option<u64> = try text.find("Message-ID: <")
+    let id = if start is .Some(at) { text[(at + 13)..(text.find_from(">", at) ?? text.len())].clone() } else { "" }
+    m.change_number += 1
+    m.arrivals += 1
+    m.messages.push(Message { id, raw: raw.to_vec(), labels: [folder.clone()], change_number: m.change_number })
+    m.number_folders()
+}
+
+/// Its use traps when there is no such message.
+priv fn Mailbox.number_of(m: Mailbox, message_id: str) -> u64 {
+    for i in 0..m.messages.len() { if m.messages[i].id == message_id { return i } }
+    m.messages.len()
+}
+
+priv fn Mailbox.mark_read(mut m: Mailbox, number: u64, is_read: bool) {
+    m.change_number += 1
+    m.messages[number].is_read = is_read
+    m.messages[number].change_number = m.change_number
+}
+
+priv fn is_outside_all_mail(folder: str) -> bool { folder.ends_with("Trash") || folder.ends_with("Spam") }
+
+priv fn has(all: [str], text: str) -> bool { for one in all { if one == text { return true } }; false }
+
+priv fn Mailbox.copy_to(mut m: Mailbox, number: u64, to: str) {
+    if m.acts_like_gmail && is_outside_all_mail(to) {
+        m.messages[number].labels = [to.clone()]
+    } else if to != GMAIL_ALL_MAIL && !has(m.messages[number].labels, to) {
+        m.messages[number].labels.push(to.clone())
+    }
+    m.number_folders()
+}
+
+priv fn Mailbox.move_to(mut m: Mailbox, number: u64, from: str, to: str) {
+    m.copy_to(number, to)
+    m.remove_label(number, from)
+}
+
+priv fn Mailbox.remove_label(mut m: Mailbox, number: u64, folder: str) {
+    m.messages[number].labels = [label.clone() for label in m.messages[number].labels if label != folder]
+    m.number_folders()
+}
+
+/// Gives a message's new places in folders a UID, and drops the places it left.
+priv fn Mailbox.number_folders(mut m: Mailbox) {
+    let kept: Vec<Member> = []
+    for number in 0..m.messages.len() {
+        let folders = m.messages[number].labels.clone()
+        let is_in_all_mail = m.acts_like_gmail
+        for label in folders { if is_outside_all_mail(label) { is_in_all_mail = false } }
+        if is_in_all_mail { folders.push(GMAIL_ALL_MAIL.clone()) }
+        for folder in folders {
+            let known: Option<u32> = .None
+            for member in m.members { if member.number == number && member.folder == folder { known = .Some(member.uid) } }
+            let uid = known ?? {
+                let next = m.next_uid.get_cloned(folder) ?? 1
+                m.next_uid.insert(folder.clone(), next + 1)
+                next
+            }
+            kept.push(Member { folder: folder.clone(), number, uid })
+        }
+    }
+    m.members = kept
+}
+
+/// Whether a set such as "4,7,10:*" holds the UID.
+priv fn holds(uids: str, uid: u32) -> bool {
+    for part in uids.split(",") {
+        let ends = part.split(":")
+        let low = std.num.parse_u64(ends[0]) ?? 0
+        let high = if ends.len() < 2 { low } else if ends[1] == "*" { std.u64.MAX } else { std.num.parse_u64(ends[1]) ?? 0 }
+        if uid.to_u64() >= low && uid.to_u64() <= high { return true }
+    }
+    false
+}
+
+/// Keeps "quoted strings" and (lists) whole.
+priv fn split_words(line: str) -> Vec<str> {
+    let bytes: [u8] = line
+    let words: Vec<str> = []
+    let start: u64 = 0
+    let is_quoted = false
+    let depth: i64 = 0
+    for i in 0..(bytes.len() + 1) {
+        if i == bytes.len() || (bytes[i] == ' ' && !is_quoted && depth == 0) {
+            if i > start { words.push(line[start..i].clone()) }
+            start = i + 1
+            continue
+        }
+        match bytes[i] {
+            '"' => is_quoted = !is_quoted
+            '(' | '[' => if !is_quoted { depth += 1 }
+            ')' | ']' => if !is_quoted { depth -= 1 }
+            _ => {}
+        }
+    }
+    words
+}
+
+priv fn unquoted(word: str) -> str { std.text.trim_matches(word, "\"").replace("\\\"", "\"").replace("\\\\", "\\") }

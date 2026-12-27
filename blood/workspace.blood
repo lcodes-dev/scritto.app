@@ -11,6 +11,7 @@ Workspace {
         "emailpage"
         "emailview"
         "emailviewer"
+        "fakeservers"
         "imap"
         "mailmessage"
         "native"

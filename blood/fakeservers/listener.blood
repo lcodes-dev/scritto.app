@@ -1,0 +1,22 @@
+namespace fakeservers
+
+/// What a test's servers need.
+pub bundle Serving = { connection.Traffic, std.tasks.Tasks }
+
+/// Listens on a free port of this computer.
+pub fn listen() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, 0), std.sys.ListenOptions {})?
+    errdefer std.sys.Net.close_quiet(move listener)
+    let port = std.sys.Net.local_port(listener)?
+    (listener, port)
+}
+
+/// Has `converse` answer one connection after the other until the task is cancelled.
+pub fn serve_each(listener: std.os.Fd, converse: |mut connection.Connection| -> Result<(), connection.Error> from {}) needs { Serving } {
+    while !std.tasks.scope_cancelled() {
+        let c = connection.from_fd(std.sys.Net.accept(listener) ?? { break }, std.u64.MAX) ?? { continue }
+        // The other side may leave whenever it wants.
+        let _ = converse(mut c)
+        c.close()
+    }
+}
