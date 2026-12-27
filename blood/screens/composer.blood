@@ -36,6 +36,7 @@ fn composer(mut v: ui.View<Msg>, s: State) {
             quoted_below(mut v, look, w)
         }
         gap(mut v, "above foot", 8.0)
+        drop_strip(mut v, s, ui.Insets { left: COMPOSER_SIDE, right: COMPOSER_SIDE, top: 0.0, bottom: 8.0 })
         if w.draft.attachments.len() > 0 {
             v.row("files", ui.Box { pad: ui.Insets { left: COMPOSER_SIDE, right: COMPOSER_SIDE, top: 0.0, bottom: 8.0 } }) { mut v =>
                 attached_files(mut v, look, w.draft.attachments, v.width() - 2.0 * COMPOSER_SIDE)

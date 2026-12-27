@@ -81,7 +81,7 @@ fn settings(args: [str]) -> Settings {
                     s.steps.push(("--release", "${at[2]},${at[3]}"))
                 }
             }
-            "--press" | "--hover" | "--rest" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
+            "--press" | "--drag-files" | "--hover" | "--rest" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
             "--size" => {
                 let size = numbers(next)
                 if size.len() == 2 {
@@ -193,8 +193,9 @@ fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State
         }
         if !is_open { return }
         if take_what_came_in(mut s, chooser) { scene.invalidate() }
-        screens.settle(mut s, mut scene, mut sh)
+        // Before settling, which measures the text that a picture was put in.
         for ask in std.mem.take(mut s.asks) { answer(ask, mut s, chooser) }
+        screens.settle(mut s, mut scene, mut sh)
         let kind = scene.step_host_with(s, mut sh, screens.draw)
         if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
     }
@@ -226,6 +227,7 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
             scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
             scene.input_with(mut s, .Move { x: 0.0, y: 0.0 }, screens.draw, screens.on)
         }
+        "--drag-files" => s.drag = if y > 0.0 { .OnStrip } else { .OverEmail }
         "--press" => scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
         "--release" => scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
         "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)

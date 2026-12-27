@@ -103,8 +103,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
         field.placeholder = if note { "Write, or start a line with “TODO:”" } else { "Write your email" }
         field.set_size(set.width, VIEW_HEIGHT)
         let s = State { field: move field, card: hex(if set.dark { 0x1F1D1A } else { 0xF6F3EE }) }
-        let copied = richtextview.Copied {}
-        let _ = s.field.answer(mut sh, mut copied)
+        let _ = s.field.answer(mut sh)
         let w = ui.Scene.open<Msg>(64, set.width + 2.0 * SIDE, height)
         let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
         let text = ui.OutlineText { advance: 8.5 }
@@ -114,7 +113,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
                 let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
                 sh.poll_inputs_with(12, mut into, mut w, mut s, text, draw, on)
             }
-            let answer = s.field.answer(mut sh, mut copied)
+            let answer = s.field.answer(mut sh)
             if answer.redraw { w.invalidate() }
             if answer.open.len() > 0 { std.sys.Stdio.eprintln("Opens ${answer.open}") }
             if answer.changed && set.save != "" { std.sys.write_text(set.save, text_to_save(s.field, note))? }

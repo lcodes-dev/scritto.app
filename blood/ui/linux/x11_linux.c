@@ -178,9 +178,15 @@ typedef struct X11ClipState {
     bool              read_ok;
     bool              read_incr;
     xcb_atom_t        read_target;
+    xcb_atom_t        read_selection;
+    size_t            read_max;
     uint8_t          *read_buf;
     size_t            read_len;
     size_t            read_cap;
+    // Files that another app drags over the window.
+    xcb_atom_t        atom_xdnd, atom_enter, atom_position, atom_status, atom_leave, atom_drop, atom_finished, atom_copy, atom_files;
+    xcb_window_t      drag_from;
+    bool              drag_is_files, drag_dropped;
 } X11ClipState;
 
 static pthread_mutex_t g_x11_clip_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -188,6 +194,9 @@ static X11ClipState    g_x11_clip[UI_MAX_WINDOWS];
 
 UI_LINUX_INTERNAL uint64_t x11_clipboard_read(LinuxShell *s, uint8_t *out, uint64_t cap);
 UI_LINUX_INTERNAL uint64_t x11_clipboard_write(LinuxShell *s, const uint8_t *text, size_t len);
+
+static xcb_atom_t intern(xcb_connection_t *c, const char *name);
+static void       x11_drag_event(LinuxShell *s, X11ClipState *cs, const xcb_client_message_event_t *cm);
 
 static X11ClipState *x11_clip_find(const LinuxShell *s) {
     if (!s) return NULL;
@@ -252,12 +261,12 @@ static uint64_t x11_clip_copy_out(const uint8_t *src, size_t slen, uint8_t *out,
 
 static bool x11_clip_append(X11ClipState *cs, const uint8_t *src, size_t n) {
     if (n == 0u) return true;
-    if (n > X11_CLIP_MAX - cs->read_len) return false;
+    if (n > cs->read_max - cs->read_len) return false;
     size_t need = cs->read_len + n;
     if (need > cs->read_cap) {
         size_t ncap = cs->read_cap > 0u ? cs->read_cap : 4096u;
         while (ncap < need) {
-            if (ncap >= X11_CLIP_MAX / 2u) { ncap = X11_CLIP_MAX; break; }
+            if (ncap >= cs->read_max / 2u) { ncap = cs->read_max; break; }
             ncap *= 2u;
         }
         uint8_t *nbuf = realloc(cs->read_buf, ncap);
@@ -273,7 +282,7 @@ static bool x11_clip_append(X11ClipState *cs, const uint8_t *src, size_t n) {
 static void x11_clip_read_prop(LinuxShell *s, X11ClipState *cs, xcb_atom_t prop) {
     xcb_get_property_reply_t *r = xcb_get_property_reply(
         s->xcb,
-        xcb_get_property(s->xcb, 1, s->xwin, prop, XCB_GET_PROPERTY_TYPE_ANY, 0u, (X11_CLIP_MAX + 3u) / 4u),
+        xcb_get_property(s->xcb, 1, s->xwin, prop, XCB_GET_PROPERTY_TYPE_ANY, 0u, (uint32_t)((cs->read_max + 3u) / 4u)),
         NULL
     );
     if (!r) {
@@ -288,7 +297,7 @@ static void x11_clip_read_prop(LinuxShell *s, X11ClipState *cs, xcb_atom_t prop)
         return;
     }
     int vlen = xcb_get_property_value_length(r);
-    if (r->format != 8u || vlen < 0) {
+    if ((r->format != 8u && cs->read_target != cs->atom_targets) || vlen < 0) {
         free(r);
         cs->read_done = true;
         cs->read_ok = false;
@@ -339,17 +348,28 @@ static void x11_clip_handle_request(LinuxShell *s, X11ClipState *cs, const xcb_s
             xcb_atom_t cand[5] = {
                 cs->atom_targets, cs->atom_utf8, cs->atom_text_plain_utf8, cs->atom_text_plain, XCB_ATOM_STRING,
             };
-            xcb_atom_t atoms[5];
+            xcb_atom_t atoms[5u + TRANSFER_PARTS];
             uint32_t na = 0u;
             for (uint32_t i = 0u; i < 5u; i++) {
                 if (cand[i] != XCB_ATOM_NONE) atoms[na++] = cand[i];
             }
+            const TransferPart *parts;
+            uint32_t count = transfer_offered(&parts);
+            for (uint32_t i = 0u; i < count; i++) atoms[na++] = intern(s->xcb, parts[i].type);
             xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, sr->requestor, prop, XCB_ATOM_ATOM, 32u, na, atoms);
             notify.property = prop;
-        } else if (x11_clip_is_text_target(cs, sr->target) && cs->buf && cs->len > 0u) {
+        } else {
+            const uint8_t *data = NULL;
+            size_t len = 0u;
+            if (x11_clip_is_text_target(cs, sr->target)) { data = cs->buf; len = cs->len; }
+            const TransferPart *parts;
+            uint32_t count = transfer_offered(&parts);
+            for (uint32_t i = 0u; i < count && !data; i++) {
+                if (intern(s->xcb, parts[i].type) == sr->target) { data = parts[i].data; len = parts[i].len; }
+            }
             uint64_t max_bytes = (uint64_t)xcb_get_maximum_request_length(s->xcb) * 4uLL;
-            if (max_bytes > 1024uLL && (uint64_t)cs->len <= max_bytes - 1024uLL) {
-                xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, sr->requestor, prop, sr->target, 8u, (uint32_t)cs->len, cs->buf);
+            if (data && len > 0u && max_bytes > 1024uLL && (uint64_t)len <= max_bytes - 1024uLL) {
+                xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, sr->requestor, prop, sr->target, 8u, (uint32_t)len, data);
                 notify.property = prop;
             }
         }
@@ -1221,6 +1241,19 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
         cs->atom_text_plain = intern(s->xcb, "text/plain");
         cs->atom_prop = intern(s->xcb, "BLOOD_UI_CLIPBOARD");
         cs->atom_incr = intern(s->xcb, "INCR");
+        if (!s->no_key && !s->ignores_mouse) {
+            cs->atom_xdnd = intern(s->xcb, "XdndSelection");
+            cs->atom_enter = intern(s->xcb, "XdndEnter");
+            cs->atom_position = intern(s->xcb, "XdndPosition");
+            cs->atom_status = intern(s->xcb, "XdndStatus");
+            cs->atom_leave = intern(s->xcb, "XdndLeave");
+            cs->atom_drop = intern(s->xcb, "XdndDrop");
+            cs->atom_finished = intern(s->xcb, "XdndFinished");
+            cs->atom_copy = intern(s->xcb, "XdndActionCopy");
+            cs->atom_files = intern(s->xcb, TRANSFER_FILES);
+            const xcb_atom_t version = 5u;
+            xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, intern(s->xcb, "XdndAware"), XCB_ATOM_ATOM, 32u, 1u, &version);
+        }
     }
     if (s->wm_protocols != XCB_ATOM_NONE && s->wm_delete != XCB_ATOM_NONE) {
         xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, s->wm_protocols, XCB_ATOM_ATOM, 32, 1, &s->wm_delete);
@@ -1292,6 +1325,8 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
             if (s->wm_protocols != XCB_ATOM_NONE && s->wm_delete != XCB_ATOM_NONE
                 && cm->type == s->wm_protocols && cm->data.data32[0] == s->wm_delete) {
                 ui_linux_push(s, (HostEvent){ .kind = EV_QUIT, .t_ns = mono_ns() });
+            } else if (cs && cs->atom_enter != XCB_ATOM_NONE) {
+                x11_drag_event(s, cs, cm);
             }
         } else if (type == XCB_CONFIGURE_NOTIFY) {
             const xcb_configure_notify_event_t *cn = (const xcb_configure_notify_event_t *)ev;
@@ -1389,7 +1424,7 @@ UI_LINUX_INTERNAL void pump_x11(LinuxShell *s) {
             x11_clip_handle_request(s, cs, (const xcb_selection_request_event_t *)ev);
         } else if (type == XCB_SELECTION_NOTIFY) {
             const xcb_selection_notify_event_t *sn = (const xcb_selection_notify_event_t *)ev;
-            if (cs && cs->reading && sn->selection == cs->atom_clipboard && sn->requestor == s->xwin && sn->target == cs->read_target) {
+            if (cs && cs->reading && sn->selection == cs->read_selection && sn->requestor == s->xwin && sn->target == cs->read_target) {
                 if (sn->property == XCB_ATOM_NONE) {
                     cs->read_done = true;
                     cs->read_ok = false;
@@ -1506,6 +1541,142 @@ UI_LINUX_INTERNAL uint64_t x11_clipboard_write(LinuxShell *s, const uint8_t *tex
     return 1uLL;
 }
 
+// Asks the owner of a selection for it as 'tgt', and waits: cs->read_done, and with cs->read_ok it is in cs->read_buf.
+static void x11_clip_convert(LinuxShell *s, X11ClipState *cs, xcb_atom_t selection, xcb_atom_t tgt, size_t most, uint64_t wait_ns, uint64_t hard_ns) {
+    int xfd = xcb_get_file_descriptor(s->xcb);
+    xcb_delete_property(s->xcb, s->xwin, cs->atom_prop);
+    free(cs->read_buf);
+    cs->read_buf = NULL;
+    cs->read_len = 0u;
+    cs->read_cap = 0u;
+    cs->reading = true;
+    cs->read_done = false;
+    cs->read_ok = false;
+    cs->read_incr = false;
+    cs->read_selection = selection;
+    cs->read_target = tgt;
+    cs->read_max = most;
+    xcb_convert_selection(s->xcb, s->xwin, selection, tgt, cs->atom_prop, XCB_CURRENT_TIME);
+    xcb_flush(s->xcb);
+    uint64_t start_ns = mono_ns();
+    uint64_t deadline = start_ns + wait_ns;
+    uint64_t hard_end = start_ns + hard_ns;
+    size_t last_len = 0u;
+    bool last_incr = false;
+    for (;;) {
+        pump_x11(s);
+        if (xcb_connection_has_error(s->xcb)) { shell_die(s); break; }
+        if (cs->read_done) break;
+        uint64_t now = mono_ns();
+        if (cs->read_incr && (!last_incr || cs->read_len > last_len)) {
+            last_incr = true;
+            last_len = cs->read_len;
+            uint64_t ext = now + wait_ns;
+            deadline = ext < hard_end ? ext : hard_end;
+        }
+        if (now >= deadline) break;
+        int rem = (int)((deadline - now + 999999uLL) / 1000000uLL);
+        if (rem > 50) rem = 50;
+        struct pollfd pfd = { .fd = xfd, .events = POLLIN };
+        int pr = poll(&pfd, 1, rem);
+        if (pr < 0 && errno == EINTR) continue;
+        if (pr < 0 || (pfd.revents & (POLLHUP | POLLERR | POLLNVAL))) {
+            if (pr > 0) shell_die(s);
+            break;
+        }
+    }
+    cs->reading = false;
+}
+
+// Whether the owner of a selection has it as 'tgt'. Some, such as xclip, answer any other type with the wrong data.
+static bool x11_clip_has(LinuxShell *s, X11ClipState *cs, xcb_atom_t selection, xcb_atom_t tgt) {
+    x11_clip_convert(s, cs, selection, cs->atom_targets, X11_CLIP_MAX, X11_CLIP_TIMEOUT_NS, X11_CLIP_HARD_TIMEOUT_NS);
+    if (!cs->read_ok) return true; // It doesn't say.
+    bool found = false;
+    for (size_t i = 0u; i + sizeof(tgt) <= cs->read_len; i += sizeof(tgt)) found |= memcmp(cs->read_buf + i, &tgt, sizeof(tgt)) == 0;
+    cs->read_ok = false; // The list isn't what was asked for.
+    return found;
+}
+
+// The rest of the clipboard: another type than plain text, or the files dropped on the window. Free the answer.
+static uint8_t *x11_transfer_read(LinuxShell *s, X11ClipState *cs, xcb_atom_t selection, const char *type, size_t *out_len) {
+    xcb_atom_t tgt = intern(s->xcb, type);
+    if (!x11_clip_has(s, cs, selection, tgt)) return NULL;
+    x11_clip_convert(s, cs, selection, tgt, TRANSFER_MAX, TRANSFER_WAIT_NS, TRANSFER_HARD_NS);
+    uint8_t *got = cs->read_buf;
+    *out_len = cs->read_len;
+    if (!cs->read_ok || cs->read_len == 0u) {
+        free(got);
+        got = NULL;
+    }
+    cs->read_buf = NULL;
+    cs->read_len = cs->read_cap = 0u;
+    return got;
+}
+
+UI_LINUX_INTERNAL uint8_t *x11_clipboard_read_as(LinuxShell *s, const char *type, size_t *out_len) {
+    X11ClipState *cs = x11_clip_find(s);
+    if (!cs || cs->reading || xcb_connection_has_error(s->xcb)) return NULL;
+    pump_x11(s);
+    if (!cs->owns_sel) return x11_transfer_read(s, cs, cs->atom_clipboard, type, out_len);
+    return transfer_copy(type, out_len);
+}
+
+// ---- Files dropped on the window: XDND, version 5 ----
+
+static void x11_drag_message(LinuxShell *s, xcb_atom_t type, uint32_t d1, uint32_t d2, uint32_t d4) {
+    X11ClipState *cs = x11_clip_find(s);
+    xcb_client_message_event_t m = { .response_type = XCB_CLIENT_MESSAGE, .format = 32u, .window = cs->drag_from, .type = type };
+    m.data.data32[0] = s->xwin;
+    m.data.data32[1] = d1;
+    m.data.data32[2] = d2;
+    m.data.data32[4] = d4;
+    xcb_send_event(s->xcb, 0, cs->drag_from, XCB_EVENT_MASK_NO_EVENT, (const char *)&m);
+    xcb_flush(s->xcb);
+}
+
+static bool x11_drag_has_files(LinuxShell *s, const X11ClipState *cs, const uint32_t *data) {
+    if (!(data[1] & 1u)) return data[2] == cs->atom_files || data[3] == cs->atom_files || data[4] == cs->atom_files;
+    // More than three types: they are in a property of the window they come from.
+    bool found = false;
+    xcb_get_property_reply_t *r = xcb_get_property_reply(s->xcb,
+        xcb_get_property(s->xcb, 0, cs->drag_from, intern(s->xcb, "XdndTypeList"), XCB_ATOM_ATOM, 0u, 1024u), NULL);
+    if (r && r->format == 32u) {
+        const xcb_atom_t *types = xcb_get_property_value(r);
+        for (int i = 0; i < xcb_get_property_value_length(r) / 4; i++) found |= types[i] == cs->atom_files;
+    }
+    free(r);
+    return found;
+}
+
+static void x11_drag_event(LinuxShell *s, X11ClipState *cs, const xcb_client_message_event_t *cm) {
+    const uint32_t *data = cm->data.data32;
+    if (cm->type == cs->atom_enter) {
+        cs->drag_from = data[0];
+        cs->drag_is_files = x11_drag_has_files(s, cs, data);
+    } else if (cm->type == cs->atom_position && data[0] == cs->drag_from) {
+        xcb_translate_coordinates_reply_t *at = xcb_translate_coordinates_reply(
+            s->xcb, xcb_translate_coordinates(s->xcb, s->xroot, s->xwin, (int16_t)(data[2] >> 16), (int16_t)(data[2] & 0xFFFFu)), NULL);
+        if (at && cs->drag_is_files) transfer_drag_over(s, at->dst_x / effective_scale(s), at->dst_y / effective_scale(s));
+        free(at);
+        x11_drag_message(s, cs->atom_status, cs->drag_is_files ? 1u : 0u, 0u, cs->drag_is_files ? cs->atom_copy : XCB_ATOM_NONE);
+    } else if (cm->type == cs->atom_leave) {
+        transfer_drag_leave(s);
+    } else if (cm->type == cs->atom_drop && data[0] == cs->drag_from) {
+        cs->drag_dropped = true; // Read by x11_finish_drop, since this runs inside the pump that reading needs.
+    }
+}
+
+UI_LINUX_INTERNAL void x11_finish_drop(LinuxShell *s) {
+    X11ClipState *cs = x11_clip_find(s);
+    if (!cs || !cs->drag_dropped || cs->reading) return;
+    cs->drag_dropped = false;
+    size_t len = 0u;
+    uint8_t *uris = cs->drag_is_files ? x11_transfer_read(s, cs, cs->atom_xdnd, TRANSFER_FILES, &len) : NULL;
+    x11_drag_message(s, cs->atom_finished, uris ? 1u : 0u, uris ? cs->atom_copy : XCB_ATOM_NONE, 0u);
+    transfer_drop(uris, len);
+}
+
 UI_LINUX_INTERNAL uint64_t x11_clipboard_read(LinuxShell *s, uint8_t *out, uint64_t cap) {
     if (!s || !s->xcb || !s->xwin) return 0uLL;
     if (xcb_connection_has_error(s->xcb)) { shell_die(s); return 0uLL; }
@@ -1542,50 +1713,9 @@ UI_LINUX_INTERNAL uint64_t x11_clipboard_read(LinuxShell *s, uint8_t *out, uint6
         cs->len = 0u;
     }
     xcb_atom_t targets[3] = { cs->atom_utf8, cs->atom_text_plain_utf8, XCB_ATOM_STRING };
-    int xfd = xcb_get_file_descriptor(s->xcb);
     for (uint32_t ti = 0u; ti < 3u; ti++) {
-        xcb_atom_t tgt = targets[ti];
-        if (tgt == XCB_ATOM_NONE) continue;
-        xcb_delete_property(s->xcb, s->xwin, cs->atom_prop);
-        free(cs->read_buf);
-        cs->read_buf = NULL;
-        cs->read_len = 0u;
-        cs->read_cap = 0u;
-        cs->reading = true;
-        cs->read_done = false;
-        cs->read_ok = false;
-        cs->read_incr = false;
-        cs->read_target = tgt;
-        xcb_convert_selection(s->xcb, s->xwin, cs->atom_clipboard, tgt, cs->atom_prop, XCB_CURRENT_TIME);
-        xcb_flush(s->xcb);
-        uint64_t start_ns = mono_ns();
-        uint64_t deadline = start_ns + X11_CLIP_TIMEOUT_NS;
-        uint64_t hard_end = start_ns + X11_CLIP_HARD_TIMEOUT_NS;
-        size_t last_len = 0u;
-        bool last_incr = false;
-        for (;;) {
-            pump_x11(s);
-            if (xcb_connection_has_error(s->xcb)) { shell_die(s); break; }
-            if (cs->read_done) break;
-            uint64_t now = mono_ns();
-            if (cs->read_incr && (!last_incr || cs->read_len > last_len)) {
-                last_incr = true;
-                last_len = cs->read_len;
-                uint64_t ext = now + X11_CLIP_TIMEOUT_NS;
-                deadline = ext < hard_end ? ext : hard_end;
-            }
-            if (now >= deadline) break;
-            int rem = (int)((deadline - now + 999999uLL) / 1000000uLL);
-            if (rem > 50) rem = 50;
-            struct pollfd pfd = { .fd = xfd, .events = POLLIN };
-            int pr = poll(&pfd, 1, rem);
-            if (pr < 0 && errno == EINTR) continue;
-            if (pr < 0 || (pfd.revents & (POLLHUP | POLLERR | POLLNVAL))) {
-                if (pr > 0) shell_die(s);
-                break;
-            }
-        }
-        cs->reading = false;
+        if (targets[ti] == XCB_ATOM_NONE || !x11_clip_has(s, cs, cs->atom_clipboard, targets[ti])) continue;
+        x11_clip_convert(s, cs, cs->atom_clipboard, targets[ti], X11_CLIP_MAX, X11_CLIP_TIMEOUT_NS, X11_CLIP_HARD_TIMEOUT_NS);
         if (cs->read_ok) break;
         if (!cs->read_done) break; // Timed out; avoid compounding waits across targets.
     }
