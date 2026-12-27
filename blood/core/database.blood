@@ -1,0 +1,31 @@
+/// Opens the profile's database and brings it up to date. From go/core/database.go.
+namespace core
+
+/// Something that didn't work, in words for the person.
+@derive(Eq, Show)
+pub struct Problem { pub text: str }
+
+/// Opens one connection to the profile's database.
+fn open_database(file: str) -> native.Database needs { native.Sqlite } fails { native.SqlError } {
+    let db = native.Database.open(file)?
+    errdefer db.close()
+    db.script("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL")?
+    db
+}
+
+fn bring_schema_up_to_date(db: native.Database) needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let known = MIGRATIONS.len()
+    let applied = db.int("PRAGMA user_version", [])?.to_u64()
+    if applied > known {
+        fail Problem { text: "This profile was last opened by a newer Scritto (database version $applied, this build knows $known). Open it with the newer build." }
+    }
+    let t = db.begin()?
+    defer t.end()
+    for i in applied..known {
+        try { db.script(MIGRATIONS[i])? } catch {
+            native.SqlError { code, message } => fail native.SqlError { code, message: "applying migration ${i + 1}: $message" }
+        }
+    }
+    db.script("PRAGMA user_version = $known")?
+    t.commit()?
+}

@@ -1,0 +1,9 @@
+/// Small programs that showed whether the port can work. Not part of the app.
+Package {
+    name: "proofs"
+    entry: "proofs.mail.main"
+    deps: [
+        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "native", allow_ffi: true }
+    ]
+}

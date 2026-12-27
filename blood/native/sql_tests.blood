@@ -1,0 +1,62 @@
+namespace native
+
+test "values come back as they went in" {
+    provide { Sqlite } {
+        let db = Database.open(":memory:")?
+        defer db.close()
+        db.script("CREATE TABLE t (a, b, c, d, e); -- a comment\n")?
+        let long = "è più lungo di ventitré caratteri: 日本語 🙂"
+        let values: Vec<Value> = [.Int(-5), .Real(1.5), .Text(long.clone()), .Blob([0, 255, 7]), .Null]
+        assert db.run("INSERT INTO t VALUES (?, ?, ?, ?, ?)", values)? == 1
+        let .Some(row) = db.first("SELECT * FROM t", [])? else { assert false; return }
+        for i in 0..5 { assert row.value(i) == values[i] }
+        assert row.text(2) == long
+        assert row.optional_int(4) == .None
+        assert db.run("INSERT INTO t (a, c, d) VALUES (?, ?, ?)", [.Int(1), .Text(""), .Blob([])])? == 1
+        let .Some(empty) = db.first("SELECT c, d FROM t WHERE a = 1", [])? else { assert false; return }
+        assert empty.value(0) == .Text("")
+        assert empty.value(1) == .Blob([])
+        assert db.all("SELECT a FROM t ORDER BY a", []) { row => row.int(0) }? == [-5, 1]
+    }
+}
+
+test "errors say what is wrong" {
+    provide { Sqlite } {
+        let db = Database.open(":memory:")?
+        defer db.close()
+        let message = try { db.script("SELECT 1; SELECT x FROM nowhere")?; "" } catch { SqlError { message, .. } => message }
+        assert message == "no such table: nowhere"
+        let count = try { db.run("SELECT ?", [])?; "" } catch { SqlError { message, .. } => message }
+        assert count == "the statement has 1 values, not 0: SELECT ?"
+        let folder = try { Database.open("/nowhere/at/all.sqlite")?.close(); "" } catch { SqlError { message, .. } => message }
+        assert folder == "unable to open database file"
+    }
+}
+
+priv fn add_two(db: Database, fails_after: bool) needs { Sqlite } fails { SqlError } {
+    let t = db.begin()?
+    defer t.end()
+    db.run("INSERT INTO t VALUES (1)", [])?
+    db.run("INSERT INTO t VALUES (2)", [])?
+    if fails_after { db.script("not sql")? }
+    t.commit()?
+}
+
+test "a transaction keeps everything or nothing" {
+    provide { Sqlite } {
+        let db = Database.open(":memory:")?
+        defer db.close()
+        db.script("CREATE TABLE t (a)")?
+        add_two(db, true) ?? ()
+        assert db.int("SELECT count(*) FROM t", [])? == 0
+        add_two(db, false)?
+        assert db.int("SELECT count(*) FROM t", [])? == 2
+        let outer = db.begin()?
+        defer outer.end()
+        db.run("INSERT INTO t VALUES (3)", [])?
+        add_two(db, true) ?? ()
+        add_two(db, false)?
+        outer.commit()?
+        assert db.int("SELECT count(*) FROM t", [])? == 5
+    }
+}
