@@ -217,7 +217,8 @@ func decodeTransferEncoding(body []byte, encoding string) []byte {
 				cleaned = append(cleaned, value)
 			}
 		}
-		decoded := make([]byte, base64.StdEncoding.DecodedLen(len(cleaned)))
+		// Room for data whose final "=" signs are missing, too.
+		decoded := make([]byte, base64.RawStdEncoding.DecodedLen(len(cleaned)))
 		count, err := base64.StdEncoding.Decode(decoded, cleaned)
 		if err != nil {
 			count, _ = base64.RawStdEncoding.Decode(decoded, bytes.TrimRight(cleaned, "="))
