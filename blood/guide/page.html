@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inside the Blood app</title>
+<meta name="claude:search" content="An interactive guide to Scritto's port from Go to Blood. Click a part of the app's window to see a diagram of how it works, how it was built, the tradeoffs and the main code to read. Covers mail sync, the email renderer, the text editor, the calendar, AI tools, encryption and what is still untested.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<style>
+{{css}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 .8 7.4 4 0 7.2z" fill="context-stroke"/></marker></defs></svg>
+<header>
+<h1>Inside the Blood app</h1>
+<p>This is Scritto rewritten in Blood, running on Linux with made-up mail. Click any outlined part of the window to see how it works, how it was built, what was given up for it, and which code to read. The sidebar goes from page to page, as in the app.</p>
+<p class="status">So far it has only run on Linux, against servers made up for the tests. The Mac parts are written but were never built, and nobody independent has checked Blood's encryption.</p>
+</header>
+<main>
+<section id="app" aria-label="The app">
+<nav class="tabs" aria-label="Pages of the app">{{tabs}}</nav>
+{{screens}}
+<div class="screen" id="screen-map" hidden>{{map}}</div>
+</section>
+<div id="parts">
+{{parts}}
+</div>
+<section id="index" aria-labelledby="index-title">
+<h2 id="index-title">All {{count}} parts</h2>
+<div class="groups">{{index}}</div>
+</section>
+<section id="tested" aria-labelledby="tested-title">
+<h2 id="tested-title">What has been tried, and what hasn't</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="What has been tried"><table>
+<thead><tr><th>Part</th><th>Tried</th><th>Not tried yet</th></tr></thead>
+<tbody>
+<tr><td>The window</td><td>Linux, compared with the Go app's pictures: 0.4 to 3.7% of the pixels differ</td><td>A Mac</td></tr>
+<tr><td>Mail in and out</td><td>Mail servers made up for the tests, including failures</td><td>Gmail, Outlook, iCloud, Fastmail, Proton</td></tr>
+<tr><td>Emails on screen</td><td>Chromium, line by line, and emails written to do harm</td><td>Apple's WebKit, a real mailbox</td></tr>
+<tr><td>Text editor</td><td>Real keys on Linux</td><td>Mac keys and input methods</td></tr>
+<tr><td>Calendars and services</td><td>Made-up answers of each service</td><td>Signing in to a real one</td></tr>
+<tr><td>Encryption</td><td>Good and bad certificates on a test server</td><td>A review by somebody independent</td></tr>
+<tr><td>Passwords, dialogs, notifications</td><td>Linux</td><td>The Mac versions, which were never built</td></tr>
+</tbody></table></div>
+</section>
+</main>
+<footer><p>The code shown is from commit {{commit}} on the <code>blood</code> branch. The pictures were taken from the running app with its demo mail, not a real mailbox. The composer is a window of its own and was placed over the inbox.</p></footer>
+<script>
+{
+{{js}}
+}
+</script>
+</body>
+</html>
