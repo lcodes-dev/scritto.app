@@ -52,7 +52,7 @@ fn unread_toggle(mut v: ui.View<Msg>, s: State) {
         words(mut v, "count", "${s.inbox.unread_conversation_count}", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
     }
     v.on_click(.ToggleUnread)
-    v.describe_click_label("Show unread only")
+    named(mut v, "Show unread only")
 }
 
 fn toggle_style(mut v: ui.View<Msg>, c: Palette, is_on: bool, border: ui.Color) -> ui.StyleId {
@@ -68,7 +68,7 @@ fn filter_toggle(mut v: ui.View<Msg>, look: Look, label: str, name: str, hint: s
         words(mut v, "label", label, Ink { size: 13.5, color: if is_on { c.foreground } else { c.muted_foreground }, face: if is_on { SEMIBOLD } else { MEDIUM } })
     }
     v.on_click(move msg)
-    v.describe_click_label(hint)
+    named(mut v, hint)
 }
 
 /// The applied filters as tags, then what is being typed. "key:" words and dates offer suggestions.
@@ -84,7 +84,7 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
                 icon(mut v, look, "arrow", "chevronDown", 10.0, c.muted_foreground)
             }
             v.on_click(.OpenMenu(.FilterKeys))
-            v.describe_click_label("Filters you can use")
+            named(mut v, "Filters you can use")
             search_input(mut v, s, s.filter, filter_hint(s))
             v.row("end", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 } }) { mut v =>
                 if s.filter.is_on() { clear_button(mut v, look, "Clear filters") }

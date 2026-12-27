@@ -418,6 +418,20 @@ pub fn Scene.rect_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> Option<ui.Rect> {
     .Some(w.slab.shown.presented[u])
 }
 
+/// Returns what `View.describe_hint` said about the live node `id`, or an empty text.
+pub fn Scene.hint_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> str {
+    if id.is_none() { return "" }
+    let d = w.slab.v.decl
+    let .Some(node) = d.find(id) else { return "" }
+    for mark in d.marks {
+        if mark.node == node && mark.extra == ui.engine.MARK_HINT {
+            let at = mark.value_at.to_u64()
+            return std.text.from_utf8_lossy(d.bytes[at..at + mark.value_len.to_u64()])
+        }
+    }
+    ""
+}
+
 /// Returns the target vertical scroll offset (in logical points) for `id`, or `0.0` if never scrolled.
 @budget(max_heap_allocs: 0)
 pub fn Scene.scroll_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> f32 {

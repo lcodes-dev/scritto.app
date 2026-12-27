@@ -189,7 +189,7 @@ enum ButtonLook { Bordered, Quiet, Soft, Primary, Danger, Confirm }
 
 /// A button's icon, whether it shows its label, its name for screen readers, whether it is on the page itself and not
 /// on a card, and whether the menu it opens shows.
-struct ButtonParts { look: ButtonLook = .Bordered, icon: str = "", hides_label: bool = false, name: str = "", is_on_page: bool = false, is_open: bool = false }
+struct ButtonParts { look: ButtonLook = .Bordered, icon: str = "", hides_label: bool = false, name: str = "", is_on_page: bool = false, is_open: bool = false, hint: str = "" }
 
 fn label_color(c: Palette, look: ButtonLook) -> ui.Color {
     match look {
@@ -216,7 +216,14 @@ fn button_box(c: Palette, look: ButtonLook, under: ui.Color) -> ui.Style {
     }
 }
 
-/// The app's button. `parts.name` is its name for screen readers where the label alone isn't clear.
+/// The name of the button before this, and the hint above it, which is the name unless given.
+fn named(mut v: ui.View<Msg>, name: str, hint: str = "") {
+    v.describe_click_label(name)
+    v.describe_hint(if hint == "" { name } else { hint })
+}
+
+/// The app's button. `parts.name` is its name for screen readers where the label alone isn't clear. Without its label it
+/// has a hint: `parts.hint`, or else the label.
 fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonParts, move msg: Msg) {
     let c = look.colors
     let under = if parts.is_on_page { c.background } else { c.card }
@@ -232,7 +239,8 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
         }
     }
     v.on_click(move msg)
-    v.describe_click_label(if parts.name != "" { parts.name } else { label })
+    let name = if parts.name != "" { parts.name } else { label }
+    if parts.hides_label { named(mut v, name, if parts.hint != "" { parts.hint } else { label }) } else { v.describe_click_label(name) }
 }
 
 /// A card with round corners, whose border takes one point of its size on every side.

@@ -81,7 +81,7 @@ fn settings(args: [str]) -> Settings {
                     s.steps.push(("--release", "${at[2]},${at[3]}"))
                 }
             }
-            "--press" | "--hover" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
+            "--press" | "--hover" | "--rest" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
             "--size" => {
                 let size = numbers(next)
                 if size.len() == 2 {
@@ -217,6 +217,10 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
     let y: f32 = if at.len() > 1 { at[1] } else { 0.0 }
     match kind {
         "--hover" => scene.input_with(mut s, .Move { x, y }, screens.draw, screens.on)
+        "--rest" => {
+            s.hint.skip_wait()
+            scene.input_with(mut s, .Move { x, y }, screens.draw, screens.on)
+        }
         "--click" => {
             scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
             scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)

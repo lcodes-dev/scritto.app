@@ -1,0 +1,20 @@
+namespace screens
+
+test "a hint shows after a rest, the next one at once, and none after a press" {
+    let hint = Hint {}
+    let (archive, delete, at) = (ui.Id.root().child("archive"), ui.Id.root().child("delete"), ui.Rect.new(10.0, 50.0, 30.0, 28.0))
+    assert !hint.follow(archive, "Done", at, 1000)
+    assert !hint.follow(archive, "Done", at, 1599)
+    assert hint.follow(archive, "Done", at, 1600) && hint.text == "Done"
+    assert hint.follow(delete, "Delete", at, 1700) && hint.text == "Delete"
+    hint.dismiss()
+    assert !hint.follow(delete, "Delete", at, 9000) && hint.text == ""
+    assert !hint.follow(archive, "Done", at, 9100)
+    assert !hint.follow(ui.Id.none(), "", at, 9800)
+}
+
+test "a hint goes above its button, and stays in the window" {
+    assert hint_place(ui.Rect.new(100.0, 100.0, 30.0, 28.0), 60.0, 400.0) == (85.0, 68.0)
+    assert hint_place(ui.Rect.new(0.0, 10.0, 30.0, 28.0), 60.0, 400.0) == (4.0, 44.0)
+    assert hint_place(ui.Rect.new(380.0, 100.0, 20.0, 28.0), 60.0, 400.0) == (336.0, 68.0)
+}

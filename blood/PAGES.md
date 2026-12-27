@@ -53,7 +53,8 @@ filters and what an action answers. Change those to `core`'s when the pages show
 | GitHub, Jira and Linear items | Match in light and dark: 0.9 to 2.4% differ. The Go app has no pictures of choosing a Jira step, a saved copy or signing in again |
 | Calendar | Matches in light and dark: 0.6 to 1.9% differ. Opening an event keeps the week where it was: the Go app jumps to midnight, so the pictures scroll there first |
 
-Everywhere: hints on buttons without words are still to come.
+Buttons without words have a hint, like the Go app's (`hint.blood`): `button` gives it by itself, and `named` gives it
+to anything else. See one with `--rest X,Y`, which works like `--hover` but without the wait.
 
 ## Emails in the Go app's pictures
 

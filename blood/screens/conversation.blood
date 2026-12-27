@@ -151,11 +151,11 @@ fn linked_item(mut v: ui.View<Msg>, look: Look, item: core.LinkedItem, title: f3
             let shows = v.style(ON_HOVER)
             v.row("unlink", ui.Box { w: .Fixed { pt: 15.0 }, h: .Fixed { pt: 15.0 }, align: .Center, justify: .Center, style: shows }) { mut v => icon(mut v, look, "icon", "close", 11.0, c.faint) }
             v.on_click(.InConversation(.Unlink(item.id.clone())))
-            v.describe_click_label("Unlink ${item.title}")
+            named(mut v, "Unlink ${item.title}", "Unlink from this email")
         }
     }
     v.on_click(.InConversation(.OpenLinked { kind: item.kind.clone(), id: item.id.clone() }))
-    v.describe_click_label(if item.detail == "" { item.title } else { "${item.title}, ${item.detail}" })
+    named(mut v, if item.detail == "" { item.title } else { "${item.title}, ${item.detail}" }, item.title)
 }
 
 /// Above a newsletter or notification: which bundle its sender is in, moving them elsewhere, and unsubscribing.

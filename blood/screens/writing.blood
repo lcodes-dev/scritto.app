@@ -193,7 +193,7 @@ fn attached_file(mut v: ui.View<Msg>, look: Look, file: DraftAttachment, width: 
         let remove = v.style(row_style(c.background, c.hover, 4.0))
         v.row("remove", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: remove }) { mut v => icon(mut v, look, "icon", "close", 12.0, c.foreground) }
         v.on_click(.Write(.RemoveAttachment(file.attachment_id.clone())))
-        v.describe_click_label("Remove ${file.file_name}")
+        named(mut v, "Remove ${file.file_name}", "Remove")
     }
 }
 

@@ -62,6 +62,7 @@ fn account_item(mut v: ui.View<Msg>, s: State, account: SidebarAccount) {
         else { sidebar_count(mut v, c, account.unread_conversations_in_inbox, false) }
     }
     v.on_click(.OpenAccount(account.account_id.clone()))
+    named(mut v, "${account.email_address}, ${account.sync_status}", account.sync_status)
 }
 
 /// How syncing goes, at the foot of the sidebar. A problem is named, and opens Settings.
@@ -84,6 +85,7 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
         words_filling(mut v, "text", if is_syncing { "Checking for new mail…" } else { "On this computer · works offline" }, Ink { size: 11.5, color: c.sidebar_muted })
     }
     v.on_click(.CheckForNewMail)
+    named(mut v, "Check for new mail", "Check for new mail (${shortcut_text("R")} where you are, ${shortcut_text("N", true)} everywhere)")
 }
 
 fn trial_status(mut v: ui.View<Msg>, s: State) {
@@ -109,16 +111,20 @@ fn sidebar_buttons(mut v: ui.View<Msg>, look: Look) {
             }
         }
         v.on_click(.OpenPalette)
+        named(mut v, "Capture or go to…", "Capture or go to… (${shortcut_text("K")})")
         v.row("write", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 34.0 }, align: .Center, justify: .Center, style: write }) { mut v =>
             icon(mut v, look, "icon", "write", 16.0, c.sidebar_foreground)
         }
         v.on_click(.WriteEmail)
-        v.describe_click_label("New message")
+        named(mut v, "New message", "New message (C)")
     }
 }
 
 /// A shortcut as the system writes it.
-fn shortcut_text(key: str) -> str { if std.os.target() is .MacOs { "⌘$key" } else { "Ctrl+$key" } }
+fn shortcut_text(key: str, with_shift: bool = false) -> str {
+    let shift = if !with_shift { "" } else if std.os.target() is .MacOs { "⇧" } else { "Shift+" }
+    if std.os.target() is .MacOs { "$shift⌘$key" } else { "Ctrl+$shift$key" }
+}
 
 fn sidebar(mut v: ui.View<Msg>, s: State) {
     let c = s.look.colors
