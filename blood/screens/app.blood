@@ -19,7 +19,7 @@ pub enum Action {
 
 /// What the program does outside of the window. `give_files` takes the files it finds, and `show_attached` what it attached.
 @derive(Eq)
-pub enum Ask { OpenLink(str), Pick(FilePlace), PasteFiles, Attach { name: str, data: Vec<u8> } }
+pub enum Ask { OpenLink(str), Pick(FilePlace), Take { paths: Vec<str>, place: FilePlace }, Attach { name: str, data: Vec<u8> } }
 
 /// Where files go in the email being written: pictures in its text and others attached to it, or all attached.
 @derive(Copy, Eq, Show)
@@ -91,13 +91,13 @@ pub struct State {
     pub open_note: OpenNote
     /// The email in the composer, or the reply under the open conversation.
     pub writing: Writing
+    /// Whether files are dragged over the email being written.
+    pub drag: DraggedFiles = .None
     /// The page that shows again when the composer closes.
     page_before_writing: Page = .Today
     /// Whether the reply box is open.
     pub is_replying: bool = false
     pub drafting: DraftingReply = DraftingReply {}
-    /// The formatted text that was copied last.
-    pub copied: richtextview.Copied = richtextview.Copied {}
     pub asks: Vec<Ask> = []
 }
 
@@ -378,7 +378,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     if move std.mem.take(mut s.work_item) is .Some(item) {
         let wheel = item.comment.follow_caret(scene, mut sh)
         if item.settle(s.look.colors, width, mut s.asks, mut sh) { scene.invalidate() }
-        s.heed(item.comment.answer(mut sh, mut s.copied), mut scene)
+        s.heed(item.comment.answer(mut sh), mut scene)
         s.work_item = .Some(move item)
         if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) }
         return
@@ -386,15 +386,17 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     if s.page == .Composer || s.is_replying {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(width - SIDEBAR_WIDTH) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
-        let answer = s.writing.text.answer(mut sh, mut s.copied)
+        let answer = s.writing.text.answer(mut sh)
         s.writing.keep_after_pause(answer.changed)
-        if answer.pasted_files { s.asks.push(.PasteFiles) }
+        if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }
+        if !answer.pasted_files.is_empty() { s.asks.push(.Take { paths: answer.pasted_files.clone(), place: .Text }) }
+        s.follow_drag(mut scene, sh)
         s.heed(answer, mut scene)
     } else if s.page == .Todo && move std.mem.take(mut s.todo.open) is .Some(open) {
         let title_wheel = open.title.follow_caret(scene, mut sh)
         let notes_wheel = open.notes.follow_caret(scene, mut sh)
         open.set_width(column_width_in(width))
-        for answer in [open.title.answer(mut sh, mut s.copied), open.notes.answer(mut sh, mut s.copied)] { s.heed(answer, mut scene) }
+        for answer in [open.title.answer(mut sh), open.notes.answer(mut sh)] { s.heed(answer, mut scene) }
         s.todo.open = .Some(move open)
         for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
     } else if s.page == .Calendar {
@@ -412,7 +414,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     } else if s.page == .Notes && s.open_note.detail.note_id != "" {
         if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.open_note.text.set_size(column_width_in(width) - NOTE_TEXT_INSET, 0.0)
-        let answer = s.open_note.text.answer(mut sh, mut s.copied)
+        let answer = s.open_note.text.answer(mut sh)
         s.heed(answer, mut scene)
     }
 }
@@ -423,7 +425,7 @@ fn State.settle_calendar(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Wind
         scene.input_with(mut s, .Wheel { x: at.x + 1.0, y: at.y + 1.0, dy: MORNING * HOUR_HEIGHT }, draw, on)
     }
     if move std.mem.take(mut s.calendar.open) is .Some(open) {
-        for answer in [open.title.answer(mut sh, mut s.copied), open.notes.answer(mut sh, mut s.copied)] { s.heed(answer, mut scene) }
+        for answer in [open.title.answer(mut sh), open.notes.answer(mut sh)] { s.heed(answer, mut scene) }
         s.calendar.open = .Some(move open)
     }
 }

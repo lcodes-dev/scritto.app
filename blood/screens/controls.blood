@@ -287,7 +287,9 @@ fn plain_text(c: Palette, under: ui.Color, text: str, size: f32, line: f32, face
     let look = text_look(c, under, richtext.Sizes.of(size, size * line), false)
     look.faces = richtextview.Faces { text: [face; 8], code: face }
     look.underlines_links = false
-    richtextview.Field.new(move editor, look, 0.0)
+    let field = richtextview.Field.new(move editor, look, 0.0)
+    field.is_plain = true
+    field
 }
 
 /// A line of plain text, in which web addresses are links.

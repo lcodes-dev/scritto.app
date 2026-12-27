@@ -79,6 +79,7 @@ fn open_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pa
     gap(mut v, "above text", 8.0)
     v.row("text row", ui.Box { pad: ui.Insets.xy(REPLY_SIDE, 0.0) }) { mut v => w.text.draw(mut v, "text", pane, { act => .InEmail(.Act(act.clone())) }) }
     v.row("quote", ui.Box { pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v => quoted_below(mut v, look, w) }
+    drop_strip(mut v, s, ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 4.0, bottom: 0.0 })
     if screen.suggested_reply is .Some(suggested) && w.text.editor.is_empty() {
         v.row("suggestion", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v =>
             words_filling(mut v, "from", "Draft from ${suggested.suggested_by}", Ink { size: 12.5, color: c.muted_foreground })

@@ -46,7 +46,8 @@ pub struct ServiceToAdd {
 
 pub struct NewConnection {
     pub service: str
-    pub token: str
+    /// "" for a sign-in in the browser.
+    pub token: str = ""
     /// The Jira site, as https://studio.atlassian.net; "" for the service's own address.
     pub server_address: str = ""
     /// The Jira account's email address; "" for the others.
@@ -129,7 +130,7 @@ priv fn NewConnection.address(new: NewConnection) -> str fails { Problem } {
 
 /// Checks the token by importing the open items, then keeps the connection.
 fn add_connection(db: native.Database, new: NewConnection, now: Now)
-    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let token = mailmessage.trimmed(new.token)
     add_connection_with(db, new, token, token, now)?
@@ -137,7 +138,7 @@ fn add_connection(db: native.Database, new: NewConnection, now: Now)
 
 /// Imports with `token`, then keeps the connection with `secret`.
 fn add_connection_with(db: native.Database, new: NewConnection, token: str, secret: str, now: Now)
-    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let address = new.address()?
     let user_name = mailmessage.trimmed(new.user_name)
@@ -154,7 +155,7 @@ fn add_connection_with(db: native.Database, new: NewConnection, token: str, secr
 
 /// Gives the connection a new token, once it imports with it, and syncs it.
 fn reconnect_with_token(db: native.Database, id: str, token: str, now: Now)
-    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let connection = read_connection(db, id)?
     let token = mailmessage.trimmed(token)
@@ -171,7 +172,7 @@ fn remove_connection(db: native.Database, id: str) needs { native.Sqlite, Secret
 
 /// Sends what waits and imports the open items again; what went wrong is kept on the connection too.
 fn sync_connection(db: native.Database, id: str, now: Now)
-    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let connection = read_connection(db, id)?
     let items = try {
@@ -194,7 +195,7 @@ fn sync_connection(db: native.Database, id: str, now: Now)
 
 /// Sends what the person did to the connection's items while it couldn't be sent: ticks and comments.
 fn send_what_waits(db: native.Database, id: str, now: Now)
-    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let connection = read_connection(db, id)?
     let api = connection_api(db, connection, now)?

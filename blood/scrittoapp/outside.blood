@@ -67,17 +67,12 @@ fn answer(ask: screens.Ask, mut s: screens.State, chooser: Chooser) needs { ui.d
     match ask {
         .OpenLink(address) => ui.desktop.open_url(address) catch { _ => {} }
         .Pick(place) => chooser.ask(place)
-        .PasteFiles => screens.give_files(mut s, .Text, pasted_files() catch { _ => [] })
+        .Take { paths, place } => screens.give_files(mut s, place, files_at(paths))
         // Until `core` keeps the drafts, attached files are only shown.
         .Attach { name, data } => screens.show_attached(mut s, screens.DraftAttachment {
             attachment_id: "new-${s.writing.draft.attachments.len()}-$name", size_label: core.size_label(data.len().to_i64()), file_name: name.clone()
         })
     }
-}
-
-fn pasted_files() -> Vec<(str, Vec<u8>)> needs { ui.desktop.Host, std.sys.Fs } fails { ui.desktop.Error } {
-    if ui.desktop.clipboard_read_png()? is .Some(picture) { return [("Pasted picture.png", picture.clone())] }
-    files_at(ui.desktop.clipboard_read_files()?)
 }
 
 /// Whether something came in since the last turn: files the person chose, or an email link that another app opened.

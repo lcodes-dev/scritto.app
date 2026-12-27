@@ -2,6 +2,95 @@
 /// From go/core/quick_capture.go.
 namespace core
 
+priv const MOST_SHOWN_PER_KIND: u64 = 3
+priv const MORE_MAIL_PER_PAGE: i64 = 10
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct QuickCapture {
+    /// The words without the day and time: "Call Anna".
+    pub title: str
+    /// "2026-12-04", when a day or a time was typed.
+    pub day: Option<str>
+    /// "10:00", when a time was typed.
+    pub time: Option<str>
+    /// The moment of `day` and `time`, for a reminder.
+    pub starts_at: Option<i64>
+    /// "Friday 4 December, 10:00".
+    pub when_label: str
+    /// "Free then", or "Busy then: Design review"; "" without a time.
+    pub calendar_label: str
+    pub mail: Vec<InboxRow>
+    pub mail_count: i64
+    pub todos: Vec<FoundTodo>
+    pub notes: Vec<NoteRow>
+}
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct FoundTodo { pub todo_id: str, pub title: str, pub due_label: str }
+
+fn read_quick_capture(db: native.Database, typed: str, now: Now) -> QuickCapture needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let when = read_typed_when(typed, now)
+    let title = read_typed_todo(db, when.words_left, now)?.title
+    let today = now.today()
+    let capture = QuickCapture { title: title.clone(), ..QuickCapture.default() }
+    // A time alone is the next time the clock shows it.
+    let day: Option<std.time.Date> = match (when.day, when.time) {
+        (.None, .Some(time)) => .Some(if now.at(today, time) > now.unix { today } else { std.time.add_days(today, 1) })
+        (day, _) => day
+    }
+    if day is .Some(on) {
+        let label = day_label(on, today)
+        capture.day = .Some("$on")
+        capture.when_label = if label == "Today" || label == "Tomorrow" { label } else { long_day(on) }
+        if when.time is .Some(time) {
+            let starts_at = now.at(on, time)
+            capture.starts_at = .Some(starts_at)
+            capture.time = .Some(time.text())
+            capture.when_label = "${capture.when_label}, ${time.text()}"
+            capture.calendar_label = busy_label(db, starts_at, now)?
+        }
+    }
+    let search = words_to_search_for(title)
+    if search == "" { return capture }
+    let mail = read_inbox_screen(db, InboxFilters { search_text: search.clone() }, 0, MOST_SHOWN_PER_KIND.to_i64(), now)?
+    capture.mail = mail.rows.clone()
+    capture.mail_count = mail.conversation_count
+    for group in read_notes_screen(db, search, now)?.groups {
+        for note in group.rows { if capture.notes.len() < MOST_SHOWN_PER_KIND { capture.notes.push(note.clone()) } }
+    }
+    capture.todos = read_open_todos_titled(db, search, today)?
+    capture
+}
+
+/// The found mail after the first `already_shown` rows, a page at a time.
+fn read_more_found_mail(db: native.Database, typed: str, already_shown: i64, now: Now) -> Vec<InboxRow> needs { native.Sqlite } fails { native.SqlError } {
+    let search = words_to_search_for(read_typed_todo(db, read_typed_when(typed, now).words_left, now)?.title)
+    if search == "" { return [] }
+    read_inbox_screen(db, InboxFilters { search_text: search }, already_shown, MORE_MAIL_PER_PAGE, now)?.rows.clone()
+}
+
+/// Looks at the half hour from then.
+priv fn busy_label(db: native.Database, starts_at: i64, now: Now) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    for event in read_occurrences(db, starts_at, starts_at + 30 * 60, now)? {
+        if !event.span.is_all_day && event.span.ends_at > starts_at { return "Busy then: ${event.title}" }
+    }
+    "Free then"
+}
+
+priv fn read_open_todos_titled(db: native.Database, search: str, today: std.time.Date) -> Vec<FoundTodo> needs { native.Sqlite } fails { native.SqlError } {
+    db.all(
+        "SELECT id, title, due_on FROM todos
+         WHERE deleted_at IS NULL AND done_at IS NULL AND title LIKE '%' || ?1 || '%'
+         ORDER BY coalesce(due_on, '9999') LIMIT ?2"
+        [.Text(search.clone()), .Int(MOST_SHOWN_PER_KIND.to_i64())]
+    ) { row =>
+        let due_label = match read_date(row.text(2)) { .Some(day) => day_label(day, today), .None => "" }
+        FoundTodo { todo_id: row.text(0), title: row.text(1), due_label }
+    }?
+}
+
 /// The names in what was typed ("call Anna" finds Anna), or all of it when it names nobody. A single letter searches nothing:
 /// it matches most of a mailbox.
 fn words_to_search_for(title: str) -> str {

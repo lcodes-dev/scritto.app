@@ -18,3 +18,62 @@ fn service_sign_in(service: str) -> Option<ServiceSignIn> {
 
 /// This build can sign in to the service in the browser.
 fn can_sign_in_to(service: str) -> bool { match service_sign_in(service) { .Some(sign_in) => sign_in.client_id != "", .None => false } }
+
+/// Linear and Todoist send the browser back here; it's registered with each.
+priv const REGISTERED_PORT: u16 = 47615
+
+/// Signs in in the browser, then imports the open items and keeps the connection. With a connection's id, it signs that
+/// connection in again, for permission to write.
+fn sign_in_to_service(db: native.Database, service: str, connection: Option<str>, now: Now)
+    needs { native.Sqlite, Ids, ConnectionCalls, BrowserSignIn } fails { native.SqlError, Problem, Unreachable }
+{
+    let tokens = tokens_from_sign_in(service)?
+    tokens.can_write = true
+    match connection {
+        .Some(id) => {
+            Secrets.save(id, tokens.kept())?
+            sync_connection(db, id, now)?
+        }
+        .None => add_connection_with(db, NewConnection { service: service.clone() }, tokens.for_api(service), tokens.kept(), now)?
+    }
+}
+
+priv fn tokens_from_sign_in(service: str) -> ConnectionTokens needs { BrowserSignIn } fails { Problem } {
+    let name = service_name(service)
+    let sign_in = service_sign_in(service) ?? fail Problem { text: "$name connects with a token." }
+    let (address, fields): (str, Vec<(str, str)>) = match service {
+        "github" => return tokens_from_github(sign_in)?
+        "linear" => ("https://linear.app/oauth/authorize", [("scope", "read,write"), ("prompt", "consent")])
+        _ => ("https://app.todoist.com/oauth/authorize", [("scope", "data:read_write")])
+    }
+    let code = code_from_browser(SignInPage {
+        address, client_id: sign_in.client_id.clone(), fields, port: REGISTERED_PORT, path: "/callback", heading: "$name is connected"
+    })?
+    let answer = post_form(sign_in.token_address, code.token_fields(sign_in.client_id)) ?? fail Problem { text: "$name can't be reached." }
+    let tokens = ConnectionTokens.in_answer(answer, unix_now())
+    if tokens.access_token == "" { fail Problem { text: "$name didn't accept the sign-in (${refusal_reason(answer)})." } }
+    tokens
+}
+
+/// GitHub gives a code that the person types on its page, and is asked again and again until that is done.
+priv fn tokens_from_github(sign_in: ServiceSignIn) -> ConnectionTokens needs { BrowserSignIn } fails { Problem } {
+    let started = post_form("https://github.com/login/device/code", [("client_id", sign_in.client_id.clone()), ("scope", "repo")]) ?? fail Problem { text: "GitHub can't be reached." }
+    let device_code = json_text(started, "device_code")
+    if device_code == "" { fail Problem { text: "GitHub didn't start the sign-in (${json_text(started, "error_description")})." } }
+    SignInPages.show(json_text(started, "verification_uri"), json_text(started, "user_code"))
+    let seconds = std.num.max(json_number(started, "interval"), 5)
+    let ends_at = unix_now() + std.num.max(json_number(started, "expires_in"), 60)
+    let fields = [("client_id", sign_in.client_id.clone()), ("device_code", device_code), ("grant_type", "urn:ietf:params:oauth:grant-type:device_code")]
+    while unix_now() + seconds < ends_at {
+        std.tasks.sleep(std.time.seconds(seconds)) ?? break
+        let answer = post_form(sign_in.token_address, fields) ?? continue
+        match json_text(answer, "error") {
+            "" => return ConnectionTokens.in_answer(answer, unix_now())
+            "authorization_pending" => ()
+            "slow_down" => { seconds += 5 }
+            "access_denied" => fail Problem { text: "The sign-in was cancelled on GitHub." }
+            _ => fail Problem { text: "GitHub didn't accept the sign-in (${json_text(answer, "error_description")})." }
+        }
+    }
+    fail Problem { text: TOOK_TOO_LONG }
+}

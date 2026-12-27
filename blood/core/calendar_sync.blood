@@ -93,7 +93,7 @@ fn sync_calendar_account(db: native.Database, account: str, now: Now)
 {
     let found = db.first("SELECT provider, user_name, server_address, calendar_home_address FROM calendar_accounts WHERE id = ?1", [.Text(account.clone())])?
     let row = found ?? fail Problem { text: "This calendar account was removed." }
-    let sign_in: caldav.SignIn = if row.text(0) == "google" { .AccessToken(AccessTokens.fresh(account, "google-calendar")?) }
+    let sign_in: caldav.SignIn = if row.text(0) == "google" { .AccessToken(AccessTokens.fresh(account, GOOGLE_CALENDAR)?) }
         else { .Password { user_name: row.text(1), password: Secrets.read(account)? } }
     let problem: Option<str> = try {
         send_event_changes(db, account, sign_in, now)?

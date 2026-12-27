@@ -1,0 +1,77 @@
+/// From go/core/licence_test.go and licence_integration_test.go.
+namespace core
+
+priv const SOLD_KEY: str = "SCRT-4F2K-9QX1"
+priv const TRIAL_ENDS: str = "2026-12-10T10:00:00Z"
+
+/// As the licence server makes them, with the test key.
+priv fn licence_code(text: str) -> str {
+    "${std.enc.base64_str(std.bytes.of_str(text), .UrlNoPad)}.${std.enc.base64_str(std.crypto.ed25519_sign_bytes(TEST_SEED, std.bytes.of_str(text)), .UrlNoPad)}"
+}
+
+priv fn at(moment: str) -> i64 fails { std.Malformed } { std.time.parse_rfc3339(moment)?.ns.div_floor(1_000_000_000) }
+
+/// A licence server with a code for the key Creem sold and a trial, both for computer-1.
+priv fn licence_server_answers() -> str {
+    recorded([
+        ("/api/activate-licence", "{\"code\": \"${licence_code("{\"for\": \"$SOLD_KEY\", \"computer\": \"computer-1\"}")}\"}")
+        ("/api/start-trial", "{\"code\": \"${licence_code("{\"for\": \"trial\", \"computer\": \"computer-1\", \"until\": ${at(TRIAL_ENDS) ?? 0}}")}\"}")
+    ])
+}
+
+test "a signed code opens Scritto for its text, and a changed one or another computer's doesn't" {
+    assert grant_of(licence_code("anna@example.com"), "any")? == Grant { for_whom: "anna@example.com" }
+    let for_one = licence_code("{\"for\": \"SCRT-1\", \"computer\": \"computer-1\"}")
+    assert grant_of(for_one, "computer-1")?.for_whom == "SCRT-1"
+    assert grant_problem(for_one, "computer-2") == "This licence code was made for another computer. Type your licence key instead."
+    let changed = "${std.enc.base64_str(std.bytes.of_str("marco@example.com"), .UrlNoPad)}.${licence_code("anna@example.com").split(".")[1]}"
+    for wrong in [changed, "hello", "", ".", "a.b.c"] { assert grant_problem(wrong, "any") == WRONG_CODE }
+}
+
+priv fn grant_problem(code: str, computer: str) -> str {
+    try { let _ = grant_of(code, computer)?; "" } catch { Problem { text } => text }
+}
+
+test "a licence key is activated once and then checked offline" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        provide { RecordedServer(r#"{"/api/activate-licence": [{"status": 404, "body": "{\"message\": \"This licence key doesn't exist.\"}"}]}"#), http.Call.Loopback } {
+            let problem = try { enter_licence(db, "WRONG-KEY", "computer-1")?; "" } catch { Problem { text } => text, _ => ? }
+            assert problem == "This licence key doesn't exist."
+        }
+        let now = at("2026-12-03T10:00:00Z")?
+        assert !read_licence_screen(db, now, "computer-1")?.is_licensed
+        provide { RecordedServer(licence_server_answers()), http.Call.Loopback } { enter_licence(db, "  $SOLD_KEY\n", "computer-1")? }
+        let screen = read_licence_screen(db, now, "computer-1")?
+        assert screen.is_licensed && screen.licensed_to == SOLD_KEY && screen.trial_days_left is .None
+        assert !read_licence_screen(db, now, "computer-2")?.is_licensed
+    }
+}
+
+test "the trial lasts seven days, also when the clock is turned back" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, RecordedServer(licence_server_answers()), http.Call.Loopback } {
+        let db = new_test_database()?
+        defer db.close()
+        start_trial(db, "computer-1")?
+        for (moment, days_left) in [("2026-12-03T10:00:00Z", 7i64), ("2026-12-09T12:00:00Z", 1)] {
+            let screen = read_licence_screen(db, at(moment)?, "computer-1")?
+            assert screen.is_licensed && screen.trial_days_left == .Some(days_left) && screen.licensed_to == ""
+        }
+        for moment in [TRIAL_ENDS, "2026-12-04T10:00:00Z"] {
+            let screen = read_licence_screen(db, at(moment)?, "computer-1")?
+            assert !screen.is_licensed && screen.has_trial_ended
+        }
+        enter_licence(db, SOLD_KEY, "computer-1")?
+        assert read_licence_screen(db, at(TRIAL_ENDS)?, "computer-1")?.is_licensed
+    }
+}
+
+test "this computer always has the same name" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        let name = this_computer(db)?
+        assert name.len() == 24 && this_computer(db)? == name
+    }
+}
