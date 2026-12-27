@@ -9,7 +9,7 @@ The editor is `blood/richtext` (text, editing, line layout, HTML and notes, with
 ```sh
 cd blood
 blood test richtext
-blood build proofs/editor -o /tmp/editor
+blood build proofs.editor.main -o /tmp/editor
 proofs/editor/try.sh /tmp/editor /tmp/pictures          # and again with --dark
 ```
 
