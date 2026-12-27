@@ -3,7 +3,7 @@
 namespace screens
 
 pub struct OpenTodo {
-    pub detail: TodoDetail
+    pub detail: core.TodoDetail
     pub title: richtextview.Field
     pub notes: richtextview.Field
     pub step: ui.TextField = ui.TextField {}
@@ -15,7 +15,7 @@ pub struct OpenTodo {
 /// How far what is under the title goes in.
 const UNDER_TITLE: f32 = 32.0
 
-pub fn OpenTodo.new(c: Palette, move detail: TodoDetail) -> OpenTodo {
+pub fn OpenTodo.new(c: Palette, move detail: core.TodoDetail) -> OpenTodo {
     let title = plain_text(c, c.control, detail.title, title_size(detail.title, 22.0), 1.25, HEADING)
     let notes = plain_text(c, c.control, detail.notes, 14.0, 20.0 / 14.0, REGULAR)
     notes.placeholder = "Add notes"
@@ -37,7 +37,7 @@ fn open_todo(mut v: ui.View<Msg>, s: State, open: OpenTodo, pane: ui.Id) {
     open_card(mut v, c, "open to-do", ui.Insets { left: 21.0, right: 21.0, top: 19.0, bottom: 21.0 }, 14.0) { mut v =>
         v.row("top", ui.Box { gap: 10.0 }) { mut v =>
             v.col("done", ui.Box { w: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: 6.0, bottom: 0.0 } }) { mut v =>
-                done_check(mut v, look, "check", todo.is_done, color_from(todo.colour), 22.0, todo.title, .Act(.MarkTodoDone(todo.todo_id.clone())))
+                done_check(mut v, look, "check", todo.is_done, color_from(todo.colour), 22.0, todo.title, .Act(ticked(todo.todo_id, todo.is_done)))
             }
             text_box(mut v, c, "title", open.title, ui.Insets.xy(4.0, 2.0), pane, { act => .InTodo(.InTitle(act.clone())) })
             push_apart(mut v, "middle")
@@ -135,7 +135,7 @@ fn todo_steps(mut v: ui.View<Msg>, look: Look, open: OpenTodo) {
 }
 
 /// Where it came from and what it is tied to, a quiet line each.
-fn todo_links(mut v: ui.View<Msg>, look: Look, todo: TodoDetail) {
+fn todo_links(mut v: ui.View<Msg>, look: Look, todo: core.TodoDetail) {
     v.col("links", ui.Box { gap: 4.0 }) { mut v =>
         if todo.note is .Some(note) { link_line(mut v, look, "note", "From note", note.title, "", .OpenNote(note.note_id.clone()), .None) }
         if todo.source_email is .Some(email) {
@@ -167,7 +167,7 @@ fn link_line(mut v: ui.View<Msg>, look: Look, name: str, kind: str, title: str, 
 }
 
 /// Once a to-do made from an email is done: reply to say so, or have a reply drafted.
-fn let_them_know(mut v: ui.View<Msg>, look: Look, email: SourceEmail) {
+fn let_them_know(mut v: ui.View<Msg>, look: Look, email: core.SourceEmail) {
     let c = look.colors
     let style = bordered(mut v, c.background, c.border, CARD_RADIUS)
     v.col("offer", ui.Box { gap: 10.0, pad: ui.Insets.all(15.0), style }) { mut v =>

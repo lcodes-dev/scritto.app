@@ -57,9 +57,9 @@ pub struct State {
     pub menu: Menu = .None
     pub licence: LicenceScreen
     pub sidebar: SidebarScreen
-    pub today: TodayScreen
+    pub today: core.TodayScreen
     pub senders_decided: u64 = 0
-    pub inbox: InboxScreen
+    pub inbox: core.InboxScreen
     pub filters: InboxFilters
     pub archived_account: Option<str> = .None
     pub filter: SearchField
@@ -75,7 +75,7 @@ pub struct State {
     pub calendar: CalendarPage
     pub dialog: Dialog = .None
     pub form: Form = Form {}
-    pub notes: NotesScreen
+    pub notes: core.NotesScreen
     pub note_filter: ui.TextField = ui.TextField {}
     pub open_note: OpenNote
     /// The email in the composer, or the reply under the open conversation.
@@ -285,7 +285,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             cmds.focus(text)
         }
         .CloseReply => s.is_replying = false
-        .CloseNote => s.open_note = OpenNote.new(s.look.colors, NoteDetail.default())
+        .CloseNote => s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default())
         .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
         .ToggleDone => {
             s.filters.shows_done = !s.filters.shows_done

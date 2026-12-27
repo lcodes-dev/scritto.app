@@ -2,14 +2,14 @@
 namespace screens
 
 /// The note that is open. Its `note_id` is empty when none is.
-pub struct OpenNote { pub detail: NoteDetail, pub text: richtextview.Field, pub is_follow_up_put_off: bool = false }
+pub struct OpenNote { pub detail: core.NoteDetail, pub text: richtextview.Field, pub is_follow_up_put_off: bool = false }
 
 /// How much narrower the text is than the list, with the reach of the open card.
 const NOTE_TEXT_INSET: f32 = 58.0 - 2.0 * OPEN_CARD_REACH
 const NOTE_LEFT: f32 = 33.0
 const NOTE_RIGHT: f32 = 25.0
 
-pub fn OpenNote.new(c: Palette, move detail: NoteDetail) -> OpenNote {
+pub fn OpenNote.new(c: Palette, move detail: core.NoteDetail) -> OpenNote {
     let editor = richtext.Editor.from_note(detail.document)
     editor.markdown = true
     editor.select(editor.end(), editor.end())
@@ -62,7 +62,7 @@ fn linked_part(mut v: ui.View<Msg>, look: Look, name: str, title: str, move msg:
 }
 
 /// Once the call a note was taken in is over: offers to draft the follow-up to the email it came from.
-fn follow_up_strip(mut v: ui.View<Msg>, look: Look, email: SourceEmail) {
+fn follow_up_strip(mut v: ui.View<Msg>, look: Look, email: core.SourceEmail) {
     let c = look.colors
     let first_name = email.sender_name.split(" ")[0]
     let style = bordered(mut v, c.card, c.border, CARD_RADIUS)

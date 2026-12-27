@@ -12,26 +12,26 @@ struct Demo {
     @std.Json(default: true) sidebar: Option<screens.SidebarScreen>
     @std.Json(default: true) licence: Option<screens.LicenceScreen>
     @std.Json(default: true) page: str
-    @std.Json(default: true) today: Option<screens.TodayScreen>
-    @std.Json(default: true) inbox: Option<screens.InboxScreen>
+    @std.Json(default: true) today: Option<core.TodayScreen>
+    @std.Json(default: true) inbox: Option<core.InboxScreen>
     @std.Json(default: true) filters: Option<screens.InboxFilters>
-    @std.Json(default: true) suggestions: Vec<screens.FilterSuggestion>
+    @std.Json(default: true) suggestions: Vec<core.FilterSuggestion>
     @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
     @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
     @std.Json(rename: "previousPlace", default: true) previous_place: str
     @std.Json(default: true) conversation: Option<screens.ConversationData>
     @std.Json(default: true) confirmation: Option<screens.ActionResult>
-    @std.Json(default: true) todo: Option<screens.TodoScreen>
-    @std.Json(rename: "openTodo", default: true) open_todo: Option<screens.TodoDetail>
+    @std.Json(default: true) todo: Option<core.TodoScreen>
+    @std.Json(rename: "openTodo", default: true) open_todo: Option<core.TodoDetail>
     @std.Json(rename: "todoListId", default: true) todo_list_id: Option<str>
-    @std.Json(rename: "typedTodo", default: true) typed_todo: Option<screens.TypedTodo>
+    @std.Json(rename: "typedTodo", default: true) typed_todo: Option<core.TypedTodo>
     @std.Json(rename: "workItem", default: true) work_item: Option<screens.WorkItem>
     @std.Json(default: true) calendar: Option<core.CalendarScreen>
     @std.Json(rename: "calendarView", default: true) calendar_view: Option<CalendarView>
     @std.Json(rename: "openEvent", default: true) open_event: Option<core.EventDetail>
     @std.Json(rename: "joinedEvent", default: true) joined_event: Option<core.ShownEvent>
-    @std.Json(default: true) notes: Option<screens.NotesScreen>
-    @std.Json(default: true) note: Option<screens.NoteDetail>
+    @std.Json(default: true) notes: Option<core.NotesScreen>
+    @std.Json(default: true) note: Option<core.NoteDetail>
     @std.Json(default: true) draft: Option<screens.DraftScreen>
 }
 
@@ -139,12 +139,12 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
         let s = screens.State {
             look: screens.Look { colors, icons: screens.Icons.new() }
             page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? screens.SidebarScreen.default(), licence: demo.licence ?? screens.LicenceScreen.default(), toast: demo.confirmation.clone()
-            today: demo.today ?? screens.TodayScreen.default(), inbox: demo.inbox ?? screens.InboxScreen.default(), filters: filters.clone()
+            today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
             filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
             previous_place: demo.previous_place.clone(), today_date: std.time.Date { year: 2026, month: 12, day: 23 }
             conversation: if demo.conversation is .Some(open) { .Some(screens.Conversation.of(open)) } else { .None }
             todo: screens.TodoPage {
-                screen: demo.todo ?? screens.TodoScreen.default(), list_id: demo.todo_list_id.clone(), meaning: demo.typed_todo ?? screens.TypedTodo.default()
+                screen: demo.todo ?? core.TodoScreen.default(), list_id: demo.todo_list_id.clone(), meaning: demo.typed_todo ?? core.TypedTodo.default()
                 open: if demo.open_todo is .Some(todo) { .Some(screens.OpenTodo.new(colors, todo.clone())) } else { .None }
             }
             work_item: if demo.work_item is .Some(item) { .Some(screens.WorkItemPage.new(colors, item.clone())) } else { .None }
@@ -152,7 +152,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
                 screen: demo.calendar ?? core.CalendarScreen.default(), is_month: demo.calendar_view is .Some(view) && view.kind == "month", joined: demo.joined_event.clone()
                 open: if demo.open_event is .Some(event) { .Some(screens.OpenEvent.new(colors, event.clone())) } else { .None }
             }
-            notes: demo.notes ?? screens.NotesScreen.default(), open_note: screens.OpenNote.new(colors, demo.note ?? screens.NoteDetail.default())
+            notes: demo.notes ?? core.NotesScreen.default(), open_note: screens.OpenNote.new(colors, demo.note ?? core.NoteDetail.default())
             writing: screens.Writing.new(colors, demo.draft ?? screens.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
         }
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)

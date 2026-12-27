@@ -5,7 +5,7 @@ namespace core
 const NEW_FOR_DAYS: i64 = 14
 const MOST_NEW_SENDERS: i64 = 20
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NewSender {
     pub sender_address: str

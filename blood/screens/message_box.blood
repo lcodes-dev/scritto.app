@@ -5,7 +5,7 @@ namespace screens
 const EMAIL_TEXT: f32 = 13.5
 
 /// A press on the names shows everyone's address in their place, or hides it. The rest of the top folds the email.
-fn message_box(mut v: ui.View<Msg>, look: Look, open: Conversation, message: ConversationMessage) {
+fn message_box(mut v: ui.View<Msg>, look: Look, open: Conversation, message: core.ConversationMessage) {
     let c = look.colors
     let read = open.read(message.message_id)
     let fold = ConversationMsg.ToggleMessage(message.message_id.clone())
@@ -38,7 +38,7 @@ fn message_box(mut v: ui.View<Msg>, look: Look, open: Conversation, message: Con
     }
 }
 
-fn message_names(mut v: ui.View<Msg>, look: Look, message: ConversationMessage, read: Option<ShownMessage>, shows_addresses: bool) {
+fn message_names(mut v: ui.View<Msg>, look: Look, message: core.ConversationMessage, read: Option<core.ShownMessage>, shows_addresses: bool) {
     let c = look.colors
     let name = message.sender_name.clone()
     if shows_addresses && read is .Some(shown) {
@@ -64,7 +64,7 @@ fn message_names(mut v: ui.View<Msg>, look: Look, message: ConversationMessage, 
 }
 
 /// "to Anna Ferri", or a line for each of To and Cc with everyone's address.
-fn message_recipients(mut v: ui.View<Msg>, look: Look, message: ConversationMessage, shown: ShownMessage, shows_addresses: bool) {
+fn message_recipients(mut v: ui.View<Msg>, look: Look, message: core.ConversationMessage, shown: core.ShownMessage, shows_addresses: bool) {
     let c = look.colors
     v.row("recipients", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 2.0, bottom: 12.0 } }) { mut v =>
         toggle_addresses(mut v, c, "people", message.message_id, shows_addresses, 2.0) { mut v =>
@@ -86,7 +86,7 @@ fn toggle_addresses(mut v: ui.View<Msg>, c: Palette, key: str, message_id: str, 
     v.describe_click_label(if shows_addresses { "Hide the addresses" } else { "Show the addresses" })
 }
 
-fn open_message(mut v: ui.View<Msg>, look: Look, open: Conversation, message: ShownMessage) {
+fn open_message(mut v: ui.View<Msg>, look: Look, open: Conversation, message: core.ShownMessage) {
     let c = look.colors
     let id = message.message_id
     v.col("open", ui.Box { gap: 12.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 0.0, bottom: 14.0 } }) { mut v =>
@@ -140,7 +140,7 @@ fn phishing_warning(mut v: ui.View<Msg>, look: Look, hints: [str]) {
 }
 
 /// Pictures from other websites wait until asked for, as they can tell the sender the email was read.
-fn remote_images_bar(mut v: ui.View<Msg>, look: Look, message: ShownMessage) {
+fn remote_images_bar(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage) {
     let c = look.colors
     let style = bordered(mut v, c.background, c.border, RADIUS)
     v.row("images", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
@@ -152,7 +152,7 @@ fn remote_images_bar(mut v: ui.View<Msg>, look: Look, message: ShownMessage) {
 }
 
 /// A meeting the email invites to. Someone who is invited answers it, and others can put it in their calendar.
-fn meeting_card(mut v: ui.View<Msg>, look: Look, meeting: MeetingInEmail) {
+fn meeting_card(mut v: ui.View<Msg>, look: Look, meeting: core.MeetingInEmail) {
     let c = look.colors
     let style = bordered(mut v, c.background, c.border, RADIUS)
     let quiet = ButtonParts { look: .Quiet, is_on_page: true }
@@ -186,7 +186,7 @@ fn meeting_card(mut v: ui.View<Msg>, look: Look, meeting: MeetingInEmail) {
 }
 
 /// A reply whose Send was pressed, in the conversation right away: on its way, or not sent, with what went wrong.
-fn outgoing_box(mut v: ui.View<Msg>, look: Look, reply: OutgoingReply) {
+fn outgoing_box(mut v: ui.View<Msg>, look: Look, reply: core.OutgoingReply) {
     let c = look.colors
     let failed = reply.problem != ""
     let (state, state_icon, color) = if failed { ("Not sent", "warning", c.destructive) } else { ("Sending…", "sync", c.faint) }

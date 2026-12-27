@@ -3,7 +3,7 @@
 namespace core
 
 /// One filter applied in the filter field.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct FilterTag {
     /// "from", "to", "is", "has", "before", "after" or "on".
     pub key: str
@@ -13,7 +13,7 @@ pub struct FilterTag {
 }
 
 /// Offered under the filter field while something is typed. With an empty value, picking it only puts its key in the field.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct FilterSuggestion {
     /// The heading it is under: "Filters", "People" or "Dates".
     pub group: str

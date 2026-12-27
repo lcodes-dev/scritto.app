@@ -1,7 +1,7 @@
 /// To-dos: the To-do page, one to-do with its steps, and adding and changing them. From go/core/todos.go.
 namespace core
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodoScreen {
     pub lists: Vec<TodoList>
@@ -15,15 +15,15 @@ pub struct TodoScreen {
     pub colours: Vec<str>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodoList { pub list_id: str, pub name: str, pub colour: str, pub open_count: i64 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodoGroup { pub title: str, pub is_overdue: bool, pub rows: Vec<TodoRow> }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodoRow {
     pub todo_id: str
@@ -41,11 +41,11 @@ pub struct TodoRow {
     pub imported: Option<ImportedLink>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NoteLink { pub note_id: str, pub title: str }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ImportedLink {
     /// "github".
@@ -61,11 +61,11 @@ pub struct ImportedLink {
 }
 
 /// `detail` is "Thu", `day` 2026-12-03.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct DayChoice { pub name: str, pub detail: str, pub day: str }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodoDetail {
     pub todo_id: str
@@ -92,16 +92,16 @@ pub struct TodoDetail {
 }
 
 /// `detail` is "09:00".
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TimeChoice { pub name: str, pub detail: str, pub at: i64 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TodoStep { pub step_id: str, pub title: str, pub is_done: bool }
 
 /// The email a to-do, event or note was made from.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct SourceEmail {
     pub conversation_id: str
@@ -113,7 +113,7 @@ pub struct SourceEmail {
 }
 
 /// `label` is "Fri 10:00".
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct LinkedEvent { pub event_id: str, pub label: str, pub colour: str }
 
@@ -126,7 +126,7 @@ pub struct TodoChanges {
 }
 
 /// What a typed to-do means, shown while typing: "Call Anna tomorrow #work".
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct TypedTodo {
     pub title: str

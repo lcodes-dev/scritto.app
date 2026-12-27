@@ -19,7 +19,7 @@ fn Conversation.new_reply(open: Conversation, c: Palette) -> Writing {
     w
 }
 
-fn reply_hint(screen: ConversationScreen) -> str {
+fn reply_hint(screen: core.ConversationScreen) -> str {
     let name = screen.shown_message.sender_name
     if name == "Me" { "Write a reply…" } else { "Reply to $name…" }
 }
@@ -34,7 +34,7 @@ fn quick_reply(mut v: ui.View<Msg>, s: State, open: Conversation, pane: ui.Id) {
     }
 }
 
-fn closed_reply(mut v: ui.View<Msg>, s: State, screen: ConversationScreen, pane: ui.Id, text: ui.Id) {
+fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pane: ui.Id, text: ui.Id) {
     let look = s.look
     let c = look.colors
     let hint = reply_hint(screen)
@@ -63,7 +63,7 @@ fn closed_reply(mut v: ui.View<Msg>, s: State, screen: ConversationScreen, pane:
     }
 }
 
-fn open_reply(mut v: ui.View<Msg>, s: State, screen: ConversationScreen, pane: ui.Id, text: ui.Id) {
+fn open_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pane: ui.Id, text: ui.Id) {
     let look = s.look
     let c = look.colors
     let w = s.writing

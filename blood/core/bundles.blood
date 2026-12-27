@@ -7,7 +7,7 @@ pub const BUNDLES: [Choice; 2] = [Choice { id: "newsletters", name: "Newsletters
 
 fn bundle_name(bundle: str) -> str { name_of(BUNDLES, bundle) }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct BundleCard {
     pub bundle: str
@@ -22,7 +22,7 @@ pub struct BundleCard {
 }
 
 /// One email of a bundle, as its card shows it.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct BundleLine { pub sender: str, pub subject: str }
 
 const SENDERS_ON_A_CARD: u64 = 3

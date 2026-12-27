@@ -17,7 +17,7 @@ fn Conversation.first_text(c: Conversation, menu: Menu) -> Option<str> {
 }
 
 /// The time the typed words mean, if any. The core names it after them.
-fn Conversation.typed_time(c: Conversation, words: str) -> Option<LaterChoice> {
+fn Conversation.typed_time(c: Conversation, words: str) -> Option<core.LaterChoice> {
     let name = words.trim().lower()
     for choice in c.data.typed_later_choices { if choice.name == name { return .Some(choice.clone()) } }
     .None
@@ -28,7 +28,7 @@ fn later_menu(mut v: ui.View<Msg>, s: State, open: Conversation, across: f32) {
     let look = s.look
     menu(mut v, look, "later", MenuPlace { width: 280.0, down: 48.0, across }) { mut v =>
         menu_field(mut v, s, "tomorrow 3pm, in 2 hours, tra 2 minuti", .InConversation(.PutOffTyped))
-        let choices: Vec<LaterChoice> = if s.menu_text.value.trim() == "" { [open.data.later_choices[i].clone() for i in 0..std.num.min(open.data.later_choices.len(), 2u64)] } else {
+        let choices: Vec<core.LaterChoice> = if s.menu_text.value.trim() == "" { [open.data.later_choices[i].clone() for i in 0..std.num.min(open.data.later_choices.len(), 2u64)] } else {
             match open.typed_time(s.menu_text.value) { .Some(choice) => [move choice], .None => [] }
         }
         for choice in choices { menu_row(mut v, look, choice.name, choice.time_label, .InConversation(.PutOff(choice.clone()))) }
@@ -82,10 +82,10 @@ fn add_choices(mut v: ui.View<Msg>, look: Look, open: Conversation) {
 }
 
 /// The issues with the typed words. Each takes two lines: in the Go app, long titles are drawn over each other.
-fn issue_choices(mut v: ui.View<Msg>, s: State, issues: [LinkedItem]) {
+fn issue_choices(mut v: ui.View<Msg>, s: State, issues: [core.LinkedItem]) {
     let look = s.look
     let typed = s.menu_text.value.trim().lower()
-    let found: Vec<LinkedItem> = [issue.clone() for issue in issues if "${issue.title} ${issue.detail}".lower().contains(typed)]
+    let found: Vec<core.LinkedItem> = [issue.clone() for issue in issues if "${issue.title} ${issue.detail}".lower().contains(typed)]
     menu_field(mut v, s, "Find an issue", if found.len() > 0 { .InConversation(.LinkIssue(found[0].id.clone())) } else { .CloseMenu })
     if found.len() == 0 {
         v.row("none", ui.Box { pad: ui.Insets.xy(8.0, 6.0) }) { mut v => words(mut v, "text", "No open issue matches", Ink { size: 13.0, color: look.colors.muted_foreground }) }

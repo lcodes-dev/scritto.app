@@ -3,12 +3,12 @@
 namespace screens
 
 pub struct TodoPage {
-    pub screen: TodoScreen
+    pub screen: core.TodoScreen
     /// The list that shows, or all of them.
     pub list_id: Option<str> = .None
     pub typed: ui.TextField = ui.TextField {}
     /// What the typed words mean.
-    pub meaning: TypedTodo
+    pub meaning: core.TypedTodo
     pub shows_done: bool = false
     pub open: Option<OpenTodo> = .None
 }
@@ -49,7 +49,7 @@ fn todo_page(mut v: ui.View<Msg>, s: State) {
             if screen.lists.len() > 0 {
                 v.row("lists", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
                     list_chip(mut v, look, "All", screen.open_count, s.todo.list_id is .None, "", .InTodo(.ChooseList(.None)))
-                    for list in screen.lists { list_chip(mut v, look, list.name, list.open_count, s.todo.list_id == .Some(list.list_id.clone()), list.colour, .InTodo(.ChooseList(.Some(list.list_id.clone())))) }
+                    for list in screen.lists { list_chip(mut v, look, list.name, list.open_count.to_u64(), s.todo.list_id == .Some(list.list_id.clone()), list.colour, .InTodo(.ChooseList(.Some(list.list_id.clone())))) }
                 }
             }
             v.row("list", ui.Box { w: .Hug }) { mut v =>
@@ -60,21 +60,18 @@ fn todo_page(mut v: ui.View<Msg>, s: State) {
                 button(mut v, look, "done", "Done ${screen.done.len()}", ButtonParts { icon: "done", name: if s.todo.shows_done { "Hide done to-dos" } else { "Show done to-dos" }, is_on_page: true }, .InTodo(.ToggleDone))
             }
         }
-        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
-            let pane = v.scope_id()
-            let width = column_width(mut v) + 2.0 * OPEN_CARD_REACH
-            v.row("column", ui.Box { justify: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 16.0, bottom: 40.0 } }) { mut v =>
-                v.col("list", ui.Box { w: .Fixed { pt: width } }) { mut v =>
-                    beside_open_card(mut v, "add") { mut v => add_todo_field(mut v, look, s.todo) }
-                    for group in screen.groups { todo_group(mut v, s, group, pane) }
-                    if screen.waiting.len() > 0 { waiting_group(mut v, s, screen.waiting) }
-                    if screen.groups.len() == 0 && screen.waiting.len() == 0 { empty_state(mut v, look, "todo", "Nothing to do", "Add one above, or turn an email into a to-do.") }
-                    if s.todo.shows_done && screen.done.len() > 0 { todo_group(mut v, s, TodoGroup { title: "Done", is_overdue: false, rows: screen.done.clone() }, pane) }
-                }
-            }
+        list_column(mut v) { mut v, pane =>
+            beside_open_card(mut v, "add") { mut v => add_todo_field(mut v, look, s.todo) }
+            for group in screen.groups { todo_group(mut v, s, group, pane) }
+            if screen.waiting.len() > 0 { waiting_group(mut v, s, screen.waiting) }
+            if screen.groups.len() == 0 && screen.waiting.len() == 0 { empty_state(mut v, look, "todo", "Nothing to do", "Add one above, or turn an email into a to-do.") }
+            if s.todo.shows_done && screen.done.len() > 0 { todo_group(mut v, s, core.TodoGroup { title: "Done", is_overdue: false, rows: screen.done.clone() }, pane) }
         }
     }
 }
+
+/// What a press on a to-do's circle does.
+fn ticked(todo_id: str, is_done: bool) -> Action { if is_done { .MarkTodoNotDone(todo_id.clone()) } else { .MarkTodoDone(todo_id.clone()) } }
 
 /// A list's name and how many open to-dos it has. A press shows only those.
 fn list_chip(mut v: ui.View<Msg>, look: Look, name: str, count: u64, is_chosen: bool, colour: str, move msg: Msg) {
@@ -135,7 +132,7 @@ fn meaning_chip(mut v: ui.View<Msg>, look: Look, name: str, label: str) {
 }
 
 /// A group's title and its to-dos, on one card above the open one and one below it.
-fn todo_group(mut v: ui.View<Msg>, s: State, group: TodoGroup, pane: ui.Id) {
+fn todo_group(mut v: ui.View<Msg>, s: State, group: core.TodoGroup, pane: ui.Id) {
     let c = s.look.colors
     counted_title(mut v, c, group.title, group.rows.len(), if group.is_overdue { c.destructive } else { c.muted_foreground }, "")
     let open_id = s.todo.open_id()
@@ -151,15 +148,15 @@ fn todo_group(mut v: ui.View<Msg>, s: State, group: TodoGroup, pane: ui.Id) {
 
 /// Under the title, where it came from: its email, its note or the issue it was imported from. Its time or day, unless
 /// the group says it, on the right.
-fn todo_row(mut v: ui.View<Msg>, look: Look, row: TodoRow, group: str, is_last: bool) {
+fn todo_row(mut v: ui.View<Msg>, look: Look, row: core.TodoRow, group: str, is_last: bool) {
     let c = look.colors
     let when = joined(if row.due_label == group { "" } else { row.due_label.clone() }, row.remind_label)
     let style = v.style(row_style(c.card, c.muted, 0.0))
-    let has_its_own_page = row.imported is .Some(link) && link.has_its_own_page()
+    let has_its_own_page = row.imported is .Some(link) && has_its_own_page(link)
     v.row(row.todo_id, ui.Box { min_h: if is_last { 54.0 } else { 55.0 }, align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 8.0), style }) { mut v =>
         if row.imported is .Some(link) && has_its_own_page {
             v.row("service", ui.Box { w: .Fixed { pt: 18.0 }, justify: .Center }) { mut v => service_badge(mut v, look, "badge", link.service, 20.0) }
-        } else { done_check(mut v, look, "done", row.is_done, color_from(row.colour), 18.0, row.title, .Act(.MarkTodoDone(row.todo_id.clone()))) }
+        } else { done_check(mut v, look, "done", row.is_done, color_from(row.colour), 18.0, row.title, .Act(ticked(row.todo_id, row.is_done))) }
         v.col("texts", ui.Box { gap: 2.0 }) { mut v =>
             let ink = Ink { size: 13.5, color: if row.is_done { c.faint } else { c.foreground } }
             if row.is_done { struck_words(mut v, "title", row.title, ink) } else { lines_up_to(mut v, "title", row.title, ink, 2.0) }
@@ -188,7 +185,7 @@ fn todo_row(mut v: ui.View<Msg>, look: Look, row: TodoRow, group: str, is_last: 
 }
 
 /// Sent emails nobody answered yet. They leave on their own when someone does.
-fn waiting_group(mut v: ui.View<Msg>, s: State, waiting: [NoReplyYet]) {
+fn waiting_group(mut v: ui.View<Msg>, s: State, waiting: [core.NoReplyYet]) {
     let look = s.look
     let c = look.colors
     counted_title(mut v, c, "Waiting", waiting.len(), c.muted_foreground, "Comes back when they reply")
