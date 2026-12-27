@@ -34,6 +34,11 @@ struct Demo {
     @std.Json(default: true) notes: Option<core.NotesScreen>
     @std.Json(default: true) note: Option<core.NoteDetail>
     @std.Json(default: true) draft: Option<screens.DraftScreen>
+    @std.Json(default: true) settings: Option<core.SettingsScreen>
+    @std.Json(default: true) connections: Option<core.ConnectionsScreen>
+    @std.Json(rename: "aiApps", default: true) ai_apps: Option<screens.AiAppsScreen>
+    @std.Json(default: true) rules: Vec<core.RuleRow>
+    @std.Json(rename: "senderAddresses", default: true) sender_accounts: Vec<core.AccountSenderAddresses>
 }
 
 @derive(std.Json)
@@ -45,17 +50,6 @@ struct Settings {
 }
 
 fn numbers(text: str) -> Vec<f32> { [std.num.parse_f32(part) ?? 0.0 for part in text.split(",")] }
-
-fn theme_named(name: str) -> screens.Theme {
-    match name {
-        "night" => .Night
-        "sage" => .Sage
-        "harbour" => .Harbour
-        "clay" => .Clay
-        "lilac" => .Lilac
-        _ => .Paper
-    }
-}
 
 fn settings(args: [str]) -> Settings {
     let s = Settings {}
@@ -70,7 +64,7 @@ fn settings(args: [str]) -> Settings {
             }
             "--demo" => s.demo = move next
             "--fonts" => s.fonts = move next
-            "--theme" => s.theme = theme_named(next)
+            "--theme" => s.theme = screens.Theme.named(next)
             "--picture" => s.picture = move next
             "--drag" => {
                 // What the pointer does on an email is answered between steps.
@@ -147,7 +141,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
         let colors = screens.palette_of(set.theme, set.dark)
         let filters = demo.filters ?? screens.InboxFilters.default()
         let s = screens.State {
-            look: screens.Look { colors, icons: screens.Icons.new() }
+            look: screens.Look { theme: set.theme, colors, icons: screens.Icons.new() }
             page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? screens.SidebarScreen.default(), licence: demo.licence ?? screens.LicenceScreen.default(), toast: demo.confirmation.clone()
             today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
             filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
@@ -163,8 +157,14 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
                 open: if demo.open_event is .Some(event) { .Some(screens.OpenEvent.new(colors, event.clone())) } else { .None }
             }
             notes: demo.notes ?? core.NotesScreen.default(), open_note: screens.OpenNote.new(colors, demo.note ?? core.NoteDetail.default())
+            settings: screens.SettingsPages {
+                screen: demo.settings ?? core.SettingsScreen.default(), connections: demo.connections ?? core.ConnectionsScreen.default(), ai_apps: demo.ai_apps ?? screens.AiAppsScreen.default()
+                rules: demo.rules.clone(), sender_accounts: demo.sender_accounts.clone()
+            }
+            is_dark_outside: set.dark
             writing: screens.Writing.new(colors, demo.draft ?? screens.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
         }
+        s.settings.open_addresses(colors)
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
         let chooser = Chooser.new()

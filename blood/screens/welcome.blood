@@ -1,0 +1,106 @@
+/// The first screens: the free trial or a licence key, then the first mail account. They take the whole window. The
+/// licence also has a page during the trial.
+namespace screens
+
+/// How wide what they say is.
+const WELCOME_WIDTH: f32 = 500.0
+
+/// How wide what a page holds is, or one of the first screens with `is_welcome`.
+fn column_width_of(mut v: ui.View<Msg>, is_welcome: bool) -> f32 { if is_welcome { std.num.min(v.width() - 48.0, WELCOME_WIDTH) } else { column_width(mut v) } }
+
+@inline
+fn first_screen(mut v: ui.View<Msg>, width: f32, inside: |mut ui.View<Msg>| -> ()) {
+    v.col("first screen", ui.Box { h: .Fill }) { mut v =>
+        gap(mut v, "title bar", TITLE_BAR)
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            v.row("middle", ui.Box { justify: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 48.0 } }) { mut v =>
+                v.col("column", ui.Box { w: .Fixed { pt: width } }) { mut v => inside(mut v) }
+            }
+        }
+    }
+}
+
+const TITLE_BAR: f32 = 28.0
+
+/// The brand, a big greeting, what it says under it, and what Scritto promises.
+fn welcome_heading(mut v: ui.View<Msg>, look: Look, intro: str) {
+    let c = look.colors
+    v.col("welcome", ui.Box { gap: 16.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 40.0, bottom: 16.0 } }) { mut v =>
+        v.row("brand", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            app_picture(mut v, look, "logo", "paper", 24.0)
+            words(mut v, "name", "Scritto", Ink { size: 19.0, color: c.foreground, face: HEADING })
+        }
+        v.col("greeting", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 16.0, bottom: 0.0 } }) { mut v =>
+            spaced_lines(mut v, "text", "Welcome to Scritto", Ink { size: 44.0, color: c.foreground, face: HEADING }, 44.0 * 1.1, WELCOME_WIDTH)
+            v.describe_heading()
+        }
+        let width = std.num.min(470.0, column_width_of(mut v, true))
+        spaced_lines(mut v, "intro", intro, Ink { size: 15.0, color: c.muted_foreground }, 22.5, width)
+        v.row("promises", ui.Box { gap: 20.0 }) { mut v =>
+            for (icon_name, text) in [("key", "Stays on this computer"), ("sync", "Works offline"), ("verified", "No account with us")] {
+                v.row(text, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                    icon(mut v, look, "icon", icon_name, 13.0, c.ok)
+                    words(mut v, "text", text, Ink { size: 12.5, color: c.ok, face: MEDIUM })
+                }
+            }
+        }
+    }
+}
+
+/// The first mail account, on the first start.
+fn welcome(mut v: ui.View<Msg>, s: State) {
+    first_screen(mut v, column_width_of(mut v, true)) { mut v =>
+        welcome_heading(mut v, s.look, "Add your mail to begin. It's downloaded to this computer and never leaves it, so you can read, search and write with no connection.")
+        account_steps(mut v, s, true)
+    }
+}
+
+/// Before the first start of the trial, and after its end.
+fn licence_first(mut v: ui.View<Msg>, s: State) {
+    let c = s.look.colors
+    let has_ended = s.licence.has_trial_ended
+    let width = if has_ended { std.num.min(v.width() - 48.0, COLUMN_WIDTH) } else { column_width_of(mut v, true) }
+    first_screen(mut v, width) { mut v =>
+        if has_ended {
+            gap(mut v, "above", 40.0)
+            words_filling(mut v, "title", "Your trial has ended", Ink { size: 28.0, color: c.foreground, face: HEADING })
+            v.describe_heading()
+            licence_intro(mut v, c, "Thanks for trying Scritto. Buy a licence to keep using it: one payment, yours to keep. Your mail and everything else stay on this computer.", 4.0)
+        } else {
+            welcome_heading(mut v, s.look, "Try everything free for 7 days. No account and no card: your mail stays on this computer.")
+            v.row("start", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 8.0 } }) { mut v =>
+                button(mut v, s.look, "button", if s.is_checking_licence { "Starting…" } else { "Start the free trial" }, ButtonParts { look: .Confirm, is_on_page: true }, .StartTrial)
+            }
+            section_label(mut v, s.look, "Bought Scritto already?")
+        }
+        v.col("which key", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 12.0 } }) { mut v =>
+            paragraph(mut v, "text", "Type the licence key from the email you got after buying Scritto.", Ink { size: 13.0, color: c.muted_foreground })
+        }
+        licence_key(mut v, s, has_ended)
+    }
+}
+
+/// "3 days left".
+fn days_left(days: u64) -> str { "${counted(days, "day")} left" }
+
+/// The page during the trial, to type the key that was bought.
+fn licence(mut v: ui.View<Msg>, s: State) {
+    settings_page(mut v, s.look, "Licence") { mut v =>
+        licence_intro(mut v, s.look.colors, "${days_left(s.licence.trial_days_left ?? 0)} in your free trial. Bought a licence? Type the key from the email you got after buying, to keep Scritto.", 0.0)
+        licence_key(mut v, s, true)
+    }
+}
+
+fn licence_intro(mut v: ui.View<Msg>, c: Palette, text: str, top: f32) {
+    v.col("intro", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top, bottom: 16.0 } }) { mut v => paragraph(mut v, "text", text, Ink { size: 15.0, color: c.muted_foreground }) }
+}
+
+/// The key, and the buttons that buy one and use it. `is_main` is whether using it is what the page is for.
+fn licence_key(mut v: ui.View<Msg>, s: State, is_main: bool) {
+    form_field(mut v, s, "key", "Licence key", "", .Some(0), .Some(.UseLicenceKey))
+    form_problem(mut v, s, ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 0.0 })
+    answers(mut v, 16.0) { mut v =>
+        button(mut v, s.look, "buy", "Buy a licence", ButtonParts { is_on_page: true }, .OpenAddress(s.licence.buy_address.clone()))
+        button(mut v, s.look, "use", if s.is_checking_licence { "Checking…" } else { "Use this key" }, ButtonParts { look: if is_main { .Confirm } else { .Bordered }, is_on_page: true }, .UseLicenceKey)
+    }
+}

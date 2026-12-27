@@ -24,6 +24,7 @@ const LIST_RADIUS: f32 = 14.0
 
 /// How things look now: the theme's colors and the icons.
 pub struct Look {
+    pub theme: Theme = .Paper
     pub colors: Palette
     pub icons: Icons
     /// The senders' logos that are in the window, by their data address.
@@ -82,13 +83,46 @@ fn title_size(title: str, size: f32) -> f32 {
     if length > 110 { size * 0.72 } else if length > 60 { size * 0.82 } else { size }
 }
 
-/// A page's or an item's big title, on as many lines as it needs.
-fn big_title(mut v: ui.View<Msg>, key: str, c: Palette, title: str, size: f32) {
+/// A page's or an item's big title, on as many lines as it needs in `width` points.
+fn big_title(mut v: ui.View<Msg>, key: str, c: Palette, title: str, size: f32, width: f32) {
     let shown = title_size(title, size)
-    let font = ui.Font { line_height: shown * 1.25, trim_line_height: false, ..ui.Font.sized(shown, HEADING) }
-    let style = v.style(ui.Style { color: .Some(c.foreground), font })
-    v.text_box(key, title, .Fill, .Hug, style)
+    spaced_lines(mut v, key, title, Ink { size: shown, color: c.foreground, face: HEADING }, shown * 1.25, width)
     v.describe_heading()
+}
+
+/// The lines a text takes in `width` points. Words are measured one by one: `ui` measures new texts only after a frame,
+/// so one that depends on the last would take a frame for each word.
+fn lines_in(mut v: ui.View<Msg>, text: str, ink: Ink, width: f32) -> Vec<str> {
+    let font = ui.Font.sized(ink.size, ink.face)
+    let space = v.measure_text(" ", font)
+    let lines: Vec<str> = []
+    let line = ""
+    let used: f32 = 0.0
+    for word in text.split_whitespace() {
+        let more = v.measure_text(word, font)
+        if line == "" {
+            line = word.clone()
+            used = more
+        } else if used + space + more <= width {
+            line.push(" $word")
+            used += space + more
+        } else {
+            lines.push(move line)
+            line = word.clone()
+            used = more
+        }
+    }
+    lines.push(move line)
+    lines
+}
+
+/// Text with `height` points for each of its lines. `Font.line_height` of `ui` changes only how much room they get.
+fn spaced_lines(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, height: f32, width: f32) {
+    let lines = lines_in(mut v, text, ink, width)
+    let style = ink_style(mut v, ink)
+    v.col(key, ui.Box {}) { mut v =>
+        for i in 0..lines.len() { v.row_at("line", i, ui.Box { h: .Fixed { pt: height }, align: .Center }) { mut v => v.text_box("text", lines[i], .Fill, .Fixed { pt: line_height(ink) }, style) } }
+    }
 }
 
 fn gap(mut v: ui.View<Msg>, key: str, height: f32) { v.spacer(key, .Fill, .Fixed { pt: height }) }

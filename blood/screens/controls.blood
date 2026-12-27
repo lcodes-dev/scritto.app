@@ -305,7 +305,7 @@ fn runs_with_links(text: str) -> Vec<richtext.Run> {
 }
 
 /// A text to write in a box that shows where it is while the pointer is over it or it has the keyboard.
-fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: |move richtextview.Act| -> Msg) {
+fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: |richtextview.Act| -> Msg) {
     let base = row_style(c.control, c.hover, 6.0)
     let style = v.style(if text.is_focused { ui.Style { bg: .Some(c.background), hover_bg: .Some(c.background), ..base } } else { base })
     v.row(key, ui.Box { w: .Hug, pad, style }) { mut v => text.draw(mut v, "text", pane, send) }

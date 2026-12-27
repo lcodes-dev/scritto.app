@@ -1,0 +1,168 @@
+/// The pages behind Settings that are about mail: blocked senders, rules, and the addresses the person writes from.
+namespace screens
+
+fn blocked_senders(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let blocked = s.settings.screen.blocked_senders
+    settings_page(mut v, look, "Blocked senders") { mut v =>
+        card(mut v, look, "blocked", CARD_RADIUS) { mut v =>
+            for i in 0..blocked.len() {
+                let address = blocked[i]
+                let is_domain = address.starts_with("@")
+                setting_row(mut v, c, address, i == 0) { mut v =>
+                    disc(mut v, "mark", 28.0, 14.0, tint(c.card, c.selected)) { mut v => icon(mut v, look, "icon", "block", 15.0, c.foreground) }
+                    name_and_detail(mut v, c, if is_domain { "Everyone at $address" } else { address }, if is_domain { "Whole domain" } else { "One sender" })
+                    button(mut v, look, "unblock", "Unblock", ButtonParts {}, .InSettings(.Unblock(address.clone())))
+                }
+            }
+            if blocked.is_empty() { v.col("none", ui.Box { pad: ui.Insets.all(20.0) }) { mut v => paragraph(mut v, "text", "Nobody blocked.", Ink { size: 13.5, color: c.muted_foreground, align: .Center }) } }
+        }
+    }
+}
+
+/// What happens to new mail on its own. A rule reads as a sentence: "When the sender contains “figma.com”, archive it".
+fn rules(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let rows = s.settings.rules
+    settings_page(mut v, look, "Rules") { mut v =>
+        v.col("intro", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 8.0, bottom: 0.0 } }) { mut v =>
+            paragraph(mut v, "text", "Rules run on new mail as soon as Scritto downloads it, while the app is open.", Ink { size: 13.0, color: c.muted_foreground })
+        }
+        section_label(mut v, look, "New rule")
+        new_rule(mut v, s)
+        if rows.len() > 0 {
+            section_label(mut v, look, "Your rules", "${rows.len()}")
+            card(mut v, look, "rules", CARD_RADIUS) { mut v =>
+                for i in 0..rows.len() {
+                    setting_row(mut v, c, rows[i].rule_id, i == 0) { mut v =>
+                        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+                            paragraph(mut v, "when", rows[i].when, Ink { size: 13.5, color: c.foreground })
+                            paragraph(mut v, "then", rows[i].then, Ink { size: 12.5, color: c.muted_foreground })
+                        }
+                        button(mut v, look, "delete", "Delete", ButtonParts { look: .Quiet }, .InSettings(.RemoveRule(rows[i].rule_id.clone())))
+                        v.describe_hint("What the rule already did stays")
+                    }
+                }
+            }
+        }
+    }
+}
+
+const RULE_WORDS_WIDTH: f32 = 192.0
+
+fn new_rule(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let p = s.settings
+    let ink = Ink { size: 13.5, color: c.foreground }
+    let font = ui.Font.sized(13.5, MEDIUM)
+    let widths = [
+        v.measure_text("When the", ui.Font.sized(13.5, REGULAR)), v.measure_text(core.RULE_FIELDS[p.rule_field].name.lower(), font) + 39.0, v.measure_text("contains", ui.Font.sized(13.5, REGULAR))
+        RULE_WORDS_WIDTH, v.measure_text(core.RULE_ACTIONS[p.rule_action].name.lower(), font) + 39.0
+    ]
+    let add_width = v.measure_text("Add rule", ui.Font.sized(13.0, MEDIUM)) + 20.0
+    let room = column_width(mut v) - 26.0
+    card(mut v, look, "new rule", 12.0) { mut v =>
+        v.row("sentence", ui.Box { gap: 8.0, align: .End, pad: ui.Insets.all(12.0) }) { mut v =>
+            v.col("words", ui.Box {}) { mut v =>
+                wrapped(mut v, "parts", widths, room - add_width - 8.0, 8.0) { mut v, i =>
+                    match i {
+                        0 => words(mut v, "when", "When the", ink)
+                        1 => rule_choice(mut v, s, "Part of the email", p.rule_field, .RuleField, core.RULE_FIELDS) { ix => .ChooseRuleField(ix) }
+                        2 => words(mut v, "contains", "contains", ink)
+                        3 => field_box(mut v, look, "typed words", "figma.com", s.form.fields[0], 13.5, .Fixed { pt: RULE_WORDS_WIDTH }, c.border, .Form(0)) { mut v => v.on_key(.Enter, ui.Mods {}, .InSettings(.AddRule)) }
+                        _ => rule_choice(mut v, s, "What happens", p.rule_action, .RuleAction, core.RULE_ACTIONS) { ix => .ChooseRuleAction(ix) }
+                    }
+                }
+            }
+            v.row("add", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center }) { mut v => button(mut v, look, "button", "Add rule", ButtonParts { look: .Confirm }, .InSettings(.AddRule)) }
+        }
+    }
+    form_problem(mut v, s, ui.Insets { left: 4.0, right: 4.0, top: 8.0, bottom: 0.0 })
+}
+
+@inline
+fn rule_choice(mut v: ui.View<Msg>, s: State, label: str, chosen: u64, opens: Menu, choices: [core.Choice], choose: |u64| -> SettingsMsg) {
+    let look = s.look
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.background), border: .Some(c.border), border_w: 1.0, hover_bg: .Some(tint(c.background, c.hover)), radius: RADIUS })
+    v.row(label, ui.Box { w: .Hug }) { mut v =>
+        if s.menu == opens {
+            menu(mut v, look, "menu", MenuPlace { width: 200.0, down: 36.0 }) { mut v => for i in 0..choices.len() { menu_row(mut v, look, choices[i].name, "", .InSettings(choose(i))) } }
+        }
+        v.row("chosen", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, gap: 4.0, align: .Center, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
+            words(mut v, "name", choices[chosen].name.lower(), Ink { size: 13.5, color: c.foreground, face: MEDIUM })
+            icon(mut v, look, "icon", "chevronDown", 13.0, c.faint)
+        }
+        v.on_click(.OpenMenu(opens))
+        v.describe_click_label("$label: ${choices[chosen].name}")
+    }
+}
+
+/// What is being written for an address.
+pub struct AddressForm { pub address: core.SenderAddress, pub name: ui.TextField = ui.TextField {}, pub signature: richtextview.Field }
+
+fn AddressForm.new(c: Palette, address: core.SenderAddress) -> AddressForm {
+    let signature = plain_text(c, c.background, address.signature, 13.0, 18.0 / 13.0, REGULAR)
+    signature.placeholder = "Signature"
+    signature.min_height = 54.0
+    let form = AddressForm { address: address.clone(), signature: move signature }
+    form.name.set(address.display_name)
+    form
+}
+
+fn AddressForm.has_changes(f: AddressForm) -> bool { f.name.value != f.address.display_name || richtext.plain_text(f.signature.editor.paragraphs) != f.address.signature }
+
+/// Starts writing from what the addresses have now.
+pub fn SettingsPages.open_addresses(mut p: SettingsPages, c: Palette) {
+    p.addresses = []
+    p.new_addresses = []
+    for account in p.sender_accounts {
+        for address in account.sender_addresses { p.addresses.push(AddressForm.new(c, address)) }
+        p.new_addresses.push(ui.TextField {})
+    }
+}
+
+/// The addresses each account sends from, with the name people see and the signature under every email from it.
+fn sender_addresses(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let p = s.settings
+    settings_page(mut v, look, "Addresses and signatures") { mut v =>
+        let form: u64 = 0
+        for ix in 0..p.sender_accounts.len() {
+            let account = p.sender_accounts[ix]
+            section_label(mut v, look, account.account_name)
+            card(mut v, look, account.account_id, CARD_RADIUS) { mut v =>
+                for i in 0..account.sender_addresses.len() {
+                    if i > 0 { line(mut v, "line $i", c.border) }
+                    address_form(mut v, look, p.addresses[form + i], (form + i).to_u8(), i == 0)
+                }
+                setting_row(mut v, c, "new", false) { mut v =>
+                    field_box(mut v, look, "address", "Another address this account can send from", p.new_addresses[ix], 13.0, .Fill, c.border, .NewAddress(ix.to_u8())) { mut v =>
+                        v.on_key(.Enter, ui.Mods {}, .InSettings(.AddAddress(account.account_id.clone())))
+                    }
+                    button(mut v, look, "add", "Add address", ButtonParts {}, .InSettings(.AddAddress(account.account_id.clone())))
+                }
+            }
+            form += account.sender_addresses.len()
+        }
+    }
+}
+
+/// The account's own address can't be removed.
+fn address_form(mut v: ui.View<Msg>, look: Look, f: AddressForm, ix: u8, is_accounts_own: bool) {
+    let c = look.colors
+    v.col(f.address.id, ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+        words_filling(mut v, "address", f.address.email_address, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
+        field_box(mut v, look, "name", "Your name, as people see it", f.name, 13.0, .Fill, c.border, .AddressName(ix)) { mut _v => }
+        let style = bordered(mut v, c.background, c.border, RADIUS)
+        v.row("signature", ui.Box { pad: ui.Insets.xy(9.0, 7.0), style }) { mut v => f.signature.draw(mut v, "text", ui.Id.root(), { act => .InSettings(.InSignature(ix, act.clone())) }) }
+        v.row("answers", ui.Box { gap: 8.0, justify: .End }) { mut v =>
+            if !is_accounts_own { button(mut v, look, "remove", "Remove", ButtonParts { look: .Quiet }, .InSettings(.RemoveAddress(f.address.id.clone()))) }
+            if f.has_changes() { button(mut v, look, "save", "Save", ButtonParts { look: .Confirm }, .InSettings(.SaveAddress(ix))) }
+        }
+    }
+}

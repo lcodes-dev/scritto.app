@@ -108,10 +108,12 @@ fn conversation_top(mut v: ui.View<Msg>, s: State, open: Conversation) {
             }
         }
         v.row("subject", ui.Box { gap: 12.0, align: .End }) { mut v =>
-            big_title(mut v, "title", c, screen.subject, 28.0)
+            let all_open = !(screen.messages.any { message => !open.is_open(message.message_id) })
+            let label = if all_open { "Fold all" } else { "Open all" }
+            let room = reading_width(page_width(mut v)) - (if screen.messages.len() > 1 { v.measure_text(label, ui.Font.sized(13.0, MEDIUM)) + 32.0 } else { 0.0 })
+            big_title(mut v, "title", c, screen.subject, 28.0, room)
             if screen.messages.len() > 1 {
-                let all_open = !(screen.messages.any { message => !open.is_open(message.message_id) })
-                button(mut v, s.look, "open all", if all_open { "Fold all" } else { "Open all" }, ButtonParts { look: .Quiet, is_on_page: true }, .InConversation(.OpenAll(!all_open)))
+                button(mut v, s.look, "open all", label, ButtonParts { look: .Quiet, is_on_page: true }, .InConversation(.OpenAll(!all_open)))
             }
         }
         if screen.linked.len() > 0 { linked_line(mut v, s.look, screen.linked) }

@@ -74,7 +74,7 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
         if !account.has_sync_problem { continue }
         v.row("sync problem", box) { mut v =>
             dot(mut v, "dot", 8.0, c.destructive)
-            paragraph(mut v, "text", "${account.email_address}: ${account.sync_status}", Ink { size: 12.0, color: c.destructive })
+            lines_up_to(mut v, "text", "${account.email_address}: ${account.sync_status}", Ink { size: 12.0, color: c.destructive }, 2.0)
         }
         v.on_click(.GoTo(.Settings))
         return
@@ -90,7 +90,7 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
 
 fn trial_status(mut v: ui.View<Msg>, s: State) {
     if s.licence.trial_days_left is .Some(days) {
-        let label = if days == 1 { "1 day left in your trial" } else { "$days days left in your trial" }
+        let label = "${days_left(days)} in your trial"
         sidebar_item(mut v, s.look, SidebarItem { label, icon: "key", is_chosen: s.page == .Licence }, .GoTo(.Licence))
     }
 }

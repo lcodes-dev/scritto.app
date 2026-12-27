@@ -96,7 +96,7 @@ fn work_item_page(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
                             service_badge(mut v, s.look, "badge", item.service, 20.0)
                             words_filling(mut v, "text", item.heading, Ink { size: 13.0, color: c.muted_foreground })
                         }
-                        big_title(mut v, "title", c, item.title, 28.0)
+                        big_title(mut v, "title", c, item.title, 28.0, width - 2.0 * WORK_ITEM_SIDE)
                     }
                     fact_chips(mut v, s.look, item.facts, width - 2.0 * WORK_ITEM_SIDE)
                     if item.problem != "" { paragraph(mut v, "problem", item.problem, Ink { size: 13.0, color: c.muted_foreground }) }
