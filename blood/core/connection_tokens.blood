@@ -1,0 +1,92 @@
+/// The tokens of connections that signed in in the browser. GitHub, Linear and Todoist need no secret kept by Scritto.
+/// From go/core/connection_sign_in.go.
+namespace core
+
+/// Kept as the connection's secret, after "oauth:".
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+struct ConnectionTokens {
+    access_token: str
+    @std.Json(omit_empty: true) refresh_token: str = ""
+    /// In Unix seconds; 0 when the token doesn't expire.
+    expires_at: i64 = 0
+    /// The sign-in asked for permission to write, which the first Linear and Todoist sign-ins didn't.
+    can_write: bool = false
+}
+
+priv const SIGNED_IN: str = "oauth:"
+
+fn ConnectionTokens.kept(tokens: ConnectionTokens) -> str { "$SIGNED_IN${std.json.encode(tokens)}" }
+
+/// None for a pasted token.
+priv fn ConnectionTokens.read(secret: str) -> Option<ConnectionTokens> {
+    let kept = std.text.strip_prefix(secret, SIGNED_IN) ?? return .None
+    try { .Some(std.json.decode<ConnectionTokens>(kept)?) } catch { std.json.Bad { .. } => .None }
+}
+
+/// The access token runs out in less than five minutes.
+priv fn ConnectionTokens.need_renewing(tokens: ConnectionTokens, now: Now) -> bool { tokens.expires_at != 0 && tokens.expires_at - now.unix < 300 }
+
+/// As `ServiceApi.new` takes it: Linear wants "Bearer" before a signed-in token.
+fn ConnectionTokens.for_api(tokens: ConnectionTokens, service: str) -> str {
+    if service == "linear" { "Bearer ${tokens.access_token}" } else { tokens.access_token.clone() }
+}
+
+/// What a token request answered.
+fn ConnectionTokens.in_answer(answer: std.json.Value, now: Now) -> ConnectionTokens {
+    let seconds = json_number(answer, "expires_in")
+    ConnectionTokens {
+        access_token: json_text(answer, "access_token")
+        refresh_token: json_text(answer, "refresh_token")
+        expires_at: if seconds > 0 { now.unix + seconds } else { 0 }
+    }
+}
+
+fn Connection.api_with(c: Connection, token: str) -> ServiceApi { ServiceApi.new(c.service, c.server_address, c.user_name, token) }
+
+/// The connection's API with its pasted token, or the signed-in one, renewed when it's about to run out. A problem only
+/// reconnecting fixes is kept on the connection, so that Overview and Connections show it.
+/// Each renewal makes the last refresh token useless, so two mustn't run at once for a connection.
+fn connection_api(db: native.Database, connection: Connection, now: Now) -> ServiceApi
+    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let secret = Secrets.read(connection.id)?
+    let tokens = ConnectionTokens.read(secret) ?? return connection.api_with(mailmessage.trimmed(secret))
+    if tokens.need_renewing(now) {
+        try {
+            tokens = renewed_tokens(connection.service, tokens, now)?
+            Secrets.save(connection.id, tokens.kept())?
+        } catch {
+            // One still good for a few minutes is used; the next sync tries the renewal again.
+            Problem { text } => if tokens.expires_at <= now.unix {
+                if needs_reconnecting(text) { record_connection_sync(db, connection.id, .Some(text.clone()), now)? }
+                fail Problem { text }
+            }
+            Unreachable { service_name } => if tokens.expires_at <= now.unix { fail Unreachable { service_name } }
+        }
+    }
+    connection.api_with(tokens.for_api(connection.service))
+}
+
+/// Linear's tokens last a day, GitHub's eight hours. GitHub needs no client secret here because its tokens come from
+/// the device sign-in.
+priv fn renewed_tokens(service: str, tokens: ConnectionTokens, now: Now) -> ConnectionTokens needs { http.Call } fails { Problem, Unreachable } {
+    // Todoist's tokens don't run out.
+    if tokens.refresh_token == "" || service == "todoist" { fail Problem { text: "The sign-in ran out. $CONNECT_AGAIN" } }
+    let sign_in = service_sign_in(service) ?? fail Problem { text: "The sign-in ran out. $CONNECT_AGAIN" }
+    let answer = post_form(sign_in.token_address, [("client_id", sign_in.client_id), ("refresh_token", tokens.refresh_token.clone()), ("grant_type", "refresh_token")])
+    let fresh = ConnectionTokens.in_answer(answer ?? fail Unreachable { service_name: service_name(service) }, now)
+    if fresh.access_token == "" { fail Problem { text: "${service_name(service)} ended the sign-in. $CONNECT_AGAIN" } }
+    if fresh.refresh_token == "" { fresh.refresh_token = tokens.refresh_token.clone() }
+    fresh.can_write = tokens.can_write
+    fresh
+}
+
+/// A pasted token and GitHub's sign-in may write; Linear's and Todoist's sign-ins only once they asked for it.
+fn can_write_with(service: str, connection_id: str) -> bool needs { Secrets } {
+    let secret = Secrets.read(connection_id) ?? return false
+    match ConnectionTokens.read(secret) {
+        .Some(tokens) => service == "github" || tokens.can_write
+        .None => !secret.starts_with(SIGNED_IN)
+    }
+}

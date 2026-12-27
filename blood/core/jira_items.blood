@@ -1,0 +1,66 @@
+/// Jira's issues on their own page. From go/core/work_items.go.
+namespace core
+
+fn fetch_jira_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
+    let issue = api.get("/rest/api/3/issue/${imported.imported_id}?fields=summary,description,status,duedate,issuetype,project,creator,created,comment,priority")?
+    let me = json_text(api.get("/rest/api/3/myself")?, "accountId")
+    let fields = json_at(issue, "fields")
+    let key = json_text(issue, "key")
+    let category = json_text(fields, "status.statusCategory.key")
+    let item = WorkItem {
+        heading: "$key · ${json_text(fields, "project.name")}"
+        label: key
+        title: json_text(fields, "summary")
+        address: imported.address.clone()
+        is_open: category != "done"
+        can_complete: category != "done"
+        facts: [WorkItemFact { icon: "dot", text: json_text(fields, "status.name"), tone: if category == "indeterminate" { "warn" } else { "" } }]
+        entries: [jira_entry(fields, me, "creator", "created this issue", "description")]
+    }
+    if json_day(fields, "duedate") is .Some(day) { item.facts.push(due_fact(day)) }
+    let kind = json_text(fields, "issuetype.name")
+    if kind != "" { item.facts.push(WorkItemFact { icon: "todo", text: kind }) }
+    for comment in json_list(fields, "comment.comments") { item.entries.push(jira_entry(comment, me, "author", "commented", "body")) }
+    item
+}
+
+priv fn jira_entry(written: std.json.Value, me: str, author: str, verb: str, body: str) -> WorkItemEntry {
+    WorkItemEntry {
+        author: if json_text(written, "$author.accountId") == me { "You" } else { json_text(written, "$author.displayName") }
+        verb: verb.clone()
+        at: json_moment(written, "created")
+        body: jira_markdown(json_at(written, body))
+    }
+}
+
+priv const DONE_STEP: str = "jira done step: "
+
+/// Takes the issue's step to Done: the one chosen, the only one, or the remembered one. Gives the choice when there is
+/// more than one.
+fn complete_jira_issue(db: native.Database, api: ServiceApi, imported: ImportedTodo, chosen: str, remembers_step: bool) -> Option<JiraStepChoice>
+    needs { native.Sqlite, http.Call } fails { native.SqlError, Problem, Unreachable }
+{
+    let path = "/rest/api/3/issue/${imported.imported_id}/transitions"
+    let steps: Vec<JiraStep> = [
+        JiraStep { id: json_text(step, "id"), name: json_text(step, "name") }
+        for step in json_list(api.get(path)?, "transitions") if json_text(step, "to.statusCategory.key") == "done"
+    ]
+    if steps.len() == 0 { fail Problem { text: "This issue can't be moved to Done from where it is. Open it in Jira." } }
+    // "KIKO" of "KIKO-7"
+    let project = imported.label.split("-")[0].clone()
+    let remembered = read_setting(db, "$DONE_STEP$project")? ?? ""
+    let chosen_step: Option<u64> = if chosen != "" { steps.find_index({ step => step.id == chosen }) }
+        else if steps.len() == 1 { .Some(0) }
+        else { steps.find_index({ step => step.name == remembered }) }
+    let step = steps[chosen_step ?? return .Some(JiraStepChoice { project, steps })]
+    if chosen != "" && remembers_step { save_setting(db, "$DONE_STEP$project", step.name)? }
+    let transition = std.json.object()
+    transition.push("transition", json_object([("id", step.id.clone())]))
+    let _ = api.send(.Post, path, transition.finish())?
+    .None
+}
+
+/// Makes Complete ask again which step completes issues, in every Jira project.
+fn forget_jira_steps(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("DELETE FROM settings WHERE name LIKE 'jira done step: %'", [])?
+}

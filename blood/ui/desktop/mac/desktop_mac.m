@@ -857,6 +857,60 @@ int32_t blood_ui_desktop_reveal_file(const uint8_t *path_ptr, uint64_t path_len)
     }
 }
 
+int32_t blood_ui_desktop_open_file(const uint8_t *path_ptr, uint64_t path_len) {
+    @autoreleasepool {
+        NSString *path = nil;
+        if (!desktop_copy_utf8(path_ptr, path_len, false, BLOOD_DESKTOP_MAX_INPUT_BYTES, &path) || path == nil || ![path hasPrefix:@"/"]) {
+            return BLOOD_DESKTOP_ERR_INVALID_ARG;
+        }
+        NSURL *url = [NSURL fileURLWithPath:path];
+        if ([NSThread isMainThread]) return desktop_open_url_on_main(url) ? BLOOD_DESKTOP_OK : BLOOD_DESKTOP_ERR_FAILED;
+        dispatch_async(dispatch_get_main_queue(), ^{ (void)desktop_open_url_on_main(url); });
+        return BLOOD_DESKTOP_OK;
+    }
+}
+
+/* ---- Links opened from outside. Scritto's, not Blood's, and not tried on a Mac yet. ---- */
+
+@interface BloodDesktopLinks : NSObject
+@property(strong) NSMutableArray<NSData *> *waiting; /* only used on the main thread */
+@end
+
+@implementation BloodDesktopLinks
+- (void)open:(NSAppleEventDescriptor *)event answer:(NSAppleEventDescriptor *)answer {
+    (void)answer;
+    NSData *link = [[event paramDescriptorForKeyword:keyDirectObject].stringValue dataUsingEncoding:NSUTF8StringEncoding];
+    if (link.length > 0) [self.waiting addObject:link];
+}
+@end
+
+static BloodDesktopLinks *g_links = nil;
+
+int32_t blood_ui_desktop_start(const uint8_t *app_id, uint64_t app_id_len, const uint8_t *link, uint64_t link_len) {
+    (void)app_id; (void)app_id_len; (void)link; (void)link_len;
+    if (![NSThread isMainThread]) return BLOOD_DESKTOP_ERR_FAILED;
+    @autoreleasepool {
+        if (g_links != nil) return BLOOD_DESKTOP_OK;
+        g_links = [BloodDesktopLinks new];
+        g_links.waiting = [NSMutableArray array];
+        [[NSAppleEventManager sharedAppleEventManager] setEventHandler:g_links
+                                                           andSelector:@selector(open:answer:)
+                                                         forEventClass:kInternetEventClass
+                                                            andEventID:kAEGetURL];
+        return BLOOD_DESKTOP_OK;
+    }
+}
+
+int32_t blood_ui_desktop_poll_opened(uint64_t *out_token, uint64_t *out_len) {
+    if (out_token == NULL || out_len == NULL || out_token == out_len) return BLOOD_DESKTOP_ERR_INVALID_ARG;
+    *out_token = 0;
+    *out_len = 0;
+    NSData *first = g_links.waiting.firstObject;
+    if (first == nil) return BLOOD_DESKTOP_OK;
+    [g_links.waiting removeObjectAtIndex:0];
+    return desktop_slot_store_bounded(first.bytes, first.length, BLOOD_DESKTOP_MAX_INPUT_BYTES, out_token, out_len) ? BLOOD_DESKTOP_OK : BLOOD_DESKTOP_ERR_FAILED;
+}
+
 /* ---- User notifications & click FIFO ---- */
 
 #define BLOOD_DESKTOP_PENDING_NOTIF_CAP 64

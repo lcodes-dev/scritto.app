@@ -1,0 +1,93 @@
+/// The work open for the person in each service. From go/core/connections.go.
+namespace core
+
+/// An open item in the service, as it becomes a to-do.
+@derive(Eq, Show, std.Json)
+@std.Json(rename_all: "camelCase")
+struct ImportedItem {
+    imported_id: str
+    title: str
+    address: str
+    /// "kiko-shop#231", "ENG-418" or the Todoist project.
+    label: str
+    /// "issue", "pull request", "review requested" or "task"; "" for Jira's.
+    kind: str
+    /// 2026-12-24
+    due_on: Option<str>
+}
+
+/// Fails when the token is refused.
+fn fetch_open_items(api: ServiceApi) -> Vec<ImportedItem> needs { http.Call } fails { Problem, Unreachable } {
+    match api.service {
+        "github" => fetch_github_items(api)?
+        "jira" => fetch_jira_issues(api)?
+        "linear" => fetch_linear_issues(api)?
+        "todoist" => fetch_todoist_tasks(api)?
+        _ => fail Problem { text: "There is no connection to ${api.service}." }
+    }
+}
+
+/// The open issues and pull requests assigned to the person or opened by them, and the pull requests waiting for
+/// their review.
+priv fn fetch_github_items(api: ServiceApi) -> Vec<ImportedItem> needs { http.Call } fails { Problem, Unreachable } {
+    let items: Vec<ImportedItem> = []
+    for search in ["is:open assignee:@me archived:false", "is:open author:@me archived:false", "is:open is:pr review-requested:@me"] {
+        let answer = api.get("/search/issues${with_query([("per_page", "100"), ("q", search.clone())])}")?
+        for found in json_list(answer, "items") {
+            let id = json_text(found, "id")
+            if std.slice.any(items, { item => item.imported_id == id }) { continue }
+            let repository = after_last_slash(json_text(found, "repository_url"))
+            items.push(ImportedItem {
+                imported_id: id
+                title: json_text(found, "title")
+                address: json_text(found, "html_url")
+                label: "$repository#${json_text(found, "number")}"
+                kind: if search.contains("review-requested") { "review requested" } else if json_at(found, "pull_request").is_null() { "issue" } else { "pull request" }
+                due_on: json_day(found, "milestone.due_on")
+            })
+        }
+    }
+    items
+}
+
+priv fn fetch_jira_issues(api: ServiceApi) -> Vec<ImportedItem> needs { http.Call } fails { Problem, Unreachable } {
+    let query = with_query([
+        ("fields", "summary,duedate")
+        ("jql", "assignee = currentUser() AND statusCategory != Done ORDER BY duedate")
+        ("maxResults", "100")
+    ])
+    let answer = api.get("/rest/api/3/search/jql$query")?
+    [ImportedItem {
+        imported_id: json_text(issue, "id")
+        title: json_text(issue, "fields.summary")
+        address: "${api.server_address}/browse/${json_text(issue, "key")}"
+        label: json_text(issue, "key")
+        kind: ""
+        due_on: json_day(issue, "fields.duedate")
+    } for issue in json_list(answer, "issues")]
+}
+
+priv fn fetch_linear_issues(api: ServiceApi) -> Vec<ImportedItem> needs { http.Call } fails { Problem, Unreachable } {
+    let answer = api.query(r#"query { viewer { assignedIssues(first: 100, filter: { state: { type: { nin: ["completed", "canceled"] } } }) { nodes { id identifier title url dueDate } } } }"#, [])?
+    [ImportedItem {
+        imported_id: json_text(issue, "id")
+        title: json_text(issue, "title")
+        address: json_text(issue, "url")
+        label: json_text(issue, "identifier")
+        kind: "issue"
+        due_on: json_day(issue, "dueDate")
+    } for issue in json_list(answer, "data.viewer.assignedIssues.nodes")]
+}
+
+priv fn fetch_todoist_tasks(api: ServiceApi) -> Vec<ImportedItem> needs { http.Call } fails { Problem, Unreachable } {
+    let projects = std.Map<str, str>.new()
+    for project in api.get_all_pages("/api/v1/projects")? { projects.put(json_text(project, "id"), json_text(project, "name")) }
+    [ImportedItem {
+        imported_id: json_text(task, "id")
+        title: json_text(task, "content")
+        address: "https://app.todoist.com/app/task/${json_text(task, "id")}"
+        label: projects.get(json_text(task, "project_id")) ?? ""
+        kind: "task"
+        due_on: json_day(task, "due.date")
+    } for task in api.get_all_pages("/api/v1/tasks")?]
+}

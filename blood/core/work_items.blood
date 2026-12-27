@@ -1,0 +1,295 @@
+/// The page of an imported GitHub, Jira or Linear item, read from its service each time and saved for when it can't be
+/// reached. Comments, Close, Merge and Complete go to the service at once. From go/core/work_items.go.
+namespace core
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct WorkItem {
+    pub todo_id: str = ""
+    pub connection_id: str = ""
+    pub service: str = ""
+    pub service_name: str = ""
+    /// "kiko-shop#234" or "ENG-219 · Studio team"
+    pub heading: str
+    /// "kiko-shop#234" or "ENG-219", for "Comment on …".
+    pub label: str
+    pub title: str
+    pub address: str
+    pub facts: Vec<WorkItemFact> = []
+    /// Said under the facts, as "It can be merged once the checks pass, on GitHub."
+    pub problem: str = ""
+    pub entries: Vec<WorkItemEntry> = []
+    /// A pull request's changed files.
+    pub changes: Option<PullRequestChanges> = .None
+    /// Close, Merge and Complete only show while it is.
+    pub is_open: bool
+    pub can_close: bool = false
+    pub can_complete: bool = false
+    /// For a pull request that can be merged now.
+    pub merge: Option<MergeChoice> = .None
+    /// The connection can only read; signing in again asks for permission to write.
+    pub needs_sign_in: bool = false
+    /// The service can't be reached, so this is what was read at `saved_at`.
+    pub is_saved_copy: bool = false
+    pub saved_at: i64 = 0
+    /// "Synced 2 minutes ago" or "Last synced 14:02"
+    pub synced_label: str = ""
+    /// "14:02"
+    pub saved_at_label: str = ""
+}
+
+@derive(std.Json)
+pub struct WorkItemFact {
+    pub icon: str
+    pub text: str
+    /// "", "good", "bad" or "warn"
+    pub tone: str = ""
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct WorkItemEntry {
+    pub author: str
+    /// "opened this pull request", "commented" or "reviewed"
+    pub verb: str
+    /// "Approved" or "Changes requested", beside a review.
+    pub review: str = ""
+    pub review_tone: str = ""
+    pub at: i64
+    pub when_label: str = ""
+    pub body: str
+    /// A comment of the person's that waits to be sent.
+    pub is_waiting: bool = false
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PullRequestChanges {
+    pub files: i64
+    pub added: i64
+    pub removed: i64
+    pub code_comments: i64
+    pub address: str
+}
+
+/// What the Merge popover says and offers.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct MergeChoice {
+    /// "Merge kiko-shop#234 into main?"
+    pub question: str
+    /// "marco/safari-checkout"
+    pub branch: str
+    pub commits: i64
+    /// "Checks passed · Approved by tommaso."
+    pub summary: str
+    /// Those the repository allows: "merge", "squash", "rebase".
+    pub methods: Vec<str>
+    /// The branch is in the same repository.
+    pub can_delete_branch: bool
+    pub deletes_branch_itself: bool
+}
+
+/// Asked when an issue's workflow has more than one way to Done.
+@derive(std.Json)
+pub struct JiraStepChoice {
+    pub project: str
+    pub steps: Vec<JiraStep>
+}
+
+@derive(std.Json)
+pub struct JiraStep {
+    pub id: str
+    pub name: str
+}
+
+/// Where an imported to-do came from.
+struct ImportedTodo {
+    todo_id: str
+    connection: Connection
+    imported_id: str
+    address: str
+    label: str
+}
+
+fn read_imported_todo(db: native.Database, todo_id: str) -> ImportedTodo needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let found = db.first(
+        "SELECT connection_id, coalesce(imported_id, ''), coalesce(imported_address, ''), coalesce(imported_label, '')
+         FROM todos WHERE id = ?1 AND connection_id IS NOT NULL"
+        [.Text(todo_id.clone())]
+    )?
+    let row = found ?? fail Problem { text: "This item is no longer imported." }
+    ImportedTodo {
+        todo_id: todo_id.clone()
+        connection: read_connection(db, row.text(0))?
+        imported_id: row.text(1)
+        address: row.text(2)
+        label: row.text(3)
+    }
+}
+
+/// GitHub, Jira and Linear items open on their own page; Todoist tasks open like a to-do.
+pub fn has_its_own_page(service: str) -> bool { service != "todoist" }
+
+/// Reads the item from its service, or gives the saved copy when the service can't be reached.
+fn read_work_item(db: native.Database, todo_id: str, now: Now) -> WorkItem
+    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem }
+{
+    let imported = read_imported_todo(db, todo_id)?
+    if imported.connection.is_demo() {
+        let item = read_work_item_copy(db, todo_id)? ?? fail Problem { text: "This demo item has no page." }
+        return finish_work_item(db, item, imported, true, now)?
+    }
+    try {
+        let api = connection_api(db, imported.connection, now)?
+        let item = fetch_work_item(api, imported)?
+        item.saved_at = now.unix
+        db.run(
+            "INSERT INTO work_item_copies (todo_id, item, saved_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (todo_id) DO UPDATE SET item = excluded.item, saved_at = excluded.saved_at"
+            [.Text(todo_id.clone()), .Text(std.json.encode(item)), .Int(now.unix)]
+        )?
+        finish_work_item(db, item, imported, can_write_with(imported.connection.service, imported.connection.id), now)?
+    } catch {
+        Unreachable { service_name } => {
+            let item = read_work_item_copy(db, todo_id)? ?? fail Problem { text: Unreachable { service_name }.text() }
+            item.is_saved_copy = true
+            finish_work_item(db, item, imported, can_write_with(imported.connection.service, imported.connection.id), now)?
+        }
+        _ => ?
+    }
+}
+
+/// Adds what's known here: where it's from, the comments waiting, and the labels of times.
+priv fn finish_work_item(db: native.Database, move item: WorkItem, imported: ImportedTodo, can_write: bool, now: Now) -> WorkItem
+    needs { native.Sqlite } fails { native.SqlError }
+{
+    item.todo_id = imported.todo_id.clone()
+    item.connection_id = imported.connection.id.clone()
+    item.service = imported.connection.service.clone()
+    item.service_name = service_name(item.service)
+    item.needs_sign_in = !can_write
+    item.entries.append_move(db.all("SELECT body, created_at FROM waiting_comments WHERE todo_id = ?1 ORDER BY created_at", [.Text(imported.todo_id.clone())]) { row =>
+        WorkItemEntry { author: "You", verb: "commented", body: row.text(0), at: row.int(1), is_waiting: true }
+    }?)
+    for entry in mut item.entries {
+        entry.when_label = if entry.at == 0 { "" }
+            else if now.day_of(entry.at).year == now.today().year { "${long_day(now.day_of(entry.at))}, ${now.time_label(entry.at)}" }
+            else { now.full_time_label(entry.at) }
+    }
+    item.saved_at_label = now.time_label(item.saved_at)
+    let synced = if now.unix - item.saved_at < 60 { "just now" } else { now.short_time_label(item.saved_at) }
+    item.synced_label = if item.is_saved_copy { "Last synced ${now.short_time_label(item.saved_at)}" } else { "Synced $synced" }
+    item
+}
+
+priv fn read_work_item_copy(db: native.Database, todo_id: str) -> Option<WorkItem> needs { native.Sqlite } fails { native.SqlError } {
+    let kept = db.first("SELECT item FROM work_item_copies WHERE todo_id = ?1", [.Text(todo_id.clone())])? ?? return .None
+    try { .Some(std.json.decode<WorkItem>(kept.text(0))?) } catch { std.json.Bad { .. } => .None }
+}
+
+fn fetch_work_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
+    match api.service {
+        "github" => fetch_github_item(api, imported)?
+        "linear" => fetch_linear_item(api, imported)?
+        "jira" => fetch_jira_item(api, imported)?
+        service => fail Problem { text: "$service items open in $service." }
+    }
+}
+
+/// Keeps the first entry, the item's own text, first.
+fn sort_entries_by_time(mut entries: Vec<WorkItemEntry>) {
+    let own_text = entries.remove(0) ?? return
+    entries.sort_by({ a, b => a.at.cmp(b.at) })
+    entries.insert(0, own_text) ?? ()
+}
+
+/// Sends the comment, or keeps it until the service can be reached.
+fn comment_on_work_item(db: native.Database, todo_id: str, body: str, now: Now)
+    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem }
+{
+    let comment = mailmessage.trimmed(body)
+    if comment == "" { return }
+    let imported = read_imported_todo(db, todo_id)?
+    try { send_comment(writing_api(db, imported.connection, now)?, imported, comment)? } catch {
+        Unreachable { .. } => db.run(
+            "INSERT INTO waiting_comments (id, todo_id, body, created_at) VALUES (?1, ?2, ?3, ?4)"
+            [.Text(Ids.next()), .Text(todo_id.clone()), .Text(comment.clone()), .Int(now.unix)]
+        )?
+        _ => ?
+    }
+}
+
+/// The connection's API, for changing something there.
+priv fn writing_api(db: native.Database, connection: Connection, now: Now) -> ServiceApi
+    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    if connection.is_demo() { fail Problem { text: "The demo's items can't be changed. Connect your own in Settings › Connections." } }
+    let api = connection_api(db, connection, now)?
+    if !can_write_with(connection.service, connection.id) { fail Problem { text: "Sign in to ${service_name(connection.service)} again to let Scritto write there." } }
+    api
+}
+
+priv fn send_comment(api: ServiceApi, imported: ImportedTodo, body: str) needs { http.Call } fails { Problem, Unreachable } {
+    let _ = match api.service {
+        "github" => api.send(.Post, "${GithubItem.at(imported.address)?.issue_path()}/comments", json_object([("body", body.clone())]))?
+        "linear" => api.query("mutation($$issueId: String!, $$body: String!) { commentCreate(input: { issueId: $$issueId, body: $$body }) { success } }", [("issueId", imported.imported_id.clone()), ("body", body.clone())])?
+        "jira" => {
+            let comment = std.json.object()
+            comment.push("body", jira_document(body))
+            api.send(.Post, "/rest/api/3/issue/${imported.imported_id}/comment", comment.finish())?
+        }
+        service => fail Problem { text: "Comments on $service items are written in $service." }
+    }
+}
+
+/// Sends the comments written while the connection's service couldn't be reached.
+fn send_waiting_comments(db: native.Database, api: ServiceApi, connection_id: str) needs { native.Sqlite, http.Call } fails { native.SqlError, Problem, Unreachable } {
+    let waiting = db.rows(
+        "SELECT waiting_comments.id, waiting_comments.todo_id, waiting_comments.body FROM waiting_comments
+         JOIN todos ON todos.id = waiting_comments.todo_id WHERE todos.connection_id = ?1 ORDER BY waiting_comments.created_at"
+        [.Text(connection_id.clone())]
+    )?
+    for comment in waiting {
+        send_comment(api, read_imported_todo(db, comment.text(1))?, comment.text(2))?
+        db.run("DELETE FROM waiting_comments WHERE id = ?1", [.Text(comment.text(0))])?
+    }
+}
+
+/// Closes a GitHub issue or pull request, and ticks off its to-do.
+fn close_work_item(db: native.Database, todo_id: str, now: Now) needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable } {
+    let imported = read_imported_todo(db, todo_id)?
+    let api = writing_api(db, imported.connection, now)?
+    let _ = api.send(.Patch, GithubItem.at(imported.address)?.issue_path(), json_object([("state", "closed")]))?
+    tick_off_imported(db, todo_id, now)?
+}
+
+/// Merges it the way the person chose, and deletes its branch if they asked.
+fn merge_pull_request(db: native.Database, todo_id: str, method: str, deletes_branch: bool, now: Now)
+    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let imported = read_imported_todo(db, todo_id)?
+    let api = writing_api(db, imported.connection, now)?
+    merge_github_pull_request(api, GithubItem.at(imported.address)?, method, deletes_branch)?
+    tick_off_imported(db, todo_id, now)?
+}
+
+/// Moves a Linear or Jira issue to done. A Jira workflow with more than one way to Done gives the choice, unless the
+/// step for the project was remembered or is given.
+fn complete_work_item(db: native.Database, todo_id: str, jira_step_id: str, remembers_step: bool, now: Now) -> Option<JiraStepChoice>
+    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+{
+    let imported = read_imported_todo(db, todo_id)?
+    let api = writing_api(db, imported.connection, now)?
+    match api.service {
+        "linear" => complete_linear_issue(api, imported)?
+        "jira" => if complete_jira_issue(db, api, imported, jira_step_id, remembers_step)? is .Some(choice) { return .Some(choice) }
+        service => fail Problem { text: "$service items are completed in $service." }
+    }
+    tick_off_imported(db, todo_id, now)?
+    .None
+}
+
+priv fn tick_off_imported(db: native.Database, todo_id: str, now: Now) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE todos SET done_at = ?2 WHERE id = ?1 AND done_at IS NULL", [.Text(todo_id.clone()), .Int(now.unix)])?
+}

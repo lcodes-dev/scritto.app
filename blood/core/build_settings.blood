@@ -1,0 +1,7 @@
+/// What a build of the app is given, from .env.local on the Mac: the ids Scritto is registered with at the services.
+/// "" means that the sign-in isn't in this build.
+namespace core
+
+const GITHUB_CLIENT_ID: str = ""
+const LINEAR_CLIENT_ID: str = ""
+const TODOIST_CLIENT_ID: str = ""

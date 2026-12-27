@@ -1,13 +1,14 @@
 /// Everything Scritto does behind its window, from go/core.
 Package {
     name: "core"
-    caps: [.Fs, .Net, .Clock, .Random, .Env]
-    test_caps: [.Process, .Stdio, .Scheduler]
+    caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler]
+    test_caps: [.Stdio]
     deps: [
         Dep { name: "mailmessage", allow_ffi: true, caps: [.Random] }
         Dep { name: "emailpage" }
         Dep { name: "native", allow_ffi: true }
         Dep { name: "regex", source: .Blood }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "zip", source: .Blood }
         Dep { name: "time", source: .Blood, caps: [.Fs] }
     ]

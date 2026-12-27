@@ -1,0 +1,9 @@
+/// Tries each part of `ui.desktop` from the command line. `run.sh` runs it on Linux against stand-in system services.
+Package {
+    name: "proofs.desktop"
+    entry: "proofs.desktop.main"
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "ui.desktop", allow_ffi: true }
+    ]
+}

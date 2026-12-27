@@ -1,0 +1,59 @@
+/// Linear's issues on their own page. From go/core/work_items.go.
+namespace core
+
+fn fetch_linear_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
+    let answer = api.query(r#"query($id: String!) { issue(id: $id) {
+        identifier title description url createdAt dueDate priority priorityLabel
+        creator { name isMe } state { name type } team { name }
+        comments(first: 100) { nodes { body createdAt user { name isMe } } } } }"#, [("id", imported.imported_id.clone())])?
+    let issue = json_at(answer, "data.issue")
+    let identifier = json_text(issue, "identifier")
+    let state = json_text(issue, "state.type")
+    let is_open = !is_word_of("completed|canceled", state)
+    let item = WorkItem {
+        heading: "$identifier · ${json_text(issue, "team.name")}"
+        label: identifier
+        title: json_text(issue, "title")
+        address: json_text(issue, "url")
+        is_open
+        can_complete: is_open
+        facts: [WorkItemFact { icon: "dot", text: json_text(issue, "state.name"), tone: if state == "started" { "warn" } else { "" } }]
+        entries: [linear_entry(issue, "creator", "created this issue", "description")]
+    }
+    if json_number(issue, "priority") > 0 { item.facts.push(WorkItemFact { icon: "priority", text: "${json_text(issue, "priorityLabel")} priority" }) }
+    if json_day(issue, "dueDate") is .Some(day) { item.facts.push(due_fact(day)) }
+    for comment in json_list(issue, "comments.nodes") { item.entries.push(linear_entry(comment, "user", "commented", "body")) }
+    sort_entries_by_time(mut item.entries)
+    item
+}
+
+priv fn linear_entry(written: std.json.Value, author: str, verb: str, body: str) -> WorkItemEntry {
+    let name = json_text(written, "$author.name")
+    WorkItemEntry {
+        author: if json_is_true(written, "$author.isMe") { "You" } else if name == "" { "Someone" } else { name }
+        verb: verb.clone()
+        at: json_moment(written, "createdAt")
+        body: mailmessage.trimmed(json_text(written, body))
+    }
+}
+
+/// "Due Fri 18 Dec"
+fn due_fact(day: str) -> WorkItemFact {
+    WorkItemFact { icon: "calendar", text: match read_date(day) { .Some(date) => "Due ${weekday_label(date)} ${short_day(date)}", .None => "Due $day" } }
+}
+
+/// Moves it to its team's first completed state.
+fn complete_linear_issue(api: ServiceApi, imported: ImportedTodo) needs { http.Call } fails { Problem, Unreachable } {
+    let answer = api.query(r#"query($id: String!) { issue(id: $id) {
+        team { states(filter: { type: { eq: "completed" } }) { nodes { id position } } } } }"#, [("id", imported.imported_id.clone())])?
+    let states = json_list(answer, "data.issue.team.states.nodes")
+    if states.len() == 0 { fail Problem { text: "This issue's team has no completed state in Linear." } }
+    let first = states[0].clone()
+    for state in states { if position_of(state) < position_of(first) { first = state.clone() } }
+    let _ = api.query(
+        "mutation($$id: String!, $$stateId: String!) { issueUpdate(id: $$id, input: { stateId: $$stateId }) { success } }"
+        [("id", imported.imported_id.clone()), ("stateId", json_text(first, "id"))]
+    )?
+}
+
+priv fn position_of(state: std.json.Value) -> f64 { json_at(state, "position").as_f64() ?? 0.0 }

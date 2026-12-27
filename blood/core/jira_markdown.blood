@@ -1,0 +1,109 @@
+/// Jira's documents (Atlassian's document format) as Markdown, so that they show with their headings, lists, code and
+/// links like GitHub's and Linear's Markdown. From go/core/jira_markdown.go.
+namespace core
+
+fn jira_markdown(document: std.json.Value) -> str { mailmessage.trimmed(jira_blocks(json_list(document, "content"), "\n\n")) }
+
+/// The text as a Jira document, one paragraph a line.
+fn jira_document(text: str) -> std.json.Value {
+    let paragraphs: Vec<std.json.Value> = [jira_paragraph(line) for line in text.split("\n")]
+    let document = std.json.object()
+    document.push("type", .Str { value: "doc" })
+    document.push("version", std.json.Value.from_i64(1))
+    document.push("content", json_of_list(paragraphs))
+    document.finish()
+}
+
+priv fn jira_paragraph(line: str) -> std.json.Value {
+    let content: Vec<std.json.Value> = []
+    if line != "" { content.push(json_object([("type", "text"), ("text", line.clone())])) }
+    let paragraph = std.json.object()
+    paragraph.push("type", .Str { value: "paragraph" })
+    paragraph.push("content", json_of_list(content))
+    paragraph.finish()
+}
+
+priv fn jira_blocks(blocks: [std.json.Value], separator: str) -> str {
+    let written: Vec<str> = []
+    for block in blocks {
+        let markdown = jira_block(block)
+        if markdown != "" { written.push(markdown) }
+    }
+    std.text.join(written, separator)
+}
+
+priv fn jira_block(block: std.json.Value) -> str {
+    let content = json_list(block, "content")
+    match json_text(block, "type") {
+        "paragraph" => jira_inline(content)
+        "heading" => "${"#".repeat(std.num.clamp(json_number(block, "attrs.level"), 1, 6).to_u64())} ${jira_inline(content)}"
+        "bulletList" => std.text.join([indented(jira_item(item), "- ") for item in content], "\n")
+        "orderedList" => {
+            let first = json_at(block, "attrs.order").as_i64() ?? 1
+            std.text.join([indented(jira_item(content[i]), "${first + i.to_i64()}. ") for i in 0..content.len()], "\n")
+        }
+        "taskList" => std.text.join([
+            "${if json_text(task, "attrs.state") == "DONE" { "- [x] " } else { "- [ ] " }}${jira_inline(json_list(task, "content"))}"
+            for task in content
+        ], "\n")
+        "codeBlock" => "```${json_text(block, "attrs.language")}\n${std.text.join([json_text(text, "text") for text in content], "")}\n```"
+        "blockquote" | "panel" => "> ${jira_blocks(content, "\n\n").replace("\n", "\n> ")}"
+        "rule" => "---"
+        "table" => jira_table(content)
+        _ => jira_blocks(content, "\n\n")
+    }
+}
+
+priv fn jira_item(item: std.json.Value) -> str { jira_blocks(json_list(item, "content"), "\n") }
+
+/// What follows an item's first line goes under its text, as nested lists need.
+priv fn indented(text: str, marker: str) -> str { "$marker${text.replace("\n", "\n${" ".repeat(marker.len())}")}" }
+
+priv fn jira_table(rows: [std.json.Value]) -> str {
+    let lines: Vec<str> = []
+    for row in rows {
+        let cells: Vec<str> = [jira_blocks(json_list(cell, "content"), " ").replace("\n", " ") for cell in json_list(row, "content")]
+        lines.push("| ${std.text.join(cells, " | ")} |")
+        if lines.len() == 1 { lines.push("${"| --- ".repeat(cells.len())}|") }
+    }
+    std.text.join(lines, "\n")
+}
+
+priv fn jira_inline(inlines: [std.json.Value]) -> str {
+    let written = ""
+    for inline_ in inlines {
+        match json_text(inline_, "type") {
+            "text" => written.push(jira_marked_text(inline_))
+            "hardBreak" => written.push("\\\n")
+            "mention" => written.push(escaped_markdown(json_text(inline_, "attrs.text")))
+            "emoji" => written.push(json_text(inline_, "attrs.text"))
+            "inlineCard" => written.push("<${json_text(inline_, "attrs.url")}>")
+            _ => ()
+        }
+    }
+    written
+}
+
+/// A run of text with its marks: bold, italic, struck through, code and links.
+priv fn jira_marked_text(run: std.json.Value) -> str {
+    let marks = json_list(run, "marks")
+    if std.slice.any(marks, { mark => json_text(mark, "type") == "code" }) { return "`${json_text(run, "text")}`" }
+    let text = escaped_markdown(json_text(run, "text"))
+    for mark in marks {
+        text = match json_text(mark, "type") {
+            "strong" => "**$text**"
+            "em" => "_${text}_"
+            "strike" => "~~$text~~"
+            "link" => "[$text](${json_text(mark, "attrs.href")})"
+            _ => text
+        }
+    }
+    text
+}
+
+priv fn escaped_markdown(text: str) -> str {
+    let escaped = text.clone()
+    // The backslash first: the others add one.
+    for mark in "\\ ` * _ [ ] < ~ |".split(" ") { escaped = escaped.replace(mark, "\\$mark") }
+    escaped
+}

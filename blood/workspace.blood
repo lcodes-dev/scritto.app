@@ -16,6 +16,7 @@ Workspace {
         "mailmessage"
         "native"
         "proofs"
+        "proofs/desktop"
         "proofs/editor"
         "richtext"
         "richtextview"
@@ -29,5 +30,8 @@ Workspace {
         "ui/handoff"
         "ui/render_plan"
         "ui/tokens"
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
     ]
 }
