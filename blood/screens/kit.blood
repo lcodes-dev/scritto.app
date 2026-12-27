@@ -75,11 +75,16 @@ fn words_up_to(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, most: f32) {
     }
 }
 
-/// A page's or an item's big title, on as many lines as it needs. Long ones are smaller, as are those in capitals.
-fn big_title(mut v: ui.View<Msg>, key: str, c: Palette, title: str, size: f32) {
+/// A long title is smaller, as is one in capitals, so it takes fewer lines.
+fn title_size(title: str, size: f32) -> f32 {
     let length = title.char_count()
     if title.upper() == title && title.lower() != title { length = length * 3 / 2 }
-    let shown = if length > 110 { size * 0.72 } else if length > 60 { size * 0.82 } else { size }
+    if length > 110 { size * 0.72 } else if length > 60 { size * 0.82 } else { size }
+}
+
+/// A page's or an item's big title, on as many lines as it needs.
+fn big_title(mut v: ui.View<Msg>, key: str, c: Palette, title: str, size: f32) {
+    let shown = title_size(title, size)
     let font = ui.Font { line_height: shown * 1.25, trim_line_height: false, ..ui.Font.sized(shown, HEADING) }
     let style = v.style(ui.Style { color: .Some(c.foreground), font })
     v.text_box(key, title, .Fill, .Hug, style)
@@ -265,6 +270,33 @@ fn paragraph(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
     let style = ink_style(mut v, ink)
     v.text_box(key, text, .Fill, .Hug, style)
 }
+
+/// Text on at most `most` lines.
+fn lines_up_to(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, most: f32) {
+    let clipped = v.style(ui.Style { clip_children: true })
+    v.col(key, ui.Box { max_h: most * line_height(ink), style: clipped }) { mut v => paragraph(mut v, "text", text, ink) }
+}
+
+/// One line of text with a line through it, for what is done.
+fn struck_words(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let width = v.measure_text(text, ui.Font.sized(ink.size, ink.face))
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    v.stack(key, ui.Box { h: .Fixed { pt: line_height(ink) }, style }) { mut v =>
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, (line_height(ink) * 0.55).floor(), width, 1.0), fill: ink.color })
+        words_filling(mut v, "text", text, ink)
+    }
+}
+
+/// A small icon and the words it belongs to.
+fn icon_words(mut v: ui.View<Msg>, look: Look, key: str, name: str, icon_color: ui.Color, text: str, color: ui.Color) {
+    v.row(key, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+        icon(mut v, look, "icon", name, 12.0, icon_color)
+        words(mut v, "text", text, Ink { size: 12.0, color })
+    }
+}
+
+/// Two labels with a dot between them, or the one that isn't empty.
+fn joined(first: str, second: str) -> str { if first == "" { second.clone() } else if second == "" { first.clone() } else { "$first · $second" } }
 
 /// The round box that ticks off a to-do, a step or a reminder, in its list's color.
 fn done_check(mut v: ui.View<Msg>, look: Look, key: str, is_done: bool, color: ui.Color, size: f32, name: str, move msg: Msg) {

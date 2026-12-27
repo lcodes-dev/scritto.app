@@ -79,6 +79,23 @@
 09-notes/notes-filtered
 09-notes/notes-nothing-found
 09-notes/notes-empty-staged
+06-todo/todo
+06-todo/todo-whole-page
+06-todo/todo-row-actions --hover 700,363
+06-todo/todo-typing-a-new-one --click 700,101 --type "Call Anna tomorrow 10 #Studio"
+06-todo/todo-added
+06-todo/todo-one-list
+06-todo/todo-lists-menu --click 1125,31 --hover 1125,31
+06-todo/todo-open
+06-todo/todo-open-day-menu --click 450,252
+06-todo/todo-open-list-menu --click 547,252 --hover 547,252
+06-todo/todo-open-from-email
+06-todo/todo-open-from-email-whole
+06-todo/todo-open-todoist
+06-todo/todo-done-offers-reply
+06-todo/todo-with-done --click 1205,31
+06-todo/todo-waiting-for-a-reply-staged --click 1205,31
+06-todo/todo-empty-staged
 04-conversation/reply-box-open --click 700,458
 04-conversation/reply-box-written --click 700,458 --type "Sounds great, see you at 8:30!"
 04-conversation/reply-box-reminder-menu --click 700,458 --type "Sounds great, see you at 8:30!" --click 1017,639

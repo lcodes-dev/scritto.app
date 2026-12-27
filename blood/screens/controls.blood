@@ -97,11 +97,12 @@ fn menu_title(mut v: ui.View<Msg>, look: Look, text: str) {
     }
 }
 
-/// A row of a menu, with something said about it on the right.
-fn menu_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, move msg: Msg) {
+/// A row of a menu, with something said about it on the right. `dot_color` is a list's or a calendar's color.
+fn menu_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, move msg: Msg, dot_color: str = "") {
     let c = look.colors
     let style = v.style(row_style(c.card, c.hover, 6.0))
     v.row("row $name", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
+        if dot_color != "" { dot(mut v, "dot", 8.0, color_from(dot_color)) }
         words_filling(mut v, "name", name, Ink { size: 13.0, color: c.foreground })
         if detail != "" { words(mut v, "detail", detail, Ink { size: 12.0, color: c.faint }) }
     }
@@ -195,4 +196,72 @@ fn field_input(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.T
         caret_ink: .Some(c.foreground), font: ui.Font.sized(looks.size, looks.face), pad: ui.Insets.zero()
     })
     v.text_field(key, hint, field, ui.FieldSpec { h: .Fixed { pt: looks.height }, style }) { move change => .Typed(name, move change) }
+}
+
+/// A small button with a cross, on a row or in a menu.
+fn close_button(mut v: ui.View<Msg>, look: Look, label: str, size: f32, color: ui.Color, move msg: Msg) {
+    let style = v.style(row_style(look.colors.card, look.colors.hover, 6.0))
+    v.row("close", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", "close", size, color) }
+    v.on_click(move msg)
+    v.describe_click_label(label)
+}
+
+/// What a chip says about its item: nothing yet, something, or that it is due.
+@derive(Copy, Eq)
+enum ChipLook { Unset, Set, Today, Overdue }
+
+/// A property of an open item. A press changes it.
+fn chip(mut v: ui.View<Msg>, look: Look, label: str, icon_name: str, dot_color: str, kind: ChipLook, move msg: Msg) {
+    let c = look.colors
+    let clear = ui.Style { bg: .Some(ui.Color.clear()), radius: RADIUS }
+    let (box, color): (ui.Style, ui.Color) = match kind {
+        .Unset => (row_style(c.control, c.hover, RADIUS), c.muted_foreground)
+        .Set => (ui.Style { bg: .Some(c.control), hover_bg: .Some(c.muted), border: .Some(c.input), border_w: 1.0, ..clear }, c.foreground)
+        .Today => (ui.Style { bg: .Some(c.warn_soft), ..clear }, c.warn)
+        .Overdue => (ui.Style { bg: .Some(tint(c.control, c.destructive.with_alpha(0.1))), ..clear }, c.destructive)
+    }
+    let style = v.style(box)
+    let ink = Ink { size: 12.5, color, face: MEDIUM }
+    v.stack(label, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, style }) { mut v =>
+        v.row("inside", ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 6.0, pad: ui.Insets.xy(11.0, 0.0) }) { mut v =>
+            if dot_color != "" { dot(mut v, "dot", 8.0, color_from(dot_color)) }
+            if icon_name != "" { icon(mut v, look, "icon", icon_name, 14.0, c.muted_foreground) }
+            words(mut v, "label", label, ink)
+        }
+        if kind == .Unset { dashed_border(mut v, 22.0 + (if dot_color != "" { 14.0 } else { 0.0 }) + (if icon_name != "" { 20.0 } else { 0.0 }) + v.measure_text(label, ui.Font.sized(ink.size, ink.face)), 28.0, c.border) }
+    }
+    v.on_click(move msg)
+    v.describe_click_label(label)
+}
+
+fn dashed_border(mut v: ui.View<Msg>, w: f32, h: f32, color: ui.Color) {
+    let style = ui.canvas.StrokeStyle { width: 1.0, ink: color, dash_period: 5.0, dash_duty: 0.6 }
+    v.canvas_static("border", ui.Size { w, h }) { mut c =>
+        let corners = [ui.canvas.Pt.new(0.5, 0.5), ui.canvas.Pt.new(w - 0.5, 0.5), ui.canvas.Pt.new(w - 0.5, h - 0.5), ui.canvas.Pt.new(0.5, h - 0.5)]
+        for i in 0..4u64 {
+            let (corner, next, after) = (corners[i], corners[(i + 1) % 4], corners[(i + 2) % 4])
+            // How far along each side its round corners reach.
+            let round = (RADIUS - 0.5) / if i % 2 == 0 { w - 1.0 } else { h - 1.0 }
+            let round_after = (RADIUS - 0.5) / if i % 2 == 0 { h - 1.0 } else { w - 1.0 }
+            let end = between(corner, next, 1.0 - round)
+            c.quad_bezier(between(corner, next, round), between(corner, next, 0.5), end, style)
+            c.quad_bezier(end, next, between(next, after, round_after), style)
+        }
+    }
+}
+
+/// Text of one look to write on more than one line.
+fn plain_text(c: Palette, under: ui.Color, text: str, size: f32, line: f32, face: u8) -> richtextview.Field {
+    let editor = richtext.Editor.new([richtext.Paragraph { runs: if part == "" { [] } else { [richtext.Run { text: part.clone() }] } } for part in text.split("\n")])
+    editor.markdown = false
+    let look = text_look(c, under, richtext.Sizes.of(size, size * line), false)
+    look.faces = richtextview.Faces { text: [face; 8], code: face }
+    richtextview.Field.new(move editor, look, 0.0)
+}
+
+/// A text to write in a box that shows where it is while the pointer is over it or it has the keyboard.
+fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: fn(richtextview.Act) -> Msg) {
+    let base = row_style(c.control, c.hover, 6.0)
+    let style = v.style(if text.is_focused { ui.Style { bg: .Some(c.background), hover_bg: .Some(c.background), ..base } } else { base })
+    v.row(key, ui.Box { w: .Hug, pad, style }) { mut v => text.draw(mut v, "text", pane, send) }
 }

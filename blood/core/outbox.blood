@@ -1,0 +1,183 @@
+/// Sending: a draft whose Send was pressed waits in the outbox until its send_at, so Undo can still take it back. Then it is
+/// sent, at most once, and a copy is kept in Sent. From go/core/outbox.go.
+namespace core
+
+pub struct EmailToSend {
+    pub draft: str
+    pub account: str
+    pub email: mailmessage.OutgoingEmail
+    pub follow_up_after_days: i64
+}
+
+/// The drafts whose Send was pressed and whose wait for Undo is over.
+fn drafts_due_to_send(db: native.Database, now: i64) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+    db.texts("SELECT id FROM drafts WHERE send_at <= ?1 AND sending_since IS NULL ORDER BY send_at", [.Int(now)])?
+}
+
+/// When the next email in the outbox is due.
+fn next_send_at(db: native.Database) -> Option<i64> needs { native.Sqlite } fails { native.SqlError } {
+    match db.first("SELECT min(send_at) FROM drafts WHERE sending_since IS NULL", [])? { .Some(row) => row.optional_int(0), .None => .None }
+}
+
+const MAY_HAVE_BEEN_SENT: str = "This may have been sent. Check Sent before sending it again."
+
+/// Marks the draft as being sent, so it goes out at most once and Undo can't take it back any more. False when Undo took it
+/// out of the outbox first, or it is already being sent.
+fn claim_draft_to_send(db: native.Database, draft: str, now: i64) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    let t = db.begin()?
+    defer t.end()
+    let claimed = db.changed_by("UPDATE drafts SET sending_since = ?2 WHERE id = ?1 AND send_at IS NOT NULL AND sending_since IS NULL", [.Text(draft.clone()), .Int(now)])?
+    if claimed == 0 { return false }
+    db.run("UPDATE pending_changes SET can_be_undone = 0 WHERE target = ?1 AND change_kind = ?2", [.Text(draft.clone()), .Text(ChangeKind.SendAt.info().name)])?
+    t.commit()?
+    true
+}
+
+/// A draft still being sent when Scritto starts may have reached the server before Scritto stopped, so it isn't sent again
+/// by itself.
+fn mark_drafts_still_being_sent(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE drafts SET send_at = NULL, sending_since = NULL, send_problem = ?1 WHERE sending_since IS NOT NULL", [.Text(MAY_HAVE_BEEN_SENT.clone())])?
+}
+
+/// The draft goes back to being a draft, with what went wrong.
+fn record_send_problem(db: native.Database, draft: str, problem: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE drafts SET send_at = NULL, sending_since = NULL, send_problem = ?2 WHERE id = ?1", [.Text(draft.clone()), .Text(problem.clone())])?
+}
+
+fn build_email(db: native.Database, vault: str, draft: str, now: i64) -> EmailToSend needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let found = db.first("SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body, replying_to_message_id, follow_up_after_days,
+             body_html, calendar_reply FROM drafts WHERE id = ?1", [.Text(draft.clone())])?
+    let .Some(row) = found else { fail Problem { text: "This draft no longer exists." } }
+    let sender = read_sender_address(db, row.text(0))?
+    if !is_email_address(sender.email_address) { fail Problem { text: "${sender.email_address} isn't a valid address." } }
+    let domain = sender.email_address[((std.text.rfind(sender.email_address, "@") ?? 0) + 1)..].clone()
+    let recipients = recipients_of(row.text(1), row.text(2), row.text(3))?
+    let email = mailmessage.OutgoingEmail {
+        from: mailmessage.Address { name: sender.display_name, address: sender.email_address }
+        to: recipients.to, cc: recipients.cc, bcc: recipients.bcc
+        subject: row.text(4)
+        date: now
+        message_id: "<${Ids.next().lower()}@$domain>"
+        body: body_of(row.text(5), row.text(8), domain)
+    }
+    if row.optional_text(6) is .Some(message) {
+        if mailmessage.parse(read_raw_message(db, vault, message)?) is .Some(original) && original.message_id() != "" {
+            email.in_reply_to = "<${original.message_id()}>"
+            let references = original.references()
+            references.push(original.message_id())
+            email.references = std.text.join(["<$id>" for id in references], " ")
+        }
+    }
+    if row.text(9) != "" {
+        let reply = mailmessage.OutgoingPart { content_type: "text/calendar; method=REPLY", body: std.bytes.of_str(row.text(9)) }
+        email.body = parts_together("alternative", [email.body, reply])
+    }
+    let attachments = db.all("SELECT file_name, content_type, content FROM draft_attachments WHERE draft_id = ?1 ORDER BY id", [.Text(draft.clone())],
+        { a => mailmessage.OutgoingPart { file_name: a.text(0), content_type: a.text(1), body: a.blob(2) } })?
+    if !attachments.is_empty() {
+        let parts: Vec<mailmessage.OutgoingPart> = [email.body]
+        parts.append_move(attachments)
+        email.body = parts_together("mixed", parts)
+    }
+    EmailToSend { draft: draft.clone(), account: db.text("SELECT account_id FROM sender_addresses WHERE id = ?1", [.Text(row.text(0))])?, email, follow_up_after_days: row.int(7) }
+}
+
+priv fn parts_together(kind: str, move parts: Vec<mailmessage.OutgoingPart>) -> mailmessage.OutgoingPart { mailmessage.OutgoingPart { multipart: kind.clone(), parts } }
+
+/// The plain text, with the styled one beside it if there is one, so every app shows one of them. Pictures put in the text (as
+/// data: addresses, which many apps refuse to show) go along as inline parts that the HTML names by Content-ID.
+priv fn body_of(text: str, styled: str, domain: str) -> mailmessage.OutgoingPart needs { Ids } {
+    let plain = mailmessage.plain_text(text)
+    if styled == "" { return plain }
+    let (html, pictures) = pictures_as_parts(styled, domain)
+    if pictures.is_empty() { return parts_together("alternative", [plain, mailmessage.html_text(html)]) }
+    let related: Vec<mailmessage.OutgoingPart> = [mailmessage.html_text(html)]
+    related.append_move(pictures)
+    parts_together("alternative", [plain, parts_together("related", related)])
+}
+
+/// Turns each src="data:image/...;base64,..." in the HTML into a cid: link, and returns the pictures it took out.
+priv fn pictures_as_parts(html: str, domain: str) -> (str, Vec<mailmessage.OutgoingPart>) needs { Ids } {
+    let start = "src=\"data:"
+    let pictures: Vec<mailmessage.OutgoingPart> = []
+    let out = ""
+    let from: u64 = 0
+    while true {
+        let at = html.find_from(start, from) ?? { break }
+        let address = at + start.len()
+        let end = html.find_from("\"", address) ?? { break }
+        if picture_in(html[address..end]) is .Some(picture) {
+            picture.content_id = "${Ids.next().lower()}@$domain"
+            out.push("${html[from..at]}src=\"cid:${picture.content_id}\"")
+            pictures.push(picture)
+        } else {
+            out.push(html[from..(end + 1)])
+        }
+        from = end + 1
+    }
+    out.push(html[from..])
+    (out, pictures)
+}
+
+/// The picture of a data: address, given without its "data:".
+priv fn picture_in(address: str) -> Option<mailmessage.OutgoingPart> {
+    let parts = std.text.split_once(address, ";base64,") ?? { return .None }
+    if !parts.before.starts_with("image/") { return .None }
+    let body = std.enc.base64_decode_vec(mailmessage.trimmed(parts.after), .Standard) ?? { return .None }
+    .Some(mailmessage.OutgoingPart { content_type: parts.before, body })
+}
+
+/// Finds a wrong address while the composer is still open.
+fn check_recipients_of_draft(db: native.Database, draft: str) needs { native.Sqlite, native.Iconv } fails { native.SqlError, Problem } {
+    if db.first("SELECT to_addresses, cc_addresses, bcc_addresses FROM drafts WHERE id = ?1", [.Text(draft.clone())])? is .Some(row) {
+        recipients_of(row.text(0), row.text(1), row.text(2))?; ()
+    }
+}
+
+struct Recipients { to: Vec<mailmessage.Address>, cc: Vec<mailmessage.Address>, bcc: Vec<mailmessage.Address> }
+
+priv fn recipients_of(to: str, cc: str, bcc: str) -> Recipients needs { native.Iconv } fails { Problem } {
+    let all = Recipients { to: people_to_send_to(to)?, cc: people_to_send_to(cc)?, bcc: people_to_send_to(bcc)? }
+    if all.to.is_empty() && all.cc.is_empty() && all.bcc.is_empty() { fail Problem { text: "Add someone to send it to." } }
+    all
+}
+
+/// Reads "Anna <anna@example.com>, marco@example.net" as separate people. Unlike the Go app, it also takes ";" between them, as Outlook writes it.
+fn people_to_send_to(typed: str) -> Vec<mailmessage.Address> needs { native.Iconv } fails { Problem } {
+    let people = mailmessage.parse_address_list(typed)
+    for p in people { if !is_email_address(p.address) { fail Problem { text: "Check the addresses: $typed" } } }
+    people
+}
+
+/// Something, an "@" and a domain, all in characters that addresses can have without quotes.
+fn is_email_address(address: str) -> bool {
+    let at = std.text.rfind(address, "@") ?? { return false }
+    is_dotted(address[0..at]) && is_dotted(address[(at + 1)..])
+}
+
+priv fn is_dotted(text: str) -> bool {
+    for word in text.split(".") {
+        if word == "" { return false }
+        let bytes: [u8] = word
+        for c in bytes { if c <= ' ' || c == 127 || std.bytes.find_byte_opt("()<>[]:;@\\,\"", c) is .Some(_) { return false } }
+    }
+    true
+}
+
+/// Keeps a copy in Sent, brings it back later if asked to follow up, and takes the draft out of the outbox. Returns the sent
+/// message's id.
+fn keep_sent_email(db: native.Database, vault: str, sent: EmailToSend, move raw: Vec<u8>, now: Now) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let message = save_new_message(db, vault, NewMessage { account: sent.account.clone(), mailbox: "sent", raw, is_read: true }, now.zone)?
+    if sent.follow_up_after_days > 0 {
+        db.run("INSERT INTO follow_ups (message_id, due_at) VALUES (?1, ?2)", [.Text(message.clone()), .Int(now.unix + sent.follow_up_after_days * DAY)])?
+    }
+    discard_draft(db, sent.draft)?
+    message
+}
+
+/// The server folder that sent mail is copied to, unless the provider keeps sent mail itself.
+fn sent_folder_to_copy_to(db: native.Database, account: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
+    let folders = db.texts("SELECT server_folders.name FROM server_folders JOIN accounts ON accounts.id = server_folders.account_id
+         WHERE account_id = ?1 AND mailbox = 'sent' AND accounts.provider NOT IN ('gmail', 'outlook', 'proton')", [.Text(account.clone())])?
+    folders.get_cloned(0)
+}

@@ -1,0 +1,186 @@
+/// An open to-do, top to bottom: title, when it is due, its list, notes, steps, what it is tied to, and once done, an
+/// offer to tell the email's sender.
+namespace screens
+
+pub struct OpenTodo {
+    pub detail: TodoDetail
+    pub title: richtextview.Field
+    pub notes: richtextview.Field
+    pub step: ui.TextField = ui.TextField {}
+    /// The months of the two calendars in the menu of its day.
+    pub day: DayAndTime = DayAndTime {}
+    pub reminder: DayAndTime = DayAndTime {}
+}
+
+/// How far what is under the title goes in.
+const UNDER_TITLE: f32 = 32.0
+
+pub fn OpenTodo.new(c: Palette, move detail: TodoDetail) -> OpenTodo {
+    let title = plain_text(c, c.control, detail.title, title_size(detail.title, 22.0), 1.25, HEADING)
+    let notes = plain_text(c, c.control, detail.notes, 14.0, 20.0 / 14.0, REGULAR)
+    notes.placeholder = "Add notes"
+    notes.min_height = 40.0
+    OpenTodo { detail: move detail, title: move title, notes: move notes }
+}
+
+/// Gives the texts their width, for a list `width` points wide.
+fn OpenTodo.set_width(mut t: OpenTodo, width: f32) {
+    let inside = width + 2.0 * OPEN_CARD_REACH - 42.0
+    t.title.set_size(inside - 22.0 - 10.0 - 8.0 - 10.0 - 36.0, 0.0)
+    t.notes.set_size(inside - UNDER_TITLE - 16.0, 0.0)
+}
+
+fn open_todo(mut v: ui.View<Msg>, s: State, open: OpenTodo, pane: ui.Id) {
+    let look = s.look
+    let c = look.colors
+    let todo = open.detail
+    open_card(mut v, c, "open to-do", ui.Insets { left: 21.0, right: 21.0, top: 19.0, bottom: 21.0 }, 14.0) { mut v =>
+        v.row("top", ui.Box { gap: 10.0 }) { mut v =>
+            v.col("done", ui.Box { w: .Hug, pad: ui.Insets { left: 0.0, right: 0.0, top: 6.0, bottom: 0.0 } }) { mut v =>
+                done_check(mut v, look, "check", todo.is_done, color_from(todo.colour), 22.0, todo.title, .Act(.MarkTodoDone(todo.todo_id.clone())))
+            }
+            text_box(mut v, c, "title", open.title, ui.Insets.xy(4.0, 2.0), pane, { act => .InTodo(.InTitle(act.clone())) })
+            push_apart(mut v, "middle")
+            button(mut v, look, "close", "Close", ButtonParts { look: .Quiet, icon: "close", hides_label: true }, .InTodo(.Close))
+        }
+        under_title(mut v, "chips") { mut v => todo_chips(mut v, s, open) }
+        under_title(mut v, "notes") { mut v => text_box(mut v, c, "text", open.notes, ui.Insets.xy(8.0, 6.0), pane, { act => .InTodo(.InNotes(act.clone())) }) }
+        under_title(mut v, "steps") { mut v => todo_steps(mut v, look, open) }
+        under_title(mut v, "links") { mut v => todo_links(mut v, look, todo) }
+        if todo.is_done && todo.imported is .None && todo.source_email is .Some(email) { under_title(mut v, "tell them") { mut v => let_them_know(mut v, look, email) } }
+        gap(mut v, "space", 0.0)
+        v.col("bottom", ui.Box { gap: 10.0 }) { mut v =>
+            line(mut v, "line", c.border)
+            v.row("words", ui.Box { align: .Center }) { mut v =>
+                words_filling(mut v, "made", if todo.is_done { "Done" } else { todo.created_label.clone() }, Ink { size: 12.0, color: c.muted_foreground })
+                button(mut v, look, "delete", "Delete", ButtonParts { icon: "trash", look: .Danger }, .Act(.DeleteTodo(todo.todo_id.clone())))
+            }
+        }
+    }
+    gap(mut v, "under the open to-do", 12.0)
+}
+
+@inline
+fn under_title(mut v: ui.View<Msg>, key: str, inside: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { pad: ui.Insets { left: UNDER_TITLE, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v => inside(mut v) }
+}
+
+/// The day and the reminder on one chip, "Today · 11:30", its list, and the event that blocks time for it.
+fn todo_chips(mut v: ui.View<Msg>, s: State, open: OpenTodo) {
+    let look = s.look
+    let todo = open.detail
+    v.row("row", ui.Box { gap: 6.0 }) { mut v =>
+        v.stack("when", ui.Box { w: .Hug }) { mut v =>
+            let label = joined(todo.due_label, todo.remind_label)
+            let kind: ChipLook = if todo.is_overdue { .Overdue } else if todo.due_label == "Today" { .Today } else if label != "" { .Set } else { .Unset }
+            chip(mut v, look, if label == "" { "Add a day" } else { label }, if todo.remind_at is .Some(_) { "bell" } else { "calendar" }, "", kind, .OpenMenu(.TodoDay))
+            if s.menu == .TodoDay { when_menu(mut v, s, open) }
+        }
+        v.stack("list", ui.Box { w: .Hug }) { mut v =>
+            if todo.list_id is .Some(_) { chip(mut v, look, todo.list_name, "", todo.colour, .Set, .OpenMenu(.TodoList)) } else { chip(mut v, look, "No list", "list", "", .Unset, .OpenMenu(.TodoList)) }
+            if s.menu == .TodoList {
+                menu(mut v, look, "lists", MenuPlace { width: 280.0, down: 34.0 }) { mut v =>
+                    menu_row(mut v, look, "No list", "", .InTodo(.SetList(.None)))
+                    for list in s.todo.screen.lists { menu_row(mut v, look, list.name, "", .InTodo(.SetList(.Some(list.list_id.clone()))), list.colour) }
+                    new_list_field(mut v, s, "New list")
+                }
+            }
+        }
+        if todo.blocked_time is .Some(event) { chip(mut v, look, event.label, "", event.colour, .Set, .OpenEvent(event.event_id.clone())) } else { chip(mut v, look, "Block time", "later", "", .Unset, .InTodo(.BlockTime)) }
+    }
+}
+
+fn when_menu(mut v: ui.View<Msg>, s: State, open: OpenTodo) {
+    let look = s.look
+    menu(mut v, look, "days", MenuPlace { width: 300.0, down: 34.0 }) { mut v =>
+        for choice in s.todo.screen.day_choices { menu_row(mut v, look, choice.name, choice.detail, .InTodo(.SetDay(choice.day.clone()))) }
+        day_picker(mut v, look, "day", open.day, s.today_date, .TodoDay)
+        menu_divider(mut v, look, "above the reminder")
+        v.row("remind", ui.Box { pad: ui.Insets { left: 8.0, right: 8.0, top: 4.0, bottom: 2.0 } }) { mut v => words(mut v, "text", "Remind me", Ink { size: 12.0, color: look.colors.faint, face: SEMIBOLD }) }
+        for choice in open.detail.remind_choices { menu_row(mut v, look, choice.name, choice.detail, .InTodo(.SetReminder(choice.at))) }
+        day_and_time_picker(mut v, look, open.reminder, s.today_date, .TodoReminder, "Remind me", .InTodo(.SetPickedReminder))
+        if open.detail.due_on is .Some(_) || open.detail.remind_at is .Some(_) {
+            menu_divider(mut v, look, "above no date")
+            menu_row(mut v, look, "No date or reminder", "", .InTodo(.ClearDates))
+        }
+    }
+}
+
+fn todo_steps(mut v: ui.View<Msg>, look: Look, open: OpenTodo) {
+    let c = look.colors
+    let todo = open.detail
+    v.col("steps", ui.Box { gap: 4.0 }) { mut v =>
+        if todo.steps.len() > 0 {
+            v.row("title", ui.Box { pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
+                words_filling(mut v, "steps", "Steps", Ink { size: 12.0, color: c.faint, face: SEMIBOLD })
+                words(mut v, "count", "${todo.steps_done}/${todo.steps.len()}", Ink { size: 12.0, color: c.faint })
+            }
+        }
+        for step in todo.steps {
+            let style = v.style(row_style(c.control, c.hover, 6.0))
+            v.row(step.step_id, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 10.0, pad: ui.Insets.xy(2.0, 0.0), style }) { mut v =>
+                done_check(mut v, look, "done", step.is_done, color_from(todo.colour), 15.0, step.title, .InTodo(.SetStepDone { step_id: step.step_id.clone(), is_done: !step.is_done }))
+                let ink = Ink { size: 13.5, color: if step.is_done { c.faint } else { c.foreground } }
+                if step.is_done { struck_words(mut v, "title", step.title, ink) } else { words_filling(mut v, "title", step.title, ink) }
+                let shows = v.style(ON_HOVER)
+                v.row("remove", ui.Box { w: .Hug, style: shows }) { mut v => close_button(mut v, look, "Remove the step ${step.title}", 12.0, c.faint, .InTodo(.RemoveStep(step.step_id.clone()))) }
+            }
+        }
+        v.row("add", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 10.0, pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
+            icon(mut v, look, "icon", "add", 15.0, c.faint)
+            field_input(mut v, look, "typed", "Add a step", open.step, FieldLook { size: 13.5, height: 32.0 }, .NewStep)
+            v.on_key(.Enter, ui.Mods {}, .InTodo(.AddStep))
+        }
+    }
+}
+
+/// Where it came from and what it is tied to, a quiet line each.
+fn todo_links(mut v: ui.View<Msg>, look: Look, todo: TodoDetail) {
+    v.col("links", ui.Box { gap: 4.0 }) { mut v =>
+        if todo.note is .Some(note) { link_line(mut v, look, "note", "From note", note.title, "", .OpenNote(note.note_id.clone()), .None) }
+        if todo.source_email is .Some(email) {
+            link_line(mut v, look, "mail", "Mail", email.sender_name, "${email.subject} · ${email.time_label}", .OpenConversation(email.conversation_id.clone()), if todo.imported is .Some(_) { .Some(.InTodo(.UnlinkEmail)) } else { .None })
+        }
+        if todo.blocked_time is .Some(event) { link_line(mut v, look, "calendar", "Event", event.label, "", .OpenEvent(event.event_id.clone()), .None) }
+        if todo.imported is .Some(link) { link_line(mut v, look, "link", link.service_name, link.description, "", .OpenAddress(link.address.clone()), .None) }
+    }
+}
+
+/// Something an item is tied to. A press on its title opens it.
+fn link_line(mut v: ui.View<Msg>, look: Look, name: str, kind: str, title: str, detail: str, move open: Msg, move unlink: Option<Msg>) {
+    let c = look.colors
+    let row = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    v.row(kind, ui.Box { gap: 8.0, align: .Center, style: row }) { mut v =>
+        icon(mut v, look, "icon", name, 13.0, c.faint)
+        words(mut v, "kind", kind, Ink { size: 12.5, color: c.muted_foreground })
+        v.row("open", ui.Box { gap: 6.0 }) { mut v =>
+            words(mut v, "title", title, Ink { size: 12.5, color: c.primary })
+            if detail != "" { words_filling(mut v, "detail", "· $detail", Ink { size: 12.5, color: c.muted_foreground }) }
+        }
+        v.on_click(move open)
+        v.describe_click_label("$kind $title")
+        if move unlink is .Some(msg) {
+            let shows = v.style(ON_HOVER)
+            v.row("unlink", ui.Box { w: .Hug, style: shows }) { mut v => close_button(mut v, look, "Unlink from this email", 12.0, c.faint, move msg) }
+        }
+    }
+}
+
+/// Once a to-do made from an email is done: reply to say so, or have a reply drafted.
+fn let_them_know(mut v: ui.View<Msg>, look: Look, email: SourceEmail) {
+    let c = look.colors
+    let style = bordered(mut v, c.background, c.border, CARD_RADIUS)
+    v.col("offer", ui.Box { gap: 10.0, pad: ui.Insets.all(15.0), style }) { mut v =>
+        v.row("who", ui.Box { gap: 10.0 }) { mut v =>
+            avatar(mut v, "avatar", email.sender_name, 26.0)
+            v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+                words_filling(mut v, "question", "Let ${email.sender_name.split(" ")[0]} know it's done?", Ink { size: 13.5, color: c.foreground, face: MEDIUM })
+                words_filling(mut v, "email", "${email.subject} · ${email.time_label}", Ink { size: 12.5, color: c.muted_foreground })
+            }
+        }
+        v.row("buttons", ui.Box { gap: 6.0, pad: ui.Insets { left: 36.0, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+            button(mut v, look, "reply", "Reply", ButtonParts { look: .Primary }, .Reply(email.message_id.clone()))
+            button(mut v, look, "draft", "Draft reply", ButtonParts { icon: "sparkle" }, .DraftReply(email.conversation_id.clone()))
+        }
+    }
+}

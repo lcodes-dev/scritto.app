@@ -1,0 +1,217 @@
+/// The tests of go/core/mail_store_test.go, rules_test.go, spam_test.go and user actions, with a database in memory.
+namespace core
+
+/// A database with one account, and a folder for the vault.
+linear struct TestMail { db: native.Database, folder: std.r#test.TempDir }
+
+fn new_test_mail() -> TestMail needs { MailStore, std.sys.Env } fails { native.SqlError, Problem, std.sys.IoError } {
+    let db = new_test_database()?
+    errdefer db.close()
+    db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES ('account', 'me@example.com', 'Me', 'imap', '#000', 0)", [])?
+    TestMail { db, folder: std.r#test.TempDir.with_prefix("scritto")? }
+}
+
+/// Where the messages are kept.
+fn TestMail.vault(mail: TestMail) -> str { mail.folder.join("messages") ?? "" }
+
+fn TestMail.close(move mail: TestMail) needs { native.Sqlite, std.sys.Fs } {
+    let TestMail { db, folder } = move mail
+    db.close()
+    folder.close() ?? ()
+}
+
+fn TestMail.save(mail: TestMail, mailbox: str, raw: str) -> str needs { MailStore } fails { native.SqlError, Problem, std.sys.IoError } {
+    save_new_message(mail.db, mail.vault(), NewMessage { account: "account", mailbox: mailbox.clone(), raw: std.bytes.of_str(raw) }, thursday_morning().zone)?
+}
+
+fn TestMail.value(mail: TestMail, column: str, message: str) -> str needs { native.Sqlite } fails { native.SqlError } {
+    mail.db.text("SELECT $column FROM messages WHERE id = ?1", [.Text(message.clone())])?
+}
+
+fn test_email(message_id: str, in_reply_to: str) -> str {
+    let reply = if in_reply_to == "" { "" } else { "In-Reply-To: <$in_reply_to>\r\n" }
+    "From: a@example.com\r\nSubject: Plans\r\nMessage-ID: <$message_id>\r\n$reply\r\nHello\r\n"
+}
+
+test "replies join their conversation in whatever order they arrive" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let reply = mail.save("inbox", test_email("reply@x", "original@x"))?
+        let other_reply = mail.save("inbox", test_email("other-reply@x", "original@x"))?
+        let original = mail.save("inbox", test_email("original@x", ""))?
+        let unrelated = mail.save("inbox", test_email("unrelated@x", ""))?
+        let conversation = mail.value("conversation_id", original)?
+        assert mail.value("conversation_id", reply)? == conversation
+        assert mail.value("conversation_id", other_reply)? == conversation
+        assert mail.value("conversation_id", unrelated)? != conversation
+    }
+}
+
+test "a reply naming two conversations joins them into one" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let first = mail.save("inbox", test_email("first@x", ""))?
+        let late_reply = mail.save("inbox", test_email("third@x", "second@x"))?
+        assert mail.value("conversation_id", first)? != mail.value("conversation_id", late_reply)?
+        mail.save("inbox", "From: a@example.com\r\nSubject: Plans\r\nMessage-ID: <second@x>\r\nIn-Reply-To: <first@x>\r\nReferences: <first@x>\r\n\r\nHi\r\n")?
+        let conversations = mail.db.rows("SELECT message_count FROM conversations", [])?
+        assert conversations.len() == 1
+        assert conversations[0].int(0) == 3
+    }
+}
+
+test "mail that the server or DMARC calls spam goes to spam" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        mail.db.run("INSERT INTO people_i_wrote_to (email_address) VALUES ('friend@example.com')", [])?
+        let cases = [
+            ("deals@shop.example", "X-Spam-Flag: YES", "spam")
+            ("deals@shop.example", "X-Spam-Status: Yes, score=7.1", "spam")
+            ("bank@fake.example", "Authentication-Results: mx.example; dmarc=fail (p=REJECT sp=REJECT dis=NONE) header.from=bank.example", "spam")
+            ("news@shop.example", "X-Spam-Status: No, score=0.2", "inbox")
+            ("news@shop.example", "Authentication-Results: mx.example; dmarc=fail (p=NONE) header.from=shop.example", "inbox")
+            ("friend@example.com", "X-Spam-Flag: YES", "inbox")
+        ]
+        for (sender, header, mailbox) in cases {
+            let saved = mail.save("inbox", "From: $sender\r\nSubject: Offer\r\n$header\r\n\r\nHello\r\n")?
+            assert mail.value("mailbox", saved)? == mailbox
+        }
+    }
+}
+
+test "a new rule runs on the inbox and reads like a sentence" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let figma = mail.save("inbox", "From: Figma <news@figma.com>\r\nSubject: What's new\r\n\r\nHello\r\n")?
+        let anna = mail.save("inbox", "From: Anna <anna@example.com>\r\nSubject: Invoice for November\r\n\r\nHello\r\n")?
+        assert add_rule(mail.db, Rule { field: "sender", contains: "Figma.com ", action: "archive" })? == 1
+        assert mail.value("mailbox", figma)? == "archive"
+        assert mail.value("mailbox", anna)? == "inbox"
+        let rule = read_rule_rows(mail.db)?[0]
+        assert rule.when == "When the sender contains “figma.com”"
+        assert rule.then == "Archive it"
+    }
+}
+
+test "rules run on new mail and their changes wait to sync" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        add_rule(mail.db, Rule { field: "subject", contains: "invoice", action: "mark_as_read" })?
+        let anna = mail.save("inbox", "From: Anna <anna@example.com>\r\nSubject: Invoice for November\r\n\r\nHello\r\n")?
+        assert mail.value("is_read", anna)? == "1"
+        assert mail.db.text("SELECT state FROM pending_changes WHERE target = ?1", [.Text(anna)])? == "waiting"
+    }
+}
+
+test "undo restores a conversation, also when the server knows already" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let message = mail.save("inbox", test_email("a@x", ""))?
+        let conversation = mail.value("conversation_id", message)?
+        for server_knows in [false, true] {
+            let archived = perform(mail.db, .ArchiveConversation(conversation.clone()))?
+            assert archived.confirmation == "Archived"
+            assert archived.can_be_undone
+            assert mail.value("mailbox", message)? == "archive"
+            if server_knows { mail.db.run("UPDATE pending_changes SET state = 'sent'", [])? }
+            assert perform(mail.db, .UndoLastAction)?.confirmation == "Undone: archived"
+            assert mail.value("mailbox", message)? == "inbox"
+            // The opposite change goes to a server that knows; otherwise nothing is left to send.
+            assert mail.db.int("SELECT count(*) FROM pending_changes WHERE state = 'waiting'", [])? == if server_knows { 1 } else { 0 }
+        }
+        assert perform(mail.db, .UndoLastAction)?.confirmation == "Nothing to undo"
+    }
+}
+
+test "undo of Not spam puts the mail back in spam and forgets the sender" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let message = mail.save("inbox", "From: deals@shop.example\r\nSubject: Weekly offers\r\n\r\nHello\r\n")?
+        let conversation = mail.value("conversation_id", message)?
+        let decision = "SELECT decision FROM sender_decisions WHERE sender_or_domain = 'deals@shop.example'"
+        perform(mail.db, .MoveConversationToSpam(conversation.clone()))?
+        perform(mail.db, .MarkConversationNotSpam { conversation, sender_address: "Deals@shop.example" })?
+        assert mail.value("mailbox", message)? == "inbox"
+        assert mail.db.text(decision, [])? == "allowed"
+        perform(mail.db, .UndoLastAction)?
+        assert mail.value("mailbox", message)? == "spam"
+        assert mail.db.text(decision, [])? == ""
+    }
+}
+
+test "deciding about a sender moves their mail at once" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let message = mail.save("inbox", "From: The Weekly Desk <letters@news.example>\r\nSubject: This week\r\nList-Unsubscribe: <https://news.example/u>\r\n\r\nHello\r\n")?
+        let shown_in = "SELECT CASE WHEN is_from_blocked_sender THEN 'hidden' ELSE coalesce(bundle, 'inbox') END FROM conversations"
+        assert mail.db.text(shown_in, [])? == "newsletters"
+        for (sender, decision, place) in [
+            ("letters@news.example", "allowed", "inbox"), ("letters@news.example", "notifications", "notifications")
+            ("letters@news.example", "blocked", "hidden"), ("letters@news.example", "", "newsletters")
+            ("@news.example", "blocked", "hidden"), ("@news.example", "", "newsletters")
+        ] {
+            decide_about_sender(mail.db, sender, decision)?
+            assert mail.db.text(shown_in, [])? == place
+        }
+        mail.save("sent", "From: Me <me@example.com>\r\nTo: letters@news.example\r\nSubject: Question\r\n\r\nHello\r\n")?
+        assert mail.db.text("$shown_in WHERE id = ?1", [.Text(mail.value("conversation_id", message)?)])? == "inbox"
+    }
+}
+
+test "a reply quotes the original below the signature" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        add_own_sender_address(mail.db, "account")?
+        save_sender_address(mail.db, SenderAddress { id: "account", email_address: "", display_name: " Me ", signature: "Me, Milan\n" })?
+        let message = mail.save("inbox", "From: Anna Ferri <anna@example.com>\r\nTo: me@example.com, marco@example.net\r\nSubject: R: Dinner\r\nMessage-ID: <dinner@x>\r\nDate: Thu, 03 Dec 2026 09:00:00 +0000\r\n\r\nHello!\r\nBye\r\n")?
+        let id = start_draft(mail.db, mail.vault(), .Reply { message: message.clone(), to_everyone: true }, thursday_morning())?
+        let draft = read_draft_screen(mail.db, id)?.get()?
+        assert draft.to == "Anna Ferri <anna@example.com>"
+        assert draft.cc == "marco@example.net"
+        assert draft.subject == "Re: Dinner"
+        assert draft.below == "\nMe, Milan\n\nOn Thursday 3 December 2026, 10:00, Anna Ferri wrote:\n> Hello!\n> Bye\n"
+        assert draft.body == "\n${draft.below}"
+        assert draft.sender_choices[0].name == "Me <me@example.com>"
+
+        let sent = build_email(mail.db, mail.vault(), id, thursday_morning().unix)?
+        assert sent.email.in_reply_to == "<dinner@x>"
+        assert sent.email.envelope_recipients() == ["anna@example.com", "marco@example.net"]
+        assert sent.account == "account"
+    }
+}
+
+test "a mailto link can't add a hidden recipient" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        add_own_sender_address(mail.db, "account")?
+        let link = "mailto:anna%40example.com?CC=marco@example.net&bcc=spy@example.org&subject=Hi%20there&body=One%0ATwo"
+        let id = start_draft(mail.db, mail.vault(), .Mailto(link), thursday_morning())?
+        let draft = read_draft_screen(mail.db, id)?.get()?
+        assert draft.to == "anna@example.com"
+        assert draft.cc == "marco@example.net"
+        assert draft.bcc == ""
+        assert draft.subject == "Hi there"
+        assert draft.body == "One\nTwo\n\n"
+        assert (try { start_draft(mail.db, mail.vault(), .Mailto("https://example.com"), thursday_morning())?; "" } catch { Problem { text } => text, _ => ? }) == "This isn't an email link."
+    }
+}
+
+test "removing an account removes its mail" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        mail.save("inbox", test_email("a@x", ""))?
+        assert remove_account(mail.db, "account")?.len() == 1
+        for table in ["accounts", "messages", "conversations", "message_search", "conversation_message_ids"] { assert mail.db.int("SELECT count(*) FROM $table", [])? == 0 }
+    }
+}

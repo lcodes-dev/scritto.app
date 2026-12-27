@@ -1,0 +1,84 @@
+/// The files that come with emails, and saving them. From go/core/conversation.go.
+namespace core
+
+/// The parts that are attachments and not shown as pictures in the body. Many mail apps give every attachment a Content-ID,
+/// so only one that the HTML points at (cid:) is a picture.
+fn filed_attachments(email: mailmessage.Message) -> Vec<u64> needs { native.Iconv } {
+    let html = ""
+    for at in email.html_body_parts() { if email.parts[at].content_type.is("text", "html") { html.push(email.parts[at].text()) } }
+    [at for at in email.attachments() if email.parts[at].content_id == "" || !html.contains("cid:${email.parts[at].content_id}")]
+}
+
+fn attachment_name(part: mailmessage.Part) -> str { if part.file_name == "" { "attachment" } else { part.file_name.clone() } }
+
+fn attachment_names(email: mailmessage.Message) -> Vec<str> needs { native.Iconv } { [attachment_name(email.parts[at]) for at in filed_attachments(email)] }
+
+/// Saves one attachment, counted as `attachment_names` lists them, in the folder under a name no other file there has.
+/// Returns its path. Saved before and still there: that copy is used, not a new one.
+fn save_attachment(email: mailmessage.Message, index: u64, folder: str) -> str needs { native.Iconv, std.sys.Fs } fails { std.sys.IoError, Problem } {
+    let attachments = filed_attachments(email)
+    if index >= attachments.len() { fail Problem { text: "This email has no such attachment." } }
+    let part = email.parts[attachments[index]]
+    let name = safe_file_name(attachment_name(part))
+    if same_file_in(folder, name, part.contents)? is .Some(path) { return path }
+    let path = free_path(folder, name)?
+    std.sys.Fs.write(path, part.contents)?
+    path
+}
+
+/// Saves every attachment in one zip file in the folder, named after the email's subject, and returns its path.
+fn save_attachments_as_zip(email: mailmessage.Message, folder: str) -> str needs { native.Iconv, std.sys.Fs } fails { std.sys.IoError, Problem } {
+    let attachments = filed_attachments(email)
+    if attachments.is_empty() { fail Problem { text: "This email has no attachments." } }
+    let archive = zip.Archive.new()
+    let used: Vec<str> = []
+    for at in attachments {
+        let original = safe_file_name(attachment_name(email.parts[at]))
+        let name = original.clone()
+        let number: u64 = 2
+        while used.contains(name) { name = numbered_name(original, number); number += 1 }
+        archive.put(name, email.parts[at].contents, .Deflated) ?? { fail Problem { text: "The attachment ${name} can't go in a zip file." } }
+        used.push(name)
+    }
+    let path = free_path(folder, "${safe_file_name(base_subject(email.subject() ?? "Attachments"))}.zip")?
+    std.sys.Fs.write(path, archive.to_bytes())?
+    path
+}
+
+/// The name without folders or characters that file systems refuse.
+fn safe_file_name(name: str) -> str {
+    let cleaned = ""
+    for c: u32 in name.chars() {
+        match c {
+            '/' | '\\' | ':' => cleaned.push("-")
+            c if c < 32 || (c >= 127 && c < 160) => cleaned.push(" ")
+            _ => std.text.push_scalar(mut cleaned, c)
+        }
+    }
+    let kept = mailmessage.trimmed(mailmessage.trimmed(cleaned).trim_bytes { c => c == '.' })
+    if kept == "" { "attachment" } else { kept }
+}
+
+/// "name (2).ext" for number 2; the name itself for 1.
+priv fn numbered_name(name: str, number: u64) -> str {
+    if number == 1 { return name.clone() }
+    let dot = std.text.rfind(name, ".") ?? 0
+    if dot == 0 { "$name ($number)" } else { "${name[0..dot]} ($number)${name[dot..]}" }
+}
+
+/// The file with this name, or a numbered copy of it, that has exactly these contents.
+priv fn same_file_in(folder: str, name: str, contents: [u8]) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    for number in 1..51u64 {
+        let path = "$folder/${numbered_name(name, number)}"
+        if !std.sys.Fs.exists(path)? { return .None }
+        if std.sys.Fs.stat(path)?.len == contents.len() && std.sys.Fs.read(path)? == contents.to_vec() { return .Some(path) }
+    }
+    .None
+}
+
+/// "folder/name", or "folder/name (2).ext" and so on when that is taken.
+priv fn free_path(folder: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let number: u64 = 1
+    while std.sys.Fs.exists("$folder/${numbered_name(name, number)}")? { number += 1 }
+    "$folder/${numbered_name(name, number)}"
+}

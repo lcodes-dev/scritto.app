@@ -1,0 +1,71 @@
+/// Bundles keep newsletters and notifications out of the inbox and Today. A message's bundle is guessed when it arrives; the
+/// person can put a sender in a bundle or keep them in the inbox, and people they wrote to are never bundled.
+/// From go/core/bundles.go.
+namespace core
+
+pub const BUNDLES: [Choice; 2] = [Choice { id: "newsletters", name: "Newsletters" }, Choice { id: "notifications", name: "Notifications" }]
+
+fn bundle_name(bundle: str) -> str { name_of(BUNDLES, bundle) }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct BundleCard {
+    pub bundle: str
+    pub name: str
+    pub conversation_count: i64 = 0
+    pub unread_count: i64 = 0
+    /// "The Weekly Desk, Figma and 3 more".
+    pub senders: str = ""
+    pub time_label: str
+    /// Its newest unread emails, or its newest emails when all are read.
+    pub latest: Vec<BundleLine> = []
+}
+
+/// One email of a bundle, as its card shows it.
+@derive(std.Json)
+pub struct BundleLine { pub sender: str, pub subject: str }
+
+const SENDERS_ON_A_CARD: u64 = 3
+const LINES_ON_A_CARD: i64 = 3
+
+/// An SQL condition on a row called conversations: its account still syncs.
+const NOT_IN_AN_ARCHIVED_ACCOUNT: str = "conversations.account_id NOT IN (SELECT id FROM accounts WHERE archived_at IS NOT NULL)"
+
+/// The bundles with mail in the inbox (and done mail, when it shows), of one account or all, with their senders, newest first.
+fn read_bundle_cards(db: native.Database, now: Now, account: Option<str>, shows_done: bool) -> Vec<BundleCard> needs { native.Sqlite } fails { native.SqlError } {
+    let rows = db.rows("SELECT bundle, newest_sender_name, count(*), sum(unread_count > 0), max(shown_at) FROM conversations
+         WHERE (is_in_inbox = 1 AND shown_at <= ?1 OR ?3 AND is_in_inbox = 0 AND has_mail_outside_spam)
+           AND bundle IS NOT NULL AND NOT is_from_blocked_sender AND $NOT_IN_AN_ARCHIVED_ACCOUNT AND (?2 IS NULL OR account_id = ?2)
+         GROUP BY bundle, newest_sender_name ORDER BY bundle, max(shown_at) DESC",
+        [.Int(now.unix), native.Value.from_text(account), native.Value.from_bool(shows_done)])?
+    let cards: Vec<BundleCard> = []
+    let senders: Vec<str> = []
+    for row in rows {
+        let bundle = row.text(0)
+        if cards.is_empty() || cards[cards.len() - 1].bundle != bundle {
+            cards.push(BundleCard { name: bundle_name(bundle), bundle, time_label: now.short_time_label(row.int(4)) })
+            senders.clear()
+        }
+        senders.push(row.text(1))
+        let last = cards.len() - 1
+        cards[last].conversation_count += row.int(2)
+        cards[last].unread_count += row.int(3)
+        cards[last].senders = senders_label(senders)
+    }
+    for i in 0..cards.len() {
+        cards[i].latest = db.all("SELECT newest.sender_name, newest.subject FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+             WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND conversations.bundle = ?2
+               AND NOT conversations.is_from_blocked_sender AND $NOT_IN_AN_ARCHIVED_ACCOUNT
+               AND (?3 IS NULL OR conversations.account_id = ?3) AND (NOT ?4 OR conversations.unread_count > 0)
+             ORDER BY conversations.shown_at DESC LIMIT ?5",
+            [.Int(now.unix), .Text(cards[i].bundle.clone()), native.Value.from_text(account), native.Value.from_bool(cards[i].unread_count > 0), .Int(LINES_ON_A_CARD)],
+            { row => BundleLine { sender: row.text(0), subject: shown_subject(row.text(1)) } })?
+    }
+    cards
+}
+
+fn senders_label(names: [str]) -> str {
+    let shown = std.num.min(names.len(), SENDERS_ON_A_CARD)
+    let text = std.text.join(names[0..shown].to_vec(), ", ")
+    if names.len() > shown { "$text and ${names.len() - shown} more" } else { text }
+}

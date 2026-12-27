@@ -21,6 +21,44 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "openTodo": {
+  "blockedTime": null,
+  "colour": "#2f6bff",
+  "createdLabel": "Added 12:01",
+  "dueLabel": "Tomorrow",
+  "dueOn": "2026-12-24",
+  "imported": null,
+  "isDone": false,
+  "isOverdue": false,
+  "listId": "01MATEHSHZYQ0F45HDN4EQCTHN",
+  "listName": "Studio",
+  "note": null,
+  "notes": "",
+  "remindAt": null,
+  "remindChoices": [
+   {
+    "at": 1798102800,
+    "detail": "09:00",
+    "name": "Morning"
+   },
+   {
+    "at": 1798117200,
+    "detail": "13:00",
+    "name": "Afternoon"
+   },
+   {
+    "at": 1798135200,
+    "detail": "18:00",
+    "name": "Evening"
+   }
+  ],
+  "remindLabel": "",
+  "sourceEmail": null,
+  "steps": [],
+  "stepsDone": 0,
+  "title": "Call Anna 10",
+  "todoId": "01MATEHTZV23DC5TQVPVA7G0SQ"
+ },
  "page": "todo",
  "sidebar": {
   "accounts": [
@@ -101,7 +139,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the Q3 report",
-      "todoId": "01MATDCCS54AF1GDSB86FTMQTJ"
+      "todoId": "01MATEHSHZYQ0F45HDN4EQCTHQ"
      }
     ],
     "title": "Overdue"
@@ -119,7 +157,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Renew the domain",
-      "todoId": "01MATDCCS54AF1GDSB86FTMQTK"
+      "todoId": "01MATEHSHZYQ0F45HDN4EQCTHR"
      }
     ],
     "title": "Today"
@@ -137,7 +175,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the November invoices to the accountant",
-      "todoId": "01MATDCCS54AF1GDSB86FTMQTM"
+      "todoId": "01MATEHSHZYQ0F45HDN4EQCTHS"
      },
      {
       "colour": "#2f6bff",
@@ -149,7 +187,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Call Anna 10",
-      "todoId": "01MATDCE715SFXSGYB68R1CJ84"
+      "todoId": "01MATEHTZV23DC5TQVPVA7G0SQ"
      }
     ],
     "title": "Tomorrow"
@@ -167,7 +205,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Estimate the B2B area",
-      "todoId": "01MATDCCS54AF1GDSB86FTMQTN"
+      "todoId": "01MATEHSHZYQ0F45HDN4EQCTHT"
      }
     ],
     "title": "Later"
@@ -176,7 +214,7 @@
   "lists": [
    {
     "colour": "#2f6bff",
-    "listId": "01MATDCCS54AF1GDSB86FTMQTG",
+    "listId": "01MATEHSHZYQ0F45HDN4EQCTHN",
     "name": "Studio",
     "openCount": 5
    }
@@ -184,5 +222,14 @@
   "openCount": 5,
   "waiting": []
  },
- "typed": "Call Anna tomorrow 10 #Studio"
+ "todoListId": "01MATEHSHZYQ0F45HDN4EQCTHN",
+ "typed": "Call Anna tomorrow 10 #Studio",
+ "typedTodo": {
+  "dueLabel": "Tomorrow",
+  "dueOn": "2026-12-24",
+  "listIsNew": false,
+  "listName": "Studio",
+  "title": "Call Anna 10"
+ },
+ "workItem": null
 }

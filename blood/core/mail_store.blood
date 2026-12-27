@@ -1,0 +1,155 @@
+/// Keeps new emails: the raw message as a file in the vault, so it survives the server deleting it, and what lists,
+/// conversations and search need in the database. From go/core/mail_store.go.
+namespace core
+
+pub struct NewMessage {
+    pub account: str
+    /// "inbox", "archive", "sent", "trash" or "spam".
+    pub mailbox: str
+    pub raw: Vec<u8>
+    pub is_read: bool = false
+    /// Where it is on an IMAP server.
+    pub server_folder: Option<str> = .None
+    pub server_uid: Option<i64> = .None
+}
+
+/// What saving an email needs.
+bundle MailStore = { native.Sqlite, native.Iconv, Ids, std.sys.Fs }
+
+/// Saves the message and returns its id. New mail in the inbox goes through the spam check and the rules.
+fn save_new_message(db: native.Database, vault: str, message: NewMessage, here: Zone) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let .Some(email) = mailmessage.parse(message.raw) else { fail Problem { text: "The message could not be read." } }
+    let id = Ids.next()
+    let file = "${message.account}/$id.eml"
+    std.sys.Fs.make_dir_all("$vault/${message.account}")?
+    std.sys.Fs.write("$vault/$file", message.raw)?
+
+    let replied_to = replied_to_ids(email)
+    let conversation = join_conversation(db, message.account, email.message_id(), replied_to)?
+    let (sender_name, sender_address) = first_name_and_address(email.from())
+    let subject = match email.subject() { .Some(s) => mailmessage.trimmed(s), .None => "(no subject)" }
+    let body = email.body_text(0) ?? ""
+    let recipients = addresses_to_search([email.to(), email.cc(), email.bcc()])
+    if message.mailbox == "inbox" {
+        // New mail in a conversation put off until later brings it back now.
+        db.run("UPDATE messages SET later_until = NULL WHERE conversation_id = ?1 AND later_until IS NOT NULL", [.Text(conversation.clone())])?
+    }
+    if message.mailbox == "sent" {
+        for address in mailmessage.words(recipients) {
+            let is_new = db.changed_by("INSERT OR IGNORE INTO people_i_wrote_to (email_address) VALUES (?1)", [.Text(address.clone())])? > 0
+            // Mail from someone the person now wrote to leaves its bundle.
+            if is_new { sort_conversations_from(db, address)? }
+        }
+    }
+    db.run("INSERT INTO messages (id, account_id, conversation_id, mailbox, server_folder, server_uid, message_id_header, replied_to_message_ids,
+             sender_name, sender_address, recipients, recipient_addresses, subject, preview, received_at, is_read, has_attachments, has_remote_images,
+             raw_message_file, bundle_guess, sender_is_verified, sender_was_checked)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, 1)", [
+        .Text(id.clone()), .Text(message.account.clone()), .Text(conversation), .Text(message.mailbox.clone())
+        native.Value.from_text(message.server_folder), native.Value.from_time(message.server_uid), .Text(email.message_id()), .Text(std.text.join(replied_to, " "))
+        .Text(sender_name.clone()), .Text(sender_address.clone()), .Text(names_label(email.to())), .Text(recipients), .Text(subject.clone())
+        .Text(preview_of(body)), .Int(sent_at(email)), native.Value.from_bool(message.is_read), native.Value.from_bool(email.has_attachments())
+        native.Value.from_bool(has_remote_images(email.body_html(0) ?? "")), .Text(file)
+        native.Value.from_text(guessed_bundle(email, sender_address)), native.Value.from_bool(sender_passed_dmarc(email))
+    ])?
+    if message.mailbox == "inbox" {
+        save_invitations(db, id, email, here)?
+        if looks_like_spam(email) && !is_trusted_sender(db, sender_address)? { change_by_rule(db, id, .Mailbox, "spam")? }
+        run_rules_on(db, id)?
+    }
+    db.run("INSERT INTO message_search (message_id, sender, subject, body_text) VALUES (?1, ?2, ?3, ?4)",
+        [.Text(id.clone()), .Text("$sender_name $sender_address"), .Text(subject), .Text(body)])?
+    id
+}
+
+/// When the email says it was sent, or 0.
+fn sent_at(email: mailmessage.Message) -> i64 { match email.date() { .Some(date) => date.unix, .None => 0 } }
+
+/// The saved message with this Message-ID, if there is one.
+fn find_saved_message(db: native.Database, account: str, message_id: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
+    if message_id == "" { return .None }
+    match db.first("SELECT id FROM messages WHERE account_id = ?1 AND message_id_header = ?2", [.Text(account.clone()), .Text(message_id.clone())])? {
+        .Some(row) => .Some(row.text(0))
+        .None => .None
+    }
+}
+
+/// A message exactly as it came from the server.
+fn read_raw_message(db: native.Database, vault: str, message: str) -> Vec<u8> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, std.sys.IoError } {
+    std.sys.Fs.read("$vault/${db.text("SELECT raw_message_file FROM messages WHERE id = ?1", [.Text(message.clone())])?}")?
+}
+
+fn read_saved_message(db: native.Database, vault: str, message: str) -> mailmessage.Message needs { native.Sqlite, native.Iconv, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem } {
+    match mailmessage.parse(read_raw_message(db, vault, message)?) {
+        .Some(email) => email
+        .None => fail Problem { text: "The saved message could not be read." }
+    }
+}
+
+priv fn replied_to_ids(email: mailmessage.Message) -> Vec<str> {
+    let ids: Vec<str> = []
+    for list in [email.references(), email.in_reply_to()] { for id in list { if !ids.contains(id) { ids.push(id.clone()) } } }
+    ids
+}
+
+/// The conversation of any message it replies to, any message that replied to it, or any message replying to the same one,
+/// in whatever order they arrive. A new one if there is none.
+priv fn join_conversation(db: native.Database, account: str, message_id: str, replied_to: [str]) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let related: Vec<str> = if message_id == "" { [] } else { [message_id.clone()] }
+    related.append_move(replied_to.to_vec())
+    // A reply can name messages that so far sat in different conversations, as they arrived before the mail that links them:
+    // they all become one.
+    let found: Vec<str> = []
+    for id in related {
+        for conversation in db.texts("SELECT conversation_id FROM conversation_message_ids WHERE account_id = ?1 AND message_id_header = ?2", [.Text(account.clone()), .Text(id.clone())])? {
+            if !found.contains(conversation) { found.push(conversation.clone()) }
+        }
+    }
+    let joined = if found.is_empty() { Ids.next() } else { found[0].clone() }
+    for other in found { if other != joined { merge_conversation(db, other, joined)? } }
+    for id in related {
+        db.run("INSERT OR IGNORE INTO conversation_message_ids (account_id, message_id_header, conversation_id) VALUES (?1, ?2, ?3)",
+            [.Text(account.clone()), .Text(id.clone()), .Text(joined.clone())])?
+    }
+    joined
+}
+
+/// Moves everything of one conversation into another.
+priv fn merge_conversation(db: native.Database, from: str, into: str) needs { native.Sqlite } fails { native.SqlError } {
+    for table in ["conversation_message_ids", "messages", "ai_activity"] {
+        db.run("UPDATE $table SET conversation_id = ?2 WHERE conversation_id = ?1", [.Text(from.clone()), .Text(into.clone())])?
+    }
+}
+
+/// Joins conversations saved apart that belong together, for mail saved before conversations could merge.
+fn join_split_conversations(db: native.Database) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    for row in db.rows("SELECT account_id, message_id_header, replied_to_message_ids FROM messages ORDER BY received_at", [])? {
+        join_conversation(db, row.text(0), row.text(1), mailmessage.words(row.text(2)))?
+    }
+}
+
+/// Writes previews saved with HTML codes, invisible characters or quotes in them again.
+fn clean_saved_previews(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+    for row in db.rows("SELECT id, preview FROM messages WHERE preview LIKE '%&%' OR preview LIKE '%:%' OR preview LIKE '%---%'
+         OR preview GLOB '*[\u{00ad}\u{0300}-\u{036f}\u{034f}\u{200b}-\u{200f}\u{2007}\u{2060}-\u{2064}\u{feff}]*'", [])? {
+        let cleaned = cleaned_preview(row.text(1))
+        if cleaned != row.text(1) { db.run("UPDATE messages SET preview = ?2 WHERE id = ?1", [.Text(row.text(0)), .Text(cleaned)])? }
+    }
+}
+
+priv fn first_name_and_address(people: [mailmessage.Address]) -> (str, str) {
+    if people.is_empty() { return ("Unknown sender", "") }
+    let address = people[0].address.lower()
+    let name = mailmessage.trimmed(people[0].name)
+    (if name == "" { before_at(address) } else { name }, address)
+}
+
+/// "Anna Ferri, marco@example.net".
+priv fn names_label(people: [mailmessage.Address]) -> str { std.text.join([if p.name != "" { p.name.clone() } else { p.address.clone() } for p in people], ", ") }
+
+/// " anna@example.com marco@example.com ", so one address can be found with a simple text search for " address ".
+priv fn addresses_to_search(lists: [Vec<mailmessage.Address>]) -> str {
+    let out = " "
+    for list in lists { for p in list { if p.address != "" { out.push("${p.address.lower()} ") } } }
+    if out == " " { "  " } else { out }
+}

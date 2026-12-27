@@ -21,6 +21,7 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "openTodo": null,
  "page": "todo",
  "sidebar": {
   "accounts": [
@@ -69,5 +70,14 @@
   "openCount": 0,
   "waiting": []
  },
- "typed": "Call Anna tomorrow 10 #Studio"
+ "todoListId": null,
+ "typed": "Call Anna tomorrow 10 #Studio",
+ "typedTodo": {
+  "dueLabel": "Tomorrow",
+  "dueOn": "2026-12-24",
+  "listIsNew": false,
+  "listName": "Studio",
+  "title": "Call Anna 10"
+ },
+ "workItem": null
 }
