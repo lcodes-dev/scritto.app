@@ -686,7 +686,11 @@ priv fn Styler.style_of(mut st: Styler, t: html.Tree, node: u32, parent: Style, 
     }
     if tag == .Mark && t.nodes[at].value_of("class") == FOUND_CLASS {
         s.weight = 600
-        s.background = CLEAR
+        // Seen, so that it gets a box: the theme gives the real color.
+        s.background = Color.of(0xFFFFFF)
+        s.radius = 3.0
+        s.padding = [.Px { v: 0.0 }, .Px { v: 2.0 }, .Px { v: 0.0 }, .Px { v: 2.0 }]
+        s.margin = [.Px { v: 0.0 }, .Px { v: -2.0 }, .Px { v: 0.0 }, .Px { v: -2.0 }]
     }
     if s.weight < 100 { s.weight = 100 }
     if s.asks_for() is .Some(width) {

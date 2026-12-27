@@ -151,7 +151,12 @@ fn Desk.find_edits(mut d: Desk, s: screens.State, at: u64) {
     for now in s.edited() {
         let id = now.id()
         let is_saved = d.saved.any { one => one == now }
-        if !is_saved && !(d.saved.any { one => one.id() == id }) { d.saved.push(now.clone()) } else if is_saved { d.waiting.retain { one => one.id() != id } } else if !(d.waiting.any { one => one == now }) {
+        if is_saved {
+            d.waiting.retain { one => one.id() != id }
+        } else if !(d.saved.any { one => one.id() == id }) {
+            // It has just been opened.
+            d.saved.push(now.clone())
+        } else if !(d.waiting.any { one => one == now }) {
             d.waiting.retain { one => one.id() != id }
             d.waiting.push(now.clone())
             d.changed_at = at

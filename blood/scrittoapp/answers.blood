@@ -1,7 +1,7 @@
 /// What comes back from the errands, and what comes in from outside of the window.
 namespace scrittoapp
 
-fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem, ui.desktop.Error } {
+fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changing } fails { ui.desktop.Error } {
     match answer {
         .Say(text) => d.tell(mut s, text)
         .OpenPage(address) => ui.desktop.open_url(address)?

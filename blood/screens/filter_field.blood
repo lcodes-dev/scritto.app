@@ -1,20 +1,9 @@
 /// The bar under a mail list's title: the filter field, then what the list shows besides.
 namespace screens
 
-const FILTER_KEYS: [(str, str, str); 7] = [
-    ("from", "", "mail from a person"), ("to", "", "mail to a person"), ("is", "unread", "only unread mail")
-    ("has", "attachment", "only mail with files"), ("after", "", "since a day, a month or a year")
-    ("before", "", "until a day, a month or a year"), ("on", "", "on a day, or during a week, month or year")
-]
-
-fn filter_key(i: u64) -> core.FilterSuggestion {
-    let (key, value, detail) = FILTER_KEYS[i]
-    core.FilterSuggestion { group: "Filters", key: key.clone(), value: value.clone(), shown: "", title: "$key:$value", detail: detail.clone() }
-}
-
 /// A search finds the done mail too, so Done shows on while something is searched.
-fn is_searching(filter: SearchField) -> bool {
-    filter.text.value != "" || filter.tags.any { tag => tag.key == "from" || tag.key == "to" || tag.key == "before" || tag.key == "after" || tag.key == "on" }
+fn is_searching(filters: core.InboxFilters) -> bool {
+    filters.search_text != "" || filters.tags.any { tag => tag.key == "from" || tag.key == "to" || tag.key == "before" || tag.key == "after" || tag.key == "on" }
 }
 
 fn filter_hint(s: State) -> str {
@@ -32,7 +21,7 @@ fn filter_bar(mut v: ui.View<Msg>, s: State) {
         v.row("column", ui.Box { w: .Fixed { pt: column_width(mut v) }, gap: 8.0 }) { mut v =>
             filter_field(mut v, s)
             unread_toggle(mut v, s)
-            filter_toggle(mut v, look, "Done", "done", "Show done mail too", (s.filters.shows_done || is_searching(s.filter)) && !s.filters.shows_spam, .ToggleDone)
+            filter_toggle(mut v, look, "Done", "done", "Show done mail too", (s.filters.shows_done || is_searching(s.filters)) && !s.filters.shows_spam, .ToggleDone)
             filter_toggle(mut v, look, "Spam", "spam", "Show spam instead", s.filters.shows_spam, .ToggleSpam)
         }
     }
@@ -93,7 +82,7 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
         if s.menu == .FilterKeys {
             menu(mut v, look, "filter keys", MenuPlace { width: 300.0, down: 40.0, across: 5.0 }) { mut v =>
                 menu_title(mut v, look, "Filters you can type")
-                for i in 0..FILTER_KEYS.len() { suggestion_row(mut v, look, filter_key(i), i, false) }
+                for i in 0..core.FILTER_KEYS.len() { suggestion_row(mut v, look, core.FILTER_KEYS[i], i, false) }
             }
         }
         let has_dates = s.filter.suggestions.any { one => one.group == "Dates" }

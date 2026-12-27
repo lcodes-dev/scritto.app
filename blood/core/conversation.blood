@@ -294,20 +294,3 @@ pub fn has_every_word(text: str, typed: str) -> bool {
     for wanted in plain_words(without_accents(typed.lower()), "") { if !words.any({ word => word.starts_with(wanted) }) { return false } }
     true
 }
-
-/// Whether the email is what a typed filter asks for: from:, to:, is:unread, has:attachment, on:, after: or before:.
-pub fn ConversationMessage.matches_filter(m: ConversationMessage, tag: FilterTag, now: Now) -> bool {
-    let value = tag.value.lower()
-    match tag.key {
-        "from" => m.sender_name.lower().contains(value) || m.sender_address.lower().contains(value)
-        "to" => m.recipients.lower().contains(value) || m.addresses[1..].any { address => address.lower().contains(value) }
-        "is" => value == "unread" && m.is_unread || value == "read" && !m.is_unread
-        "has" => m.attachment_names.len() > 0
-        "on" | "after" | "before" => {
-            let .Some(date) = read_filter_date(tag.value, now) else { return true }
-            let day = "${now.day_of(m.received_at)}"
-            (tag.key == "before" || day >= "${date.first}") && (tag.key == "after" || day < "${date.after_last}")
-        }
-        _ => true
-    }
-}

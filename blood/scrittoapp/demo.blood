@@ -98,15 +98,15 @@ fn show_demo(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>)
     let s = state_of(move demo, set.theme, set.dark)
     let chooser = Chooser.new()
     scope {
-    let choosing = fork { chooser.work() }
-    show(set, mut sh, mut scene, mut s, chooser) { mut s, files, _ =>
-        s.heard = []
-        for (name, data) in files {
-            s.writing.draft.attachments.push(core.DraftAttachment { attachment_id: "new-${s.writing.draft.attachments.len()}-$name", size_label: core.size_label(data.len().to_i64()), file_name: name.clone() })
+        let choosing = fork { chooser.work() }
+        show(set, mut sh, mut scene, mut s, chooser) { mut s, files, _ =>
+            s.heard = []
+            for (name, data) in files {
+                s.writing.draft.attachments.push(core.DraftAttachment { attachment_id: "new-${s.writing.draft.attachments.len()}-$name", size_label: core.size_label(data.len().to_i64()), file_name: name.clone() })
+            }
+            files.len() > 0
         }
-        files.len() > 0
-    }
-    std.tasks.Task.join_ok(move choosing)
+        std.tasks.Task.join_ok(move choosing)
     }
     Chooser.release(move chooser)
 }

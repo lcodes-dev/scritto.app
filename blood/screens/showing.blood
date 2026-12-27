@@ -1,7 +1,7 @@
 /// What the program puts in the window: things it read, which replace what showed, without losing what the person is doing.
 namespace screens
 
-/// An email that a pressed notification took the place of. Its draft is saved.
+/// An email being written that something else took the place of. Its draft is saved.
 pub struct SetAside { pub draft_id: str, pub subject: str }
 
 /// Whether the text was changed elsewhere, and not by what the person typed here.
@@ -154,6 +154,7 @@ pub fn State.show_work_item(mut s: State, item: core.WorkItem) {
         let is_same = [entry.body.clone() for entry in before.item.entries] == [entry.body.clone() for entry in item.entries]
         let WorkItemPage { comment, texts, .. } = move before
         page.comment = move comment
+        page.comment.placeholder = comment_hint(item)
         if is_same { page.texts = move texts } else { s.closed_emails.append_move(move texts.list) }
     }
     s.work_item = .Some(move page)
@@ -211,7 +212,7 @@ pub fn State.clear_reply(mut s: State) {
     s.is_replying = false
 }
 
-/// The choosen address's signature, under the text.
+/// The chosen address's signature, under the text.
 pub fn State.show_signature(mut s: State, draft: core.DraftScreen) {
     if s.page == .Composer && draft.below == "" {
         s.writing.text.editor.set_all(editor_of(draft).paragraphs.clone())

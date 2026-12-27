@@ -42,7 +42,8 @@ fn Desk.is_waiting(d: Desk, id: str) -> bool { d.waiting.any { one => one.id() =
 
 fn Desk.read_inbox(mut d: Desk, mut s: screens.State) needs { Reading } fails { native.SqlError } {
     let now = d.now()
-    s.filters.search_text = s.filter.words()
+    // A day that is typed is offered as a filter, not looked for.
+    s.filters.search_text = if core.read_filter_date(s.filter.text.value, now) is .Some(_) { "" } else { s.filter.words() }
     s.filters.tags = s.filter.tags.clone()
     s.filter.suggestions = core.filter_suggestions(d.reader, s.filter.text.value, now)?
     let filters = match s.page {
@@ -62,7 +63,7 @@ fn Desk.read_settings(d: Desk, mut s: screens.State) needs { Reading } fails { n
     let now = d.now()
     let db = d.reader
     match s.page {
-        .Connections => {
+        .Connections | .Settings => {
             s.settings.connections = core.read_connections_screen(db, now)?
             s.settings.ai_apps = core.read_claude_code_and_codex_screen(db, now)?
         }
@@ -74,10 +75,6 @@ fn Desk.read_settings(d: Desk, mut s: screens.State) needs { Reading } fails { n
                 s.settings.sender_accounts = accounts
                 s.settings.open_addresses(s.look.colors)
             }
-        }
-        .Settings => {
-            s.settings.connections = core.read_connections_screen(db, now)?
-            s.settings.ai_apps = core.read_claude_code_and_codex_screen(db, now)?
         }
         _ => {}
     }
@@ -109,7 +106,7 @@ fn Desk.read_conversation(mut d: Desk, mut s: screens.State, id: str) needs { Re
         for found_id in found { if data.find_text != open.data.find_text && !data.open_ids.contains(found_id) { data.open_ids.push(found_id.clone()) } }
         data.dimmed = [
             message.message_id.clone() for message in data.screen.messages
-            if data.find_text != "" && !found.contains(message.message_id) || open.find.tags.any { tag => !message.matches_filter(tag, now) }
+            if data.find_text != "" && !found.contains(message.message_id) || open.find.tags.any { tag => !message.matches(tag, now) }
         ]
     }
     let read: Vec<core.ShownMessage> = []

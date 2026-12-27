@@ -22,7 +22,7 @@ fn SearchField.is_on(f: SearchField) -> bool { f.text.value != "" || f.tags.len(
 pub fn SearchField.words(f: SearchField) -> str {
     let typed = f.text.value.trim()
     let key = typed.split(":")[0].lower()
-    if typed.contains(":") && (FILTER_KEYS.any { known => known.0 == key }) { "" } else { typed.clone() }
+    if typed.contains(":") && (core.FILTER_KEYS.any { known => known.key == key }) { "" } else { typed.clone() }
 }
 
 fn SearchField.has(f: SearchField, key: str, value: str) -> bool { f.tags.any { tag => tag.key == key && tag.value == value } }

@@ -251,7 +251,7 @@ fn nothing_here(mut v: ui.View<Msg>, s: State) {
 
 fn below_the_mail(mut v: ui.View<Msg>, s: State) {
     let is_all = s.inbox.first_row_number + s.inbox.rows.len().to_i64() >= s.inbox.conversation_count
-    if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_done || is_searching(s.filter) || !is_all { return }
+    if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_done || is_searching(s.filters) || !is_all { return }
     v.row("done mail", ui.Box { gap: 12.0, justify: .Center, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 24.0, bottom: 0.0 } }) { mut v =>
         words(mut v, "text", "Done mail is hidden.", Ink { size: 13.0, color: s.look.colors.muted_foreground })
         button(mut v, s.look, "show", "Show done", ButtonParts { icon: "done", name: "Show done mail too" }, .ToggleDone)

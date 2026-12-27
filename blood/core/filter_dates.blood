@@ -25,7 +25,7 @@ const AFTER_A_DAY_NUMBER: str = "|st|nd|rd|th|er|re|e|eme|o|a"
 
 /// Reads a day or a period. A date without a year is the most recent one: "1 dec" typed in March is last December, and
 /// "monday" is the latest Monday, today included.
-fn read_filter_date(typed: str, now: Now) -> Option<FilterDate> {
+pub fn read_filter_date(typed: str, now: Now) -> Option<FilterDate> {
     let words = filter_words(typed)
     let main_words: Vec<str> = [w.clone() for w in words if !is_word_of(FILLER_WORDS, w)]
     let today = now.today()

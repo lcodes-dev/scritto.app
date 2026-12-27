@@ -28,9 +28,11 @@ const WORK_ITEM_SIDE: f32 = 32.0
 const ENTRY_SIDE: f32 = 20.0
 const ENTRY_INDENT: f32 = 44.0
 
+fn comment_hint(item: core.WorkItem) -> str { "Comment on ${item.label}…" }
+
 pub fn WorkItemPage.new(c: Palette, move item: core.WorkItem) -> WorkItemPage {
     let comment = plain_text(c, c.card, "", 13.5, 20.0 / 13.5, REGULAR)
-    comment.placeholder = "Comment on ${item.label}…"
+    comment.placeholder = comment_hint(item)
     let page = WorkItemPage { item: move item, comment: move comment }
     if page.item.merge is .Some(merge) {
         page.method = if (merge.methods.any { method => method == "squash" }) { "squash" } else { if merge.methods.len() > 0 { merge.methods[0].clone() } else { "" } }

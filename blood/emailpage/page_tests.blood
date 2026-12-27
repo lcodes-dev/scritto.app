@@ -137,6 +137,18 @@ test "a selection goes over paragraphs and cells, and is copied as text" {
     }
 }
 
+test "a searched word has a box of the theme's color behind it, a little wider than the word" {
+    provide { Even } {
+        let email = opened("<p>the <mark class=\"scritto-found\">bill</mark> is here</p>")
+        let page = Page.new(mut email, 600.0, false)
+        let drawing = page.draw(email, paper(false))
+        assert drawing.boxes.len() == 1
+        assert drawing.boxes[0].fill == paper(false).found
+        assert(near(drawing.boxes[0].x, 4.0 * LETTER - 2.0))
+        assert(near(drawing.boxes[0].width, 4.0 * LETTER + 4.0))
+    }
+}
+
 test "a passage is found whatever spaces and elements are in it" {
     provide { Even } {
         let email = opened("<p>Pay  the <b>second</b> bill, it's <i>é</i></p>")

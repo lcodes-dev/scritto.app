@@ -46,7 +46,7 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .Act(action) => d.act(action, mut s)?
         .InConversation(what) => if s.conversation is .Some(open) { d.hear_conversation(what, open.data.screen.clone(), mut s)? }
         .InTodo(what) => d.hear_todo(what, mut s)?
-        .InWorkItem(what) => if s.work_item is .Some(open) { d.hear_work_item(what, open.item.clone(), mut s)? }
+        .InWorkItem(what) => if s.work_item is .Some(open) { d.hear_work_item(what, open.item.clone(), mut s) }
         .InCalendar(what) => d.hear_calendar(what, mut s)?
         .InSettings(what) => d.hear_settings(what, mut s)?
         .AddAccount(what) => d.hear_new_account(what, mut s)
@@ -172,7 +172,9 @@ fn Desk.open_conversation(mut d: Desk, id: str, mut s: screens.State) needs { Ch
 }
 
 /// Shows a page, unless it shows already with nothing over it.
-fn Desk.go_to(mut s: screens.State, page: screens.Page) { if s.page != page || s.conversation is .Some(_) || s.work_item is .Some(_) { s.go_to(page) } }
+fn go_to(mut s: screens.State, page: screens.Page) {
+    if s.page != page || s.conversation is .Some(_) || s.work_item is .Some(_) { s.go_to(page) }
+}
 
 fn Desk.open_todo(d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError } {
     go_to(mut s, .Todo)
@@ -347,7 +349,7 @@ fn Desk.hear_todo(mut d: Desk, what: screens.TodoMsg, mut s: screens.State) need
     }
 }
 
-fn Desk.hear_work_item(mut d: Desk, what: screens.WorkItemMsg, item: core.WorkItem, mut s: screens.State) needs { Changing } fails { native.SqlError } {
+fn Desk.hear_work_item(mut d: Desk, what: screens.WorkItemMsg, item: core.WorkItem, mut s: screens.State) needs { Changing } {
     let todo_id = item.todo_id.clone()
     let label = item.label.clone()
     let .Some(open) = s.work_item else { return }
