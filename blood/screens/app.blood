@@ -220,8 +220,8 @@ fn toast(mut v: ui.View<Msg>, s: State) {
 
 fn State.close_note(mut s: State) { s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default()) }
 
-/// Goes back to the page's list.
-fn State.close_open_item(mut s: State) {
+/// Goes back to the list that the conversation or the work item was opened from. A menu that was open in it closes too.
+pub fn State.close_open_item(mut s: State) {
     if move std.mem.take(mut s.conversation) is .Some(open) {
         let Conversation { emails, .. } = move open
         s.closed_emails.append_move(move emails.list)
@@ -231,6 +231,7 @@ fn State.close_open_item(mut s: State) {
         s.closed_emails.append_move(move texts.list)
     }
     s.is_replying = false
+    s.menu = .None
 }
 
 /// Shows a page from its start.
@@ -238,7 +239,6 @@ pub fn State.go_to(mut s: State, page: Page) {
     s.page = page
     s.filters.account_id = .None
     s.filters.bundle = .None
-    s.menu = .None
     s.form = Form {}
     s.new_account = NewAccount {}
     s.settings.token_for = ""

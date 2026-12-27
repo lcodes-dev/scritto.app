@@ -47,12 +47,6 @@ pub fn State.show_note(mut s: State, detail: Option<core.NoteDetail>) {
     else { s.open_note = OpenNote.new(s.look.colors, note.clone()) }
 }
 
-/// Goes back to the list that the conversation or the work item was opened from.
-pub fn State.close_conversation(mut s: State) {
-    s.close_open_item()
-    s.menu = .None
-}
-
 /// Shows a conversation, or what is new in the open one. The emails that look the same keep their place and selection.
 pub fn State.show_conversation(mut s: State, data: ConversationData) {
     let open = Conversation.of(data)
@@ -164,8 +158,6 @@ pub fn State.show_work_item_problem(mut s: State, problem: str) {
     item.problem = problem.clone()
     s.show_work_item(item)
 }
-
-pub fn State.close_work_item(mut s: State) { s.close_open_item() }
 
 /// The comment was sent.
 pub fn State.clear_comment(mut s: State) {

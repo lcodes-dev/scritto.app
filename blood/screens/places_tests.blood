@@ -51,3 +51,11 @@ test "Escape closes the one thing on top" {
     s.go_back()
     assert s.open_note.detail.note_id == ""
 }
+
+test "the Merge menu closes with the pull request that was merged" {
+    let s = window_of(.Today)
+    s.work_item = .Some(WorkItemPage.new(s.look.colors, core.WorkItem.default()))
+    s.menu = .Merge
+    s.close_open_item()
+    assert s.work_item is .None && s.menu == .None
+}

@@ -82,7 +82,7 @@ fn Desk.read_settings(d: Desk, mut s: screens.State) needs { Reading } fails { n
 fn Desk.read_conversation(mut d: Desk, mut s: screens.State, id: str) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
     let now = d.now()
     let screen = core.read_conversation_screen(d.reader, d.profile.vault, id, .None, now)? ?? {
-        s.close_conversation()
+        s.close_open_item()
         return
     }
     let was_open = s.conversation is .Some(open) && open.data.screen.conversation_id == id

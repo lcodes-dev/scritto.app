@@ -124,8 +124,8 @@ fn Desk.act(mut d: Desk, action: screens.Action, mut s: screens.State) needs { C
     }
     let _ = d.perform(does, mut s)?
     match action {
-        .ArchiveConversation(id) | .MoveToInbox(id) | .MoveToSpam(id) | .MoveToTrash(id) | .NotSpam(id) => if s.conversation is .Some(open) && open.data.screen.conversation_id == id { s.close_conversation() }
-        .BlockSender(_) | .BlockDomain(_) | .AllowSender(_) => if s.page == .NewSenders && s.conversation is .None { s.senders_decided += 1 } else if !(action is .AllowSender(_)) { s.close_conversation() }
+        .ArchiveConversation(id) | .MoveToInbox(id) | .MoveToSpam(id) | .MoveToTrash(id) | .NotSpam(id) => if s.conversation is .Some(open) && open.data.screen.conversation_id == id { s.close_open_item() }
+        .BlockSender(_) | .BlockDomain(_) | .AllowSender(_) => if s.page == .NewSenders && s.conversation is .None { s.senders_decided += 1 } else if !(action is .AllowSender(_)) { s.close_open_item() }
         _ => {}
     }
 }
@@ -163,7 +163,7 @@ fn Desk.add_typed(mut d: Desk, typed: str, kind: screens.CaptureKind, opens: boo
 
 /// Opens it with its newest email and the unread ones open, which are then read.
 fn Desk.open_conversation(mut d: Desk, id: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
-    s.close_conversation()
+    s.close_open_item()
     d.read_conversation(mut s, id)?
     let _ = d.perform(.OpenConversation(id.clone()), mut s)?
 }
@@ -194,7 +194,7 @@ fn Desk.open_note(d: Desk, id: str, mut s: screens.State) needs { Reading } fail
 fn Desk.open_work_item(mut d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError } {
     let .Some(todo) = core.read_todo_detail(d.profile.db, id, d.now())? else { return }
     let .Some(link) = todo.imported else { return }
-    s.close_conversation()
+    s.close_open_item()
     s.show_work_item(core.WorkItem { todo_id: id.clone(), service: link.service.clone(), title: todo.title.clone(), problem: "Reading it…", is_open: !todo.is_done, ..core.WorkItem.default() })
     d.errands.push(.ReadWorkItem(id.clone()))
 }
@@ -280,7 +280,7 @@ fn closes_the_menu(what: screens.ConversationMsg) -> bool {
 
 fn Desk.perform_and_close(mut d: Desk, action: core.UserAction, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
     let _ = d.perform(action, mut s)?
-    s.close_conversation()
+    s.close_open_item()
 }
 
 fn Desk.put_off(mut d: Desk, conversation: str, until: core.LaterChoice, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
