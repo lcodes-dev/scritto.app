@@ -43,9 +43,12 @@ func (camera *referenceCamera) saveDemoData(name string) {
 	if folder == "" || camera.look != "light" {
 		return
 	}
+	filters := store.filters.Peek()
+	// The Blood app reads the view as a choice, which has to be a known one.
+	filters.View = core.InboxViewInbox
 	shown := map[string]any{
 		"page": store.page.Peek(), "licence": store.licence.Peek(), "sidebar": store.sidebar.Peek(),
-		"filters": store.filters.Peek(), "confirmation": store.confirmation.Peek(),
+		"filters": filters, "confirmation": store.confirmation.Peek(),
 	}
 	if camera.typed != "" {
 		suggestions, err := camera.scritto.SuggestFilters(camera.typed)

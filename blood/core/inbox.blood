@@ -4,7 +4,7 @@ namespace core
 @derive(Copy, Eq, std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub enum InboxView {
-    @std.Json(rename: "") @std.Default(default) Inbox
+    @std.Default(default) Inbox
     /// Conversations put off until later, soonest first.
     Later
     /// All the mail (but the trash and spam) of the account in `account`, or of every account, newest first, by year: also
