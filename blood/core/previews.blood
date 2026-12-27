@@ -72,19 +72,3 @@ fn without_invisible_characters(text: str) -> str {
     }
     out
 }
-
-/// The lines of a text, which end with \n or \r\n; a last line end starts no empty line.
-fn text_lines(text: str) -> Vec<str> {
-    if text == "" { return [] }
-    [std.text.strip_suffix(line, "\r") ?? line.clone() for line in (std.text.strip_suffix(text, "\n") ?? text).split("\n")]
-}
-
-fn first_characters(text: str, most: u64) -> str {
-    let at: u64 = 0
-    let count: u64 = 0
-    while at < text.len() && count < most {
-        at += std.text.decode_char(text, at).len
-        count += 1
-    }
-    text[0..at].clone()
-}

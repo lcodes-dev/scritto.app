@@ -1,0 +1,56 @@
+/// Notes and their to-dos, as the Go app keeps them.
+namespace core
+
+/// The document as Go writes it, with the names of every object in order.
+priv fn sorted_document(node: std.json.Value) -> std.json.Value {
+    if node is .List { items } {
+        let sorted = std.buf.new<std.json.Value>()
+        for i in 0..items.len() { sorted.push(sorted_document(items.get(i))) }
+        return .List { items: sorted }
+    }
+    let .Object { keys, .. } = node else { return node.clone() }
+    let names: Vec<str> = [keys.get(i).clone() for i in 0..keys.len()]
+    names.sort()
+    let sorted = std.json.object()
+    for name in names { sorted.push(name, sorted_document(node.get(name) ?? std.json.Value.Null)) }
+    sorted.finish()
+}
+
+fn note_document(db: native.Database, note_id: str) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, Problem, NotFound, std.json.Bad } {
+    sorted_document(std.json.decode<std.json.Value>(read_note_detail(db, note_id, thursday_morning())?.get()?.document)?).encode()
+}
+
+test "notes and their to-dos are those of the Go app" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        let now = thursday_morning()
+        let report = answers.Report {}
+        for c in answers.read("core/notes")? {
+            let got: Vec<str> = []
+            if c.ask.len() == 2 {
+                db.run("INSERT INTO calendars (id, name, colour, created_at) VALUES ('c', 'C', '', 0) ON CONFLICT DO NOTHING", [])?
+                db.run("INSERT OR REPLACE INTO events (id, calendar_id, uid, title, notes, starts_at, ends_at, updated_at) VALUES ('e', 'c', 'e', ?1, ?2, 0, 0, 0)",
+                    [.Text(c.ask[0].clone()), .Text(c.ask[1].clone())])?
+                let note_ids = [start_note(db, .None, c.ask[1], now)?, start_titled_note(db, c.ask[0], now)?, start_meeting_note(db, "e", now)?, write_note(db, .None, c.ask[0], c.ask[1], now)?]
+                for id in note_ids {
+                    got.push(note_document(db, id)?)
+                    db.run("DELETE FROM notes WHERE id = ?1", [.Text(id.clone())])?
+                }
+            } else {
+                let id = start_note(db, .None, "", now)?
+                for document in c.ask {
+                    save_note(db, id, document, now)?
+                    got.push(std.text.join(db.texts("SELECT title || '|' || note_line || '|' || coalesce(done_at, 'open') FROM todos WHERE note_id = ?1
+                        ORDER BY note_line, rowid", [.Text(id.clone())])?, "\n"))
+                    // One to-do changes outside the note.
+                    db.run("UPDATE todos SET done_at = CASE WHEN done_at IS NULL THEN 1 END WHERE note_id = ?1 AND note_line = 1", [.Text(id.clone())])?
+                    got.push(read_note_detail(db, id, now)?.get()?.title.clone())
+                    got.push(note_document(db, id)?)
+                }
+            }
+            report.compare(c, got)
+        }
+        report.check()?
+    }
+}

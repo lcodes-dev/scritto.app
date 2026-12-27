@@ -166,11 +166,9 @@ fn insert_event(db: native.Database, e: EventRow) needs { native.Sqlite } fails 
                  (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = ?2), unixepoch())", [
         .Text(e.id.clone()), .Text(e.calendar_id.clone()), .Text(if e.uid == "" { "${e.id.lower()}@scritto.app" } else { e.uid.clone() })
         .Text(mailmessage.trimmed(e.title)), .Int(e.span.starts_at), .Int(e.span.ends_at), native.Value.from_bool(e.span.is_all_day)
-        .Text(e.location.clone()), text_or_null(e.from_message_id), text_or_null(e.todo_id)
+        .Text(e.location.clone()), native.Value.from_text(e.from_message_id), native.Value.from_text(e.todo_id)
     ])?
 }
-
-fn text_or_null(text: Option<str>) -> native.Value { match text { .Some(t) => .Text(t.clone()), .None => .Null } }
 
 /// The first calendar that can be changed, one kept on a server before one on this computer.
 fn calendar_for_new_events(db: native.Database) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {

@@ -300,3 +300,97 @@ func TestBloodAnswersInvitations(t *testing.T) {
 	}
 	bloodanswers.Check(t, "core/invitations", answers.cases)
 }
+
+// randomNote is a note of random blocks: some lines are to-dos, some of them the same as in other notes.
+func (answers *answersIn) randomNote() string {
+	random := answers.random
+	text := func() string {
+		return pick(random, "Call Anna", "Send the timeline", "Book the hall", " Pay  rent ", "TODO: confirm the date", "todo:x", "Todo:", "", "Perché <no> & \"sì\"")
+	}
+	var blocks func(depth int) []any
+	blocks = func(depth int) []any {
+		var made []any
+		for range 1 + random.IntN(4) {
+			switch kind := random.IntN(8); {
+			case kind == 0:
+				made = append(made, textBlock("heading", map[string]any{"level": 1 + random.IntN(3)}, text()))
+			case kind == 1:
+				made = append(made, map[string]any{"type": "paragraph", "content": []any{
+					map[string]any{"type": "text", "text": text(), "marks": []any{map[string]any{"type": "bold"}}},
+					map[string]any{"type": "hardBreak"}, map[string]any{"type": "text", "text": text()}}})
+			case kind == 2 && depth < 3:
+				made = append(made, map[string]any{"type": pick(random, "blockquote", "bulletList"), "content": blocks(depth + 1)})
+			case kind <= 5 && depth < 3:
+				var items []any
+				for range 1 + random.IntN(3) {
+					content := []any{textBlock("paragraph", nil, text())}
+					if random.IntN(3) == 0 {
+						content = append(content, blocks(depth+1)...)
+					}
+					items = append(items, map[string]any{"type": "taskItem", "attrs": map[string]any{"checked": random.IntN(2) == 0, "zoom": 1.50}, "content": content})
+				}
+				made = append(made, map[string]any{"type": "taskList", "content": items})
+			default:
+				made = append(made, textBlock(pick(random, "paragraph", "paragraph", "codeBlock"), nil, text()))
+			}
+		}
+		return made
+	}
+	return encodeJSON(map[string]any{"type": "doc", "content": blocks(0)})
+}
+
+func TestBloodAnswersNotes(t *testing.T) {
+	answers := newAnswers(9)
+	database := newTestDatabase(t)
+	now := thursdayMorning(t)
+	for range 60 {
+		noteID := must[string](t)(startNote(database, nil, "", now))
+		ask, answer := []string{}, []any{}
+		for range 4 {
+			document := answers.randomNote()
+			ask = append(ask, document)
+			if err := saveNote(database, noteID, document, now); err != nil {
+				t.Fatal(err)
+			}
+			answer = append(answer, strings.Join(must[[]string](t)(queryStrings(database,
+				`SELECT title || '|' || note_line || '|' || coalesce(done_at, 'open') FROM todos WHERE note_id = ?1 ORDER BY note_line, rowid`, noteID)), "\n"))
+			// One to-do changes outside the note.
+			mustExec(t, database, "UPDATE todos SET done_at = CASE WHEN done_at IS NULL THEN 1 END WHERE note_id = ?1 AND note_line = 1", noteID)
+			detail := must[*NoteDetail](t)(readNoteDetail(database, noteID, now))
+			answer = append(answer, detail.Title, detail.Document)
+		}
+		answers.add(ask, answer...)
+	}
+	for range 40 {
+		title, passage := pick(answers.random, "Plans", " Two  words ", ""), pick(answers.random, "", "One\n\n Two \n\n\n\n", "a\nb")
+		mustExec(t, database, "INSERT INTO calendars (id, name, colour, created_at) VALUES ('c', 'C', '', 0) ON CONFLICT DO NOTHING")
+		mustExec(t, database, "INSERT OR REPLACE INTO events (id, calendar_id, uid, title, notes, starts_at, ends_at, updated_at) VALUES ('e', 'c', 'e', ?1, ?2, 0, 0, 0)", title, passage)
+		var documents []any
+		for _, noteID := range []string{must[string](t)(startNote(database, nil, passage, now)), must[string](t)(startTitledNote(database, title, now)),
+			must[string](t)(startMeetingNote(database, "e", now)), must[string](t)(writeNote(database, nil, title, passage, now))} {
+			documents = append(documents, must[*NoteDetail](t)(readNoteDetail(database, noteID, now)).Document)
+			mustExec(t, database, "DELETE FROM notes WHERE id = ?1", noteID)
+		}
+		answers.add([]string{title, passage}, documents...)
+	}
+	bloodanswers.Check(t, "core/notes", answers.cases)
+}
+
+func TestBloodAnswersTypedTodos(t *testing.T) {
+	answers := newAnswers(10)
+	database := newTestDatabase(t)
+	now := thursdayMorning(t)
+	for _, name := range []string{"Work", "Climbing", "Èlite"} {
+		must[string](t)(addTodoList(database, name, nil))
+	}
+	for range 300 {
+		var words []string
+		for range 1 + answers.random.IntN(6) {
+			words = append(words, pick(answers.random, "call", "Anna", "#wo", "#climb", "#", "#new", "#èl", "#école", "tomorrow", "friday", "next week", "today", "10", "#WORK", "B2B"))
+		}
+		typed := strings.Join(words, " ")
+		todo := must[TypedTodo](t)(readTypedTodo(database, typed, now))
+		answers.add([]string{typed}, screenText(t, todo), wordsToSearchFor(todo.Title))
+	}
+	bloodanswers.Check(t, "core/typed_todos", answers.cases)
+}

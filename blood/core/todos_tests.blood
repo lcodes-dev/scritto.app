@@ -1,0 +1,65 @@
+/// The tests of go/core/todos_test.go that "screens are those of the Go app" doesn't cover.
+namespace core
+
+test "typed days and lists are taken out of the title as in the Go app" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        for name in ["Work", "Climbing", "Èlite"] { let _ = add_todo_list(db, name, .None)? }
+        let report = answers.Report {}
+        for c in answers.read("core/typed_todos")? {
+            let todo = read_typed_todo(db, c.ask[0], thursday_morning())?
+            report.compare(c, [std.json.encode(todo), words_to_search_for(todo.title)])
+        }
+        report.check()?
+    }
+}
+
+test "a to-do keeps its list, steps and reminder" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        let now = thursday_morning()
+        let id = add_todo(db, NewTodo { typed: "Send the invoices tomorrow #studio" }, now)?
+        // The list exists now, and is used again.
+        let _ = add_todo(db, NewTodo { typed: "Water the plants #stu" }, now)?
+        assert db.texts("SELECT name || ' ' || colour FROM todo_lists", [])? == ["Studio #2f6bff"]
+        add_step(db, id, "Download the invoice")?
+        add_step(db, id, "Zip and send")?
+        let detail = read_todo_detail(db, id, now)?.get()?
+        assert [s.title.clone() for s in detail.steps] == ["Download the invoice", "Zip and send"]
+        set_step_done(db, detail.steps[0].step_id, true)?
+        save_todo(db, id, TodoChanges {
+            title: " Send the November invoices "
+            notes: "Figma is missing"
+            due_on: detail.due_on.clone()
+            remind_at: .Some(detail.remind_choices[0].at)
+            list_id: detail.list_id.clone()
+        })?
+        let saved = read_todo_detail(db, id, now)?.get()?
+        assert saved.title == "Send the November invoices"
+        assert saved.list_name == "Studio"
+        assert saved.due_label == "Tomorrow"
+        assert saved.remind_label == "09:00"
+        assert saved.steps_done == 1
+        remove_step(db, detail.steps[1].step_id)?
+        remove_todo_list(db, detail.list_id.get()?)?
+        assert read_todo_detail(db, id, now)?.get()?.steps.len() == 1
+        assert read_todo_screen(db, .None, now)?.open_count == 2
+    }
+}
+
+test "replying ticks off the to-dos made from the conversation" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        add_test_account(db)?
+        add_test_message(db, "plans", "Anna Ferri", "anna@example.com", "Plans", 0)?
+        let now = thursday_morning()
+        let _ = add_todo(db, NewTodo { typed: "Answer Anna", from_message_id: .Some("plans") }, now)?
+        let _ = add_todo_with_time(db, "Call mum", now.unix + 3600, .None, now)?
+        tick_off_todos_for_reply(db, "plans", now)?
+        assert db.texts("SELECT title FROM todos WHERE done_at IS NULL", [])? == ["Call mum"]
+        assert db.texts("SELECT due_on FROM todos WHERE remind_at IS NOT NULL", [])? == ["2026-12-03"]
+    }
+}

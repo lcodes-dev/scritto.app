@@ -71,7 +71,7 @@ fn read_notes_screen(db: native.Database, search: str, now: Now) -> NotesScreen 
 }
 
 /// None when the note is gone.
-fn read_note_detail(db: native.Database, note_id: str, now: Now) -> Option<NoteDetail> needs { native.Sqlite } fails { native.SqlError, std.json.Bad } {
+fn read_note_detail(db: native.Database, note_id: str, now: Now) -> Option<NoteDetail> needs { native.Sqlite } fails { native.SqlError, Problem } {
     let id = [native.Value.Text(note_id.clone())]
     let .Some(row) = db.first("SELECT document, title, message_id, updated_at FROM notes WHERE id = ?1 AND deleted_at IS NULL", id)? else { return .None }
     let done_lines = db.all("SELECT note_line, done_at IS NOT NULL FROM todos WHERE note_id = ?1 AND deleted_at IS NULL", id) { todo =>
@@ -80,7 +80,7 @@ fn read_note_detail(db: native.Database, note_id: str, now: Now) -> Option<NoteD
     .Some(NoteDetail {
         note_id: note_id.clone()
         title: row.text(1)
-        document: ticked_as_todos(std.json.decode<std.json.Value>(row.text(0))?, done_lines, mut []).encode()
+        document: ticked_as_todos(read_document(row.text(0))?, done_lines, mut []).encode()
         email: match row.optional_text(2) { .Some(message_id) => read_source_email(db, message_id, now)?, .None => .None }
         events: read_events_of_the_note(db, note_id, now)?
         call_has_ended: db.int("SELECT EXISTS (SELECT 1 FROM notes JOIN events ON events.id = notes.event_id
@@ -91,9 +91,9 @@ fn read_note_detail(db: native.Database, note_id: str, now: Now) -> Option<NoteD
 
 /// Starts a note, about an email when given one: its subject is the title, and a passage of it the person picked is quoted
 /// under it. Returns the note's id.
-fn start_note(db: native.Database, from_message_id: Option<str>, passage: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+fn start_note(db: native.Database, from_message_id: Option<str>, passage: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let subject = match from_message_id { .Some(id) => db.text("SELECT subject FROM messages WHERE id = ?1", [.Text(id.clone())])?, .None => "" }
-    let blocks = [NoteBlock.heading(1, subject)]
+    let blocks: Vec<NoteBlock> = [NoteBlock.heading(1, subject)]
     for paragraph in passage.split("\n\n") {
         let text = mailmessage.trimmed(paragraph)
         if text != "" { blocks.push(NoteBlock { r#type: "blockquote", content: .Some([NoteBlock.paragraph(text)]) }) }
@@ -103,7 +103,7 @@ fn start_note(db: native.Database, from_message_id: Option<str>, passage: str, n
 }
 
 /// Starts a note with a title. Returns its id.
-fn start_titled_note(db: native.Database, title: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+fn start_titled_note(db: native.Database, title: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     insert_note(db, .None, [NoteBlock.heading(1, title), NoteBlock.paragraph("")], now)?
 }
 
@@ -113,8 +113,8 @@ fn start_meeting_note(db: native.Database, event_id: str, now: Now) -> str needs
     let earlier = db.text("SELECT id FROM notes WHERE event_id = ?1 AND deleted_at IS NULL", [.Text(event_id.clone())])?
     if earlier != "" { return earlier }
     let .Some(event) = db.first("SELECT title, notes, from_message_id FROM events WHERE id = ?1", [.Text(event_id.clone())])? else { fail Problem { text: "This event is gone." } }
-    let blocks = [NoteBlock.heading(1, event.text(0))]
-    let agenda = [NoteBlock.paragraph(line) for line in text_lines(event.text(1)) if mailmessage.trimmed(line) != ""]
+    let blocks: Vec<NoteBlock> = [NoteBlock.heading(1, event.text(0))]
+    let agenda = [NoteBlock.paragraph(mailmessage.trimmed(line)) for line in text_lines(event.text(1)) if mailmessage.trimmed(line) != ""]
     if !agenda.is_empty() {
         blocks.push(NoteBlock.heading(2, "Agenda"))
         blocks.append_cloned(agenda)
@@ -123,19 +123,19 @@ fn start_meeting_note(db: native.Database, event_id: str, now: Now) -> str needs
     let item = NoteBlock { r#type: "taskItem", attrs: .Some(NoteBlockAttributes { checked: .Some(false) }), content: .Some([NoteBlock.paragraph("")]) }
     blocks.push(NoteBlock { r#type: "taskList", content: .Some([item]) })
     let id = insert_note(db, event.optional_text(2), blocks, now)?
-    let _ = db.run("UPDATE notes SET event_id = ?2 WHERE id = ?1", [.Text(id.clone()), .Text(event_id.clone())])?
+    db.run("UPDATE notes SET event_id = ?2 WHERE id = ?1", [.Text(id.clone()), .Text(event_id.clone())])?
     id
 }
 
 /// Adds a note an AI app wrote: its title, then one paragraph per line of text. Returns its id.
-fn write_note(db: native.Database, from_message_id: Option<str>, title: str, text: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
-    let blocks = [NoteBlock.heading(1, title)]
+fn write_note(db: native.Database, from_message_id: Option<str>, title: str, text: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let blocks: Vec<NoteBlock> = [NoteBlock.heading(1, title)]
     for line in text_lines(text) { blocks.push(NoteBlock.paragraph(std.text.trim_end(line))) }
     insert_note(db, from_message_id, blocks, now)?
 }
 
 /// A piece of a new note.
-@derive(std.Json, Clone)
+@derive(std.Json)
 struct NoteBlock {
     r#type: str
     @std.Json(omit_empty: true) attrs: Option<NoteBlockAttributes> = .None
@@ -143,35 +143,34 @@ struct NoteBlock {
     @std.Json(omit_empty: true) content: Option<Vec<NoteBlock>> = .None
 }
 
-@derive(std.Json, Clone)
+@derive(std.Json)
 struct NoteBlockAttributes {
     @std.Json(omit_empty: true) level: Option<i64> = .None
     @std.Json(omit_empty: true) checked: Option<bool> = .None
 }
 
 priv fn NoteBlock.paragraph(text: str) -> NoteBlock {
-    let shown = mailmessage.trimmed(text)
-    NoteBlock { r#type: "paragraph", content: if shown == "" { .None } else { .Some([NoteBlock { r#type: "text", text: .Some(shown) }]) } }
+    NoteBlock { r#type: "paragraph", content: if text == "" { .None } else { .Some([NoteBlock { r#type: "text", text: .Some(text.clone()) }]) } }
 }
 priv fn NoteBlock.heading(level: i64, text: str) -> NoteBlock {
-    NoteBlock { r#type: "heading", attrs: .Some(NoteBlockAttributes { level: .Some(level) }), ..NoteBlock.paragraph(text) }
+    NoteBlock { r#type: "heading", attrs: .Some(NoteBlockAttributes { level: .Some(level) }), ..NoteBlock.paragraph(mailmessage.trimmed(text)) }
 }
 
-priv fn insert_note(db: native.Database, from_message_id: Option<str>, blocks: Vec<NoteBlock>, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+priv fn insert_note(db: native.Database, from_message_id: Option<str>, blocks: Vec<NoteBlock>, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let id = Ids.next()
-    let _ = db.run("INSERT INTO notes (id, document, message_id, created_at, updated_at) VALUES (?1, '{}', ?2, ?3, ?3)",
-        [.Text(id.clone()), text_or_null(from_message_id), .Int(now.unix)])?
+    db.run("INSERT INTO notes (id, document, message_id, created_at, updated_at) VALUES (?1, '{}', ?2, ?3, ?3)",
+        [.Text(id.clone()), native.Value.from_text(from_message_id), .Int(now.unix)])?
     save_note(db, id, std.json.encode(NoteBlock { r#type: "doc", content: .Some(blocks.clone()) }), now)?
     id
 }
 
 /// Keeps the document, and makes the note's to-dos match its to-do lines.
-fn save_note(db: native.Database, note_id: str, document: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, std.json.Bad } {
-    let parsed = std.json.decode<std.json.Value>(document)?
+fn save_note(db: native.Database, note_id: str, document: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let parsed = read_document(document)?
     let lines: Vec<str> = []
     add_lines_of_text(parsed, mut lines)
     let titles = [mailmessage.trimmed(line) for line in lines if mailmessage.trimmed(line) != ""]
-    let _ = db.run("UPDATE notes SET document = ?2, title = ?3, text = ?4, updated_at = ?5 WHERE id = ?1", [
+    db.run("UPDATE notes SET document = ?2, title = ?3, text = ?4, updated_at = ?5 WHERE id = ?1", [
         .Text(note_id.clone()), .Text(document.clone()), .Text(titles.get_cloned(0) ?? "New note"), .Text(std.text.join(lines, "\n")), .Int(now.unix)
     ])?
     let todo_lines: Vec<TodoLine> = []
@@ -199,17 +198,17 @@ priv fn make_todos_match_lines(db: native.Database, note_id: str, lines: [TodoLi
         let place = todo_of_line[i] ?? todos.find_index({ todo => !todo.is_kept }) ?? todos.len()
         let done_at: native.Value = if line.is_ticked == .Some(true) { .Int(now.unix) } else { .Null }
         if place == todos.len() {
-            let _ = db.run("INSERT INTO todos (id, title, from_message_id, note_id, note_line, done_at, created_at)
+            db.run("INSERT INTO todos (id, title, from_message_id, note_id, note_line, done_at, created_at)
                  VALUES (?1, ?2, (SELECT message_id FROM notes WHERE id = ?3), ?3, ?4, ?5, ?6)",
                 [.Text(Ids.next()), .Text(line.title.clone()), .Text(note_id.clone()), .Int(i.to_i64()), done_at, .Int(now.unix)])?
             continue
         }
         todos[place].is_kept = true
         let id = native.Value.Text(todos[place].id.clone())
-        let _ = db.run("UPDATE todos SET title = ?2, note_line = ?3 WHERE id = ?1", [id.clone(), .Text(line.title.clone()), .Int(i.to_i64())])?
-        if line.is_ticked == .Some(!todos[place].is_done) { let _ = db.run("UPDATE todos SET done_at = ?2 WHERE id = ?1", [id, done_at])? }
+        db.run("UPDATE todos SET title = ?2, note_line = ?3 WHERE id = ?1", [id.clone(), .Text(line.title.clone()), .Int(i.to_i64())])?
+        if line.is_ticked == .Some(!todos[place].is_done) { db.run("UPDATE todos SET done_at = ?2 WHERE id = ?1", [id, done_at])? }
     }
-    for todo in todos { if !todo.is_kept { let _ = db.run("DELETE FROM todos WHERE id = ?1", [.Text(todo.id.clone())])? } }
+    for todo in todos { if !todo.is_kept { db.run("DELETE FROM todos WHERE id = ?1", [.Text(todo.id.clone())])? } }
 }
 
 /// A checklist item, or a line starting with "TODO:", which has no box to tick.
@@ -259,9 +258,13 @@ priv fn with_field(object: std.json.Value, name: str, value: std.json.Value) -> 
     changed.finish()
 }
 
+priv fn read_document(text: str) -> std.json.Value fails { Problem } {
+    try { std.json.decode<std.json.Value>(text)? } catch { std.json.Bad { .. } => fail Problem { text: "This note can't be read." } }
+}
+
 priv fn children_of(node: std.json.Value) -> Vec<std.json.Value> {
     let children: Vec<std.json.Value> = []
-    if node.get_view("content") is .Some(content) { while content.at_view(children.len()) is .Some(child) { children.push(child.clone()) } }
+    if node.get_view("content") is .Some(content) { while content.at_view(children.len()) is .Some(child) { children.push(child.to_owned()) } }
     children
 }
 

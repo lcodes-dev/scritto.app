@@ -171,6 +171,7 @@ fn keep_sent_email(db: native.Database, vault: str, sent: EmailToSend, move raw:
     if sent.follow_up_after_days > 0 {
         db.run("INSERT INTO follow_ups (message_id, due_at) VALUES (?1, ?2)", [.Text(message.clone()), .Int(now.unix + sent.follow_up_after_days * DAY)])?
     }
+    tick_off_todos_for_reply(db, message, now)?
     discard_draft(db, sent.draft)?
     message
 }
