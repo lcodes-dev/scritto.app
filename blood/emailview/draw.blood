@@ -1,0 +1,79 @@
+/// Draws an email in a page.
+namespace emailview
+
+pub fn color_of(c: emailpage.Color) -> ui.Color { ui.Color.srgb(c.r, c.g, c.b, c.a) }
+
+/// The email, as wide and as high as its page. `under` draws what goes behind its text. For the pointer, call `on_input`
+/// right after it, with `pointer_of`.
+@inline
+pub fn draw<Msg>(mut v: ui.View<Msg>, key: str, s: Shown, colors: Colors, under: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { w: .Fixed { pt: s.page.width }, h: .Fixed { pt: s.page.height } }) { mut v =>
+        for box in s.drawing.boxes {
+            let _ = v.paint_rect(ui.PaintRect {
+                at: on_pixels(box.x, box.y, box.width, box.height), fill: color_of(box.fill), radius: box.radius
+                border_w: box.border, border_color: color_of(box.border_color)
+            })
+        }
+        under(mut v)
+        for r in s.selected { fill(mut v, r, colors.selection) }
+        for p in s.drawing.pictures {
+            if p.is_missing && p.width > 2.0 && p.height > 2.0 { draw_missing(s, mut v, p, colors.line) }
+        }
+        for i in 0..s.drawing.texts.len() { draw_text(s, mut v, s.drawing.texts[i], s.letters[i], s.fits[i]) }
+        for i in 0..s.drawing.pictures.len() {
+            let p = s.drawing.pictures[i]
+            if p.is_missing || s.images[i].is_none() { continue }
+            v.row("picture$i", ui.Box {
+                w: .Fixed { pt: p.x + p.width }, h: .Fixed { pt: p.y + p.height }
+                pad: ui.Insets { left: p.x, top: p.y, right: 0.0, bottom: 0.0 }
+            }) { mut v => v.image("image", ui.Size { w: p.width, h: p.height }, s.images[i]) }
+        }
+    }
+}
+
+pub fn fill<Msg>(mut v: ui.View<Msg>, r: emailpage.Rect, color: ui.Color) {
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: r.x, y: r.y, w: r.width, h: r.height }, fill: color })
+}
+
+priv fn on_pixel(v: f32) -> f32 { (v * 2.0 + 0.5).floor() / 2.0 }
+
+/// A box with sharp edges on a screen with two pixels for each point.
+priv fn on_pixels(x: f32, y: f32, width: f32, height: f32) -> ui.Rect {
+    let left = on_pixel(x)
+    let top = on_pixel(y)
+    ui.Rect { x: left, y: top, w: std.num.max(on_pixel(x + width) - left, 0.5), h: std.num.max(on_pixel(y + height) - top, 0.5) }
+}
+
+priv fn draw_text<Msg>(s: Shown, mut v: ui.View<Msg>, t: emailpage.DrawnText, letters: [f32], fit: (f32, f32)) {
+    let words = s.page.text(t.start, t.end)
+    let font = ui.Font.sized(t.font.size, s.faces.face(t.font))
+    let y = t.y - fit.0
+    let color = color_of(t.color)
+    if t.spaced == 0.0 {
+        let _ = v.paint_text(words, ui.PaintText { at: ui.Rect { x: t.x, y, w: t.width + 8.0, h: fit.1 }, color, font })
+        return
+    }
+    let at: u64 = 0
+    for x in letters {
+        let next = std.text.next_grapheme(words, at)
+        let letter: str = words[at..next].clone()
+        let _ = v.paint_text(letter, ui.PaintText { at: ui.Rect { x, y, w: 2.0 * t.font.size, h: fit.1 }, color, font })
+        at = next
+    }
+}
+
+/// A missing picture is a small outlined sign with its description, or the outline of its place.
+priv fn draw_missing<Msg>(s: Shown, mut v: ui.View<Msg>, p: emailpage.DrawnPicture, line: ui.Color) {
+    let has_words = p.alt != ""
+    let size = if has_words { ui.Size { w: 12.0, h: 10.0 } } else { ui.Size { w: p.width, h: p.height } }
+    let top = if has_words { (std.num.min(p.height, 21.6) - 10.0) / 2.0 } else { 0.0 }
+    let _ = v.paint_rect(ui.PaintRect {
+        at: ui.Rect { x: p.x + 0.5, y: p.y + top, w: size.w - 1.0, h: size.h }, fill: ui.Color.clear(), radius: 2.0, border_w: 1.0, border_color: line
+    })
+    if has_words {
+        let _ = v.paint_text(p.alt, ui.PaintText {
+            at: ui.Rect { x: p.x + 16.0, y: p.y + 2.5, w: std.num.max(p.width - 16.0, 1.0) + 8.0, h: 16.0 }, color: color_of(p.color)
+            font: ui.Font.sized(p.font.size, s.faces.face(p.font))
+        })
+    }
+}

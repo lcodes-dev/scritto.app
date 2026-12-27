@@ -1,0 +1,32 @@
+/// Which of the window's fonts an email's text is drawn with.
+namespace emailview
+
+/// How far a font's letters reach above and below the line they stand on, and the height of an "x", for each point of
+/// its size.
+@derive(Copy)
+pub struct Reach { pub ascent: f32, pub descent: f32, pub x_height: f32 }
+
+/// The faces of the text's font, regular, medium, semibold, bold and extra bold, and of the font for code, regular and
+/// bold. The slanted ones follow in the same order.
+@derive(Copy)
+pub struct Faces {
+    pub text: [u8; 10], pub code: [u8; 4]
+    pub text_reach: Reach, pub code_reach: Reach
+}
+
+fn Faces.face(faces: Faces, font: emailpage.Font) -> u8 {
+    if font.mono { return faces.code[if font.weight >= 600 { 1u64 } else { 0 } + if font.italic { 2u64 } else { 0 }] }
+    let weight: u64 = if font.weight < 450 { 0 } else if font.weight < 550 { 1 } else if font.weight < 650 { 2 } else if font.weight < 750 { 3 } else { 4 }
+    faces.text[weight + if font.italic { 5 } else { 0 }]
+}
+
+fn Faces.reach(faces: Faces, font: emailpage.Font) -> Reach { if font.mono { faces.code_reach } else { faces.text_reach } }
+
+/// Measures with the window's own text, so that what is measured is what is drawn.
+layer InWindow(sh: view ui.Window, faces: Faces): emailpage.Measure needs { ui.WindowHost } {
+    fn width(text: str, font: emailpage.Font) -> f32 { sh.measure_text(text, font.size, faces.face(font), "") }
+    fn heights(font: emailpage.Font) -> emailpage.FontHeights {
+        let r = faces.reach(font)
+        emailpage.FontHeights { ascent: r.ascent * font.size, descent: r.descent * font.size, x_height: r.x_height * font.size }
+    }
+}

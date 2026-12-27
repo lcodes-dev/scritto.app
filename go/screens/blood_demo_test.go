@@ -58,6 +58,9 @@ func (camera *referenceCamera) saveDemoData(name string) {
 	if place := store.previousPlace(); place != nil {
 		shown["previousPlace"] = place.name
 	}
+	if conversation := shownConversation(); conversation != nil {
+		shown["conversation"] = camera.demoConversation(conversation)
+	}
 	switch store.page.Peek() {
 	case newSendersPage:
 		today := store.today.Peek()
@@ -90,6 +93,31 @@ func (camera *referenceCamera) saveDemoData(name string) {
 	}
 	if err := os.WriteFile(filepath.Join(area, name+".json"), append(data, '\n'), 0o644); err != nil {
 		camera.t.Fatal(err)
+	}
+}
+
+// demoConversation is an open conversation: what the core gives for it, and what is open and found in it.
+func (camera *referenceCamera) demoConversation(conversation *core.ConversationScreen) map[string]any {
+	read := []core.ShownMessage{}
+	dimmed := []string{}
+	for _, message := range conversation.Messages {
+		if shownMessage, ok := readMessages.Peek()[message.MessageID]; ok {
+			shownMessage.LinkedPassages = linkedPassages.Peek()[message.MessageID]
+			read = append(read, shownMessage)
+		}
+		if !matchesFilters(message) {
+			dimmed = append(dimmed, message.MessageID)
+		}
+	}
+	senders, err := camera.scritto.ReadReplySenders(conversation.ShownMessage.MessageID)
+	camera.try(err)
+	todos, err := camera.scritto.ReadTodoScreen(nil)
+	camera.try(err)
+	return map[string]any{
+		"screen": *conversation, "read": read, "openIds": openMessageIDs.Peek(), "withAddresses": messagesWithAddresses.Peek(), "dimmed": dimmed,
+		"findText": conversationFind.Peek().text, "findTags": conversationFind.Peek().tags, "suggestions": conversationFindSuggestions(camera.typed),
+		"replySenders": senders, "dayChoices": todos.DayChoices,
+		"laterChoices": camera.scritto.ReadLaterChoices(""), "typedLaterChoices": camera.scritto.ReadLaterChoices(camera.typed),
 	}
 }
 

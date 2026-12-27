@@ -1,0 +1,182 @@
+/// An email in a window. Opening, resizing and answering the pointer need the window, to measure text, so they happen
+/// between frames. `draw` only draws.
+namespace emailview
+
+/// The colors around the email's own.
+@derive(Copy)
+pub struct Colors { pub selection: ui.Color, pub line: ui.Color }
+
+/// What the pointer did, in points from the email's top left corner.
+@derive(Copy, Eq)
+pub enum Pointer { Press { x: f32, y: f32 }, Drag { x: f32, y: f32 }, Release { x: f32, y: f32 } }
+
+/// What a click on the email asks for.
+@derive(Eq)
+pub enum Asked { Nothing, OpenLink(str) }
+
+pub struct Shown {
+    pub email: emailpage.Email
+    pub page: emailpage.Page
+    pub drawing: emailpage.Drawing = emailpage.Drawing {}
+    priv faces: Faces
+    priv theme: emailpage.Theme
+    /// The uploaded pictures, in the order of the drawing's.
+    priv images: Vec<ui.ImageId> = []
+    /// Where each letter of the drawing's spaced texts starts, by the text's place in the drawing.
+    priv letters: Vec<Vec<f32>> = []
+    /// For each text of the drawing, how much higher than the page says `ui` has to start it, and how high it is there.
+    /// The page rounds the height of a font to a point, as Chromium does, and `ui` rounds it up to a pixel.
+    priv fits: Vec<(f32, f32)> = []
+    priv selected: Vec<emailpage.Rect> = []
+    priv from: Option<emailpage.Spot> = .None
+    priv to: Option<emailpage.Spot> = .None
+    priv is_pressed: bool = false
+}
+
+/// Opens an email that `emailpage` made safe to show. `words` are searched words in small letters.
+pub fn Shown.open(safe_html: str, words: [str], width: f32, quote_open: bool, faces: Faces, theme: emailpage.Theme, mut sh: ui.Window) -> Shown needs { ui.WindowHost } {
+    let email = emailpage.Email.open(safe_html, words)
+    let page = { provide { InWindow(sh, faces) } { emailpage.Page.new(mut email, width, quote_open) } }
+    let shown = Shown { email: move email, page: move page, faces, theme }
+    shown.redraw(mut sh)
+    move shown
+}
+
+/// Lays the email out for another width.
+pub fn Shown.resize(mut s: Shown, width: f32, mut sh: ui.Window) needs { ui.WindowHost } {
+    if width == s.page.width { return }
+    let faces = s.faces
+    let quote_open = s.page.is_quote_open()
+    provide { InWindow(sh, faces) } { s.page = emailpage.Page.new(mut s.email, width, quote_open) }
+    s.redraw(mut sh)
+    s.show_selection(sh)
+}
+
+/// Releases the pictures, before the email is forgotten.
+pub fn Shown.close(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
+    for image in s.images { if !image.is_none() { sh.release_image(image) } }
+    s.images = []
+}
+
+/// Makes the drawing again, with its pictures.
+priv fn Shown.redraw(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
+    s.drawing = s.page.draw(s.email, s.theme)
+    s.close(mut sh)
+    for p in s.drawing.pictures { s.images.push(uploaded(p, mut sh)) }
+    s.fits = [s.fit_of(t.font, sh) for t in s.drawing.texts]
+    s.letters = [s.places_of_letters(t, sh) for t in s.drawing.texts]
+}
+
+priv fn Shown.fit_of(s: Shown, font: emailpage.Font, sh: ui.Window) -> (f32, f32) needs { ui.WindowHost } {
+    let ascent = (s.faces.reach(font).ascent * font.size + 0.5).floor()
+    match sh.font_metrics(font.size, s.faces.face(font)) {
+        .Some(m) => (m.leading / 2.0 + m.ascent - ascent, m.ascent + m.descent + m.leading)
+        .None => (0.0, 1.3 * font.size)
+    }
+}
+
+priv fn Shown.places_of_letters(s: Shown, t: emailpage.DrawnText, sh: ui.Window) -> Vec<f32> needs { ui.WindowHost } {
+    let places: Vec<f32> = []
+    if t.spaced == 0.0 { return places }
+    let words = s.page.text(t.start, t.end)
+    let x = t.x
+    let at: u64 = 0
+    while at < words.len() {
+        let next = std.text.next_grapheme(words, at)
+        places.push(x)
+        x += sh.measure_text(words[at..next], t.font.size, s.faces.face(t.font), "") + t.spaced
+        at = next
+    }
+    places
+}
+
+priv fn uploaded(p: emailpage.DrawnPicture, mut sh: ui.Window) -> ui.ImageId needs { ui.WindowHost } {
+    if p.is_missing { return ui.ImageId.none() }
+    let .Some(data) = emailpage.data_of(p.address, 20_000_000) else { return ui.ImageId.none() }
+    try {
+        let picture = image.decode(data, image.Caps.default())?
+        sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64())
+    } catch { _ => ui.ImageId.none() }
+}
+
+// Selecting and clicking.
+
+/// The pointer's part of an input event on the email, if it has one.
+pub fn pointer_of(e: ui.InputEvent) -> Option<Pointer> {
+    match e.kind {
+        .Down { button: _, clicks: _ } => .Some(.Press { x: e.x, y: e.y })
+        .Move => .Some(.Drag { x: e.x, y: e.y })
+        .Up { button: _ } => .Some(.Release { x: e.x, y: e.y })
+        _ => .None
+    }
+}
+
+/// Selects text, or follows a click: it opens and folds the quote, and gives a link's address back.
+pub fn Shown.answer(mut s: Shown, pointer: Pointer, mut sh: ui.Window) -> Asked needs { ui.WindowHost } {
+    match pointer {
+        .Press { x, y } => {
+            s.from = s.spot_at(x, y, sh)
+            s.to = s.from
+            s.is_pressed = true
+        }
+        .Drag { x, y } => {
+            if !s.is_pressed { return .Nothing }
+            s.to = s.spot_at(x, y, sh)
+        }
+        .Release { x, y } => {
+            s.is_pressed = false
+            if s.to == s.from { return s.click(x, y, mut sh) }
+        }
+    }
+    s.show_selection(sh)
+    .Nothing
+}
+
+priv fn Shown.spot_at(s: Shown, x: f32, y: f32, sh: ui.Window) -> Option<emailpage.Spot> needs { ui.WindowHost } {
+    let faces = s.faces
+    provide { InWindow(sh, faces) } { s.page.spot_at(x, y) }
+}
+
+priv fn Shown.click(mut s: Shown, x: f32, y: f32, mut sh: ui.Window) -> Asked needs { ui.WindowHost } {
+    s.unselect()
+    if s.page.is_quote_button(s.email, x, y) {
+        let open = !s.page.is_quote_open()
+        let faces = s.faces
+        provide { InWindow(sh, faces) } { s.page = emailpage.Page.new(mut s.email, s.page.width, open) }
+        s.redraw(mut sh)
+        return .Nothing
+    }
+    match s.page.link_at(s.email, x, y) {
+        .Some(address) => .OpenLink(address)
+        .None => .Nothing
+    }
+}
+
+pub fn Shown.unselect(mut s: Shown) {
+    s.from = .None
+    s.to = .None
+    s.selected = []
+}
+
+priv fn Shown.show_selection(mut s: Shown, sh: ui.Window) needs { ui.WindowHost } {
+    s.selected = []
+    if s.from is .Some(from) && s.to is .Some(to) { s.selected = s.places_between(from, to, sh) }
+}
+
+priv fn Shown.places_between(s: Shown, from: emailpage.Spot, to: emailpage.Spot, sh: ui.Window) -> Vec<emailpage.Rect> needs { ui.WindowHost } {
+    let faces = s.faces
+    provide { InWindow(sh, faces) } { s.page.highlight(from, to) }
+}
+
+/// The selected text, or "".
+pub fn Shown.selected_text(s: Shown) -> str {
+    if s.from is .Some(from) && s.to is .Some(to) { s.page.selected_text(from, to) } else { "" }
+}
+
+/// Where a passage is in the email, a rectangle for each line. None when the email doesn't have it.
+pub fn Shown.places_of(s: Shown, passage: str, sh: ui.Window) -> Vec<emailpage.Rect> needs { ui.WindowHost } {
+    match s.page.find(passage) {
+        .Some((from, to)) => s.places_between(from, to, sh)
+        .None => []
+    }
+}

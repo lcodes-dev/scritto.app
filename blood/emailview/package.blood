@@ -1,0 +1,10 @@
+/// Puts an email that `emailpage` laid out in a window: its text, pictures, selection and links.
+Package {
+    name: "emailview"
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "emailpage" }
+        Dep { name: "image", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}
