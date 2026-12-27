@@ -35,7 +35,7 @@ pub struct RuleRow {
     pub then: str
 }
 
-fn read_rule_rows(db: native.Database) -> Vec<RuleRow> needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_rule_rows(db: native.Database) -> Vec<RuleRow> needs { native.Sqlite } fails { native.SqlError } {
     let rows: Vec<RuleRow> = []
     for row in db.rows("SELECT id, field, contains, action FROM rules ORDER BY created_at, id", [])? {
         rows.push(RuleRow {
@@ -48,7 +48,7 @@ fn read_rule_rows(db: native.Database) -> Vec<RuleRow> needs { native.Sqlite } f
 }
 
 /// Adds the rule and runs it on the inbox. Returns how many emails it changed.
-fn add_rule(db: native.Database, new_rule: Rule) -> i64 needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn add_rule(db: native.Database, new_rule: Rule) -> i64 needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let field = name_of(RULE_FIELDS, new_rule.field)
     let contains = mailmessage.trimmed(new_rule.contains).lower()
     if contains == "" { fail Problem { text: "Type what the ${field.lower()} should contain." } }
@@ -63,7 +63,7 @@ fn add_rule(db: native.Database, new_rule: Rule) -> i64 needs { native.Sqlite, I
     changed
 }
 
-fn remove_rule(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM rules WHERE id = ?1", [.Text(id.clone())])? }
+pub fn remove_rule(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM rules WHERE id = ?1", [.Text(id.clone())])? }
 
 /// Runs every rule on a message that just arrived in the inbox.
 fn run_rules_on(db: native.Database, message: str) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {

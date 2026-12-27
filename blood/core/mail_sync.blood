@@ -13,14 +13,14 @@ const MESSAGES_PER_FETCH: u64 = 25
 const MOST_ATTEMPTS_PER_CHANGE: i64 = 5
 
 /// What the loops work on.
-struct Profile {
-    db: native.Database
+pub struct Profile {
+    pub db: native.Database
     /// The folder of the messages as they came.
-    vault: str
-    here: Zone
+    pub vault: str
+    pub here: Zone
 }
 
-fn Profile.now(profile: Profile) -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: profile.here.clone() } }
+pub fn Profile.now(profile: Profile) -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: profile.here.clone() } }
 
 /// What a pass needs.
 struct AccountSync {

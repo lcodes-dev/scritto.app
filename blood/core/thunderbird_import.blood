@@ -11,7 +11,7 @@ const THUNDERBIRD_PROFILES: [str; 4] = [
 ]
 
 /// Returns how many messages were added. What came in before a problem stays.
-fn import_from_thunderbird(db: native.Database, vault: str, home: str) -> u64 needs { MailStore, News } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn import_from_thunderbird(db: native.Database, vault: str, home: str) -> u64 needs { MailStore, News } fails { native.SqlError, std.sys.IoError, Problem } {
     let files: Vec<str> = []
     for profile in thunderbird_profiles(home) { find_mbox_files("$profile/Mail/Local Folders", mut files) }
     if files.is_empty() { fail Problem { text: "Thunderbird has no mail in Local Folders on this computer." } }

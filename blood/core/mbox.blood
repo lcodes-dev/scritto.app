@@ -3,7 +3,7 @@
 namespace core
 
 /// Writes the account's mail to "<its address>.mbox" in `folder` and returns the file's path. Trashed mail is left out.
-fn export_as_mbox(db: native.Database, vault: str, account: str, folder: str) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn export_as_mbox(db: native.Database, vault: str, account: str, folder: str) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem } {
     let path = "$folder/${read_mail_server(db, account)?.email_address}.mbox"
     let messages = db.all("SELECT sender_address, received_at, raw_message_file FROM messages WHERE account_id = ?1 AND mailbox != 'trash' ORDER BY received_at", [.Text(account.clone())]) {
         row => (row.text(0), row.int(1), row.text(2))

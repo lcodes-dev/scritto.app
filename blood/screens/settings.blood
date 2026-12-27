@@ -240,7 +240,7 @@ fn account_row(mut v: ui.View<Msg>, s: State, ix: u64) {
     }
 }
 
-fn account_menu(mut v: ui.View<Msg>, look: Look, account: SidebarAccount, ix: u64) {
+fn account_menu(mut v: ui.View<Msg>, look: Look, account: core.SidebarAccount, ix: u64) {
     let id = account.account_id
     menu(mut v, look, "menu", MenuPlace { width: 220.0, down: 32.0, is_to_left: true }) { mut v =>
         if account.sign_in != "" {

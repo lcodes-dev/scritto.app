@@ -145,7 +145,7 @@ priv fn read_stored_messages(db: native.Database, condition: str, id: str) -> Ve
 
 /// Shows `shown_message`, or the newest message without it. Trashed messages are left out, unless the whole conversation is
 /// in the trash.
-fn read_conversation_screen(db: native.Database, vault: str, conversation: str, shown_message: Option<str>, now: Now) -> Option<ConversationScreen>
+pub fn read_conversation_screen(db: native.Database, vault: str, conversation: str, shown_message: Option<str>, now: Now) -> Option<ConversationScreen>
     needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem }
 {
     let stored = read_stored_messages(db, "conversation_id = ?1", conversation)?
@@ -185,7 +185,7 @@ priv fn StoredMessage.folded(m: StoredMessage, vault: str, is_shown: bool, now: 
 }
 
 /// One message as it shows open, whichever conversation it is in.
-fn read_message(db: native.Database, vault: str, id: str, now: Now) -> Option<ShownMessage> needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn read_message(db: native.Database, vault: str, id: str, now: Now) -> Option<ShownMessage> needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem } {
     let stored = read_stored_messages(db, "messages.id = ?1", id)?
     if stored.is_empty() { .None } else { .Some(stored[0].opened(db, vault, now)?) }
 }

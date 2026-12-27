@@ -1,10 +1,10 @@
 /// The outbox loop: sends each email whose wait for Undo is over, at most once. From go/core/sending.go.
 namespace core
 
-bundle Sending = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, mailmessage.Boundaries, News }
+pub bundle Sending = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, mailmessage.Boundaries, News }
 
 /// The loop provides `http.Call`, which can't be shared between tasks.
-bundle SendingNow = { Sending, http.Call }
+pub bundle SendingNow = { Sending, http.Call }
 
 /// Until the task is cancelled.
 fn keep_sending_outbox(profile: Profile) needs { Sending } {

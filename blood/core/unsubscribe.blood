@@ -9,7 +9,7 @@ pub struct UnsubscribeResult {
 }
 
 /// Leaves the list that the conversation's newest email came from.
-fn unsubscribe(profile: Profile, conversation: str, now: Now) -> UnsubscribeResult needs { MailStore, PublicWeb, News, std.sys.Clock } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn unsubscribe(profile: Profile, conversation: str, now: Now) -> UnsubscribeResult needs { MailStore, PublicWeb, News, std.sys.Clock } fails { native.SqlError, std.sys.IoError, Problem } {
     let email = read_newest_list_email(profile.db, conversation)?
     let unknown = Problem { text: "This email doesn't say how to unsubscribe." }
     let message = mailmessage.parse(read_raw_message(profile.db, profile.vault, email.message)?) ?? fail unknown

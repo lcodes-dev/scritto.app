@@ -55,7 +55,7 @@ pub layer KeptEmails.InMemory: KeptEmails {
 }
 
 /// What reading saved emails and the database needs.
-bundle SavedMail = { native.Sqlite, native.Iconv, std.sys.Fs, KeptEmails }
+pub bundle SavedMail = { native.Sqlite, native.Iconv, std.sys.Fs, KeptEmails }
 
 fn read_saved_email(vault: str, file: str) -> SavedEmail needs { native.Iconv, std.sys.Fs, KeptEmails } fails { std.sys.IoError, Problem } {
     if KeptEmails.find(file) is .Some(email) { return email }

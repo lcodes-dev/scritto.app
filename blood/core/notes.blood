@@ -45,7 +45,7 @@ pub struct NoteDetail {
 }
 
 /// The notes with these words in them, the last changed first.
-fn read_notes_screen(db: native.Database, search: str, now: Now) -> NotesScreen needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_notes_screen(db: native.Database, search: str, now: Now) -> NotesScreen needs { native.Sqlite } fails { native.SqlError } {
     let rows = db.rows("SELECT notes.id, notes.title, notes.text, coalesce(messages.sender_name, ''), notes.updated_at,
                 (SELECT count(*) FROM todos WHERE note_id = notes.id AND deleted_at IS NULL AND done_at IS NOT NULL),
                 (SELECT count(*) FROM todos WHERE note_id = notes.id AND deleted_at IS NULL)
@@ -71,7 +71,7 @@ fn read_notes_screen(db: native.Database, search: str, now: Now) -> NotesScreen 
 }
 
 /// None when the note is gone.
-fn read_note_detail(db: native.Database, note_id: str, now: Now) -> Option<NoteDetail> needs { native.Sqlite } fails { native.SqlError, Problem } {
+pub fn read_note_detail(db: native.Database, note_id: str, now: Now) -> Option<NoteDetail> needs { native.Sqlite } fails { native.SqlError, Problem } {
     let id = [native.Value.Text(note_id.clone())]
     let .Some(row) = db.first("SELECT document, title, message_id, updated_at FROM notes WHERE id = ?1 AND deleted_at IS NULL", id)? else { return .None }
     let done_lines = db.all("SELECT note_line, done_at IS NOT NULL FROM todos WHERE note_id = ?1 AND deleted_at IS NULL", id) { todo =>
@@ -91,7 +91,7 @@ fn read_note_detail(db: native.Database, note_id: str, now: Now) -> Option<NoteD
 
 /// Starts a note, about an email when given one: its subject is the title, and a passage of it the person picked is quoted
 /// under it. Returns the note's id.
-fn start_note(db: native.Database, from_message_id: Option<str>, passage: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn start_note(db: native.Database, from_message_id: Option<str>, passage: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let subject = match from_message_id { .Some(id) => db.text("SELECT subject FROM messages WHERE id = ?1", [.Text(id.clone())])?, .None => "" }
     let blocks: Vec<NoteBlock> = [NoteBlock.heading(1, subject)]
     for paragraph in passage.split("\n\n") {
@@ -103,13 +103,13 @@ fn start_note(db: native.Database, from_message_id: Option<str>, passage: str, n
 }
 
 /// Starts a note with a title. Returns its id.
-fn start_titled_note(db: native.Database, title: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn start_titled_note(db: native.Database, title: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     insert_note(db, .None, [NoteBlock.heading(1, title), NoteBlock.paragraph("")], now)?
 }
 
 /// Starts notes for a call, linked to its event and the email it came from: its title, then its agenda from the invite's
 /// notes, then a checklist to fill in. An earlier note for it is reused. Returns the note's id.
-fn start_meeting_note(db: native.Database, event_id: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn start_meeting_note(db: native.Database, event_id: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let earlier = db.text("SELECT id FROM notes WHERE event_id = ?1 AND deleted_at IS NULL", [.Text(event_id.clone())])?
     if earlier != "" { return earlier }
     let .Some(event) = db.first("SELECT title, notes, from_message_id FROM events WHERE id = ?1", [.Text(event_id.clone())])? else { fail Problem { text: "This event is gone." } }
@@ -165,7 +165,7 @@ priv fn insert_note(db: native.Database, from_message_id: Option<str>, blocks: V
 }
 
 /// Keeps the document, and makes the note's to-dos match its to-do lines.
-fn save_note(db: native.Database, note_id: str, document: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn save_note(db: native.Database, note_id: str, document: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let parsed = read_document(document)?
     let lines: Vec<str> = []
     add_lines_of_text(parsed, mut lines)

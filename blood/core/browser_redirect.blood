@@ -10,7 +10,7 @@ pub shareable service SignInPages {
 }
 
 /// What signing in in the browser takes.
-bundle BrowserSignIn = { SignInPages, connection.Traffic, std.sys.Random, std.tasks.Tasks, http.Call }
+pub bundle BrowserSignIn = { SignInPages, connection.Traffic, std.sys.Random, std.tasks.Tasks, http.Call }
 
 priv const SECONDS_TO_SIGN_IN: i64 = 600
 /// Browsers also open connections that never ask anything.

@@ -61,16 +61,16 @@ pub struct State {
     /// The page before this one, when the back arrow shows.
     pub previous_place: str = ""
     pub menu: Menu = .None
-    pub licence: LicenceScreen
-    pub sidebar: SidebarScreen
+    pub licence: core.LicenceScreen
+    pub sidebar: core.SidebarScreen
     pub today: core.TodayScreen
     pub senders_decided: u64 = 0
     pub inbox: core.InboxScreen
-    pub filters: InboxFilters
+    pub filters: core.InboxFilters
     pub archived_account: Option<str> = .None
     pub filter: SearchField
     pub hint: Hint = Hint {}
-    pub toast: Option<ActionResult> = .None
+    pub toast: Option<core.ActionResult> = .None
     pub palette: CommandPalette
     pub today_date: std.time.Date
     /// The text of the open menu's field.
@@ -330,7 +330,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .Typed(name, change) => type_in_writing(mut s.writing, name, change)
         .InNote(change) => change_text(mut s.open_note.text, change, mut cmds)
         .InEmail(change) => change_text(mut s.writing.text, change, mut cmds)
-        .WriteEmail => s.write(DraftScreen { sender_address_id: s.writing.draft.sender_address_id.clone(), sender_choices: s.writing.draft.sender_choices.clone(), ..DraftScreen.default() })
+        .WriteEmail => s.write(core.DraftScreen { sender_address_id: s.writing.draft.sender_address_id.clone(), sender_choices: s.writing.draft.sender_choices.clone(), ..core.DraftScreen.default() })
         .Write(.Pick(place)) => s.asks.push(.Pick(place))
         .Write(.Discard) if s.page == .Composer => s.page = s.page_before_writing
         .Write(change) => {
@@ -450,10 +450,10 @@ pub fn give_files(mut s: State, place: FilePlace, files: Vec<(str, Vec<u8>)>) {
     }
 }
 
-pub fn show_attached(mut s: State, move file: DraftAttachment) { s.writing.draft.attachments.push(move file) }
+pub fn show_attached(mut s: State, move file: core.DraftAttachment) { s.writing.draft.attachments.push(move file) }
 
 /// Opens the composer with an email.
-pub fn State.write(mut s: State, move draft: DraftScreen) {
+pub fn State.write(mut s: State, move draft: core.DraftScreen) {
     if s.page != .Composer { s.page_before_writing = s.page }
     s.writing = Writing.new(s.look.colors, move draft, COMPOSER_TEXT_HEIGHT)
     s.menu = .None

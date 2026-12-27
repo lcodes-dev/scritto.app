@@ -16,12 +16,12 @@ fn question_menu(mut v: ui.View<Msg>, look: Look, width: f32, question: str, abo
     }
 }
 
-fn merge_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, merge: MergeChoice) {
+fn merge_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, merge: core.MergeChoice) {
     let c = look.colors
     let quiet = Ink { size: 12.5, color: c.muted_foreground }
     question_menu(mut v, look, 380.0, merge.question, { mut v =>
         v.row("commits", ui.Box {}) { mut v =>
-            words(mut v, "count", "${counted(merge.commits, "commit")} from ", quiet)
+            words(mut v, "count", "${counted(merge.commits.to_u64(), "commit")} from ", quiet)
             words(mut v, "branch", merge.branch, Ink { color: c.foreground, face: MEDIUM, ..quiet })
             words(mut v, "end", ".", quiet)
         }
@@ -51,7 +51,7 @@ fn method_name(method: str) -> str {
 }
 
 /// Which step completes an issue, in a Jira workflow with more than one way to Done.
-fn jira_step_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, choice: JiraStepChoice) {
+fn jira_step_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, choice: core.JiraStepChoice) {
     let c = look.colors
     let box = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
     question_menu(mut v, look, 330.0, "Which step completes issues in ${choice.project}?", { mut v =>

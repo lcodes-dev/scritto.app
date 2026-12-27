@@ -3,7 +3,7 @@
 namespace screens
 
 pub struct WorkItemPage {
-    pub item: WorkItem
+    pub item: core.WorkItem
     pub comment: richtextview.Field
     /// The entries' texts, by their place in the item.
     pub texts: OpenEmails = OpenEmails {}
@@ -11,7 +11,7 @@ pub struct WorkItemPage {
     pub method: str = ""
     pub deletes_branch: bool = false
     /// The ways to Done that a Jira workflow has, the chosen one, and whether to remember it.
-    pub step_choice: Option<JiraStepChoice> = .None
+    pub step_choice: Option<core.JiraStepChoice> = .None
     pub step_id: str = ""
     pub remembers_step: bool = true
 }
@@ -28,7 +28,7 @@ const WORK_ITEM_SIDE: f32 = 32.0
 const ENTRY_SIDE: f32 = 20.0
 const ENTRY_INDENT: f32 = 44.0
 
-pub fn WorkItemPage.new(c: Palette, move item: WorkItem) -> WorkItemPage {
+pub fn WorkItemPage.new(c: Palette, move item: core.WorkItem) -> WorkItemPage {
     let comment = plain_text(c, c.card, "", 13.5, 20.0 / 13.5, REGULAR)
     comment.placeholder = "Comment on ${item.label}…"
     let page = WorkItemPage { item: move item, comment: move comment }
@@ -39,11 +39,11 @@ pub fn WorkItemPage.new(c: Palette, move item: WorkItem) -> WorkItemPage {
     page
 }
 
-fn offers_to_delete_branch(merge: MergeChoice) -> bool { merge.can_delete_branch && !merge.deletes_branch_itself }
+fn offers_to_delete_branch(merge: core.MergeChoice) -> bool { merge.can_delete_branch && !merge.deletes_branch_itself }
 
 fn WorkItemPage.has_comment(p: WorkItemPage) -> bool { richtext.plain_text(p.comment.editor.paragraphs).trim() != "" }
 
-fn comment_label(item: WorkItem) -> str { if item.is_saved_copy { "Comment when online" } else { "Comment" } }
+fn comment_label(item: core.WorkItem) -> str { if item.is_saved_copy { "Comment when online" } else { "Comment" } }
 
 /// Changes what the window can change by itself. The rest waits for the core.
 fn WorkItemPage.on(mut p: WorkItemPage, move msg: WorkItemMsg) {
@@ -139,7 +139,7 @@ fn work_item_header(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
 }
 
 /// A button that changes the item on its service, or a faded one while that isn't possible.
-fn service_button(mut v: ui.View<Msg>, look: Look, item: WorkItem, can_act: bool, label: str, icon_name: str, move msg: Msg) {
+fn service_button(mut v: ui.View<Msg>, look: Look, item: core.WorkItem, can_act: bool, label: str, icon_name: str, move msg: Msg) {
     if can_act {
         button(mut v, look, label, label, ButtonParts { icon: icon_name.clone(), name: "$label it on ${item.service_name}", is_on_page: true }, move msg)
         return
@@ -153,7 +153,7 @@ fn service_button(mut v: ui.View<Msg>, look: Look, item: WorkItem, can_act: bool
     v.describe_image(if item.is_saved_copy { "$label: can't do this while ${item.service_name} can't be reached" } else { "$label: sign in to ${item.service_name} again to do this from Scritto" })
 }
 
-fn saved_copy_bar(mut v: ui.View<Msg>, look: Look, item: WorkItem) {
+fn saved_copy_bar(mut v: ui.View<Msg>, look: Look, item: core.WorkItem) {
     let c = look.colors
     let style = bordered(mut v, c.warn_soft, tint(c.warn_soft, c.warn.with_alpha(0.3)), RADIUS)
     v.row("saved copy", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
@@ -164,7 +164,7 @@ fn saved_copy_bar(mut v: ui.View<Msg>, look: Look, item: WorkItem) {
 }
 
 /// What is known about the item, each on its own chip.
-fn fact_chips(mut v: ui.View<Msg>, look: Look, facts: [WorkItemFact], room: f32) {
+fn fact_chips(mut v: ui.View<Msg>, look: Look, facts: [core.WorkItemFact], room: f32) {
     let c = look.colors
     let widths: Vec<f32> = [(26.0 + (if fact.icon == "dot" { 7.0 } else { 13.0 }) + v.measure_text(fact.text, ui.Font.sized(12.5, REGULAR))) for fact in facts]
     let style = v.style(ui.Style { bg: .Some(c.muted), radius: 13.0 })
@@ -212,23 +212,23 @@ fn work_item_entry(mut v: ui.View<Msg>, s: State, open: WorkItemPage, ix: u64) {
 }
 
 /// "Approved", beside a review.
-fn review_chip(mut v: ui.View<Msg>, c: Palette, entry: WorkItemEntry) {
+fn review_chip(mut v: ui.View<Msg>, c: Palette, entry: core.WorkItemEntry) {
     let is_bad = entry.review_tone == "bad"
     let style = v.style(ui.Style { bg: .Some(if is_bad { tint(c.card, c.destructive.with_alpha(0.1)) } else { c.ok_soft }), radius: 6.0 })
     v.row("review", ui.Box { w: .Hug, pad: ui.Insets.xy(8.0, 2.0), style }) { mut v => words(mut v, "text", entry.review, Ink { size: 12.0, color: if is_bad { c.destructive } else { c.ok }, face: MEDIUM }) }
 }
 
-fn changes_bar(mut v: ui.View<Msg>, look: Look, changes: PullRequestChanges) {
+fn changes_bar(mut v: ui.View<Msg>, look: Look, changes: core.PullRequestChanges) {
     let c = look.colors
     let style = v.style(ui.Style { bg: .Some(c.muted), radius: CARD_RADIUS - 4.0 })
     let ink = Ink { size: 13.0, color: c.muted_foreground }
     v.row("changes", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0), style }) { mut v =>
         icon(mut v, look, "icon", "code", 15.0, c.muted_foreground)
         v.row("words", ui.Box {}) { mut v =>
-            words(mut v, "files", "${counted(changes.files, "file")} changed · ", ink)
+            words(mut v, "files", "${counted(changes.files.to_u64(), "file")} changed · ", ink)
             words(mut v, "added", "+${changes.added}", Ink { color: c.ok, ..ink })
             words(mut v, "removed", " −${changes.removed}", Ink { color: c.destructive, ..ink })
-            words(mut v, "comments", " · ${counted(changes.code_comments, "comment")} on the code", ink)
+            words(mut v, "comments", " · ${counted(changes.code_comments.to_u64(), "comment")} on the code", ink)
         }
         v.row("see", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
             words(mut v, "text", "See the changes on GitHub", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
@@ -259,7 +259,7 @@ fn comment_box(mut v: ui.View<Msg>, s: State, open: WorkItemPage, pane: ui.Id) {
 }
 
 /// The first sign-ins to Linear could only read.
-fn sign_in_again_bar(mut v: ui.View<Msg>, look: Look, item: WorkItem) {
+fn sign_in_again_bar(mut v: ui.View<Msg>, look: Look, item: core.WorkItem) {
     let c = look.colors
     let style = v.style(ui.Style { bg: .Some(c.muted), radius: CARD_RADIUS - 4.0 })
     v.row("sign in", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 14.0), style }) { mut v =>

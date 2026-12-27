@@ -2,7 +2,7 @@
 /// reached. Comments, Close, Merge and Complete go to the service at once. From go/core/work_items.go.
 namespace core
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct WorkItem {
     pub todo_id: str = ""
@@ -38,7 +38,7 @@ pub struct WorkItem {
     pub saved_at_label: str = ""
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct WorkItemFact {
     pub icon: str
     pub text: str
@@ -46,7 +46,7 @@ pub struct WorkItemFact {
     pub tone: str = ""
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct WorkItemEntry {
     pub author: str
@@ -62,7 +62,7 @@ pub struct WorkItemEntry {
     pub is_waiting: bool = false
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct PullRequestChanges {
     pub files: i64
@@ -73,7 +73,7 @@ pub struct PullRequestChanges {
 }
 
 /// What the Merge popover says and offers.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct MergeChoice {
     /// "Merge kiko-shop#234 into main?"
@@ -91,13 +91,13 @@ pub struct MergeChoice {
 }
 
 /// Asked when an issue's workflow has more than one way to Done.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct JiraStepChoice {
     pub project: str
     pub steps: Vec<JiraStep>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct JiraStep {
     pub id: str
     pub name: str
@@ -132,7 +132,7 @@ fn read_imported_todo(db: native.Database, todo_id: str) -> ImportedTodo needs {
 pub fn has_its_own_page(service: str) -> bool { service != "todoist" }
 
 /// Reads the item from its service, or gives the saved copy when the service can't be reached.
-fn read_work_item(db: native.Database, todo_id: str, now: Now) -> WorkItem
+pub fn read_work_item(db: native.Database, todo_id: str, now: Now) -> WorkItem
     needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem }
 {
     let imported = read_imported_todo(db, todo_id)?
@@ -205,7 +205,7 @@ fn sort_entries_by_time(mut entries: Vec<WorkItemEntry>) {
 }
 
 /// Sends the comment, or keeps it until the service can be reached.
-fn comment_on_work_item(db: native.Database, todo_id: str, body: str, now: Now)
+pub fn comment_on_work_item(db: native.Database, todo_id: str, body: str, now: Now)
     needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem }
 {
     let comment = mailmessage.trimmed(body)
@@ -257,7 +257,7 @@ fn send_waiting_comments(db: native.Database, api: ServiceApi, connection_id: st
 }
 
 /// Closes a GitHub issue or pull request, and ticks off its to-do.
-fn close_work_item(db: native.Database, todo_id: str, now: Now) needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable } {
+pub fn close_work_item(db: native.Database, todo_id: str, now: Now) needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable } {
     let imported = read_imported_todo(db, todo_id)?
     let api = writing_api(db, imported.connection, now)?
     let _ = api.send(.Patch, GithubItem.at(imported.address)?.issue_path(), json_object([("state", "closed")]))?
@@ -265,7 +265,7 @@ fn close_work_item(db: native.Database, todo_id: str, now: Now) needs { native.S
 }
 
 /// Merges it the way the person chose, and deletes its branch if they asked.
-fn merge_pull_request(db: native.Database, todo_id: str, method: str, deletes_branch: bool, now: Now)
+pub fn merge_pull_request(db: native.Database, todo_id: str, method: str, deletes_branch: bool, now: Now)
     needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let imported = read_imported_todo(db, todo_id)?
@@ -276,7 +276,7 @@ fn merge_pull_request(db: native.Database, todo_id: str, method: str, deletes_br
 
 /// Moves a Linear or Jira issue to done. A Jira workflow with more than one way to Done gives the choice, unless the
 /// step for the project was remembered or is given.
-fn complete_work_item(db: native.Database, todo_id: str, jira_step_id: str, remembers_step: bool, now: Now) -> Option<JiraStepChoice>
+pub fn complete_work_item(db: native.Database, todo_id: str, jira_step_id: str, remembers_step: bool, now: Now) -> Option<JiraStepChoice>
     needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let imported = read_imported_todo(db, todo_id)?

@@ -15,7 +15,7 @@ fn attachment_names(email: mailmessage.Message) -> Vec<str> needs { native.Iconv
 
 /// Saves one attachment, counted as `attachment_names` lists them, in the folder under a name no other file there has.
 /// Returns its path. Saved before and still there: that copy is used, not a new one.
-fn save_attachment(email: mailmessage.Message, index: u64, folder: str) -> str needs { native.Iconv, std.sys.Fs } fails { std.sys.IoError, Problem } {
+pub fn save_attachment(email: mailmessage.Message, index: u64, folder: str) -> str needs { native.Iconv, std.sys.Fs } fails { std.sys.IoError, Problem } {
     let attachments = filed_attachments(email)
     if index >= attachments.len() { fail Problem { text: "This email has no such attachment." } }
     let part = email.parts[attachments[index]]
@@ -27,7 +27,7 @@ fn save_attachment(email: mailmessage.Message, index: u64, folder: str) -> str n
 }
 
 /// Saves every attachment in one zip file in the folder, named after the email's subject, and returns its path.
-fn save_attachments_as_zip(email: mailmessage.Message, folder: str) -> str needs { native.Iconv, std.sys.Fs } fails { std.sys.IoError, Problem } {
+pub fn save_attachments_as_zip(email: mailmessage.Message, folder: str) -> str needs { native.Iconv, std.sys.Fs } fails { std.sys.IoError, Problem } {
     let attachments = filed_attachments(email)
     if attachments.is_empty() { fail Problem { text: "This email has no attachments." } }
     let archive = zip.Archive.new()

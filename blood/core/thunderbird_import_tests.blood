@@ -25,7 +25,7 @@ test "Local Folders come in as an archived account, once, and go out as an mbox"
         let accounts = read_sidebar_screen(mail.db, right_now())?.accounts
         let thunderbird = accounts[accounts.len() - 1].clone()
         assert thunderbird.name == "Thunderbird" && thunderbird.is_archived
-        let archived = InboxFilters { view: .ArchivedAccount, account: .Some(thunderbird.account_id.clone()) }
+        let archived = InboxFilters { view: .ArchivedAccount, account_id: .Some(thunderbird.account_id.clone()) }
         let subjects = [row.subject.clone() for row in read_inbox_screen(mail.db, archived, 0, 10, right_now())?.rows]
         subjects.sort()
         assert subjects == ["Old invoice", "Website quote"]

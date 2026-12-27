@@ -36,7 +36,7 @@ priv fn known_mail_settings(domain: str) -> Option<MailSettings> {
     .Some(MailSettings { imap_host, imap_port: 993, smtp_host, smtp_port })
 }
 
-bundle SettingsSearch = { connection.Internet, DomainRecords, http.Client, std.tasks.Tasks }
+pub bundle SettingsSearch = { connection.Internet, DomainRecords, http.Client, std.tasks.Tasks }
 
 const WAYS_TO_FIND_SETTINGS: u64 = 6
 const LONGEST_SEARCH: i64 = 15
@@ -47,7 +47,7 @@ const TRY_LIMIT: u64 = 5 * connection.SECOND
 /// The providers Scritto knows; else the domain's autoconfig file, Thunderbird's list of providers, the DNS SRV records, the
 /// provider that receives the domain's mail (MX), or the usual names of the domain, whichever comes first in this order.
 /// None when nothing answered.
-fn find_mail_settings(email_address: str) -> Option<MailSettings> needs { SettingsSearch } {
+pub fn find_mail_settings(email_address: str) -> Option<MailSettings> needs { SettingsSearch } {
     let address = mailmessage.trimmed(email_address)
     let domain = domain_of(address)
     if domain == "" || before_at(address) == "" { return .None }
@@ -212,7 +212,7 @@ pub struct MailServerProblems { pub imap: str, pub smtp: str }
 /// Checks the password with the server, then adds the account and returns its id; the loops start syncing it. For "imap"
 /// both servers are checked. An account that is here already, archived or not, gets the new password. The calendar that comes
 /// with an iCloud account is added with `add_calendar_account`.
-fn add_password_account(db: native.Database, new_account: NewPasswordAccount) -> str needs { MailServers, native.Sqlite, Ids, News, http.Call, std.tasks.Tasks }
+pub fn add_password_account(db: native.Database, new_account: NewPasswordAccount) -> str needs { MailServers, native.Sqlite, Ids, News, http.Call, std.tasks.Tasks }
     fails { native.SqlError, Problem, MailServerProblems }
 {
     let server = mail_server_for(new_account)?
@@ -228,7 +228,7 @@ fn add_password_account(db: native.Database, new_account: NewPasswordAccount) ->
 }
 
 /// Checks the new password with the server, keeps it and syncs the account again.
-fn sign_in_again_with_password(db: native.Database, account: str, password: str) needs { MailServers, native.Sqlite, News, http.Call } fails { native.SqlError, Problem } {
+pub fn sign_in_again_with_password(db: native.Database, account: str, password: str) needs { MailServers, native.Sqlite, News, http.Call } fails { native.SqlError, Problem } {
     check_password(read_mail_server(db, account)?, password)?
     keep_new_password(db, account, password)?
 }

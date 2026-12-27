@@ -11,9 +11,9 @@ const FIRST_WAIT_AFTER_PROBLEM: u64 = 30 * connection.SECOND
 const LONGEST_WAIT_AFTER_PROBLEM: u64 = 15 * MINUTE_OF_WAIT
 
 /// What reaching an account's server takes.
-bundle MailServers = { connection.Internet, Secrets, AccessTokens, http.Client }
+pub bundle MailServers = { connection.Internet, Secrets, AccessTokens, http.Client }
 
-bundle AccountLoop = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, News, std.tasks.Tasks }
+pub bundle AccountLoop = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, News, std.tasks.Tasks }
 
 /// Keeps every account in step until the task is cancelled, also those added or resumed later. `started` have a task already.
 fn keep_accounts_in_sync(profile: Profile, started: [str]) needs { AccountLoop } {

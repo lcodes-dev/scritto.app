@@ -1,9 +1,10 @@
 /// Lists of conversations: the inbox, a bundle, Later, spam, searches and all mail. From go/core/inbox.go.
 namespace core
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
 pub enum InboxView {
-    Inbox
+    @std.Json(rename: "") @std.Default(default) Inbox
     /// Conversations put off until later, soonest first.
     Later
     /// All the mail (but the trash and spam) of the account in `account`, or of every account, newest first, by year: also
@@ -12,13 +13,15 @@ pub enum InboxView {
 }
 
 /// What the list shows. The filter chips narrow it down.
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
 pub struct InboxFilters {
     pub view: InboxView = .Inbox
     /// Searches all mail but the trash.
     pub search_text: str = ""
     pub only_unread: bool = false
     pub only_with_attachments: bool = false
-    pub account: Option<str> = .None
+    pub account_id: Option<str> = .None
     /// Conversations with mail from or to any of these addresses.
     pub people: Vec<str> = []
     pub year: Option<i64> = .None
@@ -73,7 +76,7 @@ pub struct InboxRow {
 
 /// Lists conversations, newest first. A conversation shows up when any of its messages is in the inbox (or matches the
 /// search), unless all are in the trash, it is put off until later, or it comes from a blocked sender.
-fn read_inbox_screen(db: native.Database, filters: InboxFilters, first_row_number: i64, row_count: i64, now: Now) -> InboxScreen needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_inbox_screen(db: native.Database, filters: InboxFilters, first_row_number: i64, row_count: i64, now: Now) -> InboxScreen needs { native.Sqlite } fails { native.SqlError } {
     let query = InboxQuery.for_filters(db, filters, now)?
     let where = std.text.join(query.conditions, " AND ")
     let counts = db.rows("SELECT count(*), coalesce(sum(unread_count > 0), 0) FROM conversations WHERE $where", query.values)?
@@ -96,7 +99,7 @@ fn read_inbox_screen(db: native.Database, filters: InboxFilters, first_row_numbe
     }
     if query.is_whole_inbox {
         screen.new_senders = read_new_senders(db, now)?
-        screen.bundles = read_bundle_cards(db, now, filters.account, filters.shows_done)?
+        screen.bundles = read_bundle_cards(db, now, filters.account_id, filters.shows_done)?
         // The unread count is the inbox's, bundles included, as the sidebar's is.
         for card in screen.bundles { screen.unread_conversation_count += card.unread_count }
     }
@@ -198,12 +201,12 @@ priv fn InboxQuery.for_filters(db: native.Database, filters: InboxFilters, now: 
             }
             .ArchivedAccount => {
                 query.add("conversations.has_mail_outside_spam", [])
-                let name = db.first("SELECT display_name FROM accounts WHERE id = ?1 AND archived_at IS NOT NULL", [native.Value.from_text(filters.account)])?
+                let name = db.first("SELECT display_name FROM accounts WHERE id = ?1 AND archived_at IS NOT NULL", [native.Value.from_text(filters.account_id)])?
                 if name is .Some(row) { query.title = row.text(0) }
             }
         }
     }
-    if filters.account is .Some(account) { query.add("conversations.account_id = ?", [.Text(account.clone())]) }
+    if filters.account_id is .Some(account) { query.add("conversations.account_id = ?", [.Text(account.clone())]) }
     if !filters.people.is_empty() {
         let conditions: Vec<str> = []
         let addresses: Vec<native.Value> = []

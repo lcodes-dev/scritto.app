@@ -2,14 +2,14 @@
 namespace screens
 
 pub enum WriteMsg {
-    ChooseSender(str), RemindAfter(u64), ShowCcAndBcc, FoldBelow, DropBelow, Pick(FilePlace), RemoveAttachment(str)
+    ChooseSender(str), RemindAfter(i64), ShowCcAndBcc, FoldBelow, DropBelow, Pick(FilePlace), RemoveAttachment(str)
     Send, Discard, BackToQuickReply, OpenInWindow
     /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
     UseSuggestion(str), DropSuggestion
 }
 
 pub struct Writing {
-    pub draft: DraftScreen
+    pub draft: core.DraftScreen
     pub text: richtextview.Field
     pub to: ui.TextField = ui.TextField {}
     pub cc: ui.TextField = ui.TextField {}
@@ -32,7 +32,7 @@ fn Writing.keep_after_pause(mut w: Writing, changed: bool) {
     if changed { w.changed_at = now } else if w.changed_at > 0 && now - w.changed_at >= TYPING_PAUSE_MS { w.keep() }
 }
 
-pub fn Writing.new(c: Palette, move draft: DraftScreen, height: f32) -> Writing {
+pub fn Writing.new(c: Palette, move draft: core.DraftScreen, height: f32) -> Writing {
     let editor = editor_of(draft)
     editor.select(richtext.Spot {}, richtext.Spot {})
     let text = richtextview.Field.new(move editor, text_look(c, c.card, richtext.Sizes.email(), false), 0.0)
@@ -46,7 +46,7 @@ pub fn Writing.new(c: Palette, move draft: DraftScreen, height: f32) -> Writing 
 }
 
 /// What was written in a draft, without a reply's signature and quote.
-fn editor_of(draft: DraftScreen) -> richtext.Editor {
+fn editor_of(draft: core.DraftScreen) -> richtext.Editor {
     let below = richtext.html_of_quoted(draft.below)
     if draft.body_html != "" && draft.body_html.ends_with(below) { return richtext.Editor.from_html(draft.body_html[0..draft.body_html.len() - below.len()]) }
     let tail = "\n${draft.below}"
@@ -97,7 +97,7 @@ fn type_in_writing(mut w: Writing, name: FieldName, change: ui.FieldChange) {
 }
 
 /// When Overview reminds the person of an email nobody replied to: the days, the choice, and its short form.
-const REMINDERS: [(u64, str, str); 6] = [
+const REMINDERS: [(i64, str, str); 6] = [
     (0, "No reminder", "No follow-up")
     (1, "Remind me tomorrow if nobody replies", "Follow up tomorrow")
     (2, "Remind me in 2 days if nobody replies", "Follow up in 2 days")
@@ -106,12 +106,12 @@ const REMINDERS: [(u64, str, str); 6] = [
     (14, "Remind me in 2 weeks if nobody replies", "Follow up in 2 weeks")
 ]
 
-fn reminder_label(days: u64, is_short: bool) -> str {
+fn reminder_label(days: i64, is_short: bool) -> str {
     for (after, long, short) in REMINDERS { if after == days { return if is_short { short.clone() } else { long.clone() } } }
     ""
 }
 
-fn sender_label(draft: DraftScreen) -> str {
+fn sender_label(draft: core.DraftScreen) -> str {
     for choice in draft.sender_choices { if choice.sender_address_id == draft.sender_address_id { return choice.label.clone() } }
     ""
 }
@@ -160,7 +160,7 @@ fn reminder_menu(mut v: ui.View<Msg>, s: State, is_short: bool) {
 }
 
 /// The files that go out with the email, each with a button to take it off, on as many lines as they need.
-fn attached_files(mut v: ui.View<Msg>, look: Look, files: Vec<DraftAttachment>, room: f32) {
+fn attached_files(mut v: ui.View<Msg>, look: Look, files: Vec<core.DraftAttachment>, room: f32) {
     v.col("files", ui.Box { gap: 6.0 }) { mut v =>
         let i: u64 = 0
         while i < files.len() {
@@ -179,11 +179,11 @@ fn attached_files(mut v: ui.View<Msg>, look: Look, files: Vec<DraftAttachment>, 
     }
 }
 
-fn attached_file_width(mut v: ui.View<Msg>, file: DraftAttachment) -> f32 {
+fn attached_file_width(mut v: ui.View<Msg>, file: core.DraftAttachment) -> f32 {
     v.measure_text(file.file_name, ui.Font.sized(12.5, REGULAR)) + v.measure_text(file.size_label, ui.Font.sized(11.5, REGULAR)) + 9.0 + 18.0 + 20.0 + 3.0 * 6.0 + 3.0
 }
 
-fn attached_file(mut v: ui.View<Msg>, look: Look, file: DraftAttachment, width: f32) {
+fn attached_file(mut v: ui.View<Msg>, look: Look, file: core.DraftAttachment, width: f32) {
     let c = look.colors
     let style = bordered(mut v, c.background, c.border, 6.0)
     v.row(file.attachment_id, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets { left: 9.0, right: 3.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>

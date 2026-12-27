@@ -11,9 +11,9 @@ pub struct DraftingReply { pub conversation_id: str = "", pub app_name: str = ""
 /// An empty reply to the open email.
 fn Conversation.new_reply(open: Conversation, c: Palette) -> Writing {
     let from = open.data.reply_senders
-    let w = Writing.new(c, DraftScreen {
+    let w = Writing.new(c, core.DraftScreen {
         sender_address_id: from.sender_address_id.clone(), sender_choices: from.sender_choices.clone(), below: from.below.clone()
-        replying_to_conversation_id: open.data.screen.conversation_id.clone(), ..DraftScreen.default()
+        replying_to_conversation_id: open.data.screen.conversation_id.clone(), ..core.DraftScreen.default()
     }, REPLY_TEXT_HEIGHT)
     w.text.placeholder = if open.data.screen.suggested_reply is .Some(suggested) { suggested.text.clone() } else { reply_hint(open.data.screen) }
     w

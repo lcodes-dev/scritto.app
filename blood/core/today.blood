@@ -211,7 +211,7 @@ pub struct TodayRow {
     pub sender_logo: Option<str>
 }
 
-fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+pub fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
     let new_senders = read_new_senders(db, now)?
     let screen = TodayScreen {
         greeting: read_greeting(db, now)?

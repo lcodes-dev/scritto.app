@@ -64,7 +64,7 @@ struct Connection {
 /// The demo's connections never sync, and their items can't be changed.
 fn Connection.is_demo(c: Connection) -> bool { c.server_address == "demo" }
 
-fn read_connections_screen(db: native.Database, now: Now) -> ConnectionsScreen needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
+pub fn read_connections_screen(db: native.Database, now: Now) -> ConnectionsScreen needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
     let connected: Vec<ConnectionRow> = []
     let rows = db.rows(
         "SELECT id, service, synced_at, coalesce(sync_problem, ''),
@@ -129,7 +129,7 @@ priv fn NewConnection.address(new: NewConnection) -> str fails { Problem } {
 }
 
 /// Checks the token by importing the open items, then keeps the connection.
-fn add_connection(db: native.Database, new: NewConnection, now: Now)
+pub fn add_connection(db: native.Database, new: NewConnection, now: Now)
     needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let token = mailmessage.trimmed(new.token)
@@ -154,7 +154,7 @@ fn add_connection_with(db: native.Database, new: NewConnection, token: str, secr
 }
 
 /// Gives the connection a new token, once it imports with it, and syncs it.
-fn reconnect_with_token(db: native.Database, id: str, token: str, now: Now)
+pub fn reconnect_with_token(db: native.Database, id: str, token: str, now: Now)
     needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let connection = read_connection(db, id)?
@@ -165,13 +165,13 @@ fn reconnect_with_token(db: native.Database, id: str, token: str, now: Now)
 }
 
 /// Removes the connection and the to-dos it imported.
-fn remove_connection(db: native.Database, id: str) needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
+pub fn remove_connection(db: native.Database, id: str) needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
     db.run("DELETE FROM connections WHERE id = ?1", [.Text(id.clone())])?
     Secrets.remove(id)?
 }
 
 /// Sends what waits and imports the open items again; what went wrong is kept on the connection too.
-fn sync_connection(db: native.Database, id: str, now: Now)
+pub fn sync_connection(db: native.Database, id: str, now: Now)
     needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let connection = read_connection(db, id)?

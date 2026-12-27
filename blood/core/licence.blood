@@ -33,7 +33,7 @@ priv struct Grant {
     until: i64 = 0
 }
 
-fn read_licence_screen(db: native.Database, now: i64, computer: str) -> LicenceScreen needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> LicenceScreen needs { native.Sqlite } fails { native.SqlError } {
     // Turning the clock back doesn't give the trial more days.
     let latest = std.num.max(digits(read_setting(db, "latest_time_seen")? ?? "") ?? 0, now)
     save_setting(db, "latest_time_seen", "$latest")?
@@ -53,7 +53,7 @@ fn read_licence_screen(db: native.Database, now: i64, computer: str) -> LicenceS
 }
 
 /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
-fn enter_licence(db: native.Database, typed: str, computer: str)
+pub fn enter_licence(db: native.Database, typed: str, computer: str)
     needs { native.Sqlite, http.Call, std.sys.Process, std.sys.Env } fails { native.SqlError, Problem }
 {
     let typed = mailmessage.trimmed(typed)
@@ -65,7 +65,7 @@ fn enter_licence(db: native.Database, typed: str, computer: str)
 }
 
 /// Starts the 7-day trial. The server gives each computer one, so after a reinstall the same days come back.
-fn start_trial(db: native.Database, computer: str) needs { native.Sqlite, http.Call } fails { native.SqlError, Problem } {
+pub fn start_trial(db: native.Database, computer: str) needs { native.Sqlite, http.Call } fails { native.SqlError, Problem } {
     keep_licence_code(db, ask_licence_server("start-trial", [("computer", computer.clone())])?, computer)?
 }
 

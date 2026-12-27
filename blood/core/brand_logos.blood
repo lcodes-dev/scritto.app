@@ -23,7 +23,7 @@ const PERSONAL_MAIL_DOMAINS: [str; 26] = [
     "fastmail.com", "aol.com", "gmx.com", "gmx.de", "web.de"
 ]
 
-bundle LogoSearch = { PublicWeb, DomainRecords }
+pub bundle LogoSearch = { PublicWeb, DomainRecords }
 
 /// Looks up the logos of verified senders, each domain once, until the task is cancelled.
 fn keep_looking_up_logos(db: native.Database) needs { LogoSearch, native.Sqlite, News, std.tasks.Tasks } {

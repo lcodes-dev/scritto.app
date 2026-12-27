@@ -46,7 +46,7 @@ pub struct SettingsScreen {
 @std.Json(rename_all: "camelCase")
 pub struct SettingSwitch { pub setting: str, pub name: str, pub detail: str, pub is_on: bool }
 
-fn read_settings_screen(db: native.Database) -> SettingsScreen needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_settings_screen(db: native.Database) -> SettingsScreen needs { native.Sqlite } fails { native.SqlError } {
     let theme = read_setting(db, "theme")? ?? ""
     SettingsScreen {
         switches: [SettingSwitch { setting: s.name.clone(), name: s.title.clone(), detail: s.detail.clone(), is_on: is_setting_on(db, s.name)? } for s in SETTINGS]
@@ -59,7 +59,7 @@ fn read_settings_screen(db: native.Database) -> SettingsScreen needs { native.Sq
     }
 }
 
-fn is_setting_on(db: native.Database, name: str) -> bool needs { native.Sqlite } fails { native.SqlError } {
+pub fn is_setting_on(db: native.Database, name: str) -> bool needs { native.Sqlite } fails { native.SqlError } {
     match read_setting(db, name)? {
         .Some(value) => value == "on"
         .None => std.slice.any(SETTINGS) { s => s.name == name && s.is_on_at_first }
@@ -67,31 +67,31 @@ fn is_setting_on(db: native.Database, name: str) -> bool needs { native.Sqlite }
 }
 
 /// Switching the MCP server on gives it a new key, so an old one stops working.
-fn switch_setting(db: native.Database, name: str, is_on: bool) needs { native.Sqlite, std.sys.Random } fails { native.SqlError, std.os.Errno, Problem } {
+pub fn switch_setting(db: native.Database, name: str, is_on: bool) needs { native.Sqlite, std.sys.Random } fails { native.SqlError, std.os.Errno, Problem } {
     if !std.slice.any(SETTINGS, { s => s.name == name }) { fail Problem { text: "There is no setting called $name." } }
     save_setting(db, name, if is_on { "on" } else { "off" })?
     if name == "mcp" && is_on { save_setting(db, "mcp_key", std.enc.base64_str(std.sys.Random.bytes(24)?, .UrlNoPad))? }
 }
 
-fn choose_look(db: native.Database, theme: str, appearance: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
+pub fn choose_look(db: native.Database, theme: str, appearance: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
     if !has_text(THEMES, theme) { fail Problem { text: "There is no theme called $theme." } }
     if !has_text(APPEARANCES, appearance) { fail Problem { text: "There is no appearance called $appearance." } }
     save_setting(db, "theme", theme)?
     save_setting(db, "appearance", appearance)?
 }
 
-fn choose_app_icon(db: native.Database, icon: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
+pub fn choose_app_icon(db: native.Database, icon: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
     if !has_text(APP_ICONS, icon) { fail Problem { text: "There is no app icon called $icon." } }
     save_setting(db, "app_icon", icon)?
 }
 
 fn has_text(all: [str], text: str) -> bool { std.slice.any(all) { t => t == text } }
 
-fn read_setting(db: native.Database, name: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_setting(db: native.Database, name: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
     match db.first("SELECT value FROM settings WHERE name = ?1", [.Text(name.clone())])? { .Some(row) => row.optional_text(0), .None => .None }
 }
 
-fn save_setting(db: native.Database, name: str, value: str) needs { native.Sqlite } fails { native.SqlError } {
+pub fn save_setting(db: native.Database, name: str, value: str) needs { native.Sqlite } fails { native.SqlError } {
     db.run("INSERT INTO settings (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2", [.Text(name.clone()), .Text(value.clone())])?
 }
 

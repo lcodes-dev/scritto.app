@@ -10,10 +10,12 @@ pub enum NewDraft {
     Mailto(str)
 }
 
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
 pub struct DraftScreen {
     pub draft_id: str
     pub sender_address_id: str
-    pub sender_choices: Vec<Choice>
+    pub sender_choices: Vec<SenderChoice>
     /// "Anna Ferri <anna@example.com>, marco@example.net".
     pub to: str
     pub cc: str
@@ -25,7 +27,7 @@ pub struct DraftScreen {
     /// A reply's signature and quote, at the end of its body after a line break; "" for other emails.
     pub below: str
     /// The conversation of the email it answers, or "".
-    pub replying_to_conversation: str
+    pub replying_to_conversation_id: str
     pub attachments: Vec<DraftAttachment>
     /// Reminds the person when nobody replied after this many days; 0 never.
     pub follow_up_after_days: i64
@@ -33,6 +35,8 @@ pub struct DraftScreen {
     pub send_problem: str
 }
 
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
 pub struct DraftAttachment {
     pub attachment_id: str
     pub file_name: str
@@ -53,7 +57,7 @@ pub struct DraftChanges {
 
 /// Starts a draft and returns its id. Replies and forwards are sent from the address the original was sent to, and quote it
 /// below the signature.
-fn start_draft(db: native.Database, vault: str, new_draft: NewDraft, now: Now) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn start_draft(db: native.Database, vault: str, new_draft: NewDraft, now: Now) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
     match new_draft {
         .Blank => insert_draft(db, FirstDraft { sender: first_account_address(db)? })?
         .Reply { message, to_everyone } => start_reply(db, vault, message, to_everyone, now)?
@@ -137,7 +141,7 @@ priv fn insert_draft(db: native.Database, draft: FirstDraft) -> str needs { nati
 /// An empty line, the signature and the quoted message.
 priv fn below_the_text(signature: str, quote: str) -> str { if signature == "" { "\n$quote" } else { "\n$signature\n\n$quote" } }
 
-fn read_draft_screen(db: native.Database, id: str) -> Option<DraftScreen> needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_draft_screen(db: native.Database, id: str) -> Option<DraftScreen> needs { native.Sqlite } fails { native.SqlError } {
     let draft = db.first("SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body, follow_up_after_days, send_problem, body_html,
              coalesce((SELECT conversation_id FROM messages WHERE messages.id = replying_to_message_id), ''), below
          FROM drafts WHERE id = ?1", [.Text(id.clone())])?
@@ -149,12 +153,12 @@ fn read_draft_screen(db: native.Database, id: str) -> Option<DraftScreen> needs 
     .Some(DraftScreen {
         draft_id: id.clone(), sender_address_id: row.text(0), sender_choices: sender_choices(db)?, to: row.text(1), cc: row.text(2), bcc: row.text(3)
         subject: row.text(4), body: row.text(5), follow_up_after_days: row.int(6), send_problem: row.text(7), body_html: row.text(8)
-        replying_to_conversation: row.text(9), below: row.text(10), attachments
+        replying_to_conversation_id: row.text(9), below: row.text(10), attachments
     })
 }
 
 /// Saves what was typed. Choosing another sender address swaps the signature.
-fn save_draft(db: native.Database, id: str, changes: DraftChanges) needs { native.Sqlite } fails { native.SqlError, Problem } {
+pub fn save_draft(db: native.Database, id: str, changes: DraftChanges) needs { native.Sqlite } fails { native.SqlError, Problem } {
     let sender_before = db.text("SELECT sender_address_id FROM drafts WHERE id = ?1", [.Text(id.clone())])?
     let body = changes.body.clone()
     if sender_before != changes.sender_address_id {
@@ -174,18 +178,18 @@ fn save_draft(db: native.Database, id: str, changes: DraftChanges) needs { nativ
 }
 
 /// Saves the styled version of the draft, sent along with its plain text.
-fn save_draft_html(db: native.Database, id: str, html: str) needs { native.Sqlite } fails { native.SqlError } {
+pub fn save_draft_html(db: native.Database, id: str, html: str) needs { native.Sqlite } fails { native.SqlError } {
     db.run("UPDATE drafts SET body_html = ?2, updated_at = unixepoch() WHERE id = ?1", [.Text(id.clone()), .Text(html.clone())])?
 }
 
-fn add_draft_attachment(db: native.Database, draft: str, file_name: str, content_type: str, contents: [u8]) needs { native.Sqlite, Ids } fails { native.SqlError } {
+pub fn add_draft_attachment(db: native.Database, draft: str, file_name: str, content_type: str, contents: [u8]) needs { native.Sqlite, Ids } fails { native.SqlError } {
     db.run("INSERT INTO draft_attachments (id, draft_id, file_name, content_type, content) VALUES (?1, ?2, ?3, ?4, ?5)",
         [.Text(Ids.next()), .Text(draft.clone()), .Text(file_name.clone()), .Text(content_type.clone()), .Blob(contents.to_vec())])?
 }
 
-fn remove_draft_attachment(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM draft_attachments WHERE id = ?1", [.Text(id.clone())])? }
+pub fn remove_draft_attachment(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM draft_attachments WHERE id = ?1", [.Text(id.clone())])? }
 
-fn discard_draft(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM drafts WHERE id = ?1", [.Text(id.clone())])? }
+pub fn discard_draft(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM drafts WHERE id = ?1", [.Text(id.clone())])? }
 
 priv fn quoted_reply(original: mailmessage.Message, now: Now) -> str needs { native.Iconv } {
     let from = with_addresses(original.from())
@@ -203,21 +207,31 @@ priv fn forwarded_message(original: mailmessage.Message, now: Now) -> str needs 
 priv fn with_addresses(people: [mailmessage.Address]) -> Vec<mailmessage.Address> { [p.clone() for p in people if p.address != ""] }
 
 /// Every address the person can send from, each account's own first, such as "Lorenzo <lorenzo@example.com>".
-fn sender_choices(db: native.Database) -> Vec<Choice> needs { native.Sqlite } fails { native.SqlError } {
+fn sender_choices(db: native.Database) -> Vec<SenderChoice> needs { native.Sqlite } fails { native.SqlError } {
     db.all("SELECT id, CASE WHEN display_name = '' THEN email_address ELSE display_name || ' <' || email_address || '>' END FROM sender_addresses
-         ORDER BY (SELECT created_at FROM accounts WHERE accounts.id = account_id), id != account_id, email_address", [], { row => Choice { id: row.text(0), name: row.text(1) } })?
+         ORDER BY (SELECT created_at FROM accounts WHERE accounts.id = account_id), id != account_id, email_address", [], { row => SenderChoice { sender_address_id: row.text(0), label: row.text(1) } })?
+}
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct SenderChoice {
+    pub sender_address_id: str
+    /// "Lorenzo <lorenzo@example.com>".
+    pub label: str
 }
 
 /// Who a quick reply to a message goes out from, before there is a draft.
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
 pub struct ReplySenders {
     /// The address the message was sent to.
     pub sender_address_id: str
-    pub sender_choices: Vec<Choice>
+    pub sender_choices: Vec<SenderChoice>
     /// The signature and quote a reply would have below its text.
     pub below: str
 }
 
-fn read_reply_senders(db: native.Database, vault: str, message: str, now: Now) -> ReplySenders needs { MailStore } fails { native.SqlError, Problem } {
+pub fn read_reply_senders(db: native.Database, vault: str, message: str, now: Now) -> ReplySenders needs { MailStore } fails { native.SqlError, Problem } {
     let sender = sender_address_the_original_went_to(db, message)?
     // Shown before the reply is started, so an email that can't be read quotes nothing.
     let quote = try { quoted_reply(read_saved_message(db, vault, message)?, now) } catch { _ => "" }

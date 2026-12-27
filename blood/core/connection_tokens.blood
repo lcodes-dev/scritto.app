@@ -58,7 +58,7 @@ pub layer TokenRenewals.Live: TokenRenewals {
 }
 
 /// What asking a connection's service takes.
-bundle ConnectionCalls = { http.Call, Secrets, TokenRenewals }
+pub bundle ConnectionCalls = { http.Call, Secrets, TokenRenewals }
 
 /// The connection's API with its pasted token, or the signed-in one, renewed when it's about to run out. A problem only
 /// reconnecting fixes is kept on the connection, so that Overview and Connections show it.

@@ -61,7 +61,7 @@ struct SignedInAccount {
 
 /// Signs in in the browser, then adds the mail account or the Google calendar, or gives one that is already here its new
 /// token. `email_address` is suggested on the page. With `with_calendar`, Gmail's calendar comes in with the mail.
-fn sign_in_in_browser(db: native.Database, provider: str, email_address: str, with_calendar: bool, now: Now)
+pub fn sign_in_in_browser(db: native.Database, provider: str, email_address: str, with_calendar: bool, now: Now)
     needs { BrowserSignIn, native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, News } fails { native.SqlError, Problem }
 {
     let signing_in = browser_provider(provider)?
@@ -77,7 +77,7 @@ fn sign_in_in_browser(db: native.Database, provider: str, email_address: str, wi
 }
 
 /// The page suggests the account's own address, and the account gets the new token.
-fn sign_in_to_account_again(db: native.Database, account: str, now: Now)
+pub fn sign_in_to_account_again(db: native.Database, account: str, now: Now)
     needs { BrowserSignIn, native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, News } fails { native.SqlError, Problem }
 {
     let server = read_mail_server(db, account)?

@@ -14,7 +14,7 @@ pub struct NewMessage {
 }
 
 /// What saving an email needs.
-bundle MailStore = { native.Sqlite, native.Iconv, Ids, std.sys.Fs }
+pub bundle MailStore = { native.Sqlite, native.Iconv, Ids, std.sys.Fs }
 
 /// Saves the message and returns its id. New mail in the inbox goes through the spam check and the rules.
 fn save_new_message(db: native.Database, vault: str, message: NewMessage, here: Zone) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
@@ -79,7 +79,7 @@ fn read_raw_message(db: native.Database, vault: str, message: str) -> Vec<u8> ne
     std.sys.Fs.read("$vault/${db.text("SELECT raw_message_file FROM messages WHERE id = ?1", [.Text(message.clone())])?}")?
 }
 
-fn read_saved_message(db: native.Database, vault: str, message: str) -> mailmessage.Message needs { native.Sqlite, native.Iconv, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn read_saved_message(db: native.Database, vault: str, message: str) -> mailmessage.Message needs { native.Sqlite, native.Iconv, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem } {
     match mailmessage.parse(read_raw_message(db, vault, message)?) {
         .Some(email) => email
         .None => fail Problem { text: "The saved message could not be read." }

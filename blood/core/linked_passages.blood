@@ -11,7 +11,7 @@ pub struct LinkedPassage {
     pub title: str
 }
 
-fn link_passage(db: native.Database, message: str, passage: LinkedPassage, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+pub fn link_passage(db: native.Database, message: str, passage: LinkedPassage, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
     db.run("INSERT INTO linked_passages (id, message_id, passage, kind, item_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
         [.Text(Ids.next()), .Text(message.clone()), .Text(passage.passage.clone()), .Text(passage.kind.clone()), .Text(passage.item_id.clone()), .Int(now.unix)])?
 }

@@ -38,6 +38,8 @@ pub enum UserAction {
     UndoLastAction
 }
 
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
 pub struct ActionResult {
     /// A short text to show, such as "Archived"; "" for nothing.
     pub confirmation: str = ""
@@ -45,12 +47,12 @@ pub struct ActionResult {
     /// After an undone Send: the draft to show in the composer again.
     pub draft_to_reopen: str = ""
     /// After ticking off a to-do made from an email.
-    pub reply_to_message: str = ""
+    pub reply_to_message_id: str = ""
     /// The service a ticked-off to-do came from, whose badge the confirmation shows.
     pub service: str = ""
 }
 
-fn perform(db: native.Database, action: UserAction) -> ActionResult needs { native.Sqlite, native.Iconv, Ids, std.sys.Clock } fails { native.SqlError, Problem } {
+pub fn perform(db: native.Database, action: UserAction) -> ActionResult needs { native.Sqlite, native.Iconv, Ids, std.sys.Clock } fails { native.SqlError, Problem } {
     let t = db.begin()?
     defer t.end()
     let result = perform_in_transaction(db, action)?
@@ -122,7 +124,7 @@ priv fn perform_in_transaction(db: native.Database, action: UserAction) -> Actio
     }
 }
 
-fn unix_now() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns.div_floor(1_000_000_000) }
+pub fn unix_now() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns.div_floor(1_000_000_000) }
 
 /// Makes the same change to every target, as one thing to undo.
 priv fn change_all(db: native.Database, label: str, targets: [str], kind: ChangeKind, value: str) -> ActionResult needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
@@ -154,7 +156,7 @@ priv fn mark_todo_done(db: native.Database, id: str) -> ActionResult needs { nat
     let service = db.text("SELECT connections.service FROM todos JOIN connections ON connections.id = todos.connection_id WHERE todos.id = ?1", [.Text(id.clone())])?
     let done = change_all(db, if service == "todoist" { "Done in Todoist" } else { "Done" }, [id.clone()], .TodoDoneAt, "${unix_now()}")?
     let from = db.text("SELECT from_message_id FROM todos WHERE id = ?1 AND note_id IS NULL", [.Text(id.clone())])?
-    ActionResult { service, reply_to_message: from, ..done }
+    ActionResult { service, reply_to_message_id: from, ..done }
 }
 
 /// The note's to-dos go with it, and come back with it on Undo.

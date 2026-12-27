@@ -110,7 +110,7 @@ priv fn asked_filters(ask: [str]) -> InboxFilters {
     InboxFilters {
         view: match ask[2] { "later" => .Later, "archivedAccount" => .ArchivedAccount, _ => .Inbox }
         search_text: ask[3].clone(), only_unread: ask[4] == "true", only_with_attachments: ask[5] == "true"
-        account: if ask[6] == "-" { .None } else { .Some(ask[6].clone()) }
+        account_id: if ask[6] == "-" { .None } else { .Some(ask[6].clone()) }
         people: [p.clone() for p in ask[7].split("\n") if p != ""]
         year: digits(ask[8]), month: digits(ask[9])
         bundle: if ask[10] == "-" { .None } else { .Some(ask[10].clone()) }

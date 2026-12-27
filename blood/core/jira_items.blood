@@ -61,6 +61,6 @@ fn complete_jira_issue(db: native.Database, api: ServiceApi, imported: ImportedT
 }
 
 /// Makes Complete ask again which step completes issues, in every Jira project.
-fn forget_jira_steps(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+pub fn forget_jira_steps(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
     db.run("DELETE FROM settings WHERE name LIKE 'jira done step: %'", [])?
 }

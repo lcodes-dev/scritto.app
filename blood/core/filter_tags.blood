@@ -70,7 +70,7 @@ fn FilterTag.narrow(tag: FilterTag, mut query: InboxQuery, now: Now) {
 }
 
 /// What the typed text could be: a filter, a person, a date.
-fn filter_suggestions(db: native.Database, typed: str, now: Now) -> Vec<FilterSuggestion> needs { native.Sqlite } fails { native.SqlError } {
+pub fn filter_suggestions(db: native.Database, typed: str, now: Now) -> Vec<FilterSuggestion> needs { native.Sqlite } fails { native.SqlError } {
     let typed = mailmessage.trimmed(typed)
     if typed == "" { return [] }
     let suggestions: Vec<FilterSuggestion> = []

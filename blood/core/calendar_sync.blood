@@ -45,7 +45,7 @@ fn calendar_accounts_to_sync(db: native.Database) -> Vec<str> needs { native.Sql
 }
 
 /// Checks the password by finding the calendars, then adds the account and syncs it.
-fn add_calendar_account(db: native.Database, new: NewCalendarAccount, now: Now)
+pub fn add_calendar_account(db: native.Database, new: NewCalendarAccount, now: Now)
     needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let address = calendar_start_address(new.provider, new.user_name, new.server_address)
@@ -57,7 +57,7 @@ fn add_calendar_account(db: native.Database, new: NewCalendarAccount, now: Now)
 }
 
 /// Brings in the iCloud calendar with the password the mail account already has.
-fn accept_icloud_calendar_offer(db: native.Database, mail_account: str, now: Now)
+pub fn accept_icloud_calendar_offer(db: native.Database, mail_account: str, now: Now)
     needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let server = read_mail_server(db, mail_account)?
@@ -65,7 +65,7 @@ fn accept_icloud_calendar_offer(db: native.Database, mail_account: str, now: Now
 }
 
 /// Stops offering the calendar of this mail account.
-fn decline_calendar_offer(db: native.Database, mail_account: str) needs { native.Sqlite } fails { native.SqlError } {
+pub fn decline_calendar_offer(db: native.Database, mail_account: str) needs { native.Sqlite } fails { native.SqlError } {
     save_setting(db, "no_calendar_offer_$mail_account", "1")?
 }
 
@@ -82,7 +82,7 @@ fn add_google_calendar_account(db: native.Database, email_address: str, refresh_
     sync_calendar_account(db, account, now)?
 }
 
-fn remove_calendar_account(db: native.Database, account: str) needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
+pub fn remove_calendar_account(db: native.Database, account: str) needs { native.Sqlite, Secrets } fails { native.SqlError, Problem } {
     db.run("DELETE FROM calendar_accounts WHERE id = ?1", [.Text(account.clone())])?
     Secrets.remove(account)?
 }

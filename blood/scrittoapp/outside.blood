@@ -71,7 +71,7 @@ fn answer(ask: screens.Ask, mut s: screens.State, chooser: Chooser) needs { ui.d
         .Pick(place) => chooser.ask(place)
         .Take { paths, place } => screens.give_files(mut s, place, files_at(paths))
         // Until `core` keeps the drafts, attached files are only shown.
-        .Attach { name, data } => screens.show_attached(mut s, screens.DraftAttachment {
+        .Attach { name, data } => screens.show_attached(mut s, core.DraftAttachment {
             attachment_id: "new-${s.writing.draft.attachments.len()}-$name", size_label: core.size_label(data.len().to_i64()), file_name: name.clone()
         })
     }
@@ -88,9 +88,9 @@ fn take_what_came_in(mut s: screens.State, chooser: Chooser) -> bool needs { ui.
     while (ui.desktop.Host.poll_opened() catch { _ => .None }) is .Some(link) {
         if core.email_in_link(link) is .Some(email) {
             let senders = s.writing.draft
-            s.write(screens.DraftScreen {
+            s.write(core.DraftScreen {
                 sender_address_id: senders.sender_address_id.clone(), sender_choices: senders.sender_choices.clone(), to: email.to.clone(), cc: email.cc.clone()
-                subject: email.subject.clone(), body: email.text.clone(), ..screens.DraftScreen.default()
+                subject: email.subject.clone(), body: email.text.clone(), ..core.DraftScreen.default()
             })
             any = true
         }

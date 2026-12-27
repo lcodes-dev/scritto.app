@@ -54,7 +54,7 @@ fn mail_server_for(account: NewPasswordAccount) -> MailServer fails { Problem } 
 }
 
 /// The account already in Scritto for this address and provider, archived or not.
-fn find_account(db: native.Database, email_address: str, provider: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
+pub fn find_account(db: native.Database, email_address: str, provider: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
     let row = db.first("SELECT id FROM accounts WHERE email_address = ?1 COLLATE NOCASE AND provider = ?2", [.Text(email_address.clone()), .Text(provider.clone())])?
     match row { .Some(r) => .Some(r.text(0)), .None => .None }
 }
@@ -102,11 +102,11 @@ fn accounts_to_sync(db: native.Database) -> Vec<str> needs { native.Sqlite } fai
     db.texts("SELECT id FROM accounts WHERE provider != 'demo' AND archived_at IS NULL AND sync_paused = 0 ORDER BY created_at", [])?
 }
 
-fn pause_syncing(db: native.Database, account: str, is_paused: bool) needs { native.Sqlite } fails { native.SqlError } {
+pub fn pause_syncing(db: native.Database, account: str, is_paused: bool) needs { native.Sqlite } fails { native.SqlError } {
     db.run("UPDATE accounts SET sync_paused = ?2 WHERE id = ?1", [.Text(account.clone()), native.Value.from_bool(is_paused)])?
 }
 
-fn set_account_notifications(db: native.Database, account: str, is_on: bool) needs { native.Sqlite } fails { native.SqlError } {
+pub fn set_account_notifications(db: native.Database, account: str, is_on: bool) needs { native.Sqlite } fails { native.SqlError } {
     db.run("UPDATE accounts SET notifications_off = ?2 WHERE id = ?1", [.Text(account.clone()), native.Value.from_bool(!is_on)])?
 }
 
@@ -119,13 +119,13 @@ fn record_sync_result(db: native.Database, account: str, problem: Option<str>) n
 }
 
 /// Stops syncing the account and drops the changes it hasn't sent yet. Its mail stays on this computer.
-fn archive_account(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
+pub fn archive_account(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
     db.run("UPDATE accounts SET archived_at = unixepoch() WHERE id = ?1", [.Text(account.clone())])?
     db.run("DELETE FROM pending_changes WHERE state = 'waiting' AND target IN (SELECT id FROM messages WHERE account_id = ?1)", [.Text(account.clone())])?
 }
 
 /// After signing in again, the account syncs again, its problem cleared.
-fn bring_back_account(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
+pub fn bring_back_account(db: native.Database, account: str) needs { native.Sqlite } fails { native.SqlError } {
     db.run("UPDATE accounts SET archived_at = NULL, sync_problem = '' WHERE id = ?1", [.Text(account.clone())])?
 }
 
@@ -134,7 +134,7 @@ const NO_SAMPLE_ITEMS: u64 = 28
 
 /// Deletes the account and all its mail from this computer. Returns the vault files of its messages, for the caller to delete
 /// once this is kept.
-fn remove_account(db: native.Database, account: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
+pub fn remove_account(db: native.Database, account: str) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } {
     let t = db.begin()?
     defer t.end()
     let files = db.texts("SELECT raw_message_file FROM messages WHERE account_id = ?1", [.Text(account.clone())])?

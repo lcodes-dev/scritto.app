@@ -62,7 +62,7 @@ pub struct NewEvent {
 }
 
 /// None when the event is gone.
-fn read_event_detail(db: native.Database, event_id: str, now: Now) -> Option<EventDetail> needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_event_detail(db: native.Database, event_id: str, now: Now) -> Option<EventDetail> needs { native.Sqlite } fails { native.SqlError } {
     let .Some(row) = db.first("SELECT events.calendar_id, calendars.name, calendars.colour, events.title, events.starts_at,
                 events.ends_at, events.is_all_day, events.location, events.notes, events.alert_minutes_before,
                 events.repeat_rule, events.is_changed_repeat, calendars.is_read_only, events.from_message_id,
@@ -107,7 +107,7 @@ priv fn read_event_todo(db: native.Database, todo_id: str) -> Option<EventTodo> 
 }
 
 /// Adds an event to the first calendar that can take one, made on this computer when there is none yet. Returns its id.
-fn add_event(db: native.Database, new: NewEvent, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn add_event(db: native.Database, new: NewEvent, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let day = typed_event_day(new.day)?
     let next_day = std.time.add_days(day, 1)
     let span = if new.starts == "" {
@@ -128,7 +128,7 @@ fn add_event(db: native.Database, new: NewEvent, now: Now) -> str needs { native
 }
 
 /// Puts an hour for the to-do in the calendar: on its day at 9:00, or today at the next full hour. Returns the event's id.
-fn block_time_for_todo(db: native.Database, todo_id: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn block_time_for_todo(db: native.Database, todo_id: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let .Some(todo) = db.first("SELECT title, due_on FROM todos WHERE id = ?1", [.Text(todo_id.clone())])? else { fail Problem { text: "This to-do is gone." } }
     let today = now.today()
     let day = read_date(todo.text(1)) ?? today
@@ -177,7 +177,7 @@ fn calendar_for_new_events(db: native.Database) -> str needs { native.Sqlite, Id
 }
 
 /// An end before the start is on the next day. All-day events keep how many days they are.
-fn save_event(db: native.Database, event_id: str, changes: EventChanges, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+pub fn save_event(db: native.Database, event_id: str, changes: EventChanges, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
     let .Some(old) = db.first("SELECT calendar_id, ends_at - starts_at FROM events WHERE id = ?1", [.Text(event_id.clone())])? else { fail Problem { text: "This event is gone." } }
     let day = typed_event_day(changes.day)?
     let span = if changes.is_all_day {

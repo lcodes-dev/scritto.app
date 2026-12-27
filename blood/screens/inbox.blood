@@ -1,7 +1,7 @@
 /// Inbox, Later, a bundle and an archived account's mail: a list in cards by day.
 namespace screens
 
-fn account_with_id(s: State, id: Option<str>) -> Option<SidebarAccount> {
+fn account_with_id(s: State, id: Option<str>) -> Option<core.SidebarAccount> {
     let .Some(wanted) = id else { return .None }
     for account in s.sidebar.accounts { if account.account_id == wanted { return .Some(account.clone()) } }
     .None

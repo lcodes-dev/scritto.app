@@ -27,7 +27,7 @@ struct PlannedNotification {
 }
 
 /// The notifications to show now; they count as shown from here on.
-fn take_due_notifications(db: native.Database, now: Now) -> Vec<DueNotification> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+pub fn take_due_notifications(db: native.Database, now: Now) -> Vec<DueNotification> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
     let due: Vec<DueNotification> = []
     for planned in read_planned_notifications(db, now)? {
         if planned.due_at > now.unix { continue }

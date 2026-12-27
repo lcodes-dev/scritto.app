@@ -17,14 +17,14 @@ fn service_sign_in(service: str) -> Option<ServiceSignIn> {
 }
 
 /// This build can sign in to the service in the browser.
-fn can_sign_in_to(service: str) -> bool { match service_sign_in(service) { .Some(sign_in) => sign_in.client_id != "", .None => false } }
+pub fn can_sign_in_to(service: str) -> bool { match service_sign_in(service) { .Some(sign_in) => sign_in.client_id != "", .None => false } }
 
 /// Linear and Todoist send the browser back here; it's registered with each.
 priv const REGISTERED_PORT: u16 = 47615
 
 /// Signs in in the browser, then imports the open items and keeps the connection. With a connection's id, it signs that
 /// connection in again, for permission to write.
-fn sign_in_to_service(db: native.Database, service: str, connection: Option<str>, now: Now)
+pub fn sign_in_to_service(db: native.Database, service: str, connection: Option<str>, now: Now)
     needs { native.Sqlite, Ids, ConnectionCalls, BrowserSignIn } fails { native.SqlError, Problem, Unreachable }
 {
     let tokens = tokens_from_sign_in(service)?

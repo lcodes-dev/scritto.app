@@ -180,7 +180,7 @@ test "a reply quotes the original below the signature" {
         assert draft.subject == "Re: Dinner"
         assert draft.below == "\nMe, Milan\n\nOn Thursday 3 December 2026, 10:00, Anna Ferri wrote:\n> Hello!\n> Bye\n"
         assert draft.body == "\n${draft.below}"
-        assert draft.sender_choices[0].name == "Me <me@example.com>"
+        assert draft.sender_choices[0].label == "Me <me@example.com>"
 
         let sent = build_email(mail.db, mail.vault(), id, thursday_morning().unix)?
         assert sent.email.in_reply_to == "<dinner@x>"

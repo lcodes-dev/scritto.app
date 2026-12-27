@@ -81,7 +81,7 @@ fn licence_first(mut v: ui.View<Msg>, s: State) {
 }
 
 /// "3 days left".
-fn days_left(days: u64) -> str { "${counted(days, "day")} left" }
+fn days_left(days: i64) -> str { "${counted(days.to_u64(), "day")} left" }
 
 /// The page during the trial, to type the key that was bought.
 fn licence(mut v: ui.View<Msg>, s: State) {

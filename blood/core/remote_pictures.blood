@@ -7,7 +7,7 @@ const LARGEST_PICTURE: u64 = 5_000_000
 const PICTURES_AT_ONCE: u64 = 6
 
 /// Replaces the addresses of remote pictures in safe HTML with the pictures. The ones that can't be fetched stay blocked.
-fn put_remote_pictures_in(safe_html: str) -> str needs { PublicWeb, std.tasks.Tasks } {
+pub fn put_remote_pictures_in(safe_html: str) -> str needs { PublicWeb, std.tasks.Tasks } {
     let addresses = remote_picture_addresses(safe_html)
     if addresses.is_empty() { return safe_html.clone() }
     let pictures = std.tasks.for_n_bounded(addresses.len(), PICTURES_AT_ONCE) { i => fetch_picture(addresses[i]) }

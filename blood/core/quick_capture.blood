@@ -30,7 +30,7 @@ pub struct QuickCapture {
 @std.Json(rename_all: "camelCase")
 pub struct FoundTodo { pub todo_id: str, pub title: str, pub due_label: str }
 
-fn read_quick_capture(db: native.Database, typed: str, now: Now) -> QuickCapture needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+pub fn read_quick_capture(db: native.Database, typed: str, now: Now) -> QuickCapture needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
     let when = read_typed_when(typed, now)
     let title = read_typed_todo(db, when.words_left, now)?.title
     let today = now.today()
@@ -65,7 +65,7 @@ fn read_quick_capture(db: native.Database, typed: str, now: Now) -> QuickCapture
 }
 
 /// The found mail after the first `already_shown` rows, a page at a time.
-fn read_more_found_mail(db: native.Database, typed: str, already_shown: i64, now: Now) -> Vec<InboxRow> needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_more_found_mail(db: native.Database, typed: str, already_shown: i64, now: Now) -> Vec<InboxRow> needs { native.Sqlite } fails { native.SqlError } {
     let search = words_to_search_for(read_typed_todo(db, read_typed_when(typed, now).words_left, now)?.title)
     if search == "" { return [] }
     read_inbox_screen(db, InboxFilters { search_text: search }, already_shown, MORE_MAIL_PER_PAGE, now)?.rows.clone()

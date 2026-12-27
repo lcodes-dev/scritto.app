@@ -12,12 +12,12 @@ fn sidebar_row(mut v: ui.View<Msg>, c: Palette, is_chosen: bool) -> ui.StyleId {
     })
 }
 
-fn sidebar_count(mut v: ui.View<Msg>, c: Palette, count: u64, is_strong: bool) {
+fn sidebar_count(mut v: ui.View<Msg>, c: Palette, count: i64, is_strong: bool) {
     if count == 0 { return }
     words(mut v, "count", "$count", if is_strong { Ink { size: 13.0, color: c.primary, face: SEMIBOLD } } else { Ink { size: 13.0, color: c.sidebar_muted } })
 }
 
-struct SidebarItem { label: str, icon: str, is_chosen: bool, count: u64 = 0, is_strong: bool = false }
+struct SidebarItem { label: str, icon: str, is_chosen: bool, count: i64 = 0, is_strong: bool = false }
 
 fn sidebar_item(mut v: ui.View<Msg>, look: Look, item: SidebarItem, move msg: Msg) {
     let c = look.colors
@@ -34,7 +34,7 @@ fn sidebar_ink(c: Palette, size: f32, is_chosen: bool) -> Ink {
     if is_chosen { Ink { size, color: c.sidebar_selected_foreground, face: SEMIBOLD } } else { Ink { size, color: c.sidebar_foreground } }
 }
 
-fn page_item(mut v: ui.View<Msg>, s: State, label: str, icon: str, page: Page, count: u64 = 0, is_strong: bool = false) {
+fn page_item(mut v: ui.View<Msg>, s: State, label: str, icon: str, page: Page, count: i64 = 0, is_strong: bool = false) {
     sidebar_item(mut v, s.look, SidebarItem { label: label.clone(), icon: icon.clone(), is_chosen: s.page == page, count, is_strong }, .GoTo(page))
 }
 
@@ -48,7 +48,7 @@ fn is_account_chosen(s: State, id: str) -> bool {
 }
 
 /// Opens the account's inbox, or an archived account's mail.
-fn account_item(mut v: ui.View<Msg>, s: State, account: SidebarAccount) {
+fn account_item(mut v: ui.View<Msg>, s: State, account: core.SidebarAccount) {
     let c = s.look.colors
     let is_chosen = if account.is_archived { s.page == .ArchivedAccount } else { s.page == .Inbox } && is_account_chosen(s, account.account_id)
     let style = sidebar_row(mut v, c, is_chosen)
@@ -136,7 +136,7 @@ fn sidebar(mut v: ui.View<Msg>, s: State) {
             v.col("top", ui.Box { gap: 2.0, pad: inside }) { mut v =>
                 gap(mut v, "title bar", 52.0)
                 sidebar_buttons(mut v, s.look)
-                page_item(mut v, s, "Overview", "today", .Today, s.sidebar.things_needing_you, true)
+                page_item(mut v, s, "Overview", "today", .Today, s.sidebar.things_needing_you.to_i64(), true)
                 sidebar_item(mut v, s.look, SidebarItem { label: "Inbox", icon: "inbox", is_chosen: s.page == .Inbox && s.filters.account_id is .None, count: s.sidebar.unread_conversations_in_inbox }, .GoTo(.Inbox))
                 page_item(mut v, s, "To-do", "todo", .Todo, s.sidebar.open_todos)
                 page_item(mut v, s, "Calendar", "calendar", .Calendar)
