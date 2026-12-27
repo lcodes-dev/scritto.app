@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "ui_linux.h"
+#include "transfer_linux.h"
 #include "../ui_ime.h"
 #include "../ui_inbox.h"
 

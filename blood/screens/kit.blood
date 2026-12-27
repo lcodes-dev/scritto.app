@@ -16,6 +16,8 @@ pub const ITALIC: u8 = 22
 pub const MEDIUM_ITALIC: u8 = 23
 pub const SEMIBOLD_ITALIC: u8 = 24
 pub const BOLD_ITALIC: u8 = 25
+/// Emoji, when the app comes with them.
+pub const EMOJI: u8 = 26
 
 const RADIUS: f32 = 8.0
 const CARD_RADIUS: f32 = 16.0

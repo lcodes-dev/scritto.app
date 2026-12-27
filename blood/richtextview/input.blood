@@ -3,7 +3,7 @@ namespace richtextview
 
 fn is_mac() -> bool { std.os.target_os() == 1 }
 
-fn Field.do(mut f: Field, move act: Act, mut sh: ui.Window, mut copied: Copied, mut out: Answer) needs { ui.WindowHost } {
+fn Field.do(mut f: Field, move act: Act, mut sh: ui.Window, mut out: Answer) needs { ui.WindowHost } {
     match move act {
         .Focus { id, pane } => {
             f.id = id
@@ -21,7 +21,7 @@ fn Field.do(mut f: Field, move act: Act, mut sh: ui.Window, mut copied: Copied, 
         .Release => f.grain = .None
         .Text { text } => f.editor.type_text(text)
         .Compose { text, caret } => f.editor.compose(text, caret)
-        .Key { key, mods } => f.press_key(key, mods, mut sh, mut copied, mut out)
+        .Key { key, mods } => f.press_key(key, mods, mut sh, mut out)
     }
 }
 
@@ -95,7 +95,7 @@ priv fn command_of(typed: u32, mods: ui.Mods) -> Option<Command> {
     }
 }
 
-priv fn Field.press_key(mut f: Field, key: ui.KeyIn, mods: ui.Mods, mut sh: ui.Window, mut copied: Copied, mut out: Answer) needs { ui.WindowHost } {
+priv fn Field.press_key(mut f: Field, key: ui.KeyIn, mods: ui.Mods, mut sh: ui.Window, mut out: Answer) needs { ui.WindowHost } {
     let mac = is_mac()
     let by_word = if mac { mods.opt } else { mods.cmd }
     let to_edge = mac && mods.cmd
@@ -122,21 +122,21 @@ priv fn Field.press_key(mut f: Field, key: ui.KeyIn, mods: ui.Mods, mut sh: ui.W
         .Space => f.editor.type_text(" ")
         .Enter => if mods.shift { f.editor.break_line() } else { f.editor.enter() }
         .Tab => if mods.shift { f.editor.outdent() } else { f.editor.indent() }
-        .Char { ch } => if command_of(ch, mods) is .Some(command) { f.run(command, mut sh, mut copied, mut out) }
+        .Char { ch } => if command_of(ch, mods) is .Some(command) { f.run(command, mut sh, mut out) }
         _ => {}
     }
 }
 
-priv fn Field.run(mut f: Field, command: Command, mut sh: ui.Window, mut copied: Copied, mut out: Answer) needs { ui.WindowHost } {
+priv fn Field.run(mut f: Field, command: Command, mut sh: ui.Window, mut out: Answer) needs { ui.WindowHost } {
     match command {
         .SelectAll => f.editor.select_all()
-        .Copy => f.copy_selected(mut sh, mut copied)
+        .Copy => f.copy_selected(sh)
         .Cut => {
-            f.copy_selected(mut sh, mut copied)
+            f.copy_selected(sh)
             f.editor.delete_selection()
         }
-        .Paste => { if !f.paste(sh, copied, false) { out.pasted_files = true } }
-        .PastePlain => { let _ = f.paste(sh, copied, true) }
+        .Paste => f.paste(sh, mut out)
+        .PastePlain => if sh.clipboard_read() is .Some(text) { f.editor.insert_plain(text) }
         .Undo => f.editor.undo()
         .Redo => f.editor.redo()
         .Bold => f.editor.toggle(.Bold)
@@ -152,24 +152,35 @@ priv fn Field.run(mut f: Field, command: Command, mut sh: ui.Window, mut copied:
     }
 }
 
-priv fn Field.copy_selected(f: Field, mut sh: ui.Window, mut copied: Copied) needs { ui.WindowHost } {
+/// Copies the text twice: with its formatting, for apps that take it, and plain.
+priv fn Field.copy_selected(f: Field, sh: ui.Window) needs { ui.WindowHost } {
     if !f.editor.has_selection() { return }
-    let plain = f.editor.selected_plain()
-    let _ = sh.clipboard_write(plain)
-    copied.plain = move plain
-    copied.paragraphs = f.editor.selected()
-    copied.pictures = f.editor.pictures.clone()
+    let formatted = richtext.html_of(f.editor.selected(), f.editor.pictures)
+    let _ = sh.clipboard_write_with(f.editor.selected_plain(), [("text/html", std.bytes.of_str(formatted))])
 }
 
-/// Pastes. Text that was copied in this app keeps its formatting, unless it should look like the text around it. False
-/// when the clipboard has no text.
-priv fn Field.paste(mut f: Field, sh: ui.Window, copied: Copied, plain: bool) -> bool needs { ui.WindowHost } {
-    let .Some(text) = sh.clipboard_read() else { return false }
-    if text.len() == 0 { return false }
-    if !plain && copied.paragraphs.len() > 0 && text.replace("\r\n", "\n") == copied.plain {
-        let piece = copied.paragraphs.clone()
-        f.editor.adopt(mut piece, copied.pictures)
-        f.editor.insert(move piece)
-    } else { f.editor.insert_plain(text) }
-    true
+/// Pastes with the formatting. Files come before text, since file managers also copy their names, and a picture comes
+/// after it, since word processors also copy a picture of the text.
+priv fn Field.paste(mut f: Field, sh: ui.Window, mut out: Answer) needs { ui.WindowHost } {
+    out.pasted_files = sh.clipboard_files()
+    if !out.pasted_files.is_empty() { return }
+    let plain = sh.clipboard_read() ?? ""
+    if plain == "" {
+        out.pasted_picture = sh.clipboard_read_as("image/png")
+        if out.pasted_picture is .Some(_) { return }
+    }
+    let formatted: Vec<richtext.Paragraph> = if !f.is_plain && sh.clipboard_read_as("text/html") is .Some(html) { f.editor.read(text_of(html)) } else { [] }
+    if formatted.is_empty() { f.editor.insert_plain(plain) } else { f.editor.insert(move formatted) }
+}
+
+/// Some apps copy their HTML as UTF-16, which starts with a mark.
+priv fn text_of(html: [u8]) -> str {
+    if !html.starts_with([255, 254]) { return std.text.from_utf8_lossy(html) }
+    let units: Vec<u16> = [html[2 * i].to_u16() | (html[2 * i + 1].to_u16() << 8) for i in 1..html.len() / 2]
+    std.utf16.utf16_to_utf8_lossy(units)
+}
+
+test "HTML that is copied as UTF-16 is read" {
+    assert text_of([255, 254, 60, 0, 98, 0, 62, 0, 232, 0]) == "<b>è"
+    assert text_of(std.bytes.of_str("<b>è")) == "<b>è"
 }

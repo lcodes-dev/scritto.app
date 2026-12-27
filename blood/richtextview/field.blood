@@ -16,8 +16,6 @@ pub enum Act {
     Blur
 }
 
-/// What was copied last from an editor of this app, with its formatting. The clipboard itself only holds plain text.
-pub struct Copied { plain: str = "", paragraphs: Vec<richtext.Paragraph> = [], pictures: Vec<richtext.Picture> = [] }
 
 /// How much is selected by dragging.
 @derive(Copy, Eq)
@@ -58,6 +56,8 @@ pub struct Field {
     moved_at: u64 = 0
     drawn_version: u64 = 0
     is_stale: bool = true
+    /// Whether pasted text loses its formatting.
+    pub is_plain: bool = false
     id: ui.Id = ui.Id.none()
     pane: ui.Id = ui.Id.none()
     /// Whether the page still has to scroll to the caret.
@@ -72,8 +72,10 @@ pub struct Answer {
     pub changed: bool = false
     /// The link that was clicked, to open it.
     pub open: str = ""
-    /// Whether the person pasted while the clipboard had no text: it may have a picture or files.
-    pub pasted_files: bool = false
+    /// Files that were pasted, for a text that can take them.
+    pub pasted_files: Vec<str> = []
+    /// A picture that was pasted, as a PNG.
+    pub pasted_picture: Option<Vec<u8>> = .None
 }
 
 pub fn Field.new(move editor: richtext.Editor, look: Look, width: f32) -> Field {
@@ -111,7 +113,7 @@ priv const ROOM_AROUND_CARET: f32 = 12.0
 const BLINK_MS: u64 = 530
 
 /// Does what the person asked for since the last time, and measures what is drawn.
-pub fn Field.answer(mut f: Field, mut sh: ui.Window, mut copied: Copied) -> Answer needs { ui.WindowHost } {
+pub fn Field.answer(mut f: Field, mut sh: ui.Window) -> Answer needs { ui.WindowHost } {
     let now = std.perf.now_ns() / 1_000_000
     f.editor.now = now
     let out = Answer {}
@@ -121,7 +123,7 @@ pub fn Field.answer(mut f: Field, mut sh: ui.Window, mut copied: Copied) -> Answ
     let moves = false
     for act in move std.mem.take(mut f.waiting) {
         if act is .Press { .. } | .Drag { .. } | .Key { .. } | .Text { .. } | .Compose { .. } { moves = true }
-        f.do(move act, mut sh, mut copied, mut out)
+        f.do(move act, mut sh, mut out)
         // The next act may need the places of this one's text.
         f.lay_out(mut sh)
     }

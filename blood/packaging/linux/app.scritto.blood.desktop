@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Scritto (Blood)
+Comment=Mail, to-dos and calendar, kept on your computer
+Exec=scritto-blood %u
+Icon=app.scritto.blood
+StartupWMClass=app.scritto.blood
+Terminal=false
+Categories=Network;Email;Office;
+MimeType=x-scheme-handler/mailto;
