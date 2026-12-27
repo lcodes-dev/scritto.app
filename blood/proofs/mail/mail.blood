@@ -1,0 +1,33 @@
+/// Proof 1: connects to a mail server with Blood's TLS and prints its greeting, or why it didn't connect.
+///
+///     mail HOST PORT direct|starttls [CERTIFICATES.pem]
+namespace proofs.mail
+
+fn greeting(host: str, port: u16, starts_later: bool, trust: connection.Trust) -> str needs { connection.Internet } fails { connection.Error } {
+    let c = connection.open(host, port, 3 * connection.SECOND)?
+    defer c.close()
+    if !starts_later { c.secure(host, trust)? }
+    let first = std.text.from_utf8_lossy(c.read_line(1000)?)
+    if !starts_later { return first }
+    c.write("A1 STARTTLS\r\n")?
+    let _ = c.read_line(1000)?
+    c.secure(host, trust)?
+    c.write("A2 CAPABILITY\r\n")?
+    "$first / ${std.text.from_utf8_lossy(c.read_line(1000)?)}"
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        if args.len() < 3 { std.sys.Stdio.eprintln("mail HOST PORT direct|starttls [CERTIFICATES.pem]"); return 2 }
+        let port = std.num.parse_u64(args[1])?.to_u16()
+        let trust = connection.Trust { also: if args.len() > 3 { std.sys.Fs.read_text(args[3])? } else { "" } }
+        let started = std.sys.Clock.now()
+        let (answer, status): (str, u8) = try { (greeting(args[0], port, args[2] == "starttls", trust)?, 0) } catch {
+            e => (e.explained(args[0], port), 1)
+        }
+        std.sys.Stdio.write_out("$answer\n")?
+        std.sys.Stdio.eprintln("${(std.sys.Clock.now() - started) / 1_000_000} ms")
+        status
+    }
+}

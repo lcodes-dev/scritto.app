@@ -1,0 +1,9 @@
+/// Everything Scritto does behind its window, from go/core.
+Package {
+    name: "core"
+    caps: [.Fs, .Net, .Clock, .Random, .Env]
+    test_caps: [.Process, .Stdio, .Scheduler]
+    deps: [
+        Dep { name: "native", allow_ffi: true }
+    ]
+}

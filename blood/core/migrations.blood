@@ -1,0 +1,788 @@
+/// The database's migrations, in order. Made by tools/make_migrations.py from go/core/migrations; don't edit.
+namespace core
+
+const MIGRATIONS: [str; 36] = [
+    // 0001_create_tables.sql
+    r#"CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    email_address TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    imap_host TEXT NOT NULL DEFAULT '',
+    imap_port INTEGER NOT NULL DEFAULT 993,
+    sign_in_name TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL,
+    sync_problem TEXT NOT NULL DEFAULT '',
+    last_synced_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE server_folders (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    mailbox TEXT NOT NULL,
+    -- Gmail's All Mail: holds a second copy of messages in the other folders.
+    keeps_copies_of_other_folders INTEGER NOT NULL DEFAULT 0,
+    uid_validity INTEGER NOT NULL DEFAULT 0,
+    next_uid INTEGER NOT NULL DEFAULT 0,
+    message_count INTEGER NOT NULL DEFAULT 0,
+    highest_change_number INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_id, name)
+);
+
+CREATE TABLE messages (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    conversation_id TEXT NOT NULL,
+    mailbox TEXT NOT NULL,
+    server_folder TEXT,
+    server_uid INTEGER,
+    message_id_header TEXT NOT NULL,
+    replied_to_message_ids TEXT NOT NULL,
+    sender_name TEXT NOT NULL,
+    sender_address TEXT NOT NULL,
+    recipients TEXT NOT NULL,
+    -- " anna@example.com marco@example.com ", lowercase, with spaces around each.
+    recipient_addresses TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL,
+    preview TEXT NOT NULL,
+    received_at INTEGER NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    has_attachments INTEGER NOT NULL DEFAULT 0,
+    has_remote_images INTEGER NOT NULL DEFAULT 0,
+    -- Hidden from the inbox until then (Later).
+    later_until INTEGER,
+    raw_message_file TEXT NOT NULL
+);
+
+CREATE INDEX messages_by_mailbox_newest_first ON messages (mailbox, received_at DESC, is_read);
+CREATE INDEX messages_by_conversation ON messages (conversation_id, received_at);
+CREATE INDEX messages_by_message_id_header ON messages (account_id, message_id_header);
+CREATE INDEX messages_by_server_location ON messages (account_id, server_folder, server_uid);
+CREATE INDEX messages_by_sender ON messages (sender_address, received_at);
+
+CREATE VIRTUAL TABLE message_search USING fts5 (
+    message_id UNINDEXED,
+    sender,
+    subject,
+    body_text,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+
+-- Every change the person makes. 'waiting' ones are still to be sent to the
+-- server, 'local' ones never are (Later, sender decisions).
+CREATE TABLE pending_changes (
+    id TEXT PRIMARY KEY,
+    user_action_id TEXT NOT NULL,
+    user_action_label TEXT NOT NULL,
+    can_be_undone INTEGER NOT NULL,
+    -- A message id, or for sender decisions an address or "@domain".
+    target TEXT NOT NULL,
+    change_kind TEXT NOT NULL,
+    value_before TEXT NOT NULL,
+    value_after TEXT NOT NULL,
+    state TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX pending_changes_by_state ON pending_changes (state, id);
+
+CREATE TABLE senders_with_images_allowed (
+    sender_address TEXT PRIMARY KEY
+);
+
+-- "allowed" or "blocked", for an address or a whole "@domain". Mail from a
+-- blocked sender is hidden everywhere.
+CREATE TABLE sender_decisions (
+    sender_or_domain TEXT PRIMARY KEY,
+    decision TEXT NOT NULL
+);
+
+-- Everyone the person wrote to: never a new sender.
+CREATE TABLE people_i_wrote_to (
+    email_address TEXT PRIMARY KEY
+);
+
+-- Every Message-ID a conversation contains or refers to, so replies, originals
+-- and siblings find the same conversation in whatever order they arrive.
+CREATE TABLE conversation_message_ids (
+    account_id TEXT NOT NULL,
+    message_id_header TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    PRIMARY KEY (account_id, message_id_header)
+);
+
+-- One row per conversation with at least one message outside the trash, for
+-- fast lists. The triggers below keep it up to date whenever a message is
+-- added, moved, read, put off until later or deleted.
+CREATE TABLE conversations (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    newest_message_id TEXT NOT NULL,
+    newest_received_at INTEGER NOT NULL,
+    message_count INTEGER NOT NULL,
+    unread_count INTEGER NOT NULL,
+    is_in_inbox INTEGER NOT NULL,
+    has_attachments INTEGER NOT NULL,
+    later_until INTEGER,
+    -- Where the conversation sorts in the inbox: its newest mail, or when it
+    -- comes back from Later. In the future while it is put off.
+    shown_at INTEGER NOT NULL
+);
+
+CREATE INDEX conversations_in_inbox_newest_first ON conversations (is_in_inbox, shown_at DESC);
+
+CREATE TRIGGER conversation_after_message_added AFTER INSERT ON messages BEGIN
+    DELETE FROM conversations WHERE id = NEW.conversation_id;
+    INSERT INTO conversations
+    SELECT conversation_id, account_id,
+           (SELECT id FROM messages AS newest WHERE newest.conversation_id = NEW.conversation_id
+              AND newest.mailbox != 'trash' ORDER BY newest.received_at DESC LIMIT 1),
+           max(received_at), count(*), sum(NOT is_read), max(mailbox = 'inbox'),
+           max(has_attachments), max(later_until), max(max(received_at), coalesce(max(later_until), 0))
+    FROM messages WHERE conversation_id = NEW.conversation_id AND mailbox != 'trash'
+    GROUP BY conversation_id;
+END;
+
+CREATE TRIGGER conversation_after_message_changed AFTER UPDATE OF mailbox, is_read, later_until ON messages BEGIN
+    DELETE FROM conversations WHERE id = NEW.conversation_id;
+    INSERT INTO conversations
+    SELECT conversation_id, account_id,
+           (SELECT id FROM messages AS newest WHERE newest.conversation_id = NEW.conversation_id
+              AND newest.mailbox != 'trash' ORDER BY newest.received_at DESC LIMIT 1),
+           max(received_at), count(*), sum(NOT is_read), max(mailbox = 'inbox'),
+           max(has_attachments), max(later_until), max(max(received_at), coalesce(max(later_until), 0))
+    FROM messages WHERE conversation_id = NEW.conversation_id AND mailbox != 'trash'
+    GROUP BY conversation_id;
+END;
+
+CREATE TRIGGER conversation_after_message_deleted AFTER DELETE ON messages BEGIN
+    DELETE FROM conversations WHERE id = OLD.conversation_id;
+    INSERT INTO conversations
+    SELECT conversation_id, account_id,
+           (SELECT id FROM messages AS newest WHERE newest.conversation_id = OLD.conversation_id
+              AND newest.mailbox != 'trash' ORDER BY newest.received_at DESC LIMIT 1),
+           max(received_at), count(*), sum(NOT is_read), max(mailbox = 'inbox'),
+           max(has_attachments), max(later_until), max(max(received_at), coalesce(max(later_until), 0))
+    FROM messages WHERE conversation_id = OLD.conversation_id AND mailbox != 'trash'
+    GROUP BY conversation_id;
+END;
+
+-- Logos that senders publish for their domain (BIMI). A domain without a logo
+-- is kept with a NULL logo, so it isn't looked up again.
+CREATE TABLE brand_logos (
+    domain TEXT PRIMARY KEY,
+    logo_data_address TEXT
+);
+"#
+    // 0002_writing.sql
+    r#"ALTER TABLE accounts ADD COLUMN smtp_host TEXT NOT NULL DEFAULT '';
+-- 465 is TLS from the start; any other port switches to TLS with STARTTLS.
+ALTER TABLE accounts ADD COLUMN smtp_port INTEGER NOT NULL DEFAULT 465;
+
+-- The addresses mail can be sent from, each with its own signature. Every
+-- account has one for its own address.
+CREATE TABLE sender_addresses (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    email_address TEXT NOT NULL,
+    -- The name people see the mail come from; empty shows only the address.
+    display_name TEXT NOT NULL,
+    signature TEXT NOT NULL DEFAULT ''
+);
+
+INSERT INTO sender_addresses (id, account_id, email_address, display_name)
+SELECT id, id, email_address, '' FROM accounts;
+
+-- Emails being written. Once Send is pressed, `send_at` is set: the email
+-- waits in the outbox until then, so Undo can still take it back.
+CREATE TABLE drafts (
+    id TEXT PRIMARY KEY,
+    sender_address_id TEXT NOT NULL REFERENCES sender_addresses(id) ON DELETE CASCADE,
+    to_addresses TEXT NOT NULL DEFAULT '',
+    cc_addresses TEXT NOT NULL DEFAULT '',
+    bcc_addresses TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    -- The message this replies to, for the conversation's headers.
+    replying_to_message_id TEXT,
+    -- Remind the person when nobody replied after this many days; 0 never.
+    follow_up_after_days INTEGER NOT NULL DEFAULT 0,
+    send_at INTEGER,
+    send_problem TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE draft_attachments (
+    id TEXT PRIMARY KEY,
+    draft_id TEXT NOT NULL REFERENCES drafts(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    content BLOB NOT NULL
+);
+
+-- Sent messages to bring back when nobody replied by `due_at`.
+CREATE TABLE follow_ups (
+    message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    due_at INTEGER NOT NULL
+);
+"#
+    // 0003_planning.sql
+    r#"-- Lists the person makes to group to-dos. There are none at first.
+CREATE TABLE todo_lists (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    colour TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE todos (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    -- A day, as 2026-12-24.
+    due_on TEXT,
+    remind_at INTEGER,
+    list_id TEXT REFERENCES todo_lists(id) ON DELETE SET NULL,
+    -- The email it was made from; replying to its conversation ticks it off.
+    from_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+    done_at INTEGER,
+    deleted_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE todo_steps (
+    id TEXT PRIMARY KEY,
+    todo_id TEXT NOT NULL REFERENCES todos(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    is_done INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL
+);
+
+CREATE TABLE reminders (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    remind_at INTEGER NOT NULL,
+    from_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+    done_at INTEGER,
+    created_at INTEGER NOT NULL
+);
+
+-- A CalDAV server the person signed in to (Google, iCloud, Fastmail or another).
+CREATE TABLE calendar_accounts (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    server_address TEXT NOT NULL,
+    user_name TEXT NOT NULL,
+    sync_problem TEXT,
+    created_at INTEGER NOT NULL
+);
+
+-- Without an account the calendar is only on this computer.
+CREATE TABLE calendars (
+    id TEXT PRIMARY KEY,
+    calendar_account_id TEXT REFERENCES calendar_accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    colour TEXT NOT NULL,
+    remote_address TEXT,
+    -- Changes whenever anything in the calendar changed on the server.
+    remote_version TEXT NOT NULL DEFAULT '',
+    is_read_only INTEGER NOT NULL DEFAULT 0,
+    is_shown INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+);
+
+-- Times are Unix seconds. An all-day event starts and ends at midnight UTC of
+-- its first day and of the day after its last day.
+CREATE TABLE events (
+    id TEXT PRIMARY KEY,
+    calendar_id TEXT NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+    uid TEXT NOT NULL,
+    title TEXT NOT NULL,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    is_all_day INTEGER NOT NULL DEFAULT 0,
+    -- The zone repeats follow; empty for all-day events and floating times.
+    time_zone TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    -- The RRULE value; empty when the event happens once.
+    repeat_rule TEXT NOT NULL DEFAULT '',
+    -- The last moment a repeat can start; NULL repeats forever.
+    repeats_until INTEGER,
+    -- Starts (as starts_at) of repeats that were removed or changed on their own.
+    skipped_starts TEXT NOT NULL DEFAULT '',
+    -- A repeat changed on its own: shown as it is, but not editable here.
+    is_changed_repeat INTEGER NOT NULL DEFAULT 0,
+    alert_minutes_before INTEGER,
+    from_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+    todo_id TEXT REFERENCES todos(id) ON DELETE SET NULL,
+    -- Where the event is kept on the server, and the version Scritto has.
+    remote_address TEXT,
+    remote_etag TEXT,
+    -- The event as the server gave it, so details Scritto doesn't show are kept.
+    ical_text TEXT NOT NULL DEFAULT '',
+    needs_upload INTEGER NOT NULL DEFAULT 0,
+    deleted_at INTEGER,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX events_by_time ON events (starts_at);
+
+-- Notifications already shown, as "<reminder, todo or event>:<id>:<time it was for>".
+CREATE TABLE shown_notifications (
+    notification_id TEXT PRIMARY KEY,
+    shown_at INTEGER NOT NULL
+);
+"#
+    // 0004_bundles.sql
+    r#"-- "newsletters" or "notifications", guessed from the headers when the message
+-- arrives. The person's choice for the sender (sender_decisions) wins.
+ALTER TABLE messages ADD COLUMN bundle_guess TEXT;
+
+-- Senders the person unsubscribed from with Scritto.
+CREATE TABLE unsubscribed_senders (
+    sender_address TEXT PRIMARY KEY,
+    unsubscribed_at INTEGER NOT NULL
+);
+"#
+    // 0005_rules.sql
+    r#"-- "When the sender contains 'figma.com', archive it." Rules run on every new
+-- message in the inbox, oldest rule first.
+CREATE TABLE rules (
+    id TEXT PRIMARY KEY,
+    -- "sender", "subject" or "recipients"
+    field TEXT NOT NULL,
+    contains TEXT NOT NULL,
+    -- "archive", "mark_as_read", "trash", "newsletters" or "notifications"
+    action TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+"#
+    // 0006_archived_accounts.sql
+    r#"-- An archived account no longer syncs and has no password kept; its mail stays,
+-- read-only, out of the inbox and Today.
+ALTER TABLE accounts ADD COLUMN archived_at INTEGER;
+"#
+    // 0007_jmap.sql
+    r#"-- Fastmail accounts sync over JMAP instead of IMAP. Their mail is found by
+-- the server's email id, and the email state says what changed since last time.
+ALTER TABLE accounts ADD COLUMN jmap_session_address TEXT NOT NULL DEFAULT '';
+ALTER TABLE accounts ADD COLUMN jmap_email_state TEXT NOT NULL DEFAULT '';
+ALTER TABLE messages ADD COLUMN server_email_id TEXT;
+CREATE INDEX messages_by_server_email_id ON messages (account_id, server_email_id);
+"#
+    // 0008_settings.sql
+    r#"-- The person's choices on the Settings page, by name. A missing one is off.
+CREATE TABLE settings (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"#
+    // 0009_notes_and_connections.sql
+    r#"-- Notes are rich text, kept as the editor's document (ProseMirror JSON).
+CREATE TABLE notes (
+    id TEXT PRIMARY KEY,
+    document TEXT NOT NULL,
+    -- The first line, and the text of every line, kept for the list and search.
+    title TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    -- The email the note is about.
+    message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+    deleted_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+-- GitHub, Jira, Linear or Todoist, whose open work is imported into To-do.
+-- The token is in the keychain.
+CREATE TABLE connections (
+    id TEXT PRIMARY KEY,
+    service TEXT NOT NULL,
+    -- Where its API is: the Jira site, or the service's own address.
+    server_address TEXT NOT NULL,
+    -- The Jira account's email address; empty for the others.
+    user_name TEXT NOT NULL DEFAULT '',
+    synced_at INTEGER,
+    sync_problem TEXT,
+    created_at INTEGER NOT NULL
+);
+
+-- A checklist item or "TODO:" line of a note: the to-do keeps its place among the note's to-do lines.
+ALTER TABLE todos ADD COLUMN note_id TEXT REFERENCES notes(id) ON DELETE CASCADE;
+ALTER TABLE todos ADD COLUMN note_line INTEGER;
+-- An imported item: its id in the service, and where it opens there.
+ALTER TABLE todos ADD COLUMN connection_id TEXT REFERENCES connections(id) ON DELETE CASCADE;
+ALTER TABLE todos ADD COLUMN imported_id TEXT;
+ALTER TABLE todos ADD COLUMN imported_address TEXT;
+-- "GitHub #231", "Linear ENG-418"
+ALTER TABLE todos ADD COLUMN imported_label TEXT;
+"#
+    // 0010_reminders_are_todos.sql
+    r#"-- A reminder is a to-do with a time: the old reminders become to-dos due on their day.
+INSERT INTO todos (id, title, due_on, remind_at, from_message_id, done_at, created_at)
+SELECT id, title, date(remind_at, 'unixepoch', 'localtime'), remind_at, from_message_id, done_at, created_at
+FROM reminders;
+
+DELETE FROM pending_changes WHERE change_kind IN ('set_reminder_done_at', 'set_reminder_remind_at');
+
+DROP TABLE reminders;
+"#
+    // 0011_invitations.sql
+    r#"-- Events that came by email as calendar invitations, until added to a calendar.
+CREATE TABLE invitations (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    -- The event's UID: once a calendar has an event with it, the invitation is no longer shown.
+    uid TEXT NOT NULL,
+    title TEXT NOT NULL,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    is_all_day INTEGER NOT NULL,
+    location TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX invitations_by_start ON invitations (starts_at);
+"#
+    // 0012_claude_code_and_codex.sql
+    r#"-- What Claude Code and Codex may do with each account's mail. Sending is never allowed.
+CREATE TABLE ai_permissions (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    can_read INTEGER NOT NULL DEFAULT 0,
+    can_draft INTEGER NOT NULL DEFAULT 0,
+    -- Make to-dos and notes from the account's mail.
+    can_plan INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT INTO ai_permissions (account_id, can_read, can_draft, can_plan)
+SELECT id,
+    EXISTS (SELECT 1 FROM settings WHERE name = 'mcp_read_mail' AND value = 'on'),
+    EXISTS (SELECT 1 FROM settings WHERE name = 'mcp_write_drafts' AND value = 'on'),
+    EXISTS (SELECT 1 FROM settings WHERE name = 'mcp_todos' AND value = 'on')
+FROM accounts;
+
+INSERT INTO settings (name, value)
+SELECT 'ai_read_plans', 'on' FROM settings WHERE name IN ('mcp_todos', 'mcp_calendar') AND value = 'on' LIMIT 1;
+
+DELETE FROM settings WHERE name IN ('mcp_read_mail', 'mcp_write_drafts', 'mcp_todos', 'mcp_calendar');
+
+-- The apps that connected, by the name they gave.
+CREATE TABLE ai_apps (
+    name TEXT PRIMARY KEY,
+    last_used_at INTEGER NOT NULL
+);
+
+-- What the apps made, kept 30 days for the person to review or undo.
+CREATE TABLE ai_activity (
+    id TEXT PRIMARY KEY,
+    app_name TEXT NOT NULL,
+    happened_at INTEGER NOT NULL,
+    -- "Drafted a reply to Marco Rossi"
+    summary TEXT NOT NULL,
+    -- The subject of the email it is about, or the to-do's title.
+    about TEXT NOT NULL,
+    -- 'draft', 'todo' or 'note'
+    made_kind TEXT NOT NULL,
+    made_id TEXT NOT NULL,
+    conversation_id TEXT,
+    undone_at INTEGER
+);
+
+-- A reply an app drafted, shown in the conversation's reply box until used.
+ALTER TABLE drafts ADD COLUMN suggested_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE drafts ADD COLUMN suggested_text TEXT NOT NULL DEFAULT '';
+"#
+    // 0013_bundle_model.sql
+    r#"-- Mail the headers didn't put in a bundle is read once by the on-device model.
+ALTER TABLE messages ADD COLUMN checked_by_bundle_model INTEGER NOT NULL DEFAULT 0;
+"#
+    // 0014_merge_conversations.sql
+    r#"-- Two conversations become one when a message turns out to belong to both
+-- (a reply that names messages from each): moving their messages over keeps
+-- the list rows of both up to date.
+CREATE TRIGGER conversation_after_message_moved AFTER UPDATE OF conversation_id ON messages BEGIN
+    DELETE FROM conversations WHERE id IN (OLD.conversation_id, NEW.conversation_id);
+    INSERT INTO conversations
+    SELECT conversation_id, account_id,
+           (SELECT id FROM messages AS newest WHERE newest.conversation_id = grouped.conversation_id
+              AND newest.mailbox != 'trash' ORDER BY newest.received_at DESC LIMIT 1),
+           max(received_at), count(*), sum(NOT is_read), max(mailbox = 'inbox'),
+           max(has_attachments), max(later_until), max(max(received_at), coalesce(max(later_until), 0))
+    FROM messages AS grouped
+    WHERE conversation_id IN (OLD.conversation_id, NEW.conversation_id) AND mailbox != 'trash'
+    GROUP BY conversation_id;
+END;
+"#
+    // 0015_pause_syncing.sql
+    r#"-- The person paused syncing the account: Scritto leaves its server alone
+-- until they resume it.
+ALTER TABLE accounts ADD COLUMN sync_paused INTEGER NOT NULL DEFAULT 0;
+"#
+    // 0016_html_drafts.sql
+    r#"-- A reply written with styling (bold, lists, links) also goes out as HTML.
+-- Empty for a draft that is plain text only.
+ALTER TABLE drafts ADD COLUMN body_html TEXT NOT NULL DEFAULT '';
+"#
+    // 0017_reply_below.sql
+    r#"-- A reply's signature and quote, which the reply box and composer keep out of
+-- the text being written (shown on request) and send below it.
+ALTER TABLE drafts ADD COLUMN below TEXT NOT NULL DEFAULT '';
+"#
+    // 0018_meeting_notes.sql
+    r#"-- The meeting a note was started for, from Calendar's "Take notes for this call?".
+ALTER TABLE notes ADD COLUMN event_id TEXT REFERENCES events(id) ON DELETE SET NULL;
+"#
+    // 0019_verified_senders.sql
+    r#"-- The email passed DMARC, so its domain's logo may show beside it.
+ALTER TABLE messages ADD COLUMN sender_is_verified INTEGER NOT NULL DEFAULT 0;
+"#
+    // 0020_sorted_conversations.sql
+    r#"-- Lists walk thousands of conversations, so what sorts a conversation is kept on its row:
+-- who its newest email is from, the bundle that sender's mail goes in, and whether they are blocked.
+DROP TRIGGER conversation_after_message_added;
+DROP TRIGGER conversation_after_message_changed;
+DROP TRIGGER conversation_after_message_deleted;
+DROP TRIGGER conversation_after_message_moved;
+DROP TABLE conversations;
+
+CREATE TABLE conversations (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    newest_message_id TEXT NOT NULL,
+    newest_received_at INTEGER NOT NULL,
+    message_count INTEGER NOT NULL,
+    unread_count INTEGER NOT NULL,
+    is_in_inbox INTEGER NOT NULL,
+    has_attachments INTEGER NOT NULL,
+    later_until INTEGER,
+    shown_at INTEGER NOT NULL,
+    newest_sender_name TEXT NOT NULL,
+    newest_sender_address TEXT NOT NULL,
+    bundle TEXT,
+    is_from_blocked_sender INTEGER NOT NULL,
+    has_mail_outside_spam INTEGER NOT NULL
+);
+
+-- How a message's sender sorts it. The person's choice for the sender wins, people they wrote to
+-- are never bundled, and otherwise the guess made when the message arrived counts.
+CREATE VIEW message_sorting AS
+SELECT messages.id AS message_id,
+       CASE (SELECT decision FROM sender_decisions WHERE sender_or_domain = messages.sender_address)
+           WHEN 'newsletters' THEN 'newsletters'
+           WHEN 'notifications' THEN 'notifications'
+           WHEN 'allowed' THEN NULL
+           ELSE CASE WHEN messages.sender_address IN (SELECT email_address FROM people_i_wrote_to) THEN NULL
+                     ELSE messages.bundle_guess END
+       END AS bundle,
+       EXISTS (SELECT 1 FROM sender_decisions
+               WHERE decision = 'blocked'
+                 AND sender_or_domain IN (messages.sender_address,
+                                          '@' || substr(messages.sender_address, instr(messages.sender_address, '@') + 1)))
+           AS is_from_blocked_sender
+FROM messages;
+
+-- A conversation's row, worked out from its messages outside the trash.
+CREATE VIEW conversation_rows AS
+SELECT grouped.id, grouped.account_id, grouped.newest_message_id, grouped.newest_received_at, grouped.message_count,
+       grouped.unread_count, grouped.is_in_inbox, grouped.has_attachments, grouped.later_until, grouped.shown_at,
+       newest.sender_name, newest.sender_address, message_sorting.bundle, message_sorting.is_from_blocked_sender,
+       grouped.has_mail_outside_spam
+FROM (SELECT conversation_id AS id, account_id,
+             (SELECT id FROM messages AS newest WHERE newest.conversation_id = messages.conversation_id
+                AND newest.mailbox != 'trash' ORDER BY newest.received_at DESC LIMIT 1) AS newest_message_id,
+             max(received_at) AS newest_received_at, count(*) AS message_count, sum(NOT is_read) AS unread_count,
+             max(mailbox = 'inbox') AS is_in_inbox, max(has_attachments) AS has_attachments,
+             max(later_until) AS later_until, max(mailbox != 'spam') AS has_mail_outside_spam,
+             max(max(received_at), coalesce(max(later_until), 0)) AS shown_at
+      FROM messages WHERE mailbox != 'trash' GROUP BY conversation_id) AS grouped
+JOIN messages AS newest ON newest.id = grouped.newest_message_id
+JOIN message_sorting ON message_sorting.message_id = grouped.newest_message_id;
+
+INSERT INTO conversations SELECT * FROM conversation_rows;
+
+-- Holds everything the counts need, so they never open the rows themselves.
+CREATE INDEX conversations_in_inbox_newest_first
+    ON conversations (is_in_inbox, shown_at DESC, bundle, is_from_blocked_sender, unread_count, account_id);
+CREATE INDEX conversations_by_newest_sender ON conversations (newest_sender_address);
+CREATE INDEX conversations_newest_first ON conversations (newest_received_at DESC);
+
+CREATE TRIGGER conversation_after_message_added AFTER INSERT ON messages BEGIN
+    DELETE FROM conversations WHERE id = NEW.conversation_id;
+    INSERT INTO conversations SELECT * FROM conversation_rows WHERE id = NEW.conversation_id;
+END;
+
+CREATE TRIGGER conversation_after_message_changed
+AFTER UPDATE OF mailbox, is_read, later_until, bundle_guess, conversation_id ON messages BEGIN
+    DELETE FROM conversations WHERE id IN (OLD.conversation_id, NEW.conversation_id);
+    INSERT INTO conversations SELECT * FROM conversation_rows WHERE id IN (OLD.conversation_id, NEW.conversation_id);
+END;
+
+CREATE TRIGGER conversation_after_message_deleted AFTER DELETE ON messages BEGIN
+    DELETE FROM conversations WHERE id = OLD.conversation_id;
+    INSERT INTO conversations SELECT * FROM conversation_rows WHERE id = OLD.conversation_id;
+END;
+"#
+    // 0021_calendar_home.sql
+    r#"-- Where the account's calendars are, found once so each sync pass reads the calendars straight away.
+ALTER TABLE calendar_accounts ADD COLUMN calendar_home_address TEXT;
+"#
+    // 0022_event_upload_problem.sql
+    r#"-- Why the calendar server refused the event's last change; empty when it took it.
+ALTER TABLE events ADD COLUMN upload_problem TEXT NOT NULL DEFAULT '';
+"#
+    // 0023_drafts_sending_since.sql
+    r#"-- When sending the draft started; set from just before it goes to the server until the sent copy is kept.
+ALTER TABLE drafts ADD COLUMN sending_since INTEGER;
+"#
+    // 0024_one_copy_of_each_mail.sql
+    r#"-- Gmail could leave the same mail saved twice: once from the inbox and once from All Mail.
+-- The first saved copy stays.
+CREATE TEMP TABLE later_copies AS
+SELECT copy.id FROM messages AS copy
+WHERE copy.message_id_header != ''
+  AND EXISTS (SELECT 1 FROM messages AS first
+              WHERE first.account_id = copy.account_id AND first.message_id_header = copy.message_id_header
+                AND first.id < copy.id)
+  AND NOT EXISTS (SELECT 1 FROM pending_changes WHERE target = copy.id);
+DELETE FROM message_search WHERE message_id IN (SELECT id FROM later_copies);
+DELETE FROM messages WHERE id IN (SELECT id FROM later_copies);
+DROP TABLE later_copies;
+"#
+    // 0025_clean_previews.sql
+    r#"-- Previews are written again without HTML codes or invisible characters, in Go: cleanSavedPreviews.
+SELECT 1;
+"#
+    // 0026_previews_without_quotes.sql
+    r#"-- Previews are written again to stop before quoted earlier mail, in Go: cleanSavedPreviews.
+SELECT 1;
+"#
+    // 0027_linked_passages.sql
+    r#"-- A passage of an email that a to-do, note or event was made from: it stays marked in the email.
+CREATE TABLE linked_passages (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    passage TEXT NOT NULL,
+    -- todo, note or event
+    kind TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX linked_passages_by_message ON linked_passages(message_id);
+"#
+    // 0028_no_sample_events.sql
+    r#"-- The sample events the demo mail added stay out of the calendar once the demo mail is gone.
+-- Events made in Scritto have a uid of their own; the sample ones used their id.
+DELETE FROM events
+ WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE provider = 'demo')
+   AND remote_address IS NULL
+   AND (id = 'demo-holiday' OR (uid = id AND title IN ('Call with Kiko', 'Lunch with Marco', 'Design review', 'Focus: B2B area',
+        'Lunch with parents', 'Dentist', 'Gym')));
+"#
+    // 0029_no_sample_items.sql
+    r#"-- The demo's sample to-dos, reminders, lists, notes and connections leave once the demo mail is gone.
+-- The sample items the demo mail added have ids from when it was added: the range it kept in
+-- settings, or else the moment of the sample Work calendar's id.
+CREATE TEMP VIEW demo_range AS
+SELECT first.value AS first_id, last.value AS last_id FROM settings AS first, settings AS last
+ WHERE first.name = 'demo_first_id' AND last.name = 'demo_last_id'
+   AND NOT EXISTS (SELECT 1 FROM accounts WHERE provider = 'demo')
+UNION ALL
+SELECT substr(id, 1, 10), substr(id, 1, 10) || '~' FROM calendars
+ WHERE calendar_account_id IS NULL AND name = 'Work' AND colour = '#2f6bff'
+   AND NOT EXISTS (SELECT 1 FROM accounts WHERE provider = 'demo')
+   AND NOT EXISTS (SELECT 1 FROM settings WHERE name = 'demo_first_id');
+DELETE FROM todos WHERE connection_id IN (SELECT id FROM connections WHERE EXISTS (SELECT 1 FROM demo_range WHERE id BETWEEN first_id AND last_id));
+DELETE FROM todos WHERE EXISTS (SELECT 1 FROM demo_range WHERE id BETWEEN first_id AND last_id);
+DELETE FROM todo_lists WHERE EXISTS (SELECT 1 FROM demo_range WHERE id BETWEEN first_id AND last_id) AND NOT EXISTS (SELECT 1 FROM todos WHERE todos.list_id = todo_lists.id);
+-- To-dos the person wrote in a sample note stay, on their own.
+UPDATE todos SET note_id = NULL, note_line = NULL
+ WHERE note_id IN (SELECT id FROM notes WHERE EXISTS (SELECT 1 FROM demo_range WHERE id BETWEEN first_id AND last_id))
+   AND NOT EXISTS (SELECT 1 FROM demo_range WHERE todos.id BETWEEN first_id AND last_id);
+DELETE FROM notes WHERE EXISTS (SELECT 1 FROM demo_range WHERE id BETWEEN first_id AND last_id);
+DELETE FROM connections WHERE EXISTS (SELECT 1 FROM demo_range WHERE id BETWEEN first_id AND last_id);
+DELETE FROM events WHERE remote_address IS NULL AND EXISTS (SELECT 1 FROM demo_range WHERE id BETWEEN first_id AND last_id);
+DELETE FROM events WHERE uid LIKE 'demo-%' AND remote_address IS NULL;
+DROP VIEW demo_range;
+DELETE FROM settings WHERE name IN ('demo_first_id', 'demo_last_id') AND NOT EXISTS (SELECT 1 FROM accounts WHERE provider = 'demo');
+-- The two sample calendars go too, where nothing else was put in them.
+DELETE FROM calendars
+ WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE provider = 'demo')
+   AND calendar_account_id IS NULL
+   AND ((name = 'Work' AND colour = '#2f6bff') OR (name = 'Personal' AND colour = '#16a34a'))
+   AND NOT EXISTS (SELECT 1 FROM events WHERE events.calendar_id = calendars.id);
+"#
+    // 0030_no_sample_senders.sql
+    r#"-- Senders the demo mail let in use reserved example domains, which real mail never comes from.
+-- Only profiles that had the demo, as its sample Work calendar shows, lose them.
+DELETE FROM sender_decisions
+ WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE provider = 'demo')
+   AND EXISTS (SELECT 1 FROM calendars WHERE calendar_account_id IS NULL AND name = 'Work' AND colour = '#2f6bff')
+   AND (sender_or_domain LIKE '%.example' OR sender_or_domain LIKE '%@example.com' OR sender_or_domain LIKE '%@example.net'
+        OR sender_or_domain LIKE '%@example.org');
+"#
+    // 0031_look_up_logos_again.sql
+    r#"-- Domains without a BIMI logo are looked up again: a website's icon can now stand in.
+DELETE FROM brand_logos WHERE logo_data_address IS NULL;
+"#
+    // 0032_senders_checked_again.sql
+    r#"-- Mail saved before Scritto kept who passed DMARC is checked again, a little at each sync.
+ALTER TABLE messages ADD COLUMN sender_was_checked INTEGER NOT NULL DEFAULT 0;
+UPDATE messages SET sender_was_checked = 1 WHERE sender_is_verified = 1 OR mailbox = 'sent';
+-- Senders without a logo are looked up again, as more kinds of website icons are now read.
+DELETE FROM brand_logos WHERE logo_data_address IS NULL;
+"#
+    // 0033_imported_kinds.sql
+    r#"-- What an imported item is in its own app: an issue, a pull request, a review requested, a task.
+ALTER TABLE todos ADD COLUMN imported_kind TEXT;
+-- Review requests were due the day they came in and stayed so; they're undated now.
+UPDATE todos SET due_on = NULL WHERE connection_id IN (SELECT id FROM connections WHERE service = 'github');
+"#
+    // 0034_working_on_imported_items.sql
+    r#"-- What the person did to an imported to-do that its service hasn't been told yet: 'done' or 'open'.
+ALTER TABLE todos ADD COLUMN imported_state_to_send TEXT;
+
+-- The last copy of an imported item's page, shown while its service can't be reached.
+CREATE TABLE work_item_copies (
+    todo_id TEXT PRIMARY KEY REFERENCES todos(id) ON DELETE CASCADE,
+    item TEXT NOT NULL,
+    saved_at INTEGER NOT NULL
+);
+
+-- Comments written while the service couldn't be reached, sent at its next sync.
+CREATE TABLE waiting_comments (
+    id TEXT PRIMARY KEY,
+    todo_id TEXT NOT NULL REFERENCES todos(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+"#
+    // 0035_account_notifications.sql
+    r#"-- The person turned off notifications for the account: its mail, and what
+-- came of it, show no notifications.
+ALTER TABLE accounts ADD COLUMN notifications_off INTEGER NOT NULL DEFAULT 0;
+"#
+    // 0036_answering_invitations.sql
+    r#"-- Invitations remember who sent them and whether they ask the person to answer,
+-- so the person can accept, answer maybe or decline from the email.
+ALTER TABLE invitations ADD COLUMN method TEXT NOT NULL DEFAULT 'REQUEST';
+ALTER TABLE invitations ADD COLUMN sequence INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE invitations ADD COLUMN organizer_address TEXT NOT NULL DEFAULT '';
+ALTER TABLE invitations ADD COLUMN organizer_name TEXT NOT NULL DEFAULT '';
+-- my_address is the person's own address among the attendees, '' when they aren't listed.
+ALTER TABLE invitations ADD COLUMN my_address TEXT NOT NULL DEFAULT '';
+ALTER TABLE invitations ADD COLUMN asks_for_reply INTEGER NOT NULL DEFAULT 0;
+-- answer is 'accepted', 'tentative' or 'declined'; NULL until the person answers.
+ALTER TABLE invitations ADD COLUMN answer TEXT;
+
+CREATE INDEX invitations_by_uid ON invitations (uid);
+
+-- calendar_reply is the iCalendar answer to an invitation that goes along with the email.
+ALTER TABLE drafts ADD COLUMN calendar_reply TEXT NOT NULL DEFAULT '';
+
+-- Invitations saved before are read again from their email, to learn the organizer and attendees.
+ALTER TABLE invitations ADD COLUMN needs_reading_again INTEGER NOT NULL DEFAULT 0;
+UPDATE invitations SET needs_reading_again = 1;
+"#
+]
