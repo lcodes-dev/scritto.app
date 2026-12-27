@@ -88,6 +88,47 @@ func TestJmapReadingAndArchivingInScrittoReachTheServer(t *testing.T) {
 	expectEqual(t, setup.inboxRows(), "")
 }
 
+func TestJmapChangesWaitWhileTheServerIsInTrouble(t *testing.T) {
+	for _, trouble := range []string{"status", "unavailable"} {
+		setup := signedInToFastmail(t)
+		setup.jmapServer.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+		setup.sync()
+		setup.perform(UserAction{Type: "archiveConversation", ConversationID: setup.conversationWithSubject("Dinner")})
+
+		setup.jmapServer.setTrouble(trouble)
+		client := must[*jmapClient](t)(setup.scritto.connectToJmapServer(context.Background(), setup.accountID))
+		mailboxes := serverMailboxes{"inbox": "inbox", "archive": "archive"}
+		for range mostAttemptsPerChange + 1 {
+			expectEqual(t, sendJmapPendingChanges(setup.scritto, setup.accountID, client, mailboxes) != nil, true)
+		}
+		setup.jmapServer.setTrouble("")
+		setup.sync()
+
+		expectEqual(t, strings.Join(setup.jmapServer.mailboxesOf("dinner@example.com"), ","), "archive")
+		expectEqual(t, setup.inboxRows(), "")
+	}
+}
+
+func TestJmapAChangeTheServerRefusesIsGivenUpWithoutStoppingTheSync(t *testing.T) {
+	setup := signedInToFastmail(t)
+	setup.jmapServer.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+	setup.sync()
+	setup.addMoveNobodyCanMake()
+	setup.jmapServer.deliver("inbox", "trip@example.com", "Trip to Turin")
+	setup.sync()
+	expectEqual(t, setup.inboxRows(), "Dinner on Friday (unread), Trip to Turin (unread)")
+	setup.expectGivenUp("The server has no mailbox for nowhere.")
+}
+
+func TestJmapAMessageWithoutHeadersDoesNotStopTheOthers(t *testing.T) {
+	setup := signedInToFastmail(t)
+	setup.jmapServer.store("no headers at all", "inbox", false)
+	setup.jmapServer.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+	setup.sync()
+	setup.sync()
+	expectEqual(t, setup.inboxRows(), "Dinner on Friday (unread)")
+}
+
 func TestJmapSendingSubmitsTheEmailAndKeepsOneCopyInSent(t *testing.T) {
 	setup := signedInToFastmail(t)
 	setup.sync()

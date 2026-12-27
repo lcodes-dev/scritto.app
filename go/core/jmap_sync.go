@@ -151,6 +151,10 @@ func sendJmapPendingChanges(scritto *Scritto, accountID string, client *jmapClie
 	}
 	for _, change := range changes {
 		changeError := sendJmapChange(scritto, client, mailboxes, change)
+		var changeRefused changeRefusedError
+		if changeError != nil && !errors.As(changeError, &changeRefused) {
+			return changeError
+		}
 		if err := recordChangeResult(scritto.changes, change.id, change.attempts, changeError); err != nil {
 			return err
 		}
@@ -171,7 +175,7 @@ func sendJmapChange(scritto *Scritto, client *jmapClient, mailboxes serverMailbo
 	case MoveToMailbox:
 		target, found := mailboxes[change.valueAfter]
 		if !found {
-			return fmt.Errorf("The server has no mailbox for %s.", change.valueAfter)
+			return changeRefusedError(fmt.Sprintf("The server has no mailbox for %s.", change.valueAfter))
 		}
 		update = map[string]any{"mailboxIds": map[string]any{target: true}}
 	default:
@@ -186,7 +190,7 @@ func sendJmapChange(scritto *Scritto, client *jmapClient, mailboxes serverMailbo
 		return err
 	}
 	if refusal := jsonString(jsonAt(answer, "notUpdated", emailID, "type")); refusal != "" {
-		return fmt.Errorf("The server refused the change: %s", refusal)
+		return changeRefusedError("The server refused the change: " + refusal)
 	}
 	return nil
 }
@@ -315,6 +319,10 @@ func saveEmail(scritto *Scritto, accountID string, client *jmapClient, mailboxes
 	rawMessage, err := client.downloadMessage(jsonString(jsonAt(email, "blobId")))
 	if err != nil {
 		return err
+	}
+	// One without any header isn't an email, and must not stop the others.
+	if _, isEmail := mailmessage.Parse(rawMessage); !isEmail {
+		return nil
 	}
 	return inTransaction(scritto.changes, func(transaction *sql.Tx) error {
 		messageID, err := saveNewMessage(transaction, scritto.savedMessages.folder, newMessage{accountID: accountID, mailbox: mailbox, rawMessage: rawMessage, isRead: isRead})

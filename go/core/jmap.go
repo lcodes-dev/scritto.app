@@ -90,7 +90,8 @@ func (client *jmapClient) send(method string, address string, contentType string
 	return response, nil
 }
 
-// call calls one method on the mail account and returns its answer.
+// call calls one method on the mail account and returns its answer. The error is a changeRefusedError
+// when the server answered that it won't, and another one when it is in trouble or out of reach.
 func (client *jmapClient) call(method string, arguments map[string]any) (any, error) {
 	arguments["accountId"] = client.accountID
 	request, _ := json.Marshal(map[string]any{
@@ -112,7 +113,10 @@ func (client *jmapClient) call(method string, arguments map[string]any) (any, er
 		if kind == "" {
 			kind = "unknown error"
 		}
-		return nil, fmt.Errorf("The server refused %s: %s", method, kind)
+		if kind == "serverUnavailable" {
+			return nil, errors.New("The mail server isn't available right now.")
+		}
+		return nil, changeRefusedError(fmt.Sprintf("The server refused %s: %s", method, kind))
 	}
 	return jsonAt(first, 1), nil
 }
