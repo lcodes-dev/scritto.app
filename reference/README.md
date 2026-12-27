@@ -390,7 +390,8 @@ Not reachable from the cloud session:
 
 ## Problems seen in the Go app
 
-Decide for each whether to fix it in the port. They were not changed here.
+They were not changed here. The Blood port has none of 1, 2, 3, 5 and 6. It keeps 4, whose code says that a to-do takes only a day:
+Lorenzo can decide to change that.
 
 1. During the trial, the sidebar's "days left" row opens an empty page: `partsOf` in `go/screens/app.go` has no case
    for the licence page (`licence-during-trial-staged`).

@@ -91,6 +91,9 @@ pub shareable service Host {
     fn save_file(opts: SaveFileOptions) -> Option<str> fails { Error }
     /// Sets the application dock tile badge, or clears it when `.None` or empty.
     fn set_dock_badge(label: Option<str>) fails { Error }
+    /// Shows `drawing`, an SVG, as the app's icon: in the Dock while the app runs on macOS, and in the person's own icon
+    /// folder on Linux, for the app that `start` named.
+    fn set_app_icon(drawing: str) fails { Error }
     /// Opens a strictly validated `https://`, `http://`, or `mailto:` URL without a shell.
     fn open_url(url: str) fails { Error }
     /// Opens a file with the app the person has for it.

@@ -91,6 +91,9 @@ void blood_ui_desktop_result_free(uint64_t token);
  */
 int32_t blood_ui_desktop_set_dock_badge(uint32_t has_label, const uint8_t *label, uint64_t label_len);
 
+/* Shows an SVG drawing as the app's icon. On Linux, call `blood_ui_desktop_start` first. */
+int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len);
+
 /* Opens a validated `https://`, `http://`, or `mailto:` URL in the OS handler without a shell.
  * Off-main-thread calls validate/copy synchronously and return immediately upon queueing on the main queue.
  */

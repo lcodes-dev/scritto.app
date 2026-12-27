@@ -269,6 +269,8 @@ pub layer Host.Memory: Host, MemoryDesktopCtrl {
         if injected is .Some(err) { fail err }
     }
 
+    fn set_app_icon(drawing: str) fails { Error } { validate_text("app icon", drawing)? }
+
     fn open_url(url: str) fails { Error } {
         validate_open_url(url)?
         let injected: Option<Error> = .None

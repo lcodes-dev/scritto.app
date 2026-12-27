@@ -255,8 +255,7 @@ show is ported. Phase 5 is last, except for the Linux desktop code, which can st
 - Done when the database opens, migrates and passes its ported tests in the cloud.
 
 **State.** Done in the cloud: `core` (the database), `native` (SQLite and `iconv`), `connection` (sockets and TLS) and
-`answers`, the comparison tool, whose `package.blood` says how to use it. The Mac's code in `native` is still to come,
-and so are the two changes to very old profiles in `bringSchemaUpToDate`, which come with the mail store.
+`answers`, the comparison tool, whose `package.blood` says how to use it.
 
 ### Phase 2: mail
 
@@ -331,8 +330,7 @@ stop; the page a sign-in comes back to answers one connection at a time; a sign-
 - **State.** Done in the cloud: the pages are joined to `core`, see `PAGES.md`. Not done: adding
   Scritto to an installed Claude Code or Codex by itself, which is off
   (`profile.blood`) while the Go app is installed under the same name there. Real accounts and everything on the Mac are untried.
-- That README also lists problems seen in the Go app. Whether the port fixes or keeps each one is
-  settled when its page is ported.
+- That README also lists problems seen in the Go app, and which of them the port doesn't have.
 - Done when every page matches in light and dark, and the ported window tests pass.
 
 ### Phase 5: desktop and packaging
@@ -341,6 +339,7 @@ stop; the page a sign-in comes back to answers one connection at a time; a sign-
   `blood/proofs/desktop/README.md` lists; the Mac's have to be tried.
 - `Scritto.app`, signed; on Linux a package that includes `wgpu-native`, since Blood expects users to
   have it installed ([#180](https://github.com/anomalyco/blood/issues/180)): `blood/packaging/linux/package.sh`.
+  For the Mac, `blood/packaging/mac/build-local.sh` is written and tried on Linux with stand-ins for the Mac's own tools.
 - Done when it runs beside the Go app for a while with a test account. Replacing the Go app is a
   separate decision, and should wait for Blood to become stable.
 

@@ -55,6 +55,9 @@ pub shareable extern service DesktopSys {
     fn set_dock_badge(has_label: u32, label: [u8]) -> i32 = "blood_ui_desktop_set_dock_badge"
 
     @target(os = "macos", os = "linux", os = "windows")
+    fn set_app_icon(svg: [u8]) -> i32 = "blood_ui_desktop_set_app_icon"
+
+    @target(os = "macos", os = "linux", os = "windows")
     fn open_url(url: [u8]) -> i32 = "blood_ui_desktop_open_url"
 
     @target(os = "macos", os = "linux", os = "windows")
@@ -289,6 +292,13 @@ pub layer Host.Live: Host needs { DesktopSys } {
         let has_label: u32 = if label is .Some(_) { 1u32 } else { 0u32 }
         let text: view str = opt_to_str_view(label)
         let rc: i32 = DesktopSys.set_dock_badge(has_label, text)
+        if rc != DESKTOP_OK { fail status_to_error(rc) }
+    }
+
+    fn set_app_icon(drawing: str) fails { Error } {
+        validate_text("app icon", drawing)?
+        if std.os.target() is .Wasm { fail .Unsupported }
+        let rc: i32 = DesktopSys.set_app_icon(drawing)
         if rc != DESKTOP_OK { fail status_to_error(rc) }
     }
 

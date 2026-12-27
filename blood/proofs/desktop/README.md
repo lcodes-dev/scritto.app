@@ -19,6 +19,7 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
 | Passwords | The Secret Service: GNOME Keyring or KWallet. It can wait for the person, so call it away from the window's thread |
 | One Scritto at a time, `mailto:` links | The first one owns `app.scritto.blood` on the session bus. A second start hands over its link and stops |
 | Opening links and files, showing a file in its folder, the number on the icon | `xdg-open`, `org.freedesktop.FileManager1`, the launcher signal of Ubuntu and KDE |
+| The app icon chosen in Settings | Saved in the person's own icon folder, where desktops look first |
 | Copying and pasting | Text with its formatting as HTML, pictures as PNG, and files |
 | Bringing the window forward | `_NET_ACTIVE_WINDOW` on X11, an activation token on Wayland. The desktop decides: some only mark the window as asking for attention |
 | Dropping files | Pictures dropped on the text go in it, everything else is attached |
@@ -29,8 +30,16 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
 
 ## To try on a Mac
 
-Written without a Mac, so expect mistakes: several windows in one program (each email has its own, `scrittoapp/windows.blood`); `bring_forward`, `open_file`, `start` and `poll_opened` in `ui/desktop/mac/desktop_mac.m`; the clipboard's
-other types and dropped files in `ui/mac/shell_mac.m` (look for "Scritto's, not Blood's").
+First `packaging/mac/build-local.sh OUT`, which makes "Scritto Blood.app" beside the Go app. All the Blood code compiles for the Mac: in the
+cloud, `blood build scrittoapp.main --dev --target macos-arm64 --emit ir -o /tmp/mac.ll` checks that. The Objective-C has never been compiled.
+
+Written without a Mac, so expect mistakes:
+
+- several windows in one program: each email has its own (`scrittoapp/windows.blood`)
+- `bring_forward`, `open_file`, `start`, `poll_opened` and `set_app_icon` in `ui/desktop/mac/desktop_mac.m`
+- the clipboard's other types and dropped files in `ui/mac/shell_mac.m`: look for "Scritto's, not Blood's"
+
+What to try:
 
 - Copy formatted text to and from Mail, Pages and a browser. Paste a screenshot and a file from the Finder.
 - Drop a picture on the text, and a PDF beside it.

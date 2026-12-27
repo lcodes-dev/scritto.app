@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Presses keys in the real window, without a screen, and looks in the database for what they did.
+
+    check_keys.py APP PROFILE
+
+APP is the built scrittoapp. PROFILE has a licence and the mail of "Try with demo mail", and is copied for each check. These are the Go app's
+tests of its window: letterkeys_test.go, row_letters_test.go and typing_kept_test.go in go/screens.
+"""
+import shutil, sqlite3, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+BLOOD = Path(__file__).resolve().parent.parent
+DRAFTS = "SELECT count(*) FROM drafts"
+ROW, NEW_NOTE, NOTE_FIELD = "800,620", "1250,32", "900,300"
+
+
+def conversations_in(mailbox):
+    return f"SELECT count(DISTINCT conversation_id) FROM messages WHERE mailbox = '{mailbox}'"
+
+
+# What is checked, the steps, what is asked of the database, and the answer: a number is how much more than before.
+CHECKS = [
+    ("C starts an email", "--key c", DRAFTS, 1),
+    ("but not in the field of the notes", "--key ctrl+5 --click 700,102 --key c", DRAFTS, 0),
+    ("nor in the one of the inbox", "--key ctrl+2 --click 600,96 --key c", DRAFTS, 0),
+    ("E does nothing without a row under the pointer", "--key ctrl+2 --key e", conversations_in("inbox"), 0),
+    ("E archives the row under the pointer", f"--key ctrl+2 --hover {ROW} --key e", conversations_in("inbox"), -1),
+    ("and then the one that comes there", f"--key ctrl+2 --hover {ROW} --key e --key e", conversations_in("inbox"), -2),
+    ("Ctrl+Z takes back one", f"--key ctrl+2 --hover {ROW} --key e --key e --key ctrl+z", conversations_in("inbox"), -1),
+    ("and then the other", f"--key ctrl+2 --hover {ROW} --key e --key e --key ctrl+z --key ctrl+z", conversations_in("inbox"), 0),
+    ("D deletes", f"--key ctrl+2 --hover {ROW} --key d", conversations_in("trash"), 1),
+    ("S marks as spam", f"--key ctrl+2 --hover {ROW} --key s", conversations_in("spam"), 1),
+    ("a note keeps what is typed after it was saved", ["--key", "ctrl+5", "--click", NEW_NOTE, "--click", NOTE_FIELD, "--type", "Plans for Monday", "--wait", "1", "--type", " and Tuesday"],
+     "SELECT title FROM notes ORDER BY created_at DESC, id DESC LIMIT 1", "Plans for Monday and Tuesday"),
+    ("and so does a to-do", ["--key", "ctrl+3", "--click", "700,195", "--click", "436,296", "--type", "Ask about", "--wait", "1", "--type", " the card", "--wait", "1"],
+     "SELECT notes FROM todos WHERE title = 'Send the Q3 report'", "Ask about the card"),
+]
+
+
+def check(app, profile, name, steps, question, answer):
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "profile"
+        shutil.copytree(profile, copy)
+
+        def ask():
+            with sqlite3.connect(copy / "scritto.sqlite") as database:
+                return database.execute(question).fetchone()[0]
+
+        before = ask()
+        steps = steps if isinstance(steps, list) else steps.split()
+        subprocess.run([app, "--profile", copy, "--key-file", copy / "key", "--size", "1280,860", *steps, "--picture", Path(folder) / "picture.png"], cwd=BLOOD, check=True, timeout=60)
+        now = ask()
+        expected = before + answer if isinstance(answer, int) else answer
+        return now == expected, f"{'ok   ' if now == expected else 'WRONG'} {name}{'' if now == expected else f': {now!r} instead of {expected!r}'}"
+
+
+app, profile = str(Path(sys.argv[1]).resolve()), sys.argv[2]
+with ThreadPoolExecutor(4) as workers:
+    results = list(workers.map(lambda one: check(app, profile, *one), CHECKS))
+print("\n".join(line for _, line in results))
+sys.exit(not all(is_right for is_right, _ in results))

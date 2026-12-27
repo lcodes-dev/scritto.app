@@ -45,6 +45,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             let s = state_of(Demo.default(), set.theme, set.dark)
             let desk = Desk.open(profile, reader, computer)
             desk.start(mut s)
+            if is_own && set.picture == "" { desk.app_icon = .Some("") }
             desk.try_to(.OpenLink(set.link.clone()), mut s)
             let office = Office.new()
             let chooser = Chooser.new()
@@ -84,6 +85,7 @@ fn between_frames(mut desk: Desk, mut s: screens.State, office: Office, files: [
         any = true
     }
     if any { desk.read_soon() }
+    desk.show_app_icon(s)
     let has_changed = desk.turn(mut s, std.perf.now_ns(), is_last)
     for errand in move std.mem.take(mut desk.errands) { office.send(move errand) }
     has_changed || any

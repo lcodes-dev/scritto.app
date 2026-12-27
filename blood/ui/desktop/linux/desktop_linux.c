@@ -1,12 +1,15 @@
 // See desktop_linux.h.
 #include "desktop_linux.h"
 #include <ctype.h>
+#include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -274,6 +277,43 @@ int32_t blood_ui_desktop_set_dock_badge(uint32_t has_label, const uint8_t *label
     }
     desk_unlock_app();
     return m ? BLOOD_DESKTOP_OK : BLOOD_DESKTOP_ERR_UNSUPPORTED;
+}
+
+// Makes the folder that `path` is in, and those above it.
+static bool desk_make_folder_of(char *path) {
+    for (char *at = strchr(path + 1, '/'); at; at = strchr(at + 1, '/')) {
+        *at = 0;
+        bool ok = mkdir(path, 0755) == 0 || errno == EEXIST;
+        *at = '/';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+// Desktops look in the person's own icon folder before they take the icon that was installed for everyone.
+int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len) {
+    const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    char app[256], theme[3000], path[4000], beside[4010];
+    (void)desk_lock_app();
+    snprintf(app, sizeof(app), "%s", desk_app_id());
+    desk_unlock_app();
+    if (!*app || (!(data && *data == '/') && !(home && *home == '/'))) return BLOOD_DESKTOP_ERR_UNSUPPORTED;
+    int used = data && *data == '/' ? snprintf(theme, sizeof(theme), "%s/icons/hicolor", data) : snprintf(theme, sizeof(theme), "%s/.local/share/icons/hicolor", home);
+    if (used < 0 || (size_t)used >= sizeof(theme)) return BLOOD_DESKTOP_ERR_FAILED;
+    snprintf(path, sizeof(path), "%s/scalable/apps/%s.svg", theme, app);
+    snprintf(beside, sizeof(beside), "%s.new", path);
+    if (!desk_make_folder_of(path)) return BLOOD_DESKTOP_ERR_FAILED;
+    FILE *file = fopen(beside, "wb");
+    if (!file) return BLOOD_DESKTOP_ERR_FAILED;
+    bool ok = fwrite(svg, 1, (size_t)svg_len, file) == svg_len;
+    ok = fclose(file) == 0 && ok;
+    if (!ok || rename(beside, path) != 0) {
+        remove(beside);
+        return BLOOD_DESKTOP_ERR_FAILED;
+    }
+    // Desktops notice a change by the time of the theme's folder.
+    utimes(theme, NULL);
+    return BLOOD_DESKTOP_OK;
 }
 
 // The clipboard on Linux belongs to a window: see Window.clipboard_read_as in ui.

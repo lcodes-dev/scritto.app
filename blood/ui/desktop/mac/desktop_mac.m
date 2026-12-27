@@ -796,6 +796,24 @@ int32_t blood_ui_desktop_set_dock_badge(uint32_t has_label, const uint8_t *label
     }
 }
 
+/* ---- App icon ---- (Scritto's, not Blood's) */
+
+int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len) {
+    if (svg == NULL || svg_len == 0) return BLOOD_DESKTOP_ERR_INVALID_ARG;
+    @autoreleasepool {
+        NSImage *icon = [[NSImage alloc] initWithData:[NSData dataWithBytes:svg length:(NSUInteger)svg_len]];
+        if (icon == nil) return BLOOD_DESKTOP_ERR_FAILED;
+        /* The drawing has no margin, which the Dock expects around an icon: 100 of 1024 on each side. */
+        NSImage *framed = [NSImage imageWithSize:NSMakeSize(1024, 1024) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+            (void)rect;
+            [icon drawInRect:NSMakeRect(100, 100, 824, 824)];
+            return YES;
+        }];
+        dispatch_async(dispatch_get_main_queue(), ^{ NSApp.applicationIconImage = framed; });
+        return BLOOD_DESKTOP_OK;
+    }
+}
+
 /* ---- Open URL ---- */
 
 int32_t blood_ui_desktop_open_url(const uint8_t *url_ptr, uint64_t url_len) {

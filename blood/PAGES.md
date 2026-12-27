@@ -40,6 +40,11 @@ python3 scrittoapp/compare.py /tmp/scrittoapp /tmp/out [overview ...] [--sheets]
 It draws each picture listed in `scrittoapp/pictures.txt`, light and dark, and prints how much differs. `--sheets`
 saves the Go app (left) and ours (right) in one picture. Look at those too: a shifted row can be a small number.
 
+## Check the keys
+
+`python3 scrittoapp/check_keys.py /tmp/scrittoapp PROFILE` presses letters, Ctrl+Z and text in the window and looks in the database, as the Go app's
+window tests do. It takes 8 seconds. Emails in their own windows: `proofs/desktop/composers.sh`.
+
 ## What always differs
 
 - **Text is up to 1% wider or narrower.** On Linux the Go app rounds every letter's width. Blood uses the font's own widths, which is right.

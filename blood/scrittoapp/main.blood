@@ -11,8 +11,8 @@
 namespace scrittoapp
 
 struct Settings {
-    demo: str = "", profile: str = "", key_file: str = "", dark: bool = false, theme: screens.Theme = .Paper, width: f32 = 1280.0, height: f32 = 860.0
-    steps: Vec<(str, str)> = [], picture: str = "", link: str = "", fonts: str = "fonts"
+    demo: str = "", profile: str = "", key_file: str = "", dark: bool = false, theme: screens.Theme = .Paper, width: f32 = 1400.0, height: f32 = 940.0
+    steps: Vec<(str, str)> = [], picture: str = "", link: str = "", fonts: str = ""
 }
 
 fn numbers(text: str) -> Vec<f32> { [std.num.parse_f32(part) ?? 0.0 for part in text.split(",")] }
@@ -65,14 +65,24 @@ fn settings(args: [str]) -> Settings {
 /// Not the Go app's id: both can be installed. The desktop knows the window by it, since Linux takes that from the
 /// title the window opens with.
 const APP_ID: str = "app.scritto.blood"
-/// The Linux package brings its own, and emoji too.
+/// Where the fonts are: in Scritto.app on a Mac, else in the folder the app is started from. The Linux package names its own.
+fn fonts_folder(app: str) -> str { if app.contains(".app/Contents/MacOS/") { app.replace("/MacOS/Scritto", "/Resources/fonts") } else { "fonts" } }
+
+test "the fonts are in Scritto.app, or beside it while it is built" {
+    assert fonts_folder("/Applications/Scritto Blood.app/Contents/MacOS/Scritto") == "/Applications/Scritto Blood.app/Contents/Resources/fonts"
+    assert fonts_folder("/tmp/scrittoapp") == "fonts"
+}
+
+/// The system's font for code. The Linux package brings its own, and emoji too.
 const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+const MAC_MONO: str = "/System/Library/Fonts/Menlo.ttc"
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, ui.desktop.Host.Live, ui.desktop.CredentialHost.Live, std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv } {
         let set = settings(std.os.args())
+        if set.fonts == "" { set.fonts = fonts_folder(std.sys.Process.self_path() ?? "") }
         if set.picture == "" && !(ui.desktop.Host.start(APP_ID, set.link) catch { _ => true }) { return 0 }
-        let sh = open_window(set, "Scritto", set.width, set.height, 480.0, 400.0, set.dark)
+        let sh = open_window(set, "Scritto", set.width, set.height, 480.0, 480.0, set.dark)
         if !sh.is_open() { return 3 }
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         try {
@@ -108,7 +118,8 @@ fn load_fonts(mut sh: ui.Window, folder: str) needs { ui.WindowHost, std.sys.Std
         let path = "$folder/${screens.FONT_FILES[i]}.ttf"
         if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
     }
-    if !sh.font(screens.MONO, "$folder/DejaVuSansMono.ttf", 0) && !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
+    let mono = if std.os.macos() { MAC_MONO } else { MONO }
+    if !sh.font(screens.MONO, "$folder/DejaVuSansMono.ttf", 0) && !sh.font(screens.MONO, mono, 0) { std.sys.Stdio.eprintln("Missing font: $mono") }
     for i in 0..screens.SLANTED_FILES.len() {
         if !sh.font(screens.ITALIC + i.to_u8(), "$folder/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
     }
