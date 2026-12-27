@@ -21,4 +21,5 @@ in_database "
   INSERT OR REPLACE INTO settings (name, value) VALUES ('theme', 'blood dark');
   UPDATE todos SET remind_at = remind_at - 7200 WHERE title = 'Water the plants';
   UPDATE todos SET from_message_id = (SELECT id FROM messages WHERE subject = 'Re: Launch of the new shop') WHERE imported_label = 'SHOP-112';
-  UPDATE notes SET updated_at = updated_at - 3600 * CASE title WHEN 'Opening day' THEN 15 WHEN 'Lisbon in May' THEN 480 WHEN 'Books to read' THEN 792 ELSE 0 END"
+  UPDATE todo_steps SET is_done = 1 WHERE title = 'Compare the green with the bowls';
+  UPDATE notes SET updated_at = updated_at - 3600 * CASE title WHEN 'Bakery by the harbour' THEN 15 WHEN 'Lisbon in May' THEN 480 WHEN 'Books to read' THEN 792 ELSE 0 END"

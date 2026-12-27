@@ -8,7 +8,6 @@ Places are in points of the window. Times are in seconds of the video.
 import json
 import math
 import pathlib
-import random
 import subprocess
 import sys
 import time
@@ -29,7 +28,6 @@ encoder = None if log else subprocess.Popen(
      "-c:v", "libx264", "-preset", "ultrafast", "-qp", "8", "-pix_fmt", "yuv444p", f"{TAKE}.mp4"], stdin=subprocess.PIPE)
 pointer = [760.0, 420.0]
 track, presses, marks, actions = [], [], [], []
-typing = random.Random(4)
 finished = None
 
 
@@ -70,6 +68,10 @@ def place_pointer():
     screen.flush()
 
 
+def eased(part):
+    return part**3 * (10 - 15 * part + 6 * part * part)
+
+
 def move(x, y, seconds=0.7, after=0.12):
     """Along a slight curve, slow at both ends."""
     from_x, from_y = pointer
@@ -77,7 +79,7 @@ def move(x, y, seconds=0.7, after=0.12):
     frames = max(2, round(seconds * FPS))
     for i in range(1, frames + 1):
         u = i / frames
-        part = u**3 * (10 - 15 * u + 6 * u * u)
+        part = eased(u)
         bend = min(24, length * 0.06) * math.sin(math.pi * part) / length
         pointer[0] = from_x + (x - from_x) * part - (y - from_y) * bend
         pointer[1] = from_y + (y - from_y) * part + (x - from_x) * bend
@@ -98,8 +100,9 @@ def act(name):
         print("ACTION", name, file=log, flush=True)
 
 
-def click(x, y, seconds=0.7, after=0.5, does=""):
-    move(x, y, seconds)
+def click(x, y, seconds=0.75, rest=0.6, after=0.5, does=""):
+    """The pointer rests before the press, so that people see where it is."""
+    move(x, y, seconds, after=rest)
     if does:
         act(does)
     presses.append(len(track))
@@ -109,23 +112,17 @@ def click(x, y, seconds=0.7, after=0.5, does=""):
     wait(after)
 
 
-def drag(x, y, to_x, seconds=1.0):
-    move(x, y)
-    presses.append(len(track))
-    button(1, True)
-    wait(0.12)
-    move(to_x, y, seconds, after=0.1)
-    button(1, False)
-    wait(0.25)
-
-
-def wheel(clicks, gap=0.05):
-    """Down, or up when it is less than none."""
-    number = 5 if clicks > 0 else 4
-    for _ in range(abs(clicks)):
-        button(number, True)
-        button(number, False)
-        wait(gap)
+def scroll(points, seconds):
+    """Down, or up when it is less than none, slow at both ends. A build with scroll.patch goes one point for each notch of the wheel."""
+    number, frames, done = 5 if points > 0 else 4, round(seconds * FPS), 0
+    for i in range(1, frames + 1):
+        due = round(abs(points) * eased(i / frames))
+        for _ in range(due - done):
+            xtest.fake_input(screen, X.ButtonPress, number)
+            xtest.fake_input(screen, X.ButtonRelease, number)
+        screen.flush()
+        done = due
+        film_frame()
 
 
 def send_key(symbol, is_down):
@@ -142,25 +139,6 @@ def key(name, with_control=False, after=0.3):
         send_key(symbol, False)
     screen.flush()
     wait(after)
-
-
-def write(text, letters_per_second=17):
-    names = {" ": "space", ",": "comma", ".": "period", "'": "apostrophe", "!": "exclam", "\n": "Return", ":": "colon"}
-    due = 0
-    for letter in text:
-        symbol = XK.string_to_keysym(names.get(letter, letter))
-        needs_shift = screen.keycode_to_keysym(screen.keysym_to_keycode(symbol), 0) != symbol
-        if needs_shift:
-            send_key(XK.XK_Shift_L, True)
-        send_key(symbol, True)
-        send_key(symbol, False)
-        if needs_shift:
-            send_key(XK.XK_Shift_L, False)
-        screen.flush()
-        due += FPS / letters_per_second * typing.uniform(0.6, 1.4) * (1.6 if letter in " ,." else 1)
-        while due >= 1:
-            film_frame()
-            due -= 1
 
 
 def mark(name):

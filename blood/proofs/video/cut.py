@@ -1,10 +1,8 @@
 """Puts a take on a backdrop, with headings, a drawn pointer, close-ups and the measured time of each action.
 
-Usage: cut.py [--short] TAKE OUT.mp4, or cut.py [--short] TAKE --stills FOLDER SECONDS... to look at single frames first. TAKE is what
-take.py wrote. --short makes the video of 25 seconds.
+Usage: cut.py TAKE OUT.mp4, or cut.py TAKE --stills FOLDER SECONDS... to look at single frames first. TAKE is what take.py wrote.
 The names of moments are the marks in scenes.py. The times are those of times.json, which times.py writes.
 """
-import bisect
 import json
 import pathlib
 import subprocess
@@ -22,56 +20,27 @@ WINDOW_W, WINDOW_H, WINDOW_X, WINDOW_Y = 1520, 855, 200, 138
 SHADOW_ROOM = 120
 CREAM, GREY, RED = (247, 241, 231), (168, 158, 147), (236, 60, 82)
 BACKDROP = 36, 31, 30
-HEADINGS = [  # moment, heading, line under it. It shows from the first action after the moment.
-    ("overview", "Overview", "Mail, to-dos, GitHub, Jira and calendar, read from SQLite"),
-    ("github", "GitHub", "Review, comment and merge a pull request"),
-    ("jira", "Jira", "Read an issue and complete it"),
-    ("thread", "Threads", "Each email keeps its issues, to-dos, events and notes"),
-    ("note", "Notes", "Linked back to the email and the call"),
-    ("todos", "To-dos", "Yours and those from GitHub and Jira, in one list"),
-    ("search", "Search", "Full text, on this computer"),
-    ("settings", "Themes", "All eight"),
+HEADINGS = [  # moment, heading, line under it. It shows from the first press after the moment, and the first one from the start.
+    ("start", "Overview", "Mail, to-dos, GitHub, Jira and calendar together"),
+    ("github", "Pull requests", "What changes, attached files, checks, comments and reviews"),
+    ("issue", "GitHub issues", "Steps, attached files, code and comments"),
+    ("jira", "Jira issues", "Tables, attached files and comments"),
+    ("thread", "Threads", "HTML email with its files, and the to-dos, events and notes tied to it"),
+    ("note", "Notes", "Tied to the call and the email"),
+    ("todos", "To-dos", "With a reminder, notes, steps and the email it came from"),
 ]
-FOOTNOTE = "App time per action: input, database and layout, measured at full speed. Drawing, here on a processor without a GPU, isn't counted. GitHub and Jira are local test servers."
+FOOTNOTE = "App time per action: input, database and layout, measured at full speed. Drawing isn't counted. GitHub and Jira are local test servers."
 WHOLE_WINDOW = 600, 337.5, 1
-CAMERA = [  # moment or action, seconds after it, the middle in points, how close
-    ("github", 0.9, (715, 300, 1.2)), ("github", 2.2, (715, 394, 1.2)), ("github", 5.9, WHOLE_WINDOW), ("jira", 0.8, (715, 250, 1.2)), ("jira", 2.4, WHOLE_WINDOW),
-    ("thread", 1.0, (720, 230, 1.3)), ("note", 0.75, (710, 400, 1.2)), ("todos", -0.1, WHOLE_WINDOW), ("search", 0, (600, 300, 1.2)), ("found", -1.25, WHOLE_WINDOW),
+CAMERA = [  # an action, seconds after it, the middle in points, how close
+    ("Open a pull request", 0.25, (660, 350, 1.25)), ("Open the linked note", 0.9, WHOLE_WINDOW), ("Open a to-do", 0.25, (660, 405, 1.25)),
 ]
-FIRST_LINES = ["Written in Blood, with Blood's own interface library", "20,000 emails in SQLite  ·  4 processor cores  ·  no GPU"]
-LAST_LINES = [  # number, what it is
-    ("{Scroll the overview} ms", "slowest step while scrolling the overview"), ("{slowest} ms", "slowest action in this video"),
-    ("0.27 s", "from start to the first frame, 20,000 emails"), ("12 MB", "program, one file without its fonts"),
-]
-SMALL_PRINT = [
-    "App time: input, database and layout. Drawing isn't counted, since this computer draws without a GPU.",
-    "Release build on Linux, 4 cores of an Intel Xeon at 2.6 GHz. Made-up mail, local test servers for GitHub and Jira.",
-    "Filmed with a slowed clock to catch every frame, played at normal speed. Blood 0.0.24.",
-]
-SHORT_SECONDS = 25
-SHORT_CLICKS = [
-    # The action. In the take, counted from the press: when the pointer leaves, when it has arrived, and until when the result is shown.
-    # In the video: how many frames the pointer travels, how many it rests before the press, and how many the last one stays.
-    ("Open a pull request", -37, -7, 63, 55, 40, 45), ("Open a Jira issue", -7, -7, 93, 0, 75, 20),
-    ("Complete it in Jira", -49, -7, 87, 65, 40, 10), ("Open the conversation", -49, -7, 75, 55, 35, 20),
-    ("Tick off a to-do", -97, -7, 81, 60, 35, 0), ("Open the linked note", -43, -7, 75, 45, 35, 55),
-]
-SHORT_CAMERA = [
-    ("Open a pull request", 0.35, (700, 281, 1.2)), ("Complete it in Jira", 0.3, WHOLE_WINDOW),
-    ("Open the conversation", 0.35, (700, 241, 1.4)), ("Open the linked note", 0.3, (700, 310, 1.2)),
-]
-SHORT_GITHUB_LINE = "A pull request with its checks and comments"
-SHORT_LAST_LINES = [
-    ("{slowest} ms", "slowest action here, drawing not counted"), ("0.27 s", "from start to the first frame"),
-]
-SHORT_FOOTNOTE = "App time per action: input, database and layout, measured at full speed. Drawing isn't counted. GitHub and Jira are local test servers."
+FIRST_LINE = "Written in Blood, with Blood's own interface library"
+LAST_LINES = [("{slowest} ms", "slowest action here, drawing not counted"), ("0.21 s", "from start to the first frame")]  # number, what it is
+INTRO, LAST_STAYS, CROSSFADE, CAMERA_TIME, SECONDS = 90, 40, 14, 70, 35
 HERE = pathlib.Path(__file__).resolve().parent
 FONTS = HERE / "../../fonts"
 
-arguments = [text for text in sys.argv[1:] if text != "--short"]
-is_short = len(arguments) < len(sys.argv) - 1
-INTRO, CROSSFADE, CAMERA_TIME = (100, 16, 70) if is_short else (int(1.9 * FPS), 16, 50)
-take = arguments[0]
+take = sys.argv[1]
 recorded = json.loads(pathlib.Path(f"{take}.json").read_text())
 marks, track, presses = recorded["marks"], recorded["track"], recorded["presses"]
 times_measured = json.loads((HERE / "times.json").read_text())
@@ -88,43 +57,12 @@ def eased(part):
     return u**3 * (10 - 15 * u + 6 * u * u)
 
 
-def short_cut():
-    """The clicks of the short video, each with a slower pointer and a rest before the press."""
-    frames, points = [], []
-    for name, leaves, arrives, until, travel, rest, stay in SHORT_CLICKS:
-        leaves, arrives, until = (acted_at[name] + n for n in (leaves, arrives, until))
-        made_a_detour = arrives - leaves > travel  # Then what lights up under the pointer on the way isn't what it passes here.
-        for i in range(travel):
-            frames.append(leaves if made_a_detour else round(mixed(leaves, arrives, i / travel)))
-            points.append(mixed(np.array(track[leaves]), np.array(track[arrives]), eased(i / travel)))
-        for n in [arrives] * rest + list(range(arrives, until)) + [until - 1] * stay:
-            frames.append(n)
-            points.append(track[n])
-    return [frames[0]] * 35 + frames, [points[0]] * 35 + points
-
-
-# For each frame of the video, the frame of the take and where the pointer is.
-if is_short:
-    sources, pointers = short_cut()
-    last, outro = sources[-1], SHORT_SECONDS * FPS - INTRO - len(sources)
-else:
-    # The way through the settings is left out: from the press on Settings to just before the first theme.
-    last, outro = marks["end"] - 1, int(4.5 * FPS)
-    sources = [*range(next(n for n in presses if n >= marks["settings"]) + 3), *range(marks["themes"] - 14, last)]
-    pointers = [track[n] for n in sources]
-outro_from = INTRO + len(sources)
-sources = sources[:1] * INTRO + sources + [last] * outro
-pointers = pointers[:1] * INTRO + pointers + [track[last]] * outro
-kept = set(sources)
-
-
-def shown_at(n):
-    """When the frame of the take shows in the video, or the first one after it that does."""
-    return bisect.bisect_left(sources, n, INTRO)
-
-
-def moment(name, seconds):
-    return shown_at((marks | acted_at)[name]) + int(seconds * FPS)
+# For each frame of the video, the frame of the take.
+sources = [0] * INTRO + list(range(marks["end"])) + [marks["end"] - 1] * LAST_STAYS
+outro_from = len(sources)
+sources += [marks["end"] - 1] * (SECONDS * FPS - outro_from)
+# Escape goes back to the overview just before these. The page before it fades out.
+left_at = [marks[name] - 2 for name in ("issue", "jira", "thread")]
 
 
 def times(a, b):
@@ -161,17 +99,13 @@ def action_picture(name):
 
 
 def first_card():
-    middle = OUT_W / 2
-    card = written(OUT_H, [("SCRITTO", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(FIRST_LINES[:1] if is_short else FIRST_LINES)])
-    return np.asarray(card)
+    return np.asarray(written(OUT_H, [("SCRITTO", BIG, CREAM, OUT_W / 2, 250, "ma"), (FIRST_LINE, MIDDLE, GREY, OUT_W / 2, 440, "ma")]))
 
 
 def last_card():
-    numbers = {**times_measured, "slowest": max(times_measured[name] for name, n in acted_at.items() if n in kept)}
-    lines, small_print, top = (SHORT_LAST_LINES, [], 500) if is_short else (LAST_LINES, SMALL_PRINT, 210)
-    words = [(line, SMALL, GREY, OUT_W / 2, 770 + 42 * i, "ma") for i, line in enumerate(small_print)]
-    for i, (number, meaning) in enumerate(lines):
-        words += [(number.format_map(numbers), BIG_NUMBER, RED, 760, top + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, top + 130 * i, "ls")]
+    words = []
+    for i, (number, meaning) in enumerate(LAST_LINES):
+        words += [(number.format(slowest=max(times_measured.values())), BIG_NUMBER, RED, 760, 500 + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, 500 + 130 * i, "ls")]
     return np.asarray(written(OUT_H, words))
 
 
@@ -206,19 +140,15 @@ SHAPE, SHADOW, POINTER = window_shape(), window_shadow(), pointer_picture()
 BIG, HEADING, NUMBER, BIG_NUMBER = font("Anton-Stamped", 170), font("Anton-Stamped", 44), font("OpenMono-Bold", 42), font("OpenMono-Bold", 72)
 MIDDLE, SMALL, TINY = font("OpenMono-Regular", 32), font("OpenMono-Regular", 23), font("Geist-Regular", 20)
 FIRST_CARD, LAST_CARD = first_card(), last_card()
-FOOTER = np.asarray(written(40, [(SHORT_FOOTNOTE if is_short else FOOTNOTE, TINY, GREY, OUT_W / 2, 0, "ma")]))
-done_at = sorted(n for n in presses + list(acted_at.values()) if n in kept)
+FOOTER = np.asarray(written(40, [(FOOTNOTE, TINY, GREY, OUT_W / 2, 0, "ma")]))
 headings = []
-for (name, heading, line), following in zip(HEADINGS, [marks[name] for name, _, _ in HEADINGS[1:]] + [marks["end"]]):
-    done = [n for n in done_at if marks[name] <= n < following]
-    if is_short and name == "github":
-        line = SHORT_GITHUB_LINE
-    if done or name == "overview":
-        headings.append((moment(name, -0.33) if name == "overview" else shown_at(done[0]), heading_picture(heading, line)))
+for name, heading, line in HEADINGS:
+    since = INTRO - 20 if name == "start" else INTRO + min(n for n in acted_at.values() if n >= marks[name])
+    headings.append((since, heading_picture(heading, line)))
 # An action's time shows from its press until the next one's.
-actions = [(shown_at(n), action_picture(name)) for name, n in recorded["actions"] if n in kept]
-camera_moves = [(moment(name, after), place) for name, after, place in (SHORT_CAMERA if is_short else CAMERA)]
-shown_presses = [(shown_at(n), track[n]) for n in presses if n in kept]
+actions = [(INTRO + n, action_picture(name)) for name, n in recorded["actions"]]
+camera_moves = [(INTRO + acted_at[name] + int(after * FPS), place) for name, after, place in CAMERA]
+shown_presses = [(INTRO + n, track[n]) for n in presses]
 
 
 # What is drawn for each frame.
@@ -278,7 +208,7 @@ def draw_window(i, picture):
             window = draw_press(window, *place(point), (i - start) / 26)
     if INTRO - 10 < i < outro_from + 30:
         pressed = max([0] + [1 - abs(i - start - 3) / 7 for start, _ in shown_presses])
-        draw_pointer(window, *place(pointers[i]), 0.3 * (1 - 0.12 * pressed) * (1 + 0.25 * (close - 1)))
+        draw_pointer(window, *place(track[sources[i]]), 0.3 * (1 - 0.12 * pressed) * (1 + 0.25 * (close - 1)))
     return window
 
 
@@ -330,22 +260,23 @@ def save_video(path):
         ["ffmpeg", "-v", "error", "-y", *RAW, "-s", f"{OUT_W}x{OUT_H}", "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv",
          "-c:v", "libx264", "-crf", "16", "-profile:v", "high", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
          "-movflags", "+faststart", path], stdin=subprocess.PIPE)
-    read, picture, before_cut, cut_at = 0, None, None, 0
+    read, picture, page_left = 0, None, None
     for i, n in enumerate(sources):
-        if i and n > sources[i - 1] + CROSSFADE:
-            before_cut, cut_at = picture, i
         while read <= n:
             picture = as_picture(decoder.stdout.read(TAKE_SIZE[0] * TAKE_SIZE[1] * 3))
             read += 1
-        part = eased((i - cut_at + 1) / CROSSFADE)
-        shown = picture if before_cut is None or part == 1 else cv2.addWeighted(before_cut, 1 - part, picture, part, 0)
+        since_left = min((n - at for at in left_at if n >= at), default=CROSSFADE)
+        if since_left == 0:
+            page_left = picture
+        part = eased(since_left / CROSSFADE)
+        shown = picture if part == 1 else cv2.addWeighted(page_left, 1 - part, picture, part, 0)
         encoder.stdin.write(compose(i, shown).data)
     encoder.stdin.close()
     decoder.kill()
     sys.exit(encoder.wait())
 
 
-if arguments[1] == "--stills":
-    save_stills(arguments[2], arguments[3:])
+if sys.argv[2] == "--stills":
+    save_stills(sys.argv[3], sys.argv[4:])
 else:
-    save_video(arguments[1])
+    save_video(sys.argv[2])
