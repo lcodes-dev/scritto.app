@@ -75,7 +75,10 @@ func phishingHints(sender senderToCheck) []string {
 		}
 		brandLabel := strings.Split(brand.domain, ".")[0]
 		senderLabel := strings.Split(senderMainDomain, ".")[0]
-		looksLikeTheBrand := (len(brandLabel) >= 4 && editDistance(senderLabel, brandLabel) == 1) ||
+		// A short brand without one of its letters is often a word of its own: "post" and "mail" aren't
+		// meant to look like "poste" and "gmail".
+		isAWordOfItsOwn := len(brandLabel) <= 5 && len(senderLabel) < len(brandLabel)
+		looksLikeTheBrand := (len(brandLabel) >= 4 && !isAWordOfItsOwn && editDistance(senderLabel, brandLabel) == 1) ||
 			slices.Contains(strings.Split(senderLabel, "-"), brandLabel) && senderLabel != brandLabel
 		if looksLikeTheBrand {
 			hints = append(hints, fmt.Sprintf("%s looks like %s, but it's a different address.", domain, brand.domain))
