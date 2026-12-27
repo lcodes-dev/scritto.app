@@ -163,3 +163,137 @@ fn read_not_sent_emails(db: native.Database) -> Vec<NotSentEmail> needs { native
         NotSentEmail { draft_id: row.text(0), subject: if row.text(1) == "" { "(no subject)" } else { row.text(1) }, send_problem: row.text(2) }
     }?
 }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct TodayScreen {
+    /// "Good morning, Anna".
+    pub greeting: str
+    pub date_title: str
+    pub summary: str
+    /// Emails that couldn't be sent, shown first.
+    pub not_sent: Vec<NotSentEmail>
+    /// Connections that need signing in again (or a new token), shown after `not_sent`.
+    pub signed_out: Vec<SignedOutConnection>
+    pub needs_you: Vec<TodaySection>
+    /// Sent emails nobody replied to in the days the person chose.
+    pub no_reply_yet: Vec<NoReplyYet>
+    /// Senders to allow or block, shown after the other sections.
+    pub new_senders: Vec<NewSender>
+    /// To-dos due today or before, and today's reminders.
+    pub todos_and_reminders: Vec<PlanRow>
+    pub coming_up: Vec<ComingUpEvent>
+    /// The to-dos and reminders of the coming week, day by day after today.
+    pub coming_days: Vec<ComingDay>
+    /// The open to-dos with no day and no time.
+    pub without_a_date: Vec<PlanRow>
+    /// Newsletters and notifications, kept out of the sections above.
+    pub bundles: Vec<BundleCard>
+    /// Where "Tomorrow" moves a to-do: 2026-12-04.
+    pub tomorrow: str
+    /// Where "In 1 hour" moves a reminder.
+    pub in_an_hour: i64
+    pub in_an_hour_label: str
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct TodaySection { pub title: str, pub rows: Vec<TodayRow> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct TodayRow {
+    pub conversation_id: str
+    pub title: str
+    pub detail: str
+    pub time_label: str
+    /// The brand logo of a verified sender.
+    pub sender_logo: Option<str>
+}
+
+fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let new_senders = read_new_senders(db, now)?
+    let screen = TodayScreen {
+        greeting: read_greeting(db, now)?
+        date_title: now.long_date_label()
+        summary: ""
+        not_sent: read_not_sent_emails(db)?
+        signed_out: read_signed_out_connections(db)?
+        needs_you: read_mail_that_needs_you(db, [s.conversation_id.clone() for s in new_senders], now)?
+        no_reply_yet: read_no_reply_yet(db, now.unix, now)?
+        new_senders
+        todos_and_reminders: read_todos_and_reminders(db, now)?
+        coming_up: read_coming_up(db, now, 8)?
+        coming_days: read_coming_days(db, now)?
+        without_a_date: read_todos_without_a_date(db, now)?
+        bundles: read_bundle_cards(db, now, .None, false)?
+        tomorrow: "${std.time.add_days(now.today(), 1)}"
+        in_an_hour: now.unix + 3600
+        in_an_hour_label: now.later_label(now.unix + 3600)
+    }
+    screen.summary = match screen.things_that_need_you() {
+        0 => "Nothing needs you right now"
+        1 => "1 thing needs you"
+        count => "$count things need you"
+    }
+    screen
+}
+
+priv fn TodayScreen.things_that_need_you(screen: TodayScreen) -> u64 {
+    let count = screen.not_sent.len() + screen.signed_out.len() + screen.no_reply_yet.len() + screen.new_senders.len() + screen.todos_and_reminders.len()
+    for section in screen.needs_you { count += section.rows.len() }
+    count
+}
+
+const WRITTEN_BY_ME: str = "IN (SELECT lower(email_address) FROM sender_addresses)"
+
+/// An SQL value for a row called conversations: "Finished: <title>" for the newest to-do made from it and done since ?2,
+/// when no email of mine followed it.
+const FINISHED_TODO: str = "(SELECT 'Finished: ' || todos.title FROM todos JOIN messages AS made_from ON made_from.id = todos.from_message_id
+     WHERE made_from.conversation_id = conversations.id AND todos.note_id IS NULL AND todos.deleted_at IS NULL
+       AND todos.done_at >= ?2
+       AND NOT EXISTS (SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id
+                       AND mine.received_at >= todos.done_at - 300 AND lower(mine.sender_address) $WRITTEN_BY_ME)
+     ORDER BY todos.done_at DESC LIMIT 1)"
+
+/// Mail to reply to, unread mail and mail back from Later, each only in the first section that fits.
+priv fn read_mail_that_needs_you(db: native.Database, from_new_senders: [str], now: Now) -> Vec<TodaySection> needs { native.Sqlite } fails { native.SqlError } {
+    // They answered something I wrote and I read it, or I finished a to-do made from their email; either way I haven't
+    // written back since.
+    let to_reply = read_today_rows(db, "conversations.bundle IS NULL AND conversations.shown_at >= ?2
+             AND lower(newest.sender_address) NOT $WRITTEN_BY_ME
+             AND ((conversations.unread_count = 0 AND EXISTS (
+                     SELECT 1 FROM messages AS mine WHERE mine.conversation_id = conversations.id AND lower(mine.sender_address) $WRITTEN_BY_ME))
+                  OR $FINISHED_TODO IS NOT NULL)", "coalesce($FINISHED_TODO, newest.subject)", now.days_ago(7), now)?
+    let back_from_later = read_today_rows(db, "conversations.later_until >= ?2 AND conversations.shown_at >= ?2", "newest.subject", now.days_ago(2), now)?
+    // Mail set for Later or to follow up comes back in its own section when it's due.
+    let to_read = read_today_rows(db, "conversations.unread_count > 0 AND conversations.shown_at >= ?2 AND conversations.bundle IS NULL", "newest.subject", 0, now)?
+    let elsewhere: Vec<str> = [id.clone() for id in from_new_senders]
+    for row in to_reply { elsewhere.push(row.conversation_id.clone()) }
+    for row in back_from_later { elsewhere.push(row.conversation_id.clone()) }
+    to_read.retain { row => !has_text(elsewhere, row.conversation_id) }
+    let sections = [
+        TodaySection { title: "To reply", rows: to_reply }
+        TodaySection { title: "To read", rows: to_read }
+        TodaySection { title: "Back from Later", rows: back_from_later }
+    ]
+    [s.clone() for s in sections if !s.rows.is_empty()]
+}
+
+/// Inbox conversations now (not put off) matching an SQL condition, which can use ?2 for `since`, the newest first: who wrote,
+/// and `detail`, an SQL value.
+priv fn read_today_rows(db: native.Database, condition: str, detail: str, since: i64, now: Now) -> Vec<TodayRow> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT conversations.id, newest.sender_name, $detail, conversations.shown_at, $LOGO_OF_VERIFIED_SENDER
+         FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+         WHERE conversations.is_in_inbox = 1 AND conversations.shown_at <= ?1 AND NOT conversations.is_from_blocked_sender
+           AND $NOT_IN_AN_ARCHIVED_ACCOUNT AND $condition
+         ORDER BY conversations.shown_at DESC LIMIT ?3", [.Int(now.unix), .Int(since), .Int(MOST_ROWS_PER_SECTION)]) { row =>
+        TodayRow {
+            conversation_id: row.text(0)
+            title: row.text(1)
+            detail: row.text(2)
+            time_label: now.short_time_label(row.int(3))
+            sender_logo: row.optional_text(4)
+        }
+    }?
+}

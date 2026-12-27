@@ -73,6 +73,11 @@ fn two_digits(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 pub fn Now.today(now: Now) -> std.time.Date { now.zone.local(now.unix).date }
 pub fn Now.at(now: Now, day: std.time.Date, clock: ClockTime) -> i64 { now.zone.moment(day, clock.seconds()) }
+/// The same time of day some days before.
+fn Now.days_ago(now: Now, days: i64) -> i64 {
+    let local = now.zone.local(now.unix)
+    now.zone.moment(std.time.add_days(local.date, 0 - days), local.time.hour.to_i64() * 3600 + local.time.minute.to_i64() * 60 + local.time.second.to_i64())
+}
 pub fn Now.day_of(now: Now, moment: i64) -> std.time.Date { now.zone.local(moment).date }
 pub fn Now.clock_of(now: Now, moment: i64) -> ClockTime {
     let t = now.zone.local(moment).time

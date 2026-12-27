@@ -1,12 +1,14 @@
 package core
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -209,6 +211,40 @@ func TestBloodAnswersScreens(t *testing.T) {
 			must[[]PlanRow](t)(readTodosWithoutADate(database)), must[[]ComingDay](t)(readComingDays(database, now)),
 			must[[]SignedOutConnection](t)(readSignedOutConnections(database)), must[[]NotSentEmail](t)(readNotSentEmails(database)),
 			must[[]NoReplyYet](t)(readNoReplyYet(database, now.Unix(), now))})
+	}
+	days := func(count int) time.Time { return start.Add(time.Duration(count) * 24 * time.Hour) }
+	for _, now := range []time.Time{start, days(-3), days(-1), start.Add(-40 * time.Hour), start.Add(9 * time.Hour), days(2)} {
+		add([]string{"today", at(now)}, must[TodayScreen](t)(readTodayScreen(database, now)))
+	}
+	// From here on the mailbox changes, in Blood too.
+	change := func(statement string) {
+		mustExec(t, database, statement)
+		answers.add([]string{"change", at(start), statement}, "done")
+	}
+	change("UPDATE messages SET later_until = received_at + 86400 WHERE mailbox = 'inbox' AND rowid % 5 = 0")
+	change("UPDATE todos SET done_at = 1796280000 WHERE from_message_id IS NOT NULL AND rowid % 2 = 0")
+	change("UPDATE messages SET is_read = 1 WHERE rowid % 3 = 0")
+	change("INSERT INTO brand_logos (domain, logo_data_address) SELECT DISTINCT substr(sender_address, instr(sender_address, '@') + 1), 'data:logo' FROM messages WHERE true ON CONFLICT DO NOTHING")
+	change("UPDATE messages SET sender_is_verified = 1 WHERE rowid % 2 = 0")
+	change("UPDATE messages SET is_read = 0 WHERE received_at > 1796289300 - 172800 AND rowid % 2 = 0")
+	change("UPDATE events SET alert_minutes_before = 60 WHERE rowid % 3 = 0")
+	for count := range 5 {
+		add([]string{"today", at(days(-count))}, must[TodayScreen](t)(readTodayScreen(database, days(-count))))
+	}
+	for hours := range 60 {
+		now := start.Add(time.Duration(hours-40) * time.Hour)
+		if hours == 20 {
+			change("INSERT INTO settings (name, value) VALUES ('hold_new_senders', 'off')")
+		}
+		if hours == 45 {
+			change("UPDATE accounts SET notifications_off = 1 WHERE rowid % 2 = 0")
+		}
+		due := must[[]DueNotification](t)(takeDueNotifications(database, now))
+		slices.SortFunc(due, func(first DueNotification, second DueNotification) int {
+			return cmp.Compare(first.NotificationID, second.NotificationID)
+		})
+		add([]string{"take notifications", at(now)}, due)
+		add([]string{"next notification", at(now)}, must[*int64](t)(nextNotificationAt(database, now)))
 	}
 	bloodanswers.Check(t, "core/screens", answers.cases)
 }

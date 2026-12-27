@@ -1,0 +1,173 @@
+/// System notifications for new mail of the inbox's own list, reminders (to-dos with a time) and event alerts. Each is shown
+/// once; one that is a day late (an event: an hour after it started) is not shown any more. From go/core/notifications.go.
+namespace core
+
+/// Event alerts are looked for this far ahead.
+const LONGEST_ALERT: i64 = 7 * DAY
+/// Only mail from the last few minutes, so opening Scritto after a while doesn't bring a pile.
+const NEWEST_MAIL_TO_NOTIFY: i64 = 10 * 60
+/// An SQL list of the accounts the person turned notifications off for.
+const QUIET_ACCOUNTS: str = "(SELECT id FROM accounts WHERE notifications_off)"
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DueNotification {
+    pub notification_id: str
+    pub title: str
+    pub body: str
+    /// What pressing it opens: "inbox:<conversation>", "conversation:<id>", "newsender:<address>", "todo:<id>" or "event:<id>".
+    pub opens: str
+}
+
+struct PlannedNotification {
+    /// The same for a notification that was shown already.
+    shown_as: str
+    due_at: i64
+    notification: DueNotification
+}
+
+/// The notifications to show now; they count as shown from here on.
+fn take_due_notifications(db: native.Database, now: Now) -> Vec<DueNotification> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let due: Vec<DueNotification> = []
+    for planned in read_planned_notifications(db, now)? {
+        if planned.due_at > now.unix { continue }
+        let added = db.changed_by("INSERT OR IGNORE INTO shown_notifications (notification_id, shown_at) VALUES (?1, ?2)",
+            [.Text(planned.shown_as.clone()), .Int(now.unix)])?
+        if added == 1 { due.push(planned.notification.clone()) }
+    }
+    due
+}
+
+/// When the next notification is due, to wake up for it.
+fn next_notification_at(db: native.Database, now: Now) -> Option<i64> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let coming = [p.due_at for p in read_planned_notifications(db, now)? if p.due_at > now.unix]
+    coming.sort()
+    coming.get_cloned(0)
+}
+
+priv fn read_planned_notifications(db: native.Database, now: Now) -> Vec<PlannedNotification> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let planned = todos_to_notify(db, now)?
+    planned.append_cloned(new_mail_to_notify(db, now)?)
+    planned.append_cloned(back_from_later_to_notify(db, now)?)
+    planned.append_cloned(follow_ups_to_notify(db, now)?)
+    planned.append_cloned(events_to_notify(db, now)?)
+    planned
+}
+
+/// Reminders at their time. A to-do due on a day, without a time, is called at 9:00 that day.
+priv fn todos_to_notify(db: native.Database, now: Now) -> Vec<PlannedNotification> needs { native.Sqlite } fails { native.SqlError } {
+    let today = now.today()
+    let nine = now.at(today, ClockTime { hour: 9, minute: 0 })
+    db.all("SELECT todos.id, todos.title, todos.remind_at
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE (todos.remind_at > ?1 OR todos.remind_at IS NULL AND todos.due_on = ?2) AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+           AND (messages.account_id IS NULL OR messages.account_id NOT IN $QUIET_ACCOUNTS)
+         ORDER BY todos.remind_at IS NULL", [.Int(now.unix - DAY), .Text("$today")]) { row =>
+        let id = "todo:${row.text(0)}"
+        let remind_at = row.optional_int(2)
+        PlannedNotification {
+            shown_as: match remind_at { .Some(moment) => "$id:$moment", .None => "$id:$today" }
+            due_at: remind_at ?? nine
+            notification: DueNotification {
+                title: row.text(1)
+                body: if remind_at.is_some() { "Reminder" } else { "To-do for today" }
+                opens: id.clone()
+                notification_id: id
+            }
+        }
+    }?
+}
+
+/// Unread emails that just came to the inbox's own list: not bundled, not spam, not from a blocked sender. One from a new
+/// sender that waits to be let in says so.
+priv fn new_mail_to_notify(db: native.Database, now: Now) -> Vec<PlannedNotification> needs { native.Sqlite } fails { native.SqlError } {
+    let is_held = if is_setting_on(db, "hold_new_senders")? { "(${from_a_new_sender(now)})" } else { "0" }
+    db.all("SELECT messages.id, conversations.id, coalesce(nullif(messages.sender_name, ''), messages.sender_address),
+                messages.subject, messages.preview, messages.received_at, $is_held, lower(messages.sender_address)
+         FROM messages JOIN conversations ON conversations.id = messages.conversation_id
+         WHERE messages.received_at > ?1 AND NOT messages.is_read AND messages.mailbox = 'inbox'
+           AND conversations.is_in_inbox = 1 AND (conversations.bundle IS NULL OR $is_held) AND conversations.shown_at <= ?2
+           AND NOT conversations.is_from_blocked_sender AND $NOT_IN_AN_ARCHIVED_ACCOUNT AND conversations.account_id NOT IN $QUIET_ACCOUNTS
+           AND lower(messages.sender_address) NOT IN (SELECT lower(email_address) FROM sender_addresses)",
+        [.Int(now.unix - NEWEST_MAIL_TO_NOTIFY), .Int(now.unix)]) { row =>
+        let id = "mail:${row.text(0)}"
+        let is_new_sender = row.bool(6)
+        let preview = row.text(4)
+        PlannedNotification {
+            shown_as: id.clone()
+            due_at: row.int(5)
+            notification: DueNotification {
+                notification_id: id
+                title: row.text(2)
+                body: "${if is_new_sender { "New sender, waiting to be let in · " } else { "" }}${row.text(3)}${if preview == "" { "" } else { "\n$preview" }}"
+                opens: if is_new_sender { "newsender:${row.text(7)}" } else { "inbox:${row.text(1)}" }
+            }
+        }
+    }?
+}
+
+/// Mail set for Later, when it comes back.
+priv fn back_from_later_to_notify(db: native.Database, now: Now) -> Vec<PlannedNotification> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT conversations.id, coalesce(nullif(newest.sender_name, ''), newest.sender_address), newest.subject, conversations.later_until
+         FROM conversations JOIN messages AS newest ON newest.id = conversations.newest_message_id
+         WHERE conversations.later_until > ?1 AND conversations.is_in_inbox = 1 AND conversations.account_id NOT IN $QUIET_ACCOUNTS",
+        [.Int(now.unix - DAY)]) { row =>
+        let id = "later:${row.text(0)}"
+        PlannedNotification {
+            shown_as: "$id:${row.int(3)}"
+            due_at: row.int(3)
+            notification: DueNotification {
+                notification_id: id
+                title: row.text(1)
+                body: "Back from Later · ${shown_subject(row.text(2))}"
+                opens: "conversation:${row.text(0)}"
+            }
+        }
+    }?
+}
+
+/// A sent email nobody replied to, on the day its follow-up comes due.
+priv fn follow_ups_to_notify(db: native.Database, now: Now) -> Vec<PlannedNotification> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, follow_ups.due_at
+         FROM follow_ups JOIN messages AS sent ON sent.id = follow_ups.message_id
+         WHERE follow_ups.due_at > ?1 AND sent.account_id NOT IN $QUIET_ACCOUNTS AND $NOBODY_REPLIED", [.Int(now.unix - DAY)]) { row =>
+        let id = "followup:${row.text(0)}"
+        PlannedNotification {
+            shown_as: "$id:${row.int(4)}"
+            due_at: row.int(4)
+            notification: DueNotification {
+                notification_id: id
+                title: "No reply yet from ${row.text(2)}"
+                body: shown_subject(row.text(3))
+                opens: "conversation:${row.text(1)}"
+            }
+        }
+    }?
+}
+
+/// Events with an alert. One is quiet when it came of a quiet account's email, or is in that account's own calendar.
+priv fn events_to_notify(db: native.Database, now: Now) -> Vec<PlannedNotification> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let quiet_events = db.texts("SELECT events.id FROM events
+         LEFT JOIN messages ON messages.id = events.from_message_id
+         JOIN calendars ON calendars.id = events.calendar_id
+         LEFT JOIN calendar_accounts ON calendar_accounts.id = calendars.calendar_account_id
+         WHERE messages.account_id IN $QUIET_ACCOUNTS
+            OR lower(calendar_accounts.user_name) IN (SELECT lower(email_address) FROM accounts WHERE notifications_off)", [])?
+    let planned: Vec<PlannedNotification> = []
+    for event in read_occurrences(db, now.unix - 3600, now.unix + LONGEST_ALERT, now)? {
+        let .Some(minutes) = event.alert_minutes_before else { continue }
+        if event.span.is_all_day || has_text(quiet_events, event.event_id) { continue }
+        let id = "event:${event.event_id}"
+        planned.push(PlannedNotification {
+            shown_as: "$id:${event.span.starts_at}"
+            due_at: event.span.starts_at - minutes * 60
+            notification: DueNotification {
+                title: event.title.clone()
+                body: "Starts at ${now.time_label(event.span.starts_at)}${if event.location == "" { "" } else { ", ${event.location}" }}"
+                opens: id.clone()
+                notification_id: id
+            }
+        })
+    }
+    planned
+}

@@ -29,6 +29,14 @@ priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { n
             not_sent: read_not_sent_emails(db)?
             no_reply_yet: read_no_reply_yet(db, now.unix, now)?
         })
+        "today" => std.json.encode(read_today_screen(db, now)?)
+        "next notification" => std.json.encode(next_notification_at(db, now)?)
+        "take notifications" => {
+            let due = take_due_notifications(db, now)?
+            due.sort_by { a, b => a.notification_id.cmp(b.notification_id) }
+            std.json.encode(due)
+        }
+        "change" => { db.run(ask[2], [])?; "done" }
         _ => "unknown"
     }
 }
