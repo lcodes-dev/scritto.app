@@ -1,0 +1,440 @@
+diff --git a/blood/core/demo_mailbox.blood b/blood/core/demo_mailbox.blood
+index 510102e..0b3249d 100644
+--- a/blood/core/demo_mailbox.blood
++++ b/blood/core/demo_mailbox.blood
+@@ -5,33 +5,56 @@ namespace core
+ pub const DEMO_MESSAGES: u64 = 2000
+ 
+ priv const ACCOUNTS: [(str, str, str, str); 2] = [
+-    ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"), ("demo-work", "hello@studio.example", "Studio", "#2F6BFF")
++    ("demo-personal", "nora@home.example", "Personal", "#E5484D"), ("demo-work", "hello@lind.example", "Studio", "#2F6BFF")
+ ]
+ 
+-priv const PEOPLE: [(str, str); 12] = [
+-    ("Anna Ferri", "anna@kiko.example"), ("Marco Bassi", "marco.b@example.net"), ("Sara Monti", "sara.m@example.org"), ("Studio Verdi", "studio@verdi.example")
+-    ("Elena Costa", "elena@kiko.example"), ("Paolo Riva", "paolo@studio.example"), ("Giulia Rinaldi", "giulia@rinaldi.example"), ("Davide Russo", "d.russo@acme.example")
+-    ("Chiara Lodi", "chiara@lodi.example"), ("Tommaso Gallo", "tommaso@gallo.example"), ("Francesca Neri", "f.neri@example.com"), ("Luca Bianchi", "luca@bianchi.example")
++priv const PEOPLE: [(str, str); 18] = [
++    ("Maya Okafor", "maya@ostra.example")
++    ("Jonas Weber", "jonas@lind.example")
++    ("Priya Raman", "priya@lind.example")
++    ("Leo Marchetti", "leo@marchetti.example")
++    ("Elin Sandberg", "elin@sandberg.example")
++    ("Tomás Vega", "tomas@vegaprint.example")
++    ("Owen Clarke", "owen@clarkebooks.example")
++    ("Ingrid Lind", "ingrid@home.example")
++    ("Sofia Brandt", "sofia@brandt.example")
++    ("Daniel Moreau", "daniel@moreau.example")
++    ("Aisha Rahman", "aisha@rahman.example")
++    ("Peter Nowak", "peter@nowak.example")
++    ("Clara Jensen", "clara@jensen.example")
++    ("Marcus Hale", "marcus@halewood.example")
++    ("Yuki Tanaka", "yuki@tanaka.example")
++    ("Ruth Abrams", "ruth@abrams.example")
++    ("Nils Ekberg", "nils@ekberg.example")
++    ("Carmen Ortiz", "carmen@ortiz.example")
+ ]
+ 
+ /// Subjects with the first line of their email.
+-priv const SUBJECTS_AND_OPENINGS: [(str, str); 16] = [
+-    ("Website quote, phase 2", "Here is the quote for phase 2, can we move the launch to January?")
+-    ("Saturday climbing?", "Weather looks fine, 8:30 at the usual place?")
+-    ("Documents for the December tax payment", "I need the supplier invoices by Friday to prepare the payment.")
+-    ("Dinner on Friday", "Booked a table for four at eight, tell me if you can make it.")
+-    ("Invoice for November", "Attached you will find the invoice for November.")
+-    ("Photos from the weekend", "A few good ones from the weekend, you on the last climb!")
+-    ("Flights to Lisbon", "Found two good flights for the 14th, which one do you prefer?")
+-    ("Draft contract, please check", "Could you have a look at the draft before Monday? Nothing urgent.")
+-    ("Meeting notes", "Thanks for the call today, here is a short summary of what we decided.")
+-    ("Can we move our call?", "Something came up on Thursday, would Friday morning work for you?")
+-    ("New logo files", "Attached are the new logo files in all the sizes we talked about.")
+-    ("Quick question about the B2B area", "Should resellers see the prices with or without VAT?")
+-    ("Your booking is confirmed", "Your room is booked for two nights. We look forward to seeing you.")
+-    ("Payout on its way", "Your payout of 1,240.00 EUR is on its way and arrives in 2 days.")
+-    ("Feedback on the prototype", "I tried the prototype on my phone, a few notes below.")
+-    ("Plans for January", "Shall we sit down next week and plan January?")
++priv const SUBJECTS_AND_OPENINGS: [(str, str); 24] = [
++    ("Photos for the catalogue", "Here are the last photos for the catalogue. The green bowl came out best.")
++    ("Saturday climbing?", "The weather looks good. Half past eight at the usual place?")
++    ("Dinner on Friday", "I booked a table for four at eight. Tell me if you can make it.")
++    ("Notes from our call", "Thanks for today. Here is a short summary of what we decided.")
++    ("Can we move our call?", "Something came up on Thursday. Would Friday morning work for you?")
++    ("Second round of icons", "I redrew the basket and the heart. The rest is as you left it.")
++    ("Feedback on the prototype", "I tried it on my phone and wrote down a few things.")
++    ("Paper samples", "The samples are in the post. The uncoated one is my favourite.")
++    ("Invoice for the studio", "The invoice for this month is attached.")
++    ("Books you asked about", "These are the two I meant. The second one is out of print.")
++    ("Train times", "The 9:12 gets us there before lunch.")
++    ("New address", "We have moved! The bell still says our old name.")
++    ("Garden plans", "Come and see the garden when the tulips are out.")
++    ("A question about the headings", "Should the headings be a little bigger on small screens?")
++    ("Ticket for the exhibition", "I have one ticket left for Sunday. Do you want it?")
++    ("Workshop in spring", "We would love to have you for a short talk in April.")
++    ("Your keys", "You left your keys here. I will bring them on Monday.")
++    ("Recipe", "It is mostly butter, honestly.")
++    ("Draft contract", "Could you have a look before Monday? Nothing urgent.")
++    ("Font licence", "The licence covers the website and the printed cards.")
++    ("Thank you!", "The site looks lovely. Everyone here is happy with it.")
++    ("Running on Sunday", "Ten slow kilometres along the river?")
++    ("Desk for sale", "It is the oak one, 160 by 80. Yours if you want it.")
++    ("Spring opening hours", "From March we are open on Sundays too.")
+ ]
+ 
+ /// An email from one of the people. All but the times are places in the lists above.
+@@ -61,34 +84,61 @@ priv fn add_demo_accounts(db: native.Database) needs { native.Sqlite } fails { n
+         db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())"
+             [.Text(id.clone()), .Text(address.clone()), .Text(name.clone()), .Text(colour.clone())])?
+         add_own_sender_address(db, id)?
+-        db.run("UPDATE sender_addresses SET display_name = 'Lorenzo', signature = 'Lorenzo' WHERE id = ?1", [.Text(id.clone())])?
++        db.run("UPDATE sender_addresses SET display_name = 'Nora Lind', signature = 'Nora' WHERE id = ?1", [.Text(id.clone())])?
+     }
+     // The person let the others in already.
+-    for (name, address) in PEOPLE { if name != "Elena Costa" && name != "Luca Bianchi" { decide_about_sender(db, address, "allowed")? } }
++    for (_, address) in PEOPLE { decide_about_sender(db, address, "allowed")? }
++    for address in ["letters@weeklydesk.example", "hello@slowtype.example", "post@gridnotes.example", "builds@ci.example", "track@parcels.example", "billing@hosting.example"] { decide_about_sender(db, address, "allowed")? }
++}
++
++priv const FILM_EMAILS: [(i64, u64, u64, str, bool, bool, str, str); 14] = [
++    (2220, 0, 1, "sent", true, false, "Launch of the new shop", "Hi Maya,\n\nthe shop is nearly there. Checkout, search and the gift cards all work, and the photos are in.\n\nIs the 19th still a good day to open?\n\nNora")
++    (35, 0, 1, "inbox", true, false, "Re: Launch of the new shop", "Hi Nora,\n\nthe photos look wonderful, thank you!\n\nCould we open on Tuesday 26 January instead? The spring collection comes out of the kiln that week.\n\nPlease send me the final price list by Friday, so the printer can start on the cards.\n\nMaya")
++    (82, 1, 1, "inbox", false, false, "Checkout is ready to review", "Morning! The faster checkout is up for review. It now takes two taps on a phone instead of five.\n\nJonas")
++    (155, 5, 1, "inbox", false, true, "Proof for the launch cards", "Hi Nora,\n\nthe proof is attached. If you approve it by Friday, the cards are ready a week before the opening.\n\nTomás")
++    (960, 3, 0, "inbox", true, false, "Cabin in February?", "The cabin by the lake is free from the 12th to the 14th. Shall I take it?\n\nLeo")
++    (1140, 6, 1, "inbox", true, false, "Papers for the year end", "Hello Nora,\n\nI still need the December receipts and the bank statement. No rush, this week is fine.\n\nOwen")
++    (1320, 2, 1, "inbox", true, true, "Icons, second round", "I redrew the basket and the heart, and made the search icon a little lighter. What do you think?\n\nPriya")
++    (1620, 7, 0, "inbox", true, true, "Photos from Christmas", "Here are the ones from your aunt. You are in three of them, and asleep in two.\n\nMum")
++    (2700, 8, 1, "inbox", true, false, "Workshop in April", "We would love to have you for a short talk about small shops on the web. Forty minutes, friendly crowd.\n\nSofia")
++    (3120, 12, 0, "inbox", true, false, "The oak desk", "It is yours if you still want it. I can bring it over on Saturday.\n\nClara")
++    (59383, 3, 0, "archive", true, false, "Lisbon in May?", "Direct flights on the 9th are still cheap. Four days of custard tarts?\n\nLeo")
++    (56477, 4, 0, "archive", true, false, "Lisbon: where to stay", "Alfama is lovely but all stairs. Principe Real is quieter and close to everything.\n\nElin")
++    (43400, 3, 0, "archive", true, true, "Tickets for Lisbon", "Booked! We leave on 9 May at 7:40. The tickets are attached.\n\nLeo")
++    (27417, 14, 0, "archive", true, false, "Tile museum in Lisbon", "Go early, on a weekday. The top floor has the long view of the old city.\n\nYuki")
++]
++
++priv fn film_email(i: u64, now: i64) -> str {
++    let (minutes, person, account, mailbox, _, has_file, subject, text) = FILM_EMAILS[i]
++    let (name, address) = PEOPLE[person]
++    let own = "Nora Lind <${ACCOUNTS[account].1}>"
++    let other = "$name <$address>"
++    let headers = if mailbox == "sent" { demo_headers(own, other, subject, now - minutes * 60, "<film-$i@lind.example>") } else { demo_headers(other, own, subject, now - minutes * 60, "<film-$i@lind.example>") }
++    let answers: str = if i == 1 { "In-Reply-To: <film-0@lind.example>\n" } else { "" }
++    with_file("$headers$answers", "$PLAIN_TEXT$text\n", has_file).replace("proof.pdf", if subject.contains("Tickets") { "tickets.pdf" } else if subject.contains("Icons") { "icons.pdf" } else if subject.contains("Photos") { "christmas.pdf" } else { "proof.pdf" })
+ }
+ 
+-/// Mail older than two days is read. Every seventh email is an answer to the one before it.
+ priv fn add_demo_mail(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+-    let two_days_ago = now.days_ago(2)
+-    let messages = demo_messages(count, now.unix)
++    let messages = demo_messages(count, now.unix - 4 * 24 * 3600)
+     for i in 0..messages.len() {
+         let m = messages[i]
+-        let is_unread = m.sent_at >= two_days_ago
+-        if i == 1 { save_demo_email(db, vault, m.account, "inbox", pretend_bank_email(m.sent_at), !is_unread, now)? }
+-        else if i == 3 { save_demo_email(db, vault, m.account, "inbox", newsletter_email(m.sent_at), !is_unread, now)? }
+-        else if i % 7 == 5 && i + 1 < messages.len() { save_demo_email(db, vault, messages[i + 1].account, "sent", my_demo_reply(i, m, messages[i + 1]), true, now)? }
+-        else { save_demo_email(db, vault, m.account, "inbox", person_email(i, m), !is_unread, now)? }
+-    }
+-    for i in 0..BUNDLED_EMAILS.len() {
+-        let hours_ago = BUNDLED_EMAILS[i].0
+-        save_demo_email(db, vault, 0, "inbox", bundled_email(i, now.unix - hours_ago * 3600), hours_ago > 48, now)?
++        if i % 7 == 5 && i + 1 < messages.len() { save_demo_email(db, vault, messages[i + 1].account, "sent", my_demo_reply(i, m, messages[i + 1]), true, now)? }
++        else { save_demo_email(db, vault, m.account, "archive", person_email(i, m), true, now)? }
+     }
++    for i in 0..FILM_EMAILS.len() { save_demo_email(db, vault, FILM_EMAILS[i].2, FILM_EMAILS[i].3, film_email(i, now.unix), FILM_EMAILS[i].4, now)? }
++    for i in 0..BUNDLED_EMAILS.len() { save_demo_email(db, vault, 0, "inbox", bundled_email(i, now.unix - BUNDLED_EMAILS[i].0 * 3600), BUNDLED_EMAILS[i].0 > 24, now)? }
++    save_demo_email(db, vault, 0, "inbox", newsletter_email(now.unix - 3 * 3600), false, now)?
++    save_demo_email(db, vault, 1, "inbox", bakery_email(now.unix - 58 * 60), false, now)?
++    save_demo_email(db, vault, 1, "inbox", pretend_bank_email(now.unix - 121 * 60), false, now)?
+     save_demo_email(db, vault, 0, "inbox", dinner_invitation_email(now), true, now)?
+-    save_demo_email(db, vault, 1, "sent", website_quote_email(now.unix), true, now)?
+-    save_demo_email(db, vault, 1, "inbox", website_quote_answer(now.unix), true, now)?
+     save_brand_logo(db, "weeklydesk.example", .Some(WEEKLY_DESK_LOGO.clone()))?
+ }
+ 
++priv fn bakery_email(sent_at: i64) -> str {
++    let headers = demo_headers("Hana Kimura <hana@northpier.example>", "Nora Lind <hello@lind.example>", "A website for our bakery", sent_at, "<bakery@northpier.example>")
++    "${headers}${PLAIN_TEXT}Hello Nora,\n\nMaya from Ostra gave me your name. We run a small bakery by the harbour and would love a site where people can order bread for the weekend.\n\nDo you have room for a new project this spring?\n\nHana\n"
++}
++
+ priv fn save_demo_email(db: native.Database, vault: str, account: u64, mailbox: str, text: str, is_read: bool, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+     let raw = std.bytes.of_str(text.replace("\n", "\r\n"))
+     let _ = save_new_message(db, vault, NewMessage { account: ACCOUNTS[account].0.clone(), mailbox: mailbox.clone(), raw, is_read }, now.zone)?
+@@ -102,18 +152,18 @@ priv fn add_demo_todos(db: native.Database, newest: str, now: Now) needs { nativ
+     let studio = add_todo_list(db, "Studio", .None)?
+     let answer_anna = Ids.next()
+     let todos: [(str, str, Option<i64>, bool); 6] = [
+-        (answer_anna.clone(), "Answer Anna about the launch date", .Some(0), false), (Ids.next(), "Send the Q3 report", .Some(-2), true)
+-        (Ids.next(), "Renew the domain", .Some(0), true), (Ids.next(), "Send the November invoices to the accountant", .Some(1), true)
+-        (Ids.next(), "Estimate the B2B area", .Some(5), true), (Ids.next(), "Book the Lisbon hotel", .None, false)
++        (answer_anna.clone(), "Call Tomás about the proof", .Some(0), true), (Ids.next(), "Send the receipts to Owen", .Some(-1), true)
++        (Ids.next(), "Pick the cover photo", .Some(0), true), (Ids.next(), "Order gift boxes", .Some(1), true)
++        (Ids.next(), "Write the opening newsletter", .Some(3), true), (Ids.next(), "Book the cabin", .None, false)
+     ]
+     for (id, title, days, is_for_studio) in todos {
+         let due_on: native.Value = if days is .Some(n) { .Text("${std.time.add_days(now.today(), n)}") } else { .Null }
+         db.run("INSERT INTO todos (id, title, due_on, list_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5)"
+             [.Text(id.clone()), .Text(title.clone()), due_on, if is_for_studio { .Text(studio.clone()) } else { .Null }, .Int(demo_moment(now, -1, 9, 0))])?
+     }
+-    db.run("UPDATE todos SET from_message_id = ?2, notes = 'Two weeks of testing before the launch.', remind_at = ?3 WHERE id = ?1"
+-        [.Text(answer_anna.clone()), .Text(newest.clone()), .Int(demo_moment(now, 0, 11, 30))])?
+-    for step in ["Ask Paolo about the test window", "Propose a date in January"] { add_step(db, answer_anna, step)? }
++    db.run("UPDATE todos SET from_message_id = ?2, notes = 'The green is a little too dark.', remind_at = ?3 WHERE id = ?1"
++        [.Text(answer_anna.clone()), .Text(newest.clone()), .Int(demo_moment(now, 0, 14, 0))])?
++    for step in ["Check the green on the proof", "Ask for 200 cards"] { add_step(db, answer_anna, step)? }
+     let _ = add_todo_with_time(db, "Call mum", demo_moment(now, 0, 18, 0), .None, now)?
+     let _ = add_todo_with_time(db, "Water the plants", demo_moment(now, 2, 10, 0), .None, now)?
+ }
+@@ -125,15 +175,21 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
+     let work = add_calendar_on_this_computer(db, "Work", "#2f6bff")?
+     let personal = add_calendar_on_this_computer(db, "Personal", "#16a34a")?
+     let monday = 0 - days_between(monday_of(now.today()), now.today())
+-    let notes = "Launch date: Anna wants January\nB2B price lists per customer\nhttps://meet.google.com/kfr-wqzt-bnd"
++    let notes = "Opening day: Maya wants the 26th\nhttps://meet.google.com/abc-defg-hij"
+     for e in [
+-        DemoEvent { is_work: true, title: "Call with Kiko", days: 0, hour: 15, minutes: 45, location: "Google Meet", notes, is_from_email: true }
+-        DemoEvent { title: "Lunch with Marco", days: 0, hour: 12, minute: 30, location: "Pescaria" }
++        DemoEvent { is_work: true, title: "Call with Ostra", days: 0, hour: 11, minutes: 45, location: "Google Meet", notes, is_from_email: true }
++        DemoEvent { title: "Lunch with Leo", days: 0, hour: 12, minute: 30, location: "Harbour Kitchen" }
++        DemoEvent { is_work: true, title: "Focus: checkout", days: 0, hour: 15, minutes: 120 }
+         DemoEvent { is_work: true, title: "Design review", days: -1, hour: 10 }
+-        DemoEvent { is_work: true, title: "Focus: B2B area", days: 2, hour: 14, minutes: 150 }
+-        DemoEvent { title: "Lunch with parents", days: 3, hour: 12, minute: 30, minutes: 120, location: "Monza" }
+-        DemoEvent { title: "Dentist", days: 6, hour: 10, minute: 30, minutes: 45, location: "Via Tortona 12" }
+-        DemoEvent { title: "Gym", days: monday, hour: 19, repeats: "FREQ=WEEKLY;BYDAY=MO,TH" }
++        DemoEvent { is_work: true, title: "Plan the week", days: -1, hour: 14 }
++        DemoEvent { is_work: true, title: "Visit the printer", days: 1, hour: 10, minutes: 90, location: "Vega Print" }
++        DemoEvent { title: "Dentist", days: 1, hour: 16, minutes: 45 }
++        DemoEvent { is_work: true, title: "Photo shoot", days: 2, hour: 9, minute: 30, minutes: 180, location: "Ostra workshop" }
++        DemoEvent { is_work: true, title: "Invoices", days: 3, hour: 9, minute: 30 }
++        DemoEvent { is_work: true, title: "Studio wrap-up", days: 3, hour: 16 }
++        DemoEvent { title: "Pick up the desk", days: 4, hour: 11 }
++        DemoEvent { is_work: true, title: "Shop opens", days: 14, hour: 10 }
++        DemoEvent { title: "Gym", days: monday, hour: 18, repeats: "FREQ=WEEKLY;BYDAY=MO,WE" }
+     ] {
+         let starts_at = demo_moment(now, e.days, e.hour, e.minute)
+         db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, time_zone, location, repeat_rule, from_message_id, notes, alert_minutes_before, updated_at)
+@@ -143,7 +199,7 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
+             ])?
+     }
+     let holiday = std.time.add_days(now.today(), 5)
+-    db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, updated_at) VALUES ('demo-holiday', ?1, 'demo-holiday', 'Holiday', ?2, ?3, 1, unixepoch())"
++    db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, updated_at) VALUES ('demo-holiday', ?1, 'demo-holiday', 'Hike with Elin', ?2, ?3, 1, unixepoch())"
+         [.Text(personal), .Int(all_day_seconds(holiday)), .Int(all_day_seconds(holiday) + DAY)])?
+ }
+ 
+@@ -152,12 +208,12 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
+ priv fn add_demo_work_items(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+     let github = add_demo_connection(db, "github", now)?
+     for item in github_pages(now) {
+-        let number = item.label.replace("kiko-shop#", "")
++        let number = item.label.replace("ostra-shop#", "")
+         add_demo_work_item(db, github, number, if item.merge is .Some(_) { "review requested" } else { "issue" }, item, "", now)?
+     }
+-    add_demo_work_item(db, add_demo_connection(db, "linear", now)?, "ENG-219", "issue", launch_checklist(now), newest, now)?
++    add_demo_work_item(db, add_demo_connection(db, "linear", now)?, "SHOP-31", "issue", launch_checklist(now), newest, now)?
+     db.run("INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label, imported_kind, created_at)
+-        VALUES (?1, 'Pay the gym membership', ?2, ?3, '8812', 'https://app.todoist.com/app/task/8812', 'Personal', 'task', ?4)"
++        VALUES (?1, 'Return the library books', ?2, ?3, '8812', 'https://app.todoist.com/app/task/8812', 'Personal', 'task', ?4)"
+         [.Text(Ids.next()), .Text("${now.today()}"), .Text(add_demo_connection(db, "todoist", now)?), .Int(now.unix)])?
+ }
+ 
+@@ -182,69 +238,61 @@ priv fn demo_comment(author: str, verb: str, at: i64, body: str) -> WorkItemEntr
+ 
+ priv fn github_page(number: i64, title: str, move facts: Vec<WorkItemFact>, move entries: Vec<WorkItemEntry>, now: Now) -> WorkItem {
+     WorkItem {
+-        heading: "kiko-shop#$number", label: "kiko-shop#$number", title: title.clone(), address: "https://github.com/studio/kiko-shop/issues/$number"
++        heading: "ostra-shop#$number", label: "ostra-shop#$number", title: title.clone(), address: "https://github.com/example/ostra-shop/issues/$number"
+         facts, entries, is_open: true, can_close: true, saved_at: now.unix - 120
+     }
+ }
+ 
+ priv fn github_pages(now: Now) -> Vec<WorkItem> {
+-    let checkout = github_page(234, "Faster checkout on Safari", [
+-        demo_fact("dot", "Open", "good"), demo_fact("eye", "Review requested from you", ""), demo_fact("done", "Checks passed", ""), demo_fact("branch", "Marco Bassi wants to merge 3 commits into main", "")
++    let checkout = github_page(48, "Faster checkout on phones", [
++        demo_fact("dot", "Open", "good"), demo_fact("eye", "Review requested from you", ""), demo_fact("done", "Checks passed", ""), demo_fact("branch", "Jonas Weber wants to merge 3 commits into main", "")
+     ], [
+-        demo_comment("Marco Bassi", "opened this pull request", demo_moment(now, -3, 10, 12), "Moves the payment iframe out of the shadow root so Safari draws it. Fixes #231. Tested on Safari 18 and iOS.")
+-        demo_comment("Elena Costa", "commented", demo_moment(now, -3, 16, 40), "Works for me on the staging site.")
+-        WorkItemEntry { review: "Approved", review_tone: "good", ..demo_comment("Tommaso Gallo", "reviewed", demo_moment(now, 0, 9, 5), "Looks good, one nit on the CSS, see the code.") }
++        demo_comment("Jonas Weber", "opened this pull request", demo_moment(now, -1, 10, 12), "Two taps instead of five: the address and the card are on one page, and the total stays in view. Fixes #45.")
++        demo_comment("Priya Raman", "commented", demo_moment(now, -1, 16, 40), "Tried it on my old phone and it feels instant.")
++        WorkItemEntry { review: "Approved", review_tone: "good", ..demo_comment("Priya Raman", "reviewed", demo_moment(now, 0, 8, 55), "Looks good. One small thing on the spacing, see the code.") }
+     ], now)
+-    checkout.address = "https://github.com/studio/kiko-shop/pull/234"
+-    checkout.changes = .Some(PullRequestChanges { files: 4, added: 120, removed: 38, code_comments: 2, address: "https://github.com/studio/kiko-shop/pull/234/files" })
++    checkout.address = "https://github.com/example/ostra-shop/pull/48"
++    checkout.changes = .Some(PullRequestChanges { files: 4, added: 120, removed: 38, code_comments: 1, address: "https://github.com/example/ostra-shop/pull/48/files" })
+     checkout.merge = .Some(MergeChoice {
+-        question: "Merge kiko-shop#234 into main?", branch: "marco/safari-checkout", commits: 3, summary: "Checks passed · Approved by Tommaso Gallo."
++        question: "Merge ostra-shop#48 into main?", branch: "jonas/checkout", commits: 3, summary: "Checks passed · Approved by Priya Raman."
+         methods: ["merge", "squash", "rebase"], can_delete_branch: true, deletes_branch_itself: false
+     })
+     [
+         move checkout
+-        github_page(231, "Safari: payment page stays blank", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "bug", "")]
++        github_page(45, "Checkout takes too many taps", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "bug", "")]
+             [demo_comment("You", "opened this issue", demo_moment(now, -4, 17, 48), "")], now)
+-        github_page(228, "Import B2B price lists from CSV", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "feature", "")], [
+-            demo_comment("Sara Monti", "opened this issue", demo_moment(now, -6, 11, 20), "Resellers send their price lists from their ERP as CSV. One file per customer, columns for SKU, price and VAT.")
++        github_page(41, "Gift cards by email", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "feature", "")], [
++            demo_comment("Priya Raman", "opened this issue", demo_moment(now, -6, 11, 20), "People should be able to send a gift card straight to a friend.")
+         ], now)
+     ]
+ }
+ 
+ priv fn launch_checklist(now: Now) -> WorkItem {
+     WorkItem {
+-        heading: "ENG-219 · Studio team", label: "ENG-219", title: "Launch checklist for January", address: "https://linear.app/studio/issue/ENG-219"
++        heading: "SHOP-31 · Studio team", label: "SHOP-31", title: "Opening day checklist", address: "https://linear.app/example/issue/SHOP-31"
+         facts: [demo_fact("dot", "In progress", "warn"), demo_fact("priority", "High priority", "")]
+         entries: [
+-            demo_comment("Sara Monti", "created this issue", demo_moment(now, -4, 9, 30), "Everything that has to be ready before the January launch: price lists, VAT for resellers, the Safari fix, the newsletter.")
+-            demo_comment("Marco Bassi", "commented", demo_moment(now, -3, 15, 20), "Safari fix is in review, kiko-shop#234.")
++            demo_comment("Priya Raman", "created this issue", demo_moment(now, -4, 9, 30), "Everything that has to be ready before the shop opens: price list, cards, the faster checkout, the newsletter.")
++            demo_comment("Jonas Weber", "commented", demo_moment(now, -1, 15, 20), "The checkout is in review, ostra-shop#48.")
+         ]
+         is_open: true, can_complete: true, saved_at: now.unix - 120
+     }
+ }
+ 
+ priv fn add_demo_notes(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+-    save_note(db, start_note(db, .Some(newest.clone()), "", now)?, CALL_WITH_KIKO, now)?
+-    save_note(db, start_note(db, .None, "", now)?, LISBON_IN_MAY, now)?
++    save_note(db, start_note(db, .None, "", now)?, NOTE_0, now)?
++    save_note(db, start_note(db, .None, "", now)?, NOTE_1, now)?
++    save_note(db, start_note(db, .None, "", now)?, NOTE_2, now)?
++    save_note(db, start_note(db, .Some(newest.clone()), "", now)?, NOTE_3, now)?
+ }
+ 
+-priv const CALL_WITH_KIKO: str = r#"{"type":"doc","content":[
+-{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Call with Kiko"}]},
+-{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Agenda"}]},
+-{"type":"bulletList","content":[
+-{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Launch date: Anna wants January"}]}]},
+-{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"B2B price lists per customer, imported from their ERP as CSV"}]}]}]},
+-{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"Can we move the launch to January? Our warehouse closes for inventory in December."}]}]},
+-{"type":"taskList","content":[
+-{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph","content":[{"type":"text","text":"Ask Paolo about the test window"}]}]},
+-{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"Send the revised timeline after the call"}]}]}]},
+-{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Decisions"}]},
+-{"type":"paragraph","content":[{"type":"text","text":"TODO: confirm the new launch date to Anna in writing"}]}]}"#
+-
+-priv const LISBON_IN_MAY: str = r#"{"type":"doc","content":[
+-{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Lisbon in May"}]},
+-{"type":"paragraph","content":[{"type":"text","text":"Flights from Bergamo, 9 May. Areas: Principe Real or Alfama."}]},
+-{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"Compare two hotels"}]}]}]}]}"#
++priv const NOTE_0: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Bakery by the harbour"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "Order by Thursday, pick up on Saturday."}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "One page, three breads"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Pay at the counter"}]}]}]}]}"#
++
++priv const NOTE_1: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Lisbon in May"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "We fly on 9 May. Stay in Principe Real."}]}, {"type": "taskList", "content": [{"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Book the flights"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Compare two hotels"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Tile museum, early"}]}]}]}]}"#
++
++priv const NOTE_2: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Books to read"}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "The one Ruth lent me"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Something about gardens"}]}]}]}]}"#
++
++priv const NOTE_3: str = r#"{"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": "Opening day"}]}, {"type": "paragraph", "content": [{"type": "text", "text": "Ostra's new shop opens on 26 January."}]}, {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Before we open"}]}, {"type": "taskList", "content": [{"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Photos of the spring collection"}]}]}, {"type": "taskItem", "attrs": {"checked": true}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Gift cards"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Price list to Maya"}]}]}, {"type": "taskItem", "attrs": {"checked": false}, "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Approve the printed cards"}]}]}]}, {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "On the day"}]}, {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Newsletter at ten"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Flowers for the workshop"}]}]}]}]}"#
+ 
+ // Which emails there are.
+ 
+@@ -283,7 +331,7 @@ priv fn demo_messages(count: u64, newest: i64) -> Vec<DemoMessage> {
+         let person = random.below(PEOPLE.len())
+         let subject = random.below(SUBJECTS_AND_OPENINGS.len())
+         messages.push(DemoMessage { account, person, subject, has_attachment: random.below_small(10) == 0, sent_at })
+-        sent_at -= (20 + random.below(100) + i / 200).to_i64() * 60
++        sent_at -= (60 + random.below(900)).to_i64() * 60
+     }
+     messages
+ }
+@@ -302,69 +350,61 @@ priv const PLAIN_TEXT: str = "Content-Type: text/plain; charset=utf-8\n\n"
+ priv fn person_email(i: u64, m: DemoMessage) -> str {
+     let (name, address) = PEOPLE[m.person]
+     let (subject, opening) = SUBJECTS_AND_OPENINGS[m.subject]
+-    let headers = demo_headers("$name <$address>", "Lorenzo <${ACCOUNTS[m.account].1}>", subject, m.sent_at, demo_id(i))
+-    let body = "${PLAIN_TEXT}Hi Lorenzo,\n\n$opening\n\nSee you soon,\n${first_name(name)}\n"
+-    if !m.has_attachment { return "$headers$body" }
++    let headers = demo_headers("$name <$address>", "Nora Lind <${ACCOUNTS[m.account].1}>", subject, m.sent_at, demo_id(i))
++    with_file(headers, "${PLAIN_TEXT}Hi Nora,\n\n$opening\n\n${first_name(name)}\n", m.has_attachment)
++}
++
++priv fn with_file(headers: str, body: str, has_file: bool) -> str {
++    if !has_file { return "$headers$body" }
+     "${headers}Content-Type: multipart/mixed; boundary=\"part\"\n\n--part\n$body\n--part\nContent-Type: application/pdf
+-Content-Disposition: attachment; filename=\"notes.pdf\"\nContent-Transfer-Encoding: base64\n\nJVBERi0xLjQKJcfsj6IK\n--part--\n"
++Content-Disposition: attachment; filename=\"proof.pdf\"\nContent-Transfer-Encoding: base64\n\nJVBERi0xLjQKJcfsj6IK\n--part--\n"
+ }
+ 
+ priv fn my_demo_reply(i: u64, m: DemoMessage, answered: DemoMessage) -> str {
+     let (name, address) = PEOPLE[answered.person]
+     let (subject, opening) = SUBJECTS_AND_OPENINGS[answered.subject]
+-    let headers = demo_headers("Lorenzo <${ACCOUNTS[answered.account].1}>", "$name <$address>", "Re: $subject", m.sent_at, demo_id(i))
+-    "${headers}In-Reply-To: ${demo_id(i + 1)}\n${PLAIN_TEXT}Hi ${first_name(name)},\n\nSounds good, thank you!\n\nLorenzo\n\n> $opening\n"
+-}
+-
+-/// The person's quote to Anna, and her answer below, which waits for one.
+-priv fn website_quote_email(now: i64) -> str {
+-    let headers = demo_headers("Lorenzo <hello@studio.example>", "Anna Ferri <anna@kiko.example>", "Website quote, phase 2", now - 40 * 3600, "<quote-phase-2@studio.example>")
+-    "$headers${PLAIN_TEXT}Hi Anna,\n\nattached the quote for phase 2: catalogue, search and the B2B area. Timeline is 6 weeks.\n\nLorenzo\n"
+-}
+-
+-priv fn website_quote_answer(now: i64) -> str {
+-    let headers = demo_headers("Anna Ferri <anna@kiko.example>", "Lorenzo <hello@studio.example>", "Re: Website quote, phase 2", now - 3 * 3600, "<quote-phase-2-answer@kiko.example>")
+-    "${headers}In-Reply-To: <quote-phase-2@studio.example>\n${PLAIN_TEXT}Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\nAnna\n"
++    let headers = demo_headers("Nora Lind <${ACCOUNTS[answered.account].1}>", "$name <$address>", "Re: $subject", m.sent_at, demo_id(i))
++    "${headers}In-Reply-To: ${demo_id(i + 1)}\n${PLAIN_TEXT}Hi ${first_name(name)},\n\nSounds good, thank you!\n\nNora\n\n> $opening\n"
+ }
+ 
+ /// Sara's invitation to dinner tomorrow at 20:00, sent yesterday.
+ priv fn dinner_invitation_email(now: Now) -> str {
+-    let starts_at = demo_moment(now, 1, 20, 0)
+-    let headers = demo_headers("Sara Monti <sara.m@example.org>", "lorenzo@example.com", "Dinner in Isola", now.unix - 20 * 3600, "<dinner-isola@example.org>")
+-    "${headers}Content-Type: multipart/mixed; boundary=\"mixed\"\n\n--mixed\n${PLAIN_TEXT}Booked the place in Isola for four. Tell me if Marco comes.
++    let starts_at = demo_moment(now, 2, 19, 30)
++    let headers = demo_headers("Elin Sandberg <elin@sandberg.example>", "nora@home.example", "Dinner at Elin's", now.unix - 20 * 3600, "<dinner@sandberg.example>")
++    "${headers}Content-Type: multipart/mixed; boundary=\"mixed\"\n\n--mixed\n${PLAIN_TEXT}Soup, good bread and Leo's famous cake. Come hungry!\n\nElin
+ --mixed\nContent-Type: text/calendar; charset=utf-8; method=REQUEST
+ 
+ BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT
+-UID:dinner-isola@example.org\nSEQUENCE:0\nSUMMARY:Dinner in Isola\nLOCATION:Via Borsieri
+-ORGANIZER;CN=Sara Monti:mailto:sara.m@example.org
+-ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Lorenzo:mailto:lorenzo@example.com
++UID:dinner@sandberg.example\nSEQUENCE:0\nSUMMARY:Dinner at Elin's\nLOCATION:Mill Lane 4
++ORGANIZER;CN=Elin Sandberg:mailto:elin@sandberg.example
++ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Nora Lind:mailto:nora@home.example
+ DTSTART:${utc_text(starts_at)}\nDTEND:${utc_text(starts_at + 2 * 3600)}\nEND:VEVENT\nEND:VCALENDAR\n--mixed--\n"
+ }
+ 
+ /// Newsletters and notifications for the bundles: how many hours ago they came, who from, more headers, subject and text.
+ priv const BUNDLED_EMAILS: [(i64, str, str, str, str); 5] = [
+-    (1, "Studio CI <builds@ci.example>", "Auto-Submitted: auto-generated\n", "Build passed: scritto main", "All 184 checks passed in 6 minutes.")
+-    (5, "Stripe <notifications@stripe.example>", "", "Your payout of €1,240.00 is on the way", "It should reach your bank account by Monday.")
+-    (20, "Figma <news@figma.example>", "List-Unsubscribe: <https://figma.example/unsubscribe/42>\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\n", "What's new in December", "Variables in prototypes, faster files and a new plugin API.")
+-    (30, "Linear <changelog@linear.example>", "List-Unsubscribe: <mailto:leave@linear.example?subject=unsubscribe>\n", "Changelog: triage rules", "Route new issues to the right team automatically.")
+-    (70, "GitHub <notifications@github.example>", "", "[scritto] A new comment on issue 12", "Kiko: I can reproduce it on Hyprland too.")
++    (1, "Build Bot <builds@ci.example>", "Auto-Submitted: auto-generated\n", "Build passed: ostra-shop main", "All 184 checks passed in 6 minutes.")
++    (5, "Parcel Post <track@parcels.example>", "Auto-Submitted: auto-generated\n", "Your parcel arrives tomorrow", "Between 10 and 12. You don't need to sign for it.")
++    (20, "Slow Type <hello@slowtype.example>", "List-Unsubscribe: <https://slowtype.example/unsubscribe/42>\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\n", "Letters from old shop signs", "Twelve photographs and one free font.")
++    (30, "Grid Notes <post@gridnotes.example>", "List-Unsubscribe: <mailto:leave@gridnotes.example?subject=unsubscribe>\n", "Five calm shop pages", "What they leave out, and why it works.")
++    (50, "Harbour Hosting <billing@hosting.example>", "Auto-Submitted: auto-generated\n", "Your receipt for January", "Paid: 12.00 EUR. Thank you.")
+ ]
+ 
+ priv fn bundled_email(i: u64, sent_at: i64) -> str {
+     let (_, from, more, subject, body) = BUNDLED_EMAILS[i]
+-    "${demo_headers(from, "lorenzo@example.com", subject, sent_at, "<bundled-$i@scritto.example>")}$more$PLAIN_TEXT$body\n"
++    "${demo_headers(from, "nora@home.example", subject, sent_at, "<bundled-$i@scritto.example>")}$more$PLAIN_TEXT$body\n"
+ }
+ 
+-/// Pretends to come from PayPal, to show the hints about phishing.
++/// Pretends to come from Alder Bank, to show the hints about phishing.
+ priv fn pretend_bank_email(sent_at: i64) -> str {
+-    let headers = demo_headers("PayPal <service@paypal-accounts.example>", "lorenzo@example.com", "Your account is on hold", sent_at, "<review-0042@paypal-accounts.example>")
++    let headers = demo_headers("Alder Bank <service@alder-secure.example>", "nora@home.example", "Your account is on hold", sent_at, "<review-0042@alder-secure.example>")
+     "${headers}Reply-To: help@account-review.example
+-Authentication-Results: mx.example.com; dkim=fail; spf=softfail; dmarc=fail header.from=paypal-accounts.example
++Authentication-Results: mx.example.com; dkim=fail; spf=softfail; dmarc=fail header.from=alder-secure.example
+ ${PLAIN_TEXT}We noticed unusual activity. Confirm your details within 24 hours to keep your account.\n"
+ }
+ 
+ priv fn newsletter_email(sent_at: i64) -> str {
+-    let headers = demo_headers("The Weekly Desk <letters@weeklydesk.example>", "lorenzo@example.com", "Issue 112: working offline, on purpose", sent_at, "<weekly-desk-112@weeklydesk.example>")
++    let headers = demo_headers("The Weekly Desk <letters@weeklydesk.example>", "nora@home.example", "Issue 112: working offline, on purpose", sent_at, "<weekly-desk-112@weeklydesk.example>")
+     "${headers}Authentication-Results: mx.example.com; dkim=pass; spf=pass; dmarc=pass header.from=weeklydesk.example
+ List-Unsubscribe: <https://weeklydesk.example/unsubscribe>\nContent-Type: multipart/alternative; boundary=\"alt\"
+ 
