@@ -1,0 +1,77 @@
+/// Brings in the mail Thunderbird keeps on this computer, in its Local Folders (mail from POP accounts and what was archived
+/// there). Mail of IMAP accounts is on their servers and comes by adding the account.
+///
+/// The mail goes into an archived account called Thunderbird: read-only, grouped by year, out of the inbox. Importing again
+/// skips messages already there, by their Message-ID. From go/core/thunderbird_import.go.
+namespace core
+
+/// Where Thunderbird keeps its profiles on Linux (also as a Snap or Flatpak) and on the Mac.
+const THUNDERBIRD_PROFILES: [str; 4] = [
+    ".thunderbird", "snap/thunderbird/common/.thunderbird", ".var/app/org.mozilla.Thunderbird/.thunderbird", "Library/Thunderbird"
+]
+
+/// Returns how many messages were added. What came in before a problem stays.
+fn import_from_thunderbird(db: native.Database, vault: str, home: str) -> u64 needs { MailStore, News } fails { native.SqlError, std.sys.IoError, Problem } {
+    let files: Vec<str> = []
+    for profile in thunderbird_profiles(home) { find_mbox_files("$profile/Mail/Local Folders", mut files) }
+    if files.is_empty() { fail Problem { text: "Thunderbird has no mail in Local Folders on this computer." } }
+    let account = thunderbird_account(db)?
+    defer News.announce()
+    let added: u64 = 0
+    for file in files {
+        let mailbox = if file.lower().ends_with("/sent") { "sent" } else { "archive" }
+        let mbox = std.sys.Fs.read(file)?
+        let at: u64 = 0
+        while next_in_mbox(mbox, mut at) is .Some(raw) { if add_imported_message(db, vault, account, mailbox, raw)? { added += 1 } }
+    }
+    added
+}
+
+/// The folders named in profiles.ini, of every place Thunderbird may be installed.
+priv fn thunderbird_profiles(home: str) -> Vec<str> needs { std.sys.Fs } {
+    let profiles: Vec<str> = []
+    for place in THUNDERBIRD_PROFILES {
+        let is_relative = true
+        for line in (std.sys.Fs.read_text("$home/$place/profiles.ini") ?? "").lines() {
+            let parts = std.text.split_once(line, "=") ?? { continue }
+            let value = mailmessage.trimmed(parts.after)
+            if parts.before == "IsRelative" { is_relative = value == "1" }
+            if parts.before != "Path" { continue }
+            profiles.push(if is_relative { "$home/$place/$value" } else { value })
+            is_relative = true
+        }
+    }
+    profiles
+}
+
+/// Folders are mbox files without an extension; their subfolders are in "<name>.sbd".
+priv fn find_mbox_files(folder: str, mut files: Vec<str>) needs { std.sys.Fs } {
+    for entry in std.sys.Fs.list(folder) ?? { return } {
+        let path = "$folder/${entry.name}"
+        if entry.kind == .Dir {
+            if entry.name.ends_with(".sbd") { find_mbox_files(path, mut files) }
+        } else if entry.kind == .File && !entry.name.contains(".") && !(entry.name is "Trash" | "Unsent Messages" | "Drafts") {
+            files.push(path)
+        }
+    }
+}
+
+/// Returns false for a message that is already there, or that can't be read.
+priv fn add_imported_message(db: native.Database, vault: str, account: str, mailbox: str, raw: Vec<u8>) -> bool needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let email = mailmessage.parse(raw) ?? { return false }
+    if find_saved_message(db, account, email.message_id())? is .Some(_) { return false }
+    let t = db.begin()?
+    defer t.end()
+    let _ = save_new_message(db, vault, NewMessage { account: account.clone(), mailbox: mailbox.clone(), raw: raw.clone(), is_read: true }, Zone.utc())?
+    t.commit()?
+    true
+}
+
+/// The archived account the imported mail goes into, made on the first import.
+priv fn thunderbird_account(db: native.Database) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    if db.first("SELECT id FROM accounts WHERE provider = 'thunderbird'", [])? is .Some(row) { return row.text(0) }
+    let id = Ids.next()
+    db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at, archived_at)
+         VALUES (?1, 'Thunderbird', 'Thunderbird', 'thunderbird', '#8E4EC6', unixepoch(), unixepoch())", [.Text(id.clone())])?
+    id
+}

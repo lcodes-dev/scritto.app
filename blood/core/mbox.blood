@@ -1,0 +1,81 @@
+/// The mbox format that mail apps export and import: every message after a "From " line. Lines in a message that start with
+/// "From " (after any ">") have one more ">", so they don't split it. From go/core/mbox.go.
+namespace core
+
+/// Writes the account's mail to "<its address>.mbox" in `folder` and returns the file's path. Trashed mail is left out.
+fn export_as_mbox(db: native.Database, vault: str, account: str, folder: str) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem } {
+    let path = "$folder/${read_mail_server(db, account)?.email_address}.mbox"
+    let messages = db.all("SELECT sender_address, received_at, raw_message_file FROM messages WHERE account_id = ?1 AND mailbox != 'trash' ORDER BY received_at", [.Text(account.clone())]) {
+        row => (row.text(0), row.int(1), row.text(2))
+    }?
+    let file = std.sys.Fs.open(path, .Truncate)?
+    defer std.sys.close_quiet(move file)
+    for (sender_address, received_at, saved) in messages {
+        std.sys.Fs.write_all(file, in_mbox(sender_address, received_at, std.sys.Fs.read("$vault/$saved")?))?
+    }
+    path
+}
+
+/// The message as an mbox holds it.
+fn in_mbox(sender_address: str, received_at: i64, raw: [u8]) -> Vec<u8> {
+    let sent = utc_time(received_at)
+    let day = "${sent.date.day.to_i64()}"
+    let date = "${weekday_label(sent.date)} ${std.time.month_short(sent.date.month)} ${if day.len() == 1 { " " } else { "" }}$day ${Now { unix: received_at, zone: Zone.utc() }.time_label(received_at)}:${two_digits(received_at.rem_floor(60))} ${sent.date.year.to_i64()}"
+    let written = std.bytes.of_str("From ${if sender_address == "" { "MAILER-DAEMON" } else { sender_address }} $date\n")
+    let at: u64 = 0
+    while at < raw.len() {
+        let next = end_of_line(raw, at)
+        let end = next
+        if raw[end - 1] == '\n' { end -= 1 }
+        if end > at && raw[end - 1] == '\r' { end -= 1 }
+        if is_quoted_from(raw[at..end]) { written.push('>') }
+        written.append_move(raw[at..end].to_vec())
+        written.push('\n')
+        at = next
+    }
+    written.push('\n')
+    written
+}
+
+/// The next message of an mbox, as it was before. `at` starts at 0.
+fn next_in_mbox(mbox: [u8], mut at: u64) -> Option<Vec<u8>> {
+    while at < mbox.len() && !starts_message(mbox, at) { at = end_of_line(mbox, at) }
+    if at >= mbox.len() { return .None }
+    at = end_of_line(mbox, at)
+    let message: Vec<u8> = []
+    while at < mbox.len() && !starts_message(mbox, at) {
+        let next = end_of_line(mbox, at)
+        let start = if mbox[at] == '>' && is_quoted_from(mbox[at..next]) { at + 1 } else { at }
+        message.append_move(mbox[start..next].to_vec())
+        at = next
+    }
+    .Some(message)
+}
+
+/// Where the next line starts.
+priv fn end_of_line(text: [u8], at: u64) -> u64 { std.num.min(text.find_byte(at, text.len(), '\n') + 1, text.len()) }
+
+priv fn starts_message(mbox: [u8], at: u64) -> bool { mbox[at..].starts_with(['F', 'r', 'o', 'm', ' ']) }
+
+priv fn is_quoted_from(line: [u8]) -> bool {
+    let at: u64 = 0
+    while at < line.len() && line[at] == '>' { at += 1 }
+    starts_message(line, at)
+}
+
+test "lines that start with From get one more quote, and lose it again" {
+    let written = in_mbox("anna@example.com", 0, std.bytes.of_str("Subject: Hi\r\n\r\nFrom here on\r\n>From the start\r\nAll fine\r\n"))
+    assert std.text.from_utf8_lossy(written) == "From anna@example.com Thu Jan  1 00:00:00 1970\nSubject: Hi\n\n>From here on\n>>From the start\nAll fine\n\n"
+    let at: u64 = 0
+    assert next_in_mbox(written, mut at) == .Some(std.bytes.of_str("Subject: Hi\n\nFrom here on\n>From the start\nAll fine\n\n"))
+    assert next_in_mbox(written, mut at) is .None
+    assert std.text.from_utf8_lossy(in_mbox("", 1796289305, std.bytes.of_str("Hi"))) == "From MAILER-DAEMON Thu Dec  3 09:15:05 2026\nHi\n\n"
+}
+
+test "an mbox is split at its From lines" {
+    let mbox = std.bytes.of_str("left over\nFrom a@example.com Thu Dec  3 09:00:00 2026\nSubject: One\n\n>From the start\n>>From deeper\n>quoted\n\nFrom b@example.com Thu Dec  3 10:00:00 2026\nSubject: Two\n\nHi")
+    let at: u64 = 0
+    assert next_in_mbox(mbox, mut at) == .Some(std.bytes.of_str("Subject: One\n\nFrom the start\n>From deeper\n>quoted\n\n"))
+    assert next_in_mbox(mbox, mut at) == .Some(std.bytes.of_str("Subject: Two\n\nHi"))
+    assert next_in_mbox(mbox, mut at) is .None
+}

@@ -269,8 +269,8 @@ abbreviated time zone other than UTC and GMT counts as UTC, where Go on a Mac kn
 parts stop at 100; and text in Chinese, Japanese and Korean encodings is read by the system's `iconv`.
 
 `imap`, `smtp` and the mail parts of `core` are done: mail store, sorting, lists, search and filters, conversations, sending,
-sync over IMAP and JMAP, the sidebar, brand logos, remote pictures, unsubscribing, and finding a provider's settings. The Go
-tests are ported and pass against the fake servers in `fakeservers`, and the answers are the Go app's for 160 emails, 2,500
+sync over IMAP and JMAP, the sidebar, brand logos, remote pictures, unsubscribing, finding a provider's settings, Thunderbird
+import and mbox export. The Go tests are ported and pass against the fake servers in `fakeservers`, and the answers are the Go app's for 160 emails, 2,500
 typed dates, 700 texts and 250 lists. `work_in_background` in `core/background.blood` starts all loops.
 
 Not done or not checked:
