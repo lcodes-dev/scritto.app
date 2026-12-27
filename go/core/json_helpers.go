@@ -53,6 +53,16 @@ func jsonText(value any) string {
 	}
 }
 
+// jsonWholeNumber reads a number that decodeJSONKeepingNumbers kept.
+func jsonWholeNumber(value any, otherwise int) int {
+	number, _ := value.(json.Number)
+	whole, err := number.Int64()
+	if err != nil {
+		return otherwise
+	}
+	return int(whole)
+}
+
 // jsonDay is the day of a date or a date and time: "2026-12-24".
 func jsonDay(value any) *string {
 	text, isText := value.(string)
