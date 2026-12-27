@@ -39,7 +39,12 @@ fn BloodInk.advance(mut b: BloodInk, now: u64) -> bool {
 
 /// Follows what the person does. Returns whether the window has to be drawn again.
 fn State.move_blood(mut s: State, scene: ui.Scene<Msg>) -> bool {
-    if !s.look.colors.is_blood { return false }
+    if !s.look.colors.is_blood {
+        // The press that chose another theme leaves nothing behind.
+        let was_moving = !s.blood.splashes.is_empty()
+        s.blood = BloodInk {}
+        return was_moving
+    }
     let is_moving = s.blood.advance(std.perf.now_ns() / 1_000_000)
     let pressed = scene.pressed()
     if pressed == s.blood.pressed { return is_moving }
