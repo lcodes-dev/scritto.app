@@ -38,7 +38,16 @@ Then copy `/tmp/demo` to `blood/demo`.
 | Page | State |
 |---|---|
 | Overview | Matches in light and dark (proof 5): 0.7 to 2.4% of the pixels differ, all from the two causes above |
-| Inbox, Later, bundles, spam, one account, saved archive | Match in light and dark: 0.4 to 3.7% differ. Missing: senders' logos in avatars, hints on buttons without words |
+| Inbox, Later, bundles, spam, one account, saved archive | Match in light and dark: 0.4 to 3.7% differ |
 | New senders | Matches in light and dark: 0.4 to 1.5% differ |
 | Notes | Matches in light and dark: 0.4 to 1.5% differ. The open note is written in with the text editor |
 | Composer | Matches in light and dark: 0.5 to 1.3% differ |
+| Conversation | Matches in light and dark, but for the email itself (below). The reply box is written in with the text editor. "Link an issue" has two lines for each issue, so long titles no longer overlap |
+
+Everywhere: hints on buttons without words are still to come.
+
+## Emails in the Go app's pictures
+
+The tester that took the Go app's pictures can't show the web view emails are in. It shows their words without line
+breaks, tables or colors, and an empty line under them. Compare the email itself with `EMAIL-RENDERER.md` instead, and
+only look at what is around it here. A passage something was made from has a line of color under it, as in the web view.

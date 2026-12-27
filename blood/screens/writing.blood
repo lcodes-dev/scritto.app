@@ -116,11 +116,30 @@ fn sender_label(draft: DraftScreen) -> str {
     ""
 }
 
+/// The address the email goes out from, which opens a menu with the others. In the reply box it is drawn as a field, so
+/// that it reads as a choice.
+fn sender_button(mut v: ui.View<Msg>, s: State, is_field: bool) {
+    let c = s.look.colors
+    let label = sender_label(s.writing.draft)
+    let bare = ui.Style { bg: .Some(ui.Color.clear()), radius: 6.0 }
+    let style = v.style(if is_field { ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.background, c.hover)), border: .Some(c.border), border_w: 1.0, ..bare } } else { bare })
+    let ink = if is_field { Ink { size: 12.5, color: c.foreground, face: MEDIUM } } else { Ink { size: 13.5, color: c.foreground } }
+    v.stack("sender", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
+        v.row("field", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: if is_field { 6.0 } else { 4.0 }, align: .Center, pad: ui.Insets.xy(if is_field { 9.0 } else { 4.0 }, 0.0), style }) { mut v =>
+            words(mut v, "label", label, ink)
+            if !is_field || s.writing.draft.sender_choices.len() > 1 { icon(mut v, s.look, "arrow", "chevronDown", 13.0, if is_field { c.muted_foreground } else { c.faint }) }
+        }
+        v.on_click(.OpenMenu(.Sender))
+        v.describe_click_label("From $label")
+        sender_menu(mut v, s)
+    }
+}
+
 /// The addresses the email can go out from. It goes in a stack after what opens it.
 fn sender_menu(mut v: ui.View<Msg>, s: State) {
     if s.menu != .Sender || s.writing.draft.sender_choices.len() < 2 { return }
     menu(mut v, s.look, "senders", MenuPlace { width: 280.0, down: 32.0 }) { mut v =>
-        for choice in s.writing.draft.sender_choices { menu_row(mut v, s.look, choice.label, .Write(.ChooseSender(choice.sender_address_id.clone()))) }
+        for choice in s.writing.draft.sender_choices { menu_row(mut v, s.look, choice.label, "", .Write(.ChooseSender(choice.sender_address_id.clone()))) }
     }
 }
 
@@ -130,12 +149,11 @@ fn reminder_menu(mut v: ui.View<Msg>, s: State, is_short: bool) {
     let label = reminder_label(s.writing.draft.follow_up_after_days, is_short)
     let is_open = s.menu == .Reminder
     v.stack("reminder", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
-        if is_open { v.rect("open", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(tint(s.look.colors.card, s.look.colors.selected)), radius: RADIUS }) }) }
-        button(mut v, s.look, "button", label, ButtonParts { icon: "later", look: .Quiet }, .OpenMenu(.Reminder))
+        button(mut v, s.look, "button", label, ButtonParts { icon: "later", look: .Quiet, is_open }, .OpenMenu(.Reminder))
         if is_open {
             let width = v.measure_text(label, ui.Font.sized(13.0, MEDIUM)) + 42.0
-            menu(mut v, s.look, "reminders", MenuPlace { width: 300.0, down: 4.0, across: if is_short { width - 300.0 } else { 0.0 }, is_above: true }) { mut v =>
-                for (days, long, _) in REMINDERS { menu_row(mut v, s.look, long, .Write(.RemindAfter(days))) }
+            menu(mut v, s.look, "reminders", MenuPlace { width: 300.0, down: 4.0, across: if is_short { width } else { 0.0 }, is_above: true, is_to_left: is_short }) { mut v =>
+                for (days, long, _) in REMINDERS { menu_row(mut v, s.look, long, "", .Write(.RemindAfter(days))) }
             }
         }
     }

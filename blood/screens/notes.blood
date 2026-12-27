@@ -63,29 +63,21 @@ fn note_group(mut v: ui.View<Msg>, s: State, group: NoteGroup, pane: ui.Id) {
 fn note_rows(mut v: ui.View<Msg>, s: State, key: str, rows: Vec<NoteRow>, from: u64, to: u64) {
     if from >= to { return }
     // The rest of the list steps back while a note is open.
-    let c = if s.open_note.detail.note_id == "" { s.look.colors } else { faded(s.look.colors) }
-    let style = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true })
+    let c = s.look.colors
+    let is_behind = s.open_note.detail.note_id != ""
+    let style = v.style(ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true, opacity: if is_behind { faded_opacity(c, 0.6) } else { 1.0 }, group_opacity: is_behind })
     beside_open_card(mut v, key) { mut v =>
         v.col("card", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
             for i in from..to {
                 if i > from { line(mut v, "line ${rows[i].note_id}", c.border) }
-                note_row(mut v, s.look, c, rows[i])
+                note_row(mut v, s.look, rows[i])
             }
         }
     }
 }
 
-/// The colors at 60% on the page.
-fn faded(c: Palette) -> Palette {
-    Palette {
-        card: faint_on(c.background, c.card), border: faint_on(c.background, c.border), foreground: faint_on(c.background, c.foreground)
-        muted: faint_on(c.background, c.muted), muted_foreground: faint_on(c.background, c.muted_foreground), faint: faint_on(c.background, c.faint), ..c
-    }
-}
-
-fn faint_on(page: ui.Color, color: ui.Color) -> ui.Color { tint(page, color.with_alpha(0.6)) }
-
-fn note_row(mut v: ui.View<Msg>, look: Look, c: Palette, row: NoteRow) {
+fn note_row(mut v: ui.View<Msg>, look: Look, row: NoteRow) {
+    let c = look.colors
     let style = v.style(row_style(c.card, c.muted, 0.0))
     v.row(row.note_id, ui.Box { min_h: 58.0, gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
         v.col("words", ui.Box { gap: 2.0 }) { mut v =>

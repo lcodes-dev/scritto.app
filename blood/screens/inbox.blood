@@ -102,7 +102,7 @@ fn bundle_card(mut v: ui.View<Msg>, look: Look, bundle: BundleCard) {
     v.col(bundle.bundle, ui.Box { h: .Fixed { pt: 124.0 }, gap: 6.0, pad: ui.Insets.xy(17.0, 15.0), style }) { mut v =>
         v.row("title", ui.Box { h: .Fixed { pt: 24.0 }, align: .Start, gap: 8.0 }) { mut v =>
             v.row("words", ui.Box { h: .Fixed { pt: 22.0 }, align: .Center, gap: 8.0 }) { mut v =>
-                icon(mut v, look, "icon", if bundle.bundle == "notifications" { "bell" } else { "newsletter" }, 16.0, c.muted_foreground)
+                icon(mut v, look, "icon", bundle_icon(bundle.bundle), 16.0, c.muted_foreground)
                 words(mut v, "name", bundle.name, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
                 words_filling(mut v, "count", "${bundle.conversation_count}", Ink { size: 13.0, color: c.muted_foreground })
                 if bundle.unread_count > 0 {
@@ -179,7 +179,7 @@ fn mail_row(mut v: ui.View<Msg>, s: State, row: InboxRow) {
                 v.rect("account", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 24.0 }, style: bar })
             }
             v.row("unread", ui.Box { w: .Fixed { pt: 8.0 } }) { mut v => if row.is_unread { dot(mut v, "dot", 8.0, c.primary) } }
-            avatar(mut v, "avatar", row.sender_names, 28.0)
+            sender_avatar(mut v, look, "avatar", row.sender_names, 28.0, row.sender_logo)
             v.col("texts", ui.Box { gap: 1.0 }) { mut v =>
                 v.row("sender", ui.Box { gap: 6.0, align: .Center }) { mut v =>
                     let name = if row.is_unread { Ink { size: 13.5, color: c.foreground, face: BOLD } } else { Ink { size: 13.5, color: c.muted_foreground } }
@@ -233,7 +233,7 @@ fn nothing_here(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     if s.page == .Later {
         empty_state(mut v, look, "later", "Nothing put off for later", "Put an email off with Later and it comes back to the inbox when you said.")
-    } else if s.filters.search_text != "" || s.filters.tags.len() > 0 {
+    } else if s.filter.is_on() {
         empty_state(mut v, look, "filter", "Nothing matches", "Remove a filter to widen the search.")
     } else if s.filters.shows_spam {
         empty_state(mut v, look, "spam", "No spam", "Mail Scritto or your provider thinks is spam lands here for 30 days.")
@@ -246,7 +246,7 @@ fn nothing_here(mut v: ui.View<Msg>, s: State) {
 
 fn below_the_mail(mut v: ui.View<Msg>, s: State) {
     let is_all = s.inbox.first_row_number + s.inbox.rows.len() >= s.inbox.conversation_count
-    if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_done || is_searching(s.filters) || !is_all { return }
+    if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_done || is_searching(s.filter) || !is_all { return }
     v.row("done mail", ui.Box { gap: 12.0, justify: .Center, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 24.0, bottom: 0.0 } }) { mut v =>
         words(mut v, "text", "Done mail is hidden.", Ink { size: 13.0, color: s.look.colors.muted_foreground })
         button(mut v, s.look, "show", "Show done", ButtonParts { icon: "done", name: "Show done mail too" }, .ToggleDone)

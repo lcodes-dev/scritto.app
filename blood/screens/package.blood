@@ -3,6 +3,8 @@ Package {
     name: "screens"
     ffi: Ffi { symbols: [] }
     deps: [
+        Dep { name: "emailpage" }
+        Dep { name: "emailview", allow_ffi: true }
         Dep { name: "richtext" }
         Dep { name: "richtextview", allow_ffi: true }
         Dep { name: "svg", source: .Blood }

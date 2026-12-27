@@ -15,7 +15,7 @@ fn composer(mut v: ui.View<Msg>, s: State) {
         let text = pane.child("text")
         gap(mut v, "title bar", 28.0)
         if w.draft.send_problem != "" { send_warning(mut v, look, w.draft.send_problem) }
-        composer_row(mut v, look, "From") { mut v => composer_sender(mut v, s) }
+        composer_row(mut v, look, "From") { mut v => sender_button(mut v, s, false) }
         composer_row(mut v, look, "To") { mut v =>
             address_field(mut v, look, w.to, .To)
             if !w.shows_cc_and_bcc { word_button(mut v, look, "Cc Bcc", 12.5, .Write(.ShowCcAndBcc)) }
@@ -75,20 +75,4 @@ fn composer_row(mut v: ui.View<Msg>, look: Look, label: str, inside: |mut ui.Vie
 
 fn address_field(mut v: ui.View<Msg>, look: Look, typed: ui.TextField, name: FieldName) {
     field_input(mut v, look, "typed", "Name <address>, …", typed, FieldLook { size: 13.5, height: 32.0 }, name)
-}
-
-/// The address the email goes out from, which opens a menu with the others.
-fn composer_sender(mut v: ui.View<Msg>, s: State) {
-    let c = s.look.colors
-    let label = sender_label(s.writing.draft)
-    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: 6.0 })
-    v.stack("sender", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
-        v.row("field", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 4.0, align: .Center, pad: ui.Insets.xy(4.0, 0.0), style }) { mut v =>
-            words(mut v, "label", label, Ink { size: 13.5, color: c.foreground })
-            icon(mut v, s.look, "icon", "chevronDown", 13.0, c.faint)
-        }
-        v.on_click(.OpenMenu(.Sender))
-        v.describe_click_label("From $label")
-        sender_menu(mut v, s)
-    }
 }

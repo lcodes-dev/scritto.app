@@ -4,7 +4,7 @@
 ///
 /// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
 /// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
-/// `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
+/// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
 namespace scrittoapp
 
 @derive(std.Json)
@@ -19,6 +19,7 @@ struct Demo {
     @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
     @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
     @std.Json(rename: "previousPlace", default: true) previous_place: str
+    @std.Json(default: true) conversation: Option<screens.ConversationData>
     @std.Json(default: true) confirmation: Option<screens.ActionResult>
     @std.Json(default: true) notes: Option<screens.NotesScreen>
     @std.Json(default: true) note: Option<screens.NoteDetail>
@@ -58,6 +59,15 @@ fn settings(args: [str]) -> Settings {
             "--fonts" => s.fonts = move next
             "--theme" => s.theme = theme_named(next)
             "--picture" => s.picture = move next
+            "--drag" => {
+                // What the pointer does on an email is answered between steps.
+                let at = numbers(next)
+                if at.len() == 4 {
+                    s.steps.push(("--press", "${at[0]},${at[1]}"))
+                    s.steps.push(("--hover", "${at[2]},${at[3]}"))
+                    s.steps.push(("--release", "${at[2]},${at[3]}"))
+                }
+            }
             "--hover" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
             "--size" => {
                 let size = numbers(next)
@@ -113,13 +123,15 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
             if !sh.font(screens.ITALIC + i.to_u8(), "${set.fonts}/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
         }
         let colors = screens.palette_of(set.theme, set.dark)
+        let filters = demo.filters ?? screens.InboxFilters.default()
         let s = screens.State {
             look: screens.Look { colors, icons: screens.Icons.new() }
             page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? screens.SidebarScreen.default(), licence: demo.licence ?? screens.LicenceScreen.default(), toast: demo.confirmation.clone()
-            today: demo.today ?? screens.TodayScreen.default(), inbox: demo.inbox ?? screens.InboxScreen.default(), filters: demo.filters ?? screens.InboxFilters.default()
-            suggestions: demo.suggestions.clone(), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
-            previous_place: demo.previous_place.clone(), notes: demo.notes ?? screens.NotesScreen.default()
-            open_note: screens.OpenNote.new(colors, demo.note ?? screens.NoteDetail.default())
+            today: demo.today ?? screens.TodayScreen.default(), inbox: demo.inbox ?? screens.InboxScreen.default(), filters: filters.clone()
+            filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
+            previous_place: demo.previous_place.clone(), today_date: std.time.Date { year: 2026, month: 12, day: 23 }
+            conversation: if demo.conversation is .Some(open) { .Some(screens.Conversation.of(open)) } else { .None }
+            notes: demo.notes ?? screens.NotesScreen.default(), open_note: screens.OpenNote.new(colors, demo.note ?? screens.NoteDetail.default())
             writing: screens.Writing.new(colors, demo.draft ?? screens.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
         }
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
@@ -188,6 +200,8 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
             scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
             scene.input_with(mut s, .Move { x: 0.0, y: 0.0 }, screens.draw, screens.on)
         }
+        "--press" => scene.input_with(mut s, .Down { x, y }, screens.draw, screens.on)
+        "--release" => scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
         "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)
         "--type" => scene.input_with(mut s, .Commit { text: what.clone() }, screens.draw, screens.on)
         _ => scene.input_with(mut s, .Key { key: key_named(what) }, screens.draw, screens.on)

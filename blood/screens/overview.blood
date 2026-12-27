@@ -226,7 +226,7 @@ fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: NoReplyYet) {
 
 fn mail_item(mut v: ui.View<Msg>, look: Look, mail: TodayRow, main_action: str) {
     let row = UpNextRow { key: "mail ${mail.conversation_id}", title: mail.title.clone(), detail: mail.detail.clone(), time_label: mail.time_label.clone() }
-    up_next_item(mut v, look, row, .OpenConversation(mail.conversation_id.clone()), { mut v => avatar(mut v, "avatar", mail.title, 28.0) }) { mut v =>
+    up_next_item(mut v, look, row, .OpenConversation(mail.conversation_id.clone()), { mut v => sender_avatar(mut v, look, "avatar", mail.title, 28.0, mail.sender_logo) }) { mut v =>
         button(mut v, look, "later", "Later", ButtonParts { look: .Quiet, icon: "later" }, .OpenLaterMenu(mail.conversation_id.clone()))
         button(mut v, look, "done", "Done", ButtonParts { look: .Quiet }, .Act(.ArchiveConversation(mail.conversation_id.clone())))
         button(mut v, look, "main", main_action, ButtonParts { look: .Primary }, .OpenConversation(mail.conversation_id.clone()))
@@ -350,7 +350,7 @@ fn bundle_item(mut v: ui.View<Msg>, look: Look, bundle: BundleCard) {
     let shows = v.style(ON_HOVER)
     v.col("bundle ${bundle.bundle}", ui.Box { style }) { mut v =>
         v.row("content", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
-            icon(mut v, look, "icon", if bundle.bundle == "notifications" { "bell" } else { "newsletter" }, 15.0, c.muted_foreground)
+            icon(mut v, look, "icon", bundle_icon(bundle.bundle), 15.0, c.muted_foreground)
             v.col("texts", ui.Box { gap: 1.0 }) { mut v =>
                 words_filling(mut v, "count", "${bundle.conversation_count} ${bundle.name.lower()}", Ink { size: 13.5, color: c.foreground, face: MEDIUM })
                 words_filling(mut v, "senders", bundle.senders, Ink { size: 12.0, color: c.muted_foreground })

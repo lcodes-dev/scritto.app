@@ -12,15 +12,12 @@ fn filter_key(i: u64) -> FilterSuggestion {
     FilterSuggestion { group: "Filters", key: key.clone(), value: value.clone(), shown: "", title: "$key:$value", detail: detail.clone() }
 }
 
-fn has_tag(filters: InboxFilters, key: str, value: str) -> bool { filters.tags.any { tag => tag.key == key && tag.value == value } }
-
 /// A search finds the done mail too, so Done shows on while something is searched.
-fn is_searching(filters: InboxFilters) -> bool {
-    filters.search_text != "" || filters.tags.any { tag => tag.key == "from" || tag.key == "to" || tag.key == "before" || tag.key == "after" || tag.key == "on" }
+fn is_searching(filter: SearchField) -> bool {
+    filter.text.value != "" || filter.tags.any { tag => tag.key == "from" || tag.key == "to" || tag.key == "before" || tag.key == "after" || tag.key == "on" }
 }
 
 fn filter_hint(s: State) -> str {
-    if s.filters.tags.len() > 0 { return "" }
     if s.filters.shows_spam { return "Filter spam…" }
     if s.filters.bundle is .Some(_) { return "Filter ${s.inbox.title.lower()}…" }
     if s.filters.account_id is .Some(_) { return "Filter this account…" }
@@ -35,7 +32,7 @@ fn filter_bar(mut v: ui.View<Msg>, s: State) {
         v.row("column", ui.Box { w: .Fixed { pt: column_width(mut v) }, gap: 8.0 }) { mut v =>
             filter_field(mut v, s)
             unread_toggle(mut v, s)
-            filter_toggle(mut v, look, "Done", "done", "Show done mail too", (s.filters.shows_done || is_searching(s.filters)) && !s.filters.shows_spam, .ToggleDone)
+            filter_toggle(mut v, look, "Done", "done", "Show done mail too", (s.filters.shows_done || is_searching(s.filter)) && !s.filters.shows_spam, .ToggleDone)
             filter_toggle(mut v, look, "Spam", "spam", "Show spam instead", s.filters.shows_spam, .ToggleSpam)
         }
     }
@@ -44,7 +41,7 @@ fn filter_bar(mut v: ui.View<Msg>, s: State) {
 
 fn unread_toggle(mut v: ui.View<Msg>, s: State) {
     let c = s.look.colors
-    let style = toggle_style(mut v, c, has_tag(s.filters, "is", "unread"), c.input)
+    let style = toggle_style(mut v, c, s.filter.has("is", "unread"), c.input)
     v.row("unread", ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, align: .Center, gap: 3.0, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
         v.stack("icon", ui.Box { w: .Fixed { pt: 19.0 }, h: .Fixed { pt: 20.0 } }) { mut v =>
             v.col("mail", ui.Box { pad: ui.Insets.xy(0.0, 2.0) }) { mut v => icon(mut v, s.look, "icon", "mail", 16.0, c.muted_foreground) }
@@ -88,22 +85,9 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
             }
             v.on_click(.OpenMenu(.FilterKeys))
             v.describe_click_label("Filters you can use")
-            for i in 0..s.filters.tags.len() { tag_chip(mut v, look, s.filters.tags[i], i) }
-            field_input(mut v, look, "typed", filter_hint(s), s.filter_text, FieldLook { size: 13.0, height: 28.0 }, .Filter)
-            if s.menu == .Suggestions && s.suggestions.len() > 0 {
-                v.on_key(.Down, ui.Mods {}, .MoveHighlight(1))
-                v.on_key(.Up, ui.Mods {}, .MoveHighlight(-1))
-                v.on_key(.Enter, ui.Mods {}, .Suggest(s.suggestions[std.num.min(s.highlighted, s.suggestions.len() - 1)].clone()))
-                v.on_key(.Escape, ui.Mods {}, .CloseMenu)
-            }
-            if s.filter_text.value == "" && s.filters.tags.len() > 0 { v.on_key(.Backspace, ui.Mods {}, .RemoveFilter(s.filters.tags.len() - 1)) }
+            search_input(mut v, s, s.filter, filter_hint(s))
             v.row("end", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 } }) { mut v =>
-                if s.filter_text.value != "" || s.filters.tags.len() > 0 {
-                    let clear = v.style(row_style(c.control, c.muted, 6.0))
-                    v.row("clear", ui.Box { h: .Fill, align: .Center, justify: .Center, style: clear }) { mut v => icon(mut v, look, "icon", "close", 12.0, c.muted_foreground) }
-                    v.on_click(.ClearFilters)
-                    v.describe_click_label("Clear filters")
-                }
+                if s.filter.is_on() { clear_button(mut v, look, "Clear filters") }
             }
         }
         if s.menu == .FilterKeys {
@@ -112,60 +96,8 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
                 for i in 0..FILTER_KEYS.len() { suggestion_row(mut v, look, filter_key(i), i, false) }
             }
         }
-        if s.menu == .Suggestions && s.suggestions.len() > 0 {
-            menu(mut v, look, "suggestions", MenuPlace { width: 440.0, down: 42.0, is_wide_border: true, gap: 1.0 }) { mut v => suggestion_list(mut v, s) }
-        }
-    }
-}
-
-fn suggestion_list(mut v: ui.View<Msg>, s: State) {
-    let c = s.look.colors
-    let group: str = ""
-    for i in 0..s.suggestions.len() {
-        let suggestion = s.suggestions[i]
-        if suggestion.group != group {
-            group = suggestion.group.clone()
-            menu_title(mut v, s.look, group)
-        }
-        suggestion_row(mut v, s.look, suggestion, i, i == s.highlighted)
-    }
-    let hint = if (s.suggestions.any { one => one.group == "Dates" }) { "Try: last week · last month · 2017 · 1 dicembre · before:2026" } else { "Filters you can type: is:unread · has:attachment · before: · after:" }
-    v.col("hint", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 4.0, bottom: 4.0 } }) { mut v =>
-        line(mut v, "line", c.border)
-        v.row("words", ui.Box { pad: ui.Insets { left: 8.0, right: 8.0, top: 8.0, bottom: 0.0 } }) { mut v =>
-            words_filling(mut v, "text", hint, Ink { size: 12.0, color: c.muted_foreground })
-        }
-    }
-}
-
-fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: FilterSuggestion, ix: u64, is_highlighted: bool) {
-    let c = look.colors
-    let base = row_style(c.popover, c.hover, 7.0)
-    let style = v.style(if is_highlighted { ui.Style { bg: .Some(c.muted), ..base } } else { base })
-    v.row_at("suggestion", ix, ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 10.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
-        if suggestion.group == "People" { avatar(mut v, "avatar", suggestion.title, 22.0) } else {
-            let (name, size): (str, f32) = if suggestion.group != "Dates" { ("filter", 12.0) } else if suggestion.key == "after" { ("next", 13.0) } else if suggestion.key == "before" { ("back", 13.0) } else { ("calendar", 13.0) }
-            disc(mut v, "mark", 22.0, 6.0, c.muted) { mut v => icon(mut v, look, "icon", name, size, c.muted_foreground) }
-        }
-        words(mut v, "title", suggestion.title, Ink { size: 13.0, color: c.foreground, face: MEDIUM })
-        words_filling(mut v, "detail", if suggestion.detail == "" { "" } else { "· ${suggestion.detail}" }, Ink { size: 13.0, color: c.muted_foreground })
-        if is_highlighted { words(mut v, "enter", "↵", Ink { size: 12.0, color: c.muted_foreground }) }
-    }
-    v.on_click(.Suggest(suggestion.clone()))
-}
-
-fn tag_chip(mut v: ui.View<Msg>, look: Look, tag: FilterTag, ix: u64) {
-    let c = look.colors
-    let shown = if tag.shown == "" { tag.value.clone() } else { tag.shown.clone() }
-    let style = v.style(ui.Style { bg: .Some(c.muted), radius: 6.0 })
-    v.row_at("tag", ix, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, gap: 4.0, pad: ui.Insets { left: 8.0, right: 3.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
-        v.row("words", ui.Box { w: .Hug }) { mut v =>
-            words(mut v, "key", "${tag.key}: ", Ink { size: 12.5, color: c.muted_foreground })
-            words(mut v, "value", shown, Ink { size: 12.5, color: c.foreground, face: MEDIUM })
-        }
-        let remove = v.style(row_style(c.muted, c.hover, 4.0))
-        v.row("remove", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style: remove }) { mut v => icon(mut v, look, "icon", "close", 11.0, c.muted_foreground) }
-        v.on_click(.RemoveFilter(ix))
-        v.describe_click_label("Remove ${tag.key}: $shown")
+        let has_dates = s.filter.suggestions.any { one => one.group == "Dates" }
+        let hint = if has_dates { "Try: last week · last month · 2017 · 1 dicembre · before:2026" } else { "Filters you can type: is:unread · has:attachment · before: · after:" }
+        suggestions_menu(mut v, s, s.filter, 440.0, 42.0, hint)
     }
 }

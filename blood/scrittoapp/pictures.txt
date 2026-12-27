@@ -38,6 +38,32 @@
 10-new-senders/new-senders-allowed-undo
 10-new-senders/new-senders-none-left
 03-inbox/inbox-scrolled --scroll 700,600,900
+04-conversation/conversation
+04-conversation/conversation-more-menu --click 1246,27 --hover 1246,27
+04-conversation/conversation-later-menu --click 1120,27 --hover 1120,27
+04-conversation/conversation-later-typed --click 1120,27 --hover 1120,27 --type "tra 2 minuti"
+04-conversation/conversation-add-menu --click 1192,27 --hover 1192,27
+04-conversation/conversation-add-todo --click 1192,27 --click 1060,70 --hover 1120,70
+04-conversation/conversation-add-event --click 1192,27 --click 1060,104 --hover 1120,104
+04-conversation/conversation-add-reminder --click 1192,27 --click 1060,138 --hover 1120,138
+04-conversation/conversation-link-an-issue --click 1192,27 --click 1060,217 --hover 1120,217
+04-conversation/conversation-text-selected-add --drag 372,297,637,337 --click 1192,27 --hover 1192,27
+04-conversation/conversation-linked-passage
+04-conversation/conversation-thread
+04-conversation/conversation-thread-all-open --hover 1108,123
+04-conversation/conversation-find --hover 1108,123
+04-conversation/conversation-find-person --hover 1108,123 --click 500,27 --type "from:" --hover 1108,123
+04-conversation/conversation-find-person-chosen --hover 1108,123
+04-conversation/conversation-invitation
+04-conversation/conversation-invitation-accepted
+04-conversation/conversation-invitation-declined
+04-conversation/conversation-phishing-warning
+04-conversation/conversation-newsletter
+04-conversation/conversation-move-sender --click 950,173 --hover 950,173
+04-conversation/conversation-remote-images-as-text
+04-conversation/conversation-sender-details
+04-conversation/conversation-attachment
+04-conversation/reply-sending-and-not-sent-staged
 05-composer/composer-new
 05-composer/composer-from-menu --click 200,48
 05-composer/composer-cc-bcc --click 639,88
@@ -53,3 +79,9 @@
 09-notes/notes-filtered
 09-notes/notes-nothing-found
 09-notes/notes-empty-staged
+04-conversation/reply-box-open --click 700,458
+04-conversation/reply-box-written --click 700,458 --type "Sounds great, see you at 8:30!"
+04-conversation/reply-box-reminder-menu --click 700,458 --type "Sounds great, see you at 8:30!" --click 1017,639
+04-conversation/reply-box-sending
+04-conversation/reply-draft-needs-ai-app
+04-conversation/reply-draft-from-claude-code-staged --click 700,458

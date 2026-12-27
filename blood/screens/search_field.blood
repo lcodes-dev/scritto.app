@@ -1,0 +1,141 @@
+/// A field to search in: words, and typed filters like "from:anna" that become tags. The Inbox has one, and so does an
+/// open conversation.
+namespace screens
+
+pub struct SearchField {
+    pub text: ui.TextField = ui.TextField {}
+    pub tags: Vec<FilterTag> = []
+    /// What is offered for what is typed, and which one Enter takes.
+    pub suggestions: Vec<FilterSuggestion> = []
+    pub highlighted: u64 = 0
+}
+
+pub fn SearchField.of(text: str, tags: [FilterTag], suggestions: [FilterSuggestion]) -> SearchField {
+    let f = SearchField { tags: tags.to_vec(), suggestions: suggestions.to_vec() }
+    f.text.set(text)
+    move f
+}
+
+fn SearchField.is_on(f: SearchField) -> bool { f.text.value != "" || f.tags.len() > 0 }
+
+/// The words to look for: a filter that is being typed isn't one.
+fn SearchField.words(f: SearchField) -> str {
+    let typed = f.text.value.trim()
+    let key = typed.split(":")[0].lower()
+    if typed.contains(":") && (FILTER_KEYS.any { known => known.0 == key }) { "" } else { typed.clone() }
+}
+
+fn SearchField.has(f: SearchField, key: str, value: str) -> bool { f.tags.any { tag => tag.key == key && tag.value == value } }
+
+fn SearchField.add(mut f: SearchField, key: str, value: str, shown: str) {
+    if !f.has(key, value) { f.tags.push(FilterTag { key: key.clone(), value: value.clone(), shown: if shown == "" { value.clone() } else { shown.clone() } }) }
+}
+
+/// What the person did in a search field.
+pub enum SearchMsg { Typed(ui.FieldChange), MoveHighlight(i64), Choose(FilterSuggestion), RemoveTag(u64), Clear }
+
+/// Returns whether its suggestions show from now on.
+fn SearchField.on(mut f: SearchField, move msg: SearchMsg, shows_suggestions: bool) -> bool {
+    match move msg {
+        .Typed(change) => {
+            let before = f.text.value.clone()
+            let _ = f.text.apply_change(change)
+            if f.text.value == before { return shows_suggestions }
+            f.highlighted = 0
+            return f.text.value != ""
+        }
+        .MoveHighlight(by) => {
+            let count = f.suggestions.len().to_i64()
+            if count > 0 { f.highlighted = ((f.highlighted.to_i64() + by + count) % count).to_u64() }
+            return shows_suggestions
+        }
+        .Choose(one) => {
+            f.text.set(if one.value == "" { "${one.key}:" } else { "" })
+            if one.value != "" { f.add(one.key, one.value, one.shown) }
+        }
+        .RemoveTag(ix) => { let _ = try { f.tags.remove(ix)? } catch { std.NotFound { .. } => FilterTag.default() } }
+        .Clear => {
+            f.text.set("")
+            f.tags.clear()
+        }
+    }
+    false
+}
+
+/// The tags, then the field to type in. While something is offered, Up, Down and Enter choose from it.
+fn search_input(mut v: ui.View<Msg>, s: State, f: SearchField, hint: str) {
+    for i in 0..f.tags.len() { tag_chip(mut v, s.look, f.tags[i], i) }
+    field_input(mut v, s.look, "typed", if f.tags.len() > 0 { "" } else { hint }, f.text, FieldLook { size: 13.0, height: 28.0 }, .Search)
+    if s.menu == .Suggestions && f.suggestions.len() > 0 {
+        v.on_key(.Down, ui.Mods {}, .Search(.MoveHighlight(1)))
+        v.on_key(.Up, ui.Mods {}, .Search(.MoveHighlight(-1)))
+        v.on_key(.Enter, ui.Mods {}, .Search(.Choose(f.suggestions[std.num.min(f.highlighted, f.suggestions.len() - 1)].clone())))
+        v.on_key(.Escape, ui.Mods {}, .CloseMenu)
+    }
+    if f.text.value == "" && f.tags.len() > 0 { v.on_key(.Backspace, ui.Mods {}, .Search(.RemoveTag(f.tags.len() - 1))) }
+}
+
+/// Takes away all that the field holds.
+fn clear_button(mut v: ui.View<Msg>, look: Look, label: str) {
+    let c = look.colors
+    let style = v.style(row_style(c.control, c.muted, 6.0))
+    v.row("clear", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", "close", 12.0, c.muted_foreground) }
+    v.on_click(.Search(.Clear))
+    v.describe_click_label(label)
+}
+
+/// What is offered for the typed words, under the field, with a hint below it.
+fn suggestions_menu(mut v: ui.View<Msg>, s: State, f: SearchField, width: f32, down: f32, hint: str) {
+    let c = s.look.colors
+    if s.menu != .Suggestions || f.suggestions.len() == 0 { return }
+    menu(mut v, s.look, "suggestions", MenuPlace { width, down, is_wide_border: true, gap: 1.0 }) { mut v =>
+        let group: str = ""
+        for i in 0..f.suggestions.len() {
+            let suggestion = f.suggestions[i]
+            if suggestion.group != group {
+                group = suggestion.group.clone()
+                menu_title(mut v, s.look, group)
+            }
+            suggestion_row(mut v, s.look, suggestion, i, i == f.highlighted)
+        }
+        if hint == "" { return }
+        v.col("hint", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 4.0, bottom: 4.0 } }) { mut v =>
+            line(mut v, "line", c.border)
+            v.row("words", ui.Box { pad: ui.Insets { left: 8.0, right: 8.0, top: 8.0, bottom: 0.0 } }) { mut v =>
+                words_filling(mut v, "text", hint, Ink { size: 12.0, color: c.muted_foreground })
+            }
+        }
+    }
+}
+
+fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: FilterSuggestion, ix: u64, is_highlighted: bool) {
+    let c = look.colors
+    let base = row_style(c.popover, c.hover, 7.0)
+    let style = v.style(if is_highlighted { ui.Style { bg: .Some(c.muted), ..base } } else { base })
+    v.row_at("suggestion", ix, ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 10.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
+        if suggestion.group == "People" { avatar(mut v, "avatar", suggestion.title, 22.0) } else {
+            let (name, size): (str, f32) = if suggestion.group != "Dates" { ("filter", 12.0) } else if suggestion.key == "after" { ("next", 13.0) } else if suggestion.key == "before" { ("back", 13.0) } else { ("calendar", 13.0) }
+            disc(mut v, "mark", 22.0, 6.0, c.muted) { mut v => icon(mut v, look, "icon", name, size, c.muted_foreground) }
+        }
+        words(mut v, "title", suggestion.title, Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+        words_filling(mut v, "detail", if suggestion.detail == "" { "" } else { "· ${suggestion.detail}" }, Ink { size: 13.0, color: c.muted_foreground })
+        if is_highlighted { words(mut v, "enter", "↵", Ink { size: 12.0, color: c.muted_foreground }) }
+    }
+    v.on_click(.Search(.Choose(suggestion.clone())))
+}
+
+fn tag_chip(mut v: ui.View<Msg>, look: Look, tag: FilterTag, ix: u64) {
+    let c = look.colors
+    let shown = if tag.shown == "" { tag.value.clone() } else { tag.shown.clone() }
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: 6.0 })
+    v.row_at("tag", ix, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, gap: 4.0, pad: ui.Insets { left: 8.0, right: 3.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+        v.row("words", ui.Box { w: .Hug }) { mut v =>
+            words(mut v, "key", "${tag.key}: ", Ink { size: 12.5, color: c.muted_foreground })
+            words(mut v, "value", shown, Ink { size: 12.5, color: c.foreground, face: MEDIUM })
+        }
+        let remove = v.style(row_style(c.muted, c.hover, 4.0))
+        v.row("remove", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style: remove }) { mut v => icon(mut v, look, "icon", "close", 11.0, c.muted_foreground) }
+        v.on_click(.Search(.RemoveTag(ix)))
+        v.describe_click_label("Remove ${tag.key}: $shown")
+    }
+}

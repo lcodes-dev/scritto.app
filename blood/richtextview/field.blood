@@ -161,7 +161,12 @@ priv fn Field.lay_out(mut f: Field, mut sh: ui.Window) needs { ui.WindowHost } {
     // Pictures go to the window once, which also tells their size.
     while f.images.len() < f.editor.pictures.len() {
         let n = f.images.len()
-        f.images.push(uploaded(mut f.editor.pictures[n], mut sh))
+        let picture = emailview.uploaded(f.editor.pictures[n].address, mut sh)
+        if f.editor.pictures[n].width <= 0.0 || f.editor.pictures[n].height <= 0.0 {
+            f.editor.pictures[n].width = picture.width
+            f.editor.pictures[n].height = picture.height
+        }
+        f.images.push(picture.id)
     }
     provide { InWindow(sh, f.look.faces) } { f.layout.update(f.editor, f.width) }
 }
@@ -212,17 +217,4 @@ priv fn fit_for(mut fits: Vec<Fit>, font: emailpage.Font, faces: Faces, sh: ui.W
         .Some(m) => Fit { font, rise: m.leading / 2.0 + m.ascent, height: m.ascent + m.descent + m.leading }
         .None => Fit { font, rise: font.size, height: font.size * 1.3 }
     })
-}
-
-/// Decodes a picture that is in the text itself. One without a size gets its own, at most as large as the Go app's.
-priv fn uploaded(mut p: richtext.Picture, mut sh: ui.Window) -> ui.ImageId needs { ui.WindowHost } {
-    let .Some(data) = emailpage.data_of(p.address, 40_000_000) else { return ui.ImageId.none() }
-    try {
-        let picture = image.decode(data, image.Caps.default())?
-        if p.width <= 0.0 || p.height <= 0.0 {
-            p.width = picture.w.to_f32()
-            p.height = picture.h.to_f32()
-        }
-        sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64())
-    } catch { _ => ui.ImageId.none() }
 }

@@ -1,0 +1,140 @@
+/// What the core gives an open conversation to show, with the names go/core has for them.
+namespace screens
+
+/// One email of a conversation, as it shows folded.
+@derive(std.Json, std.Default)
+pub struct ConversationMessage {
+    @std.Json(rename_all: "camelCase") pub message_id: str
+    pub sender_name: str
+    pub sender_address: str
+    pub recipients: str
+    pub preview: str
+    pub time_label: str
+    pub date_label: str
+    pub is_unread: bool
+    pub attachment_names: Vec<str>
+}
+
+/// "From", "To" or "Cc" and everyone in it, with their addresses.
+@derive(std.Json, std.Default)
+pub struct AddressLine { pub label: str, pub people: Vec<str> }
+
+/// A to-do, note or event made from a passage of an email.
+@derive(std.Json, std.Default)
+pub struct LinkedPassage {
+    @std.Json(rename_all: "camelCase") pub passage: str
+    pub kind: str
+    pub item_id: str
+    pub title: str
+}
+
+/// A meeting that an email invites to.
+@derive(std.Json, std.Default)
+pub struct MeetingInEmail {
+    @std.Json(rename_all: "camelCase") pub invitation_id: str
+    pub title: str
+    pub when_label: str
+    pub location: str
+    pub is_in_calendar: bool
+    pub can_answer: bool
+    /// "accepted", "tentative", "declined" or "".
+    pub answer: str
+    pub is_cancelled: bool
+    pub event_id: str
+    pub calendar_name: str
+}
+
+/// One email of a conversation, as it shows open.
+@derive(std.Json, std.Default)
+pub struct ShownMessage {
+    @std.Json(rename_all: "camelCase") pub message_id: str
+    pub sender_name: str
+    pub sender_address: str
+    pub body_html: str
+    pub attachment_names: Vec<str>
+    pub has_remote_images: bool
+    pub phishing_hints: Vec<str>
+    pub brand_logo: Option<str>
+    pub sender_is_verified: bool
+    pub bundle: Option<str>
+    pub can_unsubscribe: bool
+    pub is_unsubscribed: bool
+    pub address_lines: Vec<AddressLine>
+    pub meeting: Option<MeetingInEmail>
+    pub linked_passages: Vec<LinkedPassage>
+}
+
+/// A reply whose Send was pressed: on its way, or not sent because of `problem`.
+@derive(std.Json, std.Default)
+pub struct OutgoingReply {
+    @std.Json(rename_all: "camelCase") pub draft_id: str
+    pub recipients: str
+    pub preview: str
+    pub time_label: str
+    pub problem: str
+}
+
+/// A reply that Claude Code or Codex wrote.
+@derive(std.Json, std.Default)
+pub struct SuggestedReply {
+    @std.Json(rename_all: "camelCase") pub draft_id: str
+    pub text: str
+    /// "Claude Code".
+    pub suggested_by: str
+}
+
+/// What a reply starts with: who it goes out from, and the signature and quote below its text.
+@derive(std.Json, std.Default)
+pub struct ReplySenders {
+    @std.Json(rename_all: "camelCase") pub sender_address_id: str
+    pub sender_choices: Vec<SenderChoice>
+    pub below: str
+}
+
+@derive(std.Json, std.Default)
+pub struct ConversationScreen {
+    @std.Json(rename_all: "camelCase") pub conversation_id: str
+    pub subject: str
+    pub account_name: str
+    pub account_color: str
+    pub is_in_inbox: bool
+    pub messages: Vec<ConversationMessage>
+    pub shown_message: ShownMessage
+    pub linked: Vec<LinkedItem>
+    pub issues_to_link: Vec<LinkedItem>
+    pub outgoing: Vec<OutgoingReply>
+    pub suggested_reply: Option<SuggestedReply>
+}
+
+/// A time to put something off until: "Tomorrow", "Tomorrow, 09:00".
+@derive(std.Json, std.Default)
+pub struct LaterChoice {
+    @std.Json(rename_all: "camelCase") pub name: str
+    pub time_label: str
+    pub until: i64
+}
+
+/// A day for a to-do: "Tomorrow", "Thu".
+@derive(std.Json, std.Default)
+pub struct DayChoice { pub name: str, pub detail: str, pub day: str }
+
+/// An open conversation: what the core gives for it, and what is open and found in it.
+@derive(std.Json, std.Default)
+pub struct ConversationData {
+    @std.Json(rename_all: "camelCase") pub screen: ConversationScreen
+    /// The emails that were opened.
+    pub read: Vec<ShownMessage>
+    pub open_ids: Vec<str>
+    pub with_addresses: Vec<str>
+    /// The emails that don't match what is searched.
+    pub dimmed: Vec<str>
+    pub find_text: str
+    pub find_tags: Vec<FilterTag>
+    /// What the find field offers for what is typed.
+    pub suggestions: Vec<FilterSuggestion>
+    pub reply_senders: ReplySenders
+    pub day_choices: Vec<DayChoice>
+    pub later_choices: Vec<LaterChoice>
+    /// The times for what is typed: the typed one is named after its words.
+    pub typed_later_choices: Vec<LaterChoice>
+}
