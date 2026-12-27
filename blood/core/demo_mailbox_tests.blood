@@ -1,0 +1,33 @@
+/// The tests of go/core/demo_mailbox_test.go.
+namespace core
+
+test "the demo draws the same emails as the Go app" {
+    let r = DemoRandom { state: 7 }
+    let drawn = [[r.below(2), r.below(12), r.below(16), r.below_small(10), 20 + r.below(100)] for _ in 0..4u64]
+    assert drawn == [[1, 2, 11, 6, 31], [0, 9, 1, 2, 64], [1, 0, 15, 0, 69], [0, 9, 6, 3, 62]]
+}
+
+test "the demo fills the inbox and the plans, and leaves nothing when its mail is removed" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let db = new_test_database()?
+        defer db.close()
+        let now = thursday_morning()
+        let profile = Profile { db, vault: folder.join("messages")?, here: now.zone.clone() }
+        add_demo_mailbox(db, profile.vault, 30, now)?
+        assert [db.int("SELECT count(*) FROM $table", [])? for table in ["messages", "todos", "events", "notes"]] == [30 + 5 + 1 + 2, 17, 8, 2]
+
+        let screen = read_inbox_screen(db, InboxFilters.default(), 0, 10, now)?
+        assert screen.conversation_count == 26
+        assert ["${row.sender_names} | ${row.subject} | ${row.preview} | ${row.time_label} ${row.message_count} ${row.is_unread} ${row.has_attachments}" for row in screen.rows[0..4]] == [
+            "Sara Monti | Quick question about the B2B area | Hi Lorenzo, Should resellers see the prices with or without VAT? See you soon, Sara | 10:15 1 true false"
+            "Anna Ferri | Plans for January | Hi Lorenzo, Shall we sit down next week and plan January? See you soon, Anna | 08:40 1 true true"
+            "Me, Anna | Website quote, phase 2 | Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it? Anna | 07:15 2 false false"
+            "Tommaso Gallo | Invoice for November | Hi Lorenzo, Attached you will find the invoice for November. See you soon, Tommaso | 06:29 1 true false"
+        ]
+
+        for account in ["demo-personal", "demo-work"] { remove_account(profile, account)? }
+        assert [db.int("SELECT count(*) FROM $table", [])? for table in ["messages", "todos", "notes", "connections"]] == [0, 0, 0, 0]
+    }
+}

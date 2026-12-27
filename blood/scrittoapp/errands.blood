@@ -10,7 +10,7 @@ enum Errand {
     AddAccount { account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool }
     SignInToMail { provider: str, email_address: str, adds_calendar: bool }
     SignInToMailAgain(str), SignInWithPassword { account_id: str, password: str }
-    ImportFromThunderbird, Export(str)
+    ImportFromThunderbird, TryDemoMail, Export(str)
     AddCalendarAccount(core.NewCalendarAccount), AcceptICloudOffer(str), SignInToGoogleCalendar(str)
     SignInToService { service: str, connection_id: str }, AddConnection(core.NewConnection), ReconnectWithToken { connection_id: str, token: str }, SyncConnection(str)
     ReadWorkItem(str), Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
@@ -92,7 +92,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
     }
     o.answer(match errand {
         .StartTrial | .UseLicenceKey(_) => .LicenceChecked(problem)
-        .AddAccount { .. } | .SignInToMail { .. } | .ImportFromThunderbird => .AccountProblem(problem)
+        .AddAccount { .. } | .SignInToMail { .. } | .ImportFromThunderbird | .TryDemoMail => .AccountProblem(problem)
         .SignInToMailAgain(_) | .SignInWithPassword { .. } => .SignedInAgain(problem)
         .AddCalendarAccount(_) | .AcceptICloudOffer(_) | .SignInToGoogleCalendar(_) => .CalendarAdded(problem)
         .SignInToService { .. } => .SignInEnded { id: name_of_sign_in(errand), problem }
@@ -135,6 +135,10 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
             let count = core.import_from_thunderbird(db, profile.vault, core.InstalledPrograms.variable("HOME"))?
             o.answer(.AccountAdded)
             o.answer(.Say("Brought in $count ${if count == 1 { "email" } else { "emails" }} from Thunderbird"))
+        }
+        .TryDemoMail => {
+            core.add_demo_mailbox(db, profile.vault, core.DEMO_MESSAGES, now)?
+            o.answer(.AccountAdded)
         }
         .Export(account) => o.answer(.Say("Saved to ${core.export_as_mbox(db, profile.vault, account, downloads_folder())?}"))
         .AddCalendarAccount(new) => {

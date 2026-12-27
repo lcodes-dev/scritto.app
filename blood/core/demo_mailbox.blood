@@ -1,0 +1,394 @@
+/// A made-up mailbox, to try the app without an account and to measure it with many messages. From go/core/demo_mailbox.go.
+namespace core
+
+/// How much mail "Try with demo mail" adds.
+pub const DEMO_MESSAGES: u64 = 2000
+
+priv const ACCOUNTS: [(str, str, str, str); 2] = [
+    ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"), ("demo-work", "hello@studio.example", "Studio", "#2F6BFF")
+]
+
+priv const PEOPLE: [(str, str); 12] = [
+    ("Anna Ferri", "anna@kiko.example"), ("Marco Bassi", "marco.b@example.net"), ("Sara Monti", "sara.m@example.org"), ("Studio Verdi", "studio@verdi.example")
+    ("Elena Costa", "elena@kiko.example"), ("Paolo Riva", "paolo@studio.example"), ("Giulia Rinaldi", "giulia@rinaldi.example"), ("Davide Russo", "d.russo@acme.example")
+    ("Chiara Lodi", "chiara@lodi.example"), ("Tommaso Gallo", "tommaso@gallo.example"), ("Francesca Neri", "f.neri@example.com"), ("Luca Bianchi", "luca@bianchi.example")
+]
+
+/// Subjects with the first line of their email.
+priv const SUBJECTS_AND_OPENINGS: [(str, str); 16] = [
+    ("Website quote, phase 2", "Here is the quote for phase 2, can we move the launch to January?")
+    ("Saturday climbing?", "Weather looks fine, 8:30 at the usual place?")
+    ("Documents for the December tax payment", "I need the supplier invoices by Friday to prepare the payment.")
+    ("Dinner on Friday", "Booked a table for four at eight, tell me if you can make it.")
+    ("Invoice for November", "Attached you will find the invoice for November.")
+    ("Photos from the weekend", "A few good ones from the weekend, you on the last climb!")
+    ("Flights to Lisbon", "Found two good flights for the 14th, which one do you prefer?")
+    ("Draft contract, please check", "Could you have a look at the draft before Monday? Nothing urgent.")
+    ("Meeting notes", "Thanks for the call today, here is a short summary of what we decided.")
+    ("Can we move our call?", "Something came up on Thursday, would Friday morning work for you?")
+    ("New logo files", "Attached are the new logo files in all the sizes we talked about.")
+    ("Quick question about the B2B area", "Should resellers see the prices with or without VAT?")
+    ("Your booking is confirmed", "Your room is booked for two nights. We look forward to seeing you.")
+    ("Payout on its way", "Your payout of 1,240.00 EUR is on its way and arrives in 2 days.")
+    ("Feedback on the prototype", "I tried the prototype on my phone, a few notes below.")
+    ("Plans for January", "Shall we sit down next week and plan January?")
+]
+
+/// An email from one of the people. All but the times are places in the lists above.
+priv struct DemoMessage { account: u64, person: u64, subject: u64, has_attachment: bool, sent_at: i64 }
+
+/// Fills a new database with the accounts, `count` emails from `now` backwards, and plans around today.
+pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let first = Ids.next()
+    let t = db.begin()?
+    defer t.end()
+    add_demo_accounts(db)?
+    add_demo_mail(db, vault, count, now)?
+    let newest = db.texts("SELECT id FROM messages WHERE mailbox = 'inbox' ORDER BY received_at DESC LIMIT 1", [])?.get(0) ?? fail Problem { text: "The demo has no mail." }
+    add_demo_todos(db, newest, now)?
+    add_demo_events(db, newest, now)?
+    add_demo_work_items(db, newest, now)?
+    add_demo_notes(db, newest, now)?
+    // Removing the demo mail removes what has an id from this range. Ids start with the moment they were made, so whole
+    // moments are kept: from the first to the last.
+    save_setting(db, "demo_first_id", first[0..10].clone())?
+    save_setting(db, "demo_last_id", "${Ids.next()[0..10].clone()}~")?
+    t.commit()?
+}
+
+priv fn add_demo_accounts(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+    for (id, address, name, colour) in ACCOUNTS {
+        db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())"
+            [.Text(id.clone()), .Text(address.clone()), .Text(name.clone()), .Text(colour.clone())])?
+        add_own_sender_address(db, id)?
+        db.run("UPDATE sender_addresses SET display_name = 'Lorenzo', signature = 'Lorenzo' WHERE id = ?1", [.Text(id.clone())])?
+    }
+    // The person let the others in already.
+    for (name, address) in PEOPLE { if name != "Elena Costa" && name != "Luca Bianchi" { decide_about_sender(db, address, "allowed")? } }
+}
+
+/// Mail older than two days is read. Every seventh email is an answer to the one before it.
+priv fn add_demo_mail(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let two_days_ago = now.days_ago(2)
+    let messages = demo_messages(count, now.unix)
+    for i in 0..messages.len() {
+        let m = messages[i]
+        let is_unread = m.sent_at >= two_days_ago
+        if i == 1 { save_demo_email(db, vault, m.account, "inbox", pretend_bank_email(m.sent_at), !is_unread, now)? }
+        else if i == 3 { save_demo_email(db, vault, m.account, "inbox", newsletter_email(m.sent_at), !is_unread, now)? }
+        else if i % 7 == 5 && i + 1 < messages.len() { save_demo_email(db, vault, messages[i + 1].account, "sent", my_demo_reply(i, m, messages[i + 1]), true, now)? }
+        else { save_demo_email(db, vault, m.account, "inbox", person_email(i, m), !is_unread, now)? }
+    }
+    for i in 0..BUNDLED_EMAILS.len() {
+        let hours_ago = BUNDLED_EMAILS[i].0
+        save_demo_email(db, vault, 0, "inbox", bundled_email(i, now.unix - hours_ago * 3600), hours_ago > 48, now)?
+    }
+    save_demo_email(db, vault, 0, "inbox", dinner_invitation_email(now), true, now)?
+    save_demo_email(db, vault, 1, "sent", website_quote_email(now.unix), true, now)?
+    save_demo_email(db, vault, 1, "inbox", website_quote_answer(now.unix), true, now)?
+    save_brand_logo(db, "weeklydesk.example", .Some(WEEKLY_DESK_LOGO.clone()))?
+}
+
+priv fn save_demo_email(db: native.Database, vault: str, account: u64, mailbox: str, text: str, is_read: bool, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let raw = std.bytes.of_str(text.replace("\n", "\r\n"))
+    let _ = save_new_message(db, vault, NewMessage { account: ACCOUNTS[account].0.clone(), mailbox: mailbox.clone(), raw, is_read }, now.zone)?
+}
+
+// To-dos, events, work items and notes.
+
+priv fn demo_moment(now: Now, days: i64, hour: i64, minute: i64) -> i64 { now.at(std.time.add_days(now.today(), days), ClockTime { hour, minute }) }
+
+priv fn add_demo_todos(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let studio = add_todo_list(db, "Studio", .None)?
+    let answer_anna = Ids.next()
+    let todos: [(str, str, Option<i64>, bool); 6] = [
+        (answer_anna.clone(), "Answer Anna about the launch date", .Some(0), false), (Ids.next(), "Send the Q3 report", .Some(-2), true)
+        (Ids.next(), "Renew the domain", .Some(0), true), (Ids.next(), "Send the November invoices to the accountant", .Some(1), true)
+        (Ids.next(), "Estimate the B2B area", .Some(5), true), (Ids.next(), "Book the Lisbon hotel", .None, false)
+    ]
+    for (id, title, days, is_for_studio) in todos {
+        let due_on: native.Value = if days is .Some(n) { .Text("${std.time.add_days(now.today(), n)}") } else { .Null }
+        db.run("INSERT INTO todos (id, title, due_on, list_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5)"
+            [.Text(id.clone()), .Text(title.clone()), due_on, if is_for_studio { .Text(studio.clone()) } else { .Null }, .Int(demo_moment(now, -1, 9, 0))])?
+    }
+    db.run("UPDATE todos SET from_message_id = ?2, notes = 'Two weeks of testing before the launch.', remind_at = ?3 WHERE id = ?1"
+        [.Text(answer_anna.clone()), .Text(newest.clone()), .Int(demo_moment(now, 0, 11, 30))])?
+    for step in ["Ask Paolo about the test window", "Propose a date in January"] { add_step(db, answer_anna, step)? }
+    let _ = add_todo_with_time(db, "Call mum", demo_moment(now, 0, 18, 0), .None, now)?
+    let _ = add_todo_with_time(db, "Water the plants", demo_moment(now, 2, 10, 0), .None, now)?
+}
+
+/// An event of the demo. `days` counts from today, or from this week's Monday when it repeats.
+priv struct DemoEvent { is_work: bool = false, title: str, days: i64, hour: i64, minute: i64 = 0, minutes: i64 = 60, location: str = "", notes: str = "", is_from_email: bool = false, repeats: str = "" }
+
+priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let work = add_calendar_on_this_computer(db, "Work", "#2f6bff")?
+    let personal = add_calendar_on_this_computer(db, "Personal", "#16a34a")?
+    let monday = 0 - days_between(monday_of(now.today()), now.today())
+    let notes = "Launch date: Anna wants January\nB2B price lists per customer\nhttps://meet.google.com/kfr-wqzt-bnd"
+    for e in [
+        DemoEvent { is_work: true, title: "Call with Kiko", days: 0, hour: 15, minutes: 45, location: "Google Meet", notes, is_from_email: true }
+        DemoEvent { title: "Lunch with Marco", days: 0, hour: 12, minute: 30, location: "Pescaria" }
+        DemoEvent { is_work: true, title: "Design review", days: -1, hour: 10 }
+        DemoEvent { is_work: true, title: "Focus: B2B area", days: 2, hour: 14, minutes: 150 }
+        DemoEvent { title: "Lunch with parents", days: 3, hour: 12, minute: 30, minutes: 120, location: "Monza" }
+        DemoEvent { title: "Dentist", days: 6, hour: 10, minute: 30, minutes: 45, location: "Via Tortona 12" }
+        DemoEvent { title: "Gym", days: monday, hour: 19, repeats: "FREQ=WEEKLY;BYDAY=MO,TH" }
+    ] {
+        let starts_at = demo_moment(now, e.days, e.hour, e.minute)
+        db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, time_zone, location, repeat_rule, from_message_id, notes, alert_minutes_before, updated_at)
+            VALUES (?1, ?2, 'demo-' || ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 10, unixepoch())", [
+                .Text(Ids.next()), .Text(if e.is_work { work.clone() } else { personal.clone() }), .Text(e.title.clone()), .Int(starts_at), .Int(starts_at + e.minutes * 60)
+                .Text(now.zone.name.clone()), .Text(e.location.clone()), .Text(e.repeats.clone()), if e.is_from_email { .Text(newest.clone()) } else { .Null }, .Text(e.notes.clone())
+            ])?
+    }
+    let holiday = std.time.add_days(now.today(), 5)
+    db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, updated_at) VALUES ('demo-holiday', ?1, 'demo-holiday', 'Holiday', ?2, ?3, 1, unixepoch())"
+        [.Text(personal), .Int(all_day_seconds(holiday)), .Int(all_day_seconds(holiday) + DAY)])?
+}
+
+/// Open work from GitHub, Linear and Todoist. The launch checklist is linked to the newest email. The items of GitHub and Linear
+/// keep a saved copy of their page, which the demo shows, because its connections never sync.
+priv fn add_demo_work_items(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let github = add_demo_connection(db, "github", now)?
+    for item in github_pages(now) {
+        let number = item.label.replace("kiko-shop#", "")
+        add_demo_work_item(db, github, number, if item.merge is .Some(_) { "review requested" } else { "issue" }, item, "", now)?
+    }
+    add_demo_work_item(db, add_demo_connection(db, "linear", now)?, "ENG-219", "issue", launch_checklist(now), newest, now)?
+    db.run("INSERT INTO todos (id, title, due_on, connection_id, imported_id, imported_address, imported_label, imported_kind, created_at)
+        VALUES (?1, 'Pay the gym membership', ?2, ?3, '8812', 'https://app.todoist.com/app/task/8812', 'Personal', 'task', ?4)"
+        [.Text(Ids.next()), .Text("${now.today()}"), .Text(add_demo_connection(db, "todoist", now)?), .Int(now.unix)])?
+}
+
+priv fn add_demo_connection(db: native.Database, service: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = Ids.next()
+    db.run("INSERT INTO connections (id, service, server_address, synced_at, created_at) VALUES (?1, ?2, 'demo', ?3, ?3)", [.Text(id.clone()), .Text(service.clone()), .Int(now.unix)])?
+    id
+}
+
+priv fn add_demo_work_item(db: native.Database, connection: str, imported_id: str, kind: str, item: WorkItem, from_message: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = Ids.next()
+    db.run("INSERT INTO todos (id, title, connection_id, imported_id, imported_address, imported_label, imported_kind, from_message_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)", [
+        .Text(id.clone()), .Text(item.title.clone()), .Text(connection.clone()), .Text(imported_id.clone()), .Text(item.address.clone()), .Text(item.label.clone()), .Text(kind.clone())
+        if from_message == "" { .Null } else { .Text(from_message.clone()) }, .Int(now.unix)
+    ])?
+    db.run("INSERT INTO work_item_copies (todo_id, item, saved_at) VALUES (?1, ?2, ?3)", [.Text(id), .Text(std.json.encode(item)), .Int(item.saved_at)])?
+}
+
+priv fn demo_fact(icon: str, text: str, tone: str) -> WorkItemFact { WorkItemFact { icon: icon.clone(), text: text.clone(), tone: tone.clone() } }
+
+priv fn demo_comment(author: str, verb: str, at: i64, body: str) -> WorkItemEntry { WorkItemEntry { author: author.clone(), verb: verb.clone(), at, body: body.clone() } }
+
+priv fn github_page(number: i64, title: str, move facts: Vec<WorkItemFact>, move entries: Vec<WorkItemEntry>, now: Now) -> WorkItem {
+    WorkItem {
+        heading: "kiko-shop#$number", label: "kiko-shop#$number", title: title.clone(), address: "https://github.com/studio/kiko-shop/issues/$number"
+        facts, entries, is_open: true, can_close: true, saved_at: now.unix - 120
+    }
+}
+
+priv fn github_pages(now: Now) -> Vec<WorkItem> {
+    let checkout = github_page(234, "Faster checkout on Safari", [
+        demo_fact("dot", "Open", "good"), demo_fact("eye", "Review requested from you", ""), demo_fact("done", "Checks passed", ""), demo_fact("branch", "Marco Bassi wants to merge 3 commits into main", "")
+    ], [
+        demo_comment("Marco Bassi", "opened this pull request", demo_moment(now, -3, 10, 12), "Moves the payment iframe out of the shadow root so Safari draws it. Fixes #231. Tested on Safari 18 and iOS.")
+        demo_comment("Elena Costa", "commented", demo_moment(now, -3, 16, 40), "Works for me on the staging site.")
+        WorkItemEntry { review: "Approved", review_tone: "good", ..demo_comment("Tommaso Gallo", "reviewed", demo_moment(now, 0, 9, 5), "Looks good, one nit on the CSS, see the code.") }
+    ], now)
+    checkout.address = "https://github.com/studio/kiko-shop/pull/234"
+    checkout.changes = .Some(PullRequestChanges { files: 4, added: 120, removed: 38, code_comments: 2, address: "https://github.com/studio/kiko-shop/pull/234/files" })
+    checkout.merge = .Some(MergeChoice {
+        question: "Merge kiko-shop#234 into main?", branch: "marco/safari-checkout", commits: 3, summary: "Checks passed · Approved by Tommaso Gallo."
+        methods: ["merge", "squash", "rebase"], can_delete_branch: true, deletes_branch_itself: false
+    })
+    [
+        move checkout
+        github_page(231, "Safari: payment page stays blank", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "bug", "")]
+            [demo_comment("You", "opened this issue", demo_moment(now, -4, 17, 48), "")], now)
+        github_page(228, "Import B2B price lists from CSV", [demo_fact("dot", "Open", "good"), demo_fact("person", "Assigned to you", ""), demo_fact("tag", "feature", "")], [
+            demo_comment("Sara Monti", "opened this issue", demo_moment(now, -6, 11, 20), "Resellers send their price lists from their ERP as CSV. One file per customer, columns for SKU, price and VAT.")
+        ], now)
+    ]
+}
+
+priv fn launch_checklist(now: Now) -> WorkItem {
+    WorkItem {
+        heading: "ENG-219 · Studio team", label: "ENG-219", title: "Launch checklist for January", address: "https://linear.app/studio/issue/ENG-219"
+        facts: [demo_fact("dot", "In progress", "warn"), demo_fact("priority", "High priority", "")]
+        entries: [
+            demo_comment("Sara Monti", "created this issue", demo_moment(now, -4, 9, 30), "Everything that has to be ready before the January launch: price lists, VAT for resellers, the Safari fix, the newsletter.")
+            demo_comment("Marco Bassi", "commented", demo_moment(now, -3, 15, 20), "Safari fix is in review, kiko-shop#234.")
+        ]
+        is_open: true, can_complete: true, saved_at: now.unix - 120
+    }
+}
+
+priv fn add_demo_notes(db: native.Database, newest: str, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    save_note(db, start_note(db, .Some(newest.clone()), "", now)?, CALL_WITH_KIKO, now)?
+    save_note(db, start_note(db, .None, "", now)?, LISBON_IN_MAY, now)?
+}
+
+priv const CALL_WITH_KIKO: str = r#"{"type":"doc","content":[
+{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Call with Kiko"}]},
+{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Agenda"}]},
+{"type":"bulletList","content":[
+{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Launch date: Anna wants January"}]}]},
+{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"B2B price lists per customer, imported from their ERP as CSV"}]}]}]},
+{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"Can we move the launch to January? Our warehouse closes for inventory in December."}]}]},
+{"type":"taskList","content":[
+{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph","content":[{"type":"text","text":"Ask Paolo about the test window"}]}]},
+{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"Send the revised timeline after the call"}]}]}]},
+{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Decisions"}]},
+{"type":"paragraph","content":[{"type":"text","text":"TODO: confirm the new launch date to Anna in writing"}]}]}"#
+
+priv const LISBON_IN_MAY: str = r#"{"type":"doc","content":[
+{"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Lisbon in May"}]},
+{"type":"paragraph","content":[{"type":"text","text":"Flights from Bergamo, 9 May. Areas: Principe Real or Alfama."}]},
+{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"Compare two hotels"}]}]}]}]}"#
+
+// Which emails there are.
+
+/// The generator of the Go app's demo, so both have the same mail.
+struct DemoRandom { state: u64 }
+
+priv fn DemoRandom.next(mut r: DemoRandom) -> u64 {
+    r.state = r.state.wrapping_add(0x2d358dccaa6c78a5)
+    let wide = r.state.mul_wide(r.state ^ 0x8bb84b93962eacc9)
+    wide.lo ^ wide.hi
+}
+
+/// A number from 0 up to, not including, `limit`.
+fn DemoRandom.below(mut r: DemoRandom, limit: u64) -> u64 {
+    let wide = r.next().mul_wide(limit)
+    let least = (std.u64.MAX - limit + 1) % limit
+    while wide.lo < least { wide = r.next().mul_wide(limit) }
+    wide.hi
+}
+
+/// The same with half of each drawn number.
+fn DemoRandom.below_small(mut r: DemoRandom, limit: u64) -> u64 {
+    let product = (r.next() & 0xffff_ffff) * limit
+    let least = (0x1_0000_0000 - limit) % limit
+    while (product & 0xffff_ffff) < least { product = (r.next() & 0xffff_ffff) * limit }
+    product >> 32
+}
+
+/// The emails, newest first. Recent mail is dense, about 10 a day, and older mail thins out.
+priv fn demo_messages(count: u64, newest: i64) -> Vec<DemoMessage> {
+    let random = DemoRandom { state: 7 }
+    let sent_at = newest
+    let messages: Vec<DemoMessage> = []
+    for i in 0..count {
+        let account = random.below(ACCOUNTS.len())
+        let person = random.below(PEOPLE.len())
+        let subject = random.below(SUBJECTS_AND_OPENINGS.len())
+        messages.push(DemoMessage { account, person, subject, has_attachment: random.below_small(10) == 0, sent_at })
+        sent_at -= (20 + random.below(100) + i / 200).to_i64() * 60
+    }
+    messages
+}
+
+// The emails' text, with "\n" for the end of a line.
+
+priv fn demo_id(i: u64) -> str { "<demo-$i@scritto.example>" }
+
+/// The headers that every email has.
+priv fn demo_headers(from: str, to: str, subject: str, sent_at: i64, id: str) -> str {
+    "From: $from\nTo: $to\nSubject: $subject\nDate: ${mailmessage.format_date(sent_at)}\nMessage-ID: $id\nMIME-Version: 1.0\n"
+}
+
+priv const PLAIN_TEXT: str = "Content-Type: text/plain; charset=utf-8\n\n"
+
+priv fn person_email(i: u64, m: DemoMessage) -> str {
+    let (name, address) = PEOPLE[m.person]
+    let (subject, opening) = SUBJECTS_AND_OPENINGS[m.subject]
+    let headers = demo_headers("$name <$address>", "Lorenzo <${ACCOUNTS[m.account].1}>", subject, m.sent_at, demo_id(i))
+    let body = "${PLAIN_TEXT}Hi Lorenzo,\n\n$opening\n\nSee you soon,\n${first_name(name)}\n"
+    if !m.has_attachment { return "$headers$body" }
+    "${headers}Content-Type: multipart/mixed; boundary=\"part\"\n\n--part\n$body\n--part\nContent-Type: application/pdf
+Content-Disposition: attachment; filename=\"notes.pdf\"\nContent-Transfer-Encoding: base64\n\nJVBERi0xLjQKJcfsj6IK\n--part--\n"
+}
+
+priv fn my_demo_reply(i: u64, m: DemoMessage, answered: DemoMessage) -> str {
+    let (name, address) = PEOPLE[answered.person]
+    let (subject, opening) = SUBJECTS_AND_OPENINGS[answered.subject]
+    let headers = demo_headers("Lorenzo <${ACCOUNTS[answered.account].1}>", "$name <$address>", "Re: $subject", m.sent_at, demo_id(i))
+    "${headers}In-Reply-To: ${demo_id(i + 1)}\n${PLAIN_TEXT}Hi ${first_name(name)},\n\nSounds good, thank you!\n\nLorenzo\n\n> $opening\n"
+}
+
+/// The person's quote to Anna, and her answer below, which waits for one.
+priv fn website_quote_email(now: i64) -> str {
+    let headers = demo_headers("Lorenzo <hello@studio.example>", "Anna Ferri <anna@kiko.example>", "Website quote, phase 2", now - 40 * 3600, "<quote-phase-2@studio.example>")
+    "$headers${PLAIN_TEXT}Hi Anna,\n\nattached the quote for phase 2: catalogue, search and the B2B area. Timeline is 6 weeks.\n\nLorenzo\n"
+}
+
+priv fn website_quote_answer(now: i64) -> str {
+    let headers = demo_headers("Anna Ferri <anna@kiko.example>", "Lorenzo <hello@studio.example>", "Re: Website quote, phase 2", now - 3 * 3600, "<quote-phase-2-answer@kiko.example>")
+    "${headers}In-Reply-To: <quote-phase-2@studio.example>\n${PLAIN_TEXT}Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\nAnna\n"
+}
+
+/// Sara's invitation to dinner tomorrow at 20:00, sent yesterday.
+priv fn dinner_invitation_email(now: Now) -> str {
+    let starts_at = demo_moment(now, 1, 20, 0)
+    let headers = demo_headers("Sara Monti <sara.m@example.org>", "lorenzo@example.com", "Dinner in Isola", now.unix - 20 * 3600, "<dinner-isola@example.org>")
+    "${headers}Content-Type: multipart/mixed; boundary=\"mixed\"\n\n--mixed\n${PLAIN_TEXT}Booked the place in Isola for four. Tell me if Marco comes.
+--mixed\nContent-Type: text/calendar; charset=utf-8; method=REQUEST
+
+BEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT
+UID:dinner-isola@example.org\nSEQUENCE:0\nSUMMARY:Dinner in Isola\nLOCATION:Via Borsieri
+ORGANIZER;CN=Sara Monti:mailto:sara.m@example.org
+ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=Lorenzo:mailto:lorenzo@example.com
+DTSTART:${utc_text(starts_at)}\nDTEND:${utc_text(starts_at + 2 * 3600)}\nEND:VEVENT\nEND:VCALENDAR\n--mixed--\n"
+}
+
+/// Newsletters and notifications for the bundles: how many hours ago they came, who from, more headers, subject and text.
+priv const BUNDLED_EMAILS: [(i64, str, str, str, str); 5] = [
+    (1, "Studio CI <builds@ci.example>", "Auto-Submitted: auto-generated\n", "Build passed: scritto main", "All 184 checks passed in 6 minutes.")
+    (5, "Stripe <notifications@stripe.example>", "", "Your payout of €1,240.00 is on the way", "It should reach your bank account by Monday.")
+    (20, "Figma <news@figma.example>", "List-Unsubscribe: <https://figma.example/unsubscribe/42>\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\n", "What's new in December", "Variables in prototypes, faster files and a new plugin API.")
+    (30, "Linear <changelog@linear.example>", "List-Unsubscribe: <mailto:leave@linear.example?subject=unsubscribe>\n", "Changelog: triage rules", "Route new issues to the right team automatically.")
+    (70, "GitHub <notifications@github.example>", "", "[scritto] A new comment on issue 12", "Kiko: I can reproduce it on Hyprland too.")
+]
+
+priv fn bundled_email(i: u64, sent_at: i64) -> str {
+    let (_, from, more, subject, body) = BUNDLED_EMAILS[i]
+    "${demo_headers(from, "lorenzo@example.com", subject, sent_at, "<bundled-$i@scritto.example>")}$more$PLAIN_TEXT$body\n"
+}
+
+/// Pretends to come from PayPal, to show the hints about phishing.
+priv fn pretend_bank_email(sent_at: i64) -> str {
+    let headers = demo_headers("PayPal <service@paypal-accounts.example>", "lorenzo@example.com", "Your account is on hold", sent_at, "<review-0042@paypal-accounts.example>")
+    "${headers}Reply-To: help@account-review.example
+Authentication-Results: mx.example.com; dkim=fail; spf=softfail; dmarc=fail header.from=paypal-accounts.example
+${PLAIN_TEXT}We noticed unusual activity. Confirm your details within 24 hours to keep your account.\n"
+}
+
+priv fn newsletter_email(sent_at: i64) -> str {
+    let headers = demo_headers("The Weekly Desk <letters@weeklydesk.example>", "lorenzo@example.com", "Issue 112: working offline, on purpose", sent_at, "<weekly-desk-112@weeklydesk.example>")
+    "${headers}Authentication-Results: mx.example.com; dkim=pass; spf=pass; dmarc=pass header.from=weeklydesk.example
+List-Unsubscribe: <https://weeklydesk.example/unsubscribe>\nContent-Type: multipart/alternative; boundary=\"alt\"
+
+--alt\n${PLAIN_TEXT}This week: why more people keep their mail on their own computer.
+--alt\nContent-Type: text/html; charset=utf-8\n\n$NEWSLETTER_HTML\n--alt--\n"
+}
+
+priv const WEEKLY_DESK_LOGO: str = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMzIiIGZpbGw9IiMxZjNhMmUiLz48cGF0aCBkPSJNMTQgMjBsNiAyNCA2LTE2IDYgMTYgNi0yNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjVlNmMwIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSI0OSIgY3k9IjQ0IiByPSI0IiBmaWxsPSIjZjVlNmMwIi8+PC9zdmc+"
+
+priv const NEWSLETTER_HTML: str = r##"<html><head><style>
+.issue { font-family: Georgia, serif; color: #1d1d1f; }
+.button { background: #2f6bff; color: #ffffff; padding: 10px 18px; border-radius: 6px; text-decoration: none; }
+@media (max-width: 600px) { .column { display: block; width: 100% !important; } }
+</style></head><body>
+<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f1ea"><tr><td align="center">
+<table class="issue" width="600" cellpadding="24" cellspacing="0" bgcolor="#ffffff">
+<tr><td><img src="https://weeklydesk.example/112/cover.jpg" width="552" alt="A desk by a window">
+<h1 style="margin:0">The Weekly Desk</h1><p style="color:#6e6e73">Issue 112 &middot; working offline, on purpose</p></td></tr>
+<tr><td><h2>Mail that stays with you</h2>
+<p>More people keep a full copy of their mail on their own computer. Search is instant, nothing is lost when a provider deletes old messages, and a train without signal is no longer a problem.</p>
+<p><a class="button" href="https://weeklydesk.example/112">Read the issue</a></p></td></tr>
+<tr><td><table width="100%"><tr>
+<td class="column" width="50%" valign="top"><h3>Three habits</h3><p>Archive what is done, keep the inbox for what still needs you, and read newsletters in one sitting.</p></td>
+<td class="column" width="50%" valign="top"><h3>One tool</h3><p>A calm daily page that gathers replies, to-dos and new senders in one place.</p></td>
+</tr></table></td></tr>
+<tr><td style="font-size:12px;color:#6e6e73">You get this because you subscribed. <a href="https://weeklydesk.example/unsubscribe">Unsubscribe</a></td></tr>
+</table></td></tr></table></body></html>"##

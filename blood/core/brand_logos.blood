@@ -49,7 +49,7 @@ fn look_up_new_logos(db: native.Database) -> bool needs { LogoSearch, native.Sql
     !domains.is_empty()
 }
 
-priv fn save_brand_logo(db: native.Database, domain: str, logo: Option<str>) needs { native.Sqlite } fails { native.SqlError } {
+fn save_brand_logo(db: native.Database, domain: str, logo: Option<str>) needs { native.Sqlite } fails { native.SqlError } {
     db.run("INSERT OR REPLACE INTO brand_logos (domain, logo_data_address) VALUES (?1, ?2)", [.Text(domain.clone()), native.Value.from_text(logo)])?
 }
 

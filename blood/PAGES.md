@@ -26,7 +26,7 @@ for its key, and take pictures after some steps:
 scrittoapp --profile /tmp/profile --key-file /tmp/key --click 60,150 --picture /tmp/inbox.png
 ```
 
-Without `--profile` the app uses the person's own folder ("Scritto Blood", or `scritto-blood` on Linux). It never opens the Go app's.
+A new profile starts with the trial, and "Try with demo mail" fills it (`core/demo_mailbox.blood`). Without `--profile` the app uses the person's own folder ("Scritto Blood", or `scritto-blood` on Linux). It never opens the Go app's.
 
 ## Compare with the Go app
 

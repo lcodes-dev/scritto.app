@@ -152,7 +152,7 @@ priv fn range_label(date: FilterDate) -> str {
 }
 
 /// "Anna" of "Anna Ferri"; an email address as it is.
-priv fn first_name(name: str) -> str {
+fn first_name(name: str) -> str {
     let words = mailmessage.words(name)
     if words.is_empty() || words[0].contains("@") { name.clone() } else { words[0].clone() }
 }
