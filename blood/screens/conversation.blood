@@ -9,7 +9,6 @@ pub enum ConversationMsg {
     Answer { invitation_id: str, answer: str }, IgnoreInvitation(str), DeleteEvent(str), Reply { message_id: str, to_everyone: bool }, Forward(str)
     TryAgain(str), EditDraft(str), PutInBundle(str), KeepInInbox, Unsubscribe
     PutOff(LaterChoice), PutOffTyped, BringBack, MarkUnread, AddTodo(str), AddReminder(LaterChoice), AddReminderTyped, AddNote, AddEvent, LinkIssue(str)
-    ShowMonth(i64), PickDay(std.time.Date), ChangeTime { minutes: i64 }
 }
 
 /// An email that was opened, laid out in the window.
@@ -267,9 +266,6 @@ fn Conversation.on(mut c: Conversation, move msg: ConversationMsg) {
             c.data.open_ids = if all { [message.message_id.clone() for message in c.data.screen.messages] } else { [c.data.screen.shown_message.message_id.clone()] }
         }
         .OnEmail { ix, pointer } => c.waiting.push((ix, pointer))
-        .ShowMonth(by) => c.picked.show_month(by)
-        .PickDay(day) => c.picked.day = .Some(day)
-        .ChangeTime { minutes } => c.picked.minutes = (c.picked.minutes + minutes + 1440) % 1440
         _ => {}
     }
 }

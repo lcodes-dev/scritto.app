@@ -24,8 +24,7 @@ fn open_note(mut v: ui.View<Msg>, s: State, pane: ui.Id) {
     let c = look.colors
     let note = s.open_note
     if note.detail.email is .Some(email) { if note.detail.call_has_ended && !note.is_follow_up_put_off { beside_open_card(mut v, "follow up") { mut v => follow_up_strip(mut v, look, email) } } }
-    let style = v.style(ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: CARD_RADIUS, shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 })
-    v.col("open note", ui.Box { gap: 12.0, pad: ui.Insets { left: NOTE_LEFT, right: NOTE_RIGHT, top: 21.0, bottom: 21.0 }, style }) { mut v =>
+    open_card(mut v, c, "open note", ui.Insets { left: NOTE_LEFT, right: NOTE_RIGHT, top: 21.0, bottom: 21.0 }, 12.0) { mut v =>
         let id = v.scope_id().child("text")
         v.row("header", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             push_apart(mut v, "left")

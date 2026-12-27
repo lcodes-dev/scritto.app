@@ -1,0 +1,106 @@
+/// What the core gives the To-do page.
+namespace screens
+
+@derive(std.Json, std.Default)
+pub struct TodoScreen {
+    @std.Json(rename_all: "camelCase") pub lists: Vec<TodoList>
+    pub open_count: u64
+    /// Open to-dos by when they are due: Overdue, Today, Tomorrow, This week, Later, No date.
+    pub groups: Vec<TodoGroup>
+    pub done: Vec<TodoRow>
+    /// Sent emails waiting for a reply, with a reminder to follow up.
+    pub waiting: Vec<NoReplyYet>
+    pub day_choices: Vec<DayChoice>
+}
+
+@derive(std.Json, std.Default)
+pub struct TodoList {
+    @std.Json(rename_all: "camelCase") pub list_id: str
+    pub name: str
+    pub colour: str
+    pub open_count: u64
+}
+
+@derive(std.Json, std.Default)
+pub struct TodoGroup {
+    @std.Json(rename_all: "camelCase") pub title: str
+    pub is_overdue: bool
+    pub rows: Vec<TodoRow>
+}
+
+@derive(std.Json, std.Default)
+pub struct TodoRow {
+    @std.Json(rename_all: "camelCase") pub todo_id: str
+    pub title: str
+    pub due_label: str
+    pub is_overdue: bool
+    pub remind_label: str
+    /// Who sent the email it was made from.
+    pub from_sender: str
+    pub colour: str
+    pub is_done: bool
+    /// The note whose line it is.
+    pub note: Option<NoteLink>
+    pub imported: Option<ImportedLink>
+}
+
+@derive(std.Json, std.Default)
+pub struct NoteLink { @std.Json(rename_all: "camelCase") pub note_id: str, pub title: str }
+
+/// The item of a connected service that a to-do was imported from.
+@derive(std.Json, std.Default)
+pub struct ImportedLink {
+    /// "github".
+    @std.Json(rename_all: "camelCase") pub service: str
+    pub service_name: str
+    /// "GitHub issue · kiko-shop#231".
+    pub description: str
+    pub address: str
+}
+
+/// Whether the service's items open on their own page, where they are also finished.
+fn ImportedLink.has_its_own_page(link: ImportedLink) -> bool { link.service == "github" || link.service == "jira" || link.service == "linear" }
+
+/// An open to-do.
+@derive(std.Json, std.Default)
+pub struct TodoDetail {
+    @std.Json(rename_all: "camelCase") pub todo_id: str
+    pub title: str
+    pub notes: str
+    pub due_on: Option<str>
+    pub due_label: str
+    pub is_overdue: bool
+    pub remind_at: Option<i64>
+    pub remind_label: str
+    pub remind_choices: Vec<TimeChoice>
+    pub list_id: Option<str>
+    pub list_name: str
+    pub colour: str
+    pub steps: Vec<TodoStep>
+    pub steps_done: u64
+    pub source_email: Option<SourceEmail>
+    /// The event made with Block time.
+    pub blocked_time: Option<LinkedEvent>
+    pub is_done: bool
+    pub created_label: str
+    pub note: Option<NoteLink>
+    pub imported: Option<ImportedLink>
+}
+
+@derive(std.Json, std.Default)
+pub struct TimeChoice { pub name: str, pub detail: str, pub at: i64 }
+
+@derive(std.Json, std.Default)
+pub struct TodoStep { @std.Json(rename_all: "camelCase") pub step_id: str, pub title: str, pub is_done: bool }
+
+@derive(std.Json, std.Default)
+pub struct LinkedEvent { @std.Json(rename_all: "camelCase") pub event_id: str, pub label: str, pub colour: str }
+
+/// What a typed to-do means: "Call Anna tomorrow #work".
+@derive(std.Json, std.Default)
+pub struct TypedTodo {
+    @std.Json(rename_all: "camelCase") pub title: str
+    pub due_label: str
+    pub list_name: str
+    pub list_is_new: bool
+}

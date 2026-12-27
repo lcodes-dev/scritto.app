@@ -14,7 +14,7 @@ pub enum Page {
 pub enum Action {
     BlockSender(str), BlockDomain(str), AllowSender(str), MoveToInbox(str), MoveToSpam(str), NotSpam(str), MoveToTrash(str), MarkBundleAsRead(str)
     StopFollowingUp(str), ArchiveConversation(str), ArchiveBundle(str), MarkTodoDone(str), DeleteTodo(str)
-    MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str)
+    MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str), MarkTodoNotDone(str)
 }
 
 /// What the program does outside of the window. `give_files` takes the files it finds.
@@ -23,11 +23,11 @@ pub enum Ask { OpenLink(str), PickPictures, PasteFiles }
 
 /// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
 @derive(Copy, Eq)
-pub enum FieldName { Search, Menu, Notes, To, Cc, Bcc, Subject }
+pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject }
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
@@ -37,6 +37,10 @@ pub enum Msg {
     /// For the search field that shows: the open conversation's, or else the page's.
     Search(SearchMsg)
     InConversation(ConversationMsg)
+    InTodo(TodoMsg)
+    /// A day or a time in a calendar.
+    Pick(Picker, PickMsg)
+    OpenAddress(str)
     StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
     InEmail(TextMsg), Write(WriteMsg)
 }
@@ -61,6 +65,7 @@ pub struct State {
     pub menu_text: ui.TextField = ui.TextField {}
     /// The conversation that shows over the page.
     pub conversation: Option<Conversation> = .None
+    pub todo: TodoPage
     pub notes: NotesScreen
     pub note_filter: ui.TextField = ui.TextField {}
     pub open_note: OpenNote
@@ -95,6 +100,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
                 .Today => overview(mut v, s)
                 .Inbox | .Later | .ArchivedAccount => inbox(mut v, s)
                 .NewSenders => new_senders(mut v, s)
+                .Todo => todo_page(mut v, s)
                 .Notes => notes(mut v, s)
                 _ => {}
             } }
@@ -188,6 +194,24 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
                 s.conversation = .Some(move open)
             }
         }
+        .InTodo(what) => {
+            s.todo.on(move what)
+            s.menu = .None
+        }
+        .Pick(.NewEvent, what) => if move std.mem.take(mut s.conversation) is .Some(open) {
+            open.picked.on(what)
+            s.conversation = .Some(move open)
+        }
+        .Pick(picker, what) => if move std.mem.take(mut s.todo.open) is .Some(open) {
+            if picker == .TodoDay { open.day.on(what) } else { open.reminder.on(what) }
+            s.todo.open = .Some(move open)
+        }
+        .OpenAddress(address) => s.asks.push(.OpenLink(address.clone()))
+        .Typed(.NewTodo, change) => { let _ = s.todo.typed.apply_change(change) }
+        .Typed(.NewStep, change) => if move std.mem.take(mut s.todo.open) is .Some(open) {
+            let _ = open.step.apply_change(change)
+            s.todo.open = .Some(move open)
+        }
         .Typed(.Notes, change) => { let _ = s.note_filter.apply_change(change) }
         .Typed(name, change) => type_in_writing(mut s.writing, name, change)
         .InNote(change) => change_text(mut s.open_note.text, change, mut cmds)
@@ -232,6 +256,14 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         if answer.changed { s.writing.keep() }
         if answer.pasted_files { s.asks.push(.PasteFiles) }
         s.heed(answer, mut scene)
+    }
+    if s.page == .Todo && move std.mem.take(mut s.todo.open) is .Some(open) {
+        let title_wheel = open.title.follow_caret(scene, mut sh)
+        let notes_wheel = open.notes.follow_caret(scene, mut sh)
+        open.set_width(column_width_in(width))
+        for answer in [open.title.answer(mut sh, mut s.copied), open.notes.answer(mut sh, mut s.copied)] { s.heed(answer, mut scene) }
+        s.todo.open = .Some(move open)
+        for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
     }
     if s.page == .Notes && s.open_note.detail.note_id != "" {
         if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
