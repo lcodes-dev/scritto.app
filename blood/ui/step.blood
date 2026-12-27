@@ -468,6 +468,12 @@ pub fn Scene.pressed<Msg>(w: ui.Scene<Msg>) -> ui.Id {
     w.eph.press
 }
 
+/// Returns where the pointer was last, in points; negative before it first came over the window.
+@budget(max_heap_allocs: 0)
+pub fn Scene.pointer_at<Msg>(w: ui.Scene<Msg>) -> (f32, f32) {
+    (w.eph.pointer_x, w.eph.pointer_y)
+}
+
 /// Whether pending route or focus changes require stepping `w` before the next
 /// dependent input so newly mounted controls or bindings can receive focus or activation.
 @budget(max_heap_allocs: 0)

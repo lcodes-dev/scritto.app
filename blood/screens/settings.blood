@@ -75,6 +75,7 @@ fn SettingsPages.switch_named(p: SettingsPages, setting: str) -> core.SettingSwi
 pub fn State.choose_look(mut s: State, theme: Theme, appearance: str) {
     s.settings.screen.theme = theme.id()
     s.settings.screen.appearance = appearance.clone()
+    if theme.is_blood() && !s.look.theme.is_blood() { s.blood.poured = .None }
     s.look.theme = theme
     s.look.colors = palette_of(theme, appearance == "dark" || appearance == "auto" && s.is_dark_outside)
     // Texts being written keep the colors they were opened with.

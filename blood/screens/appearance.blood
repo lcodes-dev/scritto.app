@@ -12,6 +12,8 @@ fn theme_cards() -> Vec<ThemeCard> {
         ThemeCard { theme: .Harbour, name: "Harbour", detail: "Crisp blue, for a tidy morning", page: 0xF7F9FD, accent: 0x2F49B8, sidebar: 0xE6ECF6 }
         ThemeCard { theme: .Clay, name: "Clay", detail: "Terracotta warmth, sunny all day", page: 0xFEF8F3, accent: 0xC4532C, sidebar: 0xF6E6DA }
         ThemeCard { theme: .Lilac, name: "Lilac", detail: "A soft violet with a bit of character", page: 0xFBF8FD, accent: 0x6D45D9, sidebar: 0xEEE6F4 }
+        ThemeCard { theme: .BloodLight, name: "Blood light", detail: "Red ink on paper, and it moves", page: 0xF8F7F3, accent: 0xC8172F, sidebar: 0xE2DFD7 }
+        ThemeCard { theme: .BloodDark, name: "Blood dark", detail: "Red ink at night, and it moves", page: 0x141312, accent: 0xE8304A, sidebar: 0x0E0D0D }
     ]
 }
 
@@ -34,7 +36,8 @@ fn appearance(mut v: ui.View<Msg>, look: Look, screen: core.SettingsScreen) {
     let cards = theme_cards()
     let room = column_width(mut v) - 30.0
     v.col("themes", ui.Box { pad: ui.Insets.all(14.0) }) { mut v =>
-        cards_across(mut v, "cards", cards.len(), room, 220.0, 10.0) { mut v, i, width => theme_card(mut v, c, cards[i], width, screen.theme == cards[i].name.lower()) }
+        // Four beside each other, or two: with three, the last row would have wider cards.
+        cards_across(mut v, "cards", cards.len(), room, if room >= 670.0 { 160.0 } else { 220.0 }, 10.0) { mut v, i, width => theme_card(mut v, c, cards[i], width, screen.theme == cards[i].name.lower()) }
     }
     setting_row(mut v, c, "light or dark", false) { mut v =>
         name_and_detail(mut v, c, "Light or dark", "Match system follows your computer")
@@ -89,6 +92,7 @@ fn theme_card(mut v: ui.View<Msg>, c: Palette, shown: ThemeCard, width: f32, is_
     v.col(shown.name, ui.Box { w: .Fixed { pt: width }, gap: 8.0, pad: ui.Insets.all(9.0), style }) { mut v =>
         v.row("picture", ui.Box { h: .Fixed { pt: 58.0 }, pad: ui.Insets.all(1.0), style: picture }) { mut v =>
             v.col("sidebar", ui.Box { w: .Fixed { pt: inside * 0.34 }, h: .Fill, gap: 4.0, pad: ui.Insets.all(6.0), style: side }) { mut v =>
+                if shown.theme.is_blood() { print_pool(mut v, palette_of(shown.theme, false), BloodInk {}, inside * 0.34, 56.0, 18.0, 2.0) }
                 let room = inside * 0.34 - 12.0
                 bar(mut v, "chosen", room * 0.8, 6.0, ui.Color.from_rgb(shown.accent, 1.0))
                 bar(mut v, "second", room * 0.6, 6.0, tint(sidebar, grey))
@@ -103,7 +107,8 @@ fn theme_card(mut v: ui.View<Msg>, c: Palette, shown: ThemeCard, width: f32, is_
         }
         v.col("words", ui.Box { gap: 1.0, pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
             words_filling(mut v, "name", shown.name, Ink { size: 13.0, color: c.foreground, face: SEMIBOLD })
-            words_filling(mut v, "detail", shown.detail, Ink { size: 11.5, color: c.muted_foreground })
+            let detail = Ink { size: 11.5, color: c.muted_foreground }
+            v.col("room for two lines", ui.Box { h: .Fixed { pt: 2.0 * line_height(detail) } }) { mut v => two_lines(mut v, "detail", shown.detail, detail, inside - 4.0) }
         }
     }
     v.on_click(.InSettings(.ChooseTheme(shown.theme)))

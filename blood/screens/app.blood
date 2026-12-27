@@ -71,6 +71,7 @@ pub struct State {
     pub archived_account: Option<str> = .None
     pub filter: SearchField
     pub hint: Hint = Hint {}
+    blood: BloodInk = BloodInk {}
     pub toast: Option<core.ActionResult> = .None
     /// Until when it shows. 0 when it is new.
     pub toast_until: u64 = 0
@@ -187,6 +188,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         }
         dialog(mut v, s)
         command_palette(mut v, s)
+        blood_splashes(mut v, s.look, s.blood)
         hint(mut v, c, s.hint)
     }
 }
@@ -247,6 +249,7 @@ pub fn State.go_to(mut s: State, page: Page) {
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     s.hint.dismiss()
     s.heard.push(msg.clone())
+    if msg is .Act(_) { s.blood.waiting = 1 }
     s.remember_place(msg)
     match move msg {
         .GoTo(page) => s.go_to(page)
@@ -404,6 +407,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     let width = scene.vp().w
     let over = scene.hovered()
     if s.hint.follow(over, scene.hint_of(over), scene.rect_of(over) ?? ui.Rect.zero(), std.perf.now_ns() / 1_000_000) { scene.invalidate() }
+    if s.move_blood(scene) { scene.invalidate() }
     if s.note_opened_place() { scene.invalidate() }
     s.scroll_to_chosen(mut scene)
     let closed = std.mem.take(mut s.closed_emails)

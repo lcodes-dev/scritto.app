@@ -22,7 +22,7 @@ const SETTINGS: [SettingInfo; 8] = [
 ]
 
 /// The looks the app comes in; it starts with the first.
-pub const THEMES: [str; 6] = ["paper", "night", "sage", "harbour", "clay", "lilac"]
+pub const THEMES: [str; 8] = ["paper", "night", "sage", "harbour", "clay", "lilac", "blood light", "blood dark"]
 /// The app's icons in the Dock or app list. It starts with the first: the theme's own, light or dark.
 pub const APP_ICONS: [str; 4] = ["theme", "paper", "plum", "green"]
 /// "auto" follows the system.
