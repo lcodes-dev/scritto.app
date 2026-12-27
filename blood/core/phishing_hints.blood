@@ -1,0 +1,103 @@
+/// Warnings above an email that looks like it pretends to come from someone else. Each is a plain rule that a person can check
+/// in the email's headers. From go/core/phishing_hints.go.
+namespace core
+
+/// Brands whose names and domains are often imitated.
+const IMITATED_BRANDS: [(str, str); 20] = [
+    ("PayPal", "paypal.com"), ("Apple", "apple.com"), ("iCloud", "icloud.com"), ("Google", "google.com"), ("Gmail", "gmail.com")
+    ("Microsoft", "microsoft.com"), ("Outlook", "outlook.com"), ("Amazon", "amazon.com"), ("Netflix", "netflix.com"), ("Facebook", "facebook.com")
+    ("Instagram", "instagram.com"), ("LinkedIn", "linkedin.com"), ("DHL", "dhl.com"), ("UPS", "ups.com"), ("FedEx", "fedex.com")
+    ("Poste Italiane", "poste.it"), ("Intesa Sanpaolo", "intesasanpaolo.com"), ("UniCredit", "unicredit.it")
+    ("Agenzia delle Entrate", "agenziaentrate.gov.it"), ("Revolut", "revolut.com")
+]
+
+struct SenderToCheck {
+    display_name: str
+    address: str
+    reply_to: str = ""
+    /// The Authentication-Results header that the person's provider added.
+    authentication_results: str = ""
+    /// Someone the person wrote to or allowed.
+    is_known: bool = false
+}
+
+fn phishing_hints(sender: SenderToCheck) -> Vec<str> {
+    let domain = domain_of(sender.address)
+    let hints: Vec<str> = []
+    if sender.authentication_results.lower().contains("dmarc=fail") { hints.push("$domain couldn't confirm that this email really comes from it.") }
+    if sender.reply_to != "" && main_domain(domain_of(sender.reply_to)) != main_domain(domain) {
+        hints.push("Replies go to ${sender.reply_to}, not to ${sender.address}.")
+    }
+    let address_in_name = first_address_in(sender.display_name)
+    if address_in_name is .Some(shown) && shown != sender.address.lower() { hints.push("The name shows $shown, but the email comes from ${sender.address}.") }
+
+    let own_domain = main_domain(domain)
+    for (brand, brand_domain) in IMITATED_BRANDS {
+        if own_domain == brand_domain || is_country_domain_of(own_domain, brand_domain) { continue }
+        if looks_like(first_label(own_domain), first_label(brand_domain)) {
+            hints.push("$domain looks like $brand_domain, but it's a different address.")
+        } else if !sender.is_known && names_the_brand(sender.display_name, brand) {
+            hints.push("The name says $brand, but the email doesn't come from $brand_domain.")
+        }
+    }
+    hints
+}
+
+/// The first word with an "@", without the punctuation around it.
+priv fn first_address_in(name: str) -> Option<str> {
+    for word in mailmessage.words(name) {
+        if !word.contains("@") { continue }
+        return .Some(std.text.join(plain_words(word, "@.-_+"), "").lower())
+    }
+    .None
+}
+
+/// Words of letters and digits; other characters split them, except those in `kept` between two of them.
+priv fn plain_words(text: str, kept: str) -> Vec<str> {
+    let words: Vec<str> = []
+    let word = ""
+    let waiting = ""
+    for c in text.chars() {
+        let character = std.text.from_scalar(c)
+        if std.text.is_alphanumeric(c) {
+            if word != "" { word.push(waiting) }
+            waiting = ""
+            word.push(character)
+        } else if kept.contains(character) {
+            waiting.push(character)
+        } else {
+            if word != "" { words.push(word) }
+            word = ""
+            waiting = ""
+        }
+    }
+    if word != "" { words.push(word) }
+    words
+}
+
+priv fn names_the_brand(name: str, brand: str) -> bool {
+    " ${std.text.join(plain_words(name.lower(), ""), " ")} ".contains(" ${brand.lower()} ")
+}
+
+/// "paypa1" and "paypal-login" look like "paypal".
+priv fn looks_like(label: str, brand: str) -> bool {
+    if label == brand { return false }
+    has_text(label.split("-"), brand) || brand.len() >= 4 && std.text.damerau_levenshtein(label, brand, 1) is .Some(_)
+}
+
+priv fn first_label(domain: str) -> str { domain[0..(domain.find(".") ?? domain.len())].clone() }
+
+/// amazon.it, amazon.de and amazon.co.uk are Amazon's own, as amazon.com is.
+priv fn is_country_domain_of(domain: str, brand_domain: str) -> bool {
+    let labels = domain.split(".")
+    let is_country = labels[labels.len() - 1].len() == 2
+    labels[0] == first_label(brand_domain) && is_country && (labels.len() == 2 || labels.len() == 3 && labels[1] is "co" | "com")
+}
+
+/// The part of a domain that someone registered: "mail.paypal.com" is "paypal.com", "news.bbc.co.uk" is "bbc.co.uk".
+fn main_domain(domain: str) -> str {
+    let labels = domain.split(".")
+    let count = labels.len()
+    let kept: u64 = if count >= 3 && labels[count - 2] is "co" | "com" | "gov" | "org" | "ac" | "net" | "edu" { 3 } else { 2 }
+    if count <= kept { domain.clone() } else { std.text.join(labels.slice(count - kept, count), ".") }
+}
