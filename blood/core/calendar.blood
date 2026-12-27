@@ -491,7 +491,3 @@ fn show_calendar(db: native.Database, calendar_id: str, is_shown: bool) needs { 
 fn remove_calendar_on_this_computer(db: native.Database, calendar_id: str) needs { native.Sqlite } fails { native.SqlError } {
     db.run("DELETE FROM calendars WHERE id = ?1 AND calendar_account_id IS NULL", [.Text(calendar_id.clone())])?
 }
-
-fn remove_calendar_account(db: native.Database, calendar_account_id: str) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("DELETE FROM calendar_accounts WHERE id = ?1", [.Text(calendar_account_id.clone())])?
-}

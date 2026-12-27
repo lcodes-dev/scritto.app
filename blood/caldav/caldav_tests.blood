@@ -62,7 +62,7 @@ test "calendars are found and read as in the Go app" {
     }
 }
 
-/// Answers one connection with `answer`, and gives what it was sent up to `until`.
+/// Reads `lines` lines of one connection, which it gives, and answers with `answer`.
 priv fn serve_once(listener: std.os.Fd, answer: str, lines: u64) -> str needs { connection.Traffic } fails { connection.Error } {
     let c = connection.from_fd(std.sys.Net.accept(listener) ?? fail connection.Error.Closed, std.u64.MAX)?
     defer c.close()
@@ -82,14 +82,14 @@ test "answers arrive in one piece, in chunks or until the connection closes" {
             ("HTTP/1.0 207 Multi-Status\r\nETag: \"1\"\r\n\r\nto the end", "to the end")
         ] {
             scope {
-                let serving = fork { serve_once(listener, answer, 9)? }
+                let serving = fork { serve_once(listener, answer, 8)? }
                 let received: Option<Answer> = try WebDav.send(Request { method: "REPORT", address: "http://127.0.0.1:$port/a%20b?x=1", headers: [("Depth", "1\r\nEvil: 1")], body: "<a/>\r\n" })
                 let sent = serving.join()?
                 let got = received.get()?
                 assert got.status_text == "207 Multi-Status"
                 assert got.header("etag") == .Some("\"1\"")
                 assert got.body == body
-                assert sent == "REPORT /a%20b?x=1 HTTP/1.1\nHost: 127.0.0.1:$port\nUser-Agent: Scritto\nConnection: close\nContent-Length: 6\nDepth: 1Evil: 1\n\n<a/>\n"
+                assert sent == "REPORT /a%20b?x=1 HTTP/1.1\nHost: 127.0.0.1:$port\nUser-Agent: Scritto\nConnection: close\nContent-Length: 6\nDepth: 1Evil: 1\n\n<a/>"
             }
         }
     }

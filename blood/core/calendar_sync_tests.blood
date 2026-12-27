@@ -1,0 +1,304 @@
+/// Calendars against a small CalDAV server in memory. From go/core/calendar_sync_integration_test.go.
+namespace core
+
+priv const CALL_PATH: str = "/calendars/me/work/call.ics"
+priv const GYM_PATH: str = "/calendars/me/work/gym.ics"
+priv const TEST_DAY: str = "20261203"
+
+priv struct EventOnServer { path: str, etag: str, text: str }
+
+priv struct ServerCalendars {
+    /// Goes up with every change, as the calendars' version.
+    version: u64 = 0
+    events: Vec<EventOnServer> = []
+    /// "PROPFIND /principals/me/"
+    requests: Vec<str> = []
+    refused_path: str = ""
+    /// An event with this in its uid is refused.
+    refused_uid: str = ""
+}
+
+/// What other apps, and the tests, do with the server's calendars.
+priv shareable service CalendarServer {
+    fn put_event(path: str, text: str)
+    fn remove_event(path: str)
+    fn refuse(path: str, uid: str)
+    /// "" when it's gone.
+    fn event_text(path: str) -> str
+    fn event_paths() -> Vec<str>
+    /// The requests since the last time this was asked.
+    fn new_requests() -> Vec<str>
+}
+
+priv fn no_calendars() -> std.sync.Mutex<ServerCalendars> { std.sync.Mutex.new(ServerCalendars {}) }
+
+/// A Work calendar and a read-only Holidays calendar, for me@example.com with the password "secret".
+priv layer TestCalendars: caldav.WebDav, CalendarServer {
+    let state: std.sync.Mutex<ServerCalendars> = no_calendars()
+
+    fn put_event(path: str, text: str) { state.with { mut s => let _ = s.put(path, text) } }
+    fn remove_event(path: str) { state.with { mut s => let _ = s.remove(path) } }
+    fn refuse(path: str, uid: str) { state.with { mut s => s.refused_path = path.clone(); s.refused_uid = uid.clone() } }
+    fn event_text(path: str) -> str { state.with { s => std.text.join([event.text.clone() for event in s.events if event.path == path], "") } }
+    fn event_paths() -> Vec<str> { state.with { s => [event.path.clone() for event in s.events] } }
+    fn new_requests() -> Vec<str> { state.with { mut s => std.mem.replace(mut s.requests, []) } }
+
+    fn send(request: caldav.Request) -> caldav.Answer { state.with { mut s => s.answer(request) } }
+}
+
+/// Gives the event's new etag.
+priv fn ServerCalendars.put(mut s: ServerCalendars, path: str, text: str) -> str {
+    let _ = s.remove(path)
+    let etag = "\"${s.version}\""
+    s.events.push(EventOnServer { path: path.clone(), etag: etag.clone(), text: text.clone() })
+    etag
+}
+
+/// Gives whether it was there.
+priv fn ServerCalendars.remove(mut s: ServerCalendars, path: str) -> bool {
+    s.version += 1
+    let count = s.events.len()
+    s.events = s.events.filter { event => event.path != path }
+    s.events.len() < count
+}
+
+priv fn header_of(request: caldav.Request, name: str) -> str {
+    for (header, value) in request.headers { if header == name { return value.clone() } }
+    ""
+}
+
+priv fn status(code: u16, text: str) -> caldav.Answer { caldav.Answer { status: code, status_text: "$code $text" } }
+
+priv fn ServerCalendars.answer(mut s: ServerCalendars, request: caldav.Request) -> caldav.Answer {
+    let sign_in = std.enc.base64_str(std.bytes.of_str("me@example.com:secret"), .Standard)
+    if header_of(request, "Authorization") != "Basic $sign_in" { return status(401, "Unauthorized") }
+    let path = request.address.strip_prefix("https://calendars.test") ?? ""
+    s.requests.push("${request.method} $path")
+    match request.method {
+        "PROPFIND" => match path {
+            "/" => found_there([("/", "<d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal>")])
+            "/principals/me/" => found_there([(path.clone(), "<c:calendar-home-set><d:href>/calendars/me/</d:href></c:calendar-home-set>")])
+            "/calendars/me/" => found_there([
+                (path.clone(), "<d:resourcetype><d:collection/></d:resourcetype>")
+                ("/calendars/me/work/", "${calendar_named("Work", s.version, "all")}<a:calendar-color>#16A34AFF</a:calendar-color>")
+                ("/calendars/me/holidays/", calendar_named("Holidays", 1, "read"))
+            ])
+            _ => status(404, "Not Found")
+        }
+        "REPORT" => found_there([
+            (event.path.clone(), "<d:getetag>${xml_text(event.etag)}</d:getetag><c:calendar-data>${xml_text(event.text)}</c:calendar-data>")
+            for event in s.events if event.path.starts_with(path)
+        ])
+        "PUT" => {
+            if path == s.refused_path || (s.refused_uid != "" && request.body.contains("UID:${s.refused_uid}")) { return status(403, "Forbidden") }
+            let (wanted, only_new) = (header_of(request, "If-Match"), header_of(request, "If-None-Match") == "*")
+            let current = std.text.join([event.etag.clone() for event in s.events if event.path == path], "")
+            if (wanted != "" && current != wanted) || (wanted == "" && only_new && current != "") { return status(412, "Precondition Failed") }
+            let etag = s.put(path, request.body)
+            caldav.Answer { headers: [("ETag", etag)], ..status(201, "Created") }
+        }
+        _ => if s.remove(path) { status(204, "No Content") } else { status(404, "Not Found") }
+    }
+}
+
+priv fn calendar_named(name: str, version: u64, privilege: str) -> str {
+    "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>$name</d:displayname><cs:getctag>$version</cs:getctag>
+     <d:current-user-privilege-set><d:privilege><d:$privilege/></d:privilege></d:current-user-privilege-set>"
+}
+
+priv fn xml_text(text: str) -> str { text.replace("&", "&amp;").replace("<", "&lt;").replace("\r", "&#13;") }
+
+priv fn found_there(found: [(str, str)]) -> caldav.Answer {
+    let answers = ["<d:response><d:href>$href</d:href><d:propstat><d:prop>$properties</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>" for (href, properties) in found]
+    let body = "<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" xmlns:cs=\"http://calendarserver.org/ns/\" xmlns:a=\"http://apple.com/ns/ical/\">${std.text.join(answers, "")}</d:multistatus>"
+    caldav.Answer { body, ..status(207, "Multi-Status") }
+}
+
+priv fn calendar_text(lines: Vec<str>) -> str {
+    "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n${std.text.join(lines, "\r\n")}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+}
+
+priv fn call_with_kiko(title: str) -> str {
+    calendar_text(["UID:call-with-kiko", "DTSTART:${TEST_DAY}T140000Z", "DTEND:${TEST_DAY}T144500Z", "SUMMARY:$title", "ATTENDEE;CN=Anna:mailto:anna@kiko.example"])
+}
+
+priv struct Calendars { db: native.Database, account: str }
+
+bundle CalendarComputer = { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory, NewTokenEachTime, TestCalendars }
+
+/// Runs a check on a database whose calendar account has a call and a gym event today.
+@inline
+priv fn with_calendars(check: |Calendars| -> () from { check } fails E)
+    needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, CalendarServer, std.sys.Fs, std.sys.Env } fails { E, native.SqlError, Problem, NotFound }
+{
+    let db = new_test_database()?
+    defer db.close()
+    CalendarServer.put_event(CALL_PATH, call_with_kiko("Call with Kiko"))
+    CalendarServer.put_event(GYM_PATH, calendar_text(["UID:gym", "DTSTART:${TEST_DAY}T180000Z", "DURATION:PT1H", "RRULE:FREQ=DAILY;COUNT=30", "SUMMARY:Gym"]))
+    add_calendar_account(db, my_calendars("secret"), thursday_morning())?
+    check(Calendars { db, account: calendar_accounts_to_sync(db)?.get(0)? })?
+}
+
+priv fn my_calendars(password: str) -> NewCalendarAccount {
+    NewCalendarAccount { provider: "caldav", user_name: "me@example.com", password: password.clone(), server_address: " calendars.test/ " }
+}
+
+priv fn Calendars.sync(c: Calendars) needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs } fails { native.SqlError, Problem } {
+    sync_calendar_account(c.db, c.account, thursday_morning())?
+}
+
+priv fn Calendars.events_today(c: Calendars) -> Vec<ShownEvent> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    read_calendar_screen(c.db, .Week, "2026-12-03", thursday_morning())?.days[3].timed_events.clone()
+}
+
+priv fn Calendars.titles_today(c: Calendars) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    std.text.join([event.title.clone() for event in c.events_today()?], ", ")
+}
+
+priv fn Calendars.event_id(c: Calendars, title: str) -> str needs { native.Sqlite } fails { native.SqlError } {
+    c.db.text("SELECT id FROM events WHERE title = ?1", [.Text(title.clone())])?
+}
+
+/// Renames "Call with Kiko", and gives its id.
+priv fn Calendars.rename_call(c: Calendars, title: str) -> str needs { native.Sqlite, Ids, std.sys.Fs } fails { native.SqlError, Problem, NotFound } {
+    let id = c.event_id("Call with Kiko")?
+    let detail = event_detail(c.db, id)?
+    save_event(c.db, id, EventChanges { calendar_id: detail.calendar_id, title: title.clone(), day: detail.day, starts: detail.starts, ends: detail.ends }, thursday_morning())?
+    id
+}
+
+priv fn added_events_on_server() -> Vec<str> needs { CalendarServer } { [path.clone() for path in CalendarServer.event_paths() if path.ends_with("scritto.app.ics")] }
+
+test "adding a calendar account finds its calendars and events" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            let screen = read_calendar_screen(c.db, .Week, "2026-12-03", thursday_morning())?
+            assert ["${calendar.name} ${calendar.colour} ${calendar.is_read_only}" for calendar in screen.calendars] == ["Work #16A34A false", "Holidays #2f6bff true"]
+            assert c.titles_today()? == "Call with Kiko, Gym"
+        }?
+    }
+}
+
+test "a wrong password adds no calendar account" {
+    provide { CalendarComputer } {
+        let db = new_test_database()?
+        defer db.close()
+        let problem = try { add_calendar_account(db, my_calendars("wrong"), thursday_morning())?; "" } catch { Problem { text } => text, _ => ? }
+        assert problem == caldav.Error.SignInRefused.explained()
+        assert calendar_accounts_to_sync(db)? == []
+    }
+}
+
+test "changes reach the server with what Scritto doesn't show" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            c.rename_call("Call with Kiko, phase 2")?
+            assert events_wait_to_be_sent(c.db)?
+            c.sync()?
+            assert !events_wait_to_be_sent(c.db)?
+            let text = CalendarServer.event_text(CALL_PATH)
+            assert text.contains("SUMMARY:Call with Kiko\\, phase 2")
+            assert text.contains("ATTENDEE;CN=Anna:mailto:anna@kiko.example")
+            c.sync()?
+            assert c.titles_today()? == "Call with Kiko, phase 2, Gym"
+        }?
+    }
+}
+
+test "added events are saved on the server once" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            add_test_event(c.db, "Lunch with Marco", "2026-12-03", "12:30")?
+            c.sync()?
+            let added = added_events_on_server()
+            assert added.len() == 1
+            assert added[0].starts_with("/calendars/me/work/")
+            assert CalendarServer.event_text(added[0]).contains("SUMMARY:Lunch with Marco")
+            c.sync()?
+            assert c.titles_today()? == "Lunch with Marco, Call with Kiko, Gym"
+        }?
+    }
+}
+
+test "changes and removals on the server reach Scritto, and links to emails and to-dos stay" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            let todo = add_todo(c.db, NewTodo { typed: "Prepare the call" }, thursday_morning())?
+            c.db.run("UPDATE events SET todo_id = ?1 WHERE uid = 'call-with-kiko'", [.Text(todo.clone())])?
+            CalendarServer.put_event(CALL_PATH, call_with_kiko("Call with Kiko, moved"))
+            CalendarServer.remove_event(GYM_PATH)
+            c.sync()?
+            assert c.titles_today()? == "Call with Kiko, moved"
+            assert c.db.text("SELECT todo_id FROM events", [])? == todo
+        }?
+    }
+}
+
+test "when both sides changed an event, the server wins" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            c.rename_call("Renamed in Scritto")?
+            CalendarServer.put_event(CALL_PATH, call_with_kiko("Renamed on the phone"))
+            c.sync()?
+            assert c.titles_today()? == "Renamed on the phone, Gym"
+            assert CalendarServer.event_text(CALL_PATH).contains("Renamed on the phone")
+        }?
+    }
+}
+
+test "a deleted event stays on the server while it can be undone" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            perform(c.db, .DeleteEvent(c.event_id("Call with Kiko")?))?
+            c.sync()?
+            assert c.titles_today()? == "Gym"
+            assert CalendarServer.event_text(CALL_PATH) != ""
+            assert !events_wait_to_be_sent(c.db)?
+            assert next_deletion_to_send_at(c.db)? is .Some(_)
+            perform(c.db, .UndoLastAction)?
+            assert c.titles_today()? == "Call with Kiko, Gym"
+
+            perform(c.db, .DeleteEvent(c.event_id("Call with Kiko")?))?
+            sync_calendar_account(c.db, c.account, Now { unix: unix_now() + SECONDS_TO_UNDO_SEND, zone: thursday_morning().zone })?
+            assert CalendarServer.event_text(CALL_PATH) == ""
+            assert c.event_id("Call with Kiko")? == ""
+        }?
+    }
+}
+
+test "the calendar home is looked for only once" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            c.sync()?
+            CalendarServer.new_requests()
+            c.sync()?
+            assert CalendarServer.new_requests() == ["PROPFIND /calendars/me/"]
+        }?
+    }
+}
+
+test "an event the server refuses keeps why, and the others still go" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            CalendarServer.refuse(CALL_PATH, "")
+            let call = c.rename_call("Call with Kiko, phase 2")?
+            add_test_event(c.db, "Lunch with Marco", "2026-12-03", "12:30")?
+            c.sync()?
+            assert event_detail(c.db, call)?.upload_problem == "The calendar server refused it: 403 Forbidden"
+            assert added_events_on_server().len() == 1
+        }?
+    }
+}
+
+test "a new event whose uid the server refuses goes up under another one" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            CalendarServer.refuse("", "from-gmail")
+            let lunch = add_test_event(c.db, "Lunch with Marco", "2026-12-03", "12:30")?
+            c.db.run("UPDATE events SET uid = 'from-gmail' WHERE id = ?1", [.Text(lunch.clone())])?
+            c.sync()?
+            assert event_detail(c.db, lunch)?.upload_problem == ""
+            assert added_events_on_server().len() == 1
+        }?
+    }
+}
