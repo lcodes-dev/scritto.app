@@ -21,13 +21,38 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "note": {
+  "callHasEnded": false,
+  "changedLabel": "12:01",
+  "document": "{\"content\":[{\"attrs\":{\"level\":1},\"content\":[{\"text\":\"Call with Kiko\",\"type\":\"text\"}],\"type\":\"heading\"},{\"attrs\":{\"level\":2},\"content\":[{\"text\":\"Agenda\",\"type\":\"text\"}],\"type\":\"heading\"},{\"content\":[{\"content\":[{\"content\":[{\"text\":\"Launch date: Anna wants January\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"listItem\"},{\"content\":[{\"content\":[{\"text\":\"B2B price lists per customer, imported from their ERP as CSV\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"listItem\"}],\"type\":\"bulletList\"},{\"content\":[{\"content\":[{\"text\":\"Can we move the launch to January? Our warehouse closes for inventory in December.\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"blockquote\"},{\"content\":[{\"attrs\":{\"checked\":true},\"content\":[{\"content\":[{\"text\":\"Ask Paolo about the test window\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"taskItem\"},{\"attrs\":{\"checked\":false},\"content\":[{\"content\":[{\"text\":\"Send the revised timeline after the call\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"taskItem\"}],\"type\":\"taskList\"},{\"attrs\":{\"level\":2},\"content\":[{\"text\":\"Decisions\",\"type\":\"text\"}],\"type\":\"heading\"},{\"content\":[{\"text\":\"TODO: confirm the new launch date to Anna in writing\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"doc\"}",
+  "email": {
+   "conversationId": "01MATDRYGSJV4AAHGH5HMQKGT6",
+   "messageId": "01MATDRYGRN1BRRAB78NANZQ43",
+   "preview": "Hi Lorenzo, Should resellers see the prices with or without VAT? See you soon, Sara",
+   "senderName": "Sara Monti",
+   "subject": "Quick question about the B2B area",
+   "timeLabel": "12:01"
+  },
+  "events": [
+   {
+    "detail": "Today · 15:00",
+    "id": "01MATDRZTKDSRKAVGW1Q728SBR",
+    "isDone": false,
+    "isDue": false,
+    "kind": "event",
+    "title": "Call with Kiko"
+   }
+  ],
+  "noteId": "01MATDRZTKDSRKAVGW1Q728SC7",
+  "title": "Call with Kiko"
+ },
  "notes": {
   "groups": [
    {
     "rows": [
      {
       "emailSender": "Sara Monti",
-      "noteId": "01MATDCME0NQS9SHN6TX7EA2AD",
+      "noteId": "01MATDRZTKDSRKAVGW1Q728SC7",
       "preview": "Agenda · Launch date: Anna wants January · B2B price lists per customer, imported from their ERP as CSV · Can we move the launch to January? Our warehouse closes for inventory in December. · Ask Paolo about the test window · Send the revised timeline after the call · Decisions · TODO: confirm the new launch date to Anna in writing",
       "timeLabel": "12:01",
       "title": "Call with Kiko",
@@ -35,7 +60,7 @@
      },
      {
       "emailSender": "",
-      "noteId": "01MATDCME0NQS9SHN6TX7EA2AH",
+      "noteId": "01MATDRZTKDSRKAVGW1Q728SCB",
       "preview": "Flights from Bergamo, 9 May. Areas: Principe Real or Alfama. · Compare two hotels",
       "timeLabel": "12:01",
       "title": "Lisbon in May",

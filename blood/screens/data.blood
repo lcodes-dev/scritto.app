@@ -196,3 +196,90 @@ pub struct ActionResult {
     @std.Json(default: true) pub reply_to_message_id: str
     @std.Json(default: true) pub service: str
 }
+
+@derive(std.Json, std.Default)
+pub struct NoteRow {
+    @std.Json(rename_all: "camelCase") pub note_id: str
+    pub title: str
+    /// The lines after the title.
+    pub preview: str
+    /// Who sent the email the note is about.
+    pub email_sender: str
+    /// "1/3" when it has to-dos.
+    pub todos_label: str
+    pub time_label: str
+}
+
+@derive(std.Json, std.Default)
+pub struct NoteGroup { pub title: str, pub rows: Vec<NoteRow> }
+
+@derive(std.Json, std.Default)
+pub struct NotesScreen {
+    @std.Json(rename_all: "camelCase") pub groups: Vec<NoteGroup>
+    pub note_count: u64
+}
+
+/// An email something was made from.
+@derive(std.Json, std.Default)
+pub struct SourceEmail {
+    @std.Json(rename_all: "camelCase") pub conversation_id: str
+    pub message_id: str
+    pub sender_name: str
+    pub subject: str
+    pub time_label: str
+    pub preview: str
+}
+
+/// What belongs to an email or a note: an issue, a to-do, an event or a note.
+@derive(std.Json, std.Default)
+pub struct LinkedItem {
+    @std.Json(rename_all: "camelCase") pub kind: str
+    pub id: str
+    pub title: str
+    pub detail: str
+    pub is_done: bool
+    pub is_due: bool
+}
+
+@derive(std.Json, std.Default)
+pub struct NoteDetail {
+    @std.Json(rename_all: "camelCase") pub note_id: str
+    pub title: str
+    /// The text, as the note editor writes it.
+    pub document: str
+    pub email: Option<SourceEmail>
+    pub events: Vec<LinkedItem>
+    /// The call it was started for is over, so it is time to draft the follow-up.
+    pub call_has_ended: bool
+    pub changed_label: str
+}
+
+@derive(std.Json, std.Default)
+pub struct SenderChoice { @std.Json(rename_all: "camelCase") pub sender_address_id: str, pub label: str }
+
+@derive(std.Json, std.Default)
+pub struct DraftAttachment { @std.Json(rename_all: "camelCase") pub attachment_id: str, pub file_name: str, pub size_label: str }
+
+/// An email being written.
+@derive(std.Json, std.Default)
+pub struct DraftScreen {
+    @std.Json(rename_all: "camelCase") pub draft_id: str
+    pub sender_address_id: str
+    pub sender_choices: Vec<SenderChoice>
+    /// "Anna Ferri <anna@example.com>, marco@example.net".
+    pub to: str
+    pub cc: str
+    pub bcc: str
+    pub subject: str
+    pub body: str
+    /// The body with its formatting, or empty for plain text.
+    pub body_html: str
+    /// A reply's signature and quote, at the end of its body after a line break.
+    pub below: str
+    pub replying_to_conversation_id: str
+    pub attachments: Vec<DraftAttachment>
+    /// Reminds the person when nobody replied after this many days. 0 never does.
+    pub follow_up_after_days: u64
+    /// Why the last try to send it failed.
+    pub send_problem: str
+}

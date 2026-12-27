@@ -1,0 +1,13 @@
+namespace richtextview
+
+test "a large picture from a file is made smaller, and a small one stays as it is" {
+    let large = image.Image { w: 2000, h: 1000, pixels: std.Vec.filled<u8>(8_000_000, 200) }
+    let p = picture_of("wide.png", image.png_encode(large)?) ?? richtext.Picture {}
+    assert p.width == 1600.0 && p.height == 800.0
+    assert p.address.starts_with("data:image/png;base64,")
+    let small = image.png_encode(image.Image { w: 4, h: 2, pixels: std.Vec.filled<u8>(32, 90) })?
+    let q = picture_of("small.png", small) ?? richtext.Picture {}
+    assert q.name == "small.png" && q.width == 4.0
+    assert (emailpage.data_of(q.address, 1000) ?? []) == small
+    assert picture_of("notes.txt", std.bytes.of_str("just some words, no picture")) is .None
+}

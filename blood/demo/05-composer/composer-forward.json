@@ -1,0 +1,27 @@
+{
+ "draft": {
+  "attachments": [],
+  "bcc": "",
+  "below": "",
+  "body": "\n\nLorenzo\n\n---------- Forwarded message ----------\nFrom: Anna Ferri \u003canna@kiko.example\u003e\nDate: Wednesday 23 December 2026, 09:01\nSubject: Re: Website quote, phase 2\nTo: Lorenzo \u003chello@studio.example\u003e\n\nThanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\r\n\r\nAnna\r\n",
+  "bodyHtml": "",
+  "cc": "",
+  "draftId": "01MATDRWKV8FNTSQN67CA39CQ1",
+  "followUpAfterDays": 0,
+  "replyingToConversationId": "",
+  "sendProblem": "",
+  "senderAddressId": "demo-work",
+  "senderChoices": [
+   {
+    "label": "Lorenzo \u003chello@studio.example\u003e",
+    "senderAddressId": "demo-work"
+   },
+   {
+    "label": "Lorenzo \u003clorenzo@example.com\u003e",
+    "senderAddressId": "demo-personal"
+   }
+  ],
+  "subject": "Fwd: Re: Website quote, phase 2",
+  "to": ""
+ }
+}

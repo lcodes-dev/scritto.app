@@ -75,7 +75,7 @@ func (camera *referenceCamera) saveDemoData(name string) {
 	case calendarPage:
 		shown["calendar"] = calendarScreen.Peek()
 	case notesPage:
-		shown["notes"] = notesScreen.Peek()
+		shown["notes"], shown["note"] = notesScreen.Peek(), shownNote.Peek()
 	case settingsPage:
 		shown["settings"] = store.settings.Peek()
 	case connectionsPage:
@@ -83,6 +83,19 @@ func (camera *referenceCamera) saveDemoData(name string) {
 	case claudeCodeAndCodexPage:
 		shown["aiApps"] = aiAppsScreen.Peek()
 	}
+	camera.writeDemoData(folder, name, shown)
+}
+
+// saveDraftDemo writes the email the composer in the picture called name is writing.
+func (camera *referenceCamera) saveDraftDemo(name string, draftID string) {
+	folder := os.Getenv("SCRITTO_BLOOD_DEMO")
+	if folder == "" || camera.look != "light" {
+		return
+	}
+	camera.writeDemoData(folder, name, map[string]any{"draft": readDraftScreen(draftID)})
+}
+
+func (camera *referenceCamera) writeDemoData(folder string, name string, shown map[string]any) {
 	data, err := json.MarshalIndent(withEmptyLists(reflect.ValueOf(shown)), "", " ")
 	if err != nil {
 		camera.t.Fatal(err)

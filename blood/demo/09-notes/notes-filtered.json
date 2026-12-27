@@ -21,13 +21,14 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "note": null,
  "notes": {
   "groups": [
    {
     "rows": [
      {
       "emailSender": "",
-      "noteId": "01MATDCME0NQS9SHN6TX7EA2AH",
+      "noteId": "01MATDRZTKDSRKAVGW1Q728SCB",
       "preview": "Flights from Bergamo, 9 May. Areas: Principe Real or Alfama. · Compare two hotels",
       "timeLabel": "12:01",
       "title": "Lisbon in May",

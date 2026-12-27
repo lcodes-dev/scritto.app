@@ -21,13 +21,30 @@
   "licensedTo": "tester@scritto.app",
   "trialDaysLeft": null
  },
+ "note": {
+  "callHasEnded": false,
+  "changedLabel": "12:01",
+  "document": "{\"content\":[{\"attrs\":{\"level\":1},\"type\":\"heading\"},{\"type\":\"paragraph\"}],\"type\":\"doc\"}",
+  "email": null,
+  "events": [],
+  "noteId": "01MATDS1GMZ8KTEP68NE5ZVKTW",
+  "title": "New note"
+ },
  "notes": {
   "groups": [
    {
     "rows": [
      {
+      "emailSender": "",
+      "noteId": "01MATDS1GMZ8KTEP68NE5ZVKTW",
+      "preview": "",
+      "timeLabel": "12:01",
+      "title": "New note",
+      "todosLabel": ""
+     },
+     {
       "emailSender": "Sara Monti",
-      "noteId": "01MATDCME0NQS9SHN6TX7EA2AD",
+      "noteId": "01MATDRZTKDSRKAVGW1Q728SC7",
       "preview": "Agenda · Launch date: Anna wants January · B2B price lists per customer, imported from their ERP as CSV · Can we move the launch to January? Our warehouse closes for inventory in December. · Ask Paolo about the test window · Send the revised timeline after the call · Decisions · TODO: confirm the new launch date to Anna in writing",
       "timeLabel": "12:01",
       "title": "Call with Kiko",
@@ -35,19 +52,11 @@
      },
      {
       "emailSender": "",
-      "noteId": "01MATDCME0NQS9SHN6TX7EA2AH",
+      "noteId": "01MATDRZTKDSRKAVGW1Q728SCB",
       "preview": "Flights from Bergamo, 9 May. Areas: Principe Real or Alfama. · Compare two hotels",
       "timeLabel": "12:01",
       "title": "Lisbon in May",
       "todosLabel": "0/1"
-     },
-     {
-      "emailSender": "",
-      "noteId": "01MATDCP3RGVSJ60XJJAK5B9ND",
-      "preview": "",
-      "timeLabel": "12:01",
-      "title": "New note",
-      "todosLabel": ""
      }
     ],
     "title": "Today"

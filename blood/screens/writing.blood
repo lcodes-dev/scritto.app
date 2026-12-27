@@ -1,0 +1,130 @@
+/// An email being written, which the composer window and the reply under a conversation share.
+namespace screens
+
+pub enum WriteMsg {
+    ChooseSender(str), RemindAfter(u64), ShowCcAndBcc, FoldBelow, DropBelow, PickPictures, PickFiles, RemoveAttachment(str)
+    Send, Discard, BackToQuickReply
+}
+
+pub struct Writing {
+    pub draft: DraftScreen
+    pub text: richtextview.Field
+    pub to: ui.TextField = ui.TextField {}
+    pub cc: ui.TextField = ui.TextField {}
+    pub bcc: ui.TextField = ui.TextField {}
+    pub subject: ui.TextField = ui.TextField {}
+    pub shows_cc_and_bcc: bool
+    /// Whether a reply's signature and quote are unfolded.
+    pub shows_below: bool = false
+    /// Why it couldn't be sent.
+    pub problem: str = ""
+}
+
+pub fn Writing.new(c: Palette, move draft: DraftScreen, height: f32) -> Writing {
+    let editor = editor_of(draft)
+    editor.select(richtext.Spot {}, richtext.Spot {})
+    let text = richtextview.Field.new(move editor, text_look(c, c.card, richtext.Sizes.email(), false), 0.0)
+    text.min_height = height
+    let w = Writing { text: move text, shows_cc_and_bcc: draft.cc != "" || draft.bcc != "", draft: move draft }
+    w.to.set(w.draft.to)
+    w.cc.set(w.draft.cc)
+    w.bcc.set(w.draft.bcc)
+    w.subject.set(w.draft.subject)
+    w
+}
+
+/// What was written in a draft, without a reply's signature and quote.
+fn editor_of(draft: DraftScreen) -> richtext.Editor {
+    let below = richtext.html_of_quoted(draft.below)
+    if draft.body_html != "" && draft.body_html.ends_with(below) { return richtext.Editor.from_html(draft.body_html[0..draft.body_html.len() - below.len()]) }
+    let tail = "\n${draft.below}"
+    let has_tail = draft.below != "" && draft.body.ends_with(tail)
+    let written = if has_tail { draft.body[0..draft.body.len() - tail.len()] } else { draft.body[0..draft.body.len()] }
+    richtext.Editor.new(richtext.paragraphs_of(written, richtext.Marks {}))
+}
+
+/// Puts what was written in the draft, with the signature and the quote below it.
+pub fn Writing.keep(mut w: Writing) {
+    let written = richtext.plain_text(w.text.editor.paragraphs)
+    while written.ends_with("\n") { written = written[0..written.len() - 1].clone() }
+    w.draft.body = if w.draft.below == "" { written.clone() } else { "$written\n${w.draft.below}" }
+    w.draft.body_html = "${richtext.html_of(w.text.editor.paragraphs, w.text.editor.pictures)}${richtext.html_of_quoted(w.draft.below)}"
+    w.draft.to = w.to.value.clone()
+    w.draft.cc = w.cc.value.clone()
+    w.draft.bcc = w.bcc.value.clone()
+    w.draft.subject = w.subject.value.clone()
+}
+
+fn change_writing(mut w: Writing, msg: WriteMsg) {
+    match msg {
+        .ChooseSender(id) => w.draft.sender_address_id = id.clone()
+        .RemindAfter(days) => w.draft.follow_up_after_days = days
+        .ShowCcAndBcc => w.shows_cc_and_bcc = true
+        .FoldBelow => w.shows_below = !w.shows_below
+        .DropBelow => {
+            w.draft.below = ""
+            w.shows_below = false
+        }
+        .RemoveAttachment(id) => w.draft.attachments.retain { file => file.attachment_id != id }
+        _ => {}
+    }
+}
+
+fn type_in_writing(mut w: Writing, name: FieldName, change: ui.FieldChange) {
+    let _ = match name {
+        .To => w.to.apply_change(change)
+        .Cc => w.cc.apply_change(change)
+        .Bcc => w.bcc.apply_change(change)
+        _ => w.subject.apply_change(change)
+    }
+}
+
+/// When Overview reminds the person of an email nobody replied to: the days, the choice, and its short form.
+const REMINDERS: [(u64, str, str); 6] = [
+    (0, "No reminder", "No follow-up")
+    (1, "Remind me tomorrow if nobody replies", "Follow up tomorrow")
+    (2, "Remind me in 2 days if nobody replies", "Follow up in 2 days")
+    (3, "Remind me in 3 days if nobody replies", "Follow up in 3 days")
+    (7, "Remind me in a week if nobody replies", "Follow up in a week")
+    (14, "Remind me in 2 weeks if nobody replies", "Follow up in 2 weeks")
+]
+
+fn reminder_label(days: u64, is_short: bool) -> str {
+    for (after, long, short) in REMINDERS { if after == days { return if is_short { short.clone() } else { long.clone() } } }
+    ""
+}
+
+fn sender_label(draft: DraftScreen) -> str {
+    for choice in draft.sender_choices { if choice.sender_address_id == draft.sender_address_id { return choice.label.clone() } }
+    ""
+}
+
+/// A reply's signature and quote, folded behind "•••": they are sent below the text, and can be shown or left out.
+fn quoted_below(mut v: ui.View<Msg>, look: Look, w: Writing) {
+    if w.draft.below.trim() == "" { return }
+    let c = look.colors
+    v.col("below", ui.Box { gap: 6.0 }) { mut v =>
+        v.row("buttons", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            let fold = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)), hover_bg: .Some(tint(c.card, c.selected)), radius: 6.0 })
+            v.row("fold", ui.Box { w: .Hug, h: .Fixed { pt: 20.0 }, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: fold }) { mut v =>
+                words(mut v, "dots", "•••", Ink { size: 12.0, color: c.muted_foreground, face: BOLD })
+            }
+            v.on_click(.Write(.FoldBelow))
+            v.describe_click_label(if w.shows_below { "Hide the signature and quoted text" } else { "Show the signature and quoted text" })
+            if w.shows_below { word_button(mut v, look, "Don’t include", 12.0, .Write(.DropBelow)) }
+        }
+        if w.shows_below {
+            let font = ui.Font { size_pt: 13.0, face: REGULAR, explicit_face: true, line_height: 20.0, trim_line_height: false, ..ui.Font {} }
+            let style = v.style(ui.Style { color: .Some(c.muted_foreground), font })
+            v.text_box("text", w.draft.below.trim_start(), .Fill, .Hug, style)
+        }
+    }
+}
+
+/// A button that is only its words, until the pointer is over it.
+fn word_button(mut v: ui.View<Msg>, look: Look, label: str, size: f32, move msg: Msg) {
+    let c = look.colors
+    let style = v.style(row_style(c.card, c.hover, 6.0))
+    v.row(label, ui.Box { w: .Hug, pad: ui.Insets.xy(6.0, 2.0), style }) { mut v => words(mut v, "text", label, Ink { size, color: c.muted_foreground }) }
+    v.on_click(move msg)
+}
