@@ -1,0 +1,277 @@
+/// A conversation with one of its emails open. From go/core/conversation.go.
+namespace core
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ConversationScreen {
+    pub conversation_id: str
+    pub subject: str
+    pub account_id: str
+    pub account_name: str
+    pub account_color: str
+    pub is_unread: bool
+    pub is_in_inbox: bool
+    /// Oldest first, the shown one included.
+    pub messages: Vec<ConversationMessage>
+    pub shown_message: ShownMessage
+    /// Issues linked to this conversation, and to-dos, events and notes made from it.
+    pub linked: Vec<LinkedItem>
+    /// Open imported issues that the person can link to it.
+    pub issues_to_link: Vec<LinkedItem>
+    /// A reply that Claude Code or Codex drafted, shown in the reply box until used.
+    pub suggested_reply: Option<SuggestedReply>
+    /// Replies whose Send was pressed and that aren't in Sent yet, oldest first.
+    pub outgoing: Vec<OutgoingReply>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct OutgoingReply {
+    pub draft_id: str
+    pub recipients: str
+    pub preview: str
+    pub time_label: str
+    /// What went wrong; "" while it is still sending.
+    pub problem: str
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SuggestedReply {
+    pub draft_id: str
+    pub text: str
+    /// "Claude Code".
+    pub suggested_by: str
+}
+
+/// One email of a conversation, as it shows folded.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ConversationMessage {
+    pub message_id: str
+    pub sender_name: str
+    pub sender_address: str
+    pub recipients: str
+    /// The sender's address, then the recipients', in lower case, for the person filter.
+    pub addresses: Vec<str>
+    pub preview: str
+    pub time_label: str
+    pub date_label: str
+    pub is_unread: bool
+    pub is_shown: bool
+    pub attachment_names: Vec<str>
+    pub received_at: i64
+}
+
+/// One email of a conversation, as it shows open.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ShownMessage {
+    pub message_id: str
+    pub sender_name: str
+    pub sender_address: str
+    pub recipients: str
+    pub date_label: str
+    /// Safe to show. Pictures from other websites are left out until loaded.
+    pub body_html: str
+    pub attachment_names: Vec<str>
+    pub has_remote_images: bool
+    pub always_load_images_from_sender: bool
+    /// Signs that the email pretends to come from someone else.
+    pub phishing_hints: Vec<str>
+    /// The sender's domain vouched for the email (DMARC passed).
+    pub sender_is_verified: bool
+    /// The logo that the sender's domain publishes, as a data address.
+    pub brand_logo: Option<str>
+    /// "newsletters" or "notifications" when the sender's mail is bundled.
+    pub bundle: Option<str>
+    /// The email says how to leave its list, and the person hasn't yet.
+    pub can_unsubscribe: bool
+    pub is_unsubscribed: bool
+    /// Everyone's name and address, for when the person wants to see who exactly it was between.
+    pub address_lines: Vec<AddressLine>
+    /// A meeting that the email invites to, shown as a small card inside it.
+    pub meeting: Option<MeetingInEmail>
+    /// They stay marked in the email.
+    pub linked_passages: Vec<LinkedPassage>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct MeetingInEmail {
+    pub invitation_id: str
+    pub title: str
+    /// "Sat 5 Dec · 08:30–13:00".
+    pub when_label: str
+    pub location: str
+    pub is_in_calendar: bool
+    /// The person is among the attendees, so the card offers Accept, Maybe and Decline.
+    pub can_answer: bool
+    /// "accepted", "tentative", "declined", or "" before the person answers.
+    pub answer: str
+    pub is_cancelled: bool
+    /// The event once it's in a calendar.
+    pub event_id: str
+    pub calendar_name: str
+}
+
+/// What a saved email's row says.
+struct StoredMessage {
+    id: str
+    /// "Me" for the person's own.
+    sender_name: str
+    sender_address: str
+    recipients: str
+    recipient_addresses: str
+    subject: str
+    preview: str
+    received_at: i64
+    is_unread: bool
+    mailbox: str
+    has_attachments: bool
+    has_remote_images: bool
+    file: str
+}
+
+/// The messages that the condition matches, oldest first.
+priv fn read_stored_messages(db: native.Database, condition: str, id: str) -> Vec<StoredMessage> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT messages.id, CASE WHEN sender_address = accounts.email_address THEN 'Me' ELSE sender_name END, sender_address, recipients, recipient_addresses, subject,
+                preview, received_at, is_read, mailbox, has_attachments, has_remote_images, raw_message_file
+         FROM messages JOIN accounts ON accounts.id = messages.account_id WHERE $condition ORDER BY received_at", [.Text(id.clone())], { row => StoredMessage {
+        id: row.text(0), sender_name: row.text(1), sender_address: row.text(2), recipients: row.text(3), recipient_addresses: row.text(4), subject: shown_subject(row.text(5))
+        preview: row.text(6), received_at: row.int(7), is_unread: !row.bool(8), mailbox: row.text(9), has_attachments: row.bool(10), has_remote_images: row.bool(11), file: row.text(12)
+    } })?
+}
+
+/// Shows `shown_message`, or the newest message without it. Trashed messages are left out, unless the whole conversation is
+/// in the trash.
+fn read_conversation_screen(db: native.Database, vault: str, conversation: str, shown_message: Option<str>, now: Now) -> Option<ConversationScreen>
+    needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem }
+{
+    let stored = read_stored_messages(db, "conversation_id = ?1", conversation)?
+    if std.slice.any(stored, { m => m.mailbox != "trash" }) { stored.retain { m => m.mailbox != "trash" } }
+    if stored.is_empty() { return .None }
+    let shown = stored.len() - 1
+    if shown_message is .Some(id) { for i in 0..stored.len() { if stored[i].id == id { shown = i } } }
+    let account = db.rows("SELECT accounts.id, display_name, color FROM accounts JOIN messages ON messages.account_id = accounts.id WHERE messages.id = ?1", [.Text(stored[0].id.clone())])?
+    let messages: Vec<ConversationMessage> = []
+    for i in 0..stored.len() { messages.push(stored[i].folded(vault, i == shown, now)) }
+    .Some(ConversationScreen {
+        conversation_id: conversation.clone()
+        subject: stored[0].subject.clone()
+        account_id: account[0].text(0)
+        account_name: account[0].text(1)
+        account_color: account[0].text(2)
+        is_unread: std.slice.any(stored, { m => m.is_unread })
+        is_in_inbox: std.slice.any(stored, { m => m.mailbox == "inbox" })
+        messages
+        shown_message: stored[shown].opened(db, vault, now)?
+        linked: read_linked_to_conversation(db, conversation, now)?
+        issues_to_link: read_issues_to_link(db, conversation)?
+        suggested_reply: read_suggested_reply(db, conversation)?
+        outgoing: read_outgoing_replies(db, conversation, now)?
+    })
+}
+
+priv fn StoredMessage.folded(m: StoredMessage, vault: str, is_shown: bool, now: Now) -> ConversationMessage needs { native.Iconv, std.sys.Fs, KeptEmails } {
+    let addresses: Vec<str> = [m.sender_address.lower()]
+    addresses.append_move(mailmessage.words(m.recipient_addresses))
+    ConversationMessage {
+        message_id: m.id.clone(), sender_name: m.sender_name.clone(), sender_address: m.sender_address.clone(), recipients: m.recipients.clone(), addresses
+        preview: m.preview.clone(), time_label: now.short_time_label(m.received_at), date_label: now.full_time_label(m.received_at)
+        is_unread: m.is_unread, is_shown, received_at: m.received_at
+        attachment_names: if m.has_attachments { try { read_saved_email(vault, m.file)?.attachment_names } catch { _ => [] } } else { [] }
+    }
+}
+
+/// One message as it shows open, whichever conversation it is in.
+fn read_message(db: native.Database, vault: str, id: str, now: Now) -> Option<ShownMessage> needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem } {
+    let stored = read_stored_messages(db, "messages.id = ?1", id)?
+    if stored.is_empty() { .None } else { .Some(stored[0].opened(db, vault, now)?) }
+}
+
+priv fn StoredMessage.opened(m: StoredMessage, db: native.Database, vault: str, now: Now) -> ShownMessage needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem } {
+    let email = read_saved_email(vault, m.file)?
+    let known = db.rows("SELECT EXISTS (SELECT 1 FROM senders_with_images_allowed WHERE sender_address = ?1), (SELECT bundle FROM message_sorting WHERE message_id = ?2),
+             EXISTS (SELECT 1 FROM unsubscribed_senders WHERE sender_address = lower(?1)), (SELECT logo_data_address FROM brand_logos WHERE domain = ?3)",
+        [.Text(m.sender_address.clone()), .Text(m.id.clone()), .Text(domain_of(m.sender_address))])?
+    let is_unsubscribed = known[0].bool(2)
+    ShownMessage {
+        message_id: m.id.clone(), sender_name: m.sender_name.clone(), sender_address: m.sender_address.clone(), recipients: m.recipients.clone()
+        date_label: now.full_time_label(m.received_at)
+        has_remote_images: m.has_remote_images
+        // A sender whose domain vouched for the email shows its pictures without asking.
+        always_load_images_from_sender: known[0].bool(0) || email.sender_passed_dmarc
+        phishing_hints: phishing_hints(SenderToCheck {
+            display_name: email.sender_name.clone(), address: m.sender_address.clone(), reply_to: email.reply_to.clone()
+            authentication_results: email.authentication_results.clone(), is_known: is_trusted_sender(db, m.sender_address)?
+        })
+        sender_is_verified: email.sender_passed_dmarc
+        brand_logo: if email.sender_passed_dmarc { known[0].optional_text(3) } else { .None }
+        bundle: known[0].optional_text(1)
+        can_unsubscribe: email.can_unsubscribe && !is_unsubscribed
+        is_unsubscribed
+        meeting: read_meeting_in_email(db, m.id, now)?
+        linked_passages: read_linked_passages(db, m.id)?
+        body_html: email.safe_html, attachment_names: email.attachment_names, address_lines: email.address_lines
+    }
+}
+
+priv fn read_suggested_reply(db: native.Database, conversation: str) -> Option<SuggestedReply> needs { native.Sqlite } fails { native.SqlError } {
+    let row = db.first("SELECT id, suggested_text, suggested_by FROM drafts
+         WHERE suggested_by != '' AND send_at IS NULL AND replying_to_message_id $FROM_THIS_CONVERSATION
+         ORDER BY updated_at DESC LIMIT 1", [.Text(conversation.clone())])?
+    match row { .Some(r) => .Some(SuggestedReply { draft_id: r.text(0), text: r.text(1), suggested_by: r.text(2) }), .None => .None }
+}
+
+priv fn read_outgoing_replies(db: native.Database, conversation: str, now: Now) -> Vec<OutgoingReply> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, to_addresses, body, below, updated_at, send_problem FROM drafts
+         WHERE (send_at IS NOT NULL OR send_problem != '') AND replying_to_message_id $FROM_THIS_CONVERSATION
+         ORDER BY updated_at", [.Text(conversation.clone())], { row =>
+        let written = std.text.strip_suffix(row.text(2), row.text(3)) ?? row.text(2)
+        OutgoingReply {
+            draft_id: row.text(0), recipients: row.text(1), preview: first_characters(std.text.join(mailmessage.words(written), " "), 160)
+            time_label: now.short_time_label(row.int(4)), problem: row.text(5)
+        }
+    })?
+}
+
+priv fn read_meeting_in_email(db: native.Database, message: str, now: Now) -> Option<MeetingInEmail> needs { native.Sqlite } fails { native.SqlError } {
+    if !is_setting_on(db, "find_meetings_in_mail")? { return .None }
+    let row = db.first("SELECT id, title, starts_at, ends_at, is_all_day, location, NOT ($NOT_IN_A_CALENDAR_YET),
+             my_address != '' AND organizer_address != '' AND lower(organizer_address) != lower(my_address), coalesce(answer, ''), method = 'CANCEL'
+         FROM invitations WHERE message_id = ?1 ORDER BY starts_at LIMIT 1", [.Text(message.clone())])?
+    let .Some(r) = row else { return .None }
+    let is_in_calendar = r.bool(6)
+    let event: Option<native.Row> = if is_in_calendar {
+        db.first("SELECT events.id, calendars.name FROM events JOIN calendars ON calendars.id = events.calendar_id
+             WHERE (events.uid = (SELECT uid FROM invitations WHERE id = ?1) OR events.from_message_id = (SELECT message_id FROM invitations WHERE id = ?1))
+               AND events.deleted_at IS NULL LIMIT 1", [.Text(r.text(0))])?
+    } else {
+        .None
+    }
+    let (event_id, calendar_name) = match event { .Some(e) => (e.text(0), e.text(1)), .None => ("", "") }
+    let day = now.day_of(r.int(2))
+    let times = if r.bool(4) { "all day" } else { "${now.time_label(r.int(2))}–${now.time_label(r.int(3))}" }
+    .Some(MeetingInEmail {
+        invitation_id: r.text(0), title: r.text(1), when_label: "${weekday_label(day)} ${short_day(day)} · $times", location: r.text(5), is_in_calendar
+        can_answer: r.bool(7), answer: r.text(8), is_cancelled: r.bool(9), event_id, calendar_name
+    })
+}
+
+/// Whether the email is what a typed filter asks for. A date that can't be read matches everything.
+pub fn ConversationMessage.matches(m: ConversationMessage, tag: FilterTag, now: Now) -> bool {
+    let value = tag.value.lower()
+    match tag.key {
+        "from" => m.sender_name.lower().contains(value) || m.sender_address.lower().contains(value)
+        "to" => m.recipients.lower().contains(value) || std.slice.any(m.addresses[1..], { a => a.contains(value) })
+        "is" => value == (if m.is_unread { "unread" } else { "read" })
+        "has" => !m.attachment_names.is_empty()
+        "on" | "after" | "before" => {
+            let date = read_filter_date(tag.value, now) ?? { return true }
+            let day = now.day_of(m.received_at)
+            (tag.key == "before" || day >= date.first) && (tag.key == "after" || day < date.after_last)
+        }
+        _ => true
+    }
+}

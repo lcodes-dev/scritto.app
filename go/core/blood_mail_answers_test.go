@@ -1,12 +1,14 @@
 package core
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"scritto/bloodanswers"
+	"scritto/mailmessage"
 )
 
 // What saving, sorting and answering made-up emails gives, for the tests of the Blood port.
@@ -14,7 +16,7 @@ import (
 var senderHeaders = []string{
 	"Anna Ferri <anna@example.com>", "\"Rossi, Marco\" <Marco@Example.com>", "GitHub <notifications@github.com>", "no-reply@shop.example",
 	"Shop <news@mail.shop.example>", "LinkedIn <messages-noreply@linkedin.com>", "The Weekly Desk <letters@news.example>",
-	"Bank <noreply+alerts@bank.example>", "=?utf-8?q?Andr=C3=A9?= <andre@example.fr>", "Undisclosed", "",
+	"Bank <noreply+alerts@bank.example>", "PayPal Support <help@paypa1.com>", "\"info@bank.example\" <x@evil.example>", "=?utf-8?q?Andr=C3=A9?= <andre@example.fr>", "Undisclosed", "",
 }
 
 var sortingHeaders = []string{
@@ -44,7 +46,7 @@ func (answers *answersIn) email(number int) string {
 	random := answers.random
 	var raw strings.Builder
 	fmt.Fprintf(&raw, "From: %s\r\nTo: %s\r\n", pick(random, senderHeaders...), pick(random, "me@example.com", "Me <me@example.com>, \"Ferri; Anna\" <anna@example.com>", "team@example.com, Marco <marco@example.net>", ""))
-	raw.WriteString(pick(random, "", "", "Cc: work@example.com, Luca <luca@example.net>\r\n", "Reply-To: Desk <desk@news.example>\r\n"))
+	raw.WriteString(pick(random, "", "", "Cc: work@example.com, Luca <luca@example.net>\r\n", "Reply-To: Desk <desk@news.example>\r\n", "Bcc: hidden@example.org\r\n"))
 	raw.WriteString(pick(random, "", "Subject: \r\n", "Subject: Re: Plans\r\n", "Subject:   R: I: Dinner \r\n", "Subject: =?utf-8?b?Q2Fmw6k=?= tomorrow\r\n", "Subject: Fwd: AW: Invoice 12\r\n"))
 	fmt.Fprintf(&raw, "Message-ID: <%d@x>\r\nDate: Thu, %02d Dec 2026 09:%02d:00 +0100\r\n", number, 1+random.IntN(9), random.IntN(60))
 	if random.IntN(3) == 0 {
@@ -64,10 +66,36 @@ func (answers *answersIn) email(number int) string {
 	default:
 		raw.WriteString("Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + text +
 			"\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + picture + pick(random, "",
+			"\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n"+strings.ReplaceAll(sampleMeeting, "\n", "\r\n"),
 			"\r\n--b\r\nContent-Type: application/pdf; name=\"a/b: plan.pdf\"\r\nContent-Disposition: attachment\r\n\r\npdf",
 			"\r\n--b\r\nContent-Type: image/png\r\nContent-ID: <logo>\r\nContent-Disposition: inline; filename=logo.png\r\n\r\npng") + "\r\n--b--\r\n")
 	}
 	return raw.String()
+}
+
+const sampleMeeting = `BEGIN:VCALENDAR
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:review@example.com
+SUMMARY:Review
+LOCATION:Room 2
+DTSTART:20261210T140000Z
+DTEND:20261210T150000Z
+ORGANIZER:mailto:anna@example.com
+ATTENDEE;RSVP=TRUE:mailto:me@example.com
+END:VEVENT
+END:VCALENDAR`
+
+// changesToSavedMail are run after some emails, as ?newest is the last one saved.
+var changesToSavedMail = []string{
+	"INSERT INTO linked_passages (id, message_id, passage, kind, item_id, created_at) SELECT 'p' || rowid, id, 'Hello', 'todo', 'todo', rowid FROM messages ORDER BY rowid DESC LIMIT 1",
+	"INSERT OR IGNORE INTO unsubscribed_senders (sender_address, unsubscribed_at) SELECT lower(sender_address), 0 FROM messages ORDER BY rowid DESC LIMIT 1",
+	"INSERT OR IGNORE INTO senders_with_images_allowed (sender_address) SELECT sender_address FROM messages ORDER BY rowid DESC LIMIT 1",
+	"INSERT OR IGNORE INTO brand_logos (domain, logo_data_address) VALUES ('example.com', 'data:image/png;base64,x')",
+	"INSERT OR IGNORE INTO sender_decisions (sender_or_domain, decision) VALUES ('help@paypa1.com', 'allowed')",
+	"INSERT OR IGNORE INTO drafts (id, sender_address_id, replying_to_message_id, suggested_text, suggested_by, updated_at) SELECT 's' || rowid, 'me', id, 'Sure!', 'Claude Code', rowid FROM messages ORDER BY rowid DESC LIMIT 1",
+	"INSERT OR IGNORE INTO drafts (id, sender_address_id, replying_to_message_id, to_addresses, body, below, send_problem, updated_at) SELECT 'o' || rowid, 'me', id, 'anna@example.com', 'Yes,\nI will come\n\nMe', '\n\nMe', 'No connection', 1796289000 FROM messages ORDER BY rowid DESC LIMIT 1",
+	"INSERT OR IGNORE INTO events (id, calendar_id, uid, title, starts_at, ends_at, updated_at) SELECT 'event', min(id), 'review@example.com', 'Review', 1796911200, 1796914800, 0 FROM calendars",
 }
 
 // Each email is saved in the same mailbox, so the answers also depend on the ones before.
@@ -76,8 +104,10 @@ func TestBloodAnswersMailStore(t *testing.T) {
 	mustExec(t, database, `INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES ('me', 'me@example.com', 'Me', 'imap', '', 0)`)
 	mustExec(t, database, `INSERT INTO sender_addresses (id, account_id, email_address, display_name, signature)
 		VALUES ('me', 'me', 'me@example.com', 'Me', 'Me, Milan'), ('work', 'me', 'work@example.com', '', '')`)
+	mustExec(t, database, "INSERT INTO todos (id, title, created_at) VALUES ('todo', 'Call Anna', 0)")
 	mustExec(t, database, `INSERT INTO rules (id, field, contains, action, created_at) VALUES ('1', 'subject', 'invoice', 'mark_as_read', 1), ('2', 'sender', 'linkedin', 'archive', 2)`)
 	answers := newAnswers(30)
+	savedMessages := newSavedMessageFiles(vault)
 	for number := range 160 {
 		mailbox, raw := pick(answers.random, "inbox", "inbox", "inbox", "sent", "archive"), answers.email(number)
 		messageID := must[string](t)(saveNewMessage(database, vault, newMessage{accountID: "me", mailbox: mailbox, rawMessage: []byte(raw)}))
@@ -106,9 +136,27 @@ func TestBloodAnswersMailStore(t *testing.T) {
 				answers.add([]string{mailbox, raw, fmt.Sprint(draft.ToEveryone)})
 			}
 		}
-		answers.cases[len(answers.cases)-1].Answer = textsOf(answer)
+		change := ""
+		if answers.random.IntN(3) == 0 {
+			change = pick(answers.random, changesToSavedMail...)
+			mustExec(t, database, change)
+		}
+		answer = append(answer, conversationText(t, database, savedMessages, messageID, now))
+		saving := &answers.cases[len(answers.cases)-1]
+		saving.Ask, saving.Answer = append(saving.Ask, change), textsOf(answer)
 	}
 	bloodanswers.Check(t, "core/mail_store", answers.cases)
+}
+
+// conversationText is the message's conversation as the app shows it, with ids that are the same each time.
+func conversationText(t *testing.T, database *sql.DB, savedMessages *savedMessageFiles, messageID string, now time.Time) string {
+	conversationID := must[[]string](t)(queryStrings(database, "SELECT conversation_id FROM messages WHERE id = ?1", messageID))[0]
+	text := screenText(t, must[*ConversationScreen](t)(readConversationScreen(database, savedMessages, conversationID, &messageID, now)))
+	ids := must[[]string](t)(queryStrings(database, "SELECT id FROM messages WHERE conversation_id = ?1 UNION ALL SELECT id FROM invitations", conversationID))
+	for _, id := range append(ids, conversationID) {
+		text = strings.ReplaceAll(text, id, "id")
+	}
+	return text
 }
 
 func textsOf(values []any) []string {
@@ -160,6 +208,7 @@ func TestBloodAnswersMailTexts(t *testing.T) {
 		screen := must[*DraftScreen](t)(readDraftScreen(database, draftID))
 		answers.add([]string{"mailto", link}, screen.To, screen.Cc, screen.Bcc, screen.Subject, screen.Body)
 	}
+	addWarningsAndLinks(answers)
 	bloodanswers.Check(t, "core/mail_texts", answers.cases)
 }
 
@@ -268,3 +317,44 @@ UPDATE messages SET subject = 'Re: ' || subject, sender_is_verified = 1 WHERE ro
 INSERT OR IGNORE INTO brand_logos (domain, logo_data_address) SELECT DISTINCT substr(sender_address, instr(sender_address, '@') + 1), 'data:image/png;base64,x' FROM messages WHERE rowid % 3 = 0;
 INSERT OR REPLACE INTO settings (name, value) VALUES ('hold_new_senders', 'on');
 `
+
+// addWarningsAndLinks asks about senders that pretend to be someone else, ways to unsubscribe and titles made from passages.
+func addWarningsAndLinks(answers *answersIn) {
+	random := answers.random
+	names := []string{"PayPal", "paypal support", "Apple Pay", "Anna Ferri", "info@bank.com", "<info@bank.com>", "UPS", "Upset Joe", "Poste Italiane S.p.A.", "poste-italiane", "Google", "me@GMAIL.com (work)", "", "Agenzia delle Entrate", "a@b"}
+	domains := []string{"paypal.com", "paypa1.com", "paypal-login.com", "mail.paypal.com", "paypal.co.uk", "amazon.it", "amazon.co.uk", "amazon.evil.uk", "amazonn.com", "ups.it", "upsx.com", "gmail.com", "Gmai1.com", "news.bbc.co.uk", "poste.it", "poster.it", "example.com", "google.example", "apple", "dhl-parcel.info"}
+	for range 400 {
+		sender := senderToCheck{displayName: pick(random, names...), address: pick(random, "info@", "me@", "Info@") + pick(random, domains...), isKnown: random.IntN(4) == 0}
+		replyTo, results := "", pick(random, "", "mx; dmarc=pass", "mx; DMARC=fail (p=none)")
+		if random.IntN(2) == 0 {
+			replyTo = "x@" + strings.ToLower(pick(random, domains...))
+			sender.replyToAddress = &replyTo
+		}
+		if results != "" {
+			sender.authenticationResults = &results
+		}
+		answers.add([]string{"phishing", sender.displayName, sender.address, replyTo, results, fmt.Sprint(sender.isKnown)}, strings.Join(phishingHints(sender), "\n"))
+	}
+	ways := []string{"<https://news.example/u?a=1>", "<mailto:u@news.example>", "<mailto:u@news.example?subject=Leave%20me&body=x>", "<http://news.example/u>", "https://bare.example", "<>", "<https://News.example/U>", "< https://spaced.example/u >"}
+	for range 80 {
+		header := pick(random, ways...) + pick(random, "", ", "+pick(random, ways...), ","+pick(random, ways...))
+		post := pick(random, "", "List-Unsubscribe=One-Click", " List-Unsubscribe=One-Click ", "other")
+		parsed, _ := mailmessage.Parse([]byte("List-Unsubscribe: " + header + "\r\nList-Unsubscribe-Post: " + post + "\r\n\r\n"))
+		way := findUnsubscribeWay(parsed)
+		if way == nil {
+			answers.add([]string{"unsubscribe", header, post}, "nothing")
+			continue
+		}
+		answers.add([]string{"unsubscribe", header, post}, way.kind, way.address, way.to, way.subject, way.body)
+	}
+	pieces := []string{"Prenota qui", "https://www.prenota.example/a?b=1", "www.example.com/x.", "http://", "www.", "(https://example.org)", "https://www.google.com/url?q=https://target.example/a&x=1", "Tickets:", "one more – ", "word", "and a much longer line of words", "perché", "\n", "see:https://a.example:8080/x", "."}
+	for range 200 {
+		var passage []string
+		for range 1 + random.IntN(6) {
+			passage = append(passage, pick(random, pieces...))
+		}
+		text := strings.Join(passage, " ")
+		title, site := TitleAndSite(text)
+		answers.add([]string{"title", text}, title, site, TitleFromPassage(text))
+	}
+}

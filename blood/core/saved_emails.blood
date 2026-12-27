@@ -1,0 +1,104 @@
+/// What the saved copies of emails say, as a conversation shows it. A saved copy never changes, so the last ones read are
+/// kept, and a conversation shown again after each change is not read from its files again.
+/// From go/core/saved_message_files.go and conversation.go.
+namespace core
+
+/// The emails read last.
+pub shareable service KeptEmails {
+    fn find(file: str) -> Option<SavedEmail>
+    fn keep(file: str, email: SavedEmail)
+}
+
+pub struct SavedEmail {
+    /// Safe to show. Pictures from other websites are only addresses.
+    pub safe_html: str
+    pub attachment_names: Vec<str>
+    pub address_lines: Vec<AddressLine>
+    sender_name: str
+    /// In lower case; "" without one.
+    reply_to: str
+    authentication_results: str
+    sender_passed_dmarc: bool
+    can_unsubscribe: bool
+}
+
+@derive(std.Json)
+pub struct AddressLine {
+    /// "From", "Reply to", "To", "Cc" or "Bcc".
+    pub label: str
+    /// "Anna Ferri <anna@example.com>", one for each person.
+    pub people: Vec<str>
+}
+
+const MOST_KEPT: u64 = 50
+
+struct KeptEmail { file: str, email: SavedEmail }
+
+pub layer KeptEmails.InMemory: KeptEmails {
+    /// Oldest first.
+    let kept: std.sync.Mutex<Vec<KeptEmail>> = std.sync.Mutex.new([])
+
+    fn find(file: str) -> Option<SavedEmail> {
+        kept.with { mut all =>
+            let found: Option<SavedEmail> = .None
+            for one in all { if one.file == file { found = .Some(one.email.clone()) } }
+            found
+        }
+    }
+
+    fn keep(file: str, email: SavedEmail) {
+        kept.with { mut all =>
+            all.push(KeptEmail { file: file.clone(), email: email.clone() })
+            if all.len() > MOST_KEPT { all.drop_front(1) }
+        }
+    }
+}
+
+/// What reading saved emails and the database needs.
+bundle SavedMail = { native.Sqlite, native.Iconv, std.sys.Fs, KeptEmails }
+
+fn read_saved_email(vault: str, file: str) -> SavedEmail needs { native.Iconv, std.sys.Fs, KeptEmails } fails { std.sys.IoError, Problem } {
+    if KeptEmails.find(file) is .Some(email) { return email }
+    let .Some(message) = mailmessage.parse(std.sys.Fs.read("$vault/$file")?) else { fail Problem { text: "The saved message could not be read." } }
+    let email = SavedEmail.of(message)
+    KeptEmails.keep(file, email)
+    email
+}
+
+priv fn SavedEmail.of(message: mailmessage.Message) -> SavedEmail needs { native.Iconv } {
+    SavedEmail {
+        safe_html: safe_body_html(message)
+        attachment_names: attachment_names(message)
+        address_lines: address_lines(message)
+        sender_name: match message.from().get_cloned(0) { .Some(p) => p.name, .None => "" }
+        reply_to: match message.reply_to().get_cloned(0) { .Some(p) => p.address.lower(), .None => "" }
+        authentication_results: message.headers.raw("Authentication-Results") ?? ""
+        sender_passed_dmarc: sender_passed_dmarc(message)
+        can_unsubscribe: find_unsubscribe_way(message).is_some()
+    }
+}
+
+/// Pictures sent inside the email (cid: addresses) are put in place.
+priv fn safe_body_html(message: mailmessage.Message) -> str needs { native.Iconv } {
+    if !std.slice.any(message.html_body_parts(), { at => message.parts[at].content_type.is("text", "html") }) {
+        return emailpage.plain_text_as_html(message.body_text(0) ?? "")
+    }
+    let html = emailpage.make_safe_to_show(message.body_html(0) ?? "")
+    for part in message.parts {
+        let address = "\"cid:${part.content_id}\""
+        if part.content_id == "" || part.content_type.kind == "" || !html.contains(address) { continue }
+        html = html.replace(address, "\"data:${part.content_type.kind}/${part.content_type.subtype};base64,${std.enc.base64_str(part.contents, .Standard)}\"")
+    }
+    html
+}
+
+priv fn address_lines(message: mailmessage.Message) -> Vec<AddressLine> needs { native.Iconv } {
+    let from = message.from()
+    let reply_to = if message.reply_to() == from { [] } else { message.reply_to() }
+    let lines: Vec<AddressLine> = []
+    for (label, list) in [("From", from), ("Reply to", reply_to), ("To", message.to()), ("Cc", message.cc()), ("Bcc", message.bcc())] {
+        let people = [if mailmessage.trimmed(p.name) == "" { p.address.clone() } else { "${mailmessage.trimmed(p.name)} <${p.address}>" } for p in list if p.address != ""]
+        if !people.is_empty() { lines.push(AddressLine { label: label.clone(), people }) }
+    }
+    lines
+}

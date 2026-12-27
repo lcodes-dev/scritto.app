@@ -2,7 +2,7 @@
 namespace core
 
 test "emails are kept, sorted and answered as the Go app does" {
-    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, KeptEmails.InMemory } {
         let db = new_test_database()?
         defer db.close()
         let folder = std.r#test.TempDir.with_prefix("scritto")?
@@ -12,6 +12,7 @@ test "emails are kept, sorted and answered as the Go app does" {
         db.script("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES ('me', 'me@example.com', 'Me', 'imap', '', 0);
             INSERT INTO sender_addresses (id, account_id, email_address, display_name, signature)
                 VALUES ('me', 'me', 'me@example.com', 'Me', 'Me, Milan'), ('work', 'me', 'work@example.com', '', '');
+            INSERT INTO todos (id, title, created_at) VALUES ('todo', 'Call Anna', 0);
             INSERT INTO rules (id, field, contains, action, created_at) VALUES ('1', 'subject', 'invoice', 'mark_as_read', 1), ('2', 'sender', 'linkedin', 'archive', 2)")?
         let report = answers.Report {}
         for c in answers.read("core/mail_store")? {
@@ -25,10 +26,20 @@ test "emails are kept, sorted and answered as the Go app does" {
                 let attachments = std.text.join(["${a.file_name} ${a.size_label}\n" for a in draft.attachments], "")
                 got.append_move([draft.sender_address_id.clone(), draft.to.clone(), draft.cc.clone(), draft.subject.clone(), draft.body.clone(), draft.below.clone(), attachments])
             }
+            if c.ask[3] != "" { db.script(c.ask[3])? }
+            got.push(conversation_text(db, vault, message, now)?)
             report.compare(c, got)
         }
         report.check()?
     }
+}
+
+/// The message's conversation as the app shows it, with ids that are the same each time.
+priv fn conversation_text(db: native.Database, vault: str, message: str, now: Now) -> str needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem, NotFound } {
+    let conversation = db.text("SELECT conversation_id FROM messages WHERE id = ?1", [.Text(message.clone())])?
+    let text = std.json.encode(read_conversation_screen(db, vault, conversation, .Some(message.clone()), now)?.get()?)
+    for id in db.texts("SELECT id FROM messages WHERE conversation_id = ?1 UNION ALL SELECT id FROM invitations UNION ALL SELECT ?1", [.Text(conversation)])? { text = text.replace(id, "id") }
+    text
 }
 
 /// The answer to one question about a text.
@@ -48,6 +59,22 @@ priv fn mail_text_answer(ask: [str]) -> Vec<str> needs { native.Sqlite, native.I
             let id = try { start_draft(db, "", .Mailto(ask[1].clone()), thursday_morning())? } catch { Problem { .. } => return ["problem"], _ => ? }
             let draft = read_draft_screen(db, id)?.get()?
             [draft.to.clone(), draft.cc.clone(), draft.bcc.clone(), draft.subject.clone(), draft.body.clone()]
+        }
+        "phishing" => [std.text.join(phishing_hints(SenderToCheck {
+            display_name: ask[1].clone(), address: ask[2].clone(), reply_to: ask[3].clone(), authentication_results: ask[4].clone(), is_known: ask[5] == "true"
+        }), "\n")]
+        "unsubscribe" => {
+            let email = mailmessage.parse(std.bytes.of_str("List-Unsubscribe: ${ask[1]}\r\nList-Unsubscribe-Post: ${ask[2]}\r\n\r\n")).get()?
+            match find_unsubscribe_way(email) {
+                .Some(.OneClick(address)) => ["0", address.clone(), "", "", ""]
+                .Some(.Email { to, subject, body }) => ["1", "", to.clone(), subject.clone(), body.clone()]
+                .Some(.WebPage(address)) => ["2", address.clone(), "", "", ""]
+                .None => ["nothing"]
+            }
+        }
+        "title" => {
+            let (title, site) = title_and_site(ask[1])
+            [title, site, title_from_passage(ask[1])]
         }
         _ => []
     }
