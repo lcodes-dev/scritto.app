@@ -1,0 +1,24 @@
+/// Claude Code and Codex talk MCP over this program's stdin and stdout, one JSON-RPC message per line.
+namespace scrittomcp
+
+fn main() needs {} fails { std.sys.IoError } {
+    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(core.SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
+        let key_file = core.mcp_key_file()
+        let session = ""
+        let input = std.bytes.Bytes.new()
+        loop {
+            let has_ended = std.sys.Stdio.read_in(mut input)? == 0
+            if has_ended { input.push_byte('\n') }
+            let end = input.len()
+            while end > 0 && input.byte(end - 1) != '\n' { end -= 1 }
+            let lines = std.text.from_utf8_lossy(input.view_range(0, end)).split("\n")
+            for line in lines {
+                let answer = if line.trim() == "" { "" } else { core.ask_scritto(line, key_file, mut session) }
+                if answer != "" { std.sys.Stdio.write_out(std.bytes.of_str("$answer\n"))? }
+            }
+            if has_ended { return () }
+            // What follows the last line end is still coming.
+            input = std.bytes.Bytes.from_vec(input.view_range(end, input.len()).to_vec())
+        }
+    }
+}

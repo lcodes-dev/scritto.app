@@ -23,6 +23,7 @@ Workspace {
         "richtextview"
         "screens"
         "scrittoapp"
+        "scrittomcp"
         "smtp"
         "ui"
         "ui/authority"

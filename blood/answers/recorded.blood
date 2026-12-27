@@ -1,0 +1,21 @@
+namespace answers
+
+/// What a server answered in a test of the Go app.
+@derive(std.Json)
+pub struct RecordedAnswer { pub status: u16, pub body: str, @std.Json(default: true) pub location: str }
+
+/// A server that gives recorded answers again, and what it was asked.
+pub struct Recorded { priv left: std.Map<str, Vec<RecordedAnswer>>, pub requests: Vec<str> }
+
+/// `recorded` is JSON with the answers for each path.
+pub fn recorded_server(recorded: str) -> std.sync.Mutex<Recorded> {
+    std.sync.Mutex.new(Recorded { left: std.json.decode<std.Map<str, Vec<RecordedAnswer>>>(recorded) ?? std.Map.new(), requests: [] })
+}
+
+/// The first request for a path gets its first answer, and the last one stays. None for an unknown path.
+pub fn Recorded.answer(mut r: Recorded, path: str, move request: str) -> Option<RecordedAnswer> {
+    r.requests.push(request)
+    let left = r.left.get(path) ?? []
+    if left.len() > 1 { let _ = r.left.put(path.clone(), left[1..].to_vec()) }
+    left.get_cloned(0)
+}

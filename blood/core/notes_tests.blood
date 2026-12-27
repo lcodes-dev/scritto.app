@@ -2,7 +2,7 @@
 namespace core
 
 /// The document as Go writes it, with the names of every object in order.
-priv fn sorted_document(node: std.json.Value) -> std.json.Value {
+fn sorted_document(node: std.json.Value) -> std.json.Value {
     if node is .List { items } {
         let sorted = std.buf.new<std.json.Value>()
         for i in 0..items.len() { sorted.push(sorted_document(items.get(i))) }

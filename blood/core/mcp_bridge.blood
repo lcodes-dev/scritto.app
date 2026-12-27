@@ -1,0 +1,36 @@
+/// How scritto-mcp (the package `scrittomcp`) passes a message of Claude Code or Codex on to Scritto's local MCP server, with
+/// the key Scritto keeps for it. From go/core/mcp_bridge.go.
+namespace core
+
+priv const NOT_REACHABLE: str = "Scritto isn't open, or Claude Code and Codex are switched off in Scritto's Connections."
+
+/// How scritto-mcp asks: Scritto listens on this computer, without TLS.
+pub const SCRITTO_ON_THIS_COMPUTER: http.ClientFetchConfig = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
+
+/// Where the MCP server's port and key are kept for scritto-mcp to read; "" without a home folder.
+pub fn mcp_key_file() -> str needs { std.sys.Env } {
+    let folder = support_folder()
+    if folder == "" { "" } else { "$folder/${if std.os.macos() { "Scritto" } else { "scritto" }}/mcp.json" }
+}
+
+/// Scritto's answer, or an error when it can't be reached; "" for a notification.
+pub fn ask_scritto(message: str, key_file: str, mut session: str) -> str needs { std.sys.Fs, http.Call } {
+    answer_of_scritto(message, key_file, mut session) ?? not_reachable_answer(message)
+}
+
+/// "" for a notification, and None when Scritto can't be reached. Keeps the session it gives, to send back with every message.
+priv fn answer_of_scritto(message: str, key_file: str, mut session: str) -> Option<str> needs { std.sys.Fs, http.Call } {
+    let address = try { std.json.decode<McpAddress>(std.sys.Fs.read_text(key_file)?)? } catch { _ => return .None }
+    let headers: Vec<(str, str)> = [("Authorization", "Bearer ${address.key}")]
+    if session != "" { headers.push(("Mcp-Session-Id", session.clone())) }
+    let answer = web_answer(http.ClientRequest.new(.Post, "http://127.0.0.1:${address.port}/mcp").with_json_body(message), headers)?
+    if answer.status != 200 && answer.status != 202 { return .None }
+    if answer.header("Mcp-Session-Id") is .Some(given) { session = given.clone() }
+    .Some(mailmessage.trimmed(std.text.from_utf8_lossy(answer.bytes())))
+}
+
+/// An error that a request can show; nothing for a notification.
+priv fn not_reachable_answer(message: str) -> str {
+    let id = try { std.json.Value.parse(message)?.get("id")? } catch { _ => return "" }
+    error_answer(id, -32000, NOT_REACHABLE).encode()
+}

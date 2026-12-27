@@ -299,6 +299,26 @@ Different from the Go app on purpose:
 - The bundle model. The Go version takes about 50 ms a message, which is the number to match.
 - Done when all core tests are ported and passing, and the comparison tool finds no differences.
 
+**State.** All but the bundle model is in `core` and `caldav`, with the Go tests ported and the same answers as the Go code.
+`work_in_background` keeps calendars and connections in step and serves Claude Code and Codex. `scritto-mcp` is the package
+`scrittomcp`; build it with `blood build scrittomcp.main -o scritto-mcp` and install it next to the app.
+
+What the window has to provide:
+
+- `SignInPages`: opens the sign-in page in the browser, and shows the code that GitHub asks for.
+- `Keychain`, from `ui.desktop.CredentialHost`; `Secrets.Sealed` keeps the other secrets in one file under its key.
+- A web client that follows redirects (GitHub answers 301 for a renamed repository) and with `allow_private_ips`, for a calendar
+  or Jira server in the person's own network.
+- `InstalledPrograms.Live(std.sys.Env.vars())`, `AiAppServer.Live`, and
+  `McpPlace { key_file: mcp_key_file(), connects_installed_apps: true }` for the profile the person uses.
+- After every change, `AiAppServer.take_drafts_to_show()`: emails that an app wrote and that have to open.
+
+Only on the Mac: `core/build_settings.blood` needs the ids from `.env.local` and the licence key, and signing in to Google,
+Microsoft, Todoist, GitHub, Linear and iCloud has only been tried on test servers.
+
+Different from the Go app on purpose: iCalendar and XML can't nest without end, and huge durations and endless repeat rules
+stop; the page a sign-in comes back to answers one connection at a time; a sign-in that a calendar server refuses has one text.
+
 ### Phase 4: the window
 
 - Shared controls and theme first, then pages in this order: Overview, Inbox, conversation, composer,

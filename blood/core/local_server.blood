@@ -1,0 +1,44 @@
+/// The little HTTP servers on this computer: the one a sign-in comes back to and the one Claude Code and Codex use.
+namespace core
+
+priv const LONGEST_LINE: u64 = 64 * 1024
+
+struct LocalRequest {
+    method: str
+    path: str
+    /// What follows the "?".
+    query: str
+    /// With their names in lower case.
+    headers: Vec<(str, str)>
+}
+
+fn listen_on_this_computer(port: u16) -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, port), std.sys.ListenOptions {})?
+}
+
+/// Reads up to the body.
+fn read_local_request(mut c: connection.Connection) -> LocalRequest needs { connection.Traffic } fails { connection.Error } {
+    let words = mailmessage.words(std.text.from_utf8_lossy(c.read_line(LONGEST_LINE)?))
+    let target = words.get_cloned(1) ?? ""
+    let (path, query) = try { let parts = std.text.split_once(target, "?")?; (parts.before.clone(), parts.after.clone()) } catch { _ => (target, "") }
+    let headers: Vec<(str, str)> = []
+    loop {
+        let line = std.text.from_utf8_lossy(c.read_line(LONGEST_LINE)?)
+        if line == "" { break }
+        try { let parts = std.text.split_once(line, ":")?; headers.push((parts.before.lower(), mailmessage.trimmed(parts.after))) } catch { _ => () }
+    }
+    LocalRequest { method: words.get_cloned(0) ?? "", path, query, headers }
+}
+
+/// "" when it isn't there.
+fn LocalRequest.header(request: LocalRequest, name: str) -> str {
+    for (each, value) in request.headers { if each == name { return value.clone() } }
+    ""
+}
+
+/// `status` such as "404 Not Found".
+fn write_local_answer(mut c: connection.Connection, status: str, headers: [(str, str)], body: str) needs { connection.Traffic } fails { connection.Error } {
+    let head = "HTTP/1.1 $status\r\nContent-Length: ${body.len}\r\nConnection: close\r\n"
+    for (name, value) in headers { head = "$head$name: $value\r\n" }
+    c.write("$head\r\n$body")?
+}

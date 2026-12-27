@@ -1,7 +1,7 @@
 namespace core
 
 test "a conversation that comes back from Later is announced" {
-    provide { ServersComputer, http.Client.Stub(.empty()), TokenRenewals.Live, TestCalendars, MadeUpWeb([]), MadeUpDomains([]) } {
+    provide { ServersComputer, http.Client.Stub(.empty()), TokenRenewals.Live, TestCalendars, MadeUpWeb([]), MadeUpDomains([]), AiAppServer.Live, InstalledPrograms.Live([]) } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.db.run("UPDATE accounts SET sync_paused = 1", [])?
@@ -10,7 +10,7 @@ test "a conversation that comes back from Later is announced" {
             let profile = mail.profile()
             let seen = News.latest(.Changes)
             scope {
-                let working = fork { work_in_background(profile) }
+                let working = fork { work_in_background(profile, McpPlace {}) }
                 defer working.cancel()
                 assert News.wait_past(.Changes, seen, 10 * connection.SECOND) == seen + 1
             }
@@ -45,7 +45,7 @@ test "a changed event and a ticked task go to their servers soon" {
 test "the layers of the real app fit together" {
     provide {
         std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, Secrets.InMemory, KeptEmails.InMemory
-        mailmessage.Boundaries.Random, http.DnsLookup, http.ClientFetch(PUBLIC_INTERNET), PublicWeb.Live, DomainRecords.Live
+        mailmessage.Boundaries.Random, http.DnsLookup, http.ClientFetch(PUBLIC_INTERNET), PublicWeb.Live, DomainRecords.Live, AiAppServer.Live, InstalledPrograms.Live([])
     } {
         // The person's own servers are asked by a client that only uses secure connections.
         provide { http.ClientFetch(http.ClientFetchConfig {}), AccessTokens.Live, TokenRenewals.Live, caldav.WebDav.Live } {
@@ -55,7 +55,7 @@ test "the layers of the real app fit together" {
             mail.db.run("DELETE FROM accounts", [])?
             let profile = mail.profile()
             scope {
-                let working = fork { work_in_background(profile) }
+                let working = fork { work_in_background(profile, McpPlace {}) }
                 defer working.cancel()
                 std.tasks.sleep(std.time.millis(100))?
             }

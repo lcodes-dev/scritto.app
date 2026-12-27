@@ -1,0 +1,22 @@
+namespace core
+
+test "settings start as the app comes and keep what the person chose" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        for info in SETTINGS { assert is_setting_on(db, info.name)? == info.is_on_at_first }
+        switch_setting(db, "mcp", true)?
+        let key = read_setting(db, "mcp_key")?
+        assert key.is_some()
+        switch_setting(db, "mcp", false)?
+        switch_setting(db, "mcp", true)?
+        // A new key each time, so that one that got out stops working.
+        assert read_setting(db, "mcp_key")? != key
+        choose_look(db, "sage", "dark")?
+        let was_refused = try { choose_look(db, "sepia", "dark")?; false } catch { Problem { .. } => true, _ => ? }
+        assert was_refused
+        let screen = read_settings_screen(db)?
+        assert screen.theme == "sage" && screen.appearance == "dark"
+        assert unused_colour(db, "todo_lists")? == COLOURS[0]
+    }
+}

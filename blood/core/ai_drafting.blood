@@ -1,0 +1,116 @@
+/// Draft reply: Claude Code or Codex, run once without a window, reads the conversation and writes the reply through
+/// Scritto's MCP tools. From go/core/ai_drafting.go.
+namespace core
+
+priv const LONGEST_REPLY_DRAFT: u64 = 180
+/// The bits of a file's mode that let someone run it.
+priv const ANYONE_MAY_RUN: u16 = 0o111
+
+/// The programs the person installed, found with the PATH of their own shell. The first question starts that shell, so ask
+/// in the background.
+pub shareable service InstalledPrograms {
+    /// Where the program is.
+    fn find(name: str) -> Option<str>
+    /// Runs a program and its arguments in the folder for temporary files, for at most `seconds`.
+    fn run(words: Vec<str>, seconds: u64) -> std.sys.Output fails { std.sys.IoError, std.sys.Nonzero }
+    /// A variable of the app's environment, "" when it isn't set.
+    fn variable(name: str) -> str
+}
+
+priv fn unknown_path() -> std.sync.Mutex<str> { std.sync.Mutex.new("") }
+
+/// `variables` is the app's environment: `std.sys.Env.vars()`.
+pub layer InstalledPrograms.Live(variables: Vec<(str, str)>): InstalledPrograms needs { std.sys.Fs, std.sys.Process } {
+    let path: std.sync.Mutex<str> = unknown_path()
+
+    fn find(name: str) -> Option<str> {
+        for folder in known_path(path, variables).split(":") {
+            let stat = std.sys.Fs.stat("$folder/$name") ?? continue
+            if stat.kind == .File && stat.mode & ANYONE_MAY_RUN != 0 { return .Some("$folder/$name") }
+        }
+        .None
+    }
+
+    fn run(words: Vec<str>, seconds: u64) -> std.sys.Output fails { std.sys.IoError, std.sys.Nonzero } {
+        let command = std.sys.argv_command(words)
+        let environment = ["$name=$value" for (name, value) in variables if name != "PATH"]
+        environment.push("PATH=${known_path(path, variables)}")
+        command.env = .Some(environment)
+        command.cwd = value_of(variables, "TMPDIR") ?? "/tmp"
+        command.stdout = .Capture
+        command.stderr = .Capture
+        command.timeout_ns = seconds * connection.SECOND
+        std.sys.Process.run(command)?
+    }
+
+    fn variable(name: str) -> str { value_of(variables, name) ?? "" }
+}
+
+priv fn value_of(variables: [(str, str)], name: str) -> Option<str> {
+    for (each, value) in variables { if each == name && value != "" { return .Some(value.clone()) } }
+    .None
+}
+
+priv fn known_path(known: std.sync.Mutex<str>, variables: [(str, str)]) -> str needs { std.sys.Process } {
+    known.with { mut p => if p == "" { p = shell_path(variables) }; p.clone() }
+}
+
+/// An app opened from the Dock or Finder gets a short PATH without the folders that claude and codex are installed in
+/// (~/.local/bin, /opt/homebrew/bin...), so they are looked for with the PATH that the person's own shell sets up, then in the
+/// usual folders.
+priv fn shell_path(variables: [(str, str)]) -> str needs { std.sys.Process } {
+    let home = value_of(variables, "HOME") ?? ""
+    let all = "${login_shell_path(value_of(variables, "SHELL") ?? "/bin/zsh")}:${value_of(variables, "PATH") ?? ""}:$home/.local/bin:$home/.claude/local:$home/.npm-global/bin:$home/.bun/bin:/opt/homebrew/bin:/usr/local/bin"
+    let folders: Vec<str> = []
+    for folder in all.split(":") { if folder != "" && !folders.contains(folder) { folders.push(folder.clone()) } }
+    std.text.join(folders, ":")
+}
+
+/// The PATH an interactive login shell has, where people set it up.
+priv fn login_shell_path(shell: str) -> str needs { std.sys.Process } {
+    let mark = "__scritto_path__"
+    let command = std.sys.argv_command([shell.clone(), "-ilc", "printf '\\n$mark%s\\n' \"$$PATH\""])
+    command.stdout = .Capture
+    command.timeout_ns = 10 * connection.SECOND
+    let written = try { std.sys.Process.run_status(command)?.stdout.clone() } catch { std.sys.IoError { .. } => "" }
+    for line in written.split("\n") { if line.starts_with(mark) { return mailmessage.trimmed(line[mark.len..]) } }
+    ""
+}
+
+/// Claude Code or Codex, the one used last first, when it is installed and may draft for this conversation's account; "" for
+/// neither. Ask in the background.
+pub fn ai_app_to_draft_reply(db: native.Database, conversation: str) -> str needs { native.Sqlite, InstalledPrograms } fails { native.SqlError } {
+    if !is_setting_on(db, "mcp")? { return "" }
+    let account = db.text("SELECT account_id FROM messages WHERE conversation_id = ?1 LIMIT 1", [.Text(conversation.clone())])?
+    if !accounts_that_allow(db, .Read)?.contains(account) || !accounts_that_allow(db, .Draft)?.contains(account) { return "" }
+    let used_last = db.texts("SELECT name FROM ai_apps ORDER BY last_used_at DESC LIMIT 1", [])?.get_cloned(0) ?? ""
+    let apps = if app_label(used_last) == "Codex" { ["Codex", "Claude Code"] } else { ["Claude Code", "Codex"] }
+    for app in apps { if InstalledPrograms.find(program_of(app)).is_some() { return app.clone() } }
+    ""
+}
+
+priv fn program_of(app_name: str) -> str { if app_name == "Codex" { "codex" } else { "claude" } }
+
+/// Runs the app until it has drafted the reply through Scritto's tools, which puts the draft in the reply box.
+pub fn draft_reply_with_ai_app(conversation: str, app_name: str) needs { InstalledPrograms } fails { Problem } {
+    let program = InstalledPrograms.find(program_of(app_name)) ?? fail Problem { text: "$app_name isn't installed any more." }
+    let prompt = "The person asked for a draft of their reply to an email in Scritto. Use the scritto tools: read conversation $conversation with read_conversation, then draft the reply with write_reply. Write it as the person, short, in the language and tone of the conversation, and say what was done if the to-dos or notes show it. Do nothing else."
+    let words: Vec<str> = if app_name == "Codex" { [program, "exec", "--ephemeral", "--skip-git-repo-check"] } else {
+        [program, "-p", prompt.clone(), "--allowedTools", "mcp__scritto__read_conversation,mcp__scritto__read_note,mcp__scritto__write_reply"]
+    }
+    if app_name == "Codex" {
+        // Without a person to ask, Codex would cancel the calls to Scritto's tools.
+        for tool in ["read_conversation", "read_note", "write_reply"] { words.append_move(["-c", "mcp_servers.scritto.tools.$tool.approval_mode=\"approve\""]) }
+        words.push(prompt)
+    }
+    try { let _ = InstalledPrograms.run(words, LONGEST_REPLY_DRAFT)? } catch {
+        std.sys.Nonzero { output, .. } if output.timed_out => fail Problem { text: "$app_name took too long to draft the reply." }
+        std.sys.Nonzero { output, .. } => fail Problem { text: "$app_name couldn't draft the reply: ${last_line("${output.stdout}\n${output.stderr}")}" }
+        std.sys.IoError { .. } => fail Problem { text: "$app_name couldn't be started." }
+    }
+}
+
+priv fn last_line(text: str) -> str {
+    let lines = text_lines(mailmessage.trimmed(text))
+    if lines.is_empty() { "it said nothing" } else { lines[lines.len() - 1].clone() }
+}

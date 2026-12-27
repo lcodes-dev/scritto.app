@@ -1,0 +1,185 @@
+namespace core
+
+test "Claude Code and Codex get and leave what they do in the Go app" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, AiAppServer.Live } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let db = sample_mailbox(folder)?
+        defer db.close()
+        let now = thursday_morning()
+        let profile = Profile { db, vault: folder.join("messages")?, here: now.zone.clone() }
+        let report = answers.Report {}
+        for c in answers.read("core/ai_apps")? {
+            match c.ask[0] {
+                "change" => db.script(c.ask[1])?
+                "email" => write_file("${profile.vault}/${c.ask[1]}", c.ask[2])?
+                "permit" => set_ai_permission(db, c.ask[1], if c.ask[2] == "read" { .Read } else if c.ask[2] == "draft" { .Draft } else { .Plan }, c.ask[3] == "true")?
+                "same" => set_same_ai_permissions_for_every_account(db, c.ask[1] == "true")?
+                "saved" => report.compare(c, [std.text.join(db.texts(c.ask[1], [])?, "\n")])
+                "tools" => report.compare(c, [sorted_document(allowed_tools(db)?).encode()])
+                "screen" => {
+                    let screen = read_claude_code_and_codex_screen(db, now)?
+                    for i in 0..screen.apps.len() { screen.apps[i].setup_command = "" }
+                    report.compare(c, [std.json.encode(screen)])
+                }
+                _ => {
+                    let asked = json_fields([("name", .Str { value: c.ask[1].clone() }), ("arguments", std.json.Value.parse(c.ask[2])?)])
+                    let (text, is_error) = try { (call_tool(profile, "Claude Code", asked, now)?, "false") } catch { Problem { text } => (text, "true"), _ => ? }
+                    report.compare(c, [if text.starts_with("Written, as note ") { first_characters(text, 16) } else { text }, is_error])
+                }
+            }
+        }
+        report.check()?
+        assert AiAppServer.take_drafts_to_show().len() == 1
+        assert AiAppServer.take_drafts_to_show().is_empty()
+    }
+}
+
+/// What serving Claude Code and Codex takes, without the programs of this computer.
+bundle AiComputer = { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, AiAppServer.Live }
+
+priv const TEST_PORT: u16 = 47923
+
+/// Claude Code with its scritto-mcp.
+struct TestBridge { key_file: str, session: str = "" }
+
+priv fn TestBridge.ask(mut bridge: TestBridge, method: str, params: str) -> std.json.Value needs { std.sys.Fs, http.Call } fails { std.json.Bad } {
+    std.json.Value.parse(ask_scritto("{\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"$method\", \"params\": $params}", bridge.key_file, mut bridge.session))?
+}
+
+priv fn TestBridge.tools(mut bridge: TestBridge) -> str needs { std.sys.Fs, http.Call } fails { std.json.Bad } {
+    std.text.join([json_text(tool, "name") for tool in json_list(bridge.ask("tools/list", "{}")?, "result.tools")], ",")
+}
+
+/// What the tool says, with "error: " before a refusal.
+priv fn TestBridge.call(mut bridge: TestBridge, tool: str, arguments: str) -> str needs { std.sys.Fs, http.Call } fails { std.json.Bad } {
+    let answer = bridge.ask("tools/call", "{\"name\": \"$tool\", \"arguments\": $arguments}")?
+    "${if json_is_true(answer, "result.isError") { "error: " } else { "" }}${json_text(answer, "result.content.0.text")}"
+}
+
+/// The status of a request with this key.
+priv fn status_with_key(key: str, path: str, origin: str) -> i64 needs { http.Call } {
+    let answer = web_answer(http.ClientRequest.new(.Post, "http://127.0.0.1:$TEST_PORT$path").with_json_body("{}"), [("Authorization", "Bearer $key"), ("Origin", origin.clone())])
+    match answer { .Some(a) => a.status.to_i64(), .None => 0 }
+}
+
+test "Claude Code does only what each account allows, and never sends" {
+    provide { AiComputer, InstalledPrograms.Live([]), http.DnsLookup, http.ClientFetch(SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let db = sample_mailbox(folder)?
+        defer db.close()
+        let profile = Profile { db, vault: folder.join("messages")?, here: Zone.utc() }
+        switch_setting(db, "mcp", true)?
+        set_same_ai_permissions_for_every_account(db, true)?
+        let account = db.text("SELECT id FROM accounts ORDER BY created_at LIMIT 1", [])?
+        let key_file = folder.join("settings/mcp.json")?
+        let bridge = TestBridge { key_file: key_file.clone() }
+        scope {
+            let serving = fork { keep_mcp_server_running(profile, McpPlace { port: TEST_PORT, key_file: key_file.clone() }) }
+            defer serving.cancel()
+            assert wait_until { => AiAppServer.state().listening_since.is_some() }
+            assert std.sys.Fs.stat(key_file)?.mode & 0o777 == 0o600
+            let key = mcp_key(db)
+            assert status_with_key("wrong key", "/mcp", "") == 401
+            assert status_with_key(key, "/mcp", "https://example.com") == 403
+            assert status_with_key(key, "/other", "") == 404
+            // Not a request, so there is nothing to answer.
+            assert status_with_key(key, "/mcp", "http://localhost:3000") == 202
+
+            let introduction = bridge.ask("initialize", r#"{"protocolVersion": "2025-06-18", "clientInfo": {"name": "claude-code"}}"#)?
+            assert json_text(introduction, "result.serverInfo.name") == "Scritto"
+            assert json_text(introduction, "id") == "7"
+            // Reading and drafting are allowed until the person says otherwise.
+            assert bridge.tools()? == "search_mail,read_conversation,write_reply,write_email"
+            set_ai_permission(db, account, .Read, false)?
+            set_ai_permission(db, account, .Draft, false)?
+            assert bridge.tools()? == ""
+            set_ai_permission(db, account, .Read, true)?
+            let found = bridge.call("search_mail", r#"{"query": "the"}"#)?
+            assert found.starts_with("conversation_id ")
+            let conversation = mailmessage.words(found).get(1)?
+            let email = db.text("SELECT raw_message_file FROM messages WHERE conversation_id = ?1 ORDER BY received_at DESC LIMIT 1", [.Text(conversation.clone())])?
+            write_file("${profile.vault}/$email", "From: Anna Ferri <anna@example.com>\r\nSubject: Lunch\r\n\r\nWill you come?\r\n")?
+            let reply = "{\"conversation_id\": \"$conversation\", \"text\": \"Count me in!\"}"
+            assert bridge.call("write_reply", reply)? == "error: The person switched this off in Scritto."
+
+            set_ai_permission(db, account, .Draft, true)?
+            assert !bridge.call("write_reply", reply)?.starts_with("error")
+            assert db.text("SELECT suggested_text || ' ' || suggested_by FROM drafts WHERE suggested_by != ''", [])? == "Count me in! Claude Code"
+            let screen = read_claude_code_and_codex_screen(db, profile.now())?
+            assert screen.on_since_label.starts_with("on since ")
+            assert screen.apps[0].detail.ends_with(" · 1 action today")
+            assert screen.apps[1].detail == "Not set up yet"
+            let drafted = screen.activity[0].rows[0]
+            assert drafted.still_exists && drafted.detail.starts_with("Claude Code · ")
+            undo_ai_activity(db, drafted.activity_id, profile.now())?
+            assert db.int("SELECT count(*) FROM drafts WHERE suggested_by != ''", [])? == 0
+            assert read_claude_code_and_codex_screen(db, profile.now())?.activity[0].rows[0].is_undone
+
+            disconnect_ai_apps(db)?
+            News.announce_by_person()
+            assert wait_until { => AiAppServer.state().listening_since.is_none() }
+            assert !std.sys.Fs.exists(key_file)?
+            assert json_text(bridge.ask("tools/list", "{}")?, "error.message").starts_with("Scritto isn't open")
+            assert read_claude_code_and_codex_screen(db, profile.now())?.apps[0].detail == "Not set up yet"
+        }
+    }
+}
+
+test "the page says when another app has the port" {
+    provide { AiComputer, InstalledPrograms.Live([]), http.DnsLookup, http.ClientFetch(SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
+        let db = new_test_database()?
+        defer db.close()
+        switch_setting(db, "mcp", true)?
+        let taken = listen_on_this_computer(0)?
+        defer std.sys.Net.close_quiet(move taken)
+        let port = std.sys.Net.local_port(taken)?
+        scope {
+            let serving = fork { keep_mcp_server_running(Profile { db, vault: "", here: Zone.utc() }, McpPlace { port }) }
+            defer serving.cancel()
+            assert wait_until { => AiAppServer.state().problem != "" }
+            assert read_claude_code_and_codex_screen(db, thursday_morning())?.server_problem.starts_with("Another app uses port $port")
+        }
+    }
+}
+
+/// A program that writes down what it was asked, then does `then`.
+priv fn made_up_program(folder: std.r#test.TempDir, name: str, then: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let file = folder.join("bin/$name")?
+    write_file(file, "#!/bin/sh\necho \"$$@\" >> \"$$HOME/asked\"\n$then\n")?
+    let _ = std.sys.Process.run(std.sys.argv_command(["chmod", "+x", file]))?
+}
+
+test "installed programs are connected once, and one of them drafts the reply" {
+    provide { std.sys.Host, native.Sqlite } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let home = folder.path().clone()
+        // Knows the servers it was given.
+        made_up_program(folder, "claude", "case \"$$2\" in add) echo \"$$7\" > \"$$HOME/added\";; get) cat \"$$HOME/added\";; esac")?
+        made_up_program(folder, "codex", "echo 'no credits left'; exit 1")?
+        provide { InstalledPrograms.Live([("HOME", home.clone()), ("PATH", "$home/bin:/bin:/usr/bin"), ("SHELL", "/bin/false")]) } {
+            connect_installed_apps()
+            assert std.sys.Fs.read_text("$home/added")? == "${mcp_bridge_path()}\n"
+            assert std.sys.Fs.read_text("$home/.codex/config.toml")?.contains("[mcp_servers.scritto]")
+            connect_installed_apps()
+            let asked = std.sys.Fs.read_text("$home/asked")?.split("\n")
+            assert asked.filter({ line => line.starts_with("mcp add") }).len() == 1
+            assert asked.filter({ line => line.starts_with("mcp get") }).len() == 2
+
+            let db = sample_mailbox(folder)?
+            defer db.close()
+            let conversation = db.text("SELECT id FROM conversations LIMIT 1", [])?
+            assert ai_app_to_draft_reply(db, conversation)? == ""
+            save_setting(db, "mcp", "on")?
+            assert ai_app_to_draft_reply(db, conversation)? == "Claude Code"
+            record_app_used(db, "codex-mcp-client", thursday_morning())?
+            assert ai_app_to_draft_reply(db, conversation)? == "Codex"
+            draft_reply_with_ai_app(conversation, "Claude Code")?
+            assert std.sys.Fs.read_text("$home/asked")?.contains("read conversation $conversation with read_conversation")
+            let problem = try { draft_reply_with_ai_app(conversation, "Codex")?; "" } catch { Problem { text } => text }
+            assert problem == "Codex couldn't draft the reply: no credits left"
+        }
+    }
+}
