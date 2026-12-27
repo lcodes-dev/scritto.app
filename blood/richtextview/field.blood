@@ -117,13 +117,13 @@ pub fn Field.answer(mut f: Field, mut sh: ui.Window, mut copied: Copied) -> Answ
     let out = Answer {}
     let had = f.waiting.len() > 0
     let before = f.editor.version
-    if had && f.is_stale { f.lay_out(sh) }
+    if had && f.is_stale { f.lay_out(mut sh) }
     let moves = false
     for act in move std.mem.take(mut f.waiting) {
         if act is .Press { .. } | .Drag { .. } | .Key { .. } | .Text { .. } | .Compose { .. } { moves = true }
         f.do(move act, mut sh, mut copied, mut out)
         // The next act may need the places of this one's text.
-        f.lay_out(sh)
+        f.lay_out(mut sh)
     }
     out.changed = f.editor.version != before
     if moves || f.moved_at == 0 { f.moved_at = now }
@@ -131,7 +131,7 @@ pub fn Field.answer(mut f: Field, mut sh: ui.Window, mut copied: Copied) -> Answ
     if blinked_off != f.is_blinked_off { out.redraw = true }
     f.is_blinked_off = blinked_off
     if had || f.is_stale || f.editor.version != f.drawn_version {
-        f.lay_out(sh)
+        f.lay_out(mut sh)
         if moves || out.changed {
             f.show_caret()
             f.is_caret_lost = true
@@ -157,7 +157,12 @@ pub fn Field.follow_caret<Msg>(mut f: Field, scene: ui.Scene<Msg>, mut sh: ui.Wi
     .Some(.Wheel { x: pane.x + 1.0, y: pane.y + 1.0, dy })
 }
 
-priv fn Field.lay_out(mut f: Field, sh: ui.Window) needs { ui.WindowHost } {
+priv fn Field.lay_out(mut f: Field, mut sh: ui.Window) needs { ui.WindowHost } {
+    // Pictures go to the window once, which also tells their size.
+    while f.images.len() < f.editor.pictures.len() {
+        let n = f.images.len()
+        f.images.push(uploaded(mut f.editor.pictures[n], mut sh))
+    }
     provide { InWindow(sh, f.look.faces) } { f.layout.update(f.editor, f.width) }
 }
 
@@ -197,11 +202,6 @@ priv fn Field.measure(mut f: Field, mut sh: ui.Window) needs { ui.WindowHost } {
     for b in f.layout.blocks { for p in b.pieces { fit_for(mut f.fits, p.font, f.look.faces, sh) } }
     let base = f.look.sizes.font(richtext.Style {}, richtext.Marks {})
     fit_for(mut f.fits, base, f.look.faces, sh)
-    // Pictures go to the window once.
-    while f.images.len() < f.editor.pictures.len() {
-        let n = f.images.len()
-        f.images.push(uploaded(mut f.editor.pictures[n], mut sh))
-    }
     f.drawn_version = f.editor.version
     f.is_stale = false
 }
