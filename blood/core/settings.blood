@@ -1,0 +1,106 @@
+/// The person's choices: switches, the look, and the Settings page. From go/core/settings.go.
+namespace core
+
+struct SettingInfo {
+    name: str
+    title: str
+    /// What it allows.
+    detail: str
+    /// On until the person switches it off.
+    is_on_at_first: bool
+}
+
+const SETTINGS: [SettingInfo; 8] = [
+    SettingInfo { name: "notifications", title: "Notifications", detail: "New mail in your inbox, reminders, to-dos and events that are due", is_on_at_first: true }
+    SettingInfo { name: "hold_new_senders", title: "Hold mail from new senders for review", detail: "Allow or block first-time senders before they reach the inbox", is_on_at_first: true }
+    SettingInfo { name: "mcp", title: "On this computer", detail: "Claude Code and Codex can use Scritto, as far as allowed for each account", is_on_at_first: false }
+    SettingInfo { name: "ai_read_plans", title: "Read to-dos and notes", detail: "Shared across all accounts, with the calendar", is_on_at_first: false }
+    SettingInfo { name: "calendar_todos", title: "To-dos with a date", detail: "Shown in the calendar on their day", is_on_at_first: true }
+    SettingInfo { name: "calendar_reminders", title: "Reminders", detail: "Shown in the calendar at their time", is_on_at_first: true }
+    SettingInfo { name: "meeting_notes_on_join", title: "Take notes for every call I join", detail: "Join opens a note for the call, without asking first", is_on_at_first: false }
+    SettingInfo { name: "find_meetings_in_mail", title: "Find meetings in mail", detail: "Invitations in emails show in Calendar and on Today, to add with one press", is_on_at_first: true }
+]
+
+/// The looks the app comes in; it starts with the first.
+pub const THEMES: [str; 6] = ["paper", "night", "sage", "harbour", "clay", "lilac"]
+/// The app's icons in the Dock or app list. It starts with the first: the theme's own, light or dark.
+pub const APP_ICONS: [str; 4] = ["theme", "paper", "plum", "green"]
+/// "auto" follows the system.
+pub const APPEARANCES: [str; 3] = ["auto", "light", "dark"]
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SettingsScreen {
+    pub switches: Vec<SettingSwitch>
+    /// Blocked addresses, and "@domain" for blocked domains.
+    pub blocked_senders: Vec<str>
+    pub rule_count: i64
+    /// What the on-device model that sorts newsletters and notifications is doing.
+    pub bundle_model_status: str
+    pub theme: str
+    pub appearance: str
+    pub app_icon: str
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SettingSwitch { pub setting: str, pub name: str, pub detail: str, pub is_on: bool }
+
+fn read_settings_screen(db: native.Database) -> SettingsScreen needs { native.Sqlite } fails { native.SqlError } {
+    let theme = read_setting(db, "theme")? ?? ""
+    SettingsScreen {
+        switches: [SettingSwitch { setting: s.name.clone(), name: s.title.clone(), detail: s.detail.clone(), is_on: is_setting_on(db, s.name)? } for s in SETTINGS]
+        blocked_senders: db.texts("SELECT sender_or_domain FROM sender_decisions WHERE decision = 'blocked' ORDER BY sender_or_domain", [])?
+        rule_count: db.int("SELECT count(*) FROM rules", [])?
+        bundle_model_status: ""
+        theme: if has_text(THEMES, theme) { theme } else { THEMES[0].clone() }
+        appearance: read_setting(db, "appearance")? ?? APPEARANCES[0].clone()
+        app_icon: read_setting(db, "app_icon")? ?? APP_ICONS[0].clone()
+    }
+}
+
+fn is_setting_on(db: native.Database, name: str) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    match read_setting(db, name)? {
+        .Some(value) => value == "on"
+        .None => std.slice.any(SETTINGS) { s => s.name == name && s.is_on_at_first }
+    }
+}
+
+/// Switching the MCP server on gives it a new key, so an old one stops working.
+fn switch_setting(db: native.Database, name: str, is_on: bool) needs { native.Sqlite, std.sys.Random } fails { native.SqlError, std.os.Errno, Problem } {
+    if !std.slice.any(SETTINGS, { s => s.name == name }) { fail Problem { text: "There is no setting called $name." } }
+    save_setting(db, name, if is_on { "on" } else { "off" })?
+    if name == "mcp" && is_on { save_setting(db, "mcp_key", std.enc.base64_str(std.sys.Random.bytes(24)?, .UrlNoPad))? }
+}
+
+fn choose_look(db: native.Database, theme: str, appearance: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
+    if !has_text(THEMES, theme) { fail Problem { text: "There is no theme called $theme." } }
+    if !has_text(APPEARANCES, appearance) { fail Problem { text: "There is no appearance called $appearance." } }
+    save_setting(db, "theme", theme)?
+    save_setting(db, "appearance", appearance)?
+}
+
+fn choose_app_icon(db: native.Database, icon: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
+    if !has_text(APP_ICONS, icon) { fail Problem { text: "There is no app icon called $icon." } }
+    save_setting(db, "app_icon", icon)?
+}
+
+fn has_text(all: [str], text: str) -> bool { std.slice.any(all) { t => t == text } }
+
+fn read_setting(db: native.Database, name: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
+    match db.first("SELECT value FROM settings WHERE name = ?1", [.Text(name.clone())])? { .Some(row) => row.optional_text(0), .None => .None }
+}
+
+fn save_setting(db: native.Database, name: str, value: str) needs { native.Sqlite } fails { native.SqlError } {
+    let _ = db.run("INSERT INTO settings (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = ?2", [.Text(name.clone()), .Text(value.clone())])?
+}
+
+/// The colours lists and calendars can have, in the order new ones get them.
+pub const COLOURS: [str; 6] = ["#2f6bff", "#16a34a", "#e08a00", "#8e4ec6", "#e5484d", "#0c8599"]
+
+/// The first colour no row of the table has yet; once all are taken, they go round again.
+fn unused_colour(db: native.Database, table: str) -> str needs { native.Sqlite } fails { native.SqlError } {
+    let used = db.texts("SELECT lower(colour) FROM $table", [])?
+    for colour in COLOURS { if !std.slice.any(used, { u => u.starts_with(colour) }) { return colour.clone() } }
+    COLOURS[used.len() % COLOURS.len()].clone()
+}

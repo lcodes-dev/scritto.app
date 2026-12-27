@@ -1,0 +1,19 @@
+namespace core
+
+test "meetings are found and notes are tidied as in the Go app" {
+    provide { std.sys.Host } {
+        let r = answers.Report {}
+        for c in answers.read("core/meetings")? {
+            let meeting = find_meeting(["Room 4", c.ask[0].clone()]) ?? Meeting { address: "", service: "" }
+            let parts = ["${p.text}|${p.address}" for p in tidy_event_notes(c.ask[0])]
+            r.compare(c, [meeting.address, meeting.service, std.text.join(parts, "|"), short_address(c.ask[0][6..].clone())])
+        }
+        r.check()?
+    }
+}
+
+// The Go app stops with an error on the first, and loses the label's first letter on the second.
+test "notes may start with a link" {
+    assert tidy_event_notes("<https://zoom.us/j/1>") == [NotePart { text: "zoom.us/j/1", address: "https://zoom.us/j/1" }]
+    assert tidy_event_notes("Join<https://zoom.us/j/1>") == [NotePart { text: "Join", address: "https://zoom.us/j/1" }]
+}
