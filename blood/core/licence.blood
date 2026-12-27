@@ -1,0 +1,144 @@
+/// Scritto opens for 7 days of trial, then needs a licence. Licences are sold on Creem, which gives the buyer a licence key.
+/// Scritto's licence server, which holds the Creem key that can't ship in the app, turns that key, or a request for the
+/// trial, into a licence code for this computer, which is then checked here without any server.
+///
+/// A code is what it allows and an Ed25519 signature of it: "<text in base64url>.<signature in base64url>". The text is
+/// JSON {"for", "computer"?, "until"?}; plain text (codes made by hand) is for any computer, for ever.
+/// From go/core/licence.go.
+namespace core
+
+const TEST_SEED: [u8; 32] = [7; 32]
+
+const WRONG_CODE: str = "This licence key isn't right. Please copy it again from your email."
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct LicenceScreen {
+    /// Bought, or in the trial.
+    pub is_licensed: bool
+    /// The licence key or address the licence was made for; "" in the trial.
+    pub licensed_to: str
+    pub trial_days_left: Option<i64>
+    pub has_trial_ended: bool
+    pub buy_address: str
+}
+
+/// What a code allows.
+@derive(Eq, Show)
+priv struct Grant {
+    for_whom: str
+    /// "" for any.
+    computer: str = ""
+    /// Unix time; 0 is for ever.
+    until: i64 = 0
+}
+
+fn read_licence_screen(db: native.Database, now: i64, computer: str) -> LicenceScreen needs { native.Sqlite } fails { native.SqlError } {
+    // Turning the clock back doesn't give the trial more days.
+    let latest = std.num.max(digits(read_setting(db, "latest_time_seen")? ?? "") ?? 0, now)
+    save_setting(db, "latest_time_seen", "$latest")?
+    let screen = LicenceScreen { is_licensed: false, licensed_to: "", trial_days_left: .None, has_trial_ended: false, buy_address: BUY_ADDRESS.clone() }
+    let code = read_setting(db, "licence_code")? ?? return screen
+    let grant = grant_of(code, computer) ?? return screen
+    if grant.until == 0 {
+        screen.licensed_to = grant.for_whom
+    } else if latest >= grant.until {
+        screen.has_trial_ended = true
+        return screen
+    } else {
+        screen.trial_days_left = .Some((grant.until - latest + DAY - 1) / DAY)
+    }
+    screen.is_licensed = true
+    screen
+}
+
+/// Takes a licence code, or a Creem licence key, which is activated for this computer first.
+fn enter_licence(db: native.Database, typed: str, computer: str)
+    needs { native.Sqlite, http.Call, std.sys.Process, std.sys.Env } fails { native.SqlError, Problem }
+{
+    let typed = mailmessage.trimmed(typed)
+    // Codes have a dot between their two parts; Creem's keys have none.
+    let code = if typed.contains(".") { typed } else {
+        ask_licence_server("activate-licence", [("key", typed), ("instance_name", computer_name()), ("computer", computer.clone())])?
+    }
+    keep_licence_code(db, code, computer)?
+}
+
+/// Starts the 7-day trial. The server gives each computer one, so after a reinstall the same days come back.
+fn start_trial(db: native.Database, computer: str) needs { native.Sqlite, http.Call } fails { native.SqlError, Problem } {
+    keep_licence_code(db, ask_licence_server("start-trial", [("computer", computer.clone())])?, computer)?
+}
+
+priv fn keep_licence_code(db: native.Database, code: str, computer: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
+    grant_of(code, computer)?
+    save_setting(db, "licence_code", code)?
+}
+
+/// Gives a licence code.
+priv fn ask_licence_server(what: str, fields: [(str, str)]) -> str needs { http.Call } fails { Problem } {
+    let request = http.ClientRequest.post("$LICENCE_SERVER/api/$what").with_json_body(json_object(fields).encode())
+    let response = web_answer(request, []) ?? fail Problem { text: "Scritto couldn't reach its licence server. Check the connection and try again." }
+    let answer = read_json(response) ?? .Null
+    if !response.is_ok() { fail Problem { text: json_at(answer, "message").as_str() ?? WRONG_CODE.clone() } }
+    json_at(answer, "code").as_str() ?? fail Problem { text: "The licence server gave no licence code." }
+}
+
+fn grant_of(code: str, computer: str) -> Grant fails { Problem } {
+    let wrong = Problem { text: WRONG_CODE.clone() }
+    let parts = code.split(".")
+    if parts.len() != 2 { fail wrong }
+    let signed = std.enc.base64_decode_vec(parts[0], .UrlNoPad) ?? fail wrong
+    let signature = std.enc.base64_decode_vec(parts[1], .UrlNoPad) ?? fail wrong
+    let key = licence_checking_key() ?? fail Problem { text: "This copy of Scritto was built without a licence key, so no code works in it." }
+    if std.crypto.ed25519_verify_bytes(key, signed, signature) != .Valid { fail wrong }
+    let text = std.text.from_utf8_lossy(signed)
+    if !text.starts_with("{") { return Grant { for_whom: text } }
+    let json = std.json.Value.parse(text) ?? fail wrong
+    let grant = Grant { for_whom: json_text(json, "for"), computer: json_text(json, "computer"), until: json_number(json, "until") }
+    if grant.computer != "" && grant.computer != computer { fail Problem { text: "This licence code was made for another computer. Type your licence key instead." } }
+    grant
+}
+
+priv fn licence_checking_key() -> Option<[u8; 32]> {
+    if !IS_RELEASE { return .Some(std.crypto.ed25519_public(TEST_SEED)) }
+    let known = std.enc.base64_decode_vec(LICENCE_PUBLIC_KEY, .UrlNoPad) ?? return .None
+    if known.len() != 32 { return .None }
+    let key: [u8; 32] = [0; 32]
+    let _ = std.slice.copy_bytes(mut key, known)
+    .Some(key)
+}
+
+/// Names this computer to the licence server without saying anything about it: a hash of the id the system gives the
+/// hardware (the Mac's platform UUID, Linux's machine-id). Without one, a random id kept in the settings.
+fn this_computer(db: native.Database) -> str needs { native.Sqlite, std.sys.Fs, std.sys.Process, std.sys.Random } fails { native.SqlError, Problem } {
+    let hardware = if std.os.macos() { mac_hardware_id() } else {
+        mailmessage.trimmed(std.sys.Fs.read_text("/etc/machine-id") ?? std.sys.Fs.read_text("/var/lib/dbus/machine-id") ?? "")
+    }
+    if hardware == "" { hardware = read_setting(db, "random_computer_id")? ?? "" }
+    if hardware == "" {
+        hardware = random_text(16)?
+        save_setting(db, "random_computer_id", hardware)?
+    }
+    std.enc.base64_str(std.crypto.sha256(std.bytes.of_str("scritto computer $hardware"))[0..18], .UrlNoPad)
+}
+
+/// From a line such as `"IOPlatformUUID" = "4C4C4544-…"`.
+priv fn mac_hardware_id() -> str needs { std.sys.Process } {
+    for line in output_of("ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"]).split("\n") {
+        if line.contains("\"IOPlatformUUID\"") { return line.split("\"").get_cloned(3) ?? "" }
+    }
+    ""
+}
+
+priv fn computer_name() -> str needs { std.sys.Process, std.sys.Env } {
+    let given = if std.os.macos() { mailmessage.trimmed(output_of("scutil", ["--get", "ComputerName"])) } else { "" }
+    let name = if given == "" { std.sys.Env.hostname() ?? "" } else { given }
+    if name == "" { "This computer" } else { name }
+}
+
+/// What the program writes, or "" when it fails.
+priv fn output_of(program: str, arguments: [str]) -> str needs { std.sys.Process } {
+    let words: Vec<str> = [program.clone()]
+    words.append_move(arguments.to_vec())
+    try { std.sys.Process.run(std.sys.argv_command(words))?.stdout.clone() } catch { _ => "" }
+}

@@ -8,3 +8,12 @@ const TODOIST_CLIENT_ID: str = ""
 const MICROSOFT_CLIENT_ID: str = ""
 const GOOGLE_CLIENT_ID: str = ""
 const GOOGLE_CLIENT_SECRET: str = ""
+
+/// Codes signed with the test key open only builds that aren't a release.
+const IS_RELEASE: bool = false
+/// The public half of the key that signs licence codes, in base64url. Without it no code works in a release.
+const LICENCE_PUBLIC_KEY: str = ""
+/// Opens Creem's checkout.
+const BUY_ADDRESS: str = "https://scritto.app/buy"
+/// Scritto's licence server; http://localhost:8000 for one that runs from server/.
+const LICENCE_SERVER: str = "https://scritto.app"
