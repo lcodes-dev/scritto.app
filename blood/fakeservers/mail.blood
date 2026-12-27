@@ -30,6 +30,8 @@ struct Mailbox {
     change_number: u64 = 1
     /// How many messages arrived.
     arrivals: u64 = 0
+    /// How many connections wait for new mail now.
+    idling: u64 = 0
     /// What the server was asked, without tags, such as "UID STORE 3 +FLAGS.SILENT (\Seen)".
     commands: Vec<str> = []
 }
@@ -99,10 +101,8 @@ pub fn MailServer.folders_of(server: MailServer, message_id: str) -> str {
 /// The commands asked since the last call.
 pub fn MailServer.take_commands(server: MailServer) -> Vec<str> { server.mail.with { mut m => std.mem.replace(mut m.commands, []) } }
 
-/// Whether the last command was IDLE.
-pub fn MailServer.is_idling(server: MailServer) -> bool {
-    server.mail.with { m => !m.commands.is_empty() && m.commands[m.commands.len() - 1] == "IDLE" }
-}
+/// Whether a client waits for new mail right now.
+pub fn MailServer.is_idling(server: MailServer) -> bool { server.mail.with { m => m.idling > 0 } }
 
 /// Answers every connection until the task is cancelled.
 pub fn MailServer.serve(server: MailServer) needs { Serving } {
@@ -160,7 +160,8 @@ priv fn MailServer.converse(server: MailServer, mut c: connection.Connection) ne
 
 /// Tells of new mail until the client is done.
 priv fn MailServer.idle(server: MailServer, mut c: connection.Connection, folder: str) needs { connection.Traffic } fails { connection.Error } {
-    let seen = server.mail.with { m => m.arrivals }
+    let seen = server.mail.with { mut m => { m.idling += 1; m.arrivals } }
+    defer server.mail.with { mut m => m.idling -= 1 }
     c.write("+ idling\r\n")?
     while true {
         c.set_time_limit(.Some(connection.SECOND / 100))
