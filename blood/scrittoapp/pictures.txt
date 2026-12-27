@@ -167,3 +167,49 @@
 12-palette/palette-search --click 90,70 --type invoice
 12-palette/palette-go-to --click 90,70 --type settings
 12-palette/palette-in-a-conversation --click 90,70 --hover 640,380
+13-themes/paper-overview --theme paper
+13-themes/paper-inbox --theme paper
+13-themes/paper-conversation --theme paper
+13-themes/sage-overview --theme sage
+13-themes/sage-inbox --theme sage
+13-themes/sage-conversation --theme sage
+13-themes/clay-overview --theme clay
+13-themes/clay-inbox --theme clay
+13-themes/clay-conversation --theme clay
+13-themes/harbour-overview --theme harbour
+13-themes/harbour-inbox --theme harbour
+13-themes/harbour-conversation --theme harbour
+13-themes/lilac-overview --theme lilac
+13-themes/lilac-inbox --theme lilac
+13-themes/lilac-conversation --theme lilac
+13-themes/night-overview --theme night --demo demo/13-themes/paper-overview.json
+13-themes/night-inbox --theme night --demo demo/13-themes/paper-inbox.json
+13-themes/night-conversation --theme night --demo demo/13-themes/paper-conversation.json
+14-window-sizes/wide-1680-overview
+14-window-sizes/wide-1680-inbox
+14-window-sizes/wide-1680-todo
+14-window-sizes/wide-1680-calendar
+14-window-sizes/wide-1680-notes
+14-window-sizes/wide-1680-settings
+14-window-sizes/wide-1680-conversation
+14-window-sizes/medium-900-overview
+14-window-sizes/medium-900-inbox
+14-window-sizes/medium-900-todo
+14-window-sizes/medium-900-calendar
+14-window-sizes/medium-900-notes
+14-window-sizes/medium-900-settings
+14-window-sizes/medium-900-conversation
+14-window-sizes/narrow-560-overview
+14-window-sizes/narrow-560-inbox
+14-window-sizes/narrow-560-todo
+14-window-sizes/narrow-560-calendar
+14-window-sizes/narrow-560-notes
+14-window-sizes/narrow-560-settings
+14-window-sizes/narrow-560-conversation
+14-window-sizes/smallest-480-overview
+14-window-sizes/smallest-480-inbox
+14-window-sizes/smallest-480-todo
+14-window-sizes/smallest-480-calendar
+14-window-sizes/smallest-480-notes
+14-window-sizes/smallest-480-settings
+14-window-sizes/smallest-480-conversation

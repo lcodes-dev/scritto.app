@@ -60,7 +60,7 @@ fn WorkItemPage.on(mut p: WorkItemPage, move msg: WorkItemMsg) {
 
 /// Lays out the entries' texts for the window's width and answers the pointer. Returns whether something looks different.
 fn WorkItemPage.settle(mut p: WorkItemPage, colors: Palette, window_width: f32, mut asks: Vec<Ask>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
-    let card = std.num.min(window_width - SIDEBAR_WIDTH, WORK_ITEM_WIDTH) - 2.0 * WORK_ITEM_SIDE
+    let card = std.num.min(page_width_in(window_width), WORK_ITEM_WIDTH) - 2.0 * WORK_ITEM_SIDE
     let width = card - 2.0 * ENTRY_SIDE - ENTRY_INDENT
     let changed = false
     if p.texts.list.len() == 0 {

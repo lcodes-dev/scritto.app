@@ -379,7 +379,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         scene.invalidate()
     }
     if move std.mem.take(mut s.conversation) is .Some(open) {
-        if open.settle(s.look.colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
+        if open.settle(s.look.colors, reading_width(page_width_in(width)) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
         s.conversation = .Some(move open)
     }
     if move std.mem.take(mut s.work_item) is .Some(item) {
@@ -392,7 +392,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     }
     if s.page == .Composer || s.is_replying {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
-        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(width - SIDEBAR_WIDTH) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
+        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(page_width_in(width)) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
         let answer = s.writing.text.answer(mut sh)
         s.writing.keep_after_pause(answer.changed)
         if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }

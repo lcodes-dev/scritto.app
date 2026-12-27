@@ -45,7 +45,7 @@ fn calendar_page(mut v: ui.View<Msg>, s: State) {
     let screen = page.screen
     let style = v.style(ui.Style { bg: .Some(c.card) })
     v.col("calendar", ui.Box { h: .Fill }) { mut v =>
-        page_header(mut v, look, screen.title, "") { mut v =>
+        page_header_with_tools(mut v, look, screen.title, "") { mut v =>
             button(mut v, look, "today", "Today", ButtonParts { is_on_page: true }, .InCalendar(.ShowDay(screen.today.clone())))
             button(mut v, look, "previous", "Previous", ButtonParts { icon: "back", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.previous_day.clone())))
             button(mut v, look, "next", "Next", ButtonParts { icon: "next", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.next_day.clone())))
@@ -54,7 +54,7 @@ fn calendar_page(mut v: ui.View<Msg>, s: State) {
                 calendars_button(mut v, look, screen.calendars, s.menu == .Calendars)
                 if s.menu == .Calendars { calendars_menu(mut v, look, screen) }
             }
-            button(mut v, look, "event", "Event", ButtonParts { icon: "add", look: .Primary, is_on_page: true }, .InCalendar(.NewEvent { day: screen.today.clone(), starts: "09:00" }))
+            button(mut v, look, "event", "Event", ButtonParts { icon: "add", look: .Primary, hides_label: is_narrow(v.width()), is_on_page: true }, .InCalendar(.NewEvent { day: screen.today.clone(), starts: "09:00" }))
         }
         for offer in screen.calendar_offers { calendar_offer(mut v, look, offer) }
         v.stack("content", ui.Box { h: .Fill, style }) { mut v =>
@@ -108,7 +108,7 @@ fn calendars_button(mut v: ui.View<Msg>, look: Look, calendars: [core.CalendarCh
                 }
             }
         }
-        words(mut v, "text", "Calendars", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+        if !is_narrow(v.width()) { words(mut v, "text", "Calendars", Ink { size: 13.0, color: c.foreground, face: MEDIUM }) }
         icon(mut v, look, "icon", "chevronDown", 13.0, c.foreground)
     }
     v.on_click(.OpenMenu(.Calendars))
