@@ -1,0 +1,464 @@
+/// What buttons and shortcuts do: formatting, lists, breaking and joining paragraphs, and moving by words.
+namespace richtext
+
+@derive(Copy, Eq)
+pub enum Format { Bold, Italic, Underline, Strike, Code, Highlight }
+
+fn Marks.has(m: Marks, format: Format) -> bool {
+    match format {
+        .Bold => m.is_bold()
+        .Italic => m.italic
+        .Underline => m.underline
+        .Strike => m.strike
+        .Code => m.code
+        .Highlight => m.highlight
+    }
+}
+
+fn Marks.set(mut m: Marks, format: Format, on: bool) {
+    match format {
+        .Bold => { m.weight = if on { BOLD } else { 0 } }
+        .Italic => { m.italic = on }
+        .Underline => { m.underline = on }
+        .Strike => { m.strike = on }
+        .Code => { m.code = on }
+        .Highlight => { m.highlight = on }
+    }
+}
+
+/// Whether a button is shown as on: all of the selection has the format, or the next typed text will.
+pub fn Editor.has(e: Editor, format: Format) -> bool {
+    let (a, z) = e.selection()
+    if a == z { return e.typing_marks().has(format) }
+    let found = false
+    for i in a.paragraph..z.paragraph + 1 {
+        let start: u64 = 0
+        let from = if i == a.paragraph { a.at } else { 0 }
+        for run in e.paragraphs[i].runs {
+            let end = start + run.text.len()
+            if end > from && (i < z.paragraph || start < z.at) {
+                if !run.marks.has(format) { return false }
+                found = true
+            }
+            start = end
+        }
+    }
+    found
+}
+
+/// Turns a format on for the selection, or off when all of it has it.
+pub fn Editor.toggle(mut e: Editor, format: Format) {
+    e.finish_composing()
+    let on = !e.has(format)
+    if !e.has_selection() {
+        let marks = e.typing_marks()
+        marks.set(format, on)
+        e.typing = .Some(move marks)
+        return
+    }
+    e.change_marks { mut m => m.set(format, on) }
+}
+
+/// Changes the marks of what is selected, as one step.
+priv fn Editor.change_marks(mut e: Editor, f: |mut Marks| -> ()) {
+    let (a, z) = e.selection()
+    e.mark_between(a, z, f)
+    let anchor = e.anchor
+    let caret = e.caret
+    e.place(anchor, caret)
+}
+
+priv fn Editor.mark_between(mut e: Editor, a: Spot, z: Spot, f: |mut Marks| -> ()) {
+    let fresh: Vec<Paragraph> = []
+    let differs = false
+    for i in a.paragraph..z.paragraph + 1 {
+        let p = e.paragraphs[i]
+        let len = p.len()
+        let from = if i == a.paragraph { a.at } else { 0 }
+        let to = if i == z.paragraph { z.at } else { len }
+        let runs: Vec<Run> = []
+        p.copy_part(0, from, mut runs)
+        let middle: Vec<Run> = []
+        p.copy_part(from, to, mut middle)
+        for k in 0..middle.len() {
+            let marks = middle[k].marks.clone()
+            f(mut marks)
+            push_text(mut runs, middle[k].text, marks)
+        }
+        p.copy_part(to, len, mut runs)
+        let changed = Paragraph { style: p.style, runs: move runs }
+        if !changed.is_same(p) { differs = true }
+        fresh.push(move changed)
+    }
+    if differs { e.change(a.paragraph, z.paragraph - a.paragraph + 1, move fresh, false) }
+}
+
+/// The address that all of the selection links to, or that the caret is in. "" when there is none.
+pub fn Editor.link(e: Editor) -> str {
+    let (a, z) = e.selection()
+    let p = e.paragraphs[a.paragraph]
+    if a == z {
+        let after = p.marks_at(a.at)
+        if after.link.len() > 0 || a.at == 0 { return move after.link }
+        return p.marks_at(a.at - 1).link.clone()
+    }
+    let first = p.marks_at(a.at)
+    for run in e.selected()[0].runs { if run.marks.link != first.link { return "" } }
+    first.link.clone()
+}
+
+/// Links the selection to an address, or takes its links away for "". At a caret in a link it changes that link, and
+/// elsewhere it writes the address.
+pub fn Editor.set_link(mut e: Editor, address: str) {
+    e.finish_composing()
+    let link = safe_address(address)
+    if e.has_selection() {
+        e.change_marks { mut m => m.link = link.clone() }
+        return
+    }
+    let at = e.caret
+    let here = e.link()
+    if here.len() > 0 {
+        let from = at.at
+        let to = at.at
+        let start: u64 = 0
+        for run in e.paragraphs[at.paragraph].runs {
+            let end = start + run.text.len()
+            if run.marks.link == here && end >= from && start <= to {
+                from = std.num.min(from, start)
+                to = end
+            }
+            start = end
+        }
+        e.mark_between(Spot { paragraph: at.paragraph, at: from }, Spot { paragraph: at.paragraph, at: to }) { mut m => m.link = link.clone() }
+        e.place(at, at)
+        return
+    }
+    if link.len() == 0 { return }
+    let marks = e.typing_marks()
+    marks.link = link.clone()
+    e.insert([Paragraph { runs: [Run { text: address.clone(), marks: move marks }] }])
+}
+
+// Paragraphs.
+
+/// The style of the paragraph with the start of the selection.
+pub fn Editor.style(e: Editor) -> Style {
+    let (a, _) = e.selection()
+    e.paragraphs[a.paragraph].style
+}
+
+/// Changes the style of the selected paragraphs, as one step.
+priv fn Editor.change_styles(mut e: Editor, f: |mut Style| -> ()) {
+    e.finish_composing()
+    let (a, z) = e.selection()
+    let anchor = e.anchor
+    let caret = e.caret
+    let typing = e.typing.clone()
+    e.restyle(a.paragraph, z.paragraph) { mut p =>
+        let style = p.style
+        f(mut style)
+        p.style = style
+    }
+    e.place(anchor, caret)
+    e.typing = move typing
+}
+
+priv fn Editor.all_styles(e: Editor, f: |Style| -> bool) -> bool {
+    let (a, z) = e.selection()
+    for i in a.paragraph..z.paragraph + 1 { if !f(e.paragraphs[i].style) { return false } }
+    true
+}
+
+pub fn Editor.toggle_list(mut e: Editor, list: List) {
+    let off = e.all_styles { s => s.list == list }
+    e.change_styles { mut s => s = s.with_list(if off { .None } else { list }) }
+}
+
+priv fn Style.with_list(s: Style, list: List) -> Style {
+    if list == .None { return Style { list, checked: false, ..s } }
+    Style { list, heading: 0, code: false, checked: s.checked && list == .Tasks, ..s }
+}
+
+/// Makes the selected paragraphs a heading, or normal text for 0.
+pub fn Editor.set_heading(mut e: Editor, level: u8) {
+    e.change_styles { mut s =>
+        s = if level == 0 { Style { heading: 0, ..s } } else { Style { heading: std.num.min(level, 6), list: .None, checked: false, code: false, ..s } }
+    }
+}
+
+/// Makes the selected paragraphs normal text, without heading or list.
+pub fn Editor.make_body(mut e: Editor) { e.change_styles { mut s => s = Style { heading: 0, list: .None, checked: false, ..s } } }
+
+pub fn Editor.toggle_quote(mut e: Editor) {
+    let off = e.all_styles { s => s.quote > 0 }
+    e.change_styles { mut s => s.quote = if off { 0 } else { std.num.max(s.quote, 1) } }
+}
+
+pub fn Editor.toggle_code_block(mut e: Editor) {
+    let off = e.all_styles { s => s.code }
+    e.change_styles { mut s => s = if off { Style { code: false, ..s } } else { Style { code: true, heading: 0, list: .None, checked: false, ..s } } }
+}
+
+pub fn Editor.set_align(mut e: Editor, align: Align) { e.change_styles { mut s => s.align = align } }
+
+pub fn Editor.indent(mut e: Editor) { e.change_styles { mut s => s.indent = std.num.min(s.indent + 1, DEEPEST_INDENT) } }
+
+pub fn Editor.outdent(mut e: Editor) { e.change_styles { mut s => if s.indent > 0 { s.indent -= 1 } } }
+
+/// Whether Tab changes the level of a list item here.
+pub fn Editor.is_in_list(e: Editor) -> bool { e.style().list != .None }
+
+pub fn Editor.toggle_checked(mut e: Editor, paragraph: u64) {
+    e.finish_composing()
+    if paragraph >= e.paragraphs.len() || e.paragraphs[paragraph].style.list != .Tasks { return }
+    let anchor = e.anchor
+    let caret = e.caret
+    e.restyle(paragraph, paragraph) { mut p => p.style.checked = !p.style.checked }
+    e.place(anchor, caret)
+}
+
+// Enter, Backspace and Delete.
+
+/// Takes away what makes a paragraph special, one thing at a time: a level, a list, a heading, a quote.
+priv fn Style.simpler(s: Style) -> Style {
+    if s.list != .None && s.indent > 0 { return Style { indent: s.indent - 1, ..s } }
+    if s.list != .None { return Style { list: .None, checked: false, ..s } }
+    if s.heading > 0 { return Style { heading: 0, ..s } }
+    if s.quote > 0 { return Style { quote: 0, ..s } }
+    if s.code { return Style { code: false, ..s } }
+    if s.indent > 0 { return Style { indent: s.indent - 1, ..s } }
+    s
+}
+
+/// Starts a new paragraph.
+pub fn Editor.enter(mut e: Editor) {
+    e.finish_composing()
+    let (a, z) = e.selection()
+    let len = e.paragraphs[a.paragraph].len()
+    let style = e.paragraphs[a.paragraph].style
+    if a == z && len == 0 {
+        // In an empty paragraph it leaves the list, quote or code.
+        let leaves = style.list != .None || style.quote > 0 || style.code && a.paragraph > 0 && e.paragraphs[a.paragraph - 1].style.code
+        if leaves {
+            e.change_styles { mut s => s = Style { heading: 0, ..s }.simpler() }
+            return
+        }
+    }
+    let at_end = a == z && a.at == len
+    let at_start = a == z && a.at == 0 && len > 0
+    let marks = e.typing_marks()
+    let end = e.put(a, z, [Paragraph {}, Paragraph {}], false, false)
+    e.grouped = true
+    // The new paragraph is the one above when the caret was at the start.
+    let fresh = if at_start { end.paragraph - 1 } else { end.paragraph }
+    e.restyle(fresh, fresh) { mut p =>
+        p.style.checked = false
+        if at_end { p.style.heading = 0 }
+    }
+    e.grouped = false
+    e.place(end, end)
+    e.typing = .Some(move marks)
+}
+
+/// Ends the line, and stays in the paragraph.
+pub fn Editor.break_line(mut e: Editor) { e.insert_line_end() }
+
+priv fn Editor.insert_line_end(mut e: Editor) {
+    e.finish_composing()
+    let marks = e.typing_marks()
+    let (a, z) = e.selection()
+    let end = e.put(a, z, [Paragraph { runs: [Run { text: LINE_END, marks: marks.clone() }] }], false, true)
+    e.place(end, end)
+    e.typing = .Some(move marks)
+}
+
+@derive(Copy, Eq)
+pub enum Reach { Letter, Word, Line }
+
+/// Deletes the selection, or back from the caret.
+pub fn Editor.backspace(mut e: Editor, reach: Reach, line_start: Spot) {
+    e.finish_composing()
+    if e.has_selection() {
+        e.delete_selection()
+        return
+    }
+    let at = e.caret
+    if at.at == 0 {
+        let style = e.paragraphs[at.paragraph].style
+        if style.simpler() != style {
+            e.change_styles { mut s => s = s.simpler() }
+            return
+        }
+    }
+    let from = match reach { .Letter => e.letter_before(at), .Word => e.word_before(at), .Line => if line_start == at { e.letter_before(at) } else { line_start } }
+    e.delete(from, at, true)
+}
+
+/// Deletes the selection, or on from the caret.
+pub fn Editor.delete_forward(mut e: Editor, reach: Reach, line_end: Spot) {
+    e.finish_composing()
+    if e.has_selection() {
+        e.delete_selection()
+        return
+    }
+    let at = e.caret
+    let to = match reach { .Letter => e.letter_after(at), .Word => e.word_after(at), .Line => if line_end == at { e.letter_after(at) } else { line_end } }
+    e.delete(at, to, true)
+}
+
+// Moving.
+
+fn Editor.letter_before(e: Editor, s: Spot) -> Spot {
+    if s.at > 0 { return Spot { paragraph: s.paragraph, at: std.text.prev_grapheme(e.paragraphs[s.paragraph].plain(), s.at) } }
+    if s.paragraph == 0 { return s }
+    Spot { paragraph: s.paragraph - 1, at: e.paragraphs[s.paragraph - 1].len() }
+}
+
+fn Editor.letter_after(e: Editor, s: Spot) -> Spot {
+    let text = e.paragraphs[s.paragraph].plain()
+    if s.at < text.len() { return Spot { paragraph: s.paragraph, at: std.text.next_grapheme(text, s.at) } }
+    if s.paragraph + 1 >= e.paragraphs.len() { return s }
+    Spot { paragraph: s.paragraph + 1 }
+}
+
+/// The start of the word before a place.
+fn Editor.word_before(e: Editor, s: Spot) -> Spot {
+    if s.at == 0 { return e.letter_before(s) }
+    let text = e.paragraphs[s.paragraph].plain()
+    let at = s.at
+    let in_word = false
+    let next: u32 = 0
+    while at > 0 {
+        let before = char_before(text, at)
+        let c = std.text.scalar_at(text, before)
+        if in_word && is_word_edge(c, next) { break }
+        in_word = in_word || is_word(c)
+        next = c
+        at = before
+    }
+    Spot { paragraph: s.paragraph, at }
+}
+
+/// The end of the word after a place.
+fn Editor.word_after(e: Editor, s: Spot) -> Spot {
+    let text = e.paragraphs[s.paragraph].plain()
+    if s.at >= text.len() { return e.letter_after(s) }
+    let at = s.at
+    let in_word = false
+    let previous: u32 = 0
+    while at < text.len() {
+        let c = std.text.scalar_at(text, at)
+        if in_word && is_word_edge(previous, c) { break }
+        in_word = in_word || is_word(c)
+        previous = c
+        at += std.text.from_scalar(c).len()
+    }
+    Spot { paragraph: s.paragraph, at }
+}
+
+fn char_before(text: str, at: u64) -> u64 {
+    let i = at - 1
+    while i > 0 && !text.is_char_boundary(i) { i -= 1 }
+    i
+}
+
+/// The word around a place, or the characters between words.
+pub fn Editor.word_at(e: Editor, s: Spot) -> (Spot, Spot) {
+    let text = e.paragraphs[s.paragraph].plain()
+    if text.len() == 0 { return (s, s) }
+    let start = if s.at >= text.len() { char_before(text, text.len()) } else { s.at }
+    let c = std.text.scalar_at(text, start)
+    let end = start + std.text.from_scalar(c).len()
+    let next = c
+    while start > 0 {
+        let before = char_before(text, start)
+        let b = std.text.scalar_at(text, before)
+        if is_word_edge(b, next) { break }
+        next = b
+        start = before
+    }
+    let previous = c
+    while end < text.len() {
+        let b = std.text.scalar_at(text, end)
+        if is_word_edge(previous, b) { break }
+        previous = b
+        end += std.text.from_scalar(b).len()
+    }
+    (Spot { paragraph: s.paragraph, at: start }, Spot { paragraph: s.paragraph, at: end })
+}
+
+// Formatting while typing.
+
+/// Turns what was just typed into formatting, such as "- " into a list.
+fn Editor.typed_markdown(mut e: Editor, text: str) {
+    if std.text.grapheme_count(text) != 1 || e.has_selection() { return }
+    let at = e.caret
+    if e.paragraphs[at.paragraph].style.code || at.at == 0 { return }
+    let whole = e.paragraphs[at.paragraph].plain()
+    let before = whole[0..at.at].clone()
+    if text == " " { e.typed_block(before[0..before.len() - 1].clone()) }
+    else if text == "*" || text == "_" || text == "`" || text == "~" { e.typed_marks(before) }
+}
+
+priv fn Editor.typed_block(mut e: Editor, prefix: str) {
+    let at = e.caret
+    let s = e.paragraphs[at.paragraph].style
+    let n = prefix.len()
+    let is_number = n >= 2 && (prefix.ends_with(".") || prefix.ends_with(")")) && all_bytes(prefix, 0, n - 1, '0', '9')
+    let style = if n > 0 && n <= 6 && all_bytes(prefix, 0, n, '#', '#') { Style { heading: n.to_u8(), list: .None, checked: false, ..s } }
+        else if prefix == "-" || prefix == "*" || prefix == "+" { Style { list: .Bullets, heading: 0, checked: false, ..s } }
+        else if prefix == "[]" || prefix == "[ ]" || prefix == "- [ ]" || prefix == "-[ ]" { Style { list: .Tasks, heading: 0, checked: false, ..s } }
+        else if prefix == "[x]" || prefix == "[X]" || prefix == "- [x]" { Style { list: .Tasks, heading: 0, checked: true, ..s } }
+        else if prefix == ">" { Style { quote: std.num.max(s.quote, 1), ..s } }
+        else if is_number { Style { list: .Numbers, heading: 0, checked: false, ..s } }
+        else { return }
+    // Undo brings the typed characters back.
+    let start = Spot { paragraph: at.paragraph }
+    e.put(start, at, [], false, false)
+    e.grouped = true
+    e.restyle(at.paragraph, at.paragraph) { mut p => p.style = style }
+    e.grouped = false
+    e.place(start, start)
+}
+
+priv fn all_bytes(text: str, from: u64, to: u64, low: u8, high: u8) -> bool {
+    for i in from..to { if text.byte(i) < low || text.byte(i) > high { return false } }
+    true
+}
+
+/// Formats what a pair of marks is around: **bold**, *italic*, _italic_, `code` and ~~struck through~~.
+priv fn Editor.typed_marks(mut e: Editor, before: str) {
+    let n = before.len()
+    let c = before.byte(n - 1)
+    let m: u64 = if c != '`' && n >= 2 && before.byte(n - 2) == c { 2 } else { 1 }
+    if c == '~' && m == 1 || n < m + 2 { return }
+    let close = n - m
+    if before.byte(close - 1) <= ' ' { return }
+    let i = close - m
+    let open: Option<u64> = .None
+    while i > 0 {
+        i -= 1
+        let matches = before.byte(i) == c && (m == 1 || before.byte(i + 1) == c)
+        if !matches || i + m >= close { continue }
+        // Not part of a longer mark, and a word starts right after it.
+        if i > 0 && before.byte(i - 1) == c || before.byte(i + m) == c || before.byte(i + m) <= ' ' { continue }
+        // An underscore in a word, such as snake_case, isn't a mark.
+        if c == '_' && i > 0 && is_word(std.text.scalar_at(before, char_before(before, i))) { continue }
+        open = .Some(i)
+        break
+    }
+    let .Some(start) = open else { return }
+    let format: Format = if c == '`' { .Code } else if c == '~' { .Strike } else if m == 2 { .Bold } else { .Italic }
+    let p = e.caret.paragraph
+    let plain = if start > 0 { e.paragraphs[p].marks_at(start - 1).typed_on() } else { Marks {} }
+    e.put(Spot { paragraph: p, at: close }, Spot { paragraph: p, at: n }, [], false, false)
+    e.grouped = true
+    e.put(Spot { paragraph: p, at: start }, Spot { paragraph: p, at: start + m }, [], false, false)
+    let end = Spot { paragraph: p, at: close - m }
+    e.mark_between(Spot { paragraph: p, at: start }, end) { mut marks => marks.set(format, true) }
+    e.grouped = false
+    e.place(end, end)
+    // Text typed after the closing mark isn't formatted.
+    e.typing = .Some(move plain)
+}

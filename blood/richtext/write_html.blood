@@ -1,0 +1,135 @@
+/// Writes a text as HTML, for an email that is sent and for the clipboard.
+namespace richtext
+
+/// The text as HTML that mail apps, browsers and word processors read.
+pub fn html_of(paragraphs: Vec<Paragraph>, pictures: Vec<Picture>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("<meta charset=\"utf-8\">")
+    push_blocks(mut out, paragraphs, [p.style for p in paragraphs], pictures, 0, paragraphs.len())
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Closes lists until only `depth` are open.
+priv fn close_lists(mut out: std.bytes.Bytes, mut open: Vec<bool>, depth: u64) {
+    while open.len() > depth {
+        out.push_str(if open[open.len() - 1] { "</li></ol>" } else { "</li></ul>" })
+        open.truncate(open.len() - 1)
+    }
+}
+
+/// `styles` are the styles inside the quotes and lists that are open around these paragraphs.
+priv fn push_blocks(mut out: std.bytes.Bytes, paragraphs: Vec<Paragraph>, styles: Vec<Style>, pictures: Vec<Picture>, first: u64, end: u64) {
+    // The lists that are open, and whether each is numbered.
+    let open: Vec<bool> = []
+    let i = first
+    while i < end {
+        let s = styles[i]
+        let runs = paragraphs[i].runs
+        if s.list == .None || s.quote > 0 {
+            // What is under an item goes inside of it.
+            close_lists(mut out, mut open, std.num.min(s.indent.to_u64(), open.len()))
+        }
+        let align = match s.align { .Start => "", .Center => " style=\"text-align:center\"", .End => " style=\"text-align:right\"" }
+        if s.quote > 0 {
+            let under = open.len().to_u8()
+            let inner = styles.clone()
+            let j = i
+            while j < end && styles[j].quote > 0 && styles[j].indent >= under {
+                inner[j].quote -= 1
+                inner[j].indent -= under
+                j += 1
+            }
+            out.push_str("<blockquote>")
+            push_blocks(mut out, paragraphs, inner, pictures, i, j)
+            out.push_str("</blockquote>")
+            i = j
+            continue
+        }
+        if s.list != .None {
+            let numbered = s.list == .Numbers
+            let depth = s.indent.to_u64() + 1
+            if open.len() >= depth && open[depth - 1] != numbered { close_lists(mut out, mut open, depth - 1) }
+            if open.len() >= depth {
+                close_lists(mut out, mut open, depth)
+                out.push_str("</li>")
+            } else {
+                while open.len() < depth {
+                    out.push_str(if numbered { "<ol>" } else { "<ul>" })
+                    open.push(numbered)
+                    if open.len() < depth { out.push_str("<li>") }
+                }
+            }
+            out.push_str("<li$align>")
+            if s.list == .Tasks { out.push_str(if s.checked { "<input type=\"checkbox\" checked disabled> " } else { "<input type=\"checkbox\" disabled> " }) }
+            if runs.len() == 0 { out.push_str("<br>") }
+            push_runs(mut out, runs, pictures)
+        } else if s.code {
+            out.push_str("<pre><code>")
+            let from = i
+            while i < end && styles[i].code && styles[i].quote == 0 {
+                if i > from { out.push_byte('\n') }
+                for run in paragraphs[i].runs { emailpage.html.push_escaped(mut out, run.text) }
+                i += 1
+            }
+            if paragraphs[i - 1].runs.len() == 0 { out.push_byte('\n') }
+            out.push_str("</code></pre>")
+            continue
+        } else {
+            let tag = if s.heading > 0 { "h${s.heading}" } else { "p" }
+            out.push_str("<$tag$align>")
+            if runs.len() == 0 { out.push_str("<br>") }
+            push_runs(mut out, runs, pictures)
+            out.push_str("</$tag>")
+        }
+        i += 1
+    }
+    close_lists(mut out, mut open, 0)
+}
+
+priv fn push_runs(mut out: std.bytes.Bytes, runs: Vec<Run>, pictures: Vec<Picture>) {
+    let open_link = ""
+    for run in runs {
+        let link = safe_address(run.marks.link)
+        if link != open_link {
+            if open_link.len() > 0 { out.push_str("</a>") }
+            if link.len() > 0 {
+                out.push_str("<a href=\"")
+                emailpage.html.push_escaped(mut out, link)
+                out.push_str("\">")
+            }
+            open_link = move link
+        }
+        push_run(mut out, run, pictures)
+    }
+    if open_link.len() > 0 { out.push_str("</a>") }
+}
+
+priv fn push_run(mut out: std.bytes.Bytes, run: Run, pictures: Vec<Picture>) {
+    let m = run.marks
+    if m.picture > 0 {
+        if m.picture.to_u64() > pictures.len() { return }
+        let p = pictures[m.picture.to_u64() - 1]
+        out.push_str("<img src=\"")
+        emailpage.html.push_escaped(mut out, p.address)
+        out.push_str("\" alt=\"")
+        emailpage.html.push_escaped(mut out, p.name)
+        out.push_str("\"")
+        if p.width > 0.0 && p.height > 0.0 { out.push_str(" width=\"${(p.width + 0.5).to_u64()}\" height=\"${(p.height + 0.5).to_u64()}\"") }
+        out.push_str(">")
+        return
+    }
+    let tags: Vec<str> = []
+    if m.is_bold() { tags.push("b") }
+    if m.italic { tags.push("i") }
+    if m.underline { tags.push("u") }
+    if m.strike { tags.push("s") }
+    if m.code { tags.push("code") }
+    if m.highlight { tags.push("mark") }
+    for tag in tags { out.push_str("<$tag>") }
+    let lines = run.text.split(LINE_END)
+    for i in 0..lines.len() {
+        if i > 0 { out.push_str("<br>") }
+        emailpage.html.push_escaped(mut out, lines[i])
+    }
+    for k in 0..tags.len() { out.push_str("</${tags[tags.len() - 1 - k]}>") }
+}

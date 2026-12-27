@@ -1,0 +1,386 @@
+/// A text being edited: the text, what is selected, and what can be undone.
+namespace richtext
+
+/// A change that can be taken back: some paragraphs in place of others.
+struct Step {
+    first: u64
+    /// How many paragraphs are there now, and the ones that were there.
+    count: u64
+    other: Vec<Paragraph>
+    anchor_before: Spot
+    caret_before: Spot
+    anchor_after: Spot
+    caret_after: Spot
+}
+
+/// Text that an input method has not finished yet. It is in the paragraph, but isn't part of any step.
+@derive(Copy, Eq)
+struct Composing { at: Spot, len: u64, caret: u64 }
+
+pub struct Editor {
+    /// Never empty.
+    pub paragraphs: Vec<Paragraph>
+    pub anchor: Spot = Spot {}
+    pub caret: Spot = Spot {}
+    /// Whether the caret is at the end of a line that wraps, and not at the start of the next.
+    pub caret_before_wrap: bool = false
+    /// Where the caret wants to be when it goes up and down.
+    want_x: Option<f32> = .None
+    /// The marks for the next typed text, when a button changed them.
+    typing: Option<Marks> = .None
+    undo_steps: Vec<Step> = []
+    redo_steps: Vec<Step> = []
+    /// Whether the next change belongs to the last step.
+    grouped: bool = false
+    typed_at: Option<u64> = .None
+    composing: Option<Composing> = .None
+    stamps: u64 = 1
+    /// Changes with every change of the text.
+    pub version: u64 = 0
+    /// Milliseconds since some moment. The view keeps it up to date.
+    pub now: u64 = 0
+    /// The pictures that runs name by number, from 1.
+    pub pictures: Vec<Picture> = []
+    /// Whether "# ", "- ", "**" and so on turn into formatting while typing.
+    pub markdown: bool = true
+}
+
+const MOST_STEPS: u64 = 200
+/// Text typed with shorter pauses than this is undone together.
+const PAUSE_MS: u64 = 1000
+
+pub fn Editor.new(move paragraphs: Vec<Paragraph>) -> Editor {
+    if paragraphs.len() == 0 { paragraphs.push(Paragraph {}) }
+    let e = Editor { paragraphs: move paragraphs }
+    for i in 0..e.paragraphs.len() { e.paragraphs[i].stamp = e.next_stamp() }
+    e
+}
+
+priv fn Editor.next_stamp(mut e: Editor) -> u64 {
+    e.stamps += 1
+    e.stamps
+}
+
+pub fn Editor.is_empty(e: Editor) -> bool {
+    e.paragraphs.len() == 1 && e.paragraphs[0].runs.len() == 0 && e.paragraphs[0].style == Style {}
+}
+
+/// The first and last place of what is selected.
+pub fn Editor.selection(e: Editor) -> (Spot, Spot) {
+    if e.caret.is_before(e.anchor) { (e.caret, e.anchor) } else { (e.anchor, e.caret) }
+}
+
+pub fn Editor.has_selection(e: Editor) -> bool { e.anchor != e.caret }
+
+pub fn Editor.end(e: Editor) -> Spot {
+    let last = e.paragraphs.len() - 1
+    Spot { paragraph: last, at: e.paragraphs[last].len() }
+}
+
+/// Selects from one place to another. The caret is at the second.
+pub fn Editor.select(mut e: Editor, anchor: Spot, caret: Spot) {
+    e.finish_composing()
+    e.anchor = e.nearest(anchor)
+    e.caret = e.nearest(caret)
+    e.caret_before_wrap = false
+    e.typing = .None
+    e.typed_at = .None
+    e.want_x = .None
+}
+
+/// The closest place that exists.
+priv fn Editor.nearest(e: Editor, s: Spot) -> Spot {
+    if s.paragraph >= e.paragraphs.len() { return e.end() }
+    let text = e.paragraphs[s.paragraph].plain()
+    let at = std.num.min(s.at, text.len())
+    while at > 0 && !text.is_char_boundary(at) { at -= 1 }
+    Spot { paragraph: s.paragraph, at }
+}
+
+pub fn Editor.select_all(mut e: Editor) { e.select(Spot {}, e.end()) }
+
+/// Moves the caret after a change, as part of that change's step.
+fn Editor.place(mut e: Editor, anchor: Spot, caret: Spot) {
+    e.anchor = anchor
+    e.caret = caret
+    e.caret_before_wrap = false
+    e.want_x = .None
+    let n = e.undo_steps.len()
+    if n > 0 {
+        e.undo_steps[n - 1].anchor_after = anchor
+        e.undo_steps[n - 1].caret_after = caret
+    }
+}
+
+// Changing the text.
+
+/// Swaps `count` paragraphs for others and returns the old ones.
+priv fn Editor.swap(mut e: Editor, first: u64, count: u64, move fresh: Vec<Paragraph>) -> Vec<Paragraph> {
+    let old: Vec<Paragraph> = []
+    if fresh.len() == count {
+        let at = first
+        for p in move fresh {
+            old.push(std.mem.replace(mut e.paragraphs[at], move p))
+            at += 1
+        }
+        return old
+    }
+    let all: Vec<Paragraph> = Vec.with_capacity(e.paragraphs.len() + fresh.len())
+    let i: u64 = 0
+    let before = std.mem.take(mut e.paragraphs)
+    let rest: Vec<Paragraph> = []
+    for p in move before {
+        if i < first { all.push(move p) } else if i < first + count { old.push(move p) } else { rest.push(move p) }
+        i += 1
+    }
+    all.append_move(move fresh)
+    all.append_move(move rest)
+    e.paragraphs = move all
+    old
+}
+
+/// Puts paragraphs in place of others, as a step that can be undone.
+fn Editor.change(mut e: Editor, first: u64, count: u64, move fresh: Vec<Paragraph>, typed: bool) {
+    let fresh_count = fresh.len()
+    for i in 0..fresh_count { fresh[i].stamp = e.next_stamp() }
+    e.version += 1
+    e.redo_steps.clear()
+    let goes_on = typed && e.typed_at is .Some(at) && e.now < at + PAUSE_MS
+    let n = e.undo_steps.len()
+    if n > 0 && (e.grouped || goes_on) {
+        // Widen the last step to hold the paragraphs of this change too.
+        let step_first = e.undo_steps[n - 1].first
+        let step_end = step_first + e.undo_steps[n - 1].count
+        let from = std.num.min(first, step_first)
+        let to = std.num.max(first + count, step_end)
+        let widened: Vec<Paragraph> = [e.paragraphs[i].clone() for i in from..step_first]
+        widened.append_move(std.mem.take(mut e.undo_steps[n - 1].other))
+        for i in step_end..to { widened.push(e.paragraphs[i].clone()) }
+        e.undo_steps[n - 1].other = move widened
+        e.undo_steps[n - 1].first = from
+        e.undo_steps[n - 1].count = to - from + fresh_count - count
+        e.swap(first, count, move fresh)
+    } else {
+        let old = e.swap(first, count, move fresh)
+        if n >= MOST_STEPS { e.undo_steps.drop_front(1) }
+        e.undo_steps.push(Step {
+            first, count: fresh_count, other: move old, anchor_before: e.anchor, caret_before: e.caret, anchor_after: e.anchor, caret_after: e.caret
+        })
+    }
+    e.typed_at = if typed { .Some(e.now) } else { .None }
+}
+
+/// Puts text in place of what is between two places and returns where it ends. A piece that `brings_style` keeps
+/// the styles of its own paragraphs.
+fn Editor.put(mut e: Editor, a: Spot, z: Spot, move piece: Vec<Paragraph>, brings_style: bool, typed: bool) -> Spot {
+    if piece.len() == 0 { piece.push(Paragraph {}) }
+    let n = piece.len()
+    let start = e.paragraphs[a.paragraph].style
+    let end = e.paragraphs[z.paragraph].style
+    let tail: Vec<Run> = []
+    let z_len = e.paragraphs[z.paragraph].len()
+    e.paragraphs[z.paragraph].copy_part(z.at, z_len, mut tail)
+    let last_is_empty = piece[n - 1].runs.len() == 0
+    let first_style = if n == 1 {
+        if a.at == 0 && last_is_empty && a.paragraph != z.paragraph && tail.len() > 0 { end }
+        else if a.at == 0 && brings_style && piece[0].style != (Style {}) { piece[0].style }
+        else { start }
+    } else if a.at == 0 && brings_style { piece[0].style } else { start }
+    // The first paragraph starts with what stays before the place.
+    let head: Vec<Run> = []
+    e.paragraphs[a.paragraph].copy_part(0, a.at, mut head)
+    for run in piece[0].runs { push_text(mut head, run.text, run.marks) }
+    piece[0].runs = move head
+    piece[0].style = first_style
+    if n > 1 {
+        if !brings_style { for i in 1..n { piece[i].style = start } }
+        if last_is_empty { piece[n - 1].style = end }
+    }
+    let place = Spot { paragraph: a.paragraph + n - 1, at: piece[n - 1].len() }
+    for run in tail { push_text(mut piece[n - 1].runs, run.text, run.marks) }
+    e.change(a.paragraph, z.paragraph - a.paragraph + 1, move piece, typed)
+    place
+}
+
+/// Changes the paragraphs between two places, which keep their length.
+fn Editor.restyle(mut e: Editor, first: u64, last: u64, f: |mut Paragraph| -> ()) {
+    let fresh: Vec<Paragraph> = []
+    let differs = false
+    for i in first..last + 1 {
+        let p = e.paragraphs[i].clone()
+        f(mut p)
+        if !p.is_same(e.paragraphs[i]) { differs = true }
+        fresh.push(move p)
+    }
+    if differs { e.change(first, last - first + 1, move fresh, false) }
+}
+
+fn Paragraph.is_same(p: Paragraph, q: Paragraph) -> bool {
+    if p.style != q.style || p.runs.len() != q.runs.len() { return false }
+    for i in 0..p.runs.len() { if p.runs[i].text != q.runs[i].text || p.runs[i].marks != q.runs[i].marks { return false } }
+    true
+}
+
+/// Puts a new text in place of all of it. This can be undone too.
+pub fn Editor.set_all(mut e: Editor, move paragraphs: Vec<Paragraph>) {
+    e.finish_composing()
+    if paragraphs.len() == 0 { paragraphs.push(Paragraph {}) }
+    e.change(0, e.paragraphs.len(), move paragraphs, false)
+    e.typing = .None
+    e.place(Spot {}, Spot {})
+}
+
+pub fn Editor.can_undo(e: Editor) -> bool { e.undo_steps.len() > 0 }
+pub fn Editor.can_redo(e: Editor) -> bool { e.redo_steps.len() > 0 }
+
+pub fn Editor.undo(mut e: Editor) {
+    e.finish_composing()
+    let step = match e.undo_steps.try_pop() { .Some(s) => move s, .None => { return } }
+    e.take_back(mut step)
+    e.anchor = step.anchor_before
+    e.caret = step.caret_before
+    e.redo_steps.push(move step)
+}
+
+pub fn Editor.redo(mut e: Editor) {
+    e.finish_composing()
+    let step = match e.redo_steps.try_pop() { .Some(s) => move s, .None => { return } }
+    e.take_back(mut step)
+    e.anchor = step.anchor_after
+    e.caret = step.caret_after
+    e.undo_steps.push(move step)
+}
+
+priv fn Editor.take_back(mut e: Editor, mut step: Step) {
+    let there = std.mem.take(mut step.other)
+    let count = there.len()
+    step.other = e.swap(step.first, step.count, move there)
+    step.count = count
+    e.version += 1
+    e.typing = .None
+    e.typed_at = .None
+    e.want_x = .None
+    e.caret_before_wrap = false
+}
+
+// Typing.
+
+/// The marks that typed text gets.
+pub fn Editor.typing_marks(e: Editor) -> Marks {
+    if e.typing is .Some(marks) { return marks.clone() }
+    let (a, z) = e.selection()
+    let p = e.paragraphs[a.paragraph]
+    if a != z { return p.marks_at(a.at).typed_on() }
+    let after = p.marks_at(a.at)
+    if a.at == 0 { return after.typed_on() }
+    let before = p.marks_at(a.at - 1)
+    let marks = before.typed_on()
+    if a.at < p.len() {
+        // Inside of these they go on.
+        if before.link == after.link { marks.link = before.link.clone() }
+        marks.code = before.code && after.code
+        marks.highlight = before.highlight && after.highlight
+    }
+    marks
+}
+
+/// Puts typed text in place of the selection.
+pub fn Editor.type_text(mut e: Editor, text: str) {
+    e.finish_composing()
+    let marks = e.typing_marks()
+    let (a, z) = e.selection()
+    let end = e.put(a, z, paragraphs_of(text, marks), false, true)
+    e.typing = .None
+    e.place(end, end)
+    if e.markdown { e.typed_markdown(text) }
+}
+
+/// Puts text with formatting in place of the selection, as pasting does.
+pub fn Editor.insert(mut e: Editor, move piece: Vec<Paragraph>) {
+    e.finish_composing()
+    let (a, z) = e.selection()
+    let end = e.put(a, z, move piece, true, false)
+    e.typing = .None
+    e.place(end, end)
+}
+
+/// Puts text without formatting in place of the selection. It looks like the text around it.
+pub fn Editor.insert_plain(mut e: Editor, text: str) {
+    e.finish_composing()
+    let marks = e.typing_marks()
+    let (a, z) = e.selection()
+    let end = e.put(a, z, paragraphs_of(text, marks), false, false)
+    e.typing = .None
+    e.place(end, end)
+}
+
+pub fn Editor.insert_picture(mut e: Editor, picture: u32) {
+    e.insert([Paragraph { runs: [Run { text: PICTURE, marks: Marks { picture } }] }])
+}
+
+/// Takes the text between two places away. Text typed next looks like it did.
+pub fn Editor.delete(mut e: Editor, a: Spot, z: Spot, typed: bool) {
+    if !a.is_before(z) { return }
+    let marks = e.paragraphs[a.paragraph].marks_at(a.at).typed_on()
+    let had = a.at < e.paragraphs[a.paragraph].len()
+    let end = e.put(a, z, [], false, typed)
+    e.typing = if had && e.paragraphs[end.paragraph].len() == end.at { .Some(move marks) } else { .None }
+    e.place(end, end)
+}
+
+pub fn Editor.delete_selection(mut e: Editor) {
+    e.finish_composing()
+    let (a, z) = e.selection()
+    e.delete(a, z, false)
+}
+
+/// What is selected, with its formatting.
+pub fn Editor.selected(e: Editor) -> Vec<Paragraph> {
+    let (a, z) = e.selection()
+    let out: Vec<Paragraph> = []
+    for i in a.paragraph..z.paragraph + 1 {
+        let source = e.paragraphs[i]
+        let p = Paragraph { style: source.style }
+        source.copy_part(if i == a.paragraph { a.at } else { 0 }, if i == z.paragraph { z.at } else { source.len() }, mut p.runs)
+        out.push(move p)
+    }
+    out
+}
+
+pub fn Editor.selected_plain(e: Editor) -> str { plain_text(e.selected()) }
+
+// Input methods and accents.
+
+/// Shows text that is still being composed, in place of what it showed before.
+pub fn Editor.compose(mut e: Editor, text: str, caret: u64) {
+    e.finish_composing()
+    if text.len() == 0 { return }
+    if e.has_selection() { e.delete_selection() }
+    let marks = e.typing_marks()
+    let at = e.caret
+    let runs: Vec<Run> = []
+    let p = e.paragraphs[at.paragraph]
+    p.copy_part(0, at.at, mut runs)
+    push_text(mut runs, text, marks)
+    p.copy_part(at.at, p.len(), mut runs)
+    e.paragraphs[at.paragraph].runs = move runs
+    e.paragraphs[at.paragraph].stamp = e.next_stamp()
+    e.composing = .Some(Composing { at, len: text.len(), caret: std.num.min(caret, text.len()) })
+}
+
+/// Takes unfinished text away again.
+pub fn Editor.finish_composing(mut e: Editor) {
+    let .Some(c) = e.composing else { return }
+    e.composing = .None
+    let runs: Vec<Run> = []
+    let p = e.paragraphs[c.at.paragraph]
+    p.copy_part(0, c.at.at, mut runs)
+    p.copy_part(c.at.at + c.len, p.len(), mut runs)
+    e.paragraphs[c.at.paragraph].runs = move runs
+    e.paragraphs[c.at.paragraph].stamp = e.next_stamp()
+}
+
+/// Where the caret is shown, which is inside of unfinished text.
+pub fn Editor.shown_caret(e: Editor) -> Spot {
+    match e.composing { .Some(c) => Spot { paragraph: c.at.paragraph, at: c.at.at + c.caret }, .None => e.caret }
+}

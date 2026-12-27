@@ -1,0 +1,58 @@
+/// Tests of reading and writing HTML and notes.
+namespace richtext
+
+fn read(source: str) -> str { sketch(Editor.from_html(source)) }
+
+fn written(e: Editor) -> str { html_of(e.paragraphs, e.pictures).replace("<meta charset=\"utf-8\">", "") }
+
+test "text from a browser" {
+    assert read("<h2>Plan</h2><p>One <b>two</b>\n  three <a href='https://a.example'>four</a></p><p></p><p>End&nbsp;x</p>") == "## Plan\nOne **two** three @four@\n\nEnd x"
+    assert read("a<br>b<br><br>c") == "a\nb\n\nc"
+    assert read("<div>a<div>b</div></div>") == "a\nb"
+    assert read("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul><ol><li>d</li></ol>") == "- a\n  - b\n- c\n1. d"
+    assert read("<ul><li><input type=checkbox checked> done</li><li><input type=checkbox> open</li></ul>") == "[x] done\n[ ] open"
+    assert read("<blockquote>a<blockquote>b</blockquote></blockquote>") == "> a\n> > b"
+    assert read("<span style='font-weight:700;color:red;font-size:40px'>big</span> <span style='font-style: italic'>i</span>") == "**big** _i_"
+    assert read("<pre>x\n  y</pre>") == "x\n  y"
+    assert read("<style>p{}</style><script>alert(1)</script><a href=' JavaScript:alert(1)'>x</a>") == "x"
+    assert read("") == ""
+}
+
+test "writing HTML and reading it again gives the same text" {
+    let e = typed("# Title\nplain **bold** _it_ ~~old~~ `code`\n- a\nb\n")
+    e.indent()
+    e.press("c\n\n\n[x] done\n\n> quoted\n\nend & <tag>")
+    let html = written(e)
+    let again = Editor.from_html(html)
+    assert sketch(again) == sketch(e)
+    assert written(again) == html
+    assert html.contains("<p>end &amp; &lt;tag&gt;</p>")
+    assert html.contains("<ul><li>a</li><li>b<ul><li>c</li></ul></li>")
+    assert html.contains("<li><input type=\"checkbox\" checked disabled> done</li>")
+}
+
+test "pictures keep their place and size" {
+    let e = Editor.from_html("<p>a<img src='cid:1' alt='A &amp; B' width=20 height=10>b</p>")
+    assert e.pictures.len() == 1
+    assert written(e) == "<p>a<img src=\"cid:1\" alt=\"A &amp; B\" width=\"20\" height=\"10\">b</p>"
+    let more = e.read("<img src='cid:2'>")
+    e.select(e.end(), e.end())
+    e.insert(move more)
+    assert written(e).ends_with("b<img src=\"cid:2\" alt=\"\"></p>")
+}
+
+test "a note keeps headings, lists, checklists and marks" {
+    let saved = "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Agenda\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Launch \"},{\"type\":\"text\",\"text\":\"date\",\"marks\":[{\"type\":\"bold\"},{\"type\":\"highlight\"}]}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"One\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Inside\"}]}]}]}]}]},{\"type\":\"taskList\",\"content\":[{\"type\":\"taskItem\",\"attrs\":{\"checked\":true},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Done\"}]}]},{\"type\":\"taskItem\",\"attrs\":{\"checked\":false},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"To do\"}]}]}]}]}"
+    let e = Editor.from_note(saved)
+    assert sketch(e) == "## Agenda\nLaunch **date**\n- One\n  - Inside\n[x] Done\n[ ] To do"
+    assert note_of(e.paragraphs) == saved
+}
+
+test "a note with quotes, line ends and links" {
+    let saved = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"\\\"b\\\"\"}]},{\"type\":\"blockquote\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"q\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\"}]}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"see \"},{\"type\":\"text\",\"text\":\"https://a.example/x\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://a.example/x\"}}]},{\"type\":\"text\",\"text\":\").\"}]}]}"
+    assert note_of(Editor.from_note(saved).paragraphs) == saved
+    let e = Editor.from_note("{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"see www.a.example).\"}]}]}")
+    assert sketch(e) == "see @www.a.example@)."
+    assert e.paragraphs[0].runs[1].marks.link == "https://www.a.example"
+    assert note_of(Editor.from_note("not a note").paragraphs) == "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
+}

@@ -1,0 +1,627 @@
+/// Where everything is on the page: paragraphs, their lines, and the pieces of a line that look the same. A paragraph
+/// is laid out again only when it changes.
+namespace richtext
+
+@derive(Copy, Eq)
+pub struct Rect { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+/// How headings of one level look, in points.
+@derive(Copy, Eq)
+pub struct HeadingLook { pub size: f32, pub line: f32, pub weight: u16 = 600, pub above: f32 = 0.0, pub below: f32 = 0.0 }
+
+/// The sizes of a text, in points.
+@derive(Copy, Eq)
+pub struct Sizes {
+    pub size: f32 = 13.5
+    pub line: f32 = 21.0
+    pub headings: [HeadingLook; 6]
+    /// How far a level of a list goes in, in letter heights.
+    pub indent: f32 = 1.7
+    pub quote_bar: f32 = 3.0
+}
+
+/// Sizes with headings that fit the text. An editor can change them.
+pub fn Sizes.of(size: f32, line: f32) -> Sizes {
+    let ratio = line / size
+    let s = Sizes { size, line, headings: [HeadingLook { size, line }; 6] }
+    let times: [f32; 6] = [1.8, 1.45, 1.2, 1.1, 1.0, 0.9]
+    for i in 0..6u64 {
+        let height = size * times[i]
+        s.headings[i] = HeadingLook { size: height, line: height * ratio, weight: 700, above: height * 0.6, below: size * 0.25 }
+    }
+    s
+}
+
+/// The sizes of an email being written.
+pub fn Sizes.email() -> Sizes { Sizes.of(13.5, 21.0) }
+
+/// The sizes of a note.
+pub fn Sizes.note() -> Sizes {
+    let s = Sizes.of(14.5, 22.0)
+    let ratio: f32 = 22.0 / 14.5
+    s.headings[0] = HeadingLook { size: 24.0, line: 24.0 * ratio, below: 14.5 * 0.5, above: 0.6 * 24.0 }
+    s.headings[1] = HeadingLook { size: 17.0, line: 17.0 * ratio, above: 0.8 * 17.0, below: 0.25 * 14.5 }
+    s.headings[2] = HeadingLook { size: 15.0, line: 15.0 * ratio, above: 0.5 * 15.0, below: 0.25 * 14.5 }
+    s
+}
+
+/// The font of a run in a paragraph.
+pub fn Sizes.font(s: Sizes, style: Style, marks: Marks) -> emailpage.Font {
+    let size = s.size
+    let weight: u16 = 400
+    if style.heading > 0 {
+        let look = s.headings[std.num.min(style.heading, 6).to_u64() - 1]
+        size = look.size
+        weight = look.weight
+    }
+    if marks.weight > 0 { weight = marks.weight }
+    if style.code || marks.code { return emailpage.Font { size: size * 0.92, weight, italic: marks.italic, mono: true } }
+    emailpage.Font { size, weight, italic: marks.italic }
+}
+
+/// Part of a line that looks the same.
+pub struct Piece {
+    /// The bytes of the paragraph.
+    pub start: u64
+    pub end: u64
+    pub x: f32
+    pub width: f32
+    pub run: u64
+    pub font: emailpage.Font
+}
+
+@derive(Copy)
+pub struct Line {
+    pub start: u64
+    /// The next line starts here. What is shown ends at `shown_end`, before the space that wraps.
+    pub end: u64
+    pub shown_end: u64
+    /// From the top of the paragraph's text.
+    pub y: f32
+    pub height: f32
+    pub baseline: f32
+    pub first_piece: u64
+    pub pieces: u64
+    /// Where the line starts, for text that is centered or on the right.
+    pub x: f32
+}
+
+/// What the paragraphs around it make of a paragraph.
+@derive(Copy, Eq)
+struct Around { first: bool = false, number: u64 = 0, quote_above: u8 = 0, quote_below: u8 = 0, code_first: bool = false, code_last: bool = false }
+
+/// A paragraph with the places of its text.
+pub struct Block {
+    pub stamp: u64 = 0
+    /// Where it is in the text, and how high with the room around it.
+    pub y: f32 = 0.0
+    pub height: f32 = 0.0
+    /// Where its text starts.
+    pub left: f32 = 0.0
+    pub above: f32 = 0.0
+    pub text_height: f32 = 0.0
+    pub text: str = ""
+    pub lines: Vec<Line> = []
+    pub pieces: Vec<Piece> = []
+    /// The bullet or number, and how wide it is.
+    pub marker: str = ""
+    pub marker_width: f32 = 0.0
+    around: Around = Around {}
+    width: f32 = 0.0
+}
+
+pub struct Layout {
+    pub sizes: Sizes
+    pub width: f32 = 0.0
+    pub height: f32 = 0.0
+    pub blocks: Vec<Block> = []
+    fonts: Vec<KnownFont> = []
+}
+
+/// A font with the widths measured so far.
+priv struct KnownFont { font: emailpage.Font, heights: emailpage.FontHeights, widths: Map<str, f32> = Map.new() }
+
+pub fn Layout.new(sizes: Sizes) -> Layout { Layout { sizes } }
+
+priv fn Layout.font_number(mut l: Layout, font: emailpage.Font) -> u64 needs { emailpage.Measure } {
+    for i in 0..l.fonts.len() { if l.fonts[i].font == font { return i } }
+    l.fonts.push(KnownFont { font, heights: emailpage.Measure.heights(font) })
+    l.fonts.len() - 1
+}
+
+priv fn Layout.word_width(mut l: Layout, font: u64, word: view str) -> f32 needs { emailpage.Measure } {
+    if l.fonts[font].widths.lookup(word) is .Some(width) { return width }
+    let width = emailpage.Measure.width(word, l.fonts[font].font)
+    if l.fonts[font].widths.len() > 20_000 { l.fonts[font].widths = Map.new() }
+    l.fonts[font].widths.insert(word.to_owned(), width)
+    width
+}
+
+/// Forgets what was measured, when the letters themselves changed.
+pub fn Layout.forget(mut l: Layout) {
+    l.fonts.clear()
+    l.blocks.clear()
+}
+
+/// Brings the layout up to date with the text.
+pub fn Layout.update(mut l: Layout, e: Editor, width: f32) needs { emailpage.Measure } {
+    let old = std.mem.take(mut l.blocks)
+    let old_count = old.len()
+    let places: Map<u64, u64> = Map.new()
+    // Most of the time a paragraph is where it was, counted from the start or from the end.
+    let same_count = old_count == e.paragraphs.len()
+    if !same_count { for i in 0..old_count { places.insert(old[i].stamp, i) } }
+    let fresh: Vec<Block> = Vec.with_capacity(e.paragraphs.len())
+    let numbers = numbers_of(e.paragraphs)
+    let y: f32 = 0.0
+    for i in 0..e.paragraphs.len() {
+        let stamp = e.paragraphs[i].stamp
+        let from = if same_count { i } else { places.lookup(stamp) ?? old_count }
+        let around = around_of(e.paragraphs, i, numbers[i])
+        let block = if from < old_count && old[from].stamp == stamp && old[from].width == width && old[from].around == around {
+            std.mem.replace(mut old[from], Block {})
+        } else { l.lay_out(e, i, around, width) }
+        block.y = y
+        y += block.height
+        fresh.push(move block)
+    }
+    l.blocks = move fresh
+    l.width = width
+    l.height = y
+}
+
+/// The number of each item of a numbered list, or 0.
+fn numbers_of(paragraphs: Vec<Paragraph>) -> Vec<u64> {
+    // The number reached at each level.
+    let reached: [u64; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let numbers: Vec<u64> = Vec.with_capacity(paragraphs.len())
+    for p in paragraphs {
+        let level = std.num.min(p.style.indent, DEEPEST_INDENT).to_u64()
+        if p.style.list == .None { for k in 0..9u64 { reached[k] = 0 } }
+        else { for k in level + 1..9 { reached[k] = 0 } }
+        if p.style.list == .Numbers { reached[level] += 1 } else { reached[level] = 0 }
+        numbers.push(if p.style.list == .Numbers { reached[level] } else { 0 })
+    }
+    numbers
+}
+
+priv fn around_of(paragraphs: Vec<Paragraph>, i: u64, number: u64) -> Around {
+    let a = Around { first: i == 0, number }
+    let code = paragraphs[i].style.code
+    if i > 0 { a.quote_above = paragraphs[i - 1].style.quote }
+    if i + 1 < paragraphs.len() { a.quote_below = paragraphs[i + 1].style.quote }
+    a.code_first = code && (i == 0 || !paragraphs[i - 1].style.code)
+    a.code_last = code && (i + 1 == paragraphs.len() || !paragraphs[i + 1].style.code)
+    a
+}
+
+/// What stands before an item of a list.
+fn marker_of(style: Style, number: u64) -> str {
+    match style.list {
+        .None | .Tasks => ""
+        .Bullets => match style.indent % 3 { 0 => "•", 1 => "◦", _ => "▪" }
+        .Numbers => match style.indent % 3 { 0 => "$number.", 1 => "${letters_of(number)}.", _ => "${roman_of(number)}." }
+    }
+}
+
+/// 1 is a, 26 is z, 27 is aa.
+fn letters_of(number: u64) -> str {
+    let out = ""
+    let n = number
+    while n > 0 {
+        let letter = std.text.from_scalar(97 + ((n - 1) % 26).to_u32())
+        out = "$letter$out"
+        n = (n - 1) / 26
+    }
+    out
+}
+
+fn roman_of(number: u64) -> str {
+    if number == 0 || number >= 4000 { return "$number" }
+    let values: [u64; 13] = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]
+    let names: [str; 13] = ["m", "cm", "d", "cd", "c", "xc", "l", "xl", "x", "ix", "v", "iv", "i"]
+    let out = ""
+    let n = number
+    for i in 0..13u64 {
+        while n >= values[i] {
+            out.push(names[i])
+            n -= values[i]
+        }
+    }
+    out
+}
+
+/// How far a paragraph's text is from the left edge.
+pub fn Sizes.inset(s: Sizes, style: Style) -> f32 {
+    let level = s.size * s.indent
+    let left = style.indent.to_f32() * level
+    if style.list != .None { left += level }
+    left += style.quote.to_f32() * level * 0.75
+    if style.code { left += s.size * 0.7 }
+    left
+}
+
+priv fn Layout.lay_out(mut l: Layout, e: Editor, i: u64, around: Around, width: f32) -> Block needs { emailpage.Measure } {
+    let s = l.sizes
+    let p = e.paragraphs[i]
+    let style = p.style
+    let b = Block { stamp: p.stamp, text: p.plain(), around, width, left: s.inset(style), marker: marker_of(style, around.number) }
+    let line_height = s.line
+    let below: f32 = 0.0
+    if style.heading > 0 {
+        let look = s.headings[std.num.min(style.heading, 6).to_u64() - 1]
+        line_height = look.line
+        if !around.first { b.above = look.above }
+        below = look.below
+    }
+    if around.code_first { b.above = s.size * 0.5 }
+    if around.code_last { below = s.size * 0.5 }
+    let base_font = s.font(style, Marks {})
+    if b.marker.len() > 0 {
+        let font = l.font_number(emailpage.Font { mono: false, italic: false, ..base_font })
+        b.marker_width = l.word_width(font, b.marker)
+    }
+    let room = std.num.max(width - b.left - (if style.code { s.size * 0.7 } else { 0.0 }), s.size)
+
+    // Find where the lines end.
+    let ends = l.line_ends(e, p, b.text, room)
+    let y: f32 = 0.0
+    let start: u64 = 0
+    for end in ends {
+        let line = Line { start, end, shown_end: end, y, height: line_height, baseline: 0.0, first_piece: b.pieces.len(), pieces: 0, x: 0.0 }
+        // The space or line end that a line stops at isn't shown.
+        while line.shown_end > start && end < b.text.len() && b.text.byte(line.shown_end - 1) == ' ' { line.shown_end -= 1 }
+        if end >= 3 && end - 3 >= start && b.text[end - 3..end] == LINE_END { line.shown_end = end - 3 }
+        let line_width = l.add_pieces(e, p, mut b, start, line.shown_end, room)
+        line.pieces = b.pieces.len() - line.first_piece
+        let number = l.font_number(base_font)
+        let ascent = l.fonts[number].heights.ascent
+        let descent = l.fonts[number].heights.descent
+        for k in line.first_piece..b.pieces.len() {
+            let marks = p.runs[b.pieces[k].run].marks
+            if marks.picture > 0 { ascent = std.num.max(ascent, e.picture_size(marks.picture, room).1) }
+        }
+        line.height = std.num.max(line_height, ascent + descent)
+        line.baseline = y + (line.height - ascent - descent) / 2.0 + ascent
+        line.x = match style.align { .Start => 0.0, .Center => std.num.max(room - line_width, 0.0) / 2.0, .End => std.num.max(room - line_width, 0.0) }
+        if line.x > 0.0 { for k in line.first_piece..b.pieces.len() { b.pieces[k].x += line.x } }
+        y += line.height
+        b.lines.push(line)
+        start = end
+    }
+    b.text_height = y
+    b.height = b.above + y + below
+    b
+}
+
+/// The bytes where the lines of a paragraph end. The last is the end of the paragraph.
+priv fn Layout.line_ends(mut l: Layout, e: Editor, p: Paragraph, text: str, room: f32) -> Vec<u64> needs { emailpage.Measure } {
+    let ends: Vec<u64> = []
+    let line_start: u64 = 0
+    // The last place where the line can end. The word being read starts there.
+    let can_end: u64 = 0
+    // The width of the line up to the word, and of the word so far.
+    let line_width: f32 = 0.0
+    let word_width: f32 = 0.0
+    let run_start: u64 = 0
+    let before: u32 = 0
+    let last: u32 = 0
+    for run in p.runs {
+        let font = l.font_number(l.sizes.font(p.style, run.marks))
+        let picture = run.marks.picture
+        let at: u64 = 0
+        while at < run.text.len() {
+            // Read up to the next place where a line can end.
+            let from = at
+            let c = std.text.scalar_at(run.text, at)
+            let is_space = c == ' ' || c == '\t'
+            if last != 0 && (last == ' ' || last == '\t' || last == 0x2028 || !is_space && emailpage.can_break(before, last, c) || picture > 0) && !(is_space && last != 0x2028) {
+                can_end = run_start + at
+                line_width += word_width
+                word_width = 0.0
+            }
+            if last == 0x2028 {
+                ends.push(run_start + at)
+                line_start = run_start + at
+                line_width = 0.0
+            }
+            // Take the characters that stay together.
+            loop {
+                before = last
+                last = std.text.scalar_at(run.text, at)
+                at += std.text.from_scalar(last).len()
+                if at >= run.text.len() || is_space || last == 0x2028 || picture > 0 { break }
+                let next = std.text.scalar_at(run.text, at)
+                if next == ' ' || next == '\t' || next == 0x2028 || emailpage.can_break(before, last, next) { break }
+            }
+            let bit: view str = run.text[from..at]
+            let width: f32 = if picture > 0 { e.picture_size(picture, room).0 } else if last == 0x2028 { 0.0 } else if c == '\t' { l.word_width(font, " ") * 4.0 } else { l.word_width(font, bit) }
+            // Spaces hang over the edge.
+            if !is_space && line_width + word_width + width > room + 0.01 {
+                if can_end > line_start {
+                    ends.push(can_end)
+                    line_start = can_end
+                    line_width = 0.0
+                }
+                if word_width + width > room + 0.01 {
+                    // A word wider than the line breaks between letters.
+                    let k = from
+                    while k < at {
+                        let next = std.num.min(std.text.next_grapheme(run.text, k), at)
+                        let letter = if picture > 0 { width } else { l.word_width(font, run.text[k..next]) }
+                        if word_width + letter > room + 0.01 && run_start + k > line_start {
+                            ends.push(run_start + k)
+                            line_start = run_start + k
+                            can_end = line_start
+                            word_width = 0.0
+                        }
+                        word_width += letter
+                        k = next
+                    }
+                    continue
+                }
+            }
+            word_width += width
+        }
+        run_start += run.text.len()
+    }
+    if last == 0x2028 { ends.push(text.len()) }
+    ends.push(text.len())
+    ends
+}
+
+/// Adds the pieces of a line and returns how wide they are.
+priv fn Layout.add_pieces(mut l: Layout, e: Editor, p: Paragraph, mut b: Block, start: u64, end: u64, room: f32) -> f32 needs { emailpage.Measure } {
+    let x: f32 = 0.0
+    let run_start: u64 = 0
+    for r in 0..p.runs.len() {
+        let text = p.runs[r].text
+        let from = std.num.max(run_start, start)
+        let to = std.num.min(run_start + text.len(), end)
+        let font = l.sizes.font(p.style, p.runs[r].marks)
+        let number = if from < to { l.font_number(font) } else { 0 }
+        while from < to {
+            // A tab is a piece of its own.
+            let stop = from
+            let is_tab = text.byte(from - run_start) == '\t'
+            while stop < to && (text.byte(stop - run_start) == '\t') == is_tab && (!is_tab || stop == from) { stop += 1 }
+            let picture = p.runs[r].marks.picture
+            let width = if picture > 0 { e.picture_size(picture, room).0 } else if is_tab { l.word_width(number, " ") * 4.0 }
+                else { emailpage.Measure.width(text[from - run_start..stop - run_start], font) }
+            b.pieces.push(Piece { start: from, end: stop, x, width, run: r, font })
+            x += width
+            from = stop
+        }
+        run_start += text.len()
+    }
+    x
+}
+
+// Places.
+
+/// The line a place is on.
+fn Block.line_at(b: Block, at: u64, before_wrap: bool) -> u64 {
+    for i in 0..b.lines.len() {
+        if at < b.lines[i].end || i + 1 == b.lines.len() || before_wrap && at == b.lines[i].end { return i }
+    }
+    0
+}
+
+/// How far a byte of a line is from the start of the paragraph's text.
+fn Block.x_of(b: Block, line: u64, at: u64) -> f32 needs { emailpage.Measure } {
+    let row = b.lines[line]
+    let x = row.x
+    for k in row.first_piece..row.first_piece + row.pieces {
+        let piece = b.pieces[k]
+        if at >= piece.end {
+            x = piece.x + piece.width
+            continue
+        }
+        if at <= piece.start { return piece.x }
+        return piece.x + emailpage.Measure.width(b.text[piece.start..at], piece.font)
+    }
+    x
+}
+
+/// Where the caret is drawn: a line as high as the text's line.
+pub fn Layout.caret(l: Layout, s: Spot, before_wrap: bool) -> Rect needs { emailpage.Measure } {
+    if s.paragraph >= l.blocks.len() { return Rect { x: 0.0, y: 0.0, w: 1.0, h: l.sizes.line } }
+    let b = l.blocks[s.paragraph]
+    let i = b.line_at(s.at, before_wrap)
+    let line = b.lines[i]
+    Rect { x: b.left + b.x_of(i, s.at), y: b.y + b.above + line.y, w: 1.0, h: line.height }
+}
+
+/// The place of the text that is closest to a point, and whether it is at the end of a line that wraps.
+pub fn Layout.spot_at(l: Layout, x: f32, y: f32) -> (Spot, bool) needs { emailpage.Measure } {
+    if l.blocks.len() == 0 { return (Spot {}, false) }
+    let i = l.block_at(y)
+    let b = l.blocks[i]
+    let line: u64 = 0
+    let inside = y - b.y - b.above
+    while line + 1 < b.lines.len() && inside >= b.lines[line + 1].y { line += 1 }
+    let (at, before_wrap) = b.byte_at(line, x - b.left)
+    (Spot { paragraph: i, at }, before_wrap)
+}
+
+pub fn Layout.block_at(l: Layout, y: f32) -> u64 {
+    let low: u64 = 0
+    let high = l.blocks.len()
+    // The last block that starts at or above the point.
+    while low + 1 < high {
+        let middle = (low + high) / 2
+        if l.blocks[middle].y <= y { low = middle } else { high = middle }
+    }
+    low
+}
+
+/// The byte of a line that is closest to a place on it.
+fn Block.byte_at(b: Block, line: u64, x: f32) -> (u64, bool) needs { emailpage.Measure } {
+    let row = b.lines[line]
+    let wraps = line + 1 < b.lines.len() && row.shown_end == row.end
+    for k in row.first_piece..row.first_piece + row.pieces {
+        let piece = b.pieces[k]
+        if x >= piece.x + piece.width { continue }
+        if x <= piece.x { return (piece.start, false) }
+        let at = piece.start
+        let left: f32 = 0.0
+        while at < piece.end {
+            let next = std.num.min(std.text.next_grapheme(b.text, at), piece.end)
+            let right = if next == piece.end { piece.width } else { emailpage.Measure.width(b.text[piece.start..next], piece.font) }
+            if x - piece.x < (left + right) / 2.0 { return (at, false) }
+            at = next
+            left = right
+        }
+        return (at, wraps && at == row.end)
+    }
+    (row.shown_end, wraps)
+}
+
+/// The boxes behind what is selected.
+pub fn Layout.boxes_between(l: Layout, a: Spot, z: Spot) -> Vec<Rect> needs { emailpage.Measure } {
+    let out: Vec<Rect> = []
+    let last = std.num.min(z.paragraph + 1, l.blocks.len())
+    for i in a.paragraph..last {
+        let b = l.blocks[i]
+        let from = if i == a.paragraph { a.at } else { 0 }
+        let to = if i == z.paragraph { z.at } else { b.text.len() }
+        for k in 0..b.lines.len() {
+            let line = b.lines[k]
+            if to < line.start || from > line.end || from == line.end && from != b.text.len() { continue }
+            let x0 = b.x_of(k, std.num.max(from, line.start))
+            let x1 = b.x_of(k, std.num.min(to, line.shown_end))
+            // A selected line end shows as a bit of space.
+            let is_end = k + 1 == b.lines.len()
+            if is_end && i < z.paragraph || !is_end && to > line.shown_end { x1 += l.sizes.size * 0.35 }
+            if x1 > x0 { out.push(Rect { x: b.left + x0, y: b.y + b.above + line.y, w: x1 - x0, h: line.height }) }
+        }
+    }
+    out
+}
+
+/// The box of a task, for drawing it and for clicking on it.
+pub fn Layout.task_box(l: Layout, style: Style, i: u64) -> Rect {
+    let b = l.blocks[i]
+    let size = if style.heading > 0 { l.sizes.headings[std.num.min(style.heading, 6).to_u64() - 1].size } else { l.sizes.size }
+    let level = l.sizes.size * l.sizes.indent
+    let side = size * 0.95
+    let height = if b.lines.len() > 0 { b.lines[0].height } else { l.sizes.line }
+    Rect { x: b.left - level + (level - side) / 2.0 - level * 0.1, y: b.y + b.above + (height - side) / 2.0, w: side, h: side }
+}
+
+/// The task whose box is at a point.
+pub fn Layout.task_at(l: Layout, e: Editor, x: f32, y: f32) -> Option<u64> {
+    if l.blocks.len() == 0 { return .None }
+    let i = l.block_at(y)
+    if i >= e.paragraphs.len() || e.paragraphs[i].style.list != .Tasks { return .None }
+    let r = l.task_box(e.paragraphs[i].style, i)
+    if x >= r.x - 3.0 && x <= r.x + r.w + 3.0 && y >= r.y - 3.0 && y <= r.y + r.h + 3.0 { .Some(i) } else { .None }
+}
+
+/// The address of the link at a point, or "".
+pub fn Layout.link_at(l: Layout, e: Editor, x: f32, y: f32) -> str {
+    if l.blocks.len() == 0 { return "" }
+    let i = l.block_at(y)
+    let b = l.blocks[i]
+    if i >= e.paragraphs.len() { return "" }
+    for line in b.lines {
+        let top = b.y + b.above + line.y
+        if y < top || y >= top + line.height { continue }
+        for k in line.first_piece..line.first_piece + line.pieces {
+            let piece = b.pieces[k]
+            if x >= b.left + piece.x && x < b.left + piece.x + piece.width && piece.run < e.paragraphs[i].runs.len() {
+                return e.paragraphs[i].runs[piece.run].marks.link.clone()
+            }
+        }
+    }
+    ""
+}
+
+// Moving the caret by what is shown.
+
+@derive(Copy, Eq)
+pub enum Move { Left, Right, WordLeft, WordRight, Up, Down, LineStart, LineEnd, ParagraphStart, ParagraphEnd, PageUp, PageDown, TextStart, TextEnd }
+
+/// The start and end of the line that the caret is on.
+pub fn Layout.line_edges(l: Layout, e: Editor) -> (Spot, Spot) {
+    let s = e.caret
+    let b = l.blocks[s.paragraph]
+    let line = b.lines[b.line_at(s.at, e.caret_before_wrap)]
+    (Spot { paragraph: s.paragraph, at: line.start }, Spot { paragraph: s.paragraph, at: line.shown_end })
+}
+
+/// Moves the caret. With `extend` it selects on the way. `page` is how high the visible part is.
+pub fn Editor.move_caret(mut e: Editor, l: Layout, how: Move, extend: bool, page: f32) needs { emailpage.Measure } {
+    e.finish_composing()
+    let (a, z) = e.selection()
+    let s = e.caret
+    let had = a != z
+    let before_wrap = false
+    let want = e.want_x
+    let to = match how {
+        .Left => if had && !extend { a } else { e.letter_before(s) }
+        .Right => if had && !extend { z } else { e.letter_after(s) }
+        .WordLeft => e.word_before(s)
+        .WordRight => e.word_after(s)
+        .LineStart => l.line_edges(e).0
+        .LineEnd => {
+            before_wrap = true
+            l.line_edges(e).1
+        }
+        .ParagraphStart => if s.at == 0 && s.paragraph > 0 { Spot { paragraph: s.paragraph - 1 } } else { Spot { paragraph: s.paragraph } }
+        .ParagraphEnd => {
+            let len = e.paragraphs[s.paragraph].len()
+            if s.at == len && s.paragraph + 1 < e.paragraphs.len() { Spot { paragraph: s.paragraph + 1, at: e.paragraphs[s.paragraph + 1].len() } } else { Spot { paragraph: s.paragraph, at: len } }
+        }
+        .TextStart => Spot {}
+        .TextEnd => e.end()
+        .Up | .Down | .PageUp | .PageDown => {
+            let up = how is .Up | .PageUp
+            let from = if had && !extend { if up { a } else { z } } else { s }
+            let r = l.caret(from, e.caret_before_wrap && from == s)
+            let x = want ?? r.x
+            want = .Some(x)
+            let far = if how is .PageUp | .PageDown { std.num.max(page - l.sizes.line * 2.0, l.sizes.line) } else { 0.0 }
+            // Paragraphs can have room between them, so the next line is looked up and not the next point.
+            let (spot, wraps) = l.line_beside(from, e.caret_before_wrap && from == s, up, x, r.y, far)
+            before_wrap = wraps
+            spot
+        }
+    }
+    e.caret = to
+    if !extend { e.anchor = to }
+    e.caret_before_wrap = before_wrap
+    e.typing = .None
+    e.typed_at = .None
+    e.want_x = if how is .Up | .Down | .PageUp | .PageDown { want } else { .None }
+}
+
+/// The place on the line above or below, or `far` points away.
+priv fn Layout.line_beside(l: Layout, s: Spot, before_wrap: bool, up: bool, x: f32, y: f32, far: f32) -> (Spot, bool) needs { emailpage.Measure } {
+    if far > 0.0 {
+        if up && y <= 0.0 { return (Spot {}, false) }
+        return l.spot_at(x, std.num.max(if up { y - far } else { y + far }, 0.0))
+    }
+    let i = s.paragraph
+    let line = l.blocks[i].line_at(s.at, before_wrap)
+    if up {
+        if line > 0 { line -= 1 }
+        else if i > 0 {
+            i -= 1
+            line = l.blocks[i].lines.len() - 1
+        } else { return (Spot {}, false) }
+    } else if line + 1 < l.blocks[i].lines.len() { line += 1 }
+    else if i + 1 < l.blocks.len() {
+        i += 1
+        line = 0
+    } else { return (Spot { paragraph: i, at: l.blocks[i].text.len() }, false) }
+    let (at, wraps) = l.blocks[i].byte_at(line, x - l.blocks[i].left)
+    (Spot { paragraph: i, at }, wraps)
+}
+
+/// Moves the caret to a point. With `extend` it selects up to there.
+pub fn Editor.point_to(mut e: Editor, l: Layout, x: f32, y: f32, extend: bool) needs { emailpage.Measure } {
+    let (spot, before_wrap) = l.spot_at(x, y)
+    e.select(if extend { e.anchor } else { spot }, spot)
+    e.caret_before_wrap = before_wrap
+}

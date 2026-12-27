@@ -1,0 +1,71 @@
+/// Which addresses a link may go to.
+namespace richtext
+
+/// An address without the spaces around it, or "" for one that runs a program where it is opened.
+pub fn safe_address(address: str) -> str {
+    let a: u64 = 0
+    let z = address.len()
+    while a < z && address.byte(a) <= ' ' { a += 1 }
+    while z > a && address.byte(z - 1) <= ' ' { z -= 1 }
+    let scheme: Vec<u8> = []
+    for i in a..z {
+        let c = address.byte(i)
+        if c != '\t' && c != '\n' && c != '\r' { scheme.push(std.text.ascii_lower(c)) }
+    }
+    let start = std.text.from_utf8_lossy(scheme.view_of())
+    if start.starts_with("javascript:") || start.starts_with("vbscript:") || start.starts_with("data:") { return "" }
+    address[a..z].clone()
+}
+
+/// Where the web addresses in a text start and end.
+pub fn address_places(text: str) -> Vec<(u64, u64)> {
+    let places: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    while i < text.len() {
+        let rest: view str = text[i..]
+        let prefix: u64 = if rest.starts_with("https://") { 8 } else if rest.starts_with("http://") { 7 } else if rest.starts_with("www.") { 4 } else { 0 }
+        let end = i + prefix
+        if prefix > 0 { while end < text.len() && !is_space_at(text, end) { end += 1 } }
+        if prefix == 0 || end == i + prefix {
+            i += 1
+            while i < text.len() && !text.is_char_boundary(i) { i += 1 }
+            continue
+        }
+        let next = end
+        // What ends a sentence isn't part of the address.
+        while end > i + prefix && is_sentence_end(text.byte(end - 1)) { end -= 1 }
+        places.push((i, end))
+        i = next
+    }
+    places
+}
+
+priv fn is_space_at(text: str, at: u64) -> bool {
+    let c = text.byte(at)
+    c <= ' ' || c == 0xe2 && at + 2 < text.len() && text.byte(at + 1) == 0x80 && text.byte(at + 2) == 0xa8
+}
+
+priv fn is_sentence_end(c: u8) -> bool { match c { '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' => true, _ => false } }
+
+/// Makes the web addresses in a text links.
+pub fn link_addresses(mut paragraphs: Vec<Paragraph>) {
+    for p in mut paragraphs {
+        let text = p.plain()
+        for (a, z) in address_places(text) {
+            if p.marks_at(a).link.len() > 0 { continue }
+            let runs: Vec<Run> = []
+            let inside: Vec<Run> = []
+            p.copy_part(0, a, mut runs)
+            p.copy_part(a, z, mut inside)
+            let address = text[a..z].clone()
+            if address.starts_with("www.") { address = "https://$address" }
+            for run in inside {
+                let marks = run.marks.clone()
+                marks.link = address.clone()
+                push_text(mut runs, run.text, marks)
+            }
+            p.copy_part(z, text.len(), mut runs)
+            p.runs = move runs
+        }
+    }
+}

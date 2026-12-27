@@ -1,0 +1,162 @@
+/// Text with formatting: paragraphs, each made of runs that look the same.
+namespace richtext
+
+/// How a run of text looks.
+@derive(Eq)
+pub struct Marks {
+    /// 0 is the weight of the paragraph.
+    pub weight: u16 = 0
+    pub italic: bool = false
+    pub underline: bool = false
+    pub strike: bool = false
+    pub code: bool = false
+    pub highlight: bool = false
+    /// The address it links to, or "".
+    pub link: str = ""
+    /// The number of the picture that the run is, or 0. Such a run is one `PICTURE` character.
+    pub picture: u32 = 0
+}
+
+/// The character that stands for a picture in the text.
+pub const PICTURE: str = "\u{fffc}"
+/// Ends a line inside a paragraph.
+pub const LINE_END: str = "\u{2028}"
+
+pub const BOLD: u16 = 700
+
+pub fn Marks.is_bold(m: Marks) -> bool { m.weight >= 600 }
+
+/// The marks that text typed next to this keeps. Links, code and highlights end where they end.
+fn Marks.typed_on(m: Marks) -> Marks { Marks { weight: m.weight, italic: m.italic, underline: m.underline, strike: m.strike } }
+
+@derive(Copy, Eq)
+pub enum List { None, Bullets, Numbers, Tasks }
+
+@derive(Copy, Eq)
+pub enum Align { Start, Center, End }
+
+/// How a paragraph looks.
+@derive(Copy, Eq)
+pub struct Style {
+    /// 1 to 6 for a heading.
+    pub heading: u8 = 0
+    pub list: List = .None
+    /// Whether a task is done.
+    pub checked: bool = false
+    pub indent: u8 = 0
+    pub align: Align = .Start
+    /// How many quotes the paragraph is in.
+    pub quote: u8 = 0
+    /// Whether it is a line of a block of code.
+    pub code: bool = false
+}
+
+pub const DEEPEST_INDENT: u8 = 8
+
+pub struct Run { pub text: str, pub marks: Marks = Marks {} }
+
+pub struct Paragraph {
+    pub style: Style = Style {}
+    /// None is empty, and neighbours never look the same.
+    pub runs: Vec<Run> = []
+    /// A number that changes whenever the paragraph does.
+    stamp: u64 = 0
+}
+
+/// A place in the text: a paragraph and a byte in it.
+@derive(Copy, Eq)
+pub struct Spot { pub paragraph: u64 = 0, pub at: u64 = 0 }
+
+pub fn Spot.is_before(a: Spot, b: Spot) -> bool { a.paragraph < b.paragraph || a.paragraph == b.paragraph && a.at < b.at }
+
+pub fn Paragraph.len(p: Paragraph) -> u64 {
+    let n: u64 = 0
+    for run in p.runs { n += run.text.len() }
+    n
+}
+
+/// The paragraph's text without its formatting.
+pub fn Paragraph.plain(p: Paragraph) -> str {
+    let text = ""
+    for run in p.runs { text.push(run.text) }
+    text
+}
+
+/// Adds text at the end of runs, joined with the last one when it looks the same.
+fn push_text(mut runs: Vec<Run>, text: view str, marks: Marks) {
+    if text.len() == 0 { return }
+    let n = runs.len()
+    if n > 0 && marks.picture == 0 && runs[n - 1].marks == marks {
+        runs[n - 1].text.push(text)
+        return
+    }
+    runs.push(Run { text: text.to_owned(), marks: marks.clone() })
+}
+
+/// Adds the part of a paragraph between two of its bytes to runs.
+fn Paragraph.copy_part(p: Paragraph, from: u64, to: u64, mut out: Vec<Run>) {
+    let start: u64 = 0
+    for run in p.runs {
+        let end = start + run.text.len()
+        let a = std.num.max(from, start)
+        let b = std.num.min(to, end)
+        if a < b { push_text(mut out, run.text[a - start..b - start], run.marks) }
+        start = end
+    }
+}
+
+/// The marks of the character that starts at a byte, or plain ones past the end.
+pub fn Paragraph.marks_at(p: Paragraph, at: u64) -> Marks {
+    let start: u64 = 0
+    for run in p.runs {
+        start += run.text.len()
+        if at < start { return run.marks.clone() }
+    }
+    Marks {}
+}
+
+/// One plain paragraph for each line of a text, with any of the usual line ends.
+pub fn paragraphs_of(text: str, marks: Marks) -> Vec<Paragraph> {
+    let out: Vec<Paragraph> = []
+    let line: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    let n = text.len()
+    while i <= n {
+        let c: u8 = if i < n { text.byte(i) } else { '\n' }
+        let is_separator = c == 0xe2 && i + 2 < n && text.byte(i + 1) == 0x80 && text.byte(i + 2) == 0xa9
+        if c == '\n' || c == '\r' || is_separator {
+            let p = Paragraph {}
+            push_text(mut p.runs, std.text.from_utf8_lossy(line.view_of()), marks)
+            out.push(move p)
+            line.clear()
+            if is_separator { i += 2 }
+            if c == '\r' && i + 1 < n && text.byte(i + 1) == '\n' { i += 1 }
+        } else if c >= 32 && c != 127 || c == '\t' {
+            line.push_byte(c)
+        }
+        i += 1
+    }
+    out
+}
+
+/// The text without formatting, with a line for each paragraph.
+pub fn plain_text(paragraphs: Vec<Paragraph>) -> str {
+    let text = ""
+    for i in 0..paragraphs.len() {
+        if i > 0 { text.push("\n") }
+        for run in paragraphs[i].runs { if run.marks.picture == 0 { text.push(run.text.replace(LINE_END, "\n")) } }
+    }
+    text
+}
+
+// Words.
+
+fn is_word(c: u32) -> bool { std.text.is_alphanumeric(std.text.Char(c)) || c == '_' }
+
+/// Chinese and Japanese letters, which are words on their own.
+priv fn stands_alone(c: u32) -> bool {
+    c == 0x30fc || c == 0xff70 || is_word(c) && (c >= 0x3041 && c <= 0x30ff || c >= 0x3400 && c <= 0x9fff || c >= 0xf900 && c <= 0xfaff || c >= 0x20000 && c <= 0x3fffd)
+}
+
+/// Whether two neighbouring characters are in different words.
+fn is_word_edge(a: u32, b: u32) -> bool { is_word(a) != is_word(b) || stands_alone(a) || stands_alone(b) }

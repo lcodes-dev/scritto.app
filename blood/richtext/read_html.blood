@@ -1,0 +1,279 @@
+/// Reads HTML into a text: what is pasted from a browser, a mail app or a word processor, and saved drafts. Fonts,
+/// sizes and colours are left out, so pasted text looks like the rest.
+namespace richtext
+
+/// An item of a list being read: the level of its list, and whether its first paragraph has ended.
+@derive(Copy)
+priv struct Item { level: u64, done: bool }
+
+/// The text so far.
+priv struct Reading {
+    out: Vec<Paragraph> = []
+    current: Paragraph = Paragraph {}
+    started: bool = false
+    /// Whether the last character was a space, which more spaces join.
+    space: bool = true
+    /// Whether a `<br>` just ended the paragraph.
+    line_ended: bool = false
+    lists: Vec<List> = []
+    items: Vec<Item> = []
+    style: Style = Style {}
+    /// How many `<pre>` this is in.
+    kept: u64 = 0
+    pictures: Vec<Picture> = []
+}
+
+/// A text read from HTML, with the pictures its runs name.
+pub struct Read { pub paragraphs: Vec<Paragraph>, pub pictures: Vec<Picture> }
+
+/// The text of HTML. HTML that can't be read gives an empty text.
+pub fn read_html(source: str) -> Read {
+    let tree = try { emailpage.html.parse_inside("div", .Html, source, emailpage.html.Options {})? } catch { _ => { return Read { paragraphs: [], pictures: [] } } }
+    let r = Reading {}
+    r.read_children(tree, 0, Marks {})
+    r.finish()
+    let out = std.mem.take(mut r.out)
+    // Empty paragraphs at the end are only the margin of what was copied.
+    while out.len() > 1 {
+        let last = out[out.len() - 1]
+        if last.runs.len() > 0 || last.style.code || last.style.list != .None { break }
+        out.truncate(out.len() - 1)
+    }
+    Read { paragraphs: move out, pictures: std.mem.take(mut r.pictures) }
+}
+
+/// Reads HTML into an editor's text, with its pictures.
+pub fn Editor.read(mut e: Editor, source: str) -> Vec<Paragraph> {
+    let found = read_html(source)
+    let before = e.pictures.len().to_u32()
+    for p in mut found.paragraphs { for run in mut p.runs { if run.marks.picture > 0 { run.marks.picture += before } } }
+    e.pictures.append_move(std.mem.take(mut found.pictures))
+    std.mem.take(mut found.paragraphs)
+}
+
+/// An editor with the text of some HTML.
+pub fn Editor.from_html(source: str) -> Editor {
+    let e = Editor.new([])
+    let paragraphs = e.read(source)
+    let filled = Editor.new(move paragraphs)
+    filled.pictures = std.mem.take(mut e.pictures)
+    filled
+}
+
+/// Ends the paragraph.
+priv fn Reading.finish(mut r: Reading) {
+    r.line_ended = false
+    if !r.started { return }
+    let p = std.mem.replace(mut r.current, Paragraph {})
+    let n = p.runs.len()
+    if n > 0 && r.kept == 0 {
+        p.runs[n - 1].text = p.runs[n - 1].text.trim_end()
+        if p.runs[n - 1].text.len() == 0 { p.runs.truncate(n - 1) }
+    }
+    r.out.push(move p)
+    r.started = false
+    r.space = true
+    r.first_is_done()
+}
+
+/// What an item holds after its first paragraph is under it.
+priv fn Reading.first_is_done(mut r: Reading) {
+    let n = r.items.len()
+    if n > 0 && r.items[n - 1].level == r.lists.len() { r.items[n - 1].done = true }
+}
+
+priv fn Reading.start(mut r: Reading) {
+    if r.started { return }
+    let style = r.style
+    let n = r.items.len()
+    if n > 0 && r.items[n - 1].done && r.items[n - 1].level == r.lists.len() {
+        style = Style { list: .None, checked: false, indent: std.num.min(r.lists.len(), 8).to_u8(), ..style }
+    }
+    r.current = Paragraph { style }
+    r.started = true
+}
+
+priv fn Reading.add_text(mut r: Reading, text: str, marks: Marks) {
+    if r.kept > 0 {
+        let lines = text.split("\n")
+        for i in 0..lines.len() {
+            if i > 0 {
+                r.start()
+                r.finish()
+            }
+            if lines[i].len() > 0 {
+                r.start()
+                push_text(mut r.current.runs, lines[i], marks)
+            }
+        }
+        return
+    }
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if emailpage.html.is_white(c) {
+            if !r.space { out.push_byte(' ') }
+            r.space = true
+            i += 1
+            continue
+        }
+        if c == 0xc2 && i + 1 < text.len() && text.byte(i + 1) == 0xa0 {
+            // A space that doesn't break is a usual one here.
+            out.push_byte(' ')
+            i += 2
+        } else {
+            out.push_byte(c)
+            i += 1
+        }
+        r.space = false
+    }
+    if out.len() == 0 { return }
+    let shown = std.text.from_utf8_lossy(out.view_of())
+    r.start()
+    if r.current.runs.len() == 0 { shown = shown.trim_start() }
+    push_text(mut r.current.runs, shown, marks)
+}
+
+priv fn Reading.read_children(mut r: Reading, t: emailpage.html.Tree, node: u32, marks: Marks) {
+    let child = t.nodes[node.to_u64()].first
+    while child != emailpage.html.NONE {
+        r.read_node(t, child, marks)
+        child = t.nodes[child.to_u64()].next
+    }
+}
+
+priv fn Reading.read_node(mut r: Reading, t: emailpage.html.Tree, node: u32, outer: Marks) {
+    let n = t.nodes[node.to_u64()]
+    if n.kind == .Text {
+        r.add_text(n.data, outer)
+        return
+    }
+    if n.kind != .Element { return }
+    let marks = outer.clone()
+    let saved = r.style
+    let is_block = false
+    match n.tag {
+        .Script | .Style | .Head | .Title | .Template | .Noscript => { return }
+        .Br => {
+            r.start()
+            r.finish()
+            r.line_ended = true
+            return
+        }
+        .Img => {
+            r.pictures.push(Picture { name: n.value_of("alt"), address: n.value_of("src"), width: side_of(n.value_of("width")), height: side_of(n.value_of("height")) })
+            r.start()
+            push_text(mut r.current.runs, PICTURE, Marks { picture: r.pictures.len().to_u32(), ..marks.typed_on() })
+            r.space = false
+            return
+        }
+        .Input => {
+            if std.text.eq_ignore_ascii_case(n.value_of("type"), "checkbox") {
+                r.start()
+                r.current.style.list = .Tasks
+                r.current.style.checked = n.attribute("checked") is .Some(_)
+                r.space = true
+            }
+            return
+        }
+        .B | .Strong => { marks.weight = BOLD }
+        .I | .Em | .Cite | .Dfn => { marks.italic = true }
+        .U | .Ins => { marks.underline = true }
+        .S | .Strike | .Del => { marks.strike = true }
+        .Mark => { marks.highlight = true }
+        .Code | .Kbd | .Samp | .Tt => { if r.kept == 0 { marks.code = true } }
+        .A => { marks.link = safe_address(n.value_of("href")) }
+        .Ul | .Ol => {
+            r.finish()
+            r.first_is_done()
+            r.lists.push(if n.tag == .Ol { .Numbers } else { .Bullets })
+            r.read_children(t, node, marks)
+            r.lists.truncate(r.lists.len() - 1)
+            r.finish()
+            r.style = saved
+            return
+        }
+        .Li => {
+            r.finish()
+            let depth = r.lists.len()
+            r.style = Style { list: if depth > 0 { r.lists[depth - 1] } else { .Bullets }, indent: std.num.min(std.num.max(depth, 1) - 1, 8).to_u8(), align: saved.align, quote: saved.quote }
+            r.items.push(Item { level: depth, done: false })
+            is_block = true
+        }
+        .P | .Div | .Section | .Article | .Header | .Footer | .Main | .Aside | .Nav | .Figure | .Figcaption | .Tr | .Dt | .Dd | .Address | .Center => {
+            r.finish()
+            is_block = true
+        }
+        .H1 | .H2 | .H3 | .H4 | .H5 | .H6 => {
+            r.finish()
+            r.style = Style { heading: n.data.byte(1) - '0', align: saved.align, quote: saved.quote }
+            is_block = true
+        }
+        .Blockquote => {
+            r.finish()
+            r.style.quote = std.num.min(r.style.quote + 1, 20)
+            is_block = true
+        }
+        .Pre => {
+            r.finish()
+            r.style = Style { code: true, indent: saved.indent, quote: saved.quote }
+            r.kept += 1
+            is_block = true
+        }
+        .Td | .Th => { r.add_text(" ", marks) }
+        _ => {}
+    }
+    let css = n.value_of("style")
+    if css.len() > 0 { r.apply_css(css, mut marks, is_block) }
+    if is_block {
+        let align = n.value_of("align").ascii_lower_str()
+        if align == "center" || n.tag == .Center { r.style.align = .Center }
+        if align == "right" { r.style.align = .End }
+    }
+    let before = r.out.len()
+    r.read_children(t, node, marks)
+    if !is_block { return }
+    // Empty paragraphs show, and so do empty items that don't hold only another list.
+    if n.tag == .P && !r.started && !r.line_ended && r.kept == 0 { r.start() }
+    if n.tag == .Li && !r.started && r.out.len() == before { r.start() }
+    r.finish()
+    r.style = saved
+    if n.tag == .Pre { r.kept -= 1 }
+    if n.tag == .Li { r.items.truncate(r.items.len() - 1) }
+}
+
+/// Takes bold, italic, lines and alignment from a `style` attribute.
+priv fn Reading.apply_css(mut r: Reading, css: str, mut marks: Marks, is_block: bool) {
+    for declaration in css.split(";") {
+        let parts = declaration.splitn(":", 2)
+        if parts.len() < 2 { continue }
+        let name = parts[0].trim().ascii_lower_str()
+        let value = parts[1].replace("!important", "").trim().ascii_lower_str()
+        if name == "font-weight" {
+            let number = try { std.text.parse_u64(value)? } catch { _ => 0 }
+            marks.weight = if value == "bold" || value == "bolder" || number >= 600 { BOLD } else { 0 }
+        }
+        if name == "font-style" { marks.italic = value == "italic" || value == "oblique" }
+        if name == "text-decoration" || name == "text-decoration-line" {
+            if value.contains("underline") { marks.underline = true }
+            if value.contains("line-through") { marks.strike = true }
+            if value == "none" {
+                marks.underline = false
+                marks.strike = false
+            }
+        }
+        if name == "text-align" && is_block {
+            if value == "center" { r.style.align = .Center }
+            if value == "right" || value == "end" { r.style.align = .End }
+            if value == "left" || value == "start" || value == "justify" { r.style.align = .Start }
+        }
+    }
+}
+
+/// A width or height in points, or 0 when it isn't one.
+priv fn side_of(value: str) -> f32 {
+    let digits = value.trim().replace("px", "")
+    let number = try { std.text.parse_u64(digits)? } catch { _ => 0 }
+    if number > 100_000 { 0.0 } else { number.to_f32() }
+}

@@ -1,0 +1,27 @@
+/// The pictures in a text.
+namespace richtext
+
+pub struct Picture {
+    pub name: str = ""
+    /// Where it is from: a `data:` address with the picture itself, or a web address.
+    pub address: str = ""
+    /// How large it is shown, in points. 0 is not known.
+    pub width: f32 = 0.0
+    pub height: f32 = 0.0
+}
+
+/// Keeps a picture for the text and returns its number.
+pub fn Editor.add_picture(mut e: Editor, move picture: Picture) -> u32 {
+    e.pictures.push(move picture)
+    e.pictures.len().to_u32()
+}
+
+/// How large a picture is shown where there is only so much room.
+pub fn Editor.picture_size(e: Editor, number: u32, room: f32) -> (f32, f32) {
+    let at = number.to_u64()
+    if at == 0 || at > e.pictures.len() { return (0.0, 0.0) }
+    let p = e.pictures[at - 1]
+    let w = if p.width > 0.0 { p.width } else { 120.0 }
+    let h = if p.height > 0.0 { p.height } else { 32.0 }
+    if w > room { (room, h * room / w) } else { (w, h) }
+}

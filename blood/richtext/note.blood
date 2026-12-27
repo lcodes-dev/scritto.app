@@ -1,0 +1,178 @@
+/// Reads and writes a saved note. It is the same JSON that the Go app saves, so notes stay as they are.
+namespace richtext
+
+
+
+/// An editor with a saved note. Web addresses in it become links.
+pub fn Editor.from_note(document: str) -> Editor {
+    let out: Vec<Paragraph> = []
+    let root = try { std.json.decode_value_bytes(document, 200)? } catch { _ => { return Editor.new([]) } }
+    read_blocks(root, Style {}, mut out)
+    link_addresses(mut out)
+    Editor.new(move out)
+}
+
+priv fn text_in(value: std.json.Value, key: str) -> str {
+    if value.get_view(key) is .Some(found) { if found.as_str_view() is .Some(text) { return text.to_owned() } }
+    ""
+}
+
+/// Adds the paragraphs inside a node.
+priv fn read_blocks(parent: std.json.Value, style: Style, mut out: Vec<Paragraph>) {
+    let .Some(content) = parent.get_view("content") else { return }
+    let i: u64 = 0
+    while content.at_view(i) is .Some(node) {
+        i += 1
+        let kind = text_in(node, "type")
+        let inner = style
+        if kind == "paragraph" || kind == "heading" {
+            if kind == "heading" {
+                inner.heading = 2
+                if node.get_view("attrs") is .Some(attrs) {
+                    if attrs.get_view("level") is .Some(level) { inner.heading = std.num.clamp(level.as_u64() ?? 2, 1, 6).to_u8() }
+                }
+            }
+            let p = Paragraph { style: inner }
+            read_text(node, mut p.runs)
+            out.push(move p)
+            continue
+        }
+        let list: List = if kind == "bulletList" { .Bullets } else if kind == "orderedList" { .Numbers } else if kind == "taskList" { .Tasks } else { .None }
+        if list != .None {
+            if style.list != .None { inner.indent = std.num.min(inner.indent + 1, DEEPEST_INDENT) }
+            inner.list = list
+        }
+        if kind == "listItem" || kind == "taskItem" {
+            inner.checked = false
+            if node.get_view("attrs") is .Some(attrs) {
+                if attrs.get_view("checked") is .Some(checked) { inner.checked = checked.as_bool() ?? false }
+            }
+        }
+        if kind == "blockquote" { inner.quote = 1 }
+        read_blocks(node, inner, mut out)
+    }
+}
+
+priv fn read_text(parent: std.json.Value, mut runs: Vec<Run>) {
+    let .Some(content) = parent.get_view("content") else { return }
+    let i: u64 = 0
+    while content.at_view(i) is .Some(node) {
+        i += 1
+        if text_in(node, "type") == "hardBreak" {
+            push_text(mut runs, LINE_END, Marks {})
+            continue
+        }
+        let marks = Marks {}
+        if node.get_view("marks") is .Some(saved) {
+            let k: u64 = 0
+            while saved.at_view(k) is .Some(mark) {
+                k += 1
+                let kind = text_in(mark, "type")
+                if kind == "bold" { marks.weight = 600 }
+                if kind == "italic" { marks.italic = true }
+                if kind == "strike" { marks.strike = true }
+                if kind == "code" { marks.code = true }
+                if kind == "highlight" { marks.highlight = true }
+                if kind == "link" { if mark.get_view("attrs") is .Some(attrs) { marks.link = text_in(attrs, "href") } }
+            }
+        }
+        push_text(mut runs, text_in(node, "text"), marks)
+    }
+}
+
+// Writing.
+
+@derive(Copy)
+priv struct OpenList { indent: u8, list: List }
+
+/// Closes the innermost list with its last item.
+priv fn close_list(mut out: std.bytes.Bytes, mut open: Vec<OpenList>) {
+    out.push_str("]}]}")
+    open.truncate(open.len() - 1)
+}
+
+/// The text as a saved note.
+pub fn note_of(paragraphs: Vec<Paragraph>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"type\":\"doc\",\"content\":[")
+    let open: Vec<OpenList> = []
+    let in_quote = false
+    // Whether something stands before this at the same level, so that a comma is needed.
+    let has_before = false
+    for p in paragraphs {
+        let s = p.style
+        if (s.quote > 0) != in_quote {
+            while open.len() > 0 { close_list(mut out, mut open) }
+            if in_quote { out.push_str("]}") } else {
+                out.push_str(if has_before { ",{\"type\":\"blockquote\",\"content\":[" } else { "{\"type\":\"blockquote\",\"content\":[" })
+                has_before = false
+            }
+            if in_quote { has_before = true }
+            in_quote = !in_quote
+        }
+        if s.list == .None { while open.len() > 0 { close_list(mut out, mut open) } }
+        else {
+            while open.len() > 0 && (open[open.len() - 1].indent > s.indent || open[open.len() - 1].indent == s.indent && open[open.len() - 1].list != s.list) {
+                close_list(mut out, mut open)
+            }
+            if open.len() == 0 || open[open.len() - 1].indent < s.indent {
+                if has_before { out.push_byte(',') }
+                let kind = match s.list { .Numbers => "orderedList", .Tasks => "taskList", _ => "bulletList" }
+                out.push_str("{\"type\":\"$kind\",\"content\":[")
+                open.push(OpenList { indent: s.indent, list: s.list })
+            } else { out.push_str("]},") }
+            out.push_str(if s.list != .Tasks { "{\"type\":\"listItem\",\"content\":[" }
+                else if s.checked { "{\"type\":\"taskItem\",\"attrs\":{\"checked\":true},\"content\":[" }
+                else { "{\"type\":\"taskItem\",\"attrs\":{\"checked\":false},\"content\":[" })
+            has_before = false
+        }
+        if has_before { out.push_byte(',') }
+        if s.heading > 0 { out.push_str("{\"type\":\"heading\",\"attrs\":{\"level\":${s.heading}}") } else { out.push_str("{\"type\":\"paragraph\"") }
+        push_note_runs(mut out, p.runs)
+        out.push_byte('}')
+        has_before = true
+    }
+    while open.len() > 0 { close_list(mut out, mut open) }
+    if in_quote { out.push_str("]}") }
+    if paragraphs.len() == 0 { out.push_str("{\"type\":\"paragraph\"}") }
+    out.push_str("]}")
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn push_note_runs(mut out: std.bytes.Bytes, runs: Vec<Run>) {
+    let count: u64 = 0
+    for run in runs {
+        let m = run.marks
+        if m.picture > 0 { continue }
+        let marks: Vec<str> = []
+        if m.is_bold() { marks.push("{\"type\":\"bold\"}") }
+        if m.italic { marks.push("{\"type\":\"italic\"}") }
+        if m.strike { marks.push("{\"type\":\"strike\"}") }
+        if m.code { marks.push("{\"type\":\"code\"}") }
+        if m.highlight { marks.push("{\"type\":\"highlight\"}") }
+        if m.link.len() > 0 { marks.push("{\"type\":\"link\",\"attrs\":{\"href\":${std.json.encode(m.link)}}}") }
+        let lines = run.text.split(LINE_END)
+        for i in 0..lines.len() {
+            if i > 0 {
+                out.push_str(if count == 0 { ",\"content\":[" } else { "," })
+                out.push_str("{\"type\":\"hardBreak\"}")
+                count += 1
+            }
+            if lines[i].len() == 0 { continue }
+            out.push_str(if count == 0 { ",\"content\":[" } else { "," })
+            out.push_str("{\"type\":\"text\",\"text\":")
+            std.json.push_str(mut out, lines[i])
+            if marks.len() > 0 {
+                out.push_str(",\"marks\":[")
+                for k in 0..marks.len() {
+                    if k > 0 { out.push_byte(',') }
+                    out.push_str(marks[k])
+                }
+                out.push_byte(']')
+            }
+            out.push_byte('}')
+            count += 1
+        }
+    }
+    if count > 0 { out.push_byte(']') }
+}

@@ -1,0 +1,169 @@
+/// Tests of where text goes, with letters that are all half as wide as they are high.
+namespace richtext
+
+layer Even: emailpage.Measure {
+    fn width(text: str, font: emailpage.Font) -> f32 { std.text.grapheme_count(text).to_f32() * font.size / 2.0 }
+    fn heights(font: emailpage.Font) -> emailpage.FontHeights { emailpage.FontHeights { ascent: font.size, descent: font.size / 4.0, x_height: font.size / 2.0 } }
+}
+
+/// Text of 10 points in lines of 20: a letter is 5 wide.
+fn even_sizes() -> Sizes { Sizes.of(10.0, 20.0) }
+
+fn laid(e: Editor, width: f32) -> Layout needs { emailpage.Measure } {
+    let l = Layout.new(even_sizes())
+    l.update(e, width)
+    l
+}
+
+/// The shown lines, with "/" between paragraphs.
+fn shown(l: Layout) -> str {
+    let out = ""
+    for i in 0..l.blocks.len() {
+        if i > 0 { out.push("/ ") }
+        for line in l.blocks[i].lines { out.push("${l.blocks[i].text[line.start..line.shown_end]}; ") }
+    }
+    out
+}
+
+fn plain(text: str) -> Editor { Editor.new(paragraphs_of(text, Marks {})) }
+
+fn near(a: f32, b: f32) -> bool { (a - b).abs() < 0.1 }
+
+test "lines break between words, and in words that are too long" {
+    provide { Even } {
+        assert shown(laid(plain("one two three\nx"), 50.0)) == "one two; three; / x; "
+        assert shown(laid(plain("one two   three"), 35.0)) == "one two; three; "
+        assert shown(laid(plain("a abcdefghijklmno"), 50.0)) == "a; abcdefghij; klmno; "
+        assert shown(laid(plain(""), 50.0)) == "; "
+        assert shown(laid(plain("aaaa-bbbb"), 25.0)) == "aaaa-; bbbb; "
+    }
+}
+
+test "a word with a bold part stays whole" {
+    provide { Even } {
+        let e = Editor.new([Paragraph { runs: [Run { text: "ab cd" }, Run { text: "ef", marks: Marks { weight: BOLD } }, Run { text: "g hi" }] }])
+        let l = laid(e, 35.0)
+        assert shown(l) == "ab; cdefg; hi; "
+        assert l.blocks[0].lines[1].pieces == 3
+        // Only a changed paragraph is laid out again, and it comes out the same.
+        e.at(0, 1, 1)
+        e.type_text("x")
+        l.update(e, 35.0)
+        assert shown(l) == "axb; cdefg; hi; "
+    }
+}
+
+test "the caret at a wrap, and clicks" {
+    provide { Even } {
+        let e = plain("one two three\nx")
+        let l = laid(e, 50.0)
+        let r = l.caret(Spot { paragraph: 0, at: 8 }, false)
+        assert near(r.x, 0.0) && near(r.y, 20.0)
+        r = l.caret(Spot { paragraph: 0, at: 7 }, false)
+        assert near(r.x, 35.0) && near(r.y, 0.0)
+        assert l.spot_at(12.0, 5.0).0 == Spot { paragraph: 0, at: 2 }
+        assert l.spot_at(500.0, 5.0).0 == Spot { paragraph: 0, at: 7 }
+        assert l.spot_at(500.0, 25.0).0 == Spot { paragraph: 0, at: 13 }
+        assert l.spot_at(0.0, 900.0).0 == Spot { paragraph: 1, at: 0 }
+        // A word that is broken has the same byte at the end of one line and the start of the next.
+        let long = plain("abcdefghijklm")
+        l = laid(long, 50.0)
+        assert l.spot_at(500.0, 5.0) == (Spot { paragraph: 0, at: 10 }, true)
+        assert near(l.caret(Spot { paragraph: 0, at: 10 }, true).x, 50.0)
+        assert near(l.caret(Spot { paragraph: 0, at: 10 }, false).y, 20.0)
+    }
+}
+
+test "up and down keep their place across shorter lines" {
+    provide { Even } {
+        let e = plain("abcdefgh\nab\nabcdefgh")
+        let l = laid(e, 100.0)
+        e.at(0, 6, 6)
+        e.move_caret(l, .Down, false, 100.0)
+        assert e.caret == Spot { paragraph: 1, at: 2 }
+        e.move_caret(l, .Down, false, 100.0)
+        assert e.caret == Spot { paragraph: 2, at: 6 }
+        e.move_caret(l, .Down, true, 100.0)
+        assert e.caret == Spot { paragraph: 2, at: 8 }
+        assert e.anchor == Spot { paragraph: 2, at: 6 }
+        e.move_caret(l, .Left, false, 100.0)
+        assert e.caret == Spot { paragraph: 2, at: 6 }
+        e.move_caret(l, .LineStart, false, 100.0)
+        e.move_caret(l, .Left, false, 100.0)
+        assert e.caret == Spot { paragraph: 1, at: 2 }
+        e.move_caret(l, .TextStart, false, 100.0)
+        e.move_caret(l, .Up, false, 100.0)
+        assert e.caret == Spot {}
+    }
+}
+
+test "lists are numbered by level, and the box of a task can be clicked" {
+    provide { Even } {
+        let e = typed("1. a\nb\n")
+        e.indent()
+        e.press("c\nd\n\ne\n\nx\n[ ] t")
+        let l = laid(e, 200.0)
+        assert [b.marker.clone() for b in l.blocks] == ["1.", "2.", "a.", "b.", "3.", "", ""]
+        assert sketch(e) == "1. a\n1. b\n  1. c\n  1. d\n1. e\nx\n[ ] t"
+        assert near(l.blocks[0].left, 17.0)
+        assert near(l.blocks[2].left, 34.0)
+        let box = l.task_box(e.paragraphs[6].style, 6)
+        assert l.task_at(e, box.x + 4.0, box.y + 4.0) == .Some(6)
+        assert l.task_at(e, 60.0, box.y + 4.0) == .None
+        assert letters_of(28) == "ab"
+        assert roman_of(1994) == "mcmxciv"
+    }
+}
+
+test "headings are larger and have room above them, but not at the top" {
+    provide { Even } {
+        let e = typed("# A\nb\n# C")
+        let l = laid(e, 200.0)
+        assert near(l.blocks[0].above, 0.0)
+        assert near(l.blocks[0].height, 36.0 + 2.5)
+        assert near(l.blocks[2].above, 10.8)
+        assert near(l.height, 38.5 + 20.0 + 10.8 + 38.5)
+    }
+}
+
+test "the boxes of a selection" {
+    provide { Even } {
+        let e = plain("one two three\nx")
+        let l = laid(e, 50.0)
+        let boxes = l.boxes_between(Spot { paragraph: 0, at: 4 }, Spot { paragraph: 1, at: 1 })
+        assert boxes.len() == 3
+        assert near(boxes[0].x, 20.0) && near(boxes[0].w, 15.0 + 3.5)
+        assert near(boxes[1].x, 0.0) && near(boxes[1].w, 25.0 + 3.5)
+        assert near(boxes[2].y, 40.0) && near(boxes[2].w, 5.0)
+    }
+}
+
+test "pictures stand in the line and fit the page" {
+    provide { Even } {
+        let e = plain("ab")
+        let n = e.add_picture(Picture { width: 200.0, height: 100.0 })
+        e.at(0, 1, 1)
+        e.insert_picture(n)
+        let l = laid(e, 100.0)
+        assert l.blocks[0].lines.len() == 3
+        assert near(l.blocks[0].lines[1].height, 50.0 + 2.5)
+        assert e.caret == Spot { paragraph: 0, at: 4 }
+        e.back()
+        assert sketch(e) == "ab"
+    }
+}
+
+test "a line end inside a paragraph" {
+    provide { Even } {
+        let e = plain("ab")
+        e.at(0, 1, 1)
+        e.break_line()
+        let l = laid(e, 100.0)
+        assert shown(l) == "a; b; "
+        e.select(e.end(), e.end())
+        e.break_line()
+        l.update(e, 100.0)
+        assert shown(l) == "a; b; ; "
+        assert near(l.caret(e.caret, false).y, 40.0)
+    }
+}

@@ -1,0 +1,264 @@
+/// Tests of editing. A text is shown with "|" for the caret and marks around formatted words.
+namespace richtext
+
+/// The text as people would write it: `**bold**`, `- ` for a list, `[x] ` for a task, and so on.
+fn sketch(e: Editor) -> str {
+    let out = ""
+    for i in 0..e.paragraphs.len() {
+        let p = e.paragraphs[i]
+        if i > 0 { out.push("\n") }
+        for _ in 0..p.style.indent { out.push("  ") }
+        for _ in 0..p.style.quote { out.push("> ") }
+        for _ in 0..p.style.heading { out.push("#") }
+        if p.style.heading > 0 { out.push(" ") }
+        out.push(match p.style.list { .None => "", .Bullets => "- ", .Numbers => "1. ", .Tasks => if p.style.checked { "[x] " } else { "[ ] " } })
+        for run in p.runs {
+            let m = run.marks
+            let mark = if m.is_bold() { "**" } else if m.italic { "_" } else if m.strike { "~~" } else if m.code { "`" } else if m.underline { "+" } else if m.highlight { "=" } else if m.link.len() > 0 { "@" } else { "" }
+            out.push("$mark${run.text}$mark")
+        }
+    }
+    out
+}
+
+fn typed(lines: str) -> Editor {
+    let e = Editor.new([])
+    e.press(lines)
+    e
+}
+
+/// Types a text one character at a time, with Enter for line ends.
+fn Editor.press(mut e: Editor, text: str) {
+    let at: u64 = 0
+    while at < text.len() {
+        let next = std.text.next_grapheme(text, at)
+        let letter = text[at..next].clone()
+        if letter == "\n" { e.enter() } else { e.type_text(letter) }
+        e.now += 100
+        at = next
+    }
+}
+
+fn Editor.at(mut e: Editor, paragraph: u64, from: u64, to: u64) {
+    e.select(Spot { paragraph, at: from }, Spot { paragraph, at: to })
+}
+
+fn Editor.back(mut e: Editor) { e.backspace(.Letter, Spot {}) }
+
+test "bold, a list, a checkbox, undo, paste and an accented letter work in one text" {
+    let e = typed("Hi Anna\n")
+    e.toggle(.Bold)
+    e.press("Friday")
+    e.toggle(.Bold)
+    e.press(" works\n- bread\nmilk\n\n[ ] call\n")
+    // An accent waits on its own until its letter comes.
+    e.compose("´", 2)
+    assert e.paragraphs[5].plain() == "´"
+    e.type_text("é")
+    e.insert(paragraphs_of("tà\nfine", Marks {}))
+    assert sketch(e) == "Hi Anna\n**Friday** works\n- bread\n- milk\n[ ] call\n[ ] étà\nfine"
+    e.toggle_checked(4)
+    assert sketch(e) == "Hi Anna\n**Friday** works\n- bread\n- milk\n[x] call\n[ ] étà\nfine"
+    e.undo()
+    e.undo()
+    assert sketch(e) == "Hi Anna\n**Friday** works\n- bread\n- milk\n[ ] call\n[ ] é"
+    while e.can_undo() { e.undo() }
+    assert sketch(e) == ""
+    while e.can_redo() { e.redo() }
+    assert sketch(e) == "Hi Anna\n**Friday** works\n- bread\n- milk\n[x] call\n[ ] étà\nfine"
+}
+
+test "a format is on only when all of the selection has it" {
+    let e = typed("one two")
+    e.at(0, 0, 3)
+    e.toggle(.Bold)
+    assert sketch(e) == "**one** two"
+    e.at(0, 0, 7)
+    assert !e.has(.Bold)
+    e.toggle(.Bold)
+    assert sketch(e) == "**one two**"
+    assert e.has(.Bold)
+    e.toggle(.Bold)
+    assert sketch(e) == "one two"
+    e.undo()
+    e.undo()
+    e.undo()
+    assert sketch(e) == "one two"
+}
+
+test "formats that cross paragraphs are one step" {
+    let e = typed("one\ntwo\nthree")
+    e.select(Spot { paragraph: 0, at: 1 }, Spot { paragraph: 2, at: 2 })
+    e.toggle(.Italic)
+    assert sketch(e) == "o_ne_\n_two_\n_th_ree"
+    e.undo()
+    assert sketch(e) == "one\ntwo\nthree"
+}
+
+test "bold goes on at its end, and links and code don't" {
+    let e = Editor.new([Paragraph { runs: [Run { text: "a", marks: Marks { weight: BOLD } }] }])
+    e.at(0, 1, 1)
+    e.press("b")
+    assert sketch(e) == "**ab**"
+    e = Editor.new([Paragraph { runs: [Run { text: "ac", marks: Marks { link: "https://a.example" } }] }])
+    e.at(0, 1, 1)
+    e.press("b")
+    e.at(0, 3, 3)
+    e.press("d")
+    assert sketch(e) == "@abc@d"
+}
+
+test "enter goes on with a list and leaves it from an empty item" {
+    let e = typed("- a\nb\n")
+    e.indent()
+    e.press("c\n")
+    assert sketch(e) == "- a\n- b\n  - c\n  - "
+    e.enter()
+    assert sketch(e) == "- a\n- b\n  - c\n- "
+    e.enter()
+    assert sketch(e) == "- a\n- b\n  - c\n"
+    e.press("after")
+    assert e.style().list == .None
+}
+
+test "enter in a task leaves the done one done" {
+    let e = typed("[x] done")
+    e.enter()
+    assert sketch(e) == "[x] done\n[ ] "
+    e.at(0, 0, 0)
+    e.enter()
+    assert sketch(e) == "[ ] \n[x] done\n[ ] "
+    assert e.caret == Spot { paragraph: 1 }
+}
+
+test "a heading ends with its line, and splits into two in the middle" {
+    let e = typed("## Plan\nnext")
+    assert sketch(e) == "## Plan\nnext"
+    e.at(0, 2, 2)
+    e.enter()
+    assert sketch(e) == "## Pl\n## an\nnext"
+}
+
+test "backspace at the start takes the level, then the list, then the line end" {
+    let e = typed("a\n- b")
+    e.indent()
+    e.at(1, 0, 0)
+    e.back()
+    assert sketch(e) == "a\n- b"
+    e.back()
+    assert sketch(e) == "a\nb"
+    e.back()
+    assert sketch(e) == "ab"
+    assert e.caret == Spot { paragraph: 0, at: 1 }
+    // A paragraph that moves up into an empty one keeps its look.
+    e = typed("\n# T")
+    e.select(Spot {}, Spot { paragraph: 1 })
+    e.back()
+    assert sketch(e) == "# T"
+}
+
+test "backspace takes whole characters, also ones made of several" {
+    let e = typed("aé")
+    e.type_text("e\u{301}")
+    e.type_text("👨‍👩‍👧")
+    e.back()
+    e.back()
+    assert e.paragraphs[0].plain() == "aé"
+    e.back()
+    assert e.paragraphs[0].plain() == "a"
+}
+
+test "typing without a pause is one step, and a pause or a click starts another" {
+    let e = typed("one")
+    e.now += 5000
+    e.press(" two")
+    e.undo()
+    assert sketch(e) == "one"
+    e.redo()
+    e.at(0, 3, 3)
+    e.press("!")
+    e.undo()
+    assert sketch(e) == "one two"
+    assert e.caret == Spot { paragraph: 0, at: 3 }
+    e.undo()
+    e.undo()
+    assert sketch(e) == ""
+    assert !e.can_undo()
+}
+
+test "undo gives back what was typed for a list or a mark" {
+    let e = typed("- ")
+    assert sketch(e) == "- "
+    e.undo()
+    assert e.paragraphs[0].plain() == "- "
+    e = typed("say **hello** you")
+    assert sketch(e) == "say **hello** you"
+    assert e.paragraphs[0].plain() == "say hello you"
+    e = typed("a snake_case_name and ~~old~~ and *new* and `code`")
+    assert sketch(e) == "a snake_case_name and ~~old~~ and _new_ and `code`"
+    e = Editor.new([])
+    e.markdown = false
+    e.press("- a **b**")
+    assert e.paragraphs[0].plain() == "- a **b**"
+    assert e.paragraphs[0].runs.len() == 1
+}
+
+test "typing over a selection takes its look, and what is deleted leaves its look behind" {
+    let e = typed("ab **bold** cd")
+    e.at(0, 3, 7)
+    e.press("x")
+    assert sketch(e) == "ab **x** cd"
+    e = typed("**bold**")
+    e.at(0, 0, 4)
+    e.back()
+    e.press("new")
+    assert sketch(e) == "**new**"
+}
+
+test "pasted paragraphs keep their look, and plain text takes the one around it" {
+    let e = typed("- one two")
+    e.at(0, 4, 4)
+    let list: Vec<Paragraph> = [Paragraph { runs: [Run { text: "x" }] }, Paragraph { style: Style { heading: 1 }, runs: [Run { text: "y" }] }]
+    e.insert(move list)
+    assert sketch(e) == "- one x\n# ytwo"
+    e.undo()
+    e.insert_plain("x\r\ny")
+    assert sketch(e) == "- one x\n- ytwo"
+    assert e.caret == Spot { paragraph: 1, at: 1 }
+}
+
+test "words" {
+    let e = typed("Ciao, perché no")
+    let end = e.end()
+    assert e.word_before(end) == Spot { paragraph: 0, at: 14 }
+    assert e.word_before(Spot { paragraph: 0, at: 13 }) == Spot { paragraph: 0, at: 6 }
+    assert e.word_after(Spot { paragraph: 0, at: 4 }) == Spot { paragraph: 0, at: 13 }
+    assert e.word_at(Spot { paragraph: 0, at: 8 }) == (Spot { paragraph: 0, at: 6 }, Spot { paragraph: 0, at: 13 })
+    e.backspace(.Word, Spot {})
+    assert sketch(e) == "Ciao, perché "
+}
+
+test "links" {
+    let e = typed("see here now")
+    e.at(0, 4, 8)
+    e.set_link(" https://a.example ")
+    assert sketch(e) == "see @here@ now"
+    assert e.link() == "https://a.example"
+    e.at(0, 6, 6)
+    e.set_link("")
+    assert sketch(e) == "see here now"
+    e.at(0, 4, 8)
+    e.set_link("java\tscript:alert(1)")
+    assert e.link() == ""
+}
+
+test "the last 200 steps are kept" {
+    let e = Editor.new([])
+    for _ in 0..250 {
+        e.type_text("x")
+        e.now += 2000
+    }
+    assert e.undo_steps.len() == 200
+    while e.can_undo() { e.undo() }
+    assert e.paragraphs[0].len() == 50
+}
