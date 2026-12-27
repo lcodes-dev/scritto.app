@@ -31,6 +31,8 @@ CHECKS = [
     ("and then the other", f"--key ctrl+2 --hover {ROW} --key e --key e --key ctrl+z --key ctrl+z", conversations_in("inbox"), 0),
     ("D deletes", f"--key ctrl+2 --hover {ROW} --key d", conversations_in("trash"), 1),
     ("S marks as spam", f"--key ctrl+2 --hover {ROW} --key s", conversations_in("spam"), 1),
+    ("a reply box below the edge comes up and takes what is typed", ["--size", "1200,500", "--key", "ctrl+2", "--click", "700,418", "--click", "1060,488", "--type", "Hello there", "--click", "1082,279"],
+     "SELECT count(*) FROM drafts WHERE body LIKE 'Hello there%'", 1),
     ("a note keeps what is typed after it was saved", ["--key", "ctrl+5", "--click", NEW_NOTE, "--click", NOTE_FIELD, "--type", "Plans for Monday", "--wait", "1", "--type", " and Tuesday"],
      "SELECT title FROM notes ORDER BY created_at DESC, id DESC LIMIT 1", "Plans for Monday and Tuesday"),
     ("and so does a to-do", ["--key", "ctrl+3", "--click", "700,195", "--click", "436,296", "--type", "Ask about", "--wait", "1", "--type", " the card", "--wait", "1"],

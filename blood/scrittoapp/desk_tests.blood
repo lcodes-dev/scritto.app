@@ -269,7 +269,7 @@ test "an account is added, its mail comes, and an answer with a file is sent" {
             w.press_in_composer(.Write(.Discard))
 
             // The answer goes out with its file, once the time to undo it is over.
-            w.press(.OpenReply { text: ui.Id.root(), pane: ui.Id.root() })
+            w.press(.OpenReply)
             w.s.writing.text.editor.type_text("See you there")
             // It moves to a window of its own and back.
             w.press(.Write(.OpenInWindow))

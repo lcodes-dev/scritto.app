@@ -79,10 +79,11 @@ priv fn names_the_brand(name: str, brand: str) -> bool {
     " ${std.text.join(plain_words(name.lower(), ""), " ")} ".contains(" ${brand.lower()} ")
 }
 
-/// "paypa1" and "paypal-login" look like "paypal".
+/// "paypa1" and "paypal-login" look like "paypal". A short brand without one of its letters is often a word of its own: "post" and "mail"
+/// aren't meant to look like "poste" and "gmail".
 priv fn looks_like(label: str, brand: str) -> bool {
     if label == brand { return false }
-    has_text(label.split("-"), brand) || brand.len() >= 4 && std.text.damerau_levenshtein(label, brand, 1) is .Some(_)
+    has_text(label.split("-"), brand) || brand.len() >= 4 && (brand.len() > 5 || label.len() >= brand.len()) && std.text.damerau_levenshtein(label, brand, 1) is .Some(_)
 }
 
 priv fn first_label(domain: str) -> str { domain[0..(domain.find(".") ?? domain.len())].clone() }
@@ -100,4 +101,13 @@ fn main_domain(domain: str) -> str {
     let count = labels.len()
     let kept: u64 = if count >= 3 && labels[count - 2] is "co" | "com" | "gov" | "org" | "ac" | "net" | "edu" { 3 } else { 2 }
     if count <= kept { domain.clone() } else { std.text.join(labels.slice(count - kept, count), ".") }
+}
+
+priv fn hints(address: str) -> Vec<str> { phishing_hints(SenderToCheck { display_name: "Anna Ferri", address: address.clone() }) }
+
+test "a word that is a short brand without one of its letters isn't an imitation" {
+    assert hints("anna@post.example").is_empty()
+    assert hints("anna@mail.com").is_empty()
+    assert hints("info@app1e.com") == ["app1e.com looks like apple.com, but it's a different address."]
+    assert hints("info@gmaill.com") == ["gmaill.com looks like gmail.com, but it's a different address."]
 }

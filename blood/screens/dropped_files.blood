@@ -8,7 +8,7 @@ pub enum DraggedFiles { None, OverEmail, OnStrip }
 
 /// The composer, or the reply box under the open conversation.
 fn State.written_email_id(s: State) -> ui.Id {
-    if s.page == .Composer { id_of(["window", "composer"]) } else { id_of(["window", "beside", "page", "conversation", "emails", "place", "column", "reply"]) }
+    if s.page == .Composer { id_of(["window", "composer"]) } else { emails_id().child("place").child("column").child("reply") }
 }
 
 fn is_over(scene: ui.Scene<Msg>, id: ui.Id, x: f32, y: f32) -> bool { (scene.rect_of(id) ?? ui.Rect.zero()).contains(x, y) }

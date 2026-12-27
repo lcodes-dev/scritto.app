@@ -40,13 +40,29 @@ pub fn State.look_like(mut composer: State, main: State) {
     composer.writing.text.touch()
 }
 
-/// Gives the keyboard to whom the email goes to, or to its text when that is known, as a press there does.
+/// Whether what has just opened to write in has the keyboard.
+@derive(Copy, Eq)
+pub enum Keyboard { IsGiven, IsWanted, IsWantedOnceInView }
+
+/// Gives the keyboard to whom the email goes to, or to its text when that is known, as a press there does. A reply box below the edge
+/// of the page comes up first: what can't be seen doesn't get the keyboard.
 fn State.give_keyboard(mut s: State, mut scene: ui.Scene<Msg>) {
-    if !s.wants_keyboard { return }
-    let composer = s.written_email_id()
-    let .Some(field) = scene.rect_of(if s.writing.to.value == "" { composer.child("To").child("typed") } else { composer.child("scroll").child("text") }) else { return }
-    s.wants_keyboard = false
-    let (x, y) = (field.x + 1.0, field.y + 1.0)
+    if s.keyboard == .IsGiven { return }
+    let email = s.written_email_id()
+    let field = if s.page != .Composer { email.child("text row").child("text") } else if s.writing.to.value == "" { email.child("To").child("typed") } else { email.child("scroll").child("text") }
+    let .Some(at) = scene.rect_of(field) else { return }
+    let (x, y) = (at.x + 1.0, at.y + 1.0)
+    if s.page != .Composer {
+        let .Some(page) = scene.rect_of(emails_id()) else { return }
+        let box = scene.rect_of(email) ?? at
+        let below = box.y + box.h + 16.0 - page.y - page.h
+        if s.keyboard == .IsWanted && below > 0.0 {
+            s.keyboard = .IsWantedOnceInView
+            return scene.input_with(mut s, .Wheel { x: page.x + 1.0, y: page.y + 1.0, dy: std.num.min(below, box.y - page.y) }, draw, on)
+        }
+        if !page.contains(x, y) { return }
+    }
+    s.keyboard = .IsGiven
     scene.input_with(mut s, .Down { x, y }, draw, on)
     scene.input_with(mut s, .Up { x, y }, draw, on)
 }

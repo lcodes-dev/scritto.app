@@ -12,7 +12,7 @@ fn composer_of(main: screens.State, move email: screens.EmailToOpen) -> screens.
     let screens.EmailToOpen { draft, is_new } = move email
     let s = state_of(Demo { draft: .Some(move draft), ..Demo.default() }, main.look.theme, main.look.colors.is_dark)
     s.writing.is_untouched = is_new
-    s.wants_keyboard = true
+    s.keyboard = .IsWanted
     s.learn_edits()
     s
 }
@@ -147,9 +147,10 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
     }
 }
 
-/// Draws a window without a screen, twice: what `between` and the first frame find out shows in the second.
+/// Draws a window without a screen, twice: what `between` and the first frame find out shows in the second. A reply box takes two more
+/// to come into view and get the keyboard.
 fn draw_unseen(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) needs { ui.WindowHost } {
-    for _ in 0..2u64 {
+    for _ in 0..if s.keyboard == .IsGiven { 2u64 } else { 4 } {
         let _ = between(mut s, [], true)
         screens.settle(mut s, mut scene, mut sh)
         scene.invalidate()

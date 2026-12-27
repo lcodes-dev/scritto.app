@@ -24,17 +24,20 @@ fn reply_hint(screen: core.ConversationScreen) -> str {
     if name == "Me" { "Write a reply…" } else { "Reply to $name…" }
 }
 
+/// What scrolls the emails of the open conversation and the reply box.
+fn emails_id() -> ui.Id { id_of(["window", "beside", "page", "conversation", "emails"]) }
+
 /// `pane` is what scrolls the emails and the box.
 fn quick_reply(mut v: ui.View<Msg>, s: State, open: Conversation, pane: ui.Id) {
     // Not a `card`, which cuts off the menus that open from it.
     let style = bordered(mut v, s.look.colors.card, s.look.colors.border, CARD_RADIUS)
     v.col("reply", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
         let text = v.scope_id().child("text row").child("text")
-        if s.is_replying { open_reply(mut v, s, open.data.screen, pane, text) } else { closed_reply(mut v, s, open.data.screen, pane, text) }
+        if s.is_replying { open_reply(mut v, s, open.data.screen, pane, text) } else { closed_reply(mut v, s, open.data.screen) }
     }
 }
 
-fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pane: ui.Id, text: ui.Id) {
+fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen) {
     let look = s.look
     let c = look.colors
     let hint = reply_hint(screen)
@@ -46,10 +49,10 @@ fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, 
             avatar(mut v, "avatar", screen.shown_message.sender_name, 22.0)
             words_filling(mut v, "hint", hint, Ink { size: 13.5, color: c.faint })
         }
-        v.on_click(.OpenReply { text, pane })
+        v.on_click(.OpenReply)
         v.describe_click_label(hint)
         button(mut v, look, "draft", draft_label, ButtonParts { icon: "sparkle" }, .DraftReply(screen.conversation_id.clone()))
-        button(mut v, look, "open", "Reply", ButtonParts { look: .Primary }, .OpenReply { text, pane })
+        button(mut v, look, "open", "Reply", ButtonParts { look: .Primary }, .OpenReply)
     }
     if problem != "" {
         v.row("problem", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 0.0, bottom: 10.0 } }) { mut v => paragraph(mut v, "text", problem, Ink { size: 13.0, color: c.destructive }) }

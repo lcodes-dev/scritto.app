@@ -201,6 +201,7 @@ pub fn State.take_typed_step(mut s: State) -> Option<str> {
 pub fn State.write_reply(mut s: State, move draft: core.DraftScreen) {
     s.writing = Writing.new(s.look.colors, move draft, REPLY_TEXT_HEIGHT)
     s.is_replying = true
+    s.keyboard = .IsWanted
 }
 
 /// Closes the reply box, and forgets its text.

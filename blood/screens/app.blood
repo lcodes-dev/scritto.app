@@ -54,7 +54,7 @@ pub enum Msg {
     /// The email of a composer goes on in the reply box of its conversation.
     BackToReply { draft_id: str, conversation_id: str }
     /// Opens the reply box, and gives its text the keyboard.
-    OpenReply { text: ui.Id, pane: ui.Id }, CloseReply
+    OpenReply, CloseReply
 }
 
 pub struct State {
@@ -114,8 +114,8 @@ pub struct State {
     pub set_aside: Vec<SetAside> = []
     /// Emails to open in windows of their own.
     pub to_open: Vec<EmailToOpen> = []
-    /// Whether the composer has just opened, and its first field gets the keyboard once it is drawn.
-    pub wants_keyboard: bool = false
+    /// Whether the composer or the reply box has just opened, and gets the keyboard once it is drawn.
+    pub keyboard: Keyboard = .IsGiven
     /// Why this window, a composer, has to close.
     pub closing: Closing = .No
     /// What a composer leaves to the main window.
@@ -374,12 +374,10 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             change_writing(mut s.writing, change)
             s.menu = .None
         }
-        .OpenReply { text, pane } => {
+        .OpenReply => {
             if s.conversation is .Some(open) && s.writing.draft.replying_to_conversation_id != open.data.screen.conversation_id { s.writing = open.new_reply(s.look.colors) }
             s.is_replying = true
-            // The box isn't drawn yet, so it wouldn't be told that it has the keyboard.
-            change_text(mut s.writing.text, .Act(.Focus { id: text, pane }), mut cmds)
-            cmds.focus(text)
+            s.keyboard = .IsWanted
         }
         .CloseReply => s.is_replying = false
         .CloseNote => s.close_note()
