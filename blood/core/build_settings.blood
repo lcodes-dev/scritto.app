@@ -5,3 +5,6 @@ namespace core
 const GITHUB_CLIENT_ID: str = ""
 const LINEAR_CLIENT_ID: str = ""
 const TODOIST_CLIENT_ID: str = ""
+const MICROSOFT_CLIENT_ID: str = ""
+const GOOGLE_CLIENT_ID: str = ""
+const GOOGLE_CLIENT_SECRET: str = ""

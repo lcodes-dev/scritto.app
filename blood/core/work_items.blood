@@ -133,7 +133,7 @@ pub fn has_its_own_page(service: str) -> bool { service != "todoist" }
 
 /// Reads the item from its service, or gives the saved copy when the service can't be reached.
 fn read_work_item(db: native.Database, todo_id: str, now: Now) -> WorkItem
-    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem }
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem }
 {
     let imported = read_imported_todo(db, todo_id)?
     if imported.connection.is_demo() {
@@ -206,7 +206,7 @@ fn sort_entries_by_time(mut entries: Vec<WorkItemEntry>) {
 
 /// Sends the comment, or keeps it until the service can be reached.
 fn comment_on_work_item(db: native.Database, todo_id: str, body: str, now: Now)
-    needs { native.Sqlite, Ids, http.Call, Secrets } fails { native.SqlError, Problem }
+    needs { native.Sqlite, Ids, ConnectionCalls } fails { native.SqlError, Problem }
 {
     let comment = mailmessage.trimmed(body)
     if comment == "" { return }
@@ -222,7 +222,7 @@ fn comment_on_work_item(db: native.Database, todo_id: str, body: str, now: Now)
 
 /// The connection's API, for changing something there.
 priv fn writing_api(db: native.Database, connection: Connection, now: Now) -> ServiceApi
-    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     if connection.is_demo() { fail Problem { text: "The demo's items can't be changed. Connect your own in Settings › Connections." } }
     let api = connection_api(db, connection, now)?
@@ -257,7 +257,7 @@ fn send_waiting_comments(db: native.Database, api: ServiceApi, connection_id: st
 }
 
 /// Closes a GitHub issue or pull request, and ticks off its to-do.
-fn close_work_item(db: native.Database, todo_id: str, now: Now) needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable } {
+fn close_work_item(db: native.Database, todo_id: str, now: Now) needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable } {
     let imported = read_imported_todo(db, todo_id)?
     let api = writing_api(db, imported.connection, now)?
     let _ = api.send(.Patch, GithubItem.at(imported.address)?.issue_path(), json_object([("state", "closed")]))?
@@ -266,7 +266,7 @@ fn close_work_item(db: native.Database, todo_id: str, now: Now) needs { native.S
 
 /// Merges it the way the person chose, and deletes its branch if they asked.
 fn merge_pull_request(db: native.Database, todo_id: str, method: str, deletes_branch: bool, now: Now)
-    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let imported = read_imported_todo(db, todo_id)?
     let api = writing_api(db, imported.connection, now)?
@@ -277,7 +277,7 @@ fn merge_pull_request(db: native.Database, todo_id: str, method: str, deletes_br
 /// Moves a Linear or Jira issue to done. A Jira workflow with more than one way to Done gives the choice, unless the
 /// step for the project was remembered or is given.
 fn complete_work_item(db: native.Database, todo_id: str, jira_step_id: str, remembers_step: bool, now: Now) -> Option<JiraStepChoice>
-    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let imported = read_imported_todo(db, todo_id)?
     let api = writing_api(db, imported.connection, now)?

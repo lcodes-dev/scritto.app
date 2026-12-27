@@ -33,39 +33,66 @@ fn ConnectionTokens.for_api(tokens: ConnectionTokens, service: str) -> str {
 }
 
 /// What a token request answered.
-fn ConnectionTokens.in_answer(answer: std.json.Value, now: Now) -> ConnectionTokens {
+fn ConnectionTokens.in_answer(answer: std.json.Value, now: i64) -> ConnectionTokens {
     let seconds = json_number(answer, "expires_in")
     ConnectionTokens {
         access_token: json_text(answer, "access_token")
         refresh_token: json_text(answer, "refresh_token")
-        expires_at: if seconds > 0 { now.unix + seconds } else { 0 }
+        expires_at: if seconds > 0 { now + seconds } else { 0 }
     }
 }
 
 fn Connection.api_with(c: Connection, token: str) -> ServiceApi { ServiceApi.new(c.service, c.server_address, c.user_name, token) }
 
+/// Each renewal makes the last refresh token useless, so only one runs at a time.
+pub shareable service TokenRenewals {
+    fn wait_for_turn()
+    fn end_turn()
+}
+
+pub layer TokenRenewals.Live: TokenRenewals {
+    let turn: std.sync.Semaphore = std.sync.Semaphore.new(1)
+
+    fn wait_for_turn() { turn.acquire(1) }
+    fn end_turn() { turn.release(1) }
+}
+
+/// What asking a connection's service takes.
+bundle ConnectionCalls = { http.Call, Secrets, TokenRenewals }
+
 /// The connection's API with its pasted token, or the signed-in one, renewed when it's about to run out. A problem only
 /// reconnecting fixes is kept on the connection, so that Overview and Connections show it.
-/// Each renewal makes the last refresh token useless, so two mustn't run at once for a connection.
 fn connection_api(db: native.Database, connection: Connection, now: Now) -> ServiceApi
-    needs { native.Sqlite, http.Call, Secrets } fails { native.SqlError, Problem, Unreachable }
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
 {
     let secret = Secrets.read(connection.id)?
     let tokens = ConnectionTokens.read(secret) ?? return connection.api_with(mailmessage.trimmed(secret))
     if tokens.need_renewing(now) {
-        try {
-            tokens = renewed_tokens(connection.service, tokens, now)?
-            Secrets.save(connection.id, tokens.kept())?
-        } catch {
-            // One still good for a few minutes is used; the next sync tries the renewal again.
-            Problem { text } => if tokens.expires_at <= now.unix {
+        try { tokens = renew_in_turn(connection, now)? } catch {
+            Problem { text } => {
                 if needs_reconnecting(text) { record_connection_sync(db, connection.id, .Some(text.clone()), now)? }
                 fail Problem { text }
             }
-            Unreachable { service_name } => if tokens.expires_at <= now.unix { fail Unreachable { service_name } }
+            _ => ?
         }
     }
     connection.api_with(tokens.for_api(connection.service))
+}
+
+/// The tokens as they are once it's this renewal's turn: another may have renewed them meanwhile.
+priv fn renew_in_turn(connection: Connection, now: Now) -> ConnectionTokens needs { ConnectionCalls } fails { Problem, Unreachable } {
+    TokenRenewals.wait_for_turn()
+    defer TokenRenewals.end_turn()
+    let tokens = ConnectionTokens.read(Secrets.read(connection.id)?) ?? fail Problem { text: "The sign-in ran out. $CONNECT_AGAIN" }
+    if !tokens.need_renewing(now) { return tokens }
+    // One still good for a few minutes is used when the renewal fails; the next sync tries again.
+    if tokens.expires_at > now.unix { renew(connection, tokens, now) ?? tokens } else { renew(connection, tokens, now)? }
+}
+
+priv fn renew(connection: Connection, tokens: ConnectionTokens, now: Now) -> ConnectionTokens needs { http.Call, Secrets } fails { Problem, Unreachable } {
+    let fresh = renewed_tokens(connection.service, tokens, now)?
+    Secrets.save(connection.id, fresh.kept())?
+    fresh
 }
 
 /// Linear's tokens last a day, GitHub's eight hours. GitHub needs no client secret here because its tokens come from
@@ -75,7 +102,7 @@ priv fn renewed_tokens(service: str, tokens: ConnectionTokens, now: Now) -> Conn
     if tokens.refresh_token == "" || service == "todoist" { fail Problem { text: "The sign-in ran out. $CONNECT_AGAIN" } }
     let sign_in = service_sign_in(service) ?? fail Problem { text: "The sign-in ran out. $CONNECT_AGAIN" }
     let answer = post_form(sign_in.token_address, [("client_id", sign_in.client_id), ("refresh_token", tokens.refresh_token.clone()), ("grant_type", "refresh_token")])
-    let fresh = ConnectionTokens.in_answer(answer ?? fail Unreachable { service_name: service_name(service) }, now)
+    let fresh = ConnectionTokens.in_answer(answer ?? fail Unreachable { service_name: service_name(service) }, now.unix)
     if fresh.access_token == "" { fail Problem { text: "${service_name(service)} ended the sign-in. $CONNECT_AGAIN" } }
     if fresh.refresh_token == "" { fresh.refresh_token = tokens.refresh_token.clone() }
     fresh.can_write = tokens.can_write
