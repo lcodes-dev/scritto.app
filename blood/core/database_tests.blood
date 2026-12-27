@@ -9,6 +9,22 @@ fn new_test_database() -> native.Database needs { native.Sqlite } fails { native
     db
 }
 
+/// The account "me", which has the address me@example.com and the name Marco.
+fn add_test_account(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+    db.script("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES ('me', 'me@example.com', 'Me', 'imap', '', 0);
+        INSERT INTO sender_addresses (id, account_id, email_address, display_name) VALUES ('me', 'me', 'me@example.com', 'Marco')")?
+}
+
+/// An email to "me", without its text. It is the only one in its conversation, which has the same id.
+fn add_test_message(db: native.Database, id: str, sender_name: str, sender_address: str, subject: str, received_at: i64)
+    needs { native.Sqlite } fails { native.SqlError }
+{
+    let _ = db.run("INSERT INTO messages (id, account_id, conversation_id, mailbox, message_id_header, replied_to_message_ids, sender_name,
+            sender_address, recipients, recipient_addresses, subject, preview, received_at, raw_message_file)
+        VALUES (?1, 'me', ?1, 'inbox', ?1, '', ?2, ?3, 'me@example.com', ' me@example.com ', ?4, '', ?5, '')",
+        [.Text(id.clone()), .Text(sender_name.clone()), .Text(sender_address.clone()), .Text(subject.clone()), .Int(received_at)])?
+}
+
 test "an older build refuses a profile a newer one updated" {
     provide { native.Sqlite } {
         let db = new_test_database()?

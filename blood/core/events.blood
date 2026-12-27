@@ -1,0 +1,222 @@
+/// One event: reading it for the event panel, adding, Block time and saving. Times are typed as local "15:00" on a day;
+/// all-day events keep midnight UTC. From go/core/events.go.
+namespace core
+
+/// An event as the event panel shows and edits it.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct EventDetail {
+    pub event_id: str
+    pub calendar_id: str
+    pub calendar_name: str
+    pub colour: str
+    pub title: str
+    pub day: str
+    pub day_label: str
+    /// "15:00".
+    pub starts: str
+    pub ends: str
+    pub is_all_day: bool
+    pub location: str
+    pub notes: str
+    pub alert_minutes_before: Option<i64>
+    pub repeat_label: str
+    /// Read-only calendars and repeating events are changed in the app they come from.
+    pub can_be_changed: bool
+    /// Why the calendar server refused the last change, or empty.
+    pub upload_problem: str
+    pub source_email: Option<SourceEmail>
+    pub todo: Option<EventTodo>
+    /// The calendars it can move to.
+    pub calendars: Vec<CalendarChoice>
+    /// Joins its online meeting, of `meeting_service`: "Zoom", "Microsoft Teams" and so on.
+    pub join_address: Option<str>
+    pub meeting_service: str
+    pub tidy_notes: Vec<NotePart>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct EventTodo { pub todo_id: str, pub title: str, pub is_done: bool }
+
+pub struct EventChanges {
+    pub calendar_id: str
+    pub title: str
+    pub day: str
+    pub starts: str
+    pub ends: str
+    pub is_all_day: bool = false
+    pub location: str = ""
+    pub notes: str = ""
+    pub alert_minutes_before: Option<i64> = .None
+}
+
+pub struct NewEvent {
+    pub title: str
+    pub day: str
+    /// "15:00", or empty for an all-day event.
+    pub starts: str = ""
+    /// "16:15", "24:00" for midnight, or empty for an hour after `starts`.
+    pub ends: str = ""
+    pub from_message_id: Option<str> = .None
+}
+
+/// None when the event is gone.
+fn read_event_detail(db: native.Database, event_id: str, now: Now) -> Option<EventDetail> needs { native.Sqlite } fails { native.SqlError } {
+    let .Some(row) = db.first("SELECT events.calendar_id, calendars.name, calendars.colour, events.title, events.starts_at,
+                events.ends_at, events.is_all_day, events.location, events.notes, events.alert_minutes_before,
+                events.repeat_rule, events.is_changed_repeat, calendars.is_read_only, events.from_message_id,
+                events.todo_id, events.upload_problem, events.ical_text
+         FROM events JOIN calendars ON calendars.id = events.calendar_id
+         WHERE events.id = ?1 AND events.deleted_at IS NULL", [.Text(event_id.clone())])? else { return .None }
+    let span = Span { starts_at: row.int(4), ends_at: row.int(5), is_all_day: row.bool(6) }
+    let day = if span.is_all_day { all_day_date(span.starts_at) } else { now.day_of(span.starts_at) }
+    let (location, notes) = (row.text(7), row.text(8))
+    let repeat_rule = row.text(10)
+    let is_changed_repeat = row.bool(11)
+    let meeting = find_meeting([location.clone(), notes.clone(), row.text(16)])
+    .Some(EventDetail {
+        event_id: event_id.clone()
+        calendar_id: row.text(0)
+        calendar_name: row.text(1)
+        colour: row.text(2)
+        title: row.text(3)
+        day: "$day"
+        day_label: day_label(day, now.today())
+        starts: now.time_label(span.starts_at)
+        ends: now.time_label(span.ends_at)
+        is_all_day: span.is_all_day
+        tidy_notes: tidy_event_notes(notes)
+        location
+        notes
+        alert_minutes_before: row.optional_int(9)
+        repeat_label: if is_changed_repeat { "Changed on this day only" } else { repeat_label(repeat_rule) }
+        can_be_changed: !row.bool(12) && repeat_rule == "" && !is_changed_repeat
+        upload_problem: row.text(15)
+        source_email: match row.optional_text(13) { .Some(message_id) => read_source_email(db, message_id, now)?, .None => .None }
+        todo: match row.optional_text(14) { .Some(todo_id) => read_event_todo(db, todo_id)?, .None => .None }
+        calendars: [c.clone() for c in read_calendar_choices(db)? if !c.is_read_only]
+        meeting_service: match meeting { .Some(m) => m.service.clone(), .None => "" }
+        join_address: match meeting { .Some(m) => .Some(m.address.clone()), .None => .None }
+    })
+}
+
+priv fn read_event_todo(db: native.Database, todo_id: str) -> Option<EventTodo> needs { native.Sqlite } fails { native.SqlError } {
+    let row = db.first("SELECT title, done_at IS NOT NULL FROM todos WHERE id = ?1 AND deleted_at IS NULL", [.Text(todo_id.clone())])?
+    match row { .Some(r) => .Some(EventTodo { todo_id: todo_id.clone(), title: r.text(0), is_done: r.bool(1) }), .None => .None }
+}
+
+/// Adds an event to the first calendar that can take one, made on this computer when there is none yet. Returns its id.
+fn add_event(db: native.Database, new: NewEvent, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let day = typed_event_day(new.day)?
+    let next_day = std.time.add_days(day, 1)
+    let span = if new.starts == "" {
+        Span { starts_at: all_day_seconds(day), ends_at: all_day_seconds(next_day), is_all_day: true }
+    } else {
+        let starts_at = now.at(day, typed_event_time(new.starts)?)
+        let ends_at = match new.ends {
+            "" => starts_at + 3600
+            "24:00" => now.zone.day_start(next_day)
+            _ => now.at(day, typed_event_time(new.ends)?)
+        }
+        if ends_at <= starts_at { fail Problem { text: "An event has to end after it starts." } }
+        Span { starts_at, ends_at, is_all_day: false }
+    }
+    let id = Ids.next()
+    insert_event(db, EventRow { id: id.clone(), calendar_id: calendar_for_new_events(db)?, title: new.title.clone(), span, from_message_id: new.from_message_id.clone() })?
+    id
+}
+
+/// Puts an hour for the to-do in the calendar: on its day at 9:00, or today at the next full hour. Returns the event's id.
+fn block_time_for_todo(db: native.Database, todo_id: str, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let .Some(todo) = db.first("SELECT title, due_on FROM todos WHERE id = ?1", [.Text(todo_id.clone())])? else { fail Problem { text: "This to-do is gone." } }
+    let today = now.today()
+    let day = read_date(todo.text(1)) ?? today
+    let hour = if day == today { std.num.min(now.clock_of(now.unix).hour + 1, 23) } else { 9 }
+    let starts_at = now.at(day, ClockTime { hour, minute: 0 })
+    let id = Ids.next()
+    insert_event(db, EventRow {
+        id: id.clone()
+        calendar_id: calendar_for_new_events(db)?
+        title: todo.text(0)
+        span: Span { starts_at, ends_at: starts_at + 3600, is_all_day: false }
+        todo_id: .Some(todo_id.clone())
+    })?
+    id
+}
+
+/// An event to add to the database.
+struct EventRow {
+    id: str
+    /// Empty for an event Scritto makes itself, which gets its own.
+    uid: str = ""
+    calendar_id: str
+    title: str
+    span: Span
+    location: str = ""
+    from_message_id: Option<str> = .None
+    todo_id: Option<str> = .None
+}
+
+/// Marks it for upload when its calendar is on a server.
+fn insert_event(db: native.Database, e: EventRow) needs { native.Sqlite } fails { native.SqlError } {
+    let _ = db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, location, from_message_id, todo_id,
+                             needs_upload, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                 (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = ?2), unixepoch())", [
+        .Text(e.id.clone()), .Text(e.calendar_id.clone()), .Text(if e.uid == "" { "${e.id.lower()}@scritto.app" } else { e.uid.clone() })
+        .Text(mailmessage.trimmed(e.title)), .Int(e.span.starts_at), .Int(e.span.ends_at), native.Value.from_bool(e.span.is_all_day)
+        .Text(e.location.clone()), text_or_null(e.from_message_id), text_or_null(e.todo_id)
+    ])?
+}
+
+fn text_or_null(text: Option<str>) -> native.Value { match text { .Some(t) => .Text(t.clone()), .None => .Null } }
+
+/// The first calendar that can be changed, one kept on a server before one on this computer.
+fn calendar_for_new_events(db: native.Database) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = db.text("SELECT id FROM calendars WHERE NOT is_read_only ORDER BY calendar_account_id IS NULL, created_at LIMIT 1", [])?
+    if id == "" { add_calendar_on_this_computer(db, "Calendar", "")? } else { id }
+}
+
+/// An end before the start is on the next day. All-day events keep how many days they are.
+fn save_event(db: native.Database, event_id: str, changes: EventChanges, now: Now) needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+    let .Some(old) = db.first("SELECT calendar_id, ends_at - starts_at FROM events WHERE id = ?1", [.Text(event_id.clone())])? else { fail Problem { text: "This event is gone." } }
+    let day = typed_event_day(changes.day)?
+    let span = if changes.is_all_day {
+        let starts_at = all_day_seconds(day)
+        Span { starts_at, ends_at: starts_at + std.num.max(old.int(1) / DAY, 1) * DAY, is_all_day: true }
+    } else {
+        let starts_at = now.at(day, typed_event_time(changes.starts)?)
+        let ends_at = now.at(day, typed_event_time(changes.ends)?)
+        Span { starts_at, ends_at: if ends_at <= starts_at { ends_at + DAY } else { ends_at }, is_all_day: false }
+    }
+    if changes.calendar_id != old.text(0) { leave_a_deletion_for_the_old_calendar(db, event_id)? }
+    let _ = db.run("UPDATE events SET calendar_id = ?2, title = ?3, starts_at = ?4, ends_at = ?5, is_all_day = ?6,
+                           time_zone = '', location = ?7, notes = ?8, alert_minutes_before = ?9,
+                           needs_upload = (SELECT calendar_account_id IS NOT NULL FROM calendars WHERE id = ?2),
+                           upload_problem = '', updated_at = unixepoch()
+         WHERE id = ?1", [
+        .Text(event_id.clone()), .Text(changes.calendar_id.clone()), .Text(mailmessage.trimmed(changes.title)), .Int(span.starts_at)
+        .Int(span.ends_at), native.Value.from_bool(span.is_all_day), .Text(mailmessage.trimmed(changes.location)), .Text(changes.notes.clone())
+        native.Value.from_time(changes.alert_minutes_before)
+    ])?
+}
+
+/// An event moved to another calendar is removed from the server it was on, and added to the new calendar's as a new event.
+priv fn leave_a_deletion_for_the_old_calendar(db: native.Database, event_id: str) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let _ = db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, remote_address, remote_etag,
+                             needs_upload, deleted_at, updated_at)
+         SELECT ?2, calendar_id, uid, title, starts_at, ends_at, remote_address, remote_etag, 1, 0, unixepoch()
+         FROM events WHERE id = ?1 AND remote_address IS NOT NULL", [.Text(event_id.clone()), .Text(Ids.next())])?
+    let _ = db.run("UPDATE events SET remote_address = NULL, remote_etag = NULL, ical_text = '' WHERE id = ?1", [.Text(event_id.clone())])?
+}
+
+priv fn typed_event_day(text: str) -> std.time.Date fails { Problem } {
+    let .Some(day) = read_date(text) else { fail Problem { text: "$text isn't a day." } }
+    day
+}
+
+priv fn typed_event_time(text: str) -> ClockTime fails { Problem } {
+    let .Some(time) = ClockTime.read(text) else { fail Problem { text: "$text isn't a time like 15:30." } }
+    time
+}

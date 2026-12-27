@@ -63,6 +63,7 @@ fn conversation_page(mut v: ui.View<Msg>, s: State, open: Conversation) {
     v.col("conversation", ui.Box { h: .Fill }) { mut v =>
         conversation_header(mut v, s, open)
         line(mut v, "header line", c.border)
+        let pane = v.scope_id().child("emails")
         v.scroll("emails", ui.Box { h: .Fill }) { mut v =>
             v.row("place", ui.Box { justify: .Center, pad: ui.Insets.xy(0.0, 24.0) }) { mut v =>
                 v.col("column", ui.Box { w: .Fixed { pt: reading_width(page_width(mut v)) }, gap: 12.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 16.0 } }) { mut v =>
@@ -71,6 +72,7 @@ fn conversation_page(mut v: ui.View<Msg>, s: State, open: Conversation) {
                     if shown.bundle is .Some(_) || shown.can_unsubscribe || shown.is_unsubscribed { bundle_bar(mut v, s, shown) }
                     for message in open.data.screen.messages { message_box(mut v, s.look, open, message) }
                     for reply in open.data.screen.outgoing { outgoing_box(mut v, s.look, reply) }
+                    quick_reply(mut v, s, open, pane)
                 }
             }
         }

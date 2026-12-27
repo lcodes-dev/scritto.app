@@ -96,3 +96,9 @@
 06-todo/todo-with-done --click 1205,31
 06-todo/todo-waiting-for-a-reply-staged --click 1205,31
 06-todo/todo-empty-staged
+04-conversation/reply-box-open --click 700,458
+04-conversation/reply-box-written --click 700,458 --type "Sounds great, see you at 8:30!"
+04-conversation/reply-box-reminder-menu --click 700,458 --type "Sounds great, see you at 8:30!" --click 1017,639
+04-conversation/reply-box-sending
+04-conversation/reply-draft-needs-ai-app
+04-conversation/reply-draft-from-claude-code-staged --click 700,458

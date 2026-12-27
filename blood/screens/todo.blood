@@ -95,7 +95,7 @@ fn list_chip(mut v: ui.View<Msg>, look: Look, name: str, count: u64, is_chosen: 
 fn lists_menu(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
-    menu(mut v, look, "lists", MenuPlace { width: 280.0, down: 34.0, is_right: true, gap: 4.0 }) { mut v =>
+    menu(mut v, look, "lists", MenuPlace { width: 280.0, down: 34.0, is_to_left: true, gap: 4.0 }) { mut v =>
         for list in s.todo.screen.lists {
             v.row(list.list_id, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
                 dot(mut v, "dot", 8.0, color_from(list.colour))

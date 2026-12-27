@@ -19,8 +19,9 @@ passed: showing emails with our own renderer.
 - **Use Blood's own encryption and TLS as if they were ready for production.** Lorenzo decided this on 26
   December. Blood itself still says not to.
 - **SQLite stays the C library.** The HTML parser is ported from the Go package Scritto uses.
-- **Two gaps still decide the port:** the rich text editor, and desktop integration on Linux. The third, showing
-  HTML email, is solved on Linux by our own renderer.
+- **One gap still decides the port:** desktop integration on Linux, where Blood's `ui.desktop` can't pick files, paste
+  pictures or open links. Showing HTML email is solved by our own renderer, and the rich text editor by our own
+  `richtext`, which still has to be tried on a Mac.
 - **Most work can happen in a Linux cloud session.** The Mac parts are listed below.
 - **The website and licence server (`server/`) stay in Go.** They handle payments and sign-in, and
   porting them gives users nothing.

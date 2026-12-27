@@ -43,6 +43,8 @@ pub enum Msg {
     OpenAddress(str)
     StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
     InEmail(TextMsg), Write(WriteMsg)
+    /// Opens the reply box, and gives its text the keyboard.
+    OpenReply { text: ui.Id, pane: ui.Id }, CloseReply
 }
 
 pub struct State {
@@ -71,6 +73,9 @@ pub struct State {
     pub open_note: OpenNote
     /// The email in the composer, or the reply under the open conversation.
     pub writing: Writing
+    /// Whether the reply box is open.
+    pub is_replying: bool = false
+    pub drafting: DraftingReply = DraftingReply {}
     /// The formatted text that was copied last.
     pub copied: richtextview.Copied = richtextview.Copied {}
     pub asks: Vec<Ask> = []
@@ -87,7 +92,10 @@ fn shown_logos(s: State) -> Vec<str> {
 
 pub fn draw(s: State, mut v: ui.View<Msg>) {
     if s.page == .Composer {
-        composer(mut v, s)
+        v.stack("window", ui.Box { h: .Fill }) { mut v =>
+            menu_cover(mut v, s.menu)
+            composer(mut v, s)
+        }
         return
     }
     let c = s.look.colors
@@ -153,12 +161,14 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.filters.bundle = .None
             s.menu = .None
             s.conversation = .None
+            s.is_replying = false
         }
         .OpenAccount(id) => {
             s.page = .Inbox
             s.filters.account_id = .Some(id.clone())
             s.filters.bundle = .None
             s.conversation = .None
+            s.is_replying = false
         }
         .OpenBundle(id) => {
             s.page = .Inbox
@@ -187,7 +197,10 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             }
             s.menu = if shows { .Suggestions } else { .None }
         }
-        .InConversation(.Close) => s.conversation = .None
+        .InConversation(.Close) => {
+            s.conversation = .None
+            s.is_replying = false
+        }
         .InConversation(what) => {
             if move std.mem.take(mut s.conversation) is .Some(open) {
                 open.on(move what)
@@ -221,6 +234,14 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             change_writing(mut s.writing, change)
             s.menu = .None
         }
+        .OpenReply { text, pane } => {
+            if s.conversation is .Some(open) && s.writing.draft.replying_to_conversation_id != open.data.screen.conversation_id { s.writing = open.new_reply(s.look.colors) }
+            s.is_replying = true
+            // The box isn't drawn yet, so it wouldn't be told that it has the keyboard.
+            change_text(mut s.writing.text, .Act(.Focus { id: text, pane }), mut cmds)
+            cmds.focus(text)
+        }
+        .CloseReply => s.is_replying = false
         .CloseNote => s.open_note = OpenNote.new(s.look.colors, NoteDetail.default())
         .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
         .ToggleDone => {
@@ -242,30 +263,28 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     let width = scene.vp().w
     for logo in shown_logos(s) {
         if s.look.logos.get_view_str(logo) is .Some(_) { continue }
-        s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh))
+        s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh).id)
         scene.invalidate()
     }
     if move std.mem.take(mut s.conversation) is .Some(open) {
         if open.settle(s.look.colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
         s.conversation = .Some(move open)
     }
-    if s.page == .Composer {
+    if s.page == .Composer || s.is_replying {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
-        s.writing.text.set_size(width - 2.0 * COMPOSER_SIDE, 0.0)
+        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(width - SIDEBAR_WIDTH) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
         let answer = s.writing.text.answer(mut sh, mut s.copied)
-        if answer.changed { s.writing.keep() }
+        s.writing.keep_after_pause(answer.changed)
         if answer.pasted_files { s.asks.push(.PasteFiles) }
         s.heed(answer, mut scene)
-    }
-    if s.page == .Todo && move std.mem.take(mut s.todo.open) is .Some(open) {
+    } else if s.page == .Todo && move std.mem.take(mut s.todo.open) is .Some(open) {
         let title_wheel = open.title.follow_caret(scene, mut sh)
         let notes_wheel = open.notes.follow_caret(scene, mut sh)
         open.set_width(column_width_in(width))
         for answer in [open.title.answer(mut sh, mut s.copied), open.notes.answer(mut sh, mut s.copied)] { s.heed(answer, mut scene) }
         s.todo.open = .Some(move open)
         for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
-    }
-    if s.page == .Notes && s.open_note.detail.note_id != "" {
+    } else if s.page == .Notes && s.open_note.detail.note_id != "" {
         if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.open_note.text.set_size(column_width_in(width) - NOTE_TEXT_INSET, 0.0)
         let answer = s.open_note.text.answer(mut sh, mut s.copied)

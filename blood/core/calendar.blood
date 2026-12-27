@@ -1,0 +1,497 @@
+/// The Calendar page, and the coming events of Today. Events of calendars on a server are changed here first and marked for
+/// upload; the calendar sync sends them. From go/core/calendar.go.
+namespace core
+
+/// The colour of a meeting found in mail, drawn dotted until it is added to a calendar.
+const INVITATION_COLOUR: str = "#2f6bff"
+
+@derive(Copy, Eq)
+pub enum CalendarSpan { Week, Month }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarScreen {
+    /// "30 Nov – 6 Dec 2026" or "December 2026".
+    pub title: str
+    pub previous_day: str
+    pub next_day: str
+    pub today: str
+    pub days: Vec<CalendarDay>
+    pub calendars: Vec<CalendarChoice>
+    pub calendar_accounts: Vec<CalendarAccountRow>
+    /// Mail accounts whose calendar could come in too.
+    pub calendar_offers: Vec<CalendarOffer>
+    /// What the View menu switches on.
+    pub shows_todos: bool
+    pub shows_reminders: bool
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarDay {
+    pub day: str
+    /// "Thu".
+    pub weekday_label: str
+    /// "3".
+    pub number_label: str
+    pub is_today: bool
+    pub is_past: bool
+    /// False for the days of the next or previous month in the month view.
+    pub is_in_month: bool
+    pub all_day_events: Vec<ShownEvent>
+    pub timed_events: Vec<ShownEvent>
+    pub todos: Vec<DayTodo>
+    pub reminders: Vec<DayReminder>
+    /// Meetings with a time that emails invite to, not in a calendar yet.
+    pub found_in_mail: Vec<FoundMeeting>
+    /// Minutes since midnight now, on today only: where the red line goes.
+    pub now_minute: Option<i64>
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ShownEvent {
+    pub event_id: str
+    pub title: str
+    /// "15:00–15:45".
+    pub time_label: str
+    pub location: str
+    pub colour: str
+    /// Minutes since midnight where the block starts and ends.
+    pub top_minute: i64
+    pub bottom_minute: i64
+    /// Overlapping events sit side by side: this one's column, of `lane_count`.
+    pub lane: u64
+    pub lane_count: u64
+    pub is_from_email: bool
+    pub repeats: bool
+    /// The video call's address, found in its place or notes.
+    pub join_address: Option<str>
+    /// Starts within 15 minutes or is on now, the time to show Join.
+    pub is_starting: bool
+}
+
+/// A meeting an email invites to, not in a calendar yet: Add puts it there, Ignore hides it.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct FoundMeeting {
+    pub invitation_id: str
+    pub title: str
+    pub time_label: str
+    pub location: str
+    pub sender_name: str
+    pub top_minute: i64
+    pub bottom_minute: i64
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DayTodo { pub todo_id: str, pub title: str, pub colour: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DayReminder { pub todo_id: str, pub title: str, pub time_label: str, pub minute: i64, pub conversation_id: Option<str> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarChoice {
+    pub calendar_id: str
+    pub name: str
+    /// The account it comes from, or "On this computer".
+    pub detail: str
+    pub colour: str
+    pub is_shown: bool
+    pub is_read_only: bool
+    pub is_on_this_computer: bool
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarAccountRow { pub calendar_account_id: str, pub user_name: str, pub sync_problem: Option<str> }
+
+/// `provider` is "gmail" or "icloud".
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarOffer { pub account_id: str, pub email_address: str, pub provider: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct ComingUpEvent {
+    /// Empty for an invitation found in mail.
+    pub event_id: str = ""
+    /// An invitation found in mail, which Add puts in the calendar.
+    pub invitation_id: Option<str> = .None
+    /// "15:00" or "All day".
+    pub time_label: str
+    /// "Today", "Tomorrow", "Saturday 5 December".
+    pub day_heading: str
+    pub title: str
+    pub detail: str
+    pub colour: str
+    /// Joins its online meeting, of `meeting_service`: "Zoom", "Microsoft Teams" and so on.
+    pub join_address: Option<str> = .None
+    pub meeting_service: str = ""
+    pub is_starting: bool = false
+}
+
+/// One time an event happens.
+struct Occurrence {
+    event_id: str
+    title: str
+    location: str
+    notes: str
+    colour: str
+    span: Span
+    repeats: bool
+    is_from_email: bool
+    alert_minutes_before: Option<i64>
+}
+
+/// When an event is. All-day events have midnight UTC of their first day, and of the day after their last one.
+@derive(Copy, Eq, Show)
+struct Span { starts_at: i64, ends_at: i64, is_all_day: bool }
+
+fn read_calendar_screen(db: native.Database, span: CalendarSpan, chosen_day: str, now: Now) -> CalendarScreen
+    needs { native.Sqlite, std.sys.Fs } fails { native.SqlError }
+{
+    let today = now.today()
+    let chosen = read_date(chosen_day) ?? today
+    let month = first_of_month(chosen)
+    let next_month = std.time.add_months(month, 1)
+    let monday = monday_of(chosen)
+    let view = match span {
+        .Week => CalendarView { first: monday, last: std.time.add_days(monday, 6), previous: std.time.add_days(monday, -7), next: std.time.add_days(monday, 7), month: .None }
+        .Month => CalendarView {
+            first: monday_of(month)
+            last: std.time.add_days(monday_of(std.time.add_days(next_month, -1)), 6)
+            previous: std.time.add_months(month, -1)
+            next: next_month
+            month: .Some(month.month)
+        }
+    }
+    let from = now.zone.day_start(view.first)
+    let until = now.zone.day_start(std.time.add_days(view.last, 1))
+    let shows_todos = is_setting_on(db, "calendar_todos")?
+    let shows_reminders = is_setting_on(db, "calendar_reminders")?
+    let on_days = OnDays {
+        occurrences: read_occurrences(db, from, until, now)?
+        todos: if shows_todos { read_todos_with_a_day(db)? } else { [] }
+        reminders: if shows_reminders { read_open_reminders(db)? } else { [] }
+        invitations: read_offered_invitations(db, from, until)?
+    }
+    let days: Vec<CalendarDay> = []
+    let day = view.first
+    while day <= view.last {
+        days.push(on_days.calendar_day(day, view, now))
+        day = std.time.add_days(day, 1)
+    }
+    CalendarScreen {
+        title: match span { .Week => week_title(view.first, view.last), .Month => month_with_year(month) }
+        previous_day: "${view.previous}"
+        next_day: "${view.next}"
+        today: "$today"
+        days
+        calendars: read_calendar_choices(db)?
+        calendar_accounts: read_calendar_accounts(db)?
+        calendar_offers: read_calendar_offers(db)?
+        shows_todos
+        shows_reminders
+    }
+}
+
+/// The days the page shows, and the ones its arrows go to.
+struct CalendarView {
+    first: std.time.Date
+    last: std.time.Date
+    previous: std.time.Date
+    next: std.time.Date
+    /// In the month view.
+    month: Option<std.time.Month>
+}
+
+/// "7 – 13 Dec 2026", or "30 Nov – 6 Dec 2026".
+priv fn week_title(monday: std.time.Date, sunday: std.time.Date) -> str {
+    let first = if monday.month == sunday.month { "${monday.day.to_i64()}" } else { short_day(monday) }
+    "$first – ${short_day_with_year(sunday)}"
+}
+
+/// All there is to put on the days of the page.
+struct OnDays {
+    occurrences: Vec<Occurrence>
+    /// Open to-dos with their day.
+    todos: Vec<(str, DayTodo)>
+    reminders: Vec<OpenReminder>
+    invitations: Vec<OfferedInvitation>
+}
+
+priv fn OnDays.calendar_day(all: OnDays, day: std.time.Date, view: CalendarView, now: Now) -> CalendarDay {
+    let start = now.zone.day_start(day)
+    let end = now.zone.day_start(std.time.add_days(day, 1))
+    let all_day_events: Vec<ShownEvent> = []
+    let timed_events: Vec<ShownEvent> = []
+    for item in all.occurrences {
+        let (starts_at, ends_at) = (item.span.starts_at, item.span.ends_at)
+        if item.span.is_all_day {
+            let first = all_day_date(starts_at)
+            if day == first || day > first && day < all_day_date(ends_at) { all_day_events.push(item.shown(0, 0, now)) }
+        } else if starts_at < end && (ends_at > start || starts_at >= start) {
+            let top = minutes_between(start, std.num.clamp(starts_at, start, end))
+            timed_events.push(item.shown(top, std.num.max(minutes_between(start, std.num.clamp(ends_at, start, end)), top), now))
+        }
+    }
+    put_overlapping_events_side_by_side(mut timed_events)
+    let day_text = "$day"
+    let today = now.today()
+    CalendarDay {
+        day: day_text.clone()
+        weekday_label: weekday_label(day)
+        number_label: "${day.day.to_i64()}"
+        is_today: day == today
+        is_past: day < today
+        is_in_month: match view.month { .Some(month) => day.month == month, .None => true }
+        all_day_events
+        timed_events
+        todos: [todo.clone() for (due_on, todo) in all.todos if due_on == day_text]
+        reminders: [r.shown(now) for r in all.reminders if now.day_of(r.remind_at) == day]
+        found_in_mail: [
+            FoundMeeting {
+                invitation_id: i.id.clone()
+                title: i.title.clone()
+                time_label: i.span.label(now)
+                location: i.location.clone()
+                sender_name: i.sender_name.clone()
+                top_minute: minutes_between(start, std.num.clamp(i.span.starts_at, start, end))
+                bottom_minute: minutes_between(start, std.num.clamp(i.span.ends_at, start, end))
+            }
+            for i in all.invitations if !i.span.is_all_day && i.span.starts_at < end && i.span.ends_at > start
+        ]
+        now_minute: if day == today { .Some(now.clock_of(now.unix).seconds() / 60) } else { .None }
+    }
+}
+
+priv fn minutes_between(earlier: i64, later: i64) -> i64 { (later - earlier) / 60 }
+
+priv fn Occurrence.meeting(item: Occurrence) -> Option<Meeting> { find_meeting([item.location.clone(), item.notes.clone()]) }
+
+priv fn Occurrence.shown(item: Occurrence, top_minute: i64, bottom_minute: i64, now: Now) -> ShownEvent {
+    ShownEvent {
+        event_id: item.event_id.clone()
+        title: item.title.clone()
+        time_label: item.span.label(now)
+        location: item.location.clone()
+        colour: item.colour.clone()
+        top_minute
+        bottom_minute
+        lane: 0
+        lane_count: 1
+        is_from_email: item.is_from_email
+        repeats: item.repeats
+        join_address: match item.meeting() { .Some(meeting) => .Some(meeting.address), .None => .None }
+        is_starting: item.span.is_starting(now)
+    }
+}
+
+/// "15:00–15:45" or "All day".
+fn Span.label(span: Span, now: Now) -> str {
+    if span.is_all_day { "All day" } else { "${now.time_label(span.starts_at)}–${now.time_label(span.ends_at)}" }
+}
+
+/// Starts within 15 minutes or is on now, the time Join stands out.
+fn Span.is_starting(span: Span, now: Now) -> bool { !span.is_all_day && now.unix >= span.starts_at - 15 * 60 && now.unix < span.ends_at }
+
+/// Events that overlap share the day's width: each gets the first free column of its group of overlapping events.
+priv fn put_overlapping_events_side_by_side(mut events: Vec<ShownEvent>) {
+    events.sort_by { a, b => a.top_minute.cmp(b.top_minute).then(b.bottom_minute.cmp(a.bottom_minute)) }
+    let group_start: u64 = 0
+    // Where each column of the group is free again.
+    let lane_ends: Vec<i64> = []
+    for i in 0..events.len() {
+        let top = events[i].top_minute
+        if std.slice.all(lane_ends, { end => end <= top }) {
+            set_lane_count(mut events, group_start, i, lane_ends.len())
+            group_start = i
+            lane_ends.clear()
+        }
+        let lane = lane_ends.find_index { end => end <= top } ?? lane_ends.len()
+        if lane == lane_ends.len() { lane_ends.push(0) }
+        // A short event still needs room for its title.
+        lane_ends[lane] = std.num.max(events[i].bottom_minute, top + 20)
+        events[i].lane = lane
+    }
+    set_lane_count(mut events, group_start, events.len(), lane_ends.len())
+}
+
+priv fn set_lane_count(mut events: Vec<ShownEvent>, first: u64, end: u64, count: u64) { for i in first..end { events[i].lane_count = count } }
+
+/// Every time an event of a shown calendar happens between two moments.
+fn read_occurrences(db: native.Database, from: i64, until: i64, now: Now) -> Vec<Occurrence> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let rows = db.rows("SELECT events.id, events.title, events.location, events.notes, calendars.colour, events.starts_at, events.ends_at,
+                events.is_all_day, events.from_message_id IS NOT NULL, events.alert_minutes_before, events.time_zone, events.repeat_rule,
+                events.skipped_starts
+         FROM events JOIN calendars ON calendars.id = events.calendar_id
+         WHERE calendars.is_shown AND events.deleted_at IS NULL AND events.starts_at < ?2
+           AND (events.ends_at > ?1 OR events.repeat_rule != '' AND coalesce(events.repeats_until, ?1) >= ?1
+                OR events.starts_at >= ?1)
+         ORDER BY events.starts_at", [.Int(from), .Int(until)])?
+    let found: Vec<Occurrence> = []
+    for row in rows {
+        let event = Occurrence {
+            event_id: row.text(0)
+            title: row.text(1)
+            location: row.text(2)
+            notes: row.text(3)
+            colour: row.text(4)
+            span: Span { starts_at: row.int(5), ends_at: row.int(6), is_all_day: row.bool(7) }
+            repeats: false
+            is_from_email: row.bool(8)
+            alert_minutes_before: row.optional_int(9)
+        }
+        let rule = row.text(11)
+        if rule == "" { found.push(event); continue }
+        let zone_name = row.text(10)
+        let repeating = RepeatingEvent {
+            starts_at: event.span.starts_at
+            is_all_day: event.span.is_all_day
+            zone: if zone_name == "" { now.zone.clone() } else { Zone.find(zone_name) ?? now.zone.clone() }
+            rule
+            skipped_starts: [std.num.parse_i64(word) ?? 0 for word in mailmessage.words(row.text(12))]
+        }
+        let length = event.span.ends_at - event.span.starts_at
+        for start in repeating.starts_between(from - std.num.max(length, 0), until) {
+            found.push(Occurrence { span: Span { starts_at: start, ends_at: start + length, ..event.span }, repeats: true, ..event.clone() })
+        }
+    }
+    found.sort_by { a, b => a.span.starts_at.cmp(b.span.starts_at) }
+    found
+}
+
+/// Open to-dos without a time, each with its day.
+priv fn read_todos_with_a_day(db: native.Database) -> Vec<(str, DayTodo)> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT todos.due_on, todos.id, todos.title, coalesce(todo_lists.colour, '#9aa0aa')
+         FROM todos LEFT JOIN todo_lists ON todo_lists.id = todos.list_id
+         WHERE todos.due_on IS NOT NULL AND todos.remind_at IS NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+         ORDER BY todos.created_at", []) { row => (row.text(0), DayTodo { todo_id: row.text(1), title: row.text(2), colour: row.text(3) }) }?
+}
+
+/// An open to-do with a time, and the conversation it came from.
+struct OpenReminder { remind_at: i64, todo_id: str, title: str, conversation_id: Option<str> }
+
+fn read_open_reminders(db: native.Database) -> Vec<OpenReminder> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT todos.remind_at, todos.id, todos.title, messages.conversation_id
+         FROM todos LEFT JOIN messages ON messages.id = todos.from_message_id
+         WHERE todos.remind_at IS NOT NULL AND todos.done_at IS NULL AND todos.deleted_at IS NULL
+         ORDER BY todos.remind_at", []) { row =>
+        OpenReminder { remind_at: row.int(0), todo_id: row.text(1), title: row.text(2), conversation_id: row.optional_text(3) }
+    }?
+}
+
+priv fn OpenReminder.shown(r: OpenReminder, now: Now) -> DayReminder {
+    let clock = now.clock_of(r.remind_at)
+    DayReminder {
+        todo_id: r.todo_id.clone()
+        title: r.title.clone()
+        time_label: clock.text()
+        minute: clock.seconds() / 60
+        conversation_id: r.conversation_id.clone()
+    }
+}
+
+fn read_calendar_choices(db: native.Database) -> Vec<CalendarChoice> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT calendars.id, calendars.name, coalesce(calendar_accounts.user_name, 'On this computer'), calendars.colour,
+                calendars.is_shown, calendars.is_read_only, calendars.calendar_account_id IS NULL
+         FROM calendars LEFT JOIN calendar_accounts ON calendar_accounts.id = calendars.calendar_account_id
+         ORDER BY calendars.is_read_only, calendars.created_at, calendars.name", []) { row =>
+        CalendarChoice {
+            calendar_id: row.text(0)
+            name: row.text(1)
+            detail: row.text(2)
+            colour: row.text(3)
+            is_shown: row.bool(4)
+            is_read_only: row.bool(5)
+            is_on_this_computer: row.bool(6)
+        }
+    }?
+}
+
+/// Gmail and iCloud accounts whose calendar isn't in Scritto, unless the person said no.
+fn read_calendar_offers(db: native.Database) -> Vec<CalendarOffer> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, email_address, provider FROM accounts
+         WHERE archived_at IS NULL AND provider IN ('gmail', 'icloud')
+           AND NOT EXISTS (SELECT 1 FROM settings WHERE settings.name = 'no_calendar_offer_' || accounts.id)
+           AND NOT EXISTS (SELECT 1 FROM calendar_accounts WHERE
+                 (calendar_accounts.provider = 'google' AND accounts.provider = 'gmail' AND calendar_accounts.user_name = accounts.email_address COLLATE NOCASE)
+              OR (calendar_accounts.provider = 'icloud' AND accounts.provider = 'icloud'
+                  AND calendar_accounts.user_name IN (accounts.sign_in_name, accounts.email_address) COLLATE NOCASE))
+         ORDER BY created_at", []) { row => CalendarOffer { account_id: row.text(0), email_address: row.text(1), provider: row.text(2) } }?
+}
+
+fn read_calendar_accounts(db: native.Database) -> Vec<CalendarAccountRow> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, user_name, sync_problem FROM calendar_accounts ORDER BY created_at", []) { row =>
+        CalendarAccountRow { calendar_account_id: row.text(0), user_name: row.text(1), sync_problem: row.optional_text(2) }
+    }?
+}
+
+/// The next few events from now on, for Today, with the invitations found in mail that no calendar has yet.
+fn read_coming_up(db: native.Database, now: Now, most: u64) -> Vec<ComingUpEvent> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let from = now.zone.day_start(now.today())
+    let until = now.unix + 14 * DAY
+    let coming: Vec<(i64, ComingUpEvent)> = []
+    for item in read_occurrences(db, from, until, now)? {
+        if item.span.has_ended(now) { continue }
+        let row = item.span.coming_up(item.title.clone(), [item.location.clone(), if item.is_from_email { "from an email" } else { "" }], item.colour, now)
+        row.event_id = item.event_id.clone()
+        row.is_starting = item.span.is_starting(now)
+        if item.meeting() is .Some(meeting) {
+            row.join_address = .Some(meeting.address)
+            row.meeting_service = meeting.service
+        }
+        coming.push((item.span.starts_at, row))
+    }
+    for invitation in read_offered_invitations(db, from, until)? {
+        if invitation.span.has_ended(now) { continue }
+        let row = invitation.span.coming_up(invitation.title.clone(), [invitation.location.clone(), "Found in an email from ${invitation.sender_name}"], INVITATION_COLOUR, now)
+        row.invitation_id = .Some(invitation.id.clone())
+        coming.push((invitation.span.starts_at, row))
+    }
+    coming.sort_by { a, b => a.0.cmp(b.0) }
+    coming.truncate(most)
+    [row.clone() for (_, row) in coming]
+}
+
+priv fn Span.has_ended(span: Span, now: Now) -> bool {
+    if span.is_all_day { all_day_date(span.ends_at) <= now.today() } else { span.ends_at <= now.unix && span.starts_at < now.unix }
+}
+
+priv fn Span.coming_up(span: Span, title: str, details: [str], colour: str, now: Now) -> ComingUpEvent {
+    let today = now.today()
+    let day = if span.is_all_day { std.num.max(all_day_date(span.starts_at), today) } else { now.day_of(span.starts_at) }
+    ComingUpEvent {
+        time_label: if span.is_all_day { "All day" } else { now.time_label(span.starts_at) }
+        day_heading: day_heading(day, today)
+        title: title.clone()
+        detail: std.text.join([d.clone() for d in details if d != ""], " · ")
+        colour: colour.clone()
+    }
+}
+
+/// Without a colour it gets the next unused one. Returns the new calendar's id.
+fn add_calendar_on_this_computer(db: native.Database, name: str, colour: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = Ids.next()
+    let chosen = if colour == "" { unused_colour(db, "calendars")? } else { colour.clone() }
+    let _ = db.run("INSERT INTO calendars (id, name, colour, created_at) VALUES (?1, ?2, ?3, unixepoch())",
+        [.Text(id.clone()), .Text(mailmessage.trimmed(name)), .Text(chosen)])?
+    id
+}
+
+fn show_calendar(db: native.Database, calendar_id: str, is_shown: bool) needs { native.Sqlite } fails { native.SqlError } {
+    let _ = db.run("UPDATE calendars SET is_shown = ?2 WHERE id = ?1", [.Text(calendar_id.clone()), native.Value.from_bool(is_shown)])?
+}
+
+/// Only calendars on this computer are removed; the others go with their account.
+fn remove_calendar_on_this_computer(db: native.Database, calendar_id: str) needs { native.Sqlite } fails { native.SqlError } {
+    let _ = db.run("DELETE FROM calendars WHERE id = ?1 AND calendar_account_id IS NULL", [.Text(calendar_id.clone())])?
+}
+
+fn remove_calendar_account(db: native.Database, calendar_account_id: str) needs { native.Sqlite } fails { native.SqlError } {
+    let _ = db.run("DELETE FROM calendar_accounts WHERE id = ?1", [.Text(calendar_account_id.clone())])?
+}

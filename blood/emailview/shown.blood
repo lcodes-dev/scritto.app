@@ -62,7 +62,7 @@ pub fn Shown.close(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
 priv fn Shown.redraw(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
     s.drawing = s.page.draw(s.email, s.theme)
     s.close(mut sh)
-    for p in s.drawing.pictures { s.images.push(if p.is_missing { ui.ImageId.none() } else { uploaded(p.address, mut sh) }) }
+    for p in s.drawing.pictures { s.images.push(if p.is_missing { ui.ImageId.none() } else { uploaded(p.address, mut sh).id }) }
     s.fits = [s.fit_of(t.font, sh) for t in s.drawing.texts]
     s.letters = [s.places_of_letters(t, sh) for t in s.drawing.texts]
 }
@@ -93,19 +93,23 @@ priv fn Shown.places_of_letters(s: Shown, t: emailpage.DrawnText, sh: ui.Window)
 /// How many pixels wide a picture made of lines is drawn.
 const SVG_WIDTH: u64 = 128
 
-/// Puts the picture that a data address holds in the window. None when it can't be read.
-pub fn uploaded(address: str, mut sh: ui.Window) -> ui.ImageId needs { ui.WindowHost } {
-    let .Some(data) = emailpage.data_of(address, 20_000_000) else { return ui.ImageId.none() }
+/// A picture in the window, and how large it is itself.
+@derive(Copy)
+pub struct Uploaded { pub id: ui.ImageId, pub width: f32 = 0.0, pub height: f32 = 0.0 }
+
+/// Puts the picture that a data address holds in the window. Its id is none when it can't be read.
+pub fn uploaded(address: str, mut sh: ui.Window) -> Uploaded needs { ui.WindowHost } {
+    let .Some(data) = emailpage.data_of(address, 40_000_000) else { return Uploaded { id: ui.ImageId.none() } }
     if address.starts_with("data:image/svg") {
         return try {
             let drawn = svg.render(data, SVG_WIDTH, 0)?
-            sh.upload_image(drawn.pixels, drawn.width, drawn.height)
-        } catch { _ => ui.ImageId.none() }
+            Uploaded { id: sh.upload_image(drawn.pixels, drawn.width, drawn.height), width: drawn.width.to_f32(), height: drawn.height.to_f32() }
+        } catch { _ => Uploaded { id: ui.ImageId.none() } }
     }
     try {
         let picture = image.decode(data, image.Caps.default())?
-        sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64())
-    } catch { _ => ui.ImageId.none() }
+        Uploaded { id: sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64()), width: picture.w.to_f32(), height: picture.h.to_f32() }
+    } catch { _ => Uploaded { id: ui.ImageId.none() } }
 }
 
 // Selecting and clicking.
