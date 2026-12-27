@@ -1,0 +1,141 @@
+/// When a conversation comes back from Later: the preset choices, and times typed in plain words ("fri 9am",
+/// "in 2 days", "tomorrow 14:30", "12 dec"). From go/core/later_times.go.
+namespace core
+
+pub struct LaterChoice {
+    /// "Tomorrow", or the typed words.
+    pub name: str
+    /// "Fri 4 Dec, 09:00".
+    pub time_label: str
+    pub until: i64
+}
+
+const LATER_MORNING: ClockTime = ClockTime { hour: 9, minute: 0 }
+const LATER_EVENING: ClockTime = ClockTime { hour: 18, minute: 0 }
+
+pub fn Now.later_presets(now: Now) -> Vec<LaterChoice> {
+    let today = now.today()
+    let later_today = now.at(today, LATER_EVENING)
+    if later_today <= now.unix { later_today = now.unix + 3 * 3600 }
+    [
+        now.later_choice("Later today", later_today)
+        now.later_choice("Tomorrow", now.at(std.time.add_days(today, 1), LATER_MORNING))
+        now.later_choice("This weekend", now.at(next_weekday(today, 5), LATER_MORNING))
+        now.later_choice("Next week", now.at(next_weekday(today, 0), LATER_MORNING))
+    ]
+}
+
+priv fn Now.later_choice(now: Now, name: str, moment: i64) -> LaterChoice {
+    LaterChoice { name: name.clone(), time_label: now.later_label(moment), until: moment }
+}
+
+/// The moment typed words mean, if they make sense as a future time.
+pub fn Now.typed_later_time(now: Now, typed: str) -> Option<LaterChoice> {
+    let text = mailmessage.trimmed(typed).lower()
+    let moment = now.later_moment_of(mailmessage.words(text))
+    if moment is .None { moment = now.moment_in_any_language(text) }
+    match moment { .Some(m) if m > now.unix => .Some(now.later_choice(text, m)), _ => .None }
+}
+
+priv fn Now.later_moment_of(now: Now, words: [str]) -> Option<i64> {
+    let count = words.len()
+    if count == 0 { return .None }
+    let today = now.today()
+    if words[0] == "in" && count == 3 && whole_number(words[1]) is .Some(amount) { return now.in_amount(amount, words[2]) }
+    if words[0] == "in" && count == 2 {
+        let (number, unit) = split_letters(words[1])
+        let .Some(amount) = whole_number(number) else { return .None }
+        return now.in_amount(amount, unit)
+    }
+    if words[0] == "in" && count == 3 { return .None }
+    if count == 1 && words[0] == "tonight" { return .Some(now.at(today, ClockTime { hour: 20, minute: 0 })) }
+    if count == 2 && words[0] == "next" && words[1] == "week" { return .Some(now.at(next_weekday(today, 0), LATER_MORNING)) }
+    let is_weekend = count == 1 && words[0] == "weekend" || count == 2 && words[0] == "this" && words[1] == "weekend"
+    if is_weekend { return .Some(now.at(next_weekday(today, 5), LATER_MORNING)) }
+    now.day_and_time(words)
+}
+
+/// Times as typed in the languages Scritto knows: "tra 2 minuti", "domani alle 15".
+priv fn Now.moment_in_any_language(now: Now, typed: str) -> Option<i64> {
+    let typed_when = read_typed_when(typed, now)
+    if typed_when.words_left != "" || typed_when.day is .None && typed_when.time is .None { return .None }
+    .Some(now.coming_moment(typed_when.day, typed_when.time))
+}
+
+/// A day at 9:00 without a time; a time without a day is the next time the clock shows it.
+priv fn Now.coming_moment(now: Now, day: Option<std.time.Date>, time: Option<ClockTime>) -> i64 {
+    let clock = time ?? LATER_MORNING
+    if day is .Some(d) { return now.at(d, clock) }
+    let moment = now.at(now.today(), clock)
+    if moment > now.unix { moment } else { now.at(std.time.add_days(now.today(), 1), clock) }
+}
+
+priv fn Now.in_amount(now: Now, amount: i64, unit: str) -> Option<i64> {
+    // Too far away for a date.
+    if amount < -1_000_000_000 || amount > 1_000_000_000 { return .None }
+    if is_word_of("m|min|mins|minute|minutes", unit) { return .Some(now.unix + amount * 60) }
+    if is_word_of("h|hour|hours", unit) { return .Some(now.unix + amount * 3600) }
+    let days = if is_word_of("d|day|days", unit) { amount } else if is_word_of("w|week|weeks", unit) { amount * 7 } else { return .None }
+    let local = now.zone.local(now.unix)
+    let seconds = local.time.hour.to_i64() * 3600 + local.time.minute.to_i64() * 60 + local.time.second.to_i64()
+    .Some(now.zone.moment(std.time.add_days(local.date, days), seconds))
+}
+
+/// A day ("tomorrow", "fri", "12 dec", "12/12", "2026-12-12"), a time ("9am", "14:30"), or both.
+priv fn Now.day_and_time(now: Now, words: [str]) -> Option<i64> {
+    if words.len() > 3 { return .None }
+    let last = words.len() - 1
+    let today = now.today()
+    let time = time_of_day(words[last])
+    if time is .None && words.len() == 3 { return .None }
+    if time is .Some(_) && last == 0 { return .Some(now.coming_moment(.None, time)) }
+    let day = day_named(if time is .Some(_) { words[0..last] } else { words }, today)
+    if day is .None { return .None }
+    .Some(now.coming_moment(day, time))
+}
+
+priv fn day_named(words: [str], today: std.time.Date) -> Option<std.time.Date> {
+    if words.len() == 1 {
+        if words[0] == "today" { return .Some(today) }
+        if words[0] == "tomorrow" || words[0] == "tmr" { return .Some(std.time.add_days(today, 1)) }
+        if english_weekday(words[0]) is .Some(weekday) { return .Some(next_weekday(today, weekday)) }
+        if read_date(words[0]) is .Some(day) { return .Some(day) }
+        let pair = std.text.split_once(words[0], "/") ?? { return .None }
+        return next_date(whole_number(pair.before), whole_number(pair.after), today)
+    }
+    if words.len() != 2 { return .None }
+    if whole_number(words[0]) is .Some(day) && month_starting(words[1]) is .Some(month) { return next_date(.Some(day), .Some(month), today) }
+    if month_starting(words[0]) is .Some(month) { return next_date(whole_number(words[1]), .Some(month), today) }
+    .None
+}
+
+/// "dec" or "december".
+priv fn month_starting(word: str) -> Option<i64> {
+    if word.len() < 3 || !word.is_char_boundary(3) { return .None }
+    for m in 1i64..13 { if std.text.eq_ignore_ascii_case(word[0..3], std.time.month_short(std.time.Month(m.to_u8()))) { return .Some(m) } }
+    .None
+}
+
+/// This year's date, or next year's once it has passed. A day this year hasn't got is wrong.
+priv fn next_date(day: Option<i64>, month: Option<i64>, today: std.time.Date) -> Option<std.time.Date> {
+    let .Some(d) = day else { return .None }
+    let .Some(m) = month else { return .None }
+    let this_year = valid_date(today.year.to_i64(), m, d)
+    match this_year { .Some(date) if date < today => valid_date(today.year.to_i64() + 1, m, d), _ => this_year }
+}
+
+/// Reads "9am", "9:30", "14:30", "9.30pm" or "noon".
+priv fn time_of_day(word: str) -> Option<ClockTime> {
+    if word == "noon" { return .Some(ClockTime { hour: 12, minute: 0 }) }
+    let is_afternoon = word.ends_with("pm")
+    let has_part_of_day = is_afternoon || word.ends_with("am")
+    if !has_part_of_day && !word.contains(":") && !word.contains(".") { return .None }
+    let number = if has_part_of_day { word[0..(word.len() - 2)].clone() } else { word.clone() }
+    let alone = std.text.Pair { before: number.clone(), after: "0" }
+    let parts = std.text.split_once(number, ":") ?? std.text.split_once(number, ".") ?? alone
+    let .Some(hour) = whole_number(parts.before) else { return .None }
+    let .Some(minute) = whole_number(parts.after) else { return .None }
+    if is_afternoon && hour < 12 { hour += 12 }
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 { return .None }
+    .Some(ClockTime { hour, minute })
+}

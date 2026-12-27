@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,4 +55,168 @@ func TestBloodAnswersDates(t *testing.T) {
 			atClockTime(day, clock, now).Unix(), dayStart(day, zone), nextWeekday(day, clock.Hour%7), addMonths(day, clock.Minute-30))
 	}
 	bloodanswers.Check(t, "core/dates", answers.cases)
+}
+
+// optional is "" for nil, else the value.
+func optional[Value any](value *Value) string {
+	if value == nil {
+		return ""
+	}
+	return fmt.Sprint(*value)
+}
+
+func TestBloodAnswersTypedTimes(t *testing.T) {
+	answers := newAnswers(2)
+	var pieces []string
+	for _, phrases := range append(append(append(append(append(append([][]string{}, weekdayWords...), monthWords...), numberWords...),
+		unitWords[minutesUnit], unitWords[hoursUnit], unitWords[daysUnit], unitWords[weeksUnit], unitWords[monthsUnit]),
+		todayWords, tomorrowWords, dayAfterTomorrowWords, weekendWords, englishWeekdays, inWords, nextBefore, nextAfter, beforeADay),
+		atWords, hourWordsAfter, afternoonAfter, morningAfter, noonWords, midnightWords) {
+		pieces = append(pieces, phrases...)
+	}
+	others := []string{"call", "Anna", "10", "9:30", "15", "3pm", "11:15am", "10h30", "10.30", "12", "31", "1st", "22nd", "2h", "15min", "3d",
+		"fri", "thurs", "décembre", "nächsten", "mañana", "12/12", "31/2", "2026-12-24", "tonight", "tmr", "24:00", "12pm", "12am", "9,", "+3",
+		"-2", "0", "99", "10:5", ":30", "am", "5h", "à", "dell'", "noon.", "12.", "dec", "2"}
+	typed := []string{"call Anna tomorrow 10", "domani alle 15", "in 3 days", "tra una settimana", "next month", "le 12 décembre",
+		"nächsten Freitag um 9 Uhr", "sat 9am", "in 2 hours", "in 2h", "12 dec 9am", "dec 12", "noon", "next week", "this weekend", "weekend",
+		"12/12", "2026-12-12 14:30", "tonight", "fri 2pm", "29 feb", "31 nov", "", "  ", "in", "in 3", "el mes que viene", "9.30pm", "13pm"}
+	for len(typed) < 2500 {
+		var words []string
+		for range 1 + answers.random.IntN(4) {
+			if answers.random.IntN(5) < 2 {
+				words = append(words, pick(answers.random, others...))
+			} else {
+				words = append(words, pick(answers.random, pieces...))
+			}
+		}
+		typed = append(typed, strings.Join(words, " "))
+	}
+	for _, text := range typed {
+		zone := answers.zone(t)
+		now := time.Unix(answers.moment(), 0).In(zone)
+		when := readTypedWhen(text, now)
+		wordsLeft, day := takeTypedDay(text, now)
+		var later []string
+		if choice := typedLaterTime(text, now); choice != nil {
+			later = []string{choice.Name, choice.TimeLabel, fmt.Sprint(choice.Until)}
+		}
+		answers.add([]string{zone.String(), fmt.Sprint(now.Unix()), text},
+			when.wordsLeft, optional(when.day), optional(when.time), wordsLeft, optional(day), strings.Join(later, "|"))
+	}
+	bloodanswers.Check(t, "core/typed_times", answers.cases)
+}
+
+// madeUpRule is a repeat rule, now and then one that Scritto doesn't understand.
+func (answers *answersIn) madeUpRule(start time.Time) string {
+	random := answers.random
+	some := func(from ...string) string {
+		picked := pick(random, from...)
+		for random.IntN(2) == 0 {
+			picked += "," + pick(random, from...)
+		}
+		return picked
+	}
+	parts := []string{"FREQ=" + pick(random, "DAILY", "WEEKLY", "WEEKLY", "MONTHLY", "MONTHLY", "YEARLY", "yearly", "HOURLY")}
+	for _, part := range []string{
+		"INTERVAL=" + pick(random, "1", "2", "3", "5", "0", "x"),
+		"COUNT=" + pick(random, "1", "4", "10", "0"),
+		"UNTIL=" + pick(random, start.AddDate(0, 2, 3).Format("20060102"), start.AddDate(0, 3, 0).Format("20060102T150405Z"),
+			start.AddDate(1, 0, 0).Format("20060102T150405"), "2026"),
+		"BYDAY=" + some("MO", "TU", "WE", "TH", "fr", "SA", "SU", "2MO", "-1FR", "+1TU", "5SU", "-5WE", "XX"),
+		"BYMONTHDAY=" + some("1", "15", "31", "-1", "-31", "30", "0", "40"),
+		"BYMONTH=" + some("1", "2", "6", "12", "13"),
+		"WKST=SU", "BYSETPOS=1", "",
+	} {
+		if random.IntN(4) == 0 {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, ";")
+}
+
+func TestBloodAnswersRepeats(t *testing.T) {
+	answers := newAnswers(3)
+	for range 500 {
+		zone := answers.zone(t)
+		start := time.Unix(answers.moment(), 0).In(zone)
+		event := repeatingEvent{startsAt: start.Unix(), timeZone: zone, repeatRule: answers.madeUpRule(start), isAllDay: answers.random.IntN(3) == 0}
+		if event.isAllDay {
+			event.startsAt = allDaySeconds(dateOf(start))
+		}
+		from := event.startsAt + answers.random.Int64N(500*86_400) - 100*86_400
+		until := from + answers.random.Int64N(200*86_400)
+		if all := startsBetween(event, event.startsAt, until); len(all) > 2 {
+			event.skippedStarts = []int64{all[len(all)/2], all[len(all)-1]}
+		}
+		starts := startsBetween(event, from, until)
+		answers.add([]string{zone.String(), fmt.Sprint(event.startsAt), event.repeatRule, fmt.Sprint(event.isAllDay), joined(event.skippedStarts),
+			fmt.Sprint(from), fmt.Sprint(until)}, repeatLabel(event.repeatRule), len(starts), joined(starts[:min(len(starts), 12)]))
+	}
+	bloodanswers.Check(t, "core/repeats", answers.cases)
+}
+
+// joined are the numbers with spaces between.
+func joined(numbers []int64) string {
+	return strings.Trim(fmt.Sprint(numbers), "[]")
+}
+
+func TestBloodAnswersCalendars(t *testing.T) {
+	answers := newAnswers(4)
+	random := answers.random
+	times := []string{"20261203T150000", "20261203T150000Z", "20261203", " 20261208 ", "20270328T023000", "20261025T023000", "2026-12-03", "", "20261303T150000", "20261203T250000"}
+	texts := []string{"Call with Kiko\\, phase 2", "Città: è già sera, ça va? Über Größe und Maß, señor", "a\\nb\\Nc\\\\d\\;e", "", "Ünï " + strings.Repeat("très long ", 14),
+		"https://zoom.us/j/1?a=b:c", "one: two; three"}
+	for range 250 {
+		zone := answers.zone(t)
+		property := func(name string) string {
+			return name + pick(random, "", "", ";TZID=Europe/Rome", ";TZID=\"America/New_York\"", ";VALUE=DATE", ";TZID=Nowhere/City", ";X=\"a:b;c\";tzid=Asia/Kolkata") +
+				":" + pick(random, times...)
+		}
+		var text strings.Builder
+		line := func(line string) {
+			if len(line) > 60 && random.IntN(2) == 0 {
+				line = line[:20] + "\r\n " + line[20:]
+			}
+			text.WriteString(line + pick(random, "\r\n", "\r\n", "\n"))
+		}
+		line("BEGIN:VCALENDAR")
+		line("PRODID:-//Other app//EN")
+		for range 1 + random.IntN(2) {
+			line("BEGIN:VEVENT")
+			for _, one := range []string{"UID:call-1", property("DTSTART"), property("DTSTART"), property("DTEND"), "DURATION:" + pick(random, "PT1H30M", "P1D", "P1W", "-PT5M", "x", "P", "PT", "P1X", "+P1DT2H"),
+				"SUMMARY:" + pick(random, texts...), "LOCATION;LANGUAGE=it:" + pick(random, texts...), "description:" + pick(random, texts...),
+				"RRULE:" + answers.madeUpRule(time.Unix(answers.moment(), 0)), property("EXDATE"), property("EXDATE") + "," + pick(random, times...),
+				property("RECURRENCE-ID"), "ATTENDEE;CN=Anna:mailto:anna@kiko.example", "no colon", ""} {
+				if random.IntN(3) > 0 {
+					line(one)
+				}
+			}
+			if random.IntN(2) == 0 {
+				line("BEGIN:VALARM")
+				line("TRIGGER" + pick(random, "", "", ";RELATED=END", ";VALUE=DATE-TIME") + ":" + pick(random, "-PT10M", "-P1D", "PT0S", "PT5M", "-PT30S", "20261203T150000Z"))
+				line("END:VALARM")
+			}
+			line("END:VEVENT")
+		}
+		if random.IntN(20) > 0 {
+			line("END:VCALENDAR")
+		}
+		calendar, found := parseCalendar(text.String())
+		var events []string
+		for _, event := range eventsIn(calendar, zone) {
+			events = append(events, strings.Join([]string{event.uid, event.title, fmt.Sprint(event.startsAt), fmt.Sprint(event.endsAt), fmt.Sprint(event.isAllDay),
+				event.timeZone, event.location, event.notes, event.repeatRule, optional(event.repeatsUntil), joined(event.skippedStarts),
+				fmt.Sprint(event.isChangedRepeat), optional(event.alertMinutesBefore)}, "|"))
+		}
+		toWrite := eventToWrite{uid: "new", title: pick(random, "Dinner", "a,b;c\\d\ne"), startsAt: answers.moment(), isAllDay: random.IntN(2) == 0,
+			location: pick(random, "", "Rome"), notes: pick(random, "", "Bring wine 🍷"+strings.Repeat("é", 90))}
+		toWrite.endsAt = toWrite.startsAt + 3600
+		if minutes := random.Int64N(20); random.IntN(2) == 0 {
+			toWrite.alertMinutesBefore = &minutes
+		}
+		answers.add([]string{zone.String(), fmt.Sprint(toWrite.startsAt), text.String(), toWrite.title, fmt.Sprint(toWrite.isAllDay), toWrite.location,
+			toWrite.notes, optional(toWrite.alertMinutesBefore)},
+			found, strings.Join(events, "\n"), calendarTextFor(toWrite, text.String(), time.Unix(toWrite.startsAt+5, 0)))
+	}
+	bloodanswers.Check(t, "core/calendars", answers.cases)
 }

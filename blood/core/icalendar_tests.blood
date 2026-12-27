@@ -1,0 +1,46 @@
+/// The tests of go/core/repeats_test.go and go/core/icalendar_test.go, as answers of the Go code.
+namespace core
+
+fn numbers(text: str) -> Vec<i64> fails { std.Malformed, std.Overflow } { [std.num.parse_i64(n)? for n in mailmessage.words(text)] }
+fn joined<T: std.Show>(all: [T]) -> str { std.text.join(["$n" for n in all], " ") }
+fn optional_number(text: str) -> Option<i64> { if text == "" { .None } else { whole_number(text) } }
+
+test "events repeat on the days they repeat on in the Go app" {
+    provide { std.sys.Host } {
+        let r = answers.Report {}
+        for c in answers.read("core/repeats")? {
+            let event = RepeatingEvent {
+                zone: Zone.find(c.ask[0]).get()?, starts_at: std.num.parse_i64(c.ask[1])?, rule: c.ask[2].clone(), is_all_day: c.ask[3] == "true"
+                skipped_starts: numbers(c.ask[4])?
+            }
+            let starts = event.starts_between(std.num.parse_i64(c.ask[5])?, std.num.parse_i64(c.ask[6])?)
+            r.compare(c, [repeat_label(event.rule), "${starts.len()}", joined(starts[0..std.num.min(starts.len(), 12)])])
+        }
+        r.check()?
+    }
+}
+
+fn EventFromServer.shown(e: EventFromServer) -> str {
+    std.text.join([
+        e.uid.clone(), e.title.clone(), "${e.starts_at}", "${e.ends_at}", "${e.is_all_day}", e.time_zone.clone(), e.location.clone(), e.notes.clone()
+        e.repeat_rule.clone(), shown_or_empty(e.repeats_until), joined(e.skipped_starts), "${e.is_changed_repeat}", shown_or_empty(e.alert_minutes_before)
+    ], "|")
+}
+
+test "calendar files are read and written as in the Go app" {
+    provide { std.sys.Host } {
+        let r = answers.Report {}
+        for c in answers.read("core/calendars")? {
+            let here = Zone.find(c.ask[0]).get()?
+            let starts_at = std.num.parse_i64(c.ask[1])?
+            let calendar = Component.read(c.ask[2])
+            let events: Vec<str> = match calendar { .Some(found) => [e.shown() for e in found.events(here)], .None => [] }
+            let event = EventToWrite {
+                uid: "new", title: c.ask[3].clone(), starts_at, ends_at: starts_at + 3600, is_all_day: c.ask[4] == "true"
+                location: c.ask[5].clone(), notes: c.ask[6].clone(), alert_minutes_before: optional_number(c.ask[7])
+            }
+            r.compare(c, ["${calendar.is_some()}", std.text.join(events, "\n"), event.calendar_text(c.ask[2], starts_at + 5)])
+        }
+        r.check()?
+    }
+}

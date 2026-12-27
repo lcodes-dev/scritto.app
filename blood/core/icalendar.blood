@@ -1,0 +1,338 @@
+/// Reading and writing iCalendar text (RFC 5545), the format CalDAV servers keep events in. Only what Scritto shows is
+/// understood; everything else in an event is kept as it was when Scritto changes it. From go/core/icalendar.go.
+namespace core
+
+/// A BEGIN:…/END:… block, such as VCALENDAR, VEVENT or VALARM.
+struct Component { name: str, properties: Vec<Property> = [], components: Vec<Component> = [] }
+
+/// A line such as `DTSTART;TZID=Europe/Rome:20261203T150000`.
+struct Property {
+    name: str
+    parameters: Vec<Parameter> = []
+    /// As written, with its escapes.
+    value: str
+}
+struct Parameter { name: str, value: str }
+
+/// An event as the calendar shows it.
+struct EventFromServer {
+    uid: str
+    title: str
+    starts_at: i64
+    ends_at: i64
+    is_all_day: bool
+    /// Empty for UTC, and for the zone of this computer.
+    time_zone: str
+    location: str
+    notes: str
+    repeat_rule: str
+    repeats_until: Option<i64>
+    skipped_starts: Vec<i64>
+    is_changed_repeat: bool
+    alert_minutes_before: Option<i64>
+}
+
+/// What Scritto writes for an event it made or changed.
+struct EventToWrite {
+    uid: str
+    title: str
+    starts_at: i64
+    ends_at: i64
+    is_all_day: bool = false
+    location: str = ""
+    notes: str = ""
+    alert_minutes_before: Option<i64> = .None
+}
+
+/// No calendar has blocks this deep inside each other.
+const MOST_NESTED: u64 = 50
+
+fn Component.read(text: str) -> Option<Component> {
+    let open: Vec<Component> = []
+    for line in unfolded_lines(text) {
+        let .Some(property) = Property.read(line) else { continue }
+        if property.name == "BEGIN" {
+            if open.len() == MOST_NESTED { return .None }
+            open.push(Component { name: property.value.upper() })
+        } else if property.name == "END" {
+            let finished = open.pop() ?? { return .None }
+            if open.is_empty() { return .Some(finished) }
+            let parent = open.len() - 1
+            open[parent].components.push(finished)
+        } else if !open.is_empty() {
+            let current = open.len() - 1
+            open[current].properties.push(property)
+        }
+    }
+    .None
+}
+
+/// Puts lines folded over several (the next ones start with a space or a tab) back together.
+priv fn unfolded_lines(text: str) -> Vec<str> {
+    let lines: Vec<str> = []
+    for raw in text.split("\n") {
+        let line = without_line_end(raw)
+        if !lines.is_empty() && (line.starts_with(" ") || line.starts_with("\t")) {
+            let last = lines.len() - 1
+            lines[last].push(line[1..])
+        } else if mailmessage.trimmed(line) != "" {
+            lines.push(line.clone())
+        }
+    }
+    lines
+}
+
+/// Without a "\r" at its end, or two.
+priv fn without_line_end(line: str) -> str {
+    let once = std.text.strip_suffix(line, "\r") ?? line.clone()
+    std.text.strip_suffix(once, "\r") ?? once
+}
+
+priv fn Property.read(line: str) -> Option<Property> {
+    let bytes: [u8] = line
+    let is_quoted = false
+    let colon: u64 = 0
+    while colon < bytes.len() && (is_quoted || bytes[colon] != ':') {
+        if bytes[colon] == '"' { is_quoted = !is_quoted }
+        colon += 1
+    }
+    if colon == bytes.len() { return .None }
+    let parts = line[0..colon].clone().split(";")
+    let parameters: Vec<Parameter> = []
+    for i in 1..parts.len() {
+        let pair = std.text.split_once(parts[i], "=") ?? { continue }
+        parameters.push(Parameter { name: mailmessage.trimmed(pair.before).upper(), value: pair.after.clone() })
+    }
+    .Some(Property { name: mailmessage.trimmed(parts[0]).upper(), parameters, value: line[(colon + 1)..].clone() })
+}
+
+priv fn Property.plain(name: str, value: str) -> Property { Property { name: name.clone(), value: value.clone() } }
+priv fn Property.text(name: str, text: str) -> Property { Property { name: name.clone(), value: escaped_calendar_text(text) } }
+priv fn Property.moment(name: str, moment: i64, is_all_day: bool) -> Property {
+    if !is_all_day { return Property.plain(name, utc_text(moment)) }
+    Property { name: name.clone(), parameters: [Parameter { name: "VALUE", value: "DATE" }], value: compact_day(all_day_date(moment)) }
+}
+
+/// "20261204".
+fn compact_day(day: std.time.Date) -> str { "$day".replace("-", "") }
+
+/// "20261203T150000Z".
+fn utc_text(moment: i64) -> str {
+    let local = utc_time(moment)
+    "${compact_day(local.date)}T${std.time.format_civil(local, "%H%M%S")}Z"
+}
+
+priv fn Property.parameter(p: Property, name: str) -> Option<str> {
+    for item in p.parameters { if item.name == name { return .Some(item.value.clone()) } }
+    .None
+}
+priv fn Property.has(p: Property, parameter: str, value: str) -> bool { p.parameter(parameter) == .Some(value.clone()) }
+
+fn Component.property(c: Component, name: str) -> Option<Property> {
+    for p in c.properties { if p.name == name { return .Some(p.clone()) } }
+    .None
+}
+fn Component.has(c: Component, name: str) -> bool { c.property(name).is_some() }
+/// The property's text without its escapes, or "" without one.
+fn Component.text(c: Component, name: str) -> str { match c.property(name) { .Some(p) => unescaped_calendar_text(p.value), .None => "" } }
+
+@derive(Copy)
+struct CalendarMoment { unix: i64, is_all_day: bool }
+
+/// The moment a property gives and the name of its time zone. A day becomes midnight UTC of that day. A time without a
+/// zone, or in a zone this computer doesn't know, is local.
+fn Property.when(p: Property, here: Zone) -> Option<(CalendarMoment, str)> needs { std.sys.Fs } {
+    let value = mailmessage.trimmed(p.value)
+    if p.has("VALUE", "DATE") || value.len() == 8 {
+        return .Some((CalendarMoment { unix: all_day_seconds(read_compact_date(value)?), is_all_day: true }, ""))
+    }
+    if value.ends_with("Z") {
+        let time = CompactTime.read(value[0..(value.len() - 1)])?
+        return .Some((CalendarMoment { unix: all_day_seconds(time.day) + time.seconds, is_all_day: false }, ""))
+    }
+    let time = CompactTime.read(value)?
+    let zone: Option<Zone> = match p.parameter("TZID") { .Some(name) => Zone.find(name.trim_matches("\"")), .None => .None }
+    let name = match zone { .Some(z) => z.name.clone(), .None => "" }
+    let unix = match zone { .Some(z) => z.moment(time.day, time.seconds), .None => here.moment(time.day, time.seconds) }
+    .Some((CalendarMoment { unix, is_all_day: false }, name))
+}
+
+priv fn Component.moment(c: Component, name: str, here: Zone) -> Option<i64> needs { std.sys.Fs } {
+    let (moment, _) = c.property(name)?.when(here)?
+    .Some(moment.unix)
+}
+
+/// The events in a calendar object. A repeating event changed on its own days comes with those days as separate events.
+fn Component.events(calendar: Component, here: Zone) -> Vec<EventFromServer> needs { std.sys.Fs } {
+    let changed_starts: Vec<i64> = []
+    for c in calendar.components { if c.name == "VEVENT" && c.moment("RECURRENCE-ID", here) is .Some(start) { changed_starts.push(start) } }
+    let events: Vec<EventFromServer> = []
+    for c in calendar.components { if c.name == "VEVENT" && c.event(changed_starts, here) is .Some(event) { events.push(event.clone()) } }
+    events
+}
+
+priv fn Component.event(c: Component, changed_starts: [i64], here: Zone) -> Option<EventFromServer> needs { std.sys.Fs } {
+    let (start, time_zone) = c.property("DTSTART")?.when(here)?
+    let end = start.unix + if start.is_all_day { DAY } else { 0 }
+    if c.has("DTEND") {
+        end = c.moment("DTEND", here) ?? end
+    } else if c.property("DURATION") is .Some(p) {
+        if calendar_duration(p.value) is .Some(seconds) { end = start.unix + seconds }
+    }
+    let is_changed_repeat = c.has("RECURRENCE-ID")
+    let skipped_starts: Vec<i64> = []
+    for p in c.properties {
+        if p.name != "EXDATE" { continue }
+        for value in p.value.split(",") {
+            let single = Property { value: value.clone(), ..p.clone() }
+            if single.when(here) is .Some((moment, _)) { skipped_starts.push(moment.unix) }
+        }
+    }
+    if !is_changed_repeat { for start in changed_starts { skipped_starts.push(start) } }
+    let repeat_rule = c.text("RRULE")
+    .Some(EventFromServer {
+        uid: c.text("UID")
+        title: c.text("SUMMARY")
+        starts_at: start.unix
+        ends_at: std.num.max(end, start.unix)
+        is_all_day: start.is_all_day
+        time_zone
+        location: c.text("LOCATION")
+        notes: c.text("DESCRIPTION")
+        repeats_until: repeats_until(repeat_rule, here)
+        repeat_rule
+        skipped_starts
+        is_changed_repeat
+        alert_minutes_before: c.alert_minutes_before()
+    })
+}
+
+priv fn repeats_until(rule: str, here: Zone) -> Option<i64> needs { std.sys.Fs } {
+    for part in rule.split(";") {
+        if !part.starts_with("UNTIL=") { continue }
+        let (moment, _) = Property.plain("UNTIL", part[6..].clone()).when(here)?
+        return .Some(moment.unix + if moment.is_all_day { DAY - 1 } else { 0 })
+    }
+    .None
+}
+
+/// The longest time a calendar can mean. It keeps the arithmetic in range.
+const MOST_SECONDS: i64 = 1_000_000_000_000
+
+/// Reads `P1D`, `PT1H30M`, `-PT10M` as seconds.
+priv fn calendar_duration(text: str) -> Option<i64> {
+    let is_negative = text.starts_with("-")
+    let rest = if is_negative || text.starts_with("+") { text[1..].clone() } else { text.clone() }
+    if !rest.starts_with("P") { return .None }
+    let seconds: i64 = 0
+    let from: u64 = 1
+    let bytes: [u8] = rest
+    for at in 1..bytes.len() {
+        let c = bytes[at]
+        if std.text.is_ascii_digit(c) { continue }
+        if c == 'T' {
+            // Between the days and the hours. A number before it has no unit.
+            if from < at { return .None }
+            from = at + 1
+            continue
+        }
+        let unit: i64 = match c { 'W' => 7 * DAY, 'D' => DAY, 'H' => 3600, 'M' => 60, 'S' => 1, _ => return .None }
+        if from == at { return .None }
+        let amount = digits(rest[from..at])?
+        if amount > MOST_SECONDS / unit { return .None }
+        seconds += amount * unit
+        if seconds > MOST_SECONDS { return .None }
+        from = at + 1
+    }
+    .Some(if is_negative { 0 - seconds } else { seconds })
+}
+
+/// The first alarm set some time before the start.
+priv fn Component.alert_minutes_before(event: Component) -> Option<i64> {
+    for alarm in event.components {
+        if alarm.name != "VALARM" { continue }
+        let .Some(trigger) = alarm.property("TRIGGER") else { continue }
+        if trigger.has("VALUE", "DATE-TIME") || trigger.has("RELATED", "END") { continue }
+        let .Some(seconds) = calendar_duration(trigger.value) else { continue }
+        let minutes = (0 - seconds) / 60
+        if minutes >= 0 { return .Some(minutes) }
+    }
+    .None
+}
+
+/// A new calendar object, or `existing` with the event's details replaced.
+fn EventToWrite.calendar_text(e: EventToWrite, existing: str, now: i64) -> str {
+    let calendar = Component.read(existing) ?? Component {
+        name: "VCALENDAR"
+        properties: [Property.plain("VERSION", "2.0"), Property.plain("PRODID", "-//Scritto//Scritto//EN")]
+    }
+    let place = calendar.components.find_index { c => c.name == "VEVENT" && !c.has("RECURRENCE-ID") }
+    let event = match place {
+        .Some(i) => calendar.components.remove(i) ?? Component { name: "VEVENT" }
+        .None => Component { name: "VEVENT", properties: [Property.plain("UID", e.uid)] }
+    }
+    e.write_into(mut event, now)
+    calendar.components.insert(place ?? 0, event) ?? ()
+    let text = ""
+    calendar.write(mut text)
+    text
+}
+
+const REPLACED_PROPERTIES: str = "DTSTAMP|DTSTART|DTEND|DURATION|SUMMARY|LOCATION|DESCRIPTION"
+
+priv fn EventToWrite.write_into(e: EventToWrite, mut event: Component, now: i64) {
+    event.properties.retain { p => !is_word_of(REPLACED_PROPERTIES, p.name) }
+    event.properties.push(Property.moment("DTSTAMP", now, false))
+    event.properties.push(Property.moment("DTSTART", e.starts_at, e.is_all_day))
+    event.properties.push(Property.moment("DTEND", e.ends_at, e.is_all_day))
+    event.properties.push(Property.text("SUMMARY", e.title))
+    if e.location != "" { event.properties.push(Property.text("LOCATION", e.location)) }
+    if e.notes != "" { event.properties.push(Property.text("DESCRIPTION", e.notes)) }
+    if event.alert_minutes_before() == e.alert_minutes_before { return }
+    event.components.retain { c => c.name != "VALARM" }
+    if e.alert_minutes_before is .Some(minutes) {
+        event.components.push(Component {
+            name: "VALARM"
+            properties: [Property.plain("ACTION", "DISPLAY"), Property.text("DESCRIPTION", e.title), Property.plain("TRIGGER", "-PT${minutes}M")]
+        })
+    }
+}
+
+fn Component.write(c: Component, mut to: str) {
+    write_folded("BEGIN:${c.name}", mut to)
+    for p in c.properties {
+        let line = p.name.clone()
+        for item in p.parameters { line.push(";${item.name}=${item.value}") }
+        write_folded("$line:${p.value}", mut to)
+    }
+    for child in c.components { child.write(mut to) }
+    write_folded("END:${c.name}", mut to)
+}
+
+/// Folds lines longer than 75 bytes, never inside a character.
+priv fn write_folded(line: str, mut to: str) {
+    let from: u64 = 0
+    while line.len() - from > 75 - if from > 0 { 1 } else { 0 } {
+        let end = line.floor_char_boundary(from + 75 - if from > 0 { 1 } else { 0 })
+        to.push(line[from..end])
+        to.push("\r\n ")
+        from = end
+    }
+    to.push(line[from..])
+    to.push("\r\n")
+}
+
+priv fn escaped_calendar_text(text: str) -> str {
+    text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+}
+
+priv fn unescaped_calendar_text(value: str) -> str {
+    let out = ""
+    let is_escaped = false
+    for c in value.chars() {
+        if !is_escaped && c == '\\' { is_escaped = true; continue }
+        if is_escaped && (c == 'n' || c == 'N') { out.push("\n") } else { std.text.push_scalar(mut out, c) }
+        is_escaped = false
+    }
+    out
+}

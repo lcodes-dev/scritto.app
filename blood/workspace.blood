@@ -20,5 +20,6 @@ Workspace {
         "richtextview"
         "screens"
         "scrittoapp"
+        "smtp"
     ]
 }
