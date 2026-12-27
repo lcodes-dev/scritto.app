@@ -86,7 +86,7 @@ export default [
     ['screens/edited.blood', 'fn State.find_edits(', 'What differs from the saved one.'],
     ['scrittoapp/desk.blood', 'fn Desk.save_edits(', 'The one place where open things are saved.'],
   ],
-  limits: ['A crash loses at most the last pause, a little over half a second of typing.'],
+  limits: ['A crash loses at most the last pause, a little over half a second of typing.', 'Closing an email\'s window keeps it in the sidebar, under "Keep writing". One in which nothing was typed goes away with its window.'],
 },
 {
   id: 'sending', title: 'Sending, at most once', name: 'Sending',

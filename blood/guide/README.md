@@ -1,7 +1,8 @@
 # The guide to the app
 
 A page that shows the app's window with parts to click on. Each part opens a diagram of how it works, how it was built,
-the tradeoffs and the code to read. It is published as an artifact, private to Lorenzo.
+the tradeoffs and the code to read. It is an artifact, private to Lorenzo:
+https://claude.ai/artifact/CSF9a81poKLLfL2Uq3Dw6f. Publish a new build to that one, from a folder that isn't under `/tmp`.
 
 ```sh
 node blood/guide/build.mjs /tmp/guide     # needs Node 18 or newer, and nothing else

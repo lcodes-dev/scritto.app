@@ -29,7 +29,7 @@ export default [
     ['screens/app.blood', 'struct State', 'Everything the window can show.'],
     ['screens/app.blood', 'fn draw(', 'Picks the page, then the things above it: menus, the palette, the text at the bottom.'],
   ],
-  limits: ['Seen on Linux with a software graphics driver. How it feels on a Mac, with a trackpad and a fast screen, has not been tried.'],
+  limits: ['Seen on Linux with a software graphics driver. How it feels on a Mac, with a trackpad and a fast screen, has not been tried. Nor have several windows in one program.'],
 },
 {
   id: 'desk', title: 'Joining the pages to the data', name: 'Desk',
