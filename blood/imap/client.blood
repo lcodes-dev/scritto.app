@@ -1,0 +1,333 @@
+namespace imap
+
+/// A command that gets no answer in time fails, so a connection lost while the computer slept is noticed at once.
+/// Fetching the bodies of emails may take longer.
+const CONNECT_LIMIT: u64 = 20 * connection.SECOND
+const COMMAND_LIMIT: u64 = 60 * connection.SECOND
+const BODY_LIMIT: u64 = 300 * connection.SECOND
+
+/// One connection to a mail server. Close it with `logout`, or `close` when it failed.
+pub struct Client {
+    priv c: connection.Connection
+    priv last_tag: u32 = 0
+    /// What the server can do, in capitals, once it was asked.
+    priv capabilities: Option<Vec<str>> = .None
+}
+
+@derive(Eq, Show)
+pub enum Error {
+    /// The server understood and said NO or BAD.
+    Refused { status: str, text: str }
+    /// The server can't make this connection secure.
+    NoStartTls
+    /// The server sent something that isn't IMAP.
+    Unreadable
+}
+
+/// The error for the person, as one sentence.
+pub fn Error.explained(e: Error, host: str, port: u16) -> str {
+    match e {
+        .Refused { status, text } => "$status $text"
+        .NoStartTls => "$host doesn't offer STARTTLS on port $port, so Scritto won't send the password there."
+        .Unreadable => "$host sent an answer Scritto can't read."
+    }
+}
+
+/// Whether a server is on this computer: a bridge app, or a test's server.
+pub fn is_on_this_computer(host: str) -> bool { host == "localhost" || host == "127.0.0.1" || host == "::1" }
+
+/// Connects with TLS from the start, or on port 143 with STARTTLS, which the server must offer.
+///
+/// A server on this computer is reached with STARTTLS when it offers it and this computer trusts its certificate, and
+/// otherwise without TLS, as the connection never leaves the computer. (The Go app takes any certificate there, which
+/// Blood's TLS can't.)
+pub fn connect(host: str, port: u16) -> Client needs { connection.Internet } fails { connection.Error, Error } {
+    if is_on_this_computer(host) {
+        return try { connect_with(host, port, .IfOffered)? } catch {
+            connection.Error.BadCertificate { .. } => connect_with(host, port, .Never)?
+            e => fail e
+        }
+    }
+    connect_with(host, port, if port == 143 { .StartTls } else { .AtOnce })?
+}
+
+@derive(Copy, Eq)
+enum Security { AtOnce, StartTls, IfOffered, Never }
+
+priv fn connect_with(host: str, port: u16, security: Security) -> Client needs { connection.Internet } fails { connection.Error, Error } {
+    let client = Client { c: connection.open(host, port, CONNECT_LIMIT)? }
+    errdefer client.close()
+    if security == .AtOnce { client.c.secure(host, connection.Trust {})? }
+    let greeting = read_response(mut client.c)?
+    if security == .AtOnce || security == .Never { return client }
+    if !offers_start_tls(greeting) && (security == .IfOffered || !client.has("STARTTLS")?) {
+        if security == .IfOffered { return client }
+        fail .NoStartTls
+    }
+    let _ = client.run("STARTTLS", [])?
+    client.c.set_time_limit(.Some(CONNECT_LIMIT))
+    client.c.secure(host, connection.Trust {})?
+    // What the server said before it was secure doesn't count.
+    client.capabilities = .None
+    client
+}
+
+/// Whether the greeting's capabilities name STARTTLS.
+fn offers_start_tls(greeting: Response) -> bool {
+    if greeting.code.is_empty() || !greeting.code[0].is_atom("CAPABILITY") { return false }
+    for v in greeting.code { if v.is_atom("STARTTLS") { return true } }
+    false
+}
+
+pub fn Client.close(move client: Client) needs { connection.Traffic } {
+    let Client { c, .. } = move client
+    c.close()
+}
+
+pub fn Client.logout(move client: Client) needs { connection.Traffic } {
+    let _: Option<Vec<Response>> = try client.run_within("LOGOUT", [], 5 * connection.SECOND)
+    client.close()
+}
+
+/// An argument of a command.
+pub enum Argument {
+    Plain { text: str }
+    /// Sent as a quoted string, or as a literal when it can't be quoted.
+    Quoted { text: str }
+    Literal { bytes: Vec<u8> }
+}
+
+/// Sends a command and returns the untagged answers that came before its OK.
+pub fn Client.run(mut client: Client, command: str, arguments: Vec<Argument>) -> Vec<Response> needs { connection.Traffic } fails { connection.Error, Error } {
+    client.run_within(command, arguments, COMMAND_LIMIT)?
+}
+
+priv fn Client.run_within(mut client: Client, command: str, arguments: Vec<Argument>, limit: u64) -> Vec<Response> needs { connection.Traffic } fails { connection.Error, Error } {
+    client.c.set_time_limit(.Some(limit))
+    let tag = client.next_tag()
+    let line = "$tag $command"
+    for argument in arguments {
+        let literal = match argument {
+            .Plain { text } => { line.push(" $text"); continue }
+            .Quoted { text } => {
+                if can_quote(text) { line.push(" ${quoted(text)}"); continue }
+                std.bytes.of_str(text)
+            }
+            .Literal { bytes } => bytes.clone()
+        }
+        client.c.write("$line {${literal.len()}}\r\n")?
+        client.wait_to_continue(tag)?
+        client.c.write(literal)?
+        line = ""
+    }
+    client.c.write("$line\r\n")?
+    client.read_until(tag)?
+}
+
+priv fn Client.next_tag(mut client: Client) -> str {
+    client.last_tag += 1
+    "S${client.last_tag}"
+}
+
+/// Waits until the server says "+". An answer to the command before that is a refusal.
+priv fn Client.wait_to_continue(mut client: Client, tag: str) needs { connection.Traffic } fails { connection.Error, Error } {
+    while true {
+        let r = read_response(mut client.c)?
+        if r.tag == "+" { return }
+        if r.tag == tag { fail Error.Refused { status: r.kind, text: r.text } }
+    }
+}
+
+/// The untagged answers up to the command's own, which must be OK.
+priv fn Client.read_until(mut client: Client, tag: str) -> Vec<Response> needs { connection.Traffic } fails { connection.Error, Error } {
+    let untagged: Vec<Response> = []
+    while true {
+        let r = read_response(mut client.c)?
+        if r.tag == tag {
+            if r.kind == "OK" { break }
+            fail Error.Refused { status: r.kind, text: r.text }
+        }
+        if r.tag == "*" && r.kind == "CAPABILITY" { client.capabilities = .None }
+        untagged.push(r)
+    }
+    untagged
+}
+
+priv fn can_quote(text: str) -> bool {
+    let bytes: [u8] = text
+    for b in bytes { if b == '\r' || b == '\n' || b == 0 || b > 126 { return false } }
+    true
+}
+
+priv fn quoted(text: str) -> str { "\"${text.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }
+
+/// Signs in with a password.
+pub fn Client.login(mut client: Client, user_name: str, password: str) needs { connection.Traffic } fails { connection.Error, Error } {
+    let _ = client.run("LOGIN", [.Quoted { text: user_name.clone() }, .Quoted { text: password.clone() }])?
+}
+
+/// Signs in with a token from signing in in the browser (Gmail, Outlook).
+pub fn Client.sign_in_with_access_token(mut client: Client, email_address: str, access_token: str) needs { connection.Traffic } fails { connection.Error, Error } {
+    client.c.set_time_limit(.Some(COMMAND_LIMIT))
+    let tag = client.next_tag()
+    client.c.write("$tag AUTHENTICATE XOAUTH2\r\n")?
+    client.wait_to_continue(tag)?
+    let answer = std.enc.base64_str("user=$email_address\u{1}auth=Bearer $access_token\u{1}\u{1}", .Standard)
+    while true {
+        client.c.write("$answer\r\n")?
+        let r = read_response(mut client.c)?
+        while r.tag == "*" { r = read_response(mut client.c)? }
+        if r.tag != "+" {
+            if r.kind == "OK" { return }
+            fail Error.Refused { status: r.kind, text: r.text }
+        }
+        // A second challenge explains a refusal. An empty answer ends the exchange.
+        answer = ""
+    }
+}
+
+/// Whether the server can do something, such as "IDLE". It is asked once.
+pub fn Client.has(mut client: Client, capability: str) -> bool needs { connection.Traffic } fails { connection.Error, Error } {
+    if client.capabilities is .None {
+        let all: Vec<str> = []
+        for r in client.run("CAPABILITY", [])? {
+            if r.kind == "CAPABILITY" { for v in r.fields { all.push(v.text().upper()) } }
+        }
+        client.capabilities = .Some(all)
+    }
+    if client.capabilities is .Some(all) { for known in all { if known == capability { return true } } }
+    false
+}
+
+pub struct Folder { pub name: str, pub attributes: Vec<str> }
+
+pub fn Client.list(mut client: Client) -> Vec<Folder> needs { connection.Traffic } fails { connection.Error, Error } {
+    let folders: Vec<Folder> = []
+    for r in client.run("LIST \"\" \"*\"", [])? {
+        if r.kind != "LIST" || r.fields.len() < 3 { continue }
+        folders.push(Folder { name: r.fields[2].text(), attributes: [a.text() for a in r.fields[0].items()] })
+    }
+    folders
+}
+
+pub fn Client.create(mut client: Client, folder: str) needs { connection.Traffic } fails { connection.Error, Error } {
+    let _ = client.run("CREATE", [.Quoted { text: folder.clone() }])?
+}
+
+/// What the server says about a folder when it opens.
+@derive(Copy, Eq, Show)
+pub struct SelectedFolder { pub exists: u32 = 0, pub uid_validity: u32 = 0, pub uid_next: u32 = 0, pub highest_modseq: u64 = 0 }
+
+/// Opens a folder. With `condstore` the server also gives the folder's change number.
+pub fn Client.select(mut client: Client, folder: str, condstore: bool) -> SelectedFolder needs { connection.Traffic } fails { connection.Error, Error } {
+    let arguments: Vec<Argument> = [.Quoted { text: folder.clone() }]
+    if condstore { arguments.push(.Plain { text: "(CONDSTORE)" }) }
+    let selected = SelectedFolder {}
+    for r in client.run("SELECT", arguments)? {
+        if r.kind == "EXISTS" { selected.exists = r.number }
+        if r.code.len() < 2 { continue }
+        let number = r.code[1].number() ?? { continue }
+        if r.code[0].is_atom("HIGHESTMODSEQ") { selected.highest_modseq = number }
+        let short = small(number) ?? { continue }
+        if r.code[0].is_atom("UIDVALIDITY") { selected.uid_validity = short }
+        if r.code[0].is_atom("UIDNEXT") { selected.uid_next = short }
+    }
+    selected
+}
+
+/// UIDs are numbers of 32 bits.
+priv fn small(number: u64) -> Option<u32> { if number <= std.u32.MAX.to_u64() { .Some(number.to_u32()) } else { .None } }
+
+/// The UIDs of the messages that match, such as "ALL".
+pub fn Client.uid_search(mut client: Client, criteria: str) -> Vec<u32> needs { connection.Traffic } fails { connection.Error, Error } {
+    let uids: Vec<u32> = []
+    for r in client.run("UID SEARCH $criteria", [])? {
+        if r.kind != "SEARCH" { continue }
+        for v in r.fields { if v.number() is .Some(n) && small(n) is .Some(uid) { uids.push(uid) } }
+    }
+    uids
+}
+
+/// One message of a FETCH.
+pub struct Fetched {
+    /// The items by name: "UID", "FLAGS", "ENVELOPE", "BODY[]".
+    pub items: Map<str, Value>
+}
+
+pub fn Fetched.uid(f: Fetched) -> Option<u32> { small((f.items.get_cloned("UID") ?? { return .None }).number() ?? { return .None }) }
+
+pub fn Fetched.has_flag(f: Fetched, flag: str) -> bool {
+    for v in (f.items.get_cloned("FLAGS") ?? .Nil).items() { if v.is_atom(flag) { return true } }
+    false
+}
+
+/// The Message-ID as the envelope gives it.
+pub fn Fetched.message_id(f: Fetched) -> str {
+    let envelope = (f.items.get_cloned("ENVELOPE") ?? .Nil).items()
+    if envelope.len() < 10 { "" } else { envelope[9].text() }
+}
+
+/// The whole message, taken out of `f`.
+pub fn Fetched.take_body(mut f: Fetched) -> Option<Vec<u8>> {
+    match move f.items.remove("BODY[]") { .Some(.Text { bytes }) => .Some(bytes), _ => .None }
+}
+
+/// Fetches items, such as "(UID FLAGS)", of a set of UIDs, such as "1:*" or "4,7".
+pub fn Client.uid_fetch(mut client: Client, uids: str, items: str) -> Vec<Fetched> needs { connection.Traffic } fails { connection.Error, Error } {
+    let limit = if items.contains("BODY") { BODY_LIMIT } else { COMMAND_LIMIT }
+    let all: Vec<Fetched> = []
+    for r in client.run_within("UID FETCH $uids $items", [], limit)? {
+        if r.kind != "FETCH" || r.fields.is_empty() { continue }
+        let list = r.fields[0].items()
+        let found: Map<str, Value> = Map.new()
+        for i in 0..(list.len() / 2) { found.insert(list[i * 2].text().upper(), list[i * 2 + 1].clone()) }
+        all.push(Fetched { items: found })
+    }
+    all
+}
+
+/// Changes flags, such as "+FLAGS.SILENT (\Seen)".
+pub fn Client.uid_store(mut client: Client, uids: str, change: str) needs { connection.Traffic } fails { connection.Error, Error } {
+    let _ = client.run("UID STORE $uids $change", [])?
+}
+
+pub fn Client.uid_copy(mut client: Client, uids: str, folder: str) needs { connection.Traffic } fails { connection.Error, Error } {
+    let _ = client.run("UID COPY $uids", [.Quoted { text: folder.clone() }])?
+}
+
+pub fn Client.uid_move(mut client: Client, uids: str, folder: str) needs { connection.Traffic } fails { connection.Error, Error } {
+    let _ = client.run("UID MOVE $uids", [.Quoted { text: folder.clone() }])?
+}
+
+pub fn Client.expunge(mut client: Client) needs { connection.Traffic } fails { connection.Error, Error } { let _ = client.run("EXPUNGE", [])? }
+
+/// Adds a message to a folder, with flags such as "(\Seen)".
+pub fn Client.append(mut client: Client, folder: str, flags: str, message: [u8]) needs { connection.Traffic } fails { connection.Error, Error } {
+    let _ = client.run("APPEND", [.Quoted { text: folder.clone() }, .Plain { text: flags.clone() }, .Literal { bytes: message.to_vec() }])?
+}
+
+/// Another task ends `idle` with it.
+pub fn Client.waker(mut client: Client) -> std.sys.Waker fails { connection.Error } { client.c.waker()? }
+
+/// Waits until the selected folder changes, `longest` is over or the waker is used. Returns whether the folder changed.
+pub fn Client.idle(mut client: Client, longest: u64) -> bool needs { connection.Traffic } fails { connection.Error, Error } {
+    client.c.set_time_limit(.Some(COMMAND_LIMIT))
+    let tag = client.next_tag()
+    client.c.write("$tag IDLE\r\n")?
+    client.wait_to_continue(tag)?
+    let end = std.sys.Clock.now() + longest
+    let has_news = false
+    while !has_news {
+        let now = std.sys.Clock.now()
+        client.c.set_time_limit(.Some(if end > now { end - now } else { 0 }))
+        // Only the wait for an answer's start may end early: half an answer would spoil the next command.
+        try { let _ = client.c.peek()? } catch { connection.Error.TimedOut | connection.Error.Woken => break, e => fail e }
+        client.c.set_time_limit(.Some(COMMAND_LIMIT))
+        let r = read_response(mut client.c)?
+        has_news = r.kind == "EXISTS" || r.kind == "EXPUNGE" || r.kind == "FETCH"
+    }
+    client.c.set_time_limit(.Some(COMMAND_LIMIT))
+    client.c.write("DONE\r\n")?
+    let _ = client.read_until(tag)?
+    has_news
+}

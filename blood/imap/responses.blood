@@ -1,0 +1,162 @@
+/// What a server answers.
+namespace imap
+
+/// One answer of the server: a line, with the literals in it.
+pub struct Response {
+    /// "*" for untagged data, "+" to continue, or the command's tag.
+    pub tag: str
+    /// The message number of "* 5 EXISTS" or "* 5 FETCH".
+    pub number: u32 = 0
+    /// "OK", "NO", "BAD", "BYE", "CAPABILITY", "LIST", "SEARCH", "EXISTS", "FETCH" and so on.
+    pub kind: str = ""
+    /// The bracketed code of a status line, such as [UIDVALIDITY 7].
+    pub code: Vec<Value> = []
+    pub text: str = ""
+    /// The values after the kind, such as FETCH's list.
+    pub fields: Vec<Value> = []
+}
+
+@derive(Eq, Show)
+pub enum Value {
+    Atom { name: str }
+    /// A quoted string or a literal.
+    Text { bytes: Vec<u8> }
+    Nil
+    List { items: Vec<Value> }
+}
+
+/// An atom's name or a string's text, or "".
+pub fn Value.text(v: Value) -> str {
+    match v { .Atom { name } => name.clone(), .Text { bytes } => std.text.from_utf8_lossy(bytes), _ => "" }
+}
+
+fn Value.is_atom(v: Value, name: str) -> bool { v is .Atom { name: own } && std.text.eq_ignore_ascii_case(own, name) }
+
+/// An atom that is a number.
+fn Value.number(v: Value) -> Option<u64> {
+    if v is .Atom { name } { .Some(std.num.parse_u64(name) ?? { return .None }) } else { .None }
+}
+
+/// The items of a list, or none.
+pub fn Value.items(v: Value) -> Vec<Value> { if v is .List { items } { items.clone() } else { [] } }
+
+const LONGEST_LINE: u64 = 1_000_000
+/// An email may be this big. Servers allow far less.
+const LONGEST_LITERAL: u64 = 1_000_000_000
+/// How deep lists may be in lists. The structure of an email is the deepest.
+const DEEPEST_LIST: u64 = 200
+
+fn read_response(mut c: connection.Connection) -> Response needs { connection.Traffic } fails { connection.Error, Error } {
+    let r = Response { tag: read_word(mut c)? }
+    if r.tag == "+" { r.text = read_rest(mut c)?; return r }
+    r.kind = read_word(mut c)?
+    let number: Option<u64> = try std.num.parse_u64(r.kind)
+    if r.tag == "*" && number is .Some(n) && n <= std.u32.MAX.to_u64() {
+        r.number = n.to_u32()
+        r.kind = read_word(mut c)?
+    }
+    r.kind = r.kind.upper()
+    if r.kind == "OK" || r.kind == "NO" || r.kind == "BAD" || r.kind == "BYE" || r.kind == "PREAUTH" {
+        if peek_past_spaces(mut c)? == '[' {
+            c.skip()
+            r.code = read_values(mut c, ']', 0)?
+        }
+        r.text = read_rest(mut c)?.trim()
+        return r
+    }
+    r.fields = read_values(mut c, '\n', 0)?
+    let _ = read_rest(mut c)?
+    r
+}
+
+/// Values up to `end`, which is skipped, or up to the end of the line, which stays.
+priv fn read_values(mut c: connection.Connection, end: u8, depth: u64) -> Vec<Value> needs { connection.Traffic } fails { connection.Error, Error } {
+    let values: Vec<Value> = []
+    while true {
+        let next = peek_past_spaces(mut c)?
+        if next == end && end != '\n' { c.skip(); break }
+        if next == '\r' || next == '\n' {
+            if end == ')' { fail .Unreadable }
+            break
+        }
+        values.push(read_value(mut c, depth)?)
+    }
+    values
+}
+
+priv fn peek_past_spaces(mut c: connection.Connection) -> u8 needs { connection.Traffic } fails { connection.Error } {
+    while c.peek()? == ' ' { c.skip() }
+    c.peek()?
+}
+
+priv fn read_rest(mut c: connection.Connection) -> str needs { connection.Traffic } fails { connection.Error } {
+    std.text.from_utf8_lossy(c.read_line(LONGEST_LINE)?)
+}
+
+/// Reads up to the next space or the end of the line.
+priv fn read_word(mut c: connection.Connection) -> str needs { connection.Traffic } fails { connection.Error } {
+    let word = std.bytes.Bytes.new()
+    let next = peek_past_spaces(mut c)?
+    while next != ' ' && next != '\r' && next != '\n' {
+        push(mut word, next)?
+        c.skip()
+        next = c.peek()?
+    }
+    std.text.from_utf8_lossy(word)
+}
+
+priv fn push(mut text: std.bytes.Bytes, byte: u8) fails { connection.Error } {
+    if text.len() >= LONGEST_LINE { fail .TooLong }
+    text.push_byte(byte)
+}
+
+priv fn read_value(mut c: connection.Connection, depth: u64) -> Value needs { connection.Traffic } fails { connection.Error, Error } {
+    match c.peek()? {
+        '(' => {
+            if depth >= DEEPEST_LIST { fail .Unreadable }
+            c.skip()
+            .List { items: read_values(mut c, ')', depth + 1)? }
+        }
+        '"' => { c.skip(); .Text { bytes: read_quoted(mut c)? } }
+        '{' => {
+            let line = read_rest(mut c)?
+            // "{12}", or "{12+}".
+            let end = line.find("}") ?? { fail Error.Unreadable }
+            let size = std.num.parse_u64(std.text.trim_matches(line[1..end].clone(), "+")) ?? { fail Error.Unreadable }
+            if size > LONGEST_LITERAL { fail .Unreadable }
+            .Text { bytes: c.read_exactly(size)? }
+        }
+        _ => read_atom(mut c)?
+    }
+}
+
+priv fn read_quoted(mut c: connection.Connection) -> Vec<u8> needs { connection.Traffic } fails { connection.Error } {
+    let text = std.bytes.Bytes.new()
+    while true {
+        let next = c.peek()?
+        c.skip()
+        if next == '"' { break }
+        if next == '\\' { next = c.peek()?; c.skip() }
+        push(mut text, next)?
+    }
+    text.into_vec()
+}
+
+/// Reads an atom. A bracketed part, such as in BODY[HEADER.FIELDS (SUBJECT)], stays whole.
+priv fn read_atom(mut c: connection.Connection) -> Value needs { connection.Traffic } fails { connection.Error, Error } {
+    let atom = std.bytes.Bytes.new()
+    let brackets: u64 = 0
+    while true {
+        let next = c.peek()?
+        if next == '\r' || next == '\n' { break }
+        if brackets == 0 && (next == ' ' || next == '(' || next == ')' || next == ']') { break }
+        if next == '[' { brackets += 1 }
+        if next == ']' { brackets -= 1 }
+        push(mut atom, next)?
+        c.skip()
+    }
+    // A closing bracket where none was open.
+    if atom.len() == 0 { fail .Unreadable }
+    let name = std.text.from_utf8_lossy(atom)
+    if std.text.eq_ignore_ascii_case(name, "NIL") { .Nil } else { .Atom { name } }
+}

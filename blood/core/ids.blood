@@ -1,0 +1,66 @@
+/// Ids for everything in the database: ULIDs, which sort in the order they were made.
+namespace core
+
+pub shareable service Ids { fn next() -> str }
+
+/// When the last id was made, and its random part.
+struct LastId { milliseconds: i64 = -1, randomness: Vec<u8> = [] }
+
+pub layer Ids.Live: Ids needs { std.sys.Clock, std.sys.Random } {
+    let last: std.sync.Mutex<LastId> = std.sync.Mutex.new(LastId {})
+
+    fn next() -> str {
+        last.with { mut l =>
+            let now = std.sys.Clock.wall().ns.div_floor(1_000_000)
+            if now == l.milliseconds {
+                l.add_one()
+            } else {
+                l.milliseconds = now
+                l.randomness = std.sys.Random.bytes(10) ?? []
+            }
+            ulid(l.milliseconds, l.randomness)
+        }
+    }
+}
+
+/// Another id of the same millisecond comes after the last one.
+priv fn LastId.add_one(mut l: LastId) {
+    let i = l.randomness.len()
+    while i > 0 {
+        i -= 1
+        if l.randomness[i] < 255 { l.randomness[i] += 1; return }
+        l.randomness[i] = 0
+    }
+}
+
+const DIGITS: str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+/// 48 bits of time and 80 random ones, as 26 digits of 5 bits.
+priv fn ulid(milliseconds: i64, randomness: [u8]) -> str {
+    let digits: [u8] = DIGITS
+    let text: Vec<u8> = []
+    // 10 digits have 50 bits: two zeros and the time.
+    for i in 0..10 { text.push(digits[(milliseconds.to_u64() >> (45 - i * 5)) & 31]) }
+    for half in 0..2 {
+        let bits: u64 = 0
+        for i in 0..5 { bits = bits * 256 + randomness[half * 5 + i].to_u64() }
+        for i in 0..8 { text.push(digits[(bits >> (35 - i * 5)) & 31]) }
+    }
+    std.text.from_utf8_lossy(text)
+}
+
+test "a ULID is written as other programs write it" {
+    assert ulid(0x0123456789ab, [0xcd, 0xef, 0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77]) == "014D2PF2DBSQQG04926D25ASKQ"
+}
+
+test "ids sort in the order they were made" {
+    provide { std.sys.Host, Ids.Live } {
+        let last = ""
+        for _ in 0..2000 {
+            let next = Ids.next()
+            assert next.len() == 26
+            assert next > last
+            last = next
+        }
+    }
+}

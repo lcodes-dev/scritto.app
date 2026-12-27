@@ -1,0 +1,8 @@
+/// The small part of IMAP4rev1 Scritto uses: signing in, listing folders, selecting, searching and fetching by UID,
+/// changing flags, copying, moving, appending and IDLE. From go/imap.
+Package {
+    name: "imap"
+    caps: [.Fs, .Net, .Clock, .Random]
+    test_caps: [.Stdio, .Env, .Scheduler]
+    deps: [Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }]
+}

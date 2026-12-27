@@ -13,6 +13,9 @@ pub const SECOND: u64 = 1_000_000_000
 /// What a connection needs from the computer.
 pub bundle Internet = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots }
 
+/// What an open connection needs.
+pub bundle Traffic = { std.sys.Net, std.sys.Poll, std.sys.Clock }
+
 /// Why a connection doesn't work.
 @derive(Eq, Show)
 pub enum Error {
@@ -30,6 +33,8 @@ pub enum Error {
     Tls { what: str }
     /// A line longer than allowed.
     TooLong
+    /// A `Connection.waker` ended the wait. The connection still works.
+    Woken
     /// The task was cancelled while waiting.
     Cancelled
     Io { what: str }
@@ -54,7 +59,7 @@ pub fn Error.explained(e: Error, host: str, port: u16) -> str {
         }
         .Tls { .. } => "Couldn't open a secure connection to $host on port $port."
         .TooLong => "$host sent an answer Scritto can't read."
-        .Cancelled => "Stopped."
+        .Woken | .Cancelled => "Stopped."
         .Io { .. } => "The connection to $host was lost."
     }
 }
@@ -120,6 +125,11 @@ pub fn Connection.set_time_limit(mut c: Connection, limit: Option<u64>) needs { 
     c.deadline = match limit { .Some(ns) => std.sys.Clock.now() + ns, .None => std.u64.MAX }
 }
 
+/// Another task ends a wait of this connection with it: the wait fails with `Woken`.
+pub fn Connection.waker(mut c: Connection) -> std.sys.Waker fails { Error } {
+    try { c.poll.waker(std.sys.WAKE_TOKEN)? } catch { e => fail io_error(e) }
+}
+
 pub fn Connection.is_secure(c: Connection) -> bool { c.transport is .Secure { .. } }
 
 pub fn Connection.close(move c: Connection) needs { std.sys.Net, std.sys.Poll } {
@@ -144,6 +154,7 @@ priv fn wait(mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, fd: s
         if now >= deadline { fail .TimedOut }
         let limit: Option<u64> = if deadline == std.u64.MAX { .None } else { .Some(deadline - now) }
         let ready = try { std.sys.Poll.wait(mut poll, mut events, limit)? } catch { e => fail io_error(e) }
+        for event in events { if event.token == std.sys.WAKE_TOKEN { fail .Woken } }
         if ready > 0 { return }
     }
 }
@@ -174,7 +185,7 @@ priv fn plain_step(got: Result<u64, std.sys.IoError>) -> Step fails { Error } {
 }
 
 /// Reads what has arrived, waiting for something. Returns false when the other side closed.
-priv fn Connection.receive(mut c: Connection) -> bool needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Error } {
+priv fn Connection.receive(mut c: Connection) -> bool needs { Traffic } fails { Error } {
     if c.at > 0 && c.at == c.arrived.len() { c.arrived.clear(); c.at = 0 }
     if c.at > 65536 { c.arrived.consume(c.at); c.at = 0 }
     while true {
@@ -210,7 +221,7 @@ priv fn step_of(flow: tls.io.Flow) -> Step fails { Error } {
 }
 
 /// The next line, without its end. The first `most` bytes must hold one.
-pub fn Connection.read_line(mut c: Connection, most: u64) -> Vec<u8> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Error } {
+pub fn Connection.read_line(mut c: Connection, most: u64) -> Vec<u8> needs { Traffic } fails { Error } {
     let looked: u64 = 0
     while true {
         let end = c.arrived.view_of().find_byte(c.at + looked, c.arrived.len(), '\n')
@@ -228,7 +239,7 @@ pub fn Connection.read_line(mut c: Connection, most: u64) -> Vec<u8> needs { std
 }
 
 /// The next `count` bytes.
-pub fn Connection.read_exactly(mut c: Connection, count: u64) -> Vec<u8> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Error } {
+pub fn Connection.read_exactly(mut c: Connection, count: u64) -> Vec<u8> needs { Traffic } fails { Error } {
     let all = std.bytes.Bytes.new()
     while all.len() < count {
         if c.at == c.arrived.len() && !c.receive()? { fail .Closed }
@@ -240,7 +251,7 @@ pub fn Connection.read_exactly(mut c: Connection, count: u64) -> Vec<u8> needs {
 }
 
 /// The next byte, left in place.
-pub fn Connection.peek(mut c: Connection) -> u8 needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Error } {
+pub fn Connection.peek(mut c: Connection) -> u8 needs { Traffic } fails { Error } {
     if c.at == c.arrived.len() && !c.receive()? { fail .Closed }
     c.arrived.view_of()[c.at]
 }
@@ -248,7 +259,7 @@ pub fn Connection.peek(mut c: Connection) -> u8 needs { std.sys.Net, std.sys.Pol
 /// Skips the byte that `peek` returned.
 pub fn Connection.skip(mut c: Connection) { c.at += 1 }
 
-pub fn Connection.write(mut c: Connection, bytes: [u8]) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Error } {
+pub fn Connection.write(mut c: Connection, bytes: [u8]) needs { Traffic } fails { Error } {
     let sent: u64 = 0
     while sent < bytes.len() {
         match c.try_to_write(bytes[sent..])? {
