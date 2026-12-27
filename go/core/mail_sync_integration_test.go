@@ -135,6 +135,50 @@ func TestUndoAfterTheChangeWasSentMovesTheMessageBackOnTheServer(t *testing.T) {
 	expectEqual(t, setup.inboxSubjects(), "Dinner on Friday")
 }
 
+// addMoveNobodyCanMake queues a move of every message to a mailbox the server has no folder for.
+func (setup mailSyncSetup) addMoveNobodyCanMake() {
+	setup.t.Helper()
+	if _, err := setup.scritto.changes.Exec(`INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone,
+             target, change_kind, value_before, value_after, state, created_at)
+         SELECT 'x', 'x', 'x', 0, id, 'move_to_mailbox', 'inbox', 'nowhere', 'waiting', unixepoch() FROM messages`); err != nil {
+		setup.t.Fatal(err)
+	}
+}
+
+// expectGivenUp syncs as often as a refused change is tried, after one sync that tried it already.
+func (setup mailSyncSetup) expectGivenUp(problem string) {
+	setup.t.Helper()
+	for range mostAttemptsPerChange - 1 {
+		setup.sync()
+	}
+	var state, lastError string
+	if err := setup.scritto.changes.QueryRow("SELECT state, last_error FROM pending_changes WHERE id = 'x'").Scan(&state, &lastError); err != nil {
+		setup.t.Fatal(err)
+	}
+	expectEqual(setup.t, state, "failed")
+	expectEqual(setup.t, lastError, problem)
+}
+
+func TestAMoveToAFolderTheServerLacksDoesNotStopTheSync(t *testing.T) {
+	setup := signedInToFakeServer(t, false)
+	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+	setup.sync()
+	setup.addMoveNobodyCanMake()
+	setup.server.deliver("INBOX", "second@example.com", "Lunch")
+	setup.sync()
+	expectEqual(t, len(setup.found("").Rows), 2)
+	setup.expectGivenUp("The server has no folder for nowhere.")
+}
+
+func TestAMessageWithoutHeadersDoesNotStopTheOthers(t *testing.T) {
+	setup := signedInToFakeServer(t, false)
+	setup.server.store("INBOX", []byte("no headers at all"))
+	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+	setup.sync()
+	setup.sync()
+	expectEqual(t, setup.inboxSubjects(), "Dinner on Friday")
+}
+
 func TestUndoDoesNotReachBackPastAFewMinutes(t *testing.T) {
 	setup := signedInToFakeServer(t, false)
 	setup.server.deliver("INBOX", "first@example.com", "Dinner on Friday")
