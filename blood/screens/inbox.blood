@@ -1,0 +1,254 @@
+/// Inbox, Later, a bundle and an archived account's mail: a list in cards by day.
+namespace screens
+
+fn account_with_id(s: State, id: Option<str>) -> Option<SidebarAccount> {
+    let .Some(wanted) = id else { return .None }
+    for account in s.sidebar.accounts { if account.account_id == wanted { return .Some(account.clone()) } }
+    .None
+}
+
+fn inbox_title(s: State) -> str {
+    if s.page == .ArchivedAccount {
+        if account_with_id(s, s.archived_account) is .Some(account) && !account.is_archived { return "All mail · ${account.email_address}" }
+    } else if s.page == .Inbox && s.filters.bundle is .None {
+        if account_with_id(s, s.filters.account_id) is .Some(account) { return account.email_address.clone() }
+    }
+    s.inbox.title.clone()
+}
+
+/// "37 · 12 unread" next to the title.
+fn inbox_counts(s: State) -> str {
+    if s.page != .Inbox || s.inbox.conversation_count == 0 { return "" }
+    if s.inbox.unread_conversation_count == 0 { return "${s.inbox.conversation_count}" }
+    "${s.inbox.conversation_count} · ${s.inbox.unread_conversation_count} unread"
+}
+
+fn inbox(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let is_bundle = s.page == .Inbox && s.filters.bundle is .Some(_)
+    v.col("inbox", ui.Box { h: .Fill }) { mut v =>
+        page_header(mut v, look, inbox_title(s), inbox_counts(s)) { mut v => if is_bundle { bundle_actions(mut v, s) } }
+        if s.page == .Inbox && !is_bundle { filter_bar(mut v, s) }
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+            column(mut v, "top", 8.0, 0.0) { mut v => above_the_mail(mut v, s) }
+            if s.inbox.rows.len() == 0 { nothing_here(mut v, s) } else { column(mut v, "mail", 0.0, 0.0) { mut v => mail_by_day(mut v, s) } }
+            column(mut v, "bottom", 0.0, 40.0) { mut v => below_the_mail(mut v, s) }
+        }
+    }
+}
+
+/// Switches between the bundles, goes back to the inbox, and reads or clears the bundle.
+fn bundle_actions(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let .Some(shown) = s.filters.bundle else { return }
+    let track = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
+    v.row("bundles", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
+        for (id, name) in [("newsletters", "Newsletters"), ("notifications", "Notifications")] {
+            let is_chosen = shown == id
+            let style = v.style(if is_chosen { ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: 6.0 } } else { row_style(c.muted, c.hover, 6.0) })
+            v.row(id, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, pad: ui.Insets.xy(if is_chosen { 11.0 } else { 10.0 }, 0.0), style }) { mut v =>
+                words(mut v, "name", name, Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: if is_chosen { MEDIUM } else { REGULAR } })
+            }
+            v.on_click(.OpenBundle(id.clone()))
+        }
+    }
+    v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: 0.0 })
+    button(mut v, look, "back", "Inbox", ButtonParts { icon: "back", name: "Back to the inbox" }, .GoTo(.Inbox))
+    button(mut v, look, "read", "Mark all read", ButtonParts { icon: "done" }, .Act(.MarkBundleAsRead(shown.clone())))
+    button(mut v, look, "clear", "Clear all", ButtonParts { icon: "archive", look: .Primary }, .Act(.ArchiveBundle(shown.clone())))
+}
+
+fn above_the_mail(mut v: ui.View<Msg>, s: State) {
+    if s.page == .ArchivedAccount {
+        if account_with_id(s, s.archived_account) is .Some(account) && account.is_archived { archive_note(mut v, s.look, account.account_id) }
+    }
+    if s.inbox.bundles.len() > 0 {
+        gap(mut v, "above the bundles", 16.0)
+        v.row("bundles", ui.Box { gap: 12.0 }) { mut v =>
+            for bundle in s.inbox.bundles { bundle_card(mut v, s.look, bundle) }
+            if s.inbox.bundles.len() == 1 { v.spacer("other", .Fill, .Fixed { pt: 1.0 }) }
+        }
+    }
+    if s.inbox.new_senders.len() > 0 {
+        gap(mut v, "above the senders", 16.0)
+        new_senders_line(mut v, s.look, s.inbox.new_senders)
+    }
+}
+
+/// What an archived account is, above its mail.
+fn archive_note(mut v: ui.View<Msg>, look: Look, account_id: str) {
+    let c = look.colors
+    gap(mut v, "above the note", 16.0)
+    let style = bordered(mut v, c.card, c.border, CARD_RADIUS)
+    v.row("archive note", ui.Box { gap: 12.0, pad: ui.Insets.xy(15.0, 13.0), style }) { mut v =>
+        disc(mut v, "mark", 32.0, 9.0, tint(c.card, c.selected)) { mut v => icon(mut v, look, "icon", "archive", 17.0, c.muted_foreground) }
+        v.col("texts", ui.Box { gap: 4.0 }) { mut v =>
+            words(mut v, "title", "Saved archive · read-only", Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
+            paragraph(mut v, "text", "Scritto no longer syncs this account. All its mail and attachments stay on this computer, so you can still read, search and forward them. Nothing syncs and nothing can be sent from it.",
+                Ink { size: 12.5, color: c.muted_foreground })
+            v.row("export", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 6.0, bottom: 0.0 } }) { mut v =>
+                button(mut v, look, "button", "Export as mbox", ButtonParts {}, .Export(account_id.clone()))
+            }
+        }
+    }
+}
+
+/// A bundle at the top of the inbox: its name, how much is new, and its latest mail.
+fn bundle_card(mut v: ui.View<Msg>, look: Look, bundle: BundleCard) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.card), hover_bg: .Some(c.control), pressed_bg: .Some(c.control), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS, clip_children: true })
+    let room = (column_width(mut v) - 12.0) / 2.0 - 34.0
+    v.col(bundle.bundle, ui.Box { h: .Fixed { pt: 124.0 }, gap: 6.0, pad: ui.Insets.xy(17.0, 15.0), style }) { mut v =>
+        v.row("title", ui.Box { h: .Fixed { pt: 24.0 }, align: .Start, gap: 8.0 }) { mut v =>
+            v.row("words", ui.Box { h: .Fixed { pt: 22.0 }, align: .Center, gap: 8.0 }) { mut v =>
+                icon(mut v, look, "icon", if bundle.bundle == "notifications" { "bell" } else { "newsletter" }, 16.0, c.muted_foreground)
+                words(mut v, "name", bundle.name, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
+                words_filling(mut v, "count", "${bundle.conversation_count}", Ink { size: 13.0, color: c.muted_foreground })
+                if bundle.unread_count > 0 {
+                    let pill = v.style(ui.Style { bg: .Some(c.primary), radius: 10.0 })
+                    v.row("new", ui.Box { w: .Hug, pad: ui.Insets.xy(8.0, 2.0), style: pill }) { mut v =>
+                        words(mut v, "text", "${bundle.unread_count} new", Ink { size: 12.0, color: c.primary_foreground, face: SEMIBOLD })
+                    }
+                } else { words(mut v, "new", "All read", Ink { size: 12.5, color: c.muted_foreground }) }
+            }
+        }
+        for i in 0..bundle.latest.len() {
+            let mail = bundle.latest[i]
+            words_pair(mut v, "line$i", room, mail.sender, Ink { size: 13.0, color: c.foreground, face: MEDIUM }, " · ${mail.subject}", Ink { size: 13.0, color: c.muted_foreground })
+        }
+    }
+    v.on_click(.OpenBundle(bundle.bundle.clone()))
+}
+
+fn senders_names(senders: Vec<NewSender>) -> str {
+    if senders.len() == 1 { return senders[0].sender_name.clone() }
+    if senders.len() == 2 { return "${senders[0].sender_name} and ${senders[1].sender_name}" }
+    "${senders[0].sender_name}, ${senders[1].sender_name} and ${senders.len() - 2} more"
+}
+
+/// Who wrote for the first time, in one line; Review lets them in or blocks them.
+fn new_senders_line(mut v: ui.View<Msg>, look: Look, senders: Vec<NewSender>) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(c.card), pressed_bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: LIST_RADIUS })
+    let circle = v.style(ui.Style { border: .Some(c.input), border_w: 1.0, radius: LIST_RADIUS })
+    let review = bordered(mut v, c.control, c.input, RADIUS)
+    let count = if senders.len() == 1 { "1 new sender" } else { "${senders.len()} new senders" }
+    let room = column_width(mut v) - 160.0
+    v.row("new senders", ui.Box { h: .Fixed { pt: 48.0 }, align: .Center, gap: 12.0, pad: ui.Insets { left: 15.0, right: 11.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+        v.row("circle", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: circle }) { mut v => icon(mut v, look, "icon", "people", 15.0, c.muted_foreground) }
+        words_pair(mut v, "words", room, count, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD }, " · ${senders_names(senders)} waiting to be let in", Ink { size: 13.5, color: c.muted_foreground })
+        v.row("review", ui.Box { w: .Hug, h: .Fixed { pt: 30.0 }, align: .Center, gap: 4.0, pad: ui.Insets.xy(11.0, 0.0), style: review }) { mut v =>
+            words(mut v, "text", "Review", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
+            icon(mut v, look, "icon", "next", 12.0, c.muted_foreground)
+        }
+    }
+    v.on_click(.GoTo(.NewSenders))
+}
+
+fn mail_by_day(mut v: ui.View<Msg>, s: State) {
+    let rows = s.inbox.rows
+    let first: u64 = 0
+    while first < rows.len() {
+        let label = rows[first].day_section_label
+        let end = first + 1
+        while end < rows.len() && rows[end].day_section_label == label { end += 1 }
+        section_label(mut v, s.look, label)
+        card(mut v, s.look, "day $label", LIST_RADIUS) { mut v =>
+            for i in first..end {
+                if i > first { line(mut v, "line$i", s.look.colors.border) }
+                mail_row(mut v, s, rows[i])
+            }
+        }
+        first = end
+    }
+}
+
+/// Unread mail has a dot and dark bold text; read mail is quieter.
+fn mail_row(mut v: ui.View<Msg>, s: State, row: InboxRow) {
+    let look = s.look
+    let c = look.colors
+    // The hover color replaces the card's, as in the Go app, so the page is what it is laid on.
+    let style = v.style(row_style(c.background, c.hover, 0.0))
+    let shows_account = s.filters.account_id is .None && s.sidebar.accounts.len() > 1
+    let room = column_width(mut v) - 2.0 - 24.0 - 56.0 - if shows_account { 12.0 } else { 0.0 }
+    v.stack(row.conversation_id, ui.Box { style }) { mut v =>
+        v.row("mail", ui.Box { align: .Center, gap: 10.0, pad: ui.Insets { left: 8.0, right: 16.0, top: 7.0, bottom: 7.0 } }) { mut v =>
+            if shows_account {
+                let bar = v.style(ui.Style { bg: .Some(tint(c.card, color_from(row.account_color).with_alpha(0.85))), radius: 1.0 })
+                v.rect("account", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fixed { pt: 24.0 }, style: bar })
+            }
+            v.row("unread", ui.Box { w: .Fixed { pt: 8.0 } }) { mut v => if row.is_unread { dot(mut v, "dot", 8.0, c.primary) } }
+            avatar(mut v, "avatar", row.sender_names, 28.0)
+            v.col("texts", ui.Box { gap: 1.0 }) { mut v =>
+                v.row("sender", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                    let name = if row.is_unread { Ink { size: 13.5, color: c.foreground, face: BOLD } } else { Ink { size: 13.5, color: c.muted_foreground } }
+                    words_pair(mut v, "names", room - 60.0, row.sender_names, name, if row.message_count > 1 { "  ${row.message_count}" } else { " " }, Ink { size: 13.5, color: c.faint })
+                    if row.has_attachments { icon(mut v, look, "attachment", "attachment", 13.0, c.faint) }
+                    if !row.is_in_inbox && !row.is_spam { done_tag(mut v, look) }
+                    let time = Ink { size: 12.0, color: if row.is_unread { c.primary } else { c.faint }, face: if row.is_unread { SEMIBOLD } else { REGULAR } }
+                    words_until_hover(mut v, "time", row.time_label, time)
+                }
+                let subject = if row.is_unread { Ink { size: 12.5, color: c.foreground, face: SEMIBOLD } } else { Ink { size: 12.5, color: c.muted_foreground } }
+                words_pair(mut v, "subject", room, row.subject, subject, " · ${row.preview}", Ink { size: 12.5, color: c.faint })
+            }
+        }
+        mail_row_actions(mut v, look, row)
+    }
+    v.on_click(.OpenConversation(row.conversation_id.clone()))
+    v.describe_click_label("${if row.is_unread { "Unread. " } else { "" }}${row.sender_names}, ${row.subject}, ${row.time_label}")
+}
+
+fn done_tag(mut v: ui.View<Msg>, look: Look) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.selected)), radius: 6.0 })
+    v.row("done", ui.Box { w: .Hug, align: .Center, gap: 3.0, pad: ui.Insets.xy(6.0, 1.0), style }) { mut v =>
+        icon(mut v, look, "icon", "done", 11.0, c.muted_foreground)
+        words(mut v, "text", "Done", Ink { size: 11.5, color: c.muted_foreground })
+    }
+}
+
+/// Done (or Back to the inbox), Spam (or Not spam) and Delete, which show while the pointer is over the row. Their
+/// letters E, S and D work then too.
+fn mail_row_actions(mut v: ui.View<Msg>, look: Look, row: InboxRow) {
+    let c = look.colors
+    let id = row.conversation_id
+    let actions: Vec<(str, str, str, Action)> = []
+    if !row.is_spam {
+        actions.push(if row.is_in_inbox { ("Done", "done", "e", .ArchiveConversation(id.clone())) } else { ("Back to the inbox", "inbox", "e", .MoveToInbox(id.clone())) })
+        actions.push(("Spam", "spam", "s", .MoveToSpam(id.clone())))
+    } else { actions.push(("Not spam", "inbox", "s", .NotSpam(id.clone()))) }
+    actions.push(("Delete", "trash", "d", .MoveToTrash(id.clone())))
+    if v.hover_within(v.scope_id()) {
+        for (_, _, letter, action) in actions { v.key(.Char { ch: std.bytes.of_str(letter)[0].to_u32() }, ui.Mods {}, .Act(action.clone())) }
+    }
+    row_actions(mut v, c, 9.0, true) { mut v =>
+        for (name, icon_name, _, action) in actions {
+            button(mut v, look, name, name, ButtonParts { look: .Quiet, icon: icon_name.clone(), hides_label: true }, .Act(action.clone()))
+        }
+    }
+}
+
+fn nothing_here(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    if s.page == .Later {
+        empty_state(mut v, look, "later", "Nothing put off for later", "Put an email off with Later and it comes back to the inbox when you said.")
+    } else if s.filters.search_text != "" || s.filters.tags.len() > 0 {
+        empty_state(mut v, look, "filter", "Nothing matches", "Remove a filter to widen the search.")
+    } else if s.filters.shows_spam {
+        empty_state(mut v, look, "spam", "No spam", "Mail Scritto or your provider thinks is spam lands here for 30 days.")
+    } else if s.filters.bundle is .Some(_) {
+        empty_state(mut v, look, "inbox", "Nothing here", "")
+    } else {
+        empty_state(mut v, look, "inbox", "Inbox zero", "Nothing waiting for you. New mail shows up here.")
+    }
+}
+
+fn below_the_mail(mut v: ui.View<Msg>, s: State) {
+    let is_all = s.inbox.first_row_number + s.inbox.rows.len() >= s.inbox.conversation_count
+    if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_done || is_searching(s.filters) || !is_all { return }
+    v.row("done mail", ui.Box { gap: 12.0, justify: .Center, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 24.0, bottom: 0.0 } }) { mut v =>
+        words(mut v, "text", "Done mail is hidden.", Ink { size: 13.0, color: s.look.colors.muted_foreground })
+        button(mut v, s.look, "show", "Show done", ButtonParts { icon: "done", name: "Show done mail too" }, .ToggleDone)
+    }
+}

@@ -78,5 +78,7 @@
   "thingsNeedingYou": 32,
   "todosDueByToday": 5,
   "unreadConversationsInInbox": 42
- }
+ },
+ "suggestions": [],
+ "typed": "zzzz"
 }

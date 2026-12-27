@@ -748,15 +748,19 @@ priv fn Parser.in_body(mut p: Parser) -> bool {
     }
 }
 
+/// How much of the text is a line end right after its element's tag, which isn't part of it.
+priv fn Parser.line_end_after_tag(p: Parser) -> u64 {
+    if p.tree.nodes[p.top().to_u64()].first != NONE { return 0 }
+    let bytes: [u8] = p.token.data
+    let size: u64 = 0
+    if size < bytes.len() && bytes[size] == '\r' { size += 1 }
+    if size < bytes.len() && bytes[size] == '\n' { size += 1 }
+    size
+}
+
 priv fn Parser.text_in_body(mut p: Parser) -> bool {
-    let from: u64 = 0
-    let top = p.top()
-    if (p.tag_of(top) == .Pre || p.tag_of(top) == .Listing) && p.tree.nodes[top.to_u64()].first == NONE {
-        // A line end right after the tag isn't part of the text.
-        let bytes: [u8] = p.token.data
-        if from < bytes.len() && bytes[from] == '\r' { from += 1 }
-        if from < bytes.len() && bytes[from] == '\n' { from += 1 }
-    }
+    let tag = p.tag_of(p.top())
+    let from = if tag == .Pre || tag == .Listing { p.line_end_after_tag() } else { 0 }
     let text = without_nul(p.token.data[from..].clone(), "")
     if text.is_empty() { return true }
     p.reopen_formatting()
@@ -1132,13 +1136,7 @@ priv fn Parser.end_other(mut p: Parser, tag: Tag, name: str) {
 priv fn Parser.in_text(mut p: Parser) -> bool {
     match p.token.kind {
         .Text => {
-            let from: u64 = 0
-            let top = p.top()
-            if p.tag_of(top) == .Textarea && p.tree.nodes[top.to_u64()].first == NONE {
-                let bytes: [u8] = p.token.data
-                if from < bytes.len() && bytes[from] == '\r' { from += 1 }
-                if from < bytes.len() && bytes[from] == '\n' { from += 1 }
-            }
+            let from = if p.tag_of(p.top()) == .Textarea { p.line_end_after_tag() } else { 0 }
             let text: str = p.token.data[from..]
             p.add_text(text)
             return true

@@ -59,6 +59,7 @@
   "todosDueByToday": 5,
   "unreadConversationsInInbox": 42
  },
+ "suggestions": [],
  "todo": {
   "colours": [
    "#2f6bff",
@@ -100,7 +101,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the Q3 report",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PP"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTJ"
      }
     ],
     "title": "Overdue"
@@ -118,7 +119,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Renew the domain",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PQ"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTK"
      }
     ],
     "title": "Today"
@@ -136,7 +137,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the November invoices to the accountant",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PR"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTM"
      },
      {
       "colour": "#2f6bff",
@@ -148,7 +149,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Call Anna 10",
-      "todoId": "01MATCWVJBGR5YS78TD7KBY0FE"
+      "todoId": "01MATDCE715SFXSGYB68R1CJ84"
      }
     ],
     "title": "Tomorrow"
@@ -166,7 +167,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Estimate the B2B area",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PS"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTN"
      }
     ],
     "title": "Later"
@@ -175,12 +176,13 @@
   "lists": [
    {
     "colour": "#2f6bff",
-    "listId": "01MATCWT44XBGQA3DJ9RJWC0PM",
+    "listId": "01MATDCCS54AF1GDSB86FTMQTG",
     "name": "Studio",
     "openCount": 5
    }
   ],
   "openCount": 5,
   "waiting": []
- }
+ },
+ "typed": "Call Anna tomorrow 10 #Studio"
 }

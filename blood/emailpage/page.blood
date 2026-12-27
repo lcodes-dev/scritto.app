@@ -353,14 +353,22 @@ priv fn is_quote_summary(t: html.Tree, node: u32) -> bool {
     t.nodes[node.to_u64()].tag == .Summary && parent != html.NONE && t.nodes[parent.to_u64()].value_of("class") == QUOTE_CLASS
 }
 
+/// The pieces from one spot to a later one that hold text of the email, without marks, buttons and what is folded.
+priv fn Page.pieces_with_text(page: Page, from: Spot, to: Spot) -> Vec<u32> {
+    let found: Vec<u32> = []
+    for i in from.piece..std.num.min(to.piece + 1, page.layout.out.pieces.len().to_u32()) {
+        let p = page.layout.out.pieces[i.to_u64()]
+        if !p.is_mark && !page.is_hidden(p.node) && !page.is_button(p.node) { found.push(i) }
+    }
+    found
+}
+
 /// The rectangles behind the text between two spots.
 pub fn Page.highlight(page: Page, one: Spot, other: Spot) -> Vec<Rect> needs { Measure } {
     let (from, to) = if other.is_before(one) { (other, one) } else { (one, other) }
     let rects: Vec<Rect> = []
-    if page.layout.out.pieces.len() == 0 { return rects }
-    for i in from.piece..std.num.min(to.piece + 1, page.layout.out.pieces.len().to_u32()) {
+    for i in page.pieces_with_text(from, to) {
         let p = page.layout.out.pieces[i.to_u64()]
-        if p.is_mark || page.is_hidden(p.node) || page.is_button(p.node) { continue }
         let start = if i == from.piece { page.x_in(p, from.at) } else { 0.0 }
         let end = if i == to.piece { page.x_in(p, to.at) } else { p.width }
         if end > start { rects.push(Rect { x: p.x + start, y: p.line_top, width: end - start, height: p.line_bottom - p.line_top }) }
@@ -373,9 +381,8 @@ pub fn Page.selected_text(page: Page, one: Spot, other: Spot) -> str {
     let (from, to) = if other.is_before(one) { (other, one) } else { (one, other) }
     let out = std.bytes.Bytes.new()
     let last: Option<Piece> = .None
-    for i in from.piece..std.num.min(to.piece + 1, page.layout.out.pieces.len().to_u32()) {
+    for i in page.pieces_with_text(from, to) {
         let p = page.layout.out.pieces[i.to_u64()]
-        if p.is_mark || page.is_hidden(p.node) || page.is_button(p.node) { continue }
         let start = p.start + if i == from.piece { from.at } else { 0 }
         let end = if i == to.piece { p.start + to.at } else { p.end }
         if last is .Some(before) {

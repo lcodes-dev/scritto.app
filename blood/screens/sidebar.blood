@@ -8,7 +8,7 @@ fn sidebar_row(mut v: ui.View<Msg>, c: Palette, is_chosen: bool) -> ui.StyleId {
     v.style(if is_chosen {
         ui.Style { bg: .Some(c.sidebar_selected), hover_bg: .Some(c.sidebar_selected), pressed_bg: .Some(c.sidebar_selected), border_w: 1.0, border: .Some(c.sidebar_border), radius: RADIUS }
     } else {
-        ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(tint(c.sidebar, c.sidebar_hover)), pressed_bg: .Some(tint(c.sidebar, c.sidebar_hover)), radius: RADIUS }
+        row_style(c.sidebar, c.sidebar_hover, RADIUS)
     })
 }
 
@@ -43,7 +43,9 @@ fn sidebar_tag(mut v: ui.View<Msg>, c: Palette, text: str) {
     v.row("tag", ui.Box { w: .Hug, pad: ui.Insets.xy(6.0, 1.0), style }) { mut v => words(mut v, "text", text, Ink { size: 10.5, color: c.sidebar_muted, face: SEMIBOLD }) }
 }
 
-fn is_account_chosen(s: State, id: str) -> bool { if s.account_id is .Some(chosen) { chosen == id } else { false } }
+fn is_account_chosen(s: State, id: str) -> bool {
+    if (if s.page == .ArchivedAccount { s.archived_account } else { s.filters.account_id }) is .Some(chosen) { chosen == id } else { false }
+}
 
 /// Opens the account's inbox, or an archived account's mail.
 fn account_item(mut v: ui.View<Msg>, s: State, account: SidebarAccount) {
@@ -65,7 +67,7 @@ fn account_item(mut v: ui.View<Msg>, s: State, account: SidebarAccount) {
 /// How syncing goes, at the foot of the sidebar. A problem is named, and opens Settings.
 fn sync_status(mut v: ui.View<Msg>, s: State) {
     let c = s.look.colors
-    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(tint(c.sidebar, c.sidebar_hover)), radius: RADIUS })
+    let style = v.style(row_style(c.sidebar, c.sidebar_hover, RADIUS))
     let box = ui.Box { align: .Center, gap: 7.0, pad: ui.Insets { left: 10.0, right: 6.0, top: 8.0, bottom: 8.0 }, style }
     for account in s.sidebar.accounts {
         if !account.has_sync_problem { continue }
@@ -129,7 +131,7 @@ fn sidebar(mut v: ui.View<Msg>, s: State) {
                 gap(mut v, "title bar", 52.0)
                 sidebar_buttons(mut v, s.look)
                 page_item(mut v, s, "Overview", "today", .Today, s.sidebar.things_needing_you, true)
-                sidebar_item(mut v, s.look, SidebarItem { label: "Inbox", icon: "inbox", is_chosen: s.page == .Inbox && s.account_id is .None, count: s.sidebar.unread_conversations_in_inbox }, .GoTo(.Inbox))
+                sidebar_item(mut v, s.look, SidebarItem { label: "Inbox", icon: "inbox", is_chosen: s.page == .Inbox && s.filters.account_id is .None, count: s.sidebar.unread_conversations_in_inbox }, .GoTo(.Inbox))
                 page_item(mut v, s, "To-do", "todo", .Todo, s.sidebar.open_todos)
                 page_item(mut v, s, "Calendar", "calendar", .Calendar)
                 page_item(mut v, s, "Notes", "note", .Notes)

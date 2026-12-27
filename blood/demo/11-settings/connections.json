@@ -4,7 +4,7 @@
   "connected": [
    {
     "canSignIn": false,
-    "connectionId": "01MATCX2KXA5JTGDXJACWDYPHX",
+    "connectionId": "01MATDCN4R1MJ8QYJSM090APYN",
     "detail": "3 open items · synced 12:01",
     "imports": "Issues and pull requests assigned to you, and review requests",
     "isDemo": true,
@@ -16,7 +16,7 @@
    },
    {
     "canSignIn": false,
-    "connectionId": "01MATCX2KXA5JTGDXJACWDYPJ1",
+    "connectionId": "01MATDCN4R1MJ8QYJSM090APYS",
     "detail": "1 open item · synced 12:01",
     "imports": "Open issues assigned to you",
     "isDemo": true,
@@ -28,7 +28,7 @@
    },
    {
     "canSignIn": false,
-    "connectionId": "01MATCX2KXA5JTGDXJACWDYPJ3",
+    "connectionId": "01MATDCN4R1MJ8QYJSM090APYV",
     "detail": "1 open item · synced 12:01",
     "imports": "Your open tasks, with their dates",
     "isDemo": true,

@@ -27,7 +27,7 @@
     "rows": [
      {
       "emailSender": "",
-      "noteId": "01MATCX1RWZ4FZAPDVP3PTPJKB",
+      "noteId": "01MATDCME0NQS9SHN6TX7EA2AH",
       "preview": "Flights from Bergamo, 9 May. Areas: Principe Real or Alfama. · Compare two hotels",
       "timeLabel": "12:01",
       "title": "Lisbon in May",
@@ -76,5 +76,7 @@
   "thingsNeedingYou": 32,
   "todosDueByToday": 5,
   "unreadConversationsInInbox": 42
- }
+ },
+ "suggestions": [],
+ "typed": "lisbon"
 }

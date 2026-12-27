@@ -1,7 +1,7 @@
 /// What the core gives each page to show, with the names go/core has for them.
 namespace screens
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct SidebarAccount {
     @std.Json(rename_all: "camelCase") pub account_id: str
     pub name: str
@@ -17,7 +17,7 @@ pub struct SidebarAccount {
     pub unread_conversations_in_inbox: u64
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct SidebarScreen {
     @std.Json(rename_all: "camelCase") pub things_needing_you: u64
     pub unread_conversations_in_inbox: u64
@@ -26,7 +26,7 @@ pub struct SidebarScreen {
     pub accounts: Vec<SidebarAccount>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct LicenceScreen {
     @std.Json(rename_all: "camelCase") pub is_licensed: bool
     pub licensed_to: str
@@ -36,7 +36,7 @@ pub struct LicenceScreen {
 }
 
 /// A to-do, or a reminder: a to-do with a time.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct PlanRow {
     @std.Json(rename_all: "camelCase") pub id: str
     pub title: str
@@ -49,10 +49,10 @@ pub struct PlanRow {
     pub source: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct ComingDay { pub heading: str, pub plans: Vec<PlanRow> }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct TodayRow {
     @std.Json(rename_all: "camelCase") pub conversation_id: str
     pub title: str
@@ -61,20 +61,20 @@ pub struct TodayRow {
     pub sender_logo: Option<str>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct TodaySection { pub title: str, pub rows: Vec<TodayRow> }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct NotSentEmail {
     @std.Json(rename_all: "camelCase") pub draft_id: str
     pub subject: str
     pub send_problem: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct SignedOutConnection { pub name: str, pub problem: str }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct NoReplyYet {
     @std.Json(rename_all: "camelCase") pub message_id: str
     pub conversation_id: str
@@ -83,15 +83,18 @@ pub struct NoReplyYet {
     pub time_label: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct NewSender {
     @std.Json(rename_all: "camelCase") pub sender_address: str
     pub sender_name: str
     pub subject: str
+    pub preview: str
     pub time_label: str
+    pub conversation_id: str
+    pub tag: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct ComingUpEvent {
     @std.Json(rename_all: "camelCase") pub event_id: str
     pub title: str
@@ -106,15 +109,69 @@ pub struct ComingUpEvent {
     pub invitation_id: Option<str>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct BundleCard {
     @std.Json(rename_all: "camelCase") pub bundle: str
     pub name: str
     pub conversation_count: u64
+    pub unread_count: u64
     pub senders: str
+    pub latest: Vec<BundleLine>
 }
 
-@derive(std.Json)
+/// One email of a bundle, as its card shows it.
+@derive(std.Json, std.Default)
+pub struct BundleLine { pub sender: str, pub subject: str }
+
+@derive(std.Json, std.Default)
+pub struct InboxRow {
+    @std.Json(rename_all: "camelCase") pub conversation_id: str
+    pub sender_names: str
+    pub sender_address: str
+    pub message_count: u64
+    pub subject: str
+    pub preview: str
+    pub time_label: str
+    pub day_section_label: str
+    pub is_unread: bool
+    pub has_attachments: bool
+    pub is_in_inbox: bool
+    pub is_spam: bool
+    pub account_color: str
+    pub sender_logo: Option<str>
+}
+
+@derive(std.Json, std.Default)
+pub struct InboxScreen {
+    @std.Json(rename_all: "camelCase") pub title: str
+    pub conversation_count: u64
+    pub unread_conversation_count: u64
+    pub first_row_number: u64
+    pub rows: Vec<InboxRow>
+    pub new_senders: Vec<NewSender>
+    pub bundles: Vec<BundleCard>
+}
+
+/// A filter typed in the filter field: from:anna, is:unread, before:1 dec.
+@derive(std.Json, std.Default)
+pub struct FilterTag { pub key: str, pub value: str, pub shown: str }
+
+/// What is offered under the filter field. With an empty value, picking it only puts its key in the field.
+@derive(std.Json, std.Default)
+pub struct FilterSuggestion { pub group: str, pub key: str, pub value: str, pub shown: str, pub title: str, pub detail: str }
+
+@derive(std.Json, std.Default)
+pub struct InboxFilters {
+    @std.Json(rename_all: "camelCase", default: true) pub search_text: str
+    pub account_id: Option<str>
+    /// Only the inbox's mail in this bundle; without it the inbox leaves bundled mail out.
+    pub bundle: Option<str>
+    pub shows_spam: bool
+    pub shows_done: bool
+    pub tags: Vec<FilterTag>
+}
+
+@derive(std.Json, std.Default)
 pub struct TodayScreen {
     @std.Json(rename_all: "camelCase") pub greeting: str
     pub date_title: str
@@ -132,7 +189,7 @@ pub struct TodayScreen {
 }
 
 /// What an action did: "Archived", and whether it can be undone.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 pub struct ActionResult {
     @std.Json(rename_all: "camelCase", default: true) pub confirmation: str
     pub can_be_undone: bool

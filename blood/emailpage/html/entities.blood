@@ -20,7 +20,7 @@ priv struct Reference {
 
 const NO_REFERENCE: Reference = Reference { first: 0, second: 0, size: 0 }
 
-priv fn is_letter_or_digit(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') }
+pub fn is_letter_or_digit(c: u32) -> bool { c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 /// The characters a name stands for.
 priv fn named(name: [u8]) -> Option<(u32, u32)> {
@@ -44,7 +44,7 @@ priv fn read_reference(s: [u8], in_attribute: bool) -> Reference {
     if s.len() <= 1 { return NO_REFERENCE }
     if s[1] == '#' { return read_number(s) }
     let i: u64 = 1
-    while i < s.len() && is_letter_or_digit(s[i]) { i += 1 }
+    while i < s.len() && is_letter_or_digit(s[i].to_u32()) { i += 1 }
     if i < s.len() && s[i] == ';' { i += 1 }
     if i == 1 { return NO_REFERENCE }
     let ends_properly = s[i - 1] == ';'
@@ -135,6 +135,24 @@ priv fn unescaped(s: [u8], references: bool, in_attribute: bool, replace_nul: bo
             out.push_byte(c)
         }
         i += 1
+    }
+    text_of(out)
+}
+
+/// The text with its references read, as Go's `html.UnescapeString`.
+pub fn unescape(text: str) -> str {
+    let bytes: [u8] = text
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    let i: u64 = 0
+    while i < bytes.len() {
+        let next = bytes.find_byte(i, bytes.len(), '&')
+        out.push_bytes(bytes[i..next])
+        if next == bytes.len() { break }
+        let found = read_reference(bytes[next..], false)
+        if found.size == 0 { out.push_byte('&'); i = next + 1; continue }
+        push_character(mut out, found.first)
+        if found.second != 0 { push_character(mut out, found.second) }
+        i = next + found.size
     }
     text_of(out)
 }

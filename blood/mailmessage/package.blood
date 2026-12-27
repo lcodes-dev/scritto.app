@@ -1,0 +1,12 @@
+/// Reads and writes email messages (RFC 5322 and MIME) as found in the wild: lenient about broken headers, encodings
+/// and structure. From go/mailmessage.
+Package {
+    name: "mailmessage"
+    caps: [.Random]
+    test_caps: [.Fs, .Env, .Stdio, .Clock]
+    deps: [
+        Dep { name: "native", allow_ffi: true }
+        Dep { name: "emailpage" }
+    ]
+    test_deps: [Dep { name: "answers", caps: [.Fs, .Stdio] }]
+}

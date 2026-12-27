@@ -1,0 +1,188 @@
+namespace mailmessage
+
+/// A parsed email.
+pub struct Message {
+    pub headers: Headers
+    /// The parts that hold something, in order, with multiparts inside each other flattened.
+    pub parts: Vec<Part> = []
+    /// Which parts are shown as the text, which as HTML, and which are neither.
+    priv texts: Vec<u64> = []
+    priv htmls: Vec<u64> = []
+    priv attached: Vec<u64> = []
+}
+
+/// One leaf of the message's MIME tree.
+pub struct Part {
+    pub headers: Headers
+    pub content_type: ContentType
+    /// "inline", "attachment" or "".
+    pub disposition: str = ""
+    /// The filename or name parameter, decoded; "" without one.
+    pub file_name: str = ""
+    pub content_id: str = ""
+    /// The bytes, with the transfer encoding undone.
+    pub contents: Vec<u8> = []
+    /// A whole email inside this one.
+    pub is_message: bool = false
+}
+
+/// The deepest that parts may be inside each other. Go has no limit; more is only seen in hostile mail.
+const DEEPEST: u64 = 100
+
+/// Reads a raw message. It only fails on something without any header.
+pub fn parse(raw: [u8]) -> Option<Message> needs { native.Iconv } {
+    let (headers, body) = split_headers(raw)
+    if headers.all.is_empty() { return .None }
+    let m = Message { headers: headers.clone() }
+    m.read_part(headers, raw[body..], false, 0)
+    .Some(m)
+}
+
+pub fn Message.subject(m: Message) -> Option<str> needs { native.Iconv } { m.headers.get("Subject") }
+pub fn Message.from(m: Message) -> Vec<Address> needs { native.Iconv } { m.addresses("From") }
+pub fn Message.to(m: Message) -> Vec<Address> needs { native.Iconv } { m.addresses("To") }
+pub fn Message.cc(m: Message) -> Vec<Address> needs { native.Iconv } { m.addresses("Cc") }
+pub fn Message.bcc(m: Message) -> Vec<Address> needs { native.Iconv } { m.addresses("Bcc") }
+pub fn Message.reply_to(m: Message) -> Vec<Address> needs { native.Iconv } { m.addresses("Reply-To") }
+
+priv fn Message.addresses(m: Message, name: str) -> Vec<Address> needs { native.Iconv } {
+    match m.headers.raw(name) { .Some(raw) => parse_address_list(raw), .None => [] }
+}
+
+/// The Message-ID without its brackets, or "".
+pub fn Message.message_id(m: Message) -> str { m.ids("Message-ID").get_cloned(0) ?? "" }
+pub fn Message.in_reply_to(m: Message) -> Vec<str> { m.ids("In-Reply-To") }
+pub fn Message.references(m: Message) -> Vec<str> { m.ids("References") }
+
+priv fn Message.ids(m: Message, name: str) -> Vec<str> { match m.headers.raw(name) { .Some(raw) => parse_message_ids(raw), .None => [] } }
+
+/// The Date header, if it can be read.
+pub fn Message.date(m: Message) -> Option<Date> { match m.headers.raw("Date") { .Some(raw) => parse_date(raw), .None => .None } }
+
+/// The text body with this number. A message with only HTML gives its text.
+pub fn Message.body_text(m: Message, index: u64) -> Option<str> needs { native.Iconv } {
+    if index >= m.texts.len() { return .None }
+    let text = m.parts[m.texts[index]].text()
+    .Some(if m.is_html(m.texts[index]) { html_to_text(text) } else { text })
+}
+
+/// The HTML body with this number. A message with only text gives it as HTML.
+pub fn Message.body_html(m: Message, index: u64) -> Option<str> needs { native.Iconv } {
+    if index >= m.htmls.len() { return .None }
+    let text = m.parts[m.htmls[index]].text()
+    .Some(if m.is_html(m.htmls[index]) { text } else { text_to_html(text) })
+}
+
+/// The places in `parts` of those shown as the HTML body.
+pub fn Message.html_body_parts(m: Message) -> Vec<u64> { m.htmls.clone() }
+
+/// The places in `parts` of those that are not a shown body.
+pub fn Message.attachments(m: Message) -> Vec<u64> { m.attached.clone() }
+pub fn Message.has_attachments(m: Message) -> bool { !m.attached.is_empty() }
+
+/// The part's contents, decoded from its charset.
+pub fn Part.text(p: Part) -> str needs { native.Iconv } { decode_charset(p.contents, p.content_type.parameter("charset")) }
+
+priv fn Message.is_html(m: Message, part: u64) -> bool { m.parts[part].content_type.is("text", "html") }
+
+priv fn Message.read_part(mut m: Message, move headers: Headers, body: [u8], in_alternative: bool, depth: u64) needs { native.Iconv } {
+    let content_type = parse_content_type(headers.raw("Content-Type") ?? "")
+    if content_type.kind != "multipart" { m.add_leaf(move headers, content_type, body, in_alternative); return }
+    let boundary = content_type.parameter("boundary")
+    let children = split_multipart(body, boundary)
+    if boundary == "" || children.is_empty() || depth > DEEPEST {
+        m.add_leaf(move headers, ContentType {}, body, in_alternative)
+        return
+    }
+    if content_type.subtype == "alternative" { m.read_alternative(body, children, depth); return }
+    for (from, to) in children {
+        let (child, start) = split_headers(body[from..to])
+        m.read_part(child, body[(from + start)..to], in_alternative, depth + 1)
+    }
+}
+
+/// Shows the last text and the last HTML alternative, as the best of each kind comes last.
+priv fn Message.read_alternative(mut m: Message, body: [u8], children: [(u64, u64)], depth: u64) needs { native.Iconv } {
+    let text_choice: Option<Vec<u64>> = .None
+    let html_choice: Option<Vec<u64>> = .None
+    for (from, to) in children {
+        let (child, start) = split_headers(body[from..to])
+        let parts_before = m.parts.len()
+        let texts_before = m.texts.len()
+        let htmls_before = m.htmls.len()
+        m.read_part(child, body[(from + start)..to], true, depth + 1)
+        let texts = m.texts.slice(texts_before, m.texts.len())
+        let htmls = m.htmls.slice(htmls_before, m.htmls.len())
+        m.texts.truncate(texts_before)
+        m.htmls.truncate(htmls_before)
+        let has_html = false
+        let has_plain = false
+        for i in htmls { if m.is_html(i) { has_html = true } }
+        for i in texts { if !m.is_html(i) { has_plain = true } }
+        let is_neither = !has_html && !has_plain && m.parts.len() > parts_before
+        // In Go an empty list counts as none.
+        if (has_html || (is_neither && html_choice is .None)) && !htmls.is_empty() { html_choice = .Some(htmls) }
+        if (has_plain || (is_neither && text_choice is .None)) && !texts.is_empty() { text_choice = .Some(texts) }
+    }
+    if text_choice is .None { text_choice = html_choice.clone() }
+    if html_choice is .None { html_choice = text_choice.clone() }
+    m.texts.append_copy(text_choice ?? [])
+    m.htmls.append_copy(html_choice ?? [])
+}
+
+priv fn Message.add_leaf(mut m: Message, move headers: Headers, move content_type: ContentType, body: [u8], in_alternative: bool) needs { native.Iconv } {
+    let contents = decode_transfer(body, headers.raw("Content-Transfer-Encoding") ?? "")
+    let disposition = ""
+    let file_name = ""
+    if headers.raw("Content-Disposition") is .Some(text) {
+        disposition = trimmed(before(text.lower(), ";"))
+        file_name = parse_parameters(text).get_cloned("filename") ?? ""
+    }
+    if file_name == "" { file_name = content_type.parameter("name") }
+    file_name = decode_words(file_name)
+    let content_id = std.text.trim_matches(trimmed((headers.raw("Content-ID") ?? "")), "<>")
+    let is_html = content_type.is("text", "html")
+    let is_text = content_type.kind == "text" && (is_html || content_type.subtype == "plain" || content_type.subtype == "")
+    let is_shown = is_text && disposition != "attachment" && !(file_name != "" && disposition != "inline")
+    let is_any_text = content_type.kind == "text"
+    let is_message = content_type.is("message", "rfc822")
+    let index = m.parts.len()
+    m.parts.push(Part { headers, content_type, disposition, file_name, content_id, contents, is_message })
+    if is_shown {
+        if is_html || !in_alternative { m.htmls.push(index) }
+        if !is_html || !in_alternative { m.texts.push(index) }
+    } else if !(in_alternative && is_any_text) {
+        m.attached.push(index)
+    }
+}
+
+/// Where the bodies between boundaries start and end. None without any boundary.
+priv fn split_multipart(body: [u8], boundary: str) -> Vec<(u64, u64)> {
+    let parts: Vec<(u64, u64)> = []
+    let at: u64 = 0
+    let start: Option<u64> = .None
+    let mark: [u8] = boundary
+    while at <= body.len() {
+        let end = body.find_byte(at, body.len(), '\n')
+        let last = end
+        while last > at && (body[last - 1] == '\r' || body[last - 1] == ' ' || body[last - 1] == '\t') { last -= 1 }
+        let size = mark.len() + 2
+        if last - at >= size && body[at] == '-' && body[at + 1] == '-' && std.bytes.cmp(body[(at + 2)..(at + size)], mark) == .Equal {
+            let rest = body[(at + size)..last]
+            let is_closing = rest.len() >= 2 && rest[0] == '-' && rest[1] == '-'
+            if rest.len() == 0 || is_closing {
+                if start is .Some(from) { parts.push((from, before_line_break(body, from, at))) }
+                if is_closing { return parts }
+                start = .Some(std.num.min(end + 1, body.len()))
+            }
+        }
+        at = end + 1
+    }
+    if start is .Some(from) { if from < body.len() { parts.push((from, body.len())) } }
+    parts
+}
+
+priv fn before_line_break(body: [u8], start: u64, end: u64) -> u64 {
+    if end <= start || body[end - 1] != '\n' { return end }
+    if end - 1 > start && body[end - 2] == '\r' { end - 2 } else { end - 1 }
+}

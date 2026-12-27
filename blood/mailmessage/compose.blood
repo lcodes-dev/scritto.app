@@ -1,0 +1,217 @@
+namespace mailmessage
+
+/// A leaf with a body, or a multipart with parts.
+pub struct OutgoingPart {
+    /// "mixed", "alternative" or "related"; "" for a leaf.
+    pub multipart: str = ""
+    pub parts: Vec<OutgoingPart> = []
+    /// The leaf's type, such as "text/plain".
+    pub content_type: str = ""
+    pub body: Vec<u8> = []
+    /// Makes the leaf an attachment, or an inline picture together with `content_id`.
+    pub file_name: str = ""
+    pub content_id: str = ""
+}
+
+/// An email being sent.
+pub struct OutgoingEmail {
+    pub from: Address
+    pub to: Vec<Address> = []
+    pub cc: Vec<Address> = []
+    pub bcc: Vec<Address> = []
+    pub subject: str = ""
+    /// Seconds since 1970.
+    pub date: i64 = 0
+    /// These three with their brackets.
+    pub message_id: str = ""
+    pub in_reply_to: str = ""
+    pub references: str = ""
+    pub body: OutgoingPart
+}
+
+pub fn plain_text(text: str) -> OutgoingPart { OutgoingPart { content_type: "text/plain", body: std.bytes.of_str(text) } }
+pub fn html_text(html: str) -> OutgoingPart { OutgoingPart { content_type: "text/html", body: std.bytes.of_str(html) } }
+
+/// Every address it goes to, Bcc included.
+pub fn OutgoingEmail.envelope_recipients(e: OutgoingEmail) -> Vec<str> {
+    let all: Vec<str> = [p.address.clone() for p in e.to]
+    for p in e.cc { all.push(p.address.clone()) }
+    for p in e.bcc { all.push(p.address.clone()) }
+    all
+}
+
+/// Names the boundaries between parts.
+pub service Boundaries { fn next() -> str }
+
+/// 32 random hexadecimal digits.
+pub layer Boundaries.Random: Boundaries needs { std.sys.Random } {
+    fn next() -> str { std.text.to_hex(std.sys.Random.bytes(16) ?? []) }
+}
+
+/// The email as sent and kept in Sent. Bcc is left out, so nobody sees it.
+pub fn OutgoingEmail.formatted(e: OutgoingEmail) -> Vec<u8> needs { Boundaries } {
+    let out = std.bytes.Bytes.new()
+    write_header(mut out, "From", formatted_address(e.from))
+    write_header(mut out, "To", formatted_addresses(e.to))
+    write_header(mut out, "Cc", formatted_addresses(e.cc))
+    write_header(mut out, "Subject", encode_header_text(e.subject))
+    write_header(mut out, "Date", format_date(e.date))
+    write_header(mut out, "Message-ID", e.message_id)
+    write_header(mut out, "In-Reply-To", e.in_reply_to)
+    write_header(mut out, "References", e.references)
+    write_header(mut out, "MIME-Version", "1.0")
+    write_part(mut out, e.body)
+    out.into_vec()
+}
+
+priv fn write_header(mut out: std.bytes.Bytes, name: str, value: str) { if value != "" { out.push_str("$name: $value\r\n") } }
+
+/// "Thu, 03 Dec 2026 10:15:00 +0000"
+priv fn format_date(unix: i64) -> str {
+    std.time.format_civil(std.time.utc(std.time.Timestamp { ns: unix * 1_000_000_000 }), "%a, %d %b %Y %H:%M:%S +0000")
+}
+
+priv fn formatted_addresses(people: [Address]) -> str { std.text.join([formatted_address(p) for p in people], ", ") }
+
+/// "Name <address>", as Go's net/mail writes it.
+pub fn formatted_address(person: Address) -> str {
+    let at = person.address.rfind("@") ?? person.address.len()
+    let local = person.address[0..at].clone()
+    let domain = if at < person.address.len() { person.address[(at + 1)..].clone() } else { "" }
+    if needs_quotes(local) { local = quoted(local) }
+    let address = "<$local@$domain>"
+    if person.name == "" { return address }
+    let bytes: [u8] = person.name
+    for c in bytes { if (c < ' ' && c != '\t') || c > '~' { return "${encode_name(person.name)} $address" } }
+    "${quoted(person.name)} $address"
+}
+
+/// Whether the part before the "@" can only be written in quotes.
+priv fn needs_quotes(local: str) -> bool {
+    let bytes: [u8] = local
+    for i in 0..bytes.len() {
+        let c = bytes[i]
+        if c == '.' && i > 0 && bytes[i - 1] != '.' && i + 1 < bytes.len() { continue }
+        if c <= ' ' || c == 127 || std.bytes.find_byte_opt(".()<>[]:;@\\,\"", c) is .Some(_) { return true }
+    }
+    false
+}
+
+priv fn quoted(text: str) -> str {
+    let bytes: [u8] = text
+    let out: Vec<u8> = ['"']
+    for c in bytes {
+        if (c < ' ' && c != '\t') || c == 127 { continue }
+        if c == '"' || c == '\\' { out.push('\\') }
+        out.push(c)
+    }
+    out.push('"')
+    std.text.from_utf8_lossy(out)
+}
+
+priv fn write_part(mut out: std.bytes.Bytes, part: OutgoingPart) needs { Boundaries } {
+    if part.multipart != "" {
+        let boundary = Boundaries.next()
+        out.push_str("Content-Type: multipart/${part.multipart}; boundary=\"$boundary\"\r\n\r\n")
+        for child in part.parts {
+            out.push_str("--$boundary\r\n")
+            write_part(mut out, child)
+            out.push_str("\r\n")
+        }
+        out.push_str("--$boundary--\r\n")
+        return
+    }
+    let is_text = part.content_type.starts_with("text/")
+    out.push_str("Content-Type: ${part.content_type}${if is_text { "; charset=utf-8" } else { "" }}\r\n")
+    if part.content_id != "" {
+        out.push_str("Content-ID: <${part.content_id}>\r\nContent-Disposition: inline\r\n")
+    } else if part.file_name != "" {
+        out.push_str("Content-Disposition: attachment; ${file_name_parameter(part.file_name)}\r\n")
+    }
+    if is_text && part.file_name == "" && part.content_id == "" { write_text(mut out, part.body); return }
+    out.push_str("Content-Transfer-Encoding: base64\r\n\r\n")
+    let encoded = std.enc.base64_str(part.body, .Standard)
+    let at: u64 = 0
+    while encoded.len() - at > 76 {
+        out.push_str(encoded[at..(at + 76)])
+        out.push_str("\r\n")
+        at += 76
+    }
+    out.push_str(encoded[at..])
+    out.push_str("\r\n")
+}
+
+/// A character that can't be in a parameter's value without quotes.
+priv fn is_special(c: u8) -> bool { std.bytes.find_byte_opt("()<>@,;:\\\"/[]?=", c) is .Some(_) }
+
+/// A file name as a parameter, as Go's mime.FormatMediaType writes it.
+priv fn file_name_parameter(name: str) -> str {
+    let bytes: [u8] = name
+    let out = std.bytes.Bytes.new()
+    if needs_encoding(name) {
+        out.push_str("filename*=utf-8''")
+        for c in bytes {
+            if c <= ' ' || c >= 127 || c == '*' || c == '\'' || c == '%' || is_special(c) { push_hex(mut out, '%', c) } else { out.push_byte(c) }
+        }
+        return std.text.from_utf8_lossy(out)
+    }
+    let is_token = name != ""
+    for c in bytes { if c <= ' ' || c >= 127 || is_special(c) { is_token = false } }
+    if is_token { return "filename=$name" }
+    "filename=\"${name.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
+
+/// Text as it is when it is ASCII in short lines, else as quoted-printable.
+priv fn write_text(mut out: std.bytes.Bytes, body: [u8]) {
+    let text = with_crlf(body)
+    let is_plain = true
+    let line: u64 = 0
+    for i in 0..text.len() {
+        let c = text[i]
+        if c == '\r' && i + 1 < text.len() && text[i + 1] == '\n' { line = 0; continue }
+        if c != '\n' || i == 0 || text[i - 1] != '\r' { line += 1 }
+        if line > 78 || c > 126 || (c < 32 && c != '\r' && c != '\n' && c != '\t') { is_plain = false; break }
+    }
+    if is_plain {
+        out.push_str("Content-Transfer-Encoding: 7bit\r\n\r\n")
+        out.push_bytes(text)
+    } else {
+        out.push_str("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
+        write_quoted_printable(mut out, text)
+    }
+    out.push_str("\r\n")
+}
+
+priv fn with_crlf(body: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(body.len() + 100)
+    for i in 0..body.len() {
+        if body[i] == '\n' && (i == 0 || body[i - 1] != '\r') { out.push('\r') }
+        out.push(body[i])
+    }
+    out
+}
+
+/// Writes text whose lines end in CRLF.
+priv fn write_quoted_printable(mut out: std.bytes.Bytes, text: [u8]) {
+    let line: u64 = 0
+    for i in 0..text.len() {
+        let c = text[i]
+        if c == '\r' || c == '\n' {
+            // CRLF is one line end, written at its CR.
+            if c == '\r' || i == 0 || text[i - 1] != '\r' { out.push_str("\r\n") }
+            line = 0
+            continue
+        }
+        let ends = i + 1 == text.len() || text[i + 1] == '\r' || text[i + 1] == '\n'
+        let is_plain = c >= ' ' && c <= '~' && c != '='
+        // A space at the end of a line would get lost.
+        let is_last_space = (c == ' ' || c == '\t') && ends
+        let size: u64 = if (is_plain || c == '\t') && !is_last_space { 1 } else { 3 }
+        if line + size > 75 {
+            out.push_str("=\r\n")
+            line = 0
+        }
+        if size == 1 { out.push_byte(c) } else { push_hex(mut out, '=', c) }
+        line += size
+    }
+}

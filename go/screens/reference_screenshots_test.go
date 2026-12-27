@@ -71,6 +71,8 @@ type referenceCamera struct {
 	window  *ui.Context
 	// isStaged: a picture shows made-up values, which reading the screens again would take away.
 	isStaged bool
+	// typed is what was typed last, whose suggestions the Blood port's demo data needs.
+	typed string
 }
 
 func newReferenceCamera(t *testing.T, folder string, start string, look string) *referenceCamera {
@@ -133,6 +135,12 @@ func (camera *referenceCamera) write(tester *ui.Tester, label string, typed stri
 	tester.Frame()
 	tester.Type(typed)
 	tester.Frame()
+}
+
+// Type types text where the caret is.
+func (camera *referenceCamera) Type(text string) {
+	camera.typed = text
+	camera.Tester.Type(text)
 }
 
 // settle gives work done away from the window time to come back, and movements time to end.
@@ -220,6 +228,7 @@ func (camera *referenceCamera) saveTall(name string, height float32) {
 }
 
 func (camera *referenceCamera) page(target page) {
+	camera.typed = ""
 	camera.isStaged = false
 	camera.do(func() {
 		store.dismissConfirmation()
@@ -357,6 +366,10 @@ func photographInbox(camera *referenceCamera) {
 	camera.Type("zzzz")
 	camera.save("inbox-nothing-matches")
 	camera.Key(0, ui.KeyEscape)
+	// What is still in the field would search again a moment later.
+	for range "zzzz" {
+		camera.Key(0, ui.KeyBackspace)
+	}
 	camera.do(func() { clearFilters() })
 	camera.settle()
 

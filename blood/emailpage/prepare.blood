@@ -105,7 +105,7 @@ priv fn is_quote_start(t: html.Tree, node: u32) -> bool {
     }
 }
 
-priv fn is_word_byte(c: u8) -> bool { c == '_' || c >= '0' && c <= '9' || html.lower(c) >= 'a' && html.lower(c) <= 'z' }
+priv fn is_word_byte(c: u8) -> bool { c == '_' || html.is_letter_or_digit(c.to_u32()) }
 
 priv fn has_quote_class(classes: str) -> bool {
     if classes.is_empty() { return false }

@@ -1,0 +1,29 @@
+/// From go/mailmessage/compose_test.go.
+namespace mailmessage
+
+test "a composed email reads back the same" {
+    provide { std.sys.Host, native.Iconv, Boundaries.Random } {
+        let email = OutgoingEmail {
+            from: Address { name: "Lorenzo Cattaneo", address: "me@example.com" }
+            to: [Address { name: "Anna Ferri", address: "anna@example.com" }]
+            bcc: [Address { name: "", address: "hidden@example.com" }]
+            subject: "Preventivo è pronto", date: 1796292900, message_id: "<abc@example.com>"
+            body: OutgoingPart { multipart: "mixed", parts: [
+                plain_text("Ciao Anna,\necco il preventivo. Più tardi ti chiamo.")
+                OutgoingPart { content_type: "application/pdf", file_name: "preventivo.pdf", body: std.bytes.of_str("%PDF-1.4") }
+            ] }
+        }
+        let raw = email.formatted()
+        assert !std.text.from_utf8_lossy(raw).contains("hidden@example.com")
+        let .Some(message) = parse(raw) else { assert false; return }
+        assert (message.subject() ?? "") == "Preventivo è pronto"
+        assert trimmed((message.body_text(0) ?? "").replace("\r\n", "\n")) == "Ciao Anna,\necco il preventivo. Più tardi ti chiamo."
+        let attachments = message.attachments()
+        assert attachments.len() == 1
+        let attachment = message.parts[attachments[0]]
+        assert attachment.file_name == "preventivo.pdf"
+        assert std.text.from_utf8_lossy(attachment.contents) == "%PDF-1.4"
+        assert message.from()[0].name == "Lorenzo Cattaneo"
+        assert email.envelope_recipients().len() == 2
+    }
+}

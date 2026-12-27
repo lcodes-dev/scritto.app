@@ -27,4 +27,16 @@ compiles, tests and renders a small window. It is safe to run again. `--check` o
   `blood pkg lock && blood pkg fetch` in `blood/` first.
 - The email renderer is `blood/emailpage`. `blood/EMAIL-RENDERER.md` says how to compare it with the Go page.
 - The pages are in `blood/screens`. `blood/PAGES.md` says how to compare them with the Go app and which ones are done.
+- When you port a Go function, compare its answers with Go's: see `blood/answers/package.blood`, and `blood/mailmessage` as the example.
+- After each task, check your code for duplicates (also of the other packages' helpers), needless complexity and dead code.
 - The Mac app, signing, the Keychain and the look on macOS can only be checked on a Mac.
+
+## Check the code after each task
+
+When a task is complete, and before you report it, check that the code is well organized:
+
+1. Run `blood/tools/find-duplicates.py` (code and function names that are repeated, across packages) and `blood lint`.
+2. Read what you wrote. Look for functions another package already has, code that nothing uses, and anything more complex than its job.
+3. Fix it, then run the tests and the picture comparison again. Not every repeat is a problem: the HTML parser repeats steps because the standard does.
+
+If the fix is in a package another session is working on, tell that session first.

@@ -7,7 +7,7 @@
   "onlyUnread": false,
   "onlyWithAttachments": false,
   "people": [],
-  "searchText": "zzzz",
+  "searchText": "",
   "showsDone": false,
   "showsSpam": false,
   "tags": [],
@@ -16,12 +16,61 @@
  },
  "inbox": {
   "bundles": [],
-  "conversationCount": 0,
+  "conversationCount": 3,
   "firstRowNumber": 0,
   "newSenders": [],
-  "rows": [],
-  "title": "Search",
-  "unreadConversationCount": 0
+  "rows": [
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATDC66R542AS07Q4NTZ42X5",
+    "daySectionLabel": "Today",
+    "hasAttachments": false,
+    "isInInbox": true,
+    "isSpam": false,
+    "isUnread": true,
+    "messageCount": 1,
+    "preview": "All 184 checks passed in 6 minutes.",
+    "senderAddress": "builds@ci.example",
+    "senderLogo": null,
+    "senderNames": "Studio CI",
+    "subject": "Build passed: scritto main",
+    "timeLabel": "11:01"
+   },
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATDC66S3NJDTYJ3W9XEABCY",
+    "daySectionLabel": "Today",
+    "hasAttachments": false,
+    "isInInbox": true,
+    "isSpam": false,
+    "isUnread": true,
+    "messageCount": 1,
+    "preview": "It should reach your bank account by Monday.",
+    "senderAddress": "notifications@stripe.example",
+    "senderLogo": null,
+    "senderNames": "Stripe",
+    "subject": "Your payout of €1,240.00 is on the way",
+    "timeLabel": "07:01"
+   },
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATDC66V2G5EDYMES217AAZP",
+    "daySectionLabel": "Earlier this week",
+    "hasAttachments": false,
+    "isInInbox": true,
+    "isSpam": false,
+    "isUnread": false,
+    "messageCount": 1,
+    "preview": "Kiko: I can reproduce it on Hyprland too.",
+    "senderAddress": "notifications@github.example",
+    "senderLogo": null,
+    "senderNames": "GitHub",
+    "subject": "[scritto] A new comment on issue 12",
+    "timeLabel": "Sun"
+   }
+  ],
+  "title": "Notifications",
+  "unreadConversationCount": 2
  },
  "licence": {
   "buyAddress": "https://scritto.app/buy",
@@ -67,5 +116,7 @@
   "thingsNeedingYou": 32,
   "todosDueByToday": 5,
   "unreadConversationsInInbox": 42
- }
+ },
+ "suggestions": [],
+ "typed": "zzzz"
 }

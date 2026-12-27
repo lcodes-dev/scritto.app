@@ -59,6 +59,7 @@
   "todosDueByToday": 5,
   "unreadConversationsInInbox": 42
  },
+ "suggestions": [],
  "todo": {
   "colours": [
    "#2f6bff",
@@ -94,12 +95,12 @@
     "isDone": true,
     "isOverdue": false,
     "note": {
-     "noteId": "01MATCWT459D1WH3C73ACPXB6X",
+     "noteId": "01MATDCCS61XN4K5BWD0QMPT79",
      "title": "Call with Kiko"
     },
     "remindLabel": "",
     "title": "Ask Paolo about the test window",
-    "todoId": "01MATCWT46DMHG0P2X9P9AMAB4"
+    "todoId": "01MATDCCS61XN4K5BWD0QMPT7A"
    }
   ],
   "groups": [
@@ -116,7 +117,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the Q3 report",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PP"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTJ"
      }
     ],
     "title": "Overdue"
@@ -134,7 +135,7 @@
       "note": null,
       "remindLabel": "11:30",
       "title": "Answer Anna about the launch date",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PN"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTH"
      },
      {
       "colour": "#2f6bff",
@@ -146,7 +147,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Renew the domain",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PQ"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTK"
      },
      {
       "colour": "#9aa0aa",
@@ -158,7 +159,7 @@
       "note": null,
       "remindLabel": "18:00",
       "title": "Call mum",
-      "todoId": "01MATCWT459D1WH3C73ACPXB6A"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTS"
      },
      {
       "colour": "#9aa0aa",
@@ -176,7 +177,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Pay the gym membership",
-      "todoId": "01MATCWT459D1WH3C73ACPXB6W"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT78"
      }
     ],
     "title": "Today"
@@ -194,7 +195,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Send the November invoices to the accountant",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PR"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTM"
      },
      {
       "colour": "#2f6bff",
@@ -206,7 +207,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Call Anna 10",
-      "todoId": "01MATCWVJBGR5YS78TD7KBY0FE"
+      "todoId": "01MATDCE715SFXSGYB68R1CJ84"
      }
     ],
     "title": "Tomorrow"
@@ -224,7 +225,7 @@
       "note": null,
       "remindLabel": "10:00",
       "title": "Water the plants",
-      "todoId": "01MATCWT459D1WH3C73ACPXB6B"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTT"
      }
     ],
     "title": "This week"
@@ -242,7 +243,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Estimate the B2B area",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PS"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTN"
      }
     ],
     "title": "Later"
@@ -260,7 +261,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Book the Lisbon hotel",
-      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PT"
+      "todoId": "01MATDCCS54AF1GDSB86FTMQTP"
      },
      {
       "colour": "#9aa0aa",
@@ -278,7 +279,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Faster checkout on Safari",
-      "todoId": "01MATCWT459D1WH3C73ACPXB6P"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT72"
      },
      {
       "colour": "#9aa0aa",
@@ -296,7 +297,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Safari: payment page stays blank",
-      "todoId": "01MATCWT459D1WH3C73ACPXB6Q"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT73"
      },
      {
       "colour": "#9aa0aa",
@@ -314,7 +315,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Import B2B price lists from CSV",
-      "todoId": "01MATCWT459D1WH3C73ACPXB6R"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT74"
      },
      {
       "colour": "#9aa0aa",
@@ -332,7 +333,7 @@
       "note": null,
       "remindLabel": "",
       "title": "Launch checklist for January",
-      "todoId": "01MATCWT459D1WH3C73ACPXB6T"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT76"
      },
      {
       "colour": "#9aa0aa",
@@ -342,12 +343,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATCWT459D1WH3C73ACPXB6X",
+       "noteId": "01MATDCCS61XN4K5BWD0QMPT79",
        "title": "Call with Kiko"
       },
       "remindLabel": "",
       "title": "Send the revised timeline after the call",
-      "todoId": "01MATCWT46DMHG0P2X9P9AMAB5"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT7B"
      },
      {
       "colour": "#9aa0aa",
@@ -357,12 +358,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATCWT459D1WH3C73ACPXB6X",
+       "noteId": "01MATDCCS61XN4K5BWD0QMPT79",
        "title": "Call with Kiko"
       },
       "remindLabel": "",
       "title": "confirm the new launch date to Anna in writing",
-      "todoId": "01MATCWT46DMHG0P2X9P9AMAB6"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT7C"
      },
      {
       "colour": "#9aa0aa",
@@ -372,12 +373,12 @@
       "isDone": false,
       "isOverdue": false,
       "note": {
-       "noteId": "01MATCWT46DMHG0P2X9P9AMAB7",
+       "noteId": "01MATDCCS61XN4K5BWD0QMPT7D",
        "title": "Lisbon in May"
       },
       "remindLabel": "",
       "title": "Compare two hotels",
-      "todoId": "01MATCWT46DMHG0P2X9P9AMAB8"
+      "todoId": "01MATDCCS61XN4K5BWD0QMPT7E"
      }
     ],
     "title": "No date"
@@ -386,12 +387,13 @@
   "lists": [
    {
     "colour": "#2f6bff",
-    "listId": "01MATCWT44XBGQA3DJ9RJWC0PM",
+    "listId": "01MATDCCS54AF1GDSB86FTMQTG",
     "name": "Studio",
     "openCount": 5
    }
   ],
   "openCount": 17,
   "waiting": []
- }
+ },
+ "typed": "Call Anna tomorrow 10 #Studio"
 }

@@ -13,7 +13,7 @@
   "onlyUnread": false,
   "onlyWithAttachments": false,
   "people": [],
-  "searchText": "zzzz",
+  "searchText": "",
   "showsDone": false,
   "showsSpam": true,
   "tags": [],
@@ -22,12 +22,29 @@
  },
  "inbox": {
   "bundles": [],
-  "conversationCount": 0,
+  "conversationCount": 1,
   "firstRowNumber": 0,
   "newSenders": [],
-  "rows": [],
+  "rows": [
+   {
+    "accountColor": "#E5484D",
+    "conversationId": "01MATDC4NCKNREM41HA851R7Q8",
+    "daySectionLabel": "Earlier this week",
+    "hasAttachments": false,
+    "isInInbox": false,
+    "isSpam": true,
+    "isUnread": true,
+    "messageCount": 1,
+    "preview": "Hi Lorenzo, Found two good flights for the 14th, which one do you prefer? See you soon, Tommaso",
+    "senderAddress": "tommaso@gallo.example",
+    "senderLogo": null,
+    "senderNames": "Tommaso Gallo",
+    "subject": "Flights to Lisbon",
+    "timeLabel": "Mon"
+   }
+  ],
   "title": "Spam",
-  "unreadConversationCount": 0
+  "unreadConversationCount": 1
  },
  "licence": {
   "buyAddress": "https://scritto.app/buy",

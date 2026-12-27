@@ -516,12 +516,14 @@ fn paint(text: str) -> Option<Paint> {
 
 /// The changes for the four sides, from one to four values.
 priv fn add_sides(mut out: Vec<Change>, values: [Length], make: fn(u8, Length) -> Change) {
-    let n = values.len()
-    if n == 0 || n > 4 { return }
-    out.push(make(TOP, values[0]))
-    out.push(make(RIGHT, if n > 1 { values[1] } else { values[0] }))
-    out.push(make(BOTTOM, if n > 2 { values[2] } else { values[0] }))
-    out.push(make(LEFT, if n > 3 { values[3] } else if n > 1 { values[1] } else { values[0] }))
+    if values.len() == 0 || values.len() > 4 { return }
+    let places = parts_of_sides(values.len())
+    for side in 0..4 { out.push(make(side.to_u8(), values[places[side]])) }
+}
+
+/// Which of one to four values is for the top, right, bottom and left.
+priv fn parts_of_sides(n: u64) -> [u64; 4] {
+    [0, if n > 1 { 1 } else { 0 }, if n > 2 { 2 } else { 0 }, if n > 3 { 3 } else if n > 1 { 1 } else { 0 }]
 }
 
 /// All parts as lengths, or none if one isn't.
@@ -764,8 +766,7 @@ priv fn add_declaration(mut out: Vec<Change>, name: str, value: str) {
             if border_width(value) is .Some(v) { out.push(.BorderWidth { side: side_named(name), v }) }
         }
         "border-style" => {
-            let n = parts.len()
-            let places: [u64; 4] = [0, if n > 1 { 1 } else { 0 }, if n > 2 { 2 } else { 0 }, if n > 3 { 3 } else if n > 1 { 1 } else { 0 }]
+            let places = parts_of_sides(parts.len())
             for side in 0..4 {
                 if border_shown(parts[places[side]]) is .Some(v) { out.push(.BorderShown { side: side.to_u8(), v }) }
             }
@@ -774,8 +775,7 @@ priv fn add_declaration(mut out: Vec<Change>, name: str, value: str) {
             if border_shown(value) is .Some(v) { out.push(.BorderShown { side: side_named(name), v }) }
         }
         "border-color" => {
-            let n = parts.len()
-            let places: [u64; 4] = [0, if n > 1 { 1 } else { 0 }, if n > 2 { 2 } else { 0 }, if n > 3 { 3 } else if n > 1 { 1 } else { 0 }]
+            let places = parts_of_sides(parts.len())
             for side in 0..4 { if paint(parts[places[side]]) is .Some(v) { out.push(.BorderInk { side: side.to_u8(), v }) } }
         }
         "border-top-color" | "border-right-color" | "border-bottom-color" | "border-left-color" => {

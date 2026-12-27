@@ -7,7 +7,7 @@ APP is the built scrittoapp. For each picture in PICTURES (or those whose name c
 OUT and prints how much of it differs from reference/go-app: the part of the pixels more than 32 of 255 away, and how
 far the pixels are apart on average. With --sheets it also saves both next to each other.
 """
-import os, subprocess, sys
+import os, shlex, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -20,7 +20,7 @@ REFERENCE = BLOOD.parent / "reference" / "go-app"
 
 # Each picture, and what the window has to be told to show it.
 PICTURES = [
-    (line.split()[0], line.split()[1:])
+    (shlex.split(line)[0], shlex.split(line)[1:])
     for line in (HERE / "pictures.txt").read_text().splitlines() if line and not line.startswith("#")
 ]
 

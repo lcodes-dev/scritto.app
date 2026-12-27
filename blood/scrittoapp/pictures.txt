@@ -9,3 +9,32 @@
 02-overview/overview-during-trial-staged
 02-overview/overview-problems-staged
 02-overview/overview-all-done-staged
+03-inbox/inbox
+03-inbox/inbox-row-actions --hover 700,410
+03-inbox/inbox-done-undo --hover 700,410
+03-inbox/inbox-filters-menu --click 374,96
+03-inbox/inbox-unread-only
+03-inbox/inbox-with-done-mail
+03-inbox/spam-empty
+03-inbox/inbox-filter-typing-person --click 600,96 --type from:anna
+03-inbox/inbox-filter-typing-date-italian --click 600,96 --type "1 dic"
+03-inbox/inbox-filter-typing-date-week --click 600,96 --type "last week"
+03-inbox/inbox-filter-typing-date-year --click 600,96 --type 2017
+03-inbox/inbox-filter-typing-date-before --click 600,96 --type "before:3 giorni fa"
+03-inbox/inbox-filtered-by-person --click 700,96
+03-inbox/inbox-nothing-matches --click 800,96 --type zzzz
+03-inbox/bundle-newsletters
+03-inbox/bundle-notifications
+03-inbox/bundle-all-read
+03-inbox/inbox-of-one-account
+03-inbox/all-mail
+03-inbox/later-empty
+03-inbox/inbox-put-off-undo
+03-inbox/later
+03-inbox/spam
+03-inbox/archived-account
+10-new-senders/new-senders
+10-new-senders/new-senders-blocked-undo
+10-new-senders/new-senders-allowed-undo
+10-new-senders/new-senders-none-left
+03-inbox/inbox-scrolled --scroll 700,600,900
