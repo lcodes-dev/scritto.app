@@ -55,6 +55,15 @@ fn json_object(fields: [(str, str)]) -> std.json.Value {
     object.finish()
 }
 
+/// An object of anything, such as {"ids": null}.
+fn json_fields(fields: [(str, std.json.Value)]) -> std.json.Value {
+    let object = std.json.object()
+    for (name, value) in fields { object.push(name, value.clone()) }
+    object.finish()
+}
+
+fn json_of_texts(texts: [str]) -> std.json.Value { json_of_list([std.json.Value.Str { value: text.clone() } for text in texts]) }
+
 fn json_of_list(items: [std.json.Value]) -> std.json.Value {
     let list = std.buf.new<std.json.Value>()
     for item in items { list.push(item.clone()) }

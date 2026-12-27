@@ -61,7 +61,7 @@ fn AccountSync.run(sync: AccountSync, mut client: imap.Client) needs { MailSync 
 fn AccountSync.value(sync: AccountSync) -> native.Value { .Text(sync.account.clone()) }
 
 /// A change of the person that the server doesn't know yet.
-struct WaitingChange { id: str, message: str, kind: ChangeKind, value: str, server_folder: Option<str>, server_uid: Option<i64>, message_id: str, attempts: i64 }
+struct WaitingChange { id: str, message: str, kind: ChangeKind, value: str, message_id: str, attempts: i64, server_folder: Option<str>, server_uid: Option<i64>, server_email_id: Option<str> }
 
 const WAITING_CHANGES: str = "FROM pending_changes JOIN messages ON messages.id = pending_changes.target WHERE state = 'waiting' AND messages.account_id = ?1"
 
@@ -70,12 +70,13 @@ const NOTHING_WAITS: str = "NOT EXISTS (SELECT 1 FROM pending_changes WHERE targ
 
 fn read_waiting_changes(db: native.Database, account: str) -> Vec<WaitingChange> needs { native.Sqlite } fails { native.SqlError } {
     let changes: Vec<WaitingChange> = []
-    for row in db.rows("SELECT pending_changes.id, target, change_kind, value_after, server_folder, server_uid, message_id_header, attempts
+    for row in db.rows("SELECT pending_changes.id, target, change_kind, value_after, message_id_header, attempts,
+             server_folder, server_uid, server_email_id
          $WAITING_CHANGES ORDER BY pending_changes.id", [.Text(account.clone())])? {
         let .Some(kind) = change_kind_named(row.text(2)) else { continue }
         changes.push(WaitingChange {
-            id: row.text(0), message: row.text(1), kind, value: row.text(3), server_folder: row.optional_text(4), server_uid: row.optional_int(5)
-            message_id: row.text(6), attempts: row.int(7)
+            id: row.text(0), message: row.text(1), kind, value: row.text(3), message_id: row.text(4), attempts: row.int(5)
+            server_folder: row.optional_text(6), server_uid: row.optional_int(7), server_email_id: row.optional_text(8)
         })
     }
     changes
@@ -212,12 +213,12 @@ priv fn AccountSync.save_new_messages_and_read_states(sync: AccountSync, mut cli
     true
 }
 
-priv fn groups_of(size: u64, uids: [u32]) -> Vec<Vec<u32>> {
-    let groups: Vec<Vec<u32>> = []
+fn groups_of<T: std.Clone>(size: u64, items: [T]) -> Vec<Vec<T>> {
+    let groups: Vec<Vec<T>> = []
     let from: u64 = 0
-    while from < uids.len() {
-        let to = std.num.min(from + size, uids.len())
-        groups.push(uids[from..to].to_vec())
+    while from < items.len() {
+        let to = std.num.min(from + size, items.len())
+        groups.push(items[from..to].to_vec())
         from = to
     }
     groups
@@ -255,8 +256,9 @@ priv fn AccountSync.save_downloaded(sync: AccountSync, folder: ServerFolder, mov
         let .Some(raw) = messages[i].take_body() else { continue }
         // The same mail can come twice in one download, or be saved from another folder since its headers were looked at
         // (Gmail shows new mail in the inbox and in All Mail).
-        let message_id = match mailmessage.parse(raw) { .Some(email) => email.message_id(), .None => "" }
-        if find_saved_message(sync.profile.db, sync.account, message_id)? is .Some(message) { sync.place(message, folder, uid)?; continue }
+        // One without any header isn't an email, and must not stop the others.
+        let .Some(email) = mailmessage.parse(raw) else { continue }
+        if find_saved_message(sync.profile.db, sync.account, email.message_id())? is .Some(message) { sync.place(message, folder, uid)?; continue }
         let _ = save_new_message(sync.profile.db, sync.profile.vault, NewMessage {
             account: sync.account.clone(), mailbox: folder.mailbox.clone(), raw, is_read
             server_folder: .Some(folder.name.clone()), server_uid: .Some(uid.to_i64())

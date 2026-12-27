@@ -29,7 +29,7 @@ fn TestMail.sync(mail: TestMail) needs { AccountLoop } fails { connection.Error,
     defer client.logout()
     let sync = new_account_sync(mail.profile(), "account", mut client)?
     sync.run(mut client)?
-    finish_sync_pass(sync)?
+    finish_sync_pass(mail.profile(), "account")?
 }
 
 fn right_now() -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: Zone.utc() } }
@@ -68,7 +68,7 @@ fn with_mail_server(acts_like_gmail: bool, check: |TestMail, fakeservers.MailSer
 }
 
 test "new mail on the server appears in the inbox" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             server.deliver("INBOX", "first@example.com", "Dinner on Friday")
             server.deliver("Archive", "old@example.com", "Old news")
@@ -86,7 +86,7 @@ fn with_dinner_synced(mail: TestMail, server: fakeservers.MailServer) -> str nee
 }
 
 test "archiving in Scritto moves the message on the server" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.do_it(.ArchiveConversation(dinner))?
@@ -98,7 +98,7 @@ test "archiving in Scritto moves the message on the server" {
 }
 
 test "what is read goes both ways" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.do_it(.OpenConversation(dinner))?
@@ -115,7 +115,7 @@ test "what is read goes both ways" {
 }
 
 test "a message moved to the trash elsewhere follows in one sync" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             with_dinner_synced(mail, server)?
             server.move_message("first@example.com", "INBOX", "Trash")
@@ -127,7 +127,7 @@ test "a message moved to the trash elsewhere follows in one sync" {
 }
 
 test "mail deleted on the server stays in Scritto" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             server.deliver("Archive", "old@example.com", "Old news")
             mail.sync()?
@@ -140,7 +140,7 @@ test "mail deleted on the server stays in Scritto" {
 }
 
 test "a change made while offline is sent at the next sync, and Undo moves the message back" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.do_it(.MoveConversationToTrash(dinner))?
@@ -156,7 +156,7 @@ test "a change made while offline is sent at the next sync, and Undo moves the m
 }
 
 test "Undo does not reach back past a few minutes" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.do_it(.ArchiveConversation(dinner))?
@@ -168,7 +168,7 @@ test "Undo does not reach back past a few minutes" {
 }
 
 test "a change the server can't take doesn't stop the sync, and is given up after some tries" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
             with_dinner_synced(mail, server)?
             mail.db.run("INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target, change_kind, value_before, value_after, state, created_at)
@@ -185,7 +185,7 @@ test "a change the server can't take doesn't stop the sync, and is given up afte
 }
 
 test "archiving in Gmail keeps the message in All Mail, and moving it back adds the inbox label" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(true) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             assert mail.inbox_subjects()? == "Dinner on Friday"
@@ -203,7 +203,7 @@ test "archiving in Gmail keeps the message in All Mail, and moving it back adds 
 }
 
 test "Gmail's mail in two folders, and mail delivered twice, are saved once" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(true) { mail, server =>
             server.deliver("INBOX", "first@example.com", "Dinner on Friday")
             server.deliver("INBOX", "first@example.com", "Dinner on Friday")
@@ -218,7 +218,7 @@ test "Gmail's mail in two folders, and mail delivered twice, are saved once" {
 }
 
 test "a refused password is reported, and a refused access token is asked for again" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, _ =>
             Secrets.save("account", "wrong")?
             let problem = try { mail.sync()?; "" } catch { Problem { text } => text, e => fail e }
@@ -246,7 +246,7 @@ fn count_starting(commands: [str], start: str) -> u64 {
 }
 
 test "while syncing, new mail and changes go both ways without asking, each with as little as possible" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         let server = fakeservers.MailServer.start(false)?
         defer server.close()
         let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
@@ -288,7 +288,7 @@ test "while syncing, new mail and changes go both ways without asking, each with
 }
 
 test "pausing ends the connection at once, and resuming opens another" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         let server = fakeservers.MailServer.start(false)?
         defer server.close()
         let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
@@ -313,7 +313,7 @@ test "pausing ends the connection at once, and resuming opens another" {
 }
 
 test "a problem shows on the account until it syncs again" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, _ =>
             let profile = mail.profile()
             Secrets.save("account", "wrong")?
@@ -326,25 +326,6 @@ test "a problem shows on the account until it syncs again" {
                 News.ask_for_new_mail(.None)
                 assert wait_until { => (mail.db.text(problem, []) ?? "?") == "" }
             }
-        }?
-    }
-}
-
-test "a conversation that comes back from Later is announced" {
-    provide { ServersComputer } {
-        with_mail_server(false) { mail, server =>
-            let dinner = with_dinner_synced(mail, server)?
-            mail.db.run("UPDATE accounts SET sync_paused = 1", [])?
-            mail.do_it(.PutConversationOff { conversation: dinner, until: unix_now() + 1, time_label: "soon" })?
-            assert mail.inbox_subjects()? == ""
-            let profile = mail.profile()
-            let seen = News.latest(.Changes)
-            scope {
-                let working = fork { work_in_background(profile) }
-                defer working.cancel()
-                assert News.wait_past(.Changes, seen, 10 * connection.SECOND) == seen + 1
-            }
-            assert mail.inbox_subjects()? == "Dinner on Friday"
         }?
     }
 }

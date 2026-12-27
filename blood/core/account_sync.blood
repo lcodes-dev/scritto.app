@@ -5,12 +5,13 @@ namespace core
 const MINUTE_OF_WAIT: u64 = 60 * connection.SECOND
 const LONGEST_IDLE: u64 = 25 * MINUTE_OF_WAIT
 const CHECK_WITHOUT_IDLE_EVERY: u64 = 2 * MINUTE_OF_WAIT
+const ASK_JMAP_EVERY: u64 = MINUTE_OF_WAIT
 const LOOK_AGAIN_EVERY: u64 = 60 * MINUTE_OF_WAIT
 const FIRST_WAIT_AFTER_PROBLEM: u64 = 30 * connection.SECOND
 const LONGEST_WAIT_AFTER_PROBLEM: u64 = 15 * MINUTE_OF_WAIT
 
 /// What reaching an account's server takes.
-bundle MailServers = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, Secrets, AccessTokens }
+bundle MailServers = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, Secrets, AccessTokens, http.Client }
 
 bundle AccountLoop = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, News, std.tasks.Tasks }
 
@@ -80,12 +81,16 @@ priv fn sync_until_disconnected(profile: Profile, account: str) -> Ended needs {
         let server = read_mail_server(profile.db, account)?
         host = server.imap_host.clone()
         port = server.imap_port.to_u16()
-        let client = sign_in_to_imap(server, account)?
-        defer client.close()
-        sync_over_and_over(profile, account, mut client, mut has_synced)?
+        if server.jmap_session_address == "" {
+            let client = sign_in_to_imap(server, account)?
+            defer client.close()
+            sync_over_and_over(profile, account, mut client, mut has_synced)?
+        } else {
+            provide { http.Call.FromClient } { sync_jmap_over_and_over(profile, account, server.jmap_session_address, mut has_synced)? }
+        }
         ""
     } catch {
-        Problem { text } => text
+        Problem { text } | ServerTrouble { text } => text
         native.SqlError { message, .. } => message
         std.sys.IoError { path, kind } => "$path: $kind"
         imap.Error.Refused { status, text } => "$status $text"
@@ -137,7 +142,7 @@ priv fn sync_over_and_over(profile: Profile, account: str, mut client: imap.Clie
             defer News.show_syncing(account, false)
             sync.run(mut client)?
         }
-        finish_sync_pass(sync)?
+        finish_sync_pass(profile, account)?
         has_synced = true
         let is_woken_by_the_person = if can_idle {
             idle_until_news_or_work(profile.db, account, mut client, seen, requests)?
@@ -183,10 +188,29 @@ priv fn wait_for_work(db: native.Database, account: str, since: u64, requests: u
     false
 }
 
+/// JMAP servers are asked for news every minute, and soon after the person changed something.
+priv fn sync_jmap_over_and_over(profile: Profile, account: str, session_address: str, mut has_synced: bool) needs { AccountLoop, http.Call }
+    fails { native.SqlError, std.sys.IoError, Problem, ServerTrouble }
+{
+    let client = connect_to_jmap(session_address, Secrets.read(account)?)?
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        let requests = News.new_mail_requests_of(account)
+        {
+            News.show_syncing(account, true)
+            defer News.show_syncing(account, false)
+            sync_jmap_account(profile, account, client)?
+        }
+        finish_sync_pass(profile, account)?
+        has_synced = true
+        wait_for_work(profile.db, account, seen, requests, ASK_JMAP_EVERY)
+    }
+}
+
 /// Notes that the account synced, and looks a little further through older mail.
-fn finish_sync_pass(sync: AccountSync) needs { MailStore, News } fails { native.SqlError } {
-    record_sync_result(sync.profile.db, sync.account, .None)?
-    check_senders_of_older_mail(sync.profile)?
-    read_older_invitations_again(sync.profile)?
+fn finish_sync_pass(profile: Profile, account: str) needs { MailStore, News } fails { native.SqlError } {
+    record_sync_result(profile.db, account, .None)?
+    check_senders_of_older_mail(profile)?
+    read_older_invitations_again(profile)?
     News.announce()
 }

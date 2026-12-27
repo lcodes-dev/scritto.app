@@ -30,14 +30,16 @@ fn TestMail.press_send(mail: TestMail, to: str, subject: str, follow_up_after_da
 }
 
 /// Sends what is in the outbox without the wait for Undo.
-fn TestMail.send_outbox(mail: TestMail) needs { Sending } fails { native.SqlError } { send_due_emails(mail.profile(), unix_now() + 60)? }
+fn TestMail.send_outbox(mail: TestMail) needs { Sending } fails { native.SqlError } {
+    provide { http.Call.FromClient } { send_due_emails(mail.profile(), unix_now() + 60)? }
+}
 
 fn TestMail.today(mail: TestMail) -> TodayScreen needs { native.Sqlite, std.sys.Fs, std.sys.Clock } fails { native.SqlError } {
     read_today_screen(mail.db, Now { unix: unix_now() + 4 * DAY, zone: Zone.utc() })?
 }
 
 test "a new email is sent and kept in Sent, on the server too" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers(fakeservers.MAIL_PASSWORD) { mail, mail_server, smtp_server =>
             let draft = mail.press_send("Anna Ferri <anna@example.com>", "Lunch on Friday", 3)?
             mail.send_outbox()?
@@ -63,7 +65,7 @@ test "a new email is sent and kept in Sent, on the server too" {
 }
 
 test "a reply quotes the original and continues its conversation" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers(fakeservers.MAIL_PASSWORD) { mail, mail_server, smtp_server =>
             let conversation = with_dinner_synced(mail, mail_server)?
             let original = mail.db.text("SELECT id FROM messages", [])?
@@ -92,7 +94,7 @@ test "a reply quotes the original and continues its conversation" {
 }
 
 test "a quick reply goes from the address it was sent to, with its styling" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers(fakeservers.MAIL_PASSWORD) { mail, mail_server, smtp_server =>
             with_dinner_synced(mail, mail_server)?
             let original = mail.db.text("SELECT id FROM messages", [])?
@@ -113,7 +115,7 @@ test "a quick reply goes from the address it was sent to, with its styling" {
 }
 
 test "Undo takes an email out of the outbox before it leaves, but not while it is being sent" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
             let draft = mail.press_send("anna@example.com", "Lunch", 0)?
             assert mail.do_it(.UndoLastAction)?.draft_to_reopen == draft
@@ -135,7 +137,7 @@ test "Undo takes an email out of the outbox before it leaves, but not while it i
 }
 
 test "an email the server refuses stays a draft and shows on Today" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers("wrong") { mail, _, smtp_server =>
             let draft = mail.press_send("anna@example.com", "Lunch", 0)?
             mail.send_outbox()?
@@ -149,7 +151,7 @@ test "an email the server refuses stays a draft and shows on Today" {
 }
 
 test "an email the server took but Scritto couldn't keep isn't sent again" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
             mail.press_send("anna@example.com", "Lunch", 0)?
             // A file where the folder of messages goes.
@@ -165,7 +167,7 @@ test "an email the server took but Scritto couldn't keep isn't sent again" {
 }
 
 test "Send finds a wrong address before the email leaves the composer" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
             let problem = try { mail.press_send("anna at example", "Lunch", 0)?; "" } catch { Problem { text } => text, e => fail e }
             assert problem == "Check the addresses: anna at example"
@@ -176,7 +178,7 @@ test "Send finds a wrong address before the email leaves the composer" {
 }
 
 test "the outbox loop sends an email when its wait for Undo is over" {
-    provide { ServersComputer } {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
             let profile = mail.profile()
             scope {
