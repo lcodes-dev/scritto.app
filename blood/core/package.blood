@@ -7,10 +7,13 @@ Package {
         Dep { name: "mailmessage", allow_ffi: true, caps: [.Random] }
         Dep { name: "emailpage" }
         Dep { name: "native", allow_ffi: true }
+        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "imap", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "smtp", caps: [.Fs, .Net, .Clock, .Random] }
         Dep { name: "regex", source: .Blood }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "zip", source: .Blood }
         Dep { name: "time", source: .Blood, caps: [.Fs] }
     ]
-    test_deps: [Dep { name: "answers", caps: [.Fs, .Stdio] }]
+    test_deps: [Dep { name: "answers", caps: [.Fs, .Stdio] }, Dep { name: "fakeservers", caps: [.Fs, .Net, .Clock, .Random] }]
 }

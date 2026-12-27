@@ -104,8 +104,11 @@ test "IDLE ends with new mail, at its end, and when another task wakes it" {
                 assert !client.idle(10 * connection.SECOND)?
             }
             assert std.sys.Clock.now() - started < 5 * connection.SECOND
-            // The connection still works.
+            // A wake at another moment disturbs no command, and ends the next idle.
+            waker.wake()
             assert client.uid_search("ALL")? == [1u32]
+            assert !client.idle(10 * connection.SECOND)?
+            assert std.sys.Clock.now() - started < 5 * connection.SECOND
         }
     }
 }

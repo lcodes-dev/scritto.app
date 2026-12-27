@@ -1,0 +1,195 @@
+/// The tests of go/core/sending_integration_test.go, against the fake SMTP and mail servers.
+namespace core
+
+/// Runs a check with an account that synced once, and its two servers.
+@inline
+fn with_servers(password: str, check: |TestMail, fakeservers.MailServer, fakeservers.SmtpServer| -> () from { check } fails E) needs { AccountLoop, std.sys.Env } fails { E, native.SqlError, Problem, std.sys.IoError } {
+    let mail_server = fakeservers.MailServer.start(false)?
+    defer mail_server.close()
+    let smtp_server = fakeservers.SmtpServer.start()?
+    defer smtp_server.close()
+    scope {
+        let serving_mail = fork { mail_server.serve() }
+        defer serving_mail.cancel()
+        let serving_smtp = fork { smtp_server.serve() }
+        defer serving_smtp.cancel()
+        let mail = new_mail_on(mail_server.port, smtp_server.port, password)?
+        defer mail.close()
+        // With a wrong password, this fails as sending does.
+        mail.sync() ?? ()
+        check(mail, mail_server, smtp_server)?
+    }
+}
+
+/// A new email from the account's own address, its Send pressed.
+fn TestMail.press_send(mail: TestMail, to: str, subject: str, follow_up_after_days: i64) -> str needs { AccountLoop } fails { native.SqlError, std.sys.IoError, Problem } {
+    let draft = start_draft(mail.db, mail.vault(), .Blank, right_now())?
+    save_draft(mail.db, draft, DraftChanges { sender_address_id: "account", to: to.clone(), subject: subject.clone(), body: "Shall we?", follow_up_after_days })?
+    mail.do_it(.SendDraft(draft.clone()))?
+    draft
+}
+
+/// Sends what is in the outbox without the wait for Undo.
+fn TestMail.send_outbox(mail: TestMail) needs { Sending } fails { native.SqlError } { send_due_emails(mail.profile(), unix_now() + 60)? }
+
+fn TestMail.today(mail: TestMail) -> TodayScreen needs { native.Sqlite, std.sys.Fs, std.sys.Clock } fails { native.SqlError } {
+    read_today_screen(mail.db, Now { unix: unix_now() + 4 * DAY, zone: Zone.utc() })?
+}
+
+test "a new email is sent and kept in Sent, on the server too" {
+    provide { ServersComputer } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, mail_server, smtp_server =>
+            let draft = mail.press_send("Anna Ferri <anna@example.com>", "Lunch on Friday", 3)?
+            mail.send_outbox()?
+            let received = smtp_server.received_emails()
+            assert received.len() == 1
+            assert received[0].recipients == ["anna@example.com"]
+            assert received[0].data.contains("Subject: Lunch on Friday")
+            let message_id = mail.db.text("SELECT message_id_header FROM messages WHERE mailbox = 'sent'", [])?
+            assert received[0].data.contains("Message-ID: <$message_id>")
+            assert mail_server.folders_of(message_id) == "Sent"
+            assert read_draft_screen(mail.db, draft)? is .None
+            // The copy on the server is recognised, not saved again.
+            mail.sync()?
+            assert mail.db.int("SELECT count(*) FROM messages", [])? == 1
+
+            // Nobody replied, so it comes back.
+            let waiting = mail.today()?.no_reply_yet
+            assert waiting.len() == 1
+            assert waiting[0].subject == "Lunch on Friday"
+            assert waiting[0].recipients == "Anna Ferri"
+        }?
+    }
+}
+
+test "a reply quotes the original and continues its conversation" {
+    provide { ServersComputer } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, mail_server, smtp_server =>
+            let conversation = with_dinner_synced(mail, mail_server)?
+            let original = mail.db.text("SELECT id FROM messages", [])?
+            let id = start_draft(mail.db, mail.vault(), .Reply { message: original, to_everyone: false }, right_now())?
+            let .Some(draft) = read_draft_screen(mail.db, id)? else { assert false; return }
+            assert draft.to == "Anna Ferri <anna@example.com>"
+            assert draft.subject == "Re: Dinner on Friday"
+            assert draft.body.contains("Anna Ferri wrote:\n> Hello!")
+            save_draft(mail.db, id, DraftChanges { sender_address_id: draft.sender_address_id, to: draft.to, subject: draft.subject, body: "See you there\n${draft.below}" })?
+            mail.do_it(.SendDraft(id))?
+            let .Some(sending) = read_conversation_screen(mail.db, mail.vault(), conversation, .None, right_now())? else { assert false; return }
+            assert sending.outgoing.len() == 1
+            assert sending.outgoing[0].preview == "See you there"
+            assert sending.outgoing[0].problem == ""
+            mail.send_outbox()?
+            assert smtp_server.received_emails()[0].data.contains("In-Reply-To: <first@example.com>")
+            let .Some(sent) = read_conversation_screen(mail.db, mail.vault(), conversation, .None, right_now())? else { assert false; return }
+            assert sent.messages.len() == 2
+            assert sent.messages[1].sender_name == "Me"
+            assert sent.outgoing.is_empty()
+            let lines = sent.shown_message.address_lines
+            assert lines[0].label == "From" && lines[0].people[0].contains("me@example.com")
+            assert lines[1].label == "To" && lines[1].people == ["Anna Ferri <anna@example.com>"]
+        }?
+    }
+}
+
+test "a quick reply goes from the address it was sent to, with its styling" {
+    provide { ServersComputer } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, mail_server, smtp_server =>
+            with_dinner_synced(mail, mail_server)?
+            let original = mail.db.text("SELECT id FROM messages", [])?
+            let senders = read_reply_senders(mail.db, mail.vault(), original, right_now())?
+            assert senders.sender_address_id == "account"
+            assert !senders.sender_choices.is_empty()
+            let draft = start_draft(mail.db, mail.vault(), .Reply { message: original, to_everyone: false }, right_now())?
+            save_draft_html(mail.db, draft, "<p>See you <strong>there</strong></p><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"map.png\">")?
+            mail.do_it(.SendDraft(draft))?
+            mail.send_outbox()?
+            let data = smtp_server.received_emails()[0].data
+            for part in ["multipart/alternative", "text/plain", "<strong>there</strong>", "multipart/related"] { assert data.contains(part) }
+            // The picture goes as an inline part, not as a data: address.
+            assert data.contains("src=3D\"cid:") || data.contains("src=\"cid:")
+            assert !data.contains("data:image/png")
+        }?
+    }
+}
+
+test "Undo takes an email out of the outbox before it leaves, but not while it is being sent" {
+    provide { ServersComputer } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
+            let draft = mail.press_send("anna@example.com", "Lunch", 0)?
+            assert mail.do_it(.UndoLastAction)?.draft_to_reopen == draft
+            mail.send_outbox()?
+            assert smtp_server.received_emails().is_empty()
+            assert read_draft_screen(mail.db, draft)? is .Some(_)
+
+            mail.do_it(.SendDraft(draft.clone()))?
+            assert claim_draft_to_send(mail.db, draft, unix_now())?
+            assert mail.do_it(.UndoLastAction)?.draft_to_reopen == ""
+
+            // Scritto stopped there: at the next start it isn't sent again.
+            mark_drafts_still_being_sent(mail.db)?
+            mail.send_outbox()?
+            assert smtp_server.received_emails().is_empty()
+            assert mail.today()?.not_sent[0].send_problem == MAY_HAVE_BEEN_SENT
+        }?
+    }
+}
+
+test "an email the server refuses stays a draft and shows on Today" {
+    provide { ServersComputer } {
+        with_servers("wrong") { mail, _, smtp_server =>
+            let draft = mail.press_send("anna@example.com", "Lunch", 0)?
+            mail.send_outbox()?
+            let not_sent = mail.today()?.not_sent
+            assert not_sent.len() == 1
+            assert not_sent[0].draft_id == draft
+            assert not_sent[0].send_problem.contains("127.0.0.1")
+            assert smtp_server.received_emails().is_empty()
+        }?
+    }
+}
+
+test "an email the server took but Scritto couldn't keep isn't sent again" {
+    provide { ServersComputer } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
+            mail.press_send("anna@example.com", "Lunch", 0)?
+            // A file where the folder of messages goes.
+            std.sys.Fs.write(mail.vault(), [])?
+            mail.send_outbox()?
+            mail.send_outbox()?
+            assert smtp_server.received_emails().len() == 1
+            let not_sent = mail.today()?.not_sent
+            assert not_sent.len() == 1
+            assert not_sent[0].send_problem == MAY_HAVE_BEEN_SENT
+        }?
+    }
+}
+
+test "Send finds a wrong address before the email leaves the composer" {
+    provide { ServersComputer } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
+            let problem = try { mail.press_send("anna at example", "Lunch", 0)?; "" } catch { Problem { text } => text, e => fail e }
+            assert problem == "Check the addresses: anna at example"
+            mail.send_outbox()?
+            assert smtp_server.received_emails().is_empty()
+        }?
+    }
+}
+
+test "the outbox loop sends an email when its wait for Undo is over" {
+    provide { ServersComputer } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
+            let profile = mail.profile()
+            scope {
+                let sending = fork { keep_sending_outbox(profile) }
+                defer sending.cancel()
+                mail.press_send("anna@example.com", "Lunch", 0)?
+                std.tasks.sleep(std.time.millis(50)) ?? ()
+                assert smtp_server.received_emails().is_empty()
+                mail.db.run("UPDATE drafts SET send_at = unixepoch() + 1", [])?
+                News.announce_by_person()
+                std.tasks.sleep(std.time.millis(2500)) ?? ()
+                assert smtp_server.received_emails().len() == 1
+            }
+        }?
+    }
+}

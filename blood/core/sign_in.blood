@@ -1,0 +1,14 @@
+/// How Scritto signs in to an account's servers. From go/core/account_sync.go.
+namespace core
+
+/// The tokens that open the mail of accounts that signed in in the browser (Gmail, Outlook) for about an hour each.
+pub shareable service AccessTokens {
+    /// The token asked for last while it holds, or else a new one, asked for with the refresh token in `Secrets`.
+    fn fresh(account: str, provider: str) -> str fails { Problem }
+    /// The server refused the token: the next `fresh` asks for a new one.
+    fn forget(account: str)
+}
+
+fn sign_in_for(account: str, provider: str) -> smtp.Secret needs { Secrets, AccessTokens } fails { Problem } {
+    if sign_in_kind(provider) == "browser" { .AccessToken { text: AccessTokens.fresh(account, provider)? } } else { .Password { text: Secrets.read(account)? } }
+}
