@@ -84,6 +84,9 @@ pub struct Connection {
     priv at: u64 = 0
     /// On `std.sys.Clock.now`; the largest number is none.
     priv deadline: u64 = std.u64.MAX
+    /// The waker was used, and no `peek_or_woken` has noticed it yet.
+    priv was_woken: bool = false
+    priv heeds_waker: bool = false
 }
 
 fn is_over(deadline: u64) -> bool needs { std.sys.Clock } { deadline != std.u64.MAX && std.sys.Clock.now() >= deadline }
@@ -131,7 +134,7 @@ pub fn Connection.set_time_limit(mut c: Connection, limit: Option<u64>) needs { 
     c.deadline = match limit { .Some(ns) => std.sys.Clock.now() + ns, .None => std.u64.MAX }
 }
 
-/// Another task ends a wait of this connection with it: the wait fails with `Woken`.
+/// Another task ends this connection's `peek_or_woken` with it. Every other wait goes on.
 pub fn Connection.waker(mut c: Connection) -> std.sys.Waker fails { Error } {
     try { c.poll.waker(std.sys.WAKE_TOKEN)? } catch { e => fail io_error(e) }
 }
@@ -148,8 +151,8 @@ pub fn Connection.close(move c: Connection) needs { std.sys.Net, std.sys.Poll } 
     }
 }
 
-/// Waits until the socket can be read, or written. Fails at the deadline.
-priv fn wait(mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, fd: std.os.BorrowedFd, writes: bool, deadline: u64) needs { std.sys.Poll, std.sys.Clock } fails { Error } {
+/// Waits until the socket can be read, or written, or the waker was used, which it returns. Fails at the deadline.
+priv fn wait(mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, fd: std.os.BorrowedFd, writes: bool, deadline: u64) -> bool needs { std.sys.Poll, std.sys.Clock } fails { Error } {
     let interest = if writes { std.sys.Interest.of(.Readable).with(.Writable) } else { std.sys.Interest.of(.Readable) }
     try {
         std.sys.Poll.modify_fd(mut poll, fd, std.sys.Token { raw: 1 }, interest)?
@@ -160,18 +163,22 @@ priv fn wait(mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, fd: s
         if now >= deadline { fail .TimedOut }
         let limit: Option<u64> = if deadline == std.u64.MAX { .None } else { .Some(deadline - now) }
         let ready = try { std.sys.Poll.wait(mut poll, mut events, limit)? } catch { e => fail io_error(e) }
-        for event in events { if event.token == std.sys.WAKE_TOKEN { fail .Woken } }
-        if ready > 0 { return }
+        for event in events { if event.token == std.sys.WAKE_TOKEN { return true } }
+        if ready > 0 { return false }
     }
+    false
 }
 
 /// Waits until the connection can be read, or written.
 priv fn Connection.wait(mut c: Connection, writes: bool) needs { std.sys.Poll, std.sys.Clock } fails { Error } {
-    match c.transport {
+    if c.heeds_waker && c.was_woken { c.was_woken = false; fail .Woken }
+    let is_woken = match c.transport {
         .Plain { fd } => wait(mut c.poll, mut c.events, fd.borrow(), writes, c.deadline)?
         .Secure { stream } => wait(mut c.poll, mut c.events, stream.borrow_fd(), writes || stream.wants_write(), c.deadline)?
         .Gone => fail .Closed
     }
+    // The caller tries again and comes back here.
+    if is_woken { c.was_woken = true }
 }
 
 /// What one try to read or write did.
@@ -260,6 +267,14 @@ pub fn Connection.read_exactly(mut c: Connection, count: u64) -> Vec<u8> needs {
 pub fn Connection.peek(mut c: Connection) -> u8 needs { Traffic } fails { Error } {
     if c.at == c.arrived.len() && !c.receive()? { fail .Closed }
     c.arrived.view_of()[c.at]
+}
+
+/// Like `peek`, but fails with `Woken` once another task used the waker, also if that was before this wait.
+pub fn Connection.peek_or_woken(mut c: Connection) -> u8 needs { Traffic } fails { Error } {
+    c.heeds_waker = true
+    let next = try c.peek()
+    c.heeds_waker = false
+    next?
 }
 
 /// Skips the byte that `peek` returned.

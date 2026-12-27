@@ -31,7 +31,7 @@ fn file_badge(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32) {
 }
 
 /// An open email's files. A press saves one in Downloads and opens it.
-fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: ShownMessage, room: f32) {
+fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage, room: f32) {
     let c = look.colors
     let names = message.attachment_names
     let ink = Ink { size: 12.5, color: c.foreground, face: MEDIUM }
@@ -55,7 +55,7 @@ fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: ShownMessage, room
 }
 
 /// A folded email's files: the first three, and how many more.
-fn attachment_pills(mut v: ui.View<Msg>, look: Look, message: ConversationMessage) {
+fn attachment_pills(mut v: ui.View<Msg>, look: Look, message: core.ConversationMessage) {
     let c = look.colors
     let names = message.attachment_names
     v.row("files", ui.Box { gap: 4.0, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 4.0, bottom: 0.0 } }) { mut v =>

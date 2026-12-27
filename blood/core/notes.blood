@@ -3,7 +3,7 @@
 /// "done" is kept, so a note is shown with each box as its to-do is. From go/core/notes.go.
 namespace core
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NotesScreen {
     /// By when they last changed: Today, Yesterday, Earlier this week, then by month.
@@ -11,11 +11,11 @@ pub struct NotesScreen {
     pub note_count: u64
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NoteGroup { pub title: str, pub rows: Vec<NoteRow> }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NoteRow {
     pub note_id: str
@@ -29,7 +29,7 @@ pub struct NoteRow {
     pub time_label: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct NoteDetail {
     pub note_id: str

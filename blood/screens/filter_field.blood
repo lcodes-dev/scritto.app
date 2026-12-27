@@ -7,9 +7,9 @@ const FILTER_KEYS: [(str, str, str); 7] = [
     ("before", "", "until a day, a month or a year"), ("on", "", "on a day, or during a week, month or year")
 ]
 
-fn filter_key(i: u64) -> FilterSuggestion {
+fn filter_key(i: u64) -> core.FilterSuggestion {
     let (key, value, detail) = FILTER_KEYS[i]
-    FilterSuggestion { group: "Filters", key: key.clone(), value: value.clone(), shown: "", title: "$key:$value", detail: detail.clone() }
+    core.FilterSuggestion { group: "Filters", key: key.clone(), value: value.clone(), shown: "", title: "$key:$value", detail: detail.clone() }
 }
 
 /// A search finds the done mail too, so Done shows on while something is searched.

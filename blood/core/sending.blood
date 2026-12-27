@@ -1,0 +1,69 @@
+/// The outbox loop: sends each email whose wait for Undo is over, at most once. From go/core/sending.go.
+namespace core
+
+bundle Sending = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, mailmessage.Boundaries, News }
+
+/// Until the task is cancelled.
+fn keep_sending_outbox(profile: Profile) needs { Sending } {
+    while !std.tasks.scope_cancelled() {
+        let seen = News.latest(.ChangesByThePerson)
+        send_due_emails(profile, unix_now()) ?? ()
+        let next = next_send_at(profile.db) ?? .None
+        let seconds = match next { .Some(at) => std.num.min(std.num.max(at - unix_now(), 1), 3600), .None => 3600 }
+        News.wait_past(.ChangesByThePerson, seen, seconds.to_u64() * connection.SECOND)
+    }
+}
+
+fn send_due_emails(profile: Profile, now: i64) needs { Sending } fails { native.SqlError } {
+    for draft in drafts_due_to_send(profile.db, now)? {
+        // A draft whose problem can't be kept stays claimed, and shows as "may have been sent" at the next start.
+        try { send_email(profile, draft)? } catch {
+            Problem { text } => record_send_problem(profile.db, draft, text)?
+            native.SqlError { message, .. } => record_send_problem(profile.db, draft, message)?
+            std.sys.IoError { path, kind } => record_send_problem(profile.db, draft, "$path: $kind")?
+        }
+        News.announce()
+    }
+}
+
+/// Claims the draft, hands it to the server, then keeps the sent copy.
+priv fn send_email(profile: Profile, draft: str) needs { Sending } fails { native.SqlError, std.sys.IoError, Problem } {
+    if !claim_draft_to_send(profile.db, draft, unix_now())? { return }
+    let sent = build_email(profile.db, profile.vault, draft, unix_now())?
+    let server = read_mail_server(profile.db, sent.account)?
+    let raw = sent.email.formatted()
+    if server.provider != "demo" { send_over_smtp(server, sent, raw)? }
+    // The server took it: a problem with keeping the copy must not lead to sending it a second time.
+    try {
+        let t = profile.db.begin()?
+        defer t.end()
+        let _ = keep_sent_email(profile.db, profile.vault, sent, raw.clone(), Now { unix: unix_now(), zone: profile.here.clone() })?
+        t.commit()?
+    } catch { _ => fail Problem { text: MAY_HAVE_BEEN_SENT } }
+    // Without this copy, the email is only missing from Sent on the server.
+    copy_to_sent_folder(profile.db, server, sent.account, raw) ?? ()
+}
+
+priv fn send_over_smtp(server: MailServer, sent: EmailToSend, raw: [u8]) needs { MailServers } fails { Problem } {
+    let host = server.smtp_host
+    let port = server.smtp_port.to_u16()
+    let secret = sign_in_for(sent.account, server.provider)?
+    try {
+        let client = smtp.sign_in(host, port, server.sign_in_name, secret)?
+        defer client.quit()
+        client.send(sent.email.from.address, sent.email.envelope_recipients(), raw)?
+    } catch {
+        smtp.Error.Refused { code, text } => fail Problem { text: smtp.Error.Refused { code, text }.explained(host, port) }
+        smtp.Error.NoStartTls => fail Problem { text: smtp.Error.NoStartTls.explained(host, port) }
+        smtp.Error.BadAddress { address } => fail Problem { text: smtp.Error.BadAddress { address }.explained(host, port) }
+        smtp.Error.Unreadable => fail Problem { text: smtp.Error.Unreadable.explained(host, port) }
+        e => fail Problem { text: e.explained(host, port) }
+    }
+}
+
+priv fn copy_to_sent_folder(db: native.Database, server: MailServer, account: str, raw: [u8]) needs { native.Sqlite, MailServers } fails { connection.Error, imap.Error, native.SqlError, Problem } {
+    let .Some(folder) = sent_folder_to_copy_to(db, account)? else { return }
+    let client = sign_in_to_imap(server, account)?
+    defer client.logout()
+    client.append(folder, "(\\Seen)", raw)?
+}

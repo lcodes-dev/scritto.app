@@ -2,7 +2,7 @@
 /// panels of a conversation and a note. From go/core/linked.go.
 namespace core
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct LinkedItem {
     /// "issue", "todo", "event" or "note".

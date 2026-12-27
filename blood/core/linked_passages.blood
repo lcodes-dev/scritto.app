@@ -1,7 +1,7 @@
 /// Passages of emails that to-dos, notes and events were made from. From go/core/linked_passages.go.
 namespace core
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct LinkedPassage {
     pub passage: str

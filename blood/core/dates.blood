@@ -114,7 +114,7 @@ fn valid_date(year: i64, month: i64, day: i64) -> Option<std.time.Date> {
 }
 
 /// Reads "2026-12-04".
-fn read_date(text: str) -> Option<std.time.Date> {
+pub fn read_date(text: str) -> Option<std.time.Date> {
     let bytes: [u8] = text
     if bytes.len() != 10 || bytes[4] != '-' || bytes[7] != '-' { return .None }
     read_compact_date("${text[0..4]}${text[5..7]}${text[8..]}")

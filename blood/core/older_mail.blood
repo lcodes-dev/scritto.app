@@ -1,0 +1,26 @@
+/// Mail saved by an earlier Scritto, looked through again a little at each sync. From go/core/brand_logos.go and invitations.go.
+namespace core
+
+const SENDERS_CHECKED_AT_EACH_SYNC: i64 = 2000
+
+/// Reads who passed DMARC in mail saved before Scritto kept it, the newest first, so their logos show in lists too.
+fn check_senders_of_older_mail(profile: Profile) needs { native.Sqlite, native.Iconv, std.sys.Fs } fails { native.SqlError } {
+    for row in profile.db.rows("SELECT id FROM messages WHERE NOT sender_was_checked AND mailbox NOT IN ('sent', 'trash')
+         ORDER BY received_at DESC LIMIT ?1", [.Int(SENDERS_CHECKED_AT_EACH_SYNC)])? {
+        let passed = try { sender_passed_dmarc(read_saved_message(profile.db, profile.vault, row.text(0))?) } catch { std.sys.IoError { .. } | Problem { .. } => false, e => fail e }
+        profile.db.run("UPDATE messages SET sender_was_checked = 1, sender_is_verified = sender_is_verified OR ?2 WHERE id = ?1", [row.value(0), native.Value.from_bool(passed)])?
+    }
+}
+
+/// Reads invitations saved before Scritto kept their organizer and attendees, so their emails can be answered too.
+fn read_older_invitations_again(profile: Profile) needs { MailStore } fails { native.SqlError } {
+    for message in profile.db.texts("SELECT DISTINCT message_id FROM invitations WHERE needs_reading_again", [])? {
+        let email: Option<mailmessage.Message> = try { .Some(read_saved_message(profile.db, profile.vault, message)?) } catch { std.sys.IoError { .. } | Problem { .. } => .None, e => fail e }
+        let t = profile.db.begin()?
+        defer t.end()
+        // A saved email that can't be read any more loses its invitation.
+        profile.db.run("DELETE FROM invitations WHERE message_id = ?1", [.Text(message.clone())])?
+        if email is .Some(saved) { save_invitations(profile.db, message, saved, profile.here)? }
+        t.commit()?
+    }
+}

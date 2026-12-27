@@ -2,9 +2,10 @@
 /// "in 2 days", "tomorrow 14:30", "12 dec"). From go/core/later_times.go.
 namespace core
 
+@derive(std.Json, std.Default)
 pub struct LaterChoice {
     /// "Tomorrow", or the typed words.
-    pub name: str
+    @std.Json(rename_all: "camelCase") pub name: str
     /// "Fri 4 Dec, 09:00".
     pub time_label: str
     pub until: i64

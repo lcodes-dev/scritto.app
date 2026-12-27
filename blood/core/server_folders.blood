@@ -1,0 +1,84 @@
+/// The folders of an IMAP server that Scritto shows. From go/core/mail_sync.go.
+namespace core
+
+@derive(Eq, Show)
+struct ServerFolder {
+    name: str
+    /// "inbox", "sent", "trash", "spam" or "archive".
+    mailbox: str
+    /// Gmail's All Mail: its messages are in other folders too.
+    keeps_copies: bool = false
+}
+
+/// The mailboxes in the order they sync.
+const MAILBOXES: [str; 5] = ["inbox", "sent", "trash", "spam", "archive"]
+
+/// The mailbox a folder stands for, from its special-use attribute or else its usual name.
+fn server_folder(name: str, attributes: [str]) -> Option<ServerFolder> {
+    if name.lower() == "inbox" { return .Some(ServerFolder { name: name.clone(), mailbox: "inbox" }) }
+    for attribute in attributes {
+        let mailbox = match attribute.lower() {
+            "\\sent" => "sent"
+            "\\trash" => "trash"
+            "\\junk" => "spam"
+            "\\archive" | "\\all" => "archive"
+            _ => continue
+        }
+        return .Some(ServerFolder { name: name.clone(), mailbox, keeps_copies: attribute.lower() == "\\all" })
+    }
+    let parts = name.lower().replace(".", "/").split("/")
+    let mailbox = match parts[parts.len() - 1] {
+        "sent" | "sent messages" | "sent items" | "sent mail" => "sent"
+        "trash" | "deleted messages" | "deleted items" | "bin" => "trash"
+        "junk" | "spam" | "junk e-mail" | "junk email" => "spam"
+        "archive" | "archives" => "archive"
+        _ => return .None
+    }
+    .Some(ServerFolder { name: name.clone(), mailbox })
+}
+
+/// One folder for each mailbox the server has. It gets an Archive folder if it has none.
+fn find_server_folders(mut client: imap.Client) -> Vec<ServerFolder> needs { connection.Traffic } fails { connection.Error, imap.Error, Problem } {
+    let known: Vec<ServerFolder> = []
+    for listed in client.list()? {
+        if listed.attributes.any({ a => a.lower() == "\\noselect" }) { continue }
+        if server_folder(listed.name, listed.attributes) is .Some(folder) { known.push(folder) }
+    }
+    let folders: Vec<ServerFolder> = []
+    for mailbox in MAILBOXES {
+        let candidates = known.filter { folder => folder.mailbox == mailbox }
+        // A real Archive folder is better than All Mail.
+        let best = candidates.filter { folder => !folder.keeps_copies }
+        if (if best.is_empty() { candidates.get_cloned(0) } else { best.get_cloned(0) }) is .Some(folder) { folders.push(folder) }
+    }
+    if folders.is_empty() || folders[folders.len() - 1].mailbox != "archive" {
+        try { client.create("Archive")? } catch {
+            imap.Error.Refused { text, .. } => fail Problem { text: "Couldn't create the Archive folder: $text" }
+            e => fail e
+        }
+        folders.push(ServerFolder { name: "Archive", mailbox: "archive" })
+    }
+    folders
+}
+
+fn save_server_folders(db: native.Database, account: str, folders: [ServerFolder]) needs { native.Sqlite } fails { native.SqlError } {
+    for folder in folders {
+        db.run("INSERT INTO server_folders (account_id, name, mailbox, keeps_copies_of_other_folders) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account_id, name) DO UPDATE SET mailbox = ?3, keeps_copies_of_other_folders = ?4",
+            [.Text(account.clone()), .Text(folder.name.clone()), .Text(folder.mailbox.clone()), native.Value.from_bool(folder.keeps_copies)])?
+    }
+    for saved in db.texts("SELECT name FROM server_folders WHERE account_id = ?1", [.Text(account.clone())])? {
+        if !folders.any({ folder => folder.name == saved }) {
+            db.run("DELETE FROM server_folders WHERE account_id = ?1 AND name = ?2", [.Text(account.clone()), .Text(saved.clone())])?
+        }
+    }
+}
+
+test "folders are recognised by special use, or by their usual names" {
+    assert server_folder("INBOX", []) == .Some(ServerFolder { name: "INBOX", mailbox: "inbox" })
+    assert server_folder("[Gmail]/All Mail", ["\\All"]) == .Some(ServerFolder { name: "[Gmail]/All Mail", mailbox: "archive", keeps_copies: true })
+    assert server_folder("Deleted Messages", []) == .Some(ServerFolder { name: "Deleted Messages", mailbox: "trash" })
+    assert server_folder("INBOX.Sent Items", []) == .Some(ServerFolder { name: "INBOX.Sent Items", mailbox: "sent" })
+    assert server_folder("Junk Email", []) == .Some(ServerFolder { name: "Junk Email", mailbox: "spam" })
+    assert server_folder("Receipts", []) is .None
+}

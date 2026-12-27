@@ -1,0 +1,331 @@
+/// The tests of go/core/mail_sync_integration_test.go, against the fake mail server.
+namespace core
+
+bundle ServersComputer = { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, Secrets.InMemory, NewTokenEachTime, KeptEmails.InMemory, mailmessage.Boundaries.Random }
+
+/// The first token is one the server no longer takes.
+layer NewTokenEachTime: AccessTokens {
+    let is_old: std.sync.Atomic<bool> = std.sync.Atomic.new(true)
+    fn fresh(account: str, provider: str) -> str { if is_old.load(.Acquire) { "old token" } else { fakeservers.MAIL_PASSWORD.clone() } }
+    fn forget(account: str) { is_old.store(false, .Release) }
+}
+
+/// Mail whose account is on the fake servers.
+fn new_mail_on(mail_port: u16, smtp_port: u16, password: str) -> TestMail needs { MailStore, std.sys.Env, std.sys.Clock, Secrets } fails { native.SqlError, Problem, std.sys.IoError } {
+    let mail = new_test_mail()?
+    errdefer mail.close()
+    mail.db.run("UPDATE accounts SET imap_host = '127.0.0.1', imap_port = ?1, smtp_host = '127.0.0.1', smtp_port = ?2, sign_in_name = email_address", [.Int(mail_port.to_i64()), .Int(smtp_port.to_i64())])?
+    add_own_sender_address(mail.db, "account")?
+    Secrets.save("account", password)?
+    let _ = perform(mail.db, .AllowSender("anna@example.com"))?
+    mail
+}
+
+fn TestMail.profile(mail: TestMail) -> Profile { Profile { db: mail.db, vault: mail.vault(), here: Zone.utc() } }
+
+/// One sync pass, on a connection of its own.
+fn TestMail.sync(mail: TestMail) needs { AccountLoop } fails { connection.Error, imap.Error, native.SqlError, std.sys.IoError, Problem } {
+    let client = sign_in_to_imap(read_mail_server(mail.db, "account")?, "account")?
+    defer client.logout()
+    let sync = new_account_sync(mail.profile(), "account", mut client)?
+    sync.run(mut client)?
+    finish_sync_pass(sync)?
+}
+
+fn right_now() -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: Zone.utc() } }
+
+fn TestMail.inbox(mail: TestMail, search: str) -> InboxScreen needs { native.Sqlite, std.sys.Clock } fails { native.SqlError } {
+    read_inbox_screen(mail.db, InboxFilters { search_text: search.clone() }, 0, 100, right_now())?
+}
+
+fn TestMail.inbox_subjects(mail: TestMail) -> str needs { native.Sqlite, std.sys.Clock } fails { native.SqlError } {
+    std.text.join([row.subject.clone() for row in mail.inbox("")?.rows], ",")
+}
+
+fn TestMail.conversation_about(mail: TestMail, search: str) -> str needs { native.Sqlite, std.sys.Clock } fails { native.SqlError } {
+    mail.inbox(search)?.rows[0].conversation_id.clone()
+}
+
+/// What the person does, and the loops are told of.
+fn TestMail.do_it(mail: TestMail, action: UserAction) -> ActionResult needs { native.Sqlite, native.Iconv, Ids, std.sys.Clock, News } fails { native.SqlError, Problem } {
+    let result = perform(mail.db, action)?
+    News.announce_by_person()
+    result
+}
+
+/// Runs a check with mail that isn't synced yet, and the server its account is on.
+@inline
+fn with_mail_server(acts_like_gmail: bool, check: |TestMail, fakeservers.MailServer| -> () from { check } fails E) needs { AccountLoop, std.sys.Env } fails { E, native.SqlError, Problem, std.sys.IoError } {
+    let server = fakeservers.MailServer.start(acts_like_gmail)?
+    defer server.close()
+    scope {
+        let serving = fork { server.serve() }
+        defer serving.cancel()
+        let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
+        defer mail.close()
+        check(mail, server)?
+    }
+}
+
+test "new mail on the server appears in the inbox" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+            server.deliver("Archive", "old@example.com", "Old news")
+            mail.sync()?
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
+
+/// Mail with "Dinner on Friday" synced into the inbox.
+fn with_dinner_synced(mail: TestMail, server: fakeservers.MailServer) -> str needs { AccountLoop } fails { connection.Error, imap.Error, native.SqlError, std.sys.IoError, Problem } {
+    server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+    mail.sync()?
+    mail.conversation_about("Dinner")?
+}
+
+test "archiving in Scritto moves the message on the server" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            mail.do_it(.ArchiveConversation(dinner))?
+            mail.sync()?
+            assert server.folders_of("first@example.com") == "Archive"
+            assert mail.inbox_subjects()? == ""
+        }?
+    }
+}
+
+test "what is read goes both ways" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            mail.do_it(.OpenConversation(dinner))?
+            mail.sync()?
+            assert server.is_read("first@example.com")
+            server.set_read("first@example.com", false)
+            mail.sync()?
+            assert mail.inbox("")?.rows[0].is_unread
+            server.set_read("first@example.com", true)
+            mail.sync()?
+            assert !mail.inbox("")?.rows[0].is_unread
+        }?
+    }
+}
+
+test "a message moved to the trash elsewhere follows in one sync" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            with_dinner_synced(mail, server)?
+            server.move_message("first@example.com", "INBOX", "Trash")
+            mail.sync()?
+            assert mail.inbox_subjects()? == ""
+            assert mail.inbox("dinner")?.conversation_count == 0
+        }?
+    }
+}
+
+test "mail deleted on the server stays in Scritto" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            server.deliver("Archive", "old@example.com", "Old news")
+            mail.sync()?
+            server.move_message("old@example.com", "Archive", "Gone")
+            mail.sync()?
+            let conversation = read_conversation_screen(mail.db, mail.vault(), mail.conversation_about("old news")?, .None, right_now())?
+            assert conversation is .Some(c) && c.shown_message.body_html.contains("Hello!")
+        }?
+    }
+}
+
+test "a change made while offline is sent at the next sync, and Undo moves the message back" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            mail.do_it(.MoveConversationToTrash(dinner))?
+            assert server.folders_of("first@example.com") == "INBOX"
+            mail.sync()?
+            assert server.folders_of("first@example.com") == "Trash"
+            mail.do_it(.UndoLastAction)?
+            mail.sync()?
+            assert server.folders_of("first@example.com") == "INBOX"
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
+
+test "Undo does not reach back past a few minutes" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            mail.do_it(.ArchiveConversation(dinner))?
+            mail.db.run("UPDATE pending_changes SET created_at = created_at - 301", [])?
+            assert mail.do_it(.UndoLastAction)?.confirmation == "Nothing to undo"
+            assert mail.inbox_subjects()? == ""
+        }?
+    }
+}
+
+test "a change the server can't take doesn't stop the sync, and is given up after some tries" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, server =>
+            with_dinner_synced(mail, server)?
+            mail.db.run("INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target, change_kind, value_before, value_after, state, created_at)
+                 SELECT 'x', 'x', 'x', 0, id, 'move_to_mailbox', 'inbox', 'nowhere', 'waiting', unixepoch() FROM messages", [])?
+            server.deliver("INBOX", "second@example.com", "Lunch")
+            mail.sync()?
+            assert mail.inbox("")?.conversation_count == 2
+            for _ in 0..4 { mail.sync()? }
+            let row = mail.db.rows("SELECT state, last_error FROM pending_changes WHERE id = 'x'", [])?[0]
+            assert row.text(0) == "failed"
+            assert row.text(1) == "The server has no folder for nowhere."
+        }?
+    }
+}
+
+test "archiving in Gmail keeps the message in All Mail, and moving it back adds the inbox label" {
+    provide { ServersComputer } {
+        with_mail_server(true) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+            mail.do_it(.ArchiveConversation(dinner.clone()))?
+            mail.sync()?
+            mail.sync()?
+            assert server.folders_of("first@example.com") == fakeservers.GMAIL_ALL_MAIL
+            assert mail.inbox_subjects()? == ""
+            mail.do_it(.MoveConversationToInbox(dinner))?
+            mail.sync()?
+            assert server.folders_of("first@example.com") == "INBOX,${fakeservers.GMAIL_ALL_MAIL}"
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
+
+test "Gmail's mail in two folders, and mail delivered twice, are saved once" {
+    provide { ServersComputer } {
+        with_mail_server(true) { mail, server =>
+            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+            server.deliver("[Gmail]/Sent Mail", "reply@example.com", "Re: Dinner on Friday")
+            mail.sync()?
+            mail.sync()?
+            assert mail.db.int("SELECT count(*) FROM messages WHERE message_id_header = 'first@example.com'", [])? == 1
+            assert mail.inbox("dinner")?.conversation_count == 2
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
+
+test "a refused password is reported, and a refused access token is asked for again" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, _ =>
+            Secrets.save("account", "wrong")?
+            let problem = try { mail.sync()?; "" } catch { Problem { text } => text, e => fail e }
+            assert problem.starts_with("The server didn't accept the sign-in: NO ")
+            mail.db.run("UPDATE accounts SET provider = 'gmail'", [])?
+            mail.sync()?
+        }?
+    }
+}
+
+@inline
+fn wait_until(is_so: || -> bool from { is_so }) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+    let end = std.sys.Clock.now() + 10 * connection.SECOND
+    while !is_so() {
+        if std.sys.Clock.now() > end { return false }
+        std.tasks.sleep(std.time.millis(5)) ?? ()
+    }
+    true
+}
+
+fn count_starting(commands: [str], start: str) -> u64 {
+    let count: u64 = 0
+    for command in commands { if command.starts_with(start) { count += 1 } }
+    count
+}
+
+test "while syncing, new mail and changes go both ways without asking, each with as little as possible" {
+    provide { ServersComputer } {
+        let server = fakeservers.MailServer.start(false)?
+        defer server.close()
+        let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
+        defer mail.close()
+        let profile = mail.profile()
+        scope {
+            let serving = fork { server.serve() }
+            defer serving.cancel()
+            let syncing = fork { keep_accounts_in_sync(profile, []) }
+            defer syncing.cancel()
+            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+            assert wait_until { => (mail.inbox_subjects() ?? "") == "Dinner on Friday" && server.is_idling() }
+            let dinner = mail.conversation_about("Dinner")?
+            let _ = server.take_commands()
+
+            mail.do_it(.OpenConversation(dinner.clone()))?
+            assert wait_until { => server.is_read("first@example.com") && server.is_idling() }
+            let commands = server.take_commands()
+            assert count_starting(commands, "UID STORE") == 1
+            assert count_starting(commands, "LIST") == 0
+
+            mail.do_it(.ArchiveConversation(dinner))?
+            assert wait_until { => server.folders_of("first@example.com") == "Archive" && server.is_idling() }
+            commands = server.take_commands()
+            assert count_starting(commands, "UID MOVE") == 1
+            assert count_starting(commands, "LIST") == 0
+            assert count_starting(commands, "UID SEARCH ALL") == 0
+
+            // Something that is no work for the server doesn't reach it.
+            News.announce_by_person()
+            std.tasks.sleep(std.time.millis(200)) ?? ()
+            assert server.take_commands().is_empty()
+
+            News.ask_for_new_mail(.Some("account"))
+            assert wait_until { => server.is_idling() }
+            assert count_starting(server.take_commands(), "LIST") == 1
+        }
+    }
+}
+
+test "pausing ends the connection at once, and resuming opens another" {
+    provide { ServersComputer } {
+        let server = fakeservers.MailServer.start(false)?
+        defer server.close()
+        let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
+        defer mail.close()
+        let profile = mail.profile()
+        scope {
+            let serving = fork { server.serve() }
+            defer serving.cancel()
+            let syncing = fork { keep_accounts_in_sync(profile, []) }
+            defer syncing.cancel()
+            assert wait_until { => server.is_idling() }
+            pause_syncing(mail.db, "account", true)?
+            News.announce_by_person()
+            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+            std.tasks.sleep(std.time.millis(200)) ?? ()
+            assert mail.inbox_subjects()? == ""
+            pause_syncing(mail.db, "account", false)?
+            News.announce_by_person()
+            assert wait_until { => (mail.inbox_subjects() ?? "") == "Dinner on Friday" }
+        }
+    }
+}
+
+test "a problem shows on the account until it syncs again" {
+    provide { ServersComputer } {
+        with_mail_server(false) { mail, _ =>
+            let profile = mail.profile()
+            Secrets.save("account", "wrong")?
+            scope {
+                let syncing = fork { keep_accounts_in_sync(profile, []) }
+                defer syncing.cancel()
+                let problem = "SELECT sync_problem FROM accounts"
+                assert wait_until { => (mail.db.text(problem, []) ?? "").contains("didn't accept") }
+                Secrets.save("account", fakeservers.MAIL_PASSWORD)?
+                News.ask_for_new_mail(.None)
+                assert wait_until { => (mail.db.text(problem, []) ?? "?") == "" }
+            }
+        }?
+    }
+}

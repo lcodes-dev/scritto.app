@@ -1,7 +1,7 @@
 /// A conversation with one of its emails open. From go/core/conversation.go.
 namespace core
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ConversationScreen {
     pub conversation_id: str
@@ -24,7 +24,7 @@ pub struct ConversationScreen {
     pub outgoing: Vec<OutgoingReply>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct OutgoingReply {
     pub draft_id: str
@@ -35,7 +35,7 @@ pub struct OutgoingReply {
     pub problem: str
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct SuggestedReply {
     pub draft_id: str
@@ -45,7 +45,7 @@ pub struct SuggestedReply {
 }
 
 /// One email of a conversation, as it shows folded.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ConversationMessage {
     pub message_id: str
@@ -64,7 +64,7 @@ pub struct ConversationMessage {
 }
 
 /// One email of a conversation, as it shows open.
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ShownMessage {
     pub message_id: str
@@ -96,7 +96,7 @@ pub struct ShownMessage {
     pub linked_passages: Vec<LinkedPassage>
 }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct MeetingInEmail {
     pub invitation_id: str

@@ -33,6 +33,12 @@ SCRITTO_REFERENCE=/tmp/reference SCRITTO_BLOOD_DEMO=/tmp/demo SCRITTO_BLOOD_NOW=
 
 Then copy `/tmp/demo` to `blood/demo`.
 
+## Types
+
+A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…). `screens` has a type of its own only for
+what `core` can't give as the Go app's JSON yet: the sidebar, the licence, items of GitHub, Jira and Linear, drafts,
+filters and what an action answers. Change those to `core`'s when the pages show real data.
+
 ## Pages
 
 | Page | State |
@@ -43,6 +49,9 @@ Then copy `/tmp/demo` to `blood/demo`.
 | Notes | Matches in light and dark: 0.4 to 1.5% differ. The open note is written in with the text editor |
 | Composer | Matches in light and dark: 0.5 to 1.3% differ |
 | Conversation | Matches in light and dark, but for the email itself (below). The reply box is written in with the text editor. "Link an issue" has two lines for each issue, so long titles no longer overlap |
+| To-do | Matches in light and dark: 0.5 to 1.4% differ |
+| GitHub, Jira and Linear items | Match in light and dark: 0.9 to 2.4% differ. The Go app has no pictures of choosing a Jira step, a saved copy or signing in again |
+| Calendar | Matches in light and dark: 0.6 to 1.9% differ. Opening an event keeps the week where it was: the Go app jumps to midnight, so the pictures scroll there first |
 
 Everywhere: hints on buttons without words are still to come.
 

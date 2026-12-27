@@ -8,7 +8,7 @@ const INVITATION_COLOUR: str = "#2f6bff"
 @derive(Copy, Eq)
 pub enum CalendarSpan { Week, Month }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct CalendarScreen {
     /// "30 Nov – 6 Dec 2026" or "December 2026".
@@ -114,7 +114,7 @@ pub struct CalendarAccountRow { pub calendar_account_id: str, pub user_name: str
 @std.Json(rename_all: "camelCase")
 pub struct CalendarOffer { pub account_id: str, pub email_address: str, pub provider: str }
 
-@derive(std.Json)
+@derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct ComingUpEvent {
     /// Empty for an invitation found in mail.

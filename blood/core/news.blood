@@ -1,0 +1,144 @@
+/// Tells the screens and the sync loops that something changed. From go/core/change_counter.go.
+namespace core
+
+@derive(Copy, Eq)
+pub enum Counted {
+    /// Every change: screens on display should be read again.
+    Changes
+    /// Changes by the person, which can leave work for a sync loop.
+    ChangesByThePerson
+}
+
+pub shareable service News {
+    /// Something changed, such as new mail.
+    fn announce()
+    /// The person changed something, which may have to go to a server.
+    fn announce_by_person()
+    /// How many there have been: the number to give `wait_past`.
+    fn latest(counted: Counted) -> u64
+    /// Waits until there are more than `seen`, at most `longest` nanoseconds or until the task is cancelled. Returns how many there are then.
+    fn wait_past(counted: Counted, seen: u64, longest: u64) -> u64
+
+    /// The person asks for new mail now, of one account or of all. A long sync of a big folder stops for it and gets the inbox first.
+    fn ask_for_new_mail(account: Option<str>)
+    fn new_mail_requests_of(account: str) -> u64
+
+    /// Scritto is talking to the account's server right now, or stopped.
+    fn show_syncing(account: str, is_syncing: bool)
+    fn is_syncing(account: str) -> bool
+}
+
+/// Goes up on every change. Each number has its own flag, set when the next one comes.
+linear struct Counter { number: u64, passed: std.sync.Shared<std.sync.WaitFlag> }
+
+linear struct NewsSoFar {
+    changes: Counter
+    by_person: Counter
+    /// "" for the ones for every account.
+    asked_for_new_mail: Vec<str>
+    syncing: Vec<str>
+}
+
+priv fn new_counter() -> Counter { Counter { number: 0, passed: std.sync.Shared.new(std.sync.WaitFlag.new()) } }
+
+priv fn Counter.increase(mut c: Counter) {
+    c.number += 1
+    let before = std.mem.replace(mut c.passed, std.sync.Shared.new(std.sync.WaitFlag.new()))
+    before.with { flag => flag.notify_all() }
+    before.release()
+}
+
+/// The number, and the flag that says when it is passed.
+priv fn Counter.now(c: Counter) -> (u64, std.sync.Shared<std.sync.WaitFlag>) { (c.number, c.passed.share()) }
+
+priv fn Counter.close(move c: Counter) {
+    let Counter { passed, .. } = move c
+    passed.release()
+}
+
+priv fn no_news_yet() -> std.sync.Mutex<NewsSoFar> {
+    std.sync.Mutex.new(NewsSoFar { changes: new_counter(), by_person: new_counter(), asked_for_new_mail: [], syncing: [] })
+}
+
+priv fn close_news(move news: std.sync.Mutex<NewsSoFar>) {
+    let NewsSoFar { changes, by_person, .. } = std.sync.Mutex.into_inner(move news)
+    changes.close()
+    by_person.close()
+}
+
+pub layer News.Live: News needs { std.sys.Clock } {
+    let news: std.sync.Mutex<NewsSoFar> = no_news_yet()
+    defer close_news(move news)
+
+    fn announce() { news.with { mut n => n.changes.increase() } }
+
+    fn announce_by_person() { news.with { mut n => n.by_person.increase(); n.changes.increase() } }
+
+    fn latest(counted: Counted) -> u64 { news.with { n => if counted == .Changes { n.changes.number } else { n.by_person.number } } }
+
+    fn wait_past(counted: Counted, seen: u64, longest: u64) -> u64 {
+        let end = std.sys.Clock.now() + longest
+        while true {
+            let (number, passed) = news.with { n => if counted == .Changes { n.changes.now() } else { n.by_person.now() } }
+            defer passed.release()
+            let now = std.sys.Clock.now()
+            if number > seen || now >= end { return number }
+            let has_more = passed.with { flag => flag.wait_cancel(.Some(end - now)) }
+            if !has_more { return number }
+        }
+        seen
+    }
+
+    fn ask_for_new_mail(account: Option<str>) {
+        news.with { mut n =>
+            n.asked_for_new_mail.push((account ?? "").clone())
+            n.by_person.increase()
+            n.changes.increase()
+        }
+    }
+
+    fn new_mail_requests_of(account: str) -> u64 { news.with { n => n.asked_for_new_mail.filter({ asked => asked == "" || asked == account }).len() } }
+
+    fn show_syncing(account: str, is_syncing: bool) {
+        news.with { mut n =>
+            n.syncing = n.syncing.filter { one => one != account }
+            if is_syncing { n.syncing.push(account.clone()) }
+            n.changes.increase()
+        }
+    }
+
+    fn is_syncing(account: str) -> bool { news.with { n => n.syncing.contains(account) } }
+}
+
+test "waiting ends with the next change, at its time limit, and when its task is cancelled" {
+    provide { std.sys.Host, std.tasks.PoolTasks, News.Live } {
+        let seen = News.latest(.Changes)
+        assert News.wait_past(.Changes, seen, 1_000_000) == seen
+        News.announce()
+        assert News.wait_past(.Changes, seen, 10_000_000_000) == seen + 1
+        assert News.latest(.ChangesByThePerson) == 0
+        let started = std.sys.Clock.now()
+        scope {
+            let waiting = fork { News.wait_past(.ChangesByThePerson, 0, 60_000_000_000) }
+            let stopped = fork { News.wait_past(.ChangesByThePerson, 9, 60_000_000_000) }
+            std.tasks.sleep(std.time.millis(20)) ?? ()
+            News.announce_by_person()
+            assert waiting.join_ok() == 1
+            stopped.cancel()
+        }
+        assert std.sys.Clock.now() - started < 30_000_000_000
+    }
+}
+
+test "asking one account for new mail leaves the others alone" {
+    provide { std.sys.Host, News.Live } {
+        News.ask_for_new_mail(.Some("work"))
+        News.ask_for_new_mail(.None)
+        assert News.new_mail_requests_of("work") == 2
+        assert News.new_mail_requests_of("home") == 1
+        News.show_syncing("work", true)
+        News.show_syncing("home", true)
+        News.show_syncing("work", false)
+        assert !News.is_syncing("work") && News.is_syncing("home")
+    }
+}

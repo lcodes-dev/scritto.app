@@ -35,7 +35,7 @@ fn new_senders(mut v: ui.View<Msg>, s: State) {
     }
 }
 
-fn waiting_sender(mut v: ui.View<Msg>, look: Look, sender: NewSender) {
+fn waiting_sender(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
     let c = look.colors
     v.row(sender.sender_address, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
         avatar(mut v, "avatar", sender.sender_name, 24.0)
@@ -48,7 +48,7 @@ fn waiting_sender(mut v: ui.View<Msg>, look: Look, sender: NewSender) {
     line(mut v, "line ${sender.sender_address}", c.border)
 }
 
-fn sender_to_decide(mut v: ui.View<Msg>, look: Look, sender: NewSender) {
+fn sender_to_decide(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
     let c = look.colors
     let address = sender.sender_address
     let domain: str = ""

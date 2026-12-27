@@ -7,26 +7,19 @@ fn notes(mut v: ui.View<Msg>, s: State) {
         page_header(mut v, look, "Notes", "${s.notes.note_count}") { mut v =>
             button(mut v, look, "new", "Note", ButtonParts { icon: "add", name: "New note", is_on_page: true }, .StartNote)
         }
-        v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
-            let pane = v.scope_id()
-            let width = column_width(mut v) + 2.0 * OPEN_CARD_REACH
-            v.row("column", ui.Box { justify: .Center, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
-                v.col("list", ui.Box { w: .Fixed { pt: width } }) { mut v =>
-                    beside_open_card(mut v, "filter") { mut v => wide_field(mut v, look, "filter", 15.0, "Filter notes", s.note_filter, .Notes, .CloseMenu) { mut _v => } }
-                    for group in s.notes.groups { note_group(mut v, s, group, pane) }
-                    if s.notes.groups.len() == 0 {
-                        if s.note_filter.value != "" { empty_state(mut v, look, "note", "No note has these words", "") }
-                        else { empty_state(mut v, look, "note", "No notes yet", "Start one with Note, or from an email or an event.") }
-                    }
-                    gap(mut v, "end", 24.0)
-                }
+        list_column(mut v) { mut v, pane =>
+            beside_open_card(mut v, "filter") { mut v => wide_field(mut v, look, "filter", 15.0, "Filter notes", s.note_filter, .Notes, .CloseMenu) { mut _v => } }
+            for group in s.notes.groups { note_group(mut v, s, group, pane) }
+            if s.notes.groups.len() == 0 {
+                if s.note_filter.value != "" { empty_state(mut v, look, "note", "No note has these words", "") }
+                else { empty_state(mut v, look, "note", "No notes yet", "Start one with Note, or from an email or an event.") }
             }
         }
     }
 }
 
 /// A group's title and its notes, on one card above the open note and one below it.
-fn note_group(mut v: ui.View<Msg>, s: State, group: NoteGroup, pane: ui.Id) {
+fn note_group(mut v: ui.View<Msg>, s: State, group: core.NoteGroup, pane: ui.Id) {
     let c = s.look.colors
     let open_id = s.open_note.detail.note_id
     counted_title(mut v, c, group.title, group.rows.len(), c.muted_foreground, "")
@@ -39,7 +32,7 @@ fn note_group(mut v: ui.View<Msg>, s: State, group: NoteGroup, pane: ui.Id) {
     }
 }
 
-fn note_row(mut v: ui.View<Msg>, look: Look, row: NoteRow) {
+fn note_row(mut v: ui.View<Msg>, look: Look, row: core.NoteRow) {
     let c = look.colors
     let style = v.style(row_style(c.card, c.muted, 0.0))
     v.row(row.note_id, ui.Box { min_h: 58.0, gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>

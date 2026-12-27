@@ -1,0 +1,58 @@
+/// One use of `ui.desktop` each time it runs, printed for `run.sh`.
+namespace proofs.desktop
+
+const APP: str = "app.scritto.proof"
+const KEPT_UNDER: str = "Scritto proof"
+
+fn attempt(what: str, rest: [str]) -> str needs { ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Clock } fails { ui.desktop.Error, ui.desktop.CredentialError } {
+    let first = if rest.is_empty() { "" } else { rest[0].clone() }
+    match what {
+        "open" => match ui.desktop.open_files(.{ title: .Some("Attach files"), prompt: .Some("Attach"), directory: .Some("/tmp"), allows_multiple: true, allowed_extensions: rest.to_vec() })? {
+            .Some(paths) => std.text.join(paths, " | ")
+            .None => "closed without choosing"
+        }
+        "save" => ui.desktop.save_file(.{ title: .Some("Save"), default_name: .Some(first.clone()) })?.unwrap_or("closed without choosing")
+        "notify" => {
+            let _ = ui.desktop.Host.start(APP, "")?
+            ui.desktop.notify(.{ title: "Ada <ada@example.com>", subtitle: .Some("Plans & dates"), body: "Is 3 < 4?", identifier: .Some("mail-7") })?
+            wait_for(true, 1)?
+        }
+        "dismiss" => {
+            ui.desktop.notify(.{ title: "Gone soon", body: "", identifier: .Some("mail-8") })?
+            ui.desktop.dismiss_notification("mail-8")?
+            "dismissed"
+        }
+        "badge" => {
+            let _ = ui.desktop.Host.start(APP, "")?
+            ui.desktop.set_dock_badge(.Some(first.clone()))?
+            "set"
+        }
+        "web" => { ui.desktop.open_url(first)?; "opened" }
+        "file" => { ui.desktop.open_file(first)?; "opened" }
+        "reveal" => { ui.desktop.reveal_file(first)?; "shown" }
+        "first" => if ui.desktop.Host.start(APP, first)? { wait_for(false, 3)? } else { "runs already" }
+        "keep" => { ui.desktop.CredentialHost.set(KEPT_UNDER, first, rest[1])?; "kept" }
+        "kept" => std.text.from_utf8_lossy(ui.desktop.CredentialHost.get(KEPT_UNDER, first)?)
+        "forget" => { ui.desktop.CredentialHost.delete(KEPT_UNDER, first)?; "forgotten" }
+        _ => "unknown: $what"
+    }
+}
+
+/// What comes in within three seconds, up to `most`: presses on notifications, or else links.
+fn wait_for(presses: bool, most: u64) -> str needs { ui.desktop.Host, std.sys.Clock } fails { ui.desktop.Error } {
+    let seen: Vec<str> = []
+    for _ in 0..60 {
+        while (if presses { ui.desktop.poll_notification_click()? } else { ui.desktop.Host.poll_opened()? }) is .Some(s) { seen.push("'$s'") }
+        if seen.len() >= most { break }
+        std.sys.Clock.sleep(std.time.millis(50))
+    }
+    std.text.join(seen, " ")
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, ui.desktop.Error, ui.desktop.CredentialError } {
+    provide { std.sys.Host, ui.desktop.Host.Live, ui.desktop.CredentialHost.Live } {
+        let args = std.os.args()
+        std.sys.Stdio.write_out("${attempt(args[0], args[1..])?}\n")?
+        0
+    }
+}

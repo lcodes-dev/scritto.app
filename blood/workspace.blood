@@ -17,6 +17,7 @@ Workspace {
         "mailmessage"
         "native"
         "proofs"
+        "proofs/desktop"
         "proofs/editor"
         "richtext"
         "richtextview"
