@@ -17,6 +17,13 @@ func TestLookalikeDomainsArePointedOut(t *testing.T) {
 		"paypal-security.net looks like paypal.com, but it's a different address.")
 }
 
+func TestAWordThatIsAShortBrandWithoutALetterHasNoHints(t *testing.T) {
+	expectStrings(t, hintsFor("Anna Ferri", "anna@post.example"))
+	expectStrings(t, hintsFor("Anna Ferri", "anna@mail.com"))
+	expectStrings(t, hintsFor("Service", "info@app1e.com"), "app1e.com looks like apple.com, but it's a different address.")
+	expectStrings(t, hintsFor("Service", "info@gmaill.com"), "gmaill.com looks like gmail.com, but it's a different address.")
+}
+
 func TestABrandNameFromAnUnknownDomainIsPointedOut(t *testing.T) {
 	expectStrings(t, hintsFor("Apple Support", "help@support-desk.example"),
 		"The name says Apple, but the email doesn't come from apple.com.")
