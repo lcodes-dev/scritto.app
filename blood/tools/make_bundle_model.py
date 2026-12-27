@@ -157,7 +157,7 @@ def model_file(words):
         key = in_heads(graph.linear(name + ".key", value, WIDTH, inner), [0, 2, 3, 1])
         content = in_heads(graph.linear(name + ".value", value, WIDTH, inner), [0, 2, 1, 3])
         scores = graph.step("Div", graph.step("MatMul", query, key), graph.number(HEAD_WIDTH ** 0.5))
-        shares = graph.step("Softmax", graph.step("Add", scores, mask), axis=-1)
+        shares = graph.step("Softmax", graph.step("Add", scores, mask), axis=3)
         joined = graph.step("Transpose", graph.step("MatMul", shares, content), perm=[0, 2, 1, 3])
         joined = graph.step("Reshape", joined, graph.integers(0, -1, inner))
         attended = graph.linear(name + ".joined", joined, inner, WIDTH)

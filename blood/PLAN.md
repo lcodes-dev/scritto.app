@@ -283,10 +283,6 @@ Not done or not checked:
 
 Different from the Go app on purpose:
 
-- A change that the server can't make, such as moving mail to a folder it doesn't have, is given up after five tries. In
-  the Go app it stops that account's sync for good.
-- A message on the server without any header is skipped. In the Go app it stops the sync.
-- When a Fastmail server has trouble of its own, changes wait. The Go app counts it as a refusal and drops them after five.
 - New mail counts as new for 14 days in seconds; recipients may also be separated by ";"; and an email can't name a
   picture type that ends the HTML attribute it is put in.
 - Remote pictures and the one-click unsubscribe ask as a browser does, and only on the public internet.
@@ -304,10 +300,10 @@ Different from the Go app on purpose:
 
 The bundle model is `core/bundle_model.blood`, with the packages `unigram` (splits text into tokens) and `onnx` (runs the
 model). The model isn't in the repository: `blood/tools/make_bundle_model.py` makes a small one of the same form with random
-weights, which is in `answers/data/bundle_model`, and Blood gives Go's answers with it. With one of the real size, and without
-the Go app's use of all processor cores, a message of 55 tokens takes 110 ms on the cloud machine, where Go takes 540 ms. Still to try:
-the real model's download and guesses, and its speed on a Mac. Go keeps the word list as 32-bit numbers and this keeps it as
-8-bit ones, so it takes about 100 MB of memory instead of 400.
+weights, which is in `answers/data/bundle_model`, and Blood gives Go's answers with it. With the real model, on 43 texts in 12
+languages, the tokens, meanings and bundles are Go's too, and a message of 17 tokens takes 35 ms on the cloud machine, where
+Go takes 210 ms with four processor cores. Still to try on a Mac: the real download by the app itself (the cloud's network only
+lets it through a proxy, so it was tried against a local server) and the speed.
 
 What the window has to provide:
 

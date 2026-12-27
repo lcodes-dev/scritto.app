@@ -13,7 +13,8 @@ struct FastmailSoFar {
     /// The recipients and the email.
     submissions: Vec<(Vec<str>, str)> = []
     refuses_to_send: bool = false
-    is_in_trouble: bool = false
+    /// What it answers instead to calls about emails, with its status.
+    trouble: Option<(u16, str)> = .None
 }
 
 /// Has Inbox, Sent, Trash, Archive, and a Receipts mailbox without a role.
@@ -79,7 +80,6 @@ layer FastmailWeb(server: view Fastmail): http.App {
         let body = std.text.from_utf8_lossy(req.body_bytes())
         if req.header("Authorization") != .Some("Bearer $FASTMAIL_TOKEN") { return http.Response.empty(401) }
         server.mail.with { mut m =>
-            if m.is_in_trouble { return http.Response.empty(503) }
             if path.starts_with("/download/account-1/blob-") {
                 for email in m.emails { if path == "/download/account-1/blob-${email.id}/message.eml" { return http.Response.text(200, email.raw.clone()) } }
                 return http.Response.empty(404)
@@ -90,6 +90,7 @@ layer FastmailWeb(server: view Fastmail): http.App {
                 _ => {
                     let call = json_at(std.json.Value.parse(body) ?? .Null, "methodCalls.0")
                     let method = json_text(call, "0")
+                    if m.trouble is .Some((status, answer)) && method.starts_with("Email/") { return http.Response.text(status, answer.clone()) }
                     "{\"methodResponses\": [[\"$method\", ${m.answer(method, json_at(call, "1")).encode()}, \"0\"]]}"
                 }
             }
@@ -223,15 +224,38 @@ test "Fastmail: reading and archiving in Scritto reach the server, also after it
         let dinner = mail.conversation_about("Dinner")?
         mail.do_it(.MarkConversationRead(dinner.clone()))?
         mail.do_it(.ArchiveConversation(dinner))?
-        server.mail.with { mut m => m.is_in_trouble = true }
-        for _ in 0..6 {
-            let problem = try { mail.sync_fastmail()?; "" } catch { ServerTrouble { text } => text, e => fail e }
-            assert problem == "The mail server answered with an error (503)."
+        // Longer than a change that is refused is tried.
+        for (status, answer, problem) in [
+            (503u16, "", "The mail server answered with an error (503).")
+            (200, r#"{"methodResponses": [["error", {"type": "serverUnavailable"}, "0"]]}"#, "The mail server isn't available right now.")
+        ] {
+            server.mail.with { mut m => m.trouble = .Some((status, answer.clone())) }
+            for _ in 0..6 {
+                let found = try { mail.sync_fastmail()?; "" } catch { ServerTrouble { text } => text, e => fail e }
+                assert found == problem
+            }
         }
-        server.mail.with { mut m => m.is_in_trouble = false }
+        server.mail.with { mut m => m.trouble = .None }
         mail.sync_fastmail()?
         assert server.state_of("dinner@example.com") == "archive read"
         assert mail.inbox_by_subject()? == ""
+    }
+}
+
+test "Fastmail: a refused change and a message without headers don't stop the sync" {
+    let server = Fastmail.new()
+    defer server.close()
+    provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
+        let mail = new_mail_on_fastmail()?
+        defer mail.close()
+        server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+        mail.sync_fastmail()?
+        mail.add_move_nobody_can_make()?
+        server.mail.with { mut m => { let _ = m.store("no headers at all", "inbox", false) } }
+        server.deliver("inbox", "trip@example.com", "Trip to Turin")
+        for _ in 0..5 { mail.sync_fastmail()? }
+        assert mail.inbox_by_subject()? == "Dinner on Friday (unread), Trip to Turin (unread)"
+        assert mail.given_up()? == "The server has no mailbox for nowhere."
     }
 }
 

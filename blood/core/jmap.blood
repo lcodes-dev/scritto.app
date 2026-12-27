@@ -54,7 +54,11 @@ fn JmapClient.call(client: JmapClient, method: str, arguments: Vec<(str, std.jso
     ])
     let answer = json_answer(jmap_answer(client.token, http.ClientRequest.post(client.api_address).with_json_body(body.encode()), [])?)?
     let first = json_at(answer, "methodResponses.0")
-    if json_text(first, "0") == "error" { fail Problem { text: "The server refused $method: ${json_text(first, "1.type")}" } }
+    if json_text(first, "0") == "error" {
+        let kind = json_text(first, "1.type")
+        if kind == "serverUnavailable" { fail ServerTrouble { text: "The mail server isn't available right now." } }
+        fail Problem { text: "The server refused $method: $kind" }
+    }
     json_at(first, "1")
 }
 

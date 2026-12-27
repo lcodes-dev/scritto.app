@@ -214,7 +214,8 @@ fn sum(values: [f32]) -> f32 {
     sum
 }
 
-fn softmax(tensor: Tensor) -> Tensor fails { Unsupported } {
+fn softmax(tensor: Tensor, axis: i64) -> Tensor fails { Unsupported } {
+    if positive_axis(axis, tensor.shape.len()) + 1 != tensor.shape.len() { fail Unsupported { why: "only a softmax over the last dimension is supported" } }
     let values = tensor.floats()?
     let length = tensor.row_length()
     let shares: Vec<f32> = Vec.with_capacity(values.len())
