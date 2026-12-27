@@ -101,8 +101,10 @@ pub fn MailServer.folders_of(server: MailServer, message_id: str) -> str {
 /// The commands asked since the last call.
 pub fn MailServer.take_commands(server: MailServer) -> Vec<str> { server.mail.with { mut m => std.mem.replace(mut m.commands, []) } }
 
-/// Whether a client waits for new mail right now.
-pub fn MailServer.is_idling(server: MailServer) -> bool { server.mail.with { m => m.idling > 0 } }
+/// Whether a client waits for new mail now, and started to since the last `take_commands`.
+pub fn MailServer.is_idling(server: MailServer) -> bool {
+    server.mail.with { m => m.idling > 0 && !m.commands.is_empty() && m.commands[m.commands.len() - 1] == "IDLE" }
+}
 
 /// Answers every connection until the task is cancelled.
 pub fn MailServer.serve(server: MailServer) needs { Serving } {
