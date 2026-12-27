@@ -19,9 +19,8 @@ passed: showing emails with our own renderer.
 - **Use Blood's own encryption and TLS as if they were ready for production.** Lorenzo decided this on 26
   December. Blood itself still says not to.
 - **SQLite stays the C library.** The HTML parser is ported from the Go package Scritto uses.
-- **One gap still decides the port:** desktop integration on Linux, where Blood's `ui.desktop` can't pick files, paste
-  pictures or open links. Showing HTML email is solved by our own renderer, and the rich text editor by our own
-  `richtext`, which still has to be tried on a Mac.
+- **No gap still decides the port.** Showing HTML email is solved by our own renderer, the rich text editor by our own
+  `richtext`, and desktop integration on Linux in our copy of `ui`. The last two still have to be tried on a Mac.
 - **Most work can happen in a Linux cloud session.** The Mac parts are listed below.
 - **The website and licence server (`server/`) stay in Go.** They handle payments and sign-in, and
   porting them gives users nothing.
@@ -124,12 +123,12 @@ and all queries stay as they are.
 | Emoji, and letters of other scripts on Linux | `ui` looked for a missing letter in one other font only | Done in our copy of `ui` (`ui/linux/fallback_linux.c`): any font of the system, with colours and joined emoji. Text written from the right has its words in order, but a line of mixed directions isn't reordered |
 | Old text encodings | Only Windows-1252 | `iconv`, present on Mac and Linux |
 | IMAP, SMTP, email parsing | None | Port ours; replace Go's `net/smtp` |
-| Dropping files on a window | Reserved, not built ([#166](https://github.com/anomalyco/blood/issues/166)) | Patch our copy of `ui` |
+| Dropping files on a window | Reserved, not built ([#166](https://github.com/anomalyco/blood/issues/166)) | Done in our copy of `ui` on Linux; written for the Mac, not tried |
 | Right click | Not delivered ([#168](https://github.com/anomalyco/blood/issues/168)) | Scritto has one such menu, and Settings has the same choices, so leave it out at first |
 | Geist and Newsreader fonts | Ours are variable fonts, whose weights Blood can't set ([#330](https://github.com/anomalyco/blood/issues/330)) | Cut one file per weight |
 | Selecting text in labels | No ([#477](https://github.com/anomalyco/blood/issues/477)) | Accept at first |
-| `mailto:` links from other apps | I found no support | Our own native code |
-| Linux dialogs, notifications, password storage | Every call answers "unsupported" ([#171](https://github.com/anomalyco/blood/issues/171)) | Our own code over D-Bus |
+| `mailto:` links from other apps | I found no support | Done on Linux; written for the Mac, not tried |
+| Linux dialogs, notifications, password storage | Every call answers "unsupported" ([#171](https://github.com/anomalyco/blood/issues/171)) | Done in our copy of `ui.desktop`: see `blood/proofs/desktop/README.md` |
 | Linux screen readers, and input methods on Wayland | No | Accept, and say so in the release notes |
 
 ## Showing emails
@@ -206,8 +205,8 @@ how a new session starts.
 
 **`ui` builds on Linux as a fetched dependency since 0.0.24.** Before that it had to be a member of our own workspace
 ([#229](https://github.com/anomalyco/blood/issues/229)), as `blood/tools/smoke/` still has it. `blood/emailviewer/`
-uses the fetched one, with `allow_ffi: true` and `allow_callbacks: ["blood_ui_live_relayout_cb"]`, after
-`blood pkg lock` and `blood pkg fetch`. A pinned copy in this repository is only needed for the file-drop patch.
+used the fetched one. Now all packages use our copy in `blood/ui`, whose `README.md` says what we changed and how to
+move it to a newer Blood.
 
 **These need a Mac:**
 
@@ -289,9 +288,10 @@ parts stop at 100; and text in Chinese, Japanese and Korean encodings is read by
 
 ### Phase 5: desktop and packaging
 
-- Notifications, `mailto:`, file drop, Dock icon, only one Scritto at a time.
+- Notifications, `mailto:`, file drop, Dock icon, only one Scritto at a time. On Linux these work, but for what
+  `blood/proofs/desktop/README.md` lists; the Mac's have to be tried.
 - `Scritto.app`, signed; on Linux a package that includes `wgpu-native`, since Blood expects users to
-  have it installed ([#180](https://github.com/anomalyco/blood/issues/180)).
+  have it installed ([#180](https://github.com/anomalyco/blood/issues/180)): `blood/packaging/linux/package.sh`.
 - Done when it runs beside the Go app for a while with a test account. Replacing the Go app is a
   separate decision, and should wait for Blood to become stable.
 
