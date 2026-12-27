@@ -135,6 +135,7 @@ fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State
         for ask in std.mem.take(mut s.asks) { do_ask(ask, mut s, chooser, mut attached) }
         if between(mut s, attached, !is_open) { scene.invalidate() }
         if !is_open { return }
+        if std.mem.take(mut s.comes_forward) { let _ = sh.bring_forward() }
         screens.settle(mut s, mut scene, mut sh)
         let kind = scene.step_host_with(s, mut sh, screens.draw)
         if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }

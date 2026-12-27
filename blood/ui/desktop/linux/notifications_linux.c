@@ -26,6 +26,12 @@ static uint32_t find_name(const char *name) {
 }
 
 bool desk_notification_message(DBusMessage *m) {
+    if (dbus_message_is_signal(m, SERVICE, "ActivationToken")) { // comes before the press it is for
+        dbus_uint32_t of = 0;
+        const char *token = "";
+        if (dbus_message_get_args(m, NULL, DBUS_TYPE_UINT32, &of, DBUS_TYPE_STRING, &token, DBUS_TYPE_INVALID)) desk_keep_activation_token(token);
+        return true;
+    }
     bool pressed = dbus_message_is_signal(m, SERVICE, "ActionInvoked");
     if (!pressed && !dbus_message_is_signal(m, SERVICE, "NotificationClosed")) return false;
     DBusMessageIter at;

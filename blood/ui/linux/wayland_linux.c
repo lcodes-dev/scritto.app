@@ -1069,6 +1069,8 @@ static void reg_global(void *d, struct wl_registry *reg, uint32_t name, const ch
         if (s->xdg_base) xdg_wm_base_add_listener(s->xdg_base, &wm_l, s);
     } else if (strcmp(iface, zxdg_decoration_manager_v1_interface.name) == 0 && !s->deco_mgr) {
         s->deco_mgr = wl_registry_bind(reg, name, &zxdg_decoration_manager_v1_interface, 1);
+    } else if (strcmp(iface, xdg_activation_v1_interface.name) == 0 && !s->activation) {
+        s->activation = wl_registry_bind(reg, name, &xdg_activation_v1_interface, 1);
     } else if (strcmp(iface, wp_cursor_shape_manager_v1_interface.name) == 0 && !s->cur_mgr) {
         s->cur_mgr = wl_registry_bind(reg, name, &wp_cursor_shape_manager_v1_interface, 1);
 #if UI_LINUX_HAS_TEXT_INPUT
@@ -1214,6 +1216,7 @@ UI_LINUX_INTERNAL void teardown_wayland(LinuxShell *s) {
     s->active_out = 0;
     s->has_active_out = false;
     if (s->deco_mgr) { zxdg_decoration_manager_v1_destroy(s->deco_mgr); s->deco_mgr = NULL; }
+    if (s->activation) { xdg_activation_v1_destroy(s->activation); s->activation = NULL; }
     if (s->xdg_base) { xdg_wm_base_destroy(s->xdg_base); s->xdg_base = NULL; }
     if (s->wl_comp) { wl_compositor_destroy(s->wl_comp); s->wl_comp = NULL; }
     s->wl_comp_ver = 0u;
@@ -1447,6 +1450,13 @@ UI_LINUX_INTERNAL void wayland_set_title(LinuxShell *s) {
     if (!s || !s->xdg_top) return;
     xdg_toplevel_set_title(s->xdg_top, s->title);
     if (s->wl_dpy && wl_display_flush(s->wl_dpy) < 0 && errno != EAGAIN) shell_die(s);
+}
+
+UI_LINUX_INTERNAL uint64_t wayland_bring_forward(LinuxShell *s, const char *token) {
+    if (!s->activation || !s->wl_surf || !*token) return 0u;
+    xdg_activation_v1_activate(s->activation, token, s->wl_surf);
+    if (s->wl_dpy && wl_display_flush(s->wl_dpy) < 0 && errno != EAGAIN) shell_die(s);
+    return s->dead ? 0u : 1u;
 }
 
 UI_LINUX_INTERNAL uint64_t wayland_toggle_fullscreen(LinuxShell *s) {

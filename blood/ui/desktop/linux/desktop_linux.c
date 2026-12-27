@@ -213,6 +213,11 @@ bool desk_run(const char *program, const char *argument) {
     return true;
 }
 
+extern char blood_ui_activation_token[256] __attribute__((weak));
+void desk_keep_activation_token(const char *token) {
+    if (&blood_ui_activation_token[0]) snprintf(blood_ui_activation_token, 256, "%s", token);
+}
+
 static int32_t open_outside(const uint8_t *what, uint64_t len) {
     char *text = desk_text(what, len, BLOOD_DESKTOP_MAX_INPUT_BYTES);
     if (!text) return BLOOD_DESKTOP_ERR_INVALID_ARG;

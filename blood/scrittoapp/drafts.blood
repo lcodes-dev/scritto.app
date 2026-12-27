@@ -16,7 +16,8 @@ fn Desk.open_draft(d: Desk, id: str, mut s: screens.State) needs { native.Sqlite
 
 /// Another app opened a mail link. The email being written, if there is one, comes back once this one is done.
 fn Desk.open_link(mut d: Desk, link: str, mut s: screens.State) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
-    if link != "" && s.licence.is_licensed && s.sidebar.accounts.len() > 0 { d.write(.Mailto(link.clone()), mut s)? }
+    // A start without a link only asks for the window.
+    if link.starts_with("mailto:") && s.licence.is_licensed && s.sidebar.accounts.len() > 0 { d.write(.Mailto(link.clone()), mut s)? }
 }
 
 /// The draft of the email being written, which a reply only gets now.

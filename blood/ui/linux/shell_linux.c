@@ -1916,6 +1916,20 @@ uint64_t blood_ui_now_ns(void) {
     return ui_host_table_for_each(&g_shells, match_scripted_headless, NULL) ? 0uLL : mono_ns();
 }
 
+// What a Wayland desktop gave the app that asked for the window, such as a browser with a link: only with it may the
+// window come forward. `ui.desktop` puts it here.
+char blood_ui_activation_token[256];
+
+uint64_t blood_ui_bring_forward(uint64_t host) {
+    BORROW_SHELL(s, host);
+    if (!s || s->dead) return 0u;
+    uint64_t asked = 0u;
+    if (s->kind == UI_SURFACE_WAYLAND) asked = wayland_bring_forward(s, blood_ui_activation_token);
+    else if (s->kind == UI_SURFACE_XCB) asked = x11_bring_forward(s);
+    blood_ui_activation_token[0] = '\0';
+    return asked;
+}
+
 uint64_t blood_ui_open(uint64_t w, uint64_t h, const uint8_t *title, uint64_t title_len, uint64_t kind) {
     return blood_linux_open_kind(w, h, title, title_len, kind);
 }
@@ -2616,6 +2630,8 @@ uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible) { return blood_li
 uint64_t blood_ui_set_title(uint64_t host, const uint8_t *title, uint64_t title_len) {
     (void)host; (void)title; (void)title_len; errno = ENOSYS; return 0u;
 }
+char blood_ui_activation_token[256];
+uint64_t blood_ui_bring_forward(uint64_t host) { (void)host; errno = ENOSYS; return 0u; }
 uint64_t blood_ui_set_theme(uint64_t host, uint64_t light) {
     (void)host; (void)light; errno = ENOSYS; return 0u;
 }

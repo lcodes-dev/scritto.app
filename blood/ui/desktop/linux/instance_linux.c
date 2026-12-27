@@ -17,6 +17,25 @@ static void path_of_id(char *out, size_t cap) {
     for (char *p = out; *p; p++) if (*p == '.') *p = '/';
 }
 
+// The options of the call are its last argument, with the token among them.
+static void keep_token_of(DBusMessage *m) {
+    DBusMessageIter at, options, option, value;
+    if (!dbus_message_iter_init(m, &at)) return;
+    while (dbus_message_iter_has_next(&at)) dbus_message_iter_next(&at);
+    if (dbus_message_iter_get_arg_type(&at) != DBUS_TYPE_ARRAY || dbus_message_iter_get_element_type(&at) != DBUS_TYPE_DICT_ENTRY) return;
+    for (dbus_message_iter_recurse(&at, &options); dbus_message_iter_get_arg_type(&options) == DBUS_TYPE_DICT_ENTRY; dbus_message_iter_next(&options)) {
+        const char *name = "", *token = "";
+        dbus_message_iter_recurse(&options, &option);
+        if (dbus_message_iter_get_arg_type(&option) != DBUS_TYPE_STRING) return;
+        dbus_message_iter_get_basic(&option, &name);
+        dbus_message_iter_next(&option);
+        dbus_message_iter_recurse(&option, &value);
+        if (strcmp(name, "activation-token") != 0 || dbus_message_iter_get_arg_type(&value) != DBUS_TYPE_STRING) continue;
+        dbus_message_iter_get_basic(&value, &token);
+        desk_keep_activation_token(token);
+    }
+}
+
 bool desk_instance_message(DBusConnection *bus, DBusMessage *m) {
     bool opens = dbus_message_is_method_call(m, APPLICATION, "Open");
     if (!opens && !dbus_message_is_method_call(m, APPLICATION, "Activate")) return false;
@@ -26,6 +45,7 @@ bool desk_instance_message(DBusConnection *bus, DBusMessage *m) {
     for (int i = 0; i < count; i++) if (*links[i]) desk_queue_push(&g_opened, links[i]);
     if (count == 0) desk_queue_push(&g_opened, "-");
     if (links) dbus_free_string_array(links);
+    keep_token_of(m);
     DBusMessage *answer = dbus_message_new_method_return(m);
     if (answer) {
         dbus_connection_send(bus, answer, NULL);
@@ -48,6 +68,8 @@ static bool give_to_first(DBusConnection *bus, const char *link) {
         dbus_message_iter_close_container(&at, &links);
     }
     desk_open_options(&at, &details);
+    const char *token = getenv("XDG_ACTIVATION_TOKEN");
+    if (token) desk_option_text(&details, "activation-token", token);
     dbus_message_iter_close_container(&at, &details);
     DBusMessage *answer = desk_call(bus, call, SOON_MS);
     if (answer) dbus_message_unref(answer);

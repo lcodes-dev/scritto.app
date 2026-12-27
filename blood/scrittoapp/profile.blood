@@ -70,10 +70,12 @@ fn between_frames(mut desk: Desk, mut s: screens.State, office: Office, files: [
     for (name, data) in files { desk.try_to(.Attach { name: name.clone(), data: data.clone() }, mut s) }
     while (ui.desktop.Host.poll_opened() catch { _ => .None }) is .Some(link) {
         desk.try_to(.OpenLink(link), mut s)
+        s.comes_forward = true
         any = true
     }
     while (ui.desktop.poll_notification_click() catch { _ => .None }) is .Some(opens) {
         desk.try_to(.OpenNotification(opens), mut s)
+        s.comes_forward = true
         any = true
     }
     while office.answers.try_recv() is .Ok(answer) {

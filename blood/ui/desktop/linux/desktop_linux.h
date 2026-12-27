@@ -42,6 +42,8 @@ DBusConnection *desk_lock_app(void);
 void            desk_unlock_app(void);
 bool            desk_notification_message(DBusMessage *m); // whether it was one of theirs
 bool            desk_instance_message(DBusConnection *bus, DBusMessage *m);
+// Keeps what a Wayland desktop gives for bringing the window forward, for `blood_ui_bring_forward` in ui.
+void            desk_keep_activation_token(const char *token);
 // The app's id, such as "app.scritto.blood", once it has started; before that "".
 const char     *desk_app_id(void);
 

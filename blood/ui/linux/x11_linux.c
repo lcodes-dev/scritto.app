@@ -1828,6 +1828,23 @@ UI_LINUX_INTERNAL void x11_set_title(LinuxShell *s) {
     xcb_flush(s->xcb);
 }
 
+UI_LINUX_INTERNAL uint64_t x11_bring_forward(LinuxShell *s) {
+    if (!s->xcb || !s->xwin) return 0u;
+    xcb_atom_t active = intern(s->xcb, "_NET_ACTIVE_WINDOW");
+    if (active == XCB_ATOM_NONE) return 0u;
+    xcb_client_message_event_t cm;
+    memset(&cm, 0, sizeof(cm));
+    cm.response_type = XCB_CLIENT_MESSAGE;
+    cm.format = 32;
+    cm.window = s->xwin;
+    cm.type = active;
+    cm.data.data32[0] = 2u; // the person asked for it, elsewhere than in the window
+    xcb_map_window(s->xcb, s->xwin); // it may be minimized
+    xcb_send_event(s->xcb, 0, s->xroot, XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY, (const char *)&cm);
+    xcb_flush(s->xcb);
+    return 1u;
+}
+
 UI_LINUX_INTERNAL uint64_t x11_toggle_fullscreen(LinuxShell *s) {
     if (!s->xcb) return 0;
     // _NET_WM_STATE_TOGGLE (2) of the fullscreen state, sent to the root as the EWMH asks.

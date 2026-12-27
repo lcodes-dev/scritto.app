@@ -2776,6 +2776,17 @@ uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible) {
     return 1;
 }
 
+uint64_t blood_ui_bring_forward(uint64_t host) {
+    BORROW_SHELL(s, host);
+    if (!s || s->headless || !s->window) return 0;
+    @autoreleasepool {
+        [NSApp activateIgnoringOtherApps:YES];
+        [s->window deminiaturize:nil];
+        [s->window makeKeyAndOrderFront:nil];
+    }
+    return 1;
+}
+
 uint64_t blood_ui_set_title(uint64_t host, const uint8_t *title, uint64_t title_len) {
     BORROW_SHELL(s, host);
     if (!s || (title_len > 0uLL && !title)) return 0;

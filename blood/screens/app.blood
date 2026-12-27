@@ -108,6 +108,8 @@ pub struct State {
     pub discarded: Vec<str> = []
     /// Emails that a notification took the place of, which the sidebar keeps.
     pub set_aside: Vec<SetAside> = []
+    /// Whether another app or a notification asked for something in the window, which should come forward.
+    pub comes_forward: bool = false
     /// Whether the end of the list of mail shows, while there is more to read.
     pub wants_more_rows: bool = false
     /// Emails that don't show any more, whose pictures are to be released.
