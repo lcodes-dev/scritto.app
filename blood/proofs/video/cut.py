@@ -1,7 +1,7 @@
-"""Puts a take on a backdrop, with captions, a drawn pointer and close-ups.
+"""Puts a take on a backdrop, with headings, a drawn pointer, close-ups and the measured time of each action.
 
 Usage: cut.py TAKE OUT.mp4, or cut.py TAKE --stills FOLDER SECONDS... to look at single frames first. TAKE is what take.py wrote.
-The names of moments are the marks in scenes.py.
+The names of moments are the marks in scenes.py. The times are those of times.json, which times.py writes.
 """
 import json
 import pathlib
@@ -16,31 +16,39 @@ FPS = 60
 TAKE_SIZE = 2400, 1350  # 2 pixels for each point
 POINTS = 1200, 675
 OUT_W, OUT_H = 1920, 1080
-WINDOW_W, WINDOW_H, WINDOW_X, WINDOW_Y = 1520, 855, 200, 178
+WINDOW_W, WINDOW_H, WINDOW_X, WINDOW_Y = 1520, 855, 200, 138
 SHADOW_ROOM = 120
-CREAM = 253, 246, 234
-CLAY = 198, 106, 72
-THEME_BACKDROPS = [(79, 122, 94), (62, 97, 166), (178, 78, 48), (120, 90, 178), (52, 42, 34)]
-CAPTIONS = [  # moment, seconds after it, words
-    ("overview", -0.33, "Everything that needs you today, in one place"), ("senders", 0.1, "New senders wait until you let them in"),
-    ("mail", 0.1, "Turn a sentence into a to-do"), ("reply", 0.1, "Reply in place, with time to undo"),
-    ("capture", 0.1, "Type it, and it's on your calendar"), ("work", 0.7, "GitHub, Linear and Todoist, next to your mail"),
-    ("search", 0.1, "Search every email, even offline"), ("settings", 0.1, "Six themes to make it yours"),
+CREAM, GREY, AMBER = (247, 241, 231), (168, 158, 147), (242, 169, 97)
+BACKDROP = 33, 29, 27
+HEADINGS = [  # moment, heading, line under it. It shows from the first action after the moment.
+    ("overview", "Overview", "Mail, to-dos, GitHub, Jira and calendar, read from SQLite"),
+    ("github", "GitHub", "Review, comment and merge a pull request"),
+    ("jira", "Jira", "Read an issue and complete it"),
+    ("thread", "Threads", "Each email keeps its issues, to-dos, events and notes"),
+    ("note", "Notes", "Linked back to the email and the call"),
+    ("todos", "To-dos", "Yours and those from GitHub and Jira, in one list"),
+    ("search", "Search", "Full text, on this computer"),
+    ("settings", "Themes", "Blood light, Blood dark, then Sage"),
 ]
+FOOTNOTE = "App time per action: input, database and layout, measured at full speed. Drawing, here on a processor without a GPU, isn't counted. GitHub and Jira are local test servers."
 WHOLE_WINDOW = 600, 337.5, 1
 CAMERA = [  # moment, seconds after it, the middle in points, how close
-    ("overview", 1.2, (470, 225, 1.32)), ("senders", 0.45, (710, 235, 1.3)), ("mail", 0, WHOLE_WINDOW), ("mail", 1.75, (738, 260, 1.3)),
-    ("reply", 0.5, (710, 415, 1.3)), ("capture", -0.1, (600, 240, 1.35)), ("calendar", -0.1, WHOLE_WINDOW), ("calendar", 1.1, (900, 340, 1.2)),
-    ("work", -0.1, WHOLE_WINDOW), ("work items", 0.55, (715, 270, 1.25)), ("search", 0, (600, 255, 1.35)), ("found", -1.25, (710, 281, 1.2)),
-    ("settings", -0.1, WHOLE_WINDOW),
+    ("github", 0.9, (715, 300, 1.2)), ("github", 5.9, WHOLE_WINDOW), ("jira", 0.8, (715, 250, 1.2)), ("jira", 2.4, WHOLE_WINDOW),
+    ("thread", 1.0, (720, 230, 1.3)), ("note", 0.75, (710, 400, 1.2)), ("todos", -0.1, WHOLE_WINDOW), ("search", 0, (600, 300, 1.2)), ("found", -1.25, WHOLE_WINDOW),
 ]
-INTRO, OUTRO, CROSSFADE = int(1.9 * FPS), 3 * FPS, 16
+FIRST_LINES = ["Written in Blood, with Blood's own interface library", "20,000 emails in SQLite  ·  4 processor cores  ·  no GPU"]
+LAST_LINES = [  # number, what it is
+    ("{Scroll the overview} ms", "slowest step while scrolling the overview"), ("{slowest} ms", "slowest action in this video"),
+    ("0.22 s", "from start to the first frame, 20,000 emails"), ("12 MB", "program, one file without its fonts"),
+]
+INTRO, OUTRO, CROSSFADE = int(1.9 * FPS), int(4.5 * FPS), 16
 HERE = pathlib.Path(__file__).resolve().parent
-FONTS, ICON = HERE / "../../fonts", HERE / "../../../brand/icon-paper.png"
+FONTS = HERE / "../../fonts"
 
 take = sys.argv[1]
 recorded = json.loads(pathlib.Path(f"{take}.json").read_text())
 marks, track, presses = recorded["marks"], recorded["track"], recorded["presses"]
+times_measured = json.loads((HERE / "times.json").read_text())
 
 # The way through the settings is left out: from the press on Settings to just before the first theme.
 cut_from = next(n for n in presses if n >= marks["settings"]) + 3
@@ -84,20 +92,40 @@ def font(name, size):
     return ImageFont.truetype(str(FONTS / f"{name}.ttf"), size)
 
 
-def centred(lines, height):
-    """Lines of (words, font, top) in cream."""
+def written(height, words):
+    """A picture as wide as the video with (words, font, color, x, top, anchor)."""
     picture = Image.new("RGBA", (OUT_W, height), CREAM + (0,))
     draw = ImageDraw.Draw(picture)
-    for words, face, top in lines:
-        draw.text((OUT_W / 2, top), words, font=face, fill=CREAM + (255,), anchor="ma")
+    for text, face, color, x, top, anchor in words:
+        draw.text((x, top), text, font=face, fill=color + (255,), anchor=anchor)
     return picture
 
 
-def title_card(icon_size, top, lines):
-    card = centred([(words, face, top + icon_size + 6 + below) for words, face, below in lines], OUT_H)
-    icon = Image.open(ICON).convert("RGBA").resize((icon_size, icon_size), Image.LANCZOS)
-    card.paste(icon, ((OUT_W - icon_size) // 2, top), icon.getchannel("A"))
+def heading_picture(heading, line):
+    return np.asarray(written(120, [(heading, HEADING, CREAM, WINDOW_X, 0, "la"), (line, SMALL, GREY, WINDOW_X, 54, "la")]))
+
+
+def action_picture(name):
+    right = WINDOW_X + WINDOW_W
+    return np.asarray(written(120, [(f"{times_measured[name]} ms", NUMBER, AMBER, right, 0, "ra"), (name, SMALL, GREY, right, 54, "ra")]))
+
+
+def first_card():
+    middle = OUT_W / 2
+    card = written(OUT_H, [("Scritto", BIG, CREAM, middle, 250, "ma")] + [(line, MIDDLE, GREY, middle, 440 + 54 * i, "ma") for i, line in enumerate(FIRST_LINES)])
     return np.asarray(card)
+
+
+def last_card():
+    numbers = {**times_measured, "slowest": max(times_measured.values())}
+    words = []
+    for i, (number, meaning) in enumerate(LAST_LINES):
+        words += [(number.format_map(numbers), BIG_NUMBER, AMBER, 760, 210 + 130 * i, "rs"), (meaning, MIDDLE, CREAM, 810, 210 + 130 * i, "ls")]
+    words += [(line, SMALL, GREY, OUT_W / 2, 770 + 42 * i, "ma") for i, line in enumerate([
+        "App time: input, database and layout. Drawing isn't counted, since this computer draws without a GPU.",
+        "Release build on Linux, 4 cores of an Intel Xeon at 2.6 GHz. Made-up mail, local test servers for GitHub and Jira.",
+        "Filmed with a slowed clock to catch every frame, played at normal speed. Blood 0.0.24."])]
+    return np.asarray(written(OUT_H, words))
 
 
 def window_shape():
@@ -128,15 +156,16 @@ def pointer_picture():
 
 
 SHAPE, SHADOW, POINTER = window_shape(), window_shadow(), pointer_picture()
-BIG, MIDDLE, CAPTION, SMALL = font("Newsreader-SemiBold", 150), font("Newsreader-SemiBold", 50), font("Newsreader-SemiBold", 62), font("Geist-Medium", 34)
-FIRST_CARD = title_card(190, 64, [("Scritto", BIG, 0), ("Mail, to-dos, calendar and notes in one calm app", MIDDLE, 196)])
-LAST_CARD = title_card(230, 205, [("Scritto", BIG, 0), ("Mail, to-dos, calendar and notes, on your computer", MIDDLE, 200), ("scritto.app", SMALL, 288)])
-captions = [(moment(name, after), np.asarray(centred([(words, CAPTION, 0)], 110))) for name, after, words in CAPTIONS]
-caption_ends = [start for start, _ in captions[1:]] + [outro_from + 4]
+BIG, HEADING, NUMBER, BIG_NUMBER = font("Newsreader-SemiBold", 150), font("Geist-SemiBold", 42), font("Geist-SemiBold", 42), font("Geist-SemiBold", 76)
+MIDDLE, SMALL, TINY = font("Geist-Regular", 36), font("Geist-Regular", 27), font("Geist-Regular", 20)
+FIRST_CARD, LAST_CARD = first_card(), last_card()
+FOOTER = np.asarray(written(40, [(FOOTNOTE, TINY, GREY, OUT_W / 2, 0, "ma")]))
+acted_at = presses + [n for _, n in recorded["actions"]]
+headings = [(moment(name, -0.33) if name == "overview" else shown_at(min(n for n in acted_at if n >= marks[name])), heading_picture(heading, line)) for name, heading, line in HEADINGS]
+# An action's time shows from its press until the next one's.
+actions = [(shown_at(n), action_picture(name)) for name, n in recorded["actions"]]
 camera_moves = [(moment(name, after), place) for name, after, place in CAMERA]
 shown_presses = [(shown_at(n), track[n]) for n in presses if not cut_from <= n < cut_to]
-theme_presses = [n for n in presses if n >= marks["themes"]]
-backdrops = [(shown_at(n) + 4, color) for n, color in zip(theme_presses, THEME_BACKDROPS)] + [(outro_from, CLAY)]
 
 
 # What is drawn for each frame.
@@ -150,13 +179,6 @@ def lay(frame, picture, y, strength):
     part, under = picture[top - y:bottom - y], frame[top:bottom]
     opacity = three(cv2.convertScaleAbs(part[..., 3], alpha=strength))
     under[:] = cv2.add(times(part[..., :3].copy(), opacity), times(under, 255 - opacity))
-
-
-def backdrop(i):
-    color = np.array(CLAY, float)
-    for start, following in backdrops:
-        color = mixed(color, np.array(following, float), eased((i - start) / 22))
-    return color.round()
 
 
 def camera(i):
@@ -209,7 +231,7 @@ def draw_window(i, picture):
 
 def compose(i, picture):
     frame = np.empty((OUT_H, OUT_W, 3), np.uint8)
-    frame[:] = backdrop(i)
+    frame[:] = BACKDROP
     since_intro, since_outro = i - INTRO + 50, i - outro_from
     lay(frame, FIRST_CARD, -60 * eased(since_intro / 40), 1 - eased(since_intro / 28))
     lay(frame, LAST_CARD, 40 * (1 - eased((since_outro - 34) / 45)), eased((since_outro - 34) / 40))
@@ -224,10 +246,10 @@ def compose(i, picture):
         shape, under = three(SHAPE[:seen]), frame[top:top + seen, WINDOW_X:WINDOW_X + WINDOW_W]
         under[:] = cv2.add(times(draw_window(i, picture)[:seen], shape), times(under, 255 - shape))
 
-    for (start, words), end in zip(captions, caption_ends):
-        if start <= i < end + 16:
-            comes, goes = eased((i - start - 8) / 18), eased((i - end) / 12)
-            lay(frame, words, 76 - 14 * comes - 10 * goes, min(comes, 1 - goes))
+    lay(frame, FOOTER, 1022, eased(since_intro / 62) - eased(since_outro / 20))
+    for pictures in headings, actions:
+        for (start, words), end in zip(pictures, [start for start, _ in pictures[1:]] + [outro_from]):
+            lay(frame, words, 34, min(eased((i - start - 5) / 6), 1 - eased((i - end) / 5)))
     return frame
 
 

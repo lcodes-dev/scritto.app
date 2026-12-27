@@ -1,65 +1,53 @@
-# Run by take.py. Nora's Tuesday morning, from the overview to a new theme.
+# Run by take.py. Nora's Tuesday morning: the overview, GitHub, Jira, a conversation with all that belongs to it, search and themes.
 
 mark("overview")
-wait(1.7)
-move(560, 357, 0.9, after=0.25)
-move(560, 303, 0.4, after=0.2)
-
-mark("senders")
-click(430, 195, 0.6, after=0.9)  # Hana Kimura
-click(1045, 305, 0.8, after=0.9)  # Allow
-click(968, 287, 0.6, after=1.1)  # Block
-
-mark("mail")
-click(70, 116, 0.7, after=0.45)  # Overview
-click(430, 195, after=0.7)  # Maya's email
-wheel(5)
+wait(1.2)
+move(560, 480, 0.8, after=0.1)
+act("Scroll the overview")
+wheel(18, 0.035)
 wait(0.5)
-drag(334, 415, 597, 0.9)  # "Please send me the final price list by Friday"
-click(1115, 27, 0.7, after=0.45)  # Add
-click(960, 129, 0.5, after=0.6)  # To-do
-key("Return")
-wait(1.3)
+wheel(-18, 0.03)
+wait(0.4)
 
-mark("reply")
-move(700, 560, 0.4, after=0)
-wheel(6)
+mark("github")
+click(430, 519, 0.5, after=1.0, does="Open a pull request")
+move(700, 420, 0.4, after=0)
+wheel(8, 0.04)
 wait(0.3)
-click(1063, 577, 0.5, after=0.8)  # Reply
-write("Hi Maya, the 26th is perfect!\nThe price list is on its way.", 22)
-wait(0.35)
-click(1070, 635, 0.6, after=1.5)  # Send
+click(640, 571, 0.4, after=0.3)
+act("Type a comment")
+write("Tested on my phone. Merging.", 20)
+click(985, 571, 0.5, after=1.0, does="Send the comment to GitHub")
+click(1115, 27, 0.6, after=0.6)
+click(1137, 235, 0.5, after=1.5, does="Merge the pull request")
 
-mark("capture")
-key("k", with_control=True)
-wait(0.25)
-write("Visit Hana's bakery Thursday 15:00", 19)
-wait(0.6)
-key("Tab")  # An event instead of a to-do
-wait(0.45)
-key("Return")
-wait(0.35)
+mark("jira")
+click(430, 510, 0.6, after=1.5, does="Open a Jira issue")
+click(1125, 27, 0.7, after=1.4, does="Complete it in Jira")
 
-mark("calendar")
-click(70, 218, 0.6, after=0.6)
-move(858, 520, 0.8, after=1.3)
+mark("thread")
+click(430, 303, 0.7, after=1.2, does="Open the conversation")
+move(560, 189, 0.6, after=0.2)
+click(761, 157, 0.7, after=1.0, does="Tick off a to-do")
 
-mark("work")
-click(70, 184, 0.7, after=0.4)  # To-do
+mark("note")
+click(576, 189, 0.6, after=1.2, does="Open the linked note")
+click(345, 551, 0.6, after=0.8, does="Tick off a line of the note")
+
+mark("todos")
+click(70, 184, 0.7, after=0.7, does="Open the to-dos")
 move(640, 420, 0.5, after=0)
-wheel(18, 0.04)
-wait(0.5)
-mark("work items")
-click(520, 420, 0.5, after=1.0)  # The pull request
-wheel(4)
-wait(0.9)
+act("Scroll the to-dos")
+wheel(18, 0.035)
+wait(0.6)
 
 mark("search")
 key("k", with_control=True)
-wait(0.25)
-write("lisbon", 11)
-wait(0.9)
-click(500, 376, 0.6, after=1.3)  # Leo's email
+wait(0.2)
+act("Search 20,000 emails")
+write("lisbon", 12)
+wait(1.2)
+click(500, 376, 0.6, after=1.3, does="Open an email from the search")
 mark("found")
 
 mark("settings")
@@ -69,9 +57,13 @@ wheel(70, 0.01)
 wait(0.8)
 
 mark("themes")
-click(980, 284, 0.5, after=0.55)  # Sage
-click(450, 413, 0.5, after=0.55)  # Harbour
-click(710, 413, 0.35, after=0.55)  # Clay
-click(980, 413, 0.35, after=0.55)  # Lilac
-click(710, 284, 0.45, after=0.6)  # Night
-click(70, 116, 0.7, after=1.6)  # Overview
+click(807, 405, 0.6, after=1.7, does="Change to Blood light")
+click(70, 116, 0.6, after=0.8, does="Open the overview in Blood light")
+click(277, 357, 0.6, after=1.6, does="Finish an overdue to-do")
+click(70, 613, 0.6, after=0.5)
+click(1000, 405, 0.6, after=1.5, does="Change to Blood dark")
+click(70, 116, 0.6, after=1.1, does="Open the overview in Blood dark")
+click(430, 303, 0.5, after=1.4, does="Open the conversation again")
+click(70, 613, 0.6, after=0.5)
+click(807, 260, 0.6, after=0.9, does="Change to Sage")
+click(70, 116, 0.6, after=1.8, does="Open the overview in Sage")
