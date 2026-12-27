@@ -1,0 +1,144 @@
+/// Signing in in the browser. From the browser and connection sign-in tests of go/core.
+namespace core
+
+/// A person who signs in as soon as the page opens. Their browser comes back with the code.
+priv layer PersonSignsIn: SignInPages needs { std.sys.Net } {
+    fn show(address: str, user_code: str) {
+        if user_code != "" { return }
+        let query = try { std.text.split_once(address, "?")?.after.clone() } catch { _ => "" }
+        let redirect = std.url.parse(query_value(query, "redirect_uri")) ?? return
+        come_back(redirect.port ?? 0, "GET ${redirect.path}?code=the-code&state=${query_value(query, "state")} HTTP/1.1\r\n\r\n") ?? ()
+    }
+}
+
+priv fn come_back(port: u16, request: str) needs { std.sys.Net } fails { std.sys.IoError } {
+    let browser = std.sys.Net.connect(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, port), .None)?
+    defer std.sys.Net.close_quiet(move browser)
+    std.sys.Net.send(browser, std.bytes.of_str(request))?
+}
+
+priv fn test_provider() -> BrowserProvider { BrowserProvider { client_id: "client", ..google_sign_in("https://mail.google.com/", "read your email") } }
+
+/// "header.{claims}.signature"
+priv fn id_token(claims: str) -> str { "header.${std.enc.base64_str(std.bytes.of_str(claims), .UrlNoPad)}.signature" }
+
+test "a Gmail account signs in in the browser, once and again" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, Ids.Live, Secrets.InMemory, NewTokenEachTime, PersonSignsIn } {
+        let db = new_test_database()?
+        defer db.close()
+        let tokens = r#"{"access_token": "access", "refresh_token": "refresh", "scope": "openid https://mail.google.com/", "id_token": "TOKEN"}"#
+        let answers = recorded([("/token", tokens.replace("TOKEN", id_token(r#"{"email": "anna@example.com"}"#)))])
+        for _ in 0..2 {
+            provide { RecordedServer(answers), http.Call.Loopback } {
+                let signed_in = test_provider().sign_in("", "calendar")?
+                assert !signed_in.has_calendar
+                keep_signed_in_account(db, "gmail", signed_in)?
+            }
+            let accounts = accounts_to_sync(db)?
+            assert accounts.len() == 1
+            assert read_mail_server(db, accounts[0])?.imap_host == "imap.gmail.com"
+            assert Secrets.read(accounts[0])? == "refresh"
+            archive_account(db, accounts[0])?
+        }
+    }
+}
+
+test "a build without client ids can't sign in in the browser" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, Ids.Live, Secrets.InMemory, NewTokenEachTime, PersonSignsIn, News.Live, TestCalendars, RecordedServer("{}"), http.Call.Loopback } {
+        let db = new_test_database()?
+        defer db.close()
+        for (provider, wanted) in [("gmail", "Google sign-in isn't available in this build of Scritto yet."), ("icloud", "icloud doesn't sign in in the browser.")] {
+            let problem = try { sign_in_in_browser(db, provider, "", false, thursday_morning())?; "" } catch { Problem { text } => text, _ => ? }
+            assert problem == wanted
+        }
+    }
+}
+
+test "a sign-in without the mail permission is refused" {
+    assert (try test_provider().check_scope(json_object([("scope", "openid https://www.googleapis.com/auth/userinfo.email")]))) is .Err(_)
+    assert (try test_provider().check_scope(json_object([("scope", "openid https://mail.google.com/")]))) is .Ok(_)
+    assert (try test_provider().check_scope(.Null)) is .Ok(_)
+}
+
+test "a refusal says why in one line" {
+    assert refusal_reason(json_object([("error", "invalid_grant"), ("error_description", "AADSTS70000: The grant expired.\r\nTrace ID: 1")])) == "AADSTS70000: The grant expired."
+    assert refusal_reason(json_object([("error", "invalid_client")])) == "invalid_client"
+    assert refusal_reason(.Null) == "no reason given"
+}
+
+test "the code is taken from the redirect only when its state matches" {
+    assert code_in("state=abc&code=4%2F0Ab&scope=email", "abc")? == "4/0Ab"
+    assert (try code_in("state=abc&code=4%2F0Ab", "other")) is .Err(_)
+    assert (try code_in("error=access_denied&state=abc", "abc")) is .Err(_)
+    assert !is_redirect("")
+}
+
+test "a connection that sends nothing, or asks for an icon, doesn't hold up the sign-in" {
+    provide { std.sys.Host } {
+        let (listener, port) = fakeservers.listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let silent = std.sys.Net.connect(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, port), .None)?
+        defer std.sys.Net.close_quiet(move silent)
+        come_back(port, "GET /favicon.ico HTTP/1.1\r\n\r\n")?
+        come_back(port, "GET /?code=1&state=2 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")?
+        assert next_redirect(listener, "You're signed in") == "code=1&state=2"
+    }
+}
+
+test "an access token is used until a minute before it ends" {
+    provide { std.sys.Host, Secrets.InMemory, http.Client.Stub(.empty()), AccessTokens.Live } {
+        Secrets.save("account", "refresh-1")?
+        http.ClientStubCtrl.on_post("/token", 200, r#"{"access_token": "token-1", "refresh_token": "refresh-2", "expires_in": 3600}"#)
+        assert AccessTokens.fresh("account", "gmail")? == "token-1"
+        assert Secrets.read("account")? == "refresh-2"
+        assert AccessTokens.fresh("account", "gmail")? == "token-1"
+        assert http.ClientStubCtrl.request_count() == 1
+        AccessTokens.forget("account")
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_post("/token", 200, r#"{"access_token": "token-2", "expires_in": 50}"#)
+        assert AccessTokens.fresh("account", "gmail")? == "token-2"
+        assert AccessTokens.fresh("account", "gmail")? == "token-2"
+        assert http.ClientStubCtrl.request_count() == 3
+    }
+}
+
+test "Linear signs in in the browser, and its tokens are kept" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live, PersonSignsIn } {
+        let db = new_test_database()?
+        defer db.close()
+        let answers = recorded([("/oauth/token", r#"{"access_token": "access", "refresh_token": "refresh", "expires_in": 86399}"#), one_open_item("linear")])
+        provide { RecordedServer(answers), http.Call.Loopback } {
+            sign_in_to_service(db, "linear", .None, thursday_morning())?
+            assert open_todos(db)? == ["Fix rounding"]
+            assert can_write_with("linear", connection_id(db)?)
+            assert RequestLog.requests().contains("Bearer access")
+        }
+        provide { RecordedServer(recorded([("/oauth/token", r#"{"error": "invalid_grant"}"#)])), http.Call.Loopback } {
+            let problem = try { sign_in_to_service(db, "linear", .None, thursday_morning())?; "" } catch { Problem { text } => text, _ => ? }
+            assert problem == "Linear didn't accept the sign-in (invalid_grant)."
+        }
+    }
+}
+
+test "GitHub is asked again until the person typed the code" {
+    provide { std.sys.Host, std.tasks.PoolTasks, PersonSignsIn } {
+        let answers = r#"{"/login/device/code": [{"status": 200, "body": "{\"device_code\": \"d\", \"user_code\": \"ABCD\", \"verification_uri\": \"https://github.com/login/device\", \"interval\": 5, \"expires_in\": 900}"}],
+            "/login/oauth/access_token": [{"status": 200, "body": "{\"error\": \"authorization_pending\"}"}, {"status": 200, "body": "{\"access_token\": \"ghu_1\"}"}]}"#
+        provide { RecordedServer(answers), http.Call.Loopback } { assert tokens_from_sign_in("github")?.access_token == "ghu_1" }
+    }
+}
+
+priv fn renew_as_a_task(connection: Connection) needs { http.Client, Secrets, TokenRenewals, std.sys.Fs } {
+    provide { http.Call.FromClient } { let _: Option<ConnectionTokens> = try renew_in_turn(connection, thursday_morning()) }
+}
+
+test "renewals asked for at once use the refresh token once" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live, http.Client.Stub(.empty()) } {
+        let connection = Connection { id: "c", service: "github", server_address: "https://api.github.com", user_name: "" }
+        Secrets.save("c", ConnectionTokens { access_token: "ghu_1", refresh_token: "ghr_1", expires_at: 1 }.kept())?
+        http.ClientStubCtrl.on_post("/login/oauth/access_token", 200, r#"{"access_token": "ghu_2", "refresh_token": "ghr_2", "expires_in": 28800}"#)
+        std.tasks.par_for([0u64, 1, 2, 3, 4, 5, 6, 7]) { _ => renew_as_a_task(connection) }
+        assert http.ClientStubCtrl.request_count() == 1
+        assert Secrets.read("c")?.contains("ghu_2")
+    }
+}

@@ -1,0 +1,174 @@
+/// Signing in to Gmail, Outlook and Google Calendar in the browser. From go/core/browser_sign_in.go.
+namespace core
+
+const GOOGLE_CALENDAR: str = "google-calendar"
+
+struct BrowserProvider {
+    /// "Google"
+    name: str
+    sign_in_page: str
+    token_address: str
+    client_id: str
+    /// Google wants one even from desktop apps, where it can't be kept secret.
+    client_secret: str = ""
+    scopes: str
+    /// The scope Scritto can't work without. Google lets people untick it on its page, and then the server refuses the token.
+    needed_scope: str
+    /// What `needed_scope` lets Scritto do.
+    needed_for: str
+    /// Microsoft wants the scopes again when a token is renewed.
+    sends_scopes_on_renewal: bool = false
+}
+
+/// "gmail", "outlook" or "google-calendar".
+priv fn browser_provider(provider: str) -> BrowserProvider fails { Problem } {
+    match provider {
+        "gmail" => google_sign_in("https://mail.google.com/", "read, compose, send and delete your email")
+        "google-calendar" => google_sign_in("https://www.googleapis.com/auth/calendar", "see, edit, share and delete your calendars")
+        "outlook" => BrowserProvider {
+            name: "Microsoft"
+            sign_in_page: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
+            token_address: "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+            client_id: MICROSOFT_CLIENT_ID.clone()
+            scopes: "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email"
+            needed_scope: "https://outlook.office.com/IMAP.AccessAsUser.All"
+            needed_for: "read and write your mail"
+            sends_scopes_on_renewal: true
+        }
+        _ => fail Problem { text: "$provider doesn't sign in in the browser." }
+    }
+}
+
+priv fn google_sign_in(needed_scope: str, needed_for: str) -> BrowserProvider {
+    BrowserProvider {
+        name: "Google"
+        sign_in_page: "https://accounts.google.com/o/oauth2/v2/auth"
+        token_address: "https://oauth2.googleapis.com/token"
+        client_id: GOOGLE_CLIENT_ID.clone()
+        client_secret: GOOGLE_CLIENT_SECRET.clone()
+        scopes: "$needed_scope openid email"
+        needed_scope: needed_scope.clone()
+        needed_for: needed_for.clone()
+    }
+}
+
+struct SignedInAccount {
+    email_address: str
+    refresh_token: str
+    /// The person let Scritto use the Google calendar too.
+    has_calendar: bool
+}
+
+/// Signs in in the browser, then adds the mail account or the Google calendar, or gives one that is already here its new
+/// token. `email_address` is suggested on the page. With `with_calendar`, Gmail's calendar comes in with the mail.
+fn sign_in_in_browser(db: native.Database, provider: str, email_address: str, with_calendar: bool, now: Now)
+    needs { BrowserSignIn, native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, News } fails { native.SqlError, Problem }
+{
+    let signing_in = browser_provider(provider)?
+    if signing_in.client_id == "" { fail Problem { text: "${signing_in.name} sign-in isn't available in this build of Scritto yet." } }
+    let calendar_scope = google_sign_in("https://www.googleapis.com/auth/calendar", "").needed_scope
+    if provider == "gmail" && with_calendar { signing_in.scopes = "${signing_in.scopes} $calendar_scope" }
+    let signed_in = signing_in.sign_in(email_address, calendar_scope)?
+    if provider != GOOGLE_CALENDAR {
+        keep_signed_in_account(db, provider, signed_in)?
+        News.announce_by_person()
+    }
+    if signed_in.has_calendar { add_google_calendar_account(db, signed_in.email_address, signed_in.refresh_token, now)? }
+}
+
+/// The page suggests the account's own address, and the account gets the new token.
+fn sign_in_to_account_again(db: native.Database, account: str, now: Now)
+    needs { BrowserSignIn, native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, News } fails { native.SqlError, Problem }
+{
+    let server = read_mail_server(db, account)?
+    sign_in_in_browser(db, server.provider, server.email_address, false, now)?
+}
+
+priv fn keep_signed_in_account(db: native.Database, provider: str, signed_in: SignedInAccount) needs { native.Sqlite, Ids, Secrets, AccessTokens } fails { native.SqlError, Problem } {
+    let account = match find_account(db, signed_in.email_address, provider)? {
+        .Some(known) => {
+            bring_back_account(db, known)?
+            known
+        }
+        .None => insert_account(db, mail_server_signed_in_in_browser(provider, signed_in.email_address))?
+    }
+    Secrets.save(account, signed_in.refresh_token)?
+    AccessTokens.forget(account)
+}
+
+priv fn mail_server_signed_in_in_browser(provider: str, email_address: str) -> MailServer {
+    let server = MailServer { provider: provider.clone(), sign_in_name: email_address.clone(), email_address: email_address.clone(), imap_port: 993 }
+    if provider == "outlook" {
+        MailServer { imap_host: "outlook.office365.com", smtp_host: "smtp-mail.outlook.com", smtp_port: 587, ..server }
+    } else {
+        MailServer { imap_host: "imap.gmail.com", smtp_host: "smtp.gmail.com", smtp_port: 465, ..server }
+    }
+}
+
+fn BrowserProvider.sign_in(p: BrowserProvider, email_address: str, calendar_scope: str) -> SignedInAccount needs { BrowserSignIn } fails { Problem } {
+    let fields: Vec<(str, str)> = [("scope", p.scopes.clone()), ("access_type", "offline"), ("prompt", "consent")]
+    if email_address != "" { fields.push(("login_hint", email_address.clone())) }
+    let code = code_from_browser(SignInPage { address: p.sign_in_page.clone(), client_id: p.client_id.clone(), fields, heading: "You're signed in" })?
+    let tokens = p.request_tokens(code.token_fields(p.client_id))?
+    let identity = identity_in(json_text(tokens, "id_token"))?
+    let email = json_text(identity, "email")
+    let signed_in_as = if email == "" { json_text(identity, "preferred_username") } else { email }
+    if signed_in_as == "" { fail Problem { text: "The sign-in didn't say which email address it was for." } }
+    let refresh_token = json_text(tokens, "refresh_token")
+    if refresh_token == "" { fail Problem { text: "The sign-in didn't allow Scritto to keep reading the mail." } }
+    let has_calendar = mailmessage.words(json_at(tokens, "scope").as_str() ?? p.scopes.clone()).contains(calendar_scope)
+    SignedInAccount { email_address: signed_in_as, refresh_token, has_calendar }
+}
+
+priv fn BrowserProvider.request_tokens(p: BrowserProvider, move fields: Vec<(str, str)>) -> std.json.Value needs { http.Call } fails { Problem } {
+    if p.client_secret != "" { fields.push(("client_secret", p.client_secret.clone())) }
+    let answer = post_form(p.token_address, fields) ?? fail Problem { text: "${p.name} can't be reached." }
+    if json_text(answer, "access_token") == "" { fail Problem { text: "${p.name} didn't accept the sign-in (${refusal_reason(answer)}). Please sign in again." } }
+    p.check_scope(answer)?
+    answer
+}
+
+fn BrowserProvider.check_scope(p: BrowserProvider, tokens: std.json.Value) fails { Problem } {
+    let granted = json_at(tokens, "scope").as_str() ?? return
+    if !mailmessage.words(granted).contains(p.needed_scope) {
+        fail Problem { text: "${p.name} didn't let Scritto ${p.needed_for}. Sign in again and tick that box on ${p.name}'s page." }
+    }
+}
+
+/// The identity token's claims. Its signature needs no check: it came straight from the provider over TLS.
+priv fn identity_in(id_token: str) -> std.json.Value fails { Problem } {
+    let parts = id_token.split(".")
+    if parts.len() < 2 { fail Problem { text: "The sign-in sent no identity." } }
+    try { std.json.Value.parse_bytes(std.enc.base64_decode_vec_with(parts[1], .UrlNoPad, .Lenient)?)? } catch { _ => fail Problem { text: "The sign-in sent no identity." } }
+}
+
+priv struct KeptToken { account: str, token: str, expires_at: i64 }
+
+pub layer AccessTokens.Live: AccessTokens needs { Secrets, http.Client, std.sys.Clock } {
+    let kept: std.sync.Mutex<Vec<KeptToken>> = std.sync.Mutex.new([])
+
+    fn fresh(account: str, provider: str) -> str fails { Problem } {
+        let now = unix_now()
+        let known = kept.with { mut all => [k.token.clone() for k in all if k.account == account && k.expires_at - now > 60] }
+        if known.len() > 0 { return known[0].clone() }
+        let new = provide { http.Call.FromClient } { browser_provider(provider)?.renewed_token(account, now)? }
+        kept.with { mut all =>
+            all.retain({ k => k.account != account })
+            all.push(new.clone())
+        }
+        new.token
+    }
+
+    fn forget(account: str) { kept.with { mut all => all.retain({ k => k.account != account }) } }
+}
+
+/// Microsoft hands out a new refresh token each time, which replaces the old one.
+priv fn BrowserProvider.renewed_token(p: BrowserProvider, account: str, now: i64) -> KeptToken needs { Secrets, http.Call } fails { Problem } {
+    let refresh_token = Secrets.read(account)?
+    let fields: Vec<(str, str)> = [("client_id", p.client_id.clone()), ("refresh_token", refresh_token.clone()), ("grant_type", "refresh_token")]
+    if p.sends_scopes_on_renewal { fields.push(("scope", p.scopes.clone())) }
+    let answer = p.request_tokens(fields)?
+    let new_refresh_token = json_text(answer, "refresh_token")
+    if new_refresh_token != "" && new_refresh_token != refresh_token { Secrets.save(account, new_refresh_token)? }
+    KeptToken { account: account.clone(), token: json_text(answer, "access_token"), expires_at: now + json_number(answer, "expires_in") }
+}

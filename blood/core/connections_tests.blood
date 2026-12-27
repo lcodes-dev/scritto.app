@@ -23,7 +23,7 @@ priv fn one_open_item(service: str) -> (str, str) {
 
 /// Connects to a service with one open item, and gives the id of its to-do.
 priv fn connect_to(db: native.Database, service: str) -> str
-    needs { native.Sqlite, Ids, Secrets, std.sys.Fs } fails { native.SqlError, Problem, Unreachable, NotFound }
+    needs { native.Sqlite, Ids, Secrets, TokenRenewals, std.sys.Fs } fails { native.SqlError, Problem, Unreachable, NotFound }
 {
     let answers = recorded([one_open_item(service), ("/api/v1/projects", "{}")])
     provide { RecordedServer(answers), http.Call.Loopback } {
@@ -37,7 +37,7 @@ priv fn connection_id(db: native.Database) -> str needs { native.Sqlite } fails 
 priv fn open_todos(db: native.Database) -> Vec<str> needs { native.Sqlite } fails { native.SqlError } { db.texts("SELECT title FROM todos WHERE done_at IS NULL", [])? }
 
 test "a connection lists what it imports, and goes with its to-dos" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let now = thursday_morning()
         let db = new_test_database()?
         defer db.close()
@@ -55,7 +55,7 @@ test "a connection lists what it imports, and goes with its to-dos" {
 }
 
 test "a refused token adds no connection" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, RecordedServer(r#"{"/api/v1/projects": [{"status": 401, "body": ""}]}"#), http.Call.Loopback } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live, RecordedServer(r#"{"/api/v1/projects": [{"status": 401, "body": ""}]}"#), http.Call.Loopback } {
         let db = new_test_database()?
         defer db.close()
         let refused = try { add_connection(db, NewConnection { service: "todoist", token: "wrong" }, thursday_morning())?; "" } catch {
@@ -73,7 +73,7 @@ test "a refused token adds no connection" {
 }
 
 test "an item closed in its app is ticked off at the next sync" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let db = new_test_database()?
         defer db.close()
         let _ = connect_to(db, "linear")?
@@ -85,7 +85,7 @@ test "an item closed in its app is ticked off at the next sync" {
 }
 
 test "a GitHub issue takes comments and closes" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let now = thursday_morning()
         let db = new_test_database()?
         defer db.close()
@@ -105,7 +105,7 @@ test "a GitHub issue takes comments and closes" {
 }
 
 test "a merged pull request's branch is deleted when asked" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let db = new_test_database()?
         defer db.close()
         let todo = connect_to(db, "github")?
@@ -120,7 +120,7 @@ test "a merged pull request's branch is deleted when asked" {
 }
 
 test "a Linear issue completes in its team's first done state" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let db = new_test_database()?
         defer db.close()
         let todo = connect_to(db, "linear")?
@@ -134,7 +134,7 @@ test "a Linear issue completes in its team's first done state" {
 }
 
 test "Jira asks once which step completes a project's issues" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let now = thursday_morning()
         let db = new_test_database()?
         defer db.close()
@@ -157,7 +157,7 @@ test "Jira asks once which step completes a project's issues" {
 }
 
 test "a Todoist task ticked off here is done there, and Undo brings it back" {
-    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let db = new_test_database()?
         defer db.close()
         let todo = connect_to(db, "todoist")?
@@ -180,7 +180,7 @@ test "a Todoist task ticked off here is done there, and Undo brings it back" {
 }
 
 test "while the service can't be reached the saved copy shows and comments wait" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let now = thursday_morning()
         let db = new_test_database()?
         defer db.close()
@@ -206,7 +206,7 @@ test "while the service can't be reached the saved copy shows and comments wait"
 }
 
 test "a sign-in is renewed when it runs out, and says when it ended" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
         let now = thursday_morning()
         let db = new_test_database()?
         defer db.close()

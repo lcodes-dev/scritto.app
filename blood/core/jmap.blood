@@ -1,0 +1,72 @@
+/// A small JMAP client (RFC 8620 and 8621), for Fastmail. From go/core/jmap.go.
+namespace core
+
+struct JmapClient {
+    token: str
+    /// The mail account, as the server names it.
+    account: str
+    api_address: str
+    download_address: str
+    upload_address: str
+}
+
+/// The server can't be reached, or has a problem of its own: the same may work later.
+@derive(Eq, Show)
+struct ServerTrouble { text: str }
+
+/// Emails with big attachments take a while, and more space than other answers.
+const EMAIL_TIME_LIMIT: http.ClientTimeout = http.ClientTimeout { total_ms: 900_000 }
+const LARGEST_ANSWER: u64 = 200_000_000
+
+/// Reads the session, which says where to call and which account holds the mail.
+fn connect_to_jmap(session_address: str, token: str) -> JmapClient needs { http.Call } fails { Problem, ServerTrouble } {
+    let session = json_answer(jmap_answer(token, http.ClientRequest.get(session_address), [])?)?
+    let account = json_text(session, "primaryAccounts.urn:ietf:params:jmap:mail")
+    if account == "" { fail Problem { text: "The server has no mail account for this token." } }
+    JmapClient {
+        token: token.clone(), account, api_address: json_text(session, "apiUrl"), download_address: json_text(session, "downloadUrl")
+        upload_address: json_text(session, "uploadUrl")
+    }
+}
+
+priv fn jmap_answer(token: str, move request: http.ClientRequest, headers: [(str, str)]) -> http.ClientResponse needs { http.Call } fails { Problem, ServerTrouble } {
+    let with_token: Vec<(str, str)> = [("Authorization", "Bearer $token")]
+    with_token.append_move(headers.to_vec())
+    let prepared = request.with_timeout(EMAIL_TIME_LIMIT.clone()).with_max_response_bytes(LARGEST_ANSWER)
+    let answer = web_answer(prepared, with_token) ?? fail ServerTrouble { text: "Couldn't reach the mail server." }
+    if answer.status == 401 { fail Problem { text: "The server didn't accept the API token." } }
+    if !answer.is_ok() { fail ServerTrouble { text: "The mail server answered with an error (${answer.status})." } }
+    answer
+}
+
+priv fn json_answer(answer: http.ClientResponse) -> std.json.Value fails { ServerTrouble } {
+    read_json(answer) ?? fail ServerTrouble { text: "The mail server's answer can't be read." }
+}
+
+/// Calls one method on the mail account and returns its answer.
+fn JmapClient.call(client: JmapClient, method: str, arguments: Vec<(str, std.json.Value)>) -> std.json.Value needs { http.Call } fails { Problem, ServerTrouble } {
+    let all = arguments.clone()
+    all.push(("accountId", .Str { value: client.account.clone() }))
+    let call = json_of_list([std.json.Value.Str { value: method.clone() }, json_fields(all), .Str { value: "0" }])
+    let body = json_fields([
+        ("using", json_of_texts(["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission"]))
+        ("methodCalls", json_of_list([call]))
+    ])
+    let answer = json_answer(jmap_answer(client.token, http.ClientRequest.post(client.api_address).with_json_body(body.encode()), [])?)?
+    let first = json_at(answer, "methodResponses.0")
+    if json_text(first, "0") == "error" { fail Problem { text: "The server refused $method: ${json_text(first, "1.type")}" } }
+    json_at(first, "1")
+}
+
+fn JmapClient.download_message(client: JmapClient, blob: str) -> Vec<u8> needs { http.Call } fails { Problem, ServerTrouble } {
+    let address = client.download_address.replace("{accountId}", client.account).replace("{blobId}", blob).replace("{name}", "message.eml").replace("{type}", "message/rfc822")
+    jmap_answer(client.token, http.ClientRequest.get(address), [])?.bytes().to_vec()
+}
+
+/// Returns the id of what was uploaded.
+fn JmapClient.upload_message(client: JmapClient, raw: [u8]) -> str needs { http.Call } fails { Problem, ServerTrouble } {
+    let request = http.ClientRequest.post(client.upload_address.replace("{accountId}", client.account)).with_bytes_body(raw.to_vec())
+    let blob = json_text(json_answer(jmap_answer(client.token, request, [("Content-Type", "message/rfc822")])?)?, "blobId")
+    if blob == "" { fail Problem { text: "The server didn't keep the upload." } }
+    blob
+}

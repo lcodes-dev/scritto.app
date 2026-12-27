@@ -1,0 +1,276 @@
+/// The tests of go/core/jmap_sync_integration_test.go, against a made-up Fastmail.
+namespace core
+
+const FASTMAIL_TOKEN: str = "fmu1-test-token"
+
+struct FastmailEmail { id: str, raw: str, message_id: str, mailboxes: Vec<str>, is_read: bool }
+
+struct FastmailSoFar {
+    emails: Vec<FastmailEmail> = []
+    /// "created", "updated" or "destroyed", and the email. How many there are is the state.
+    changes: Vec<(str, str)> = []
+    uploads: Vec<str> = []
+    /// The recipients and the email.
+    submissions: Vec<(Vec<str>, str)> = []
+    refuses_to_send: bool = false
+    is_in_trouble: bool = false
+}
+
+/// Has Inbox, Sent, Trash, Archive, and a Receipts mailbox without a role.
+struct Fastmail { mail: std.sync.Mutex<FastmailSoFar> }
+
+fn Fastmail.new() -> Fastmail { Fastmail { mail: std.sync.Mutex.new(FastmailSoFar {}) } }
+
+fn Fastmail.close(move server: Fastmail) {
+    let Fastmail { mail } = move server
+    let _ = std.sync.Mutex.into_inner(move mail)
+}
+
+fn FastmailSoFar.store(mut m: FastmailSoFar, raw: str, mailbox: str, is_read: bool) -> str {
+    let id = "email-${m.changes.len()}"
+    m.emails.push(FastmailEmail { id: id.clone(), raw: raw.clone(), message_id: message_id_in(raw), mailboxes: [mailbox.clone()], is_read })
+    m.changes.push(("created", id.clone()))
+    id
+}
+
+fn message_id_in(raw: str) -> str {
+    let after = std.text.split_once(raw, "Message-ID: <") ?? { return "" }
+    (std.text.split_once(after.after, ">") ?? { return "" }).before
+}
+
+fn Fastmail.deliver(server: Fastmail, mailbox: str, message_id: str, subject: str) {
+    let raw = "From: Anna Ferri <anna@example.com>\r\nTo: me@example.com\r\nSubject: $subject\r\nDate: Thu, 03 Dec 2026 09:00:00 +0000\r\nMessage-ID: <$message_id>\r\n\r\nHello!\r\n"
+    server.mail.with { mut m => { let _ = m.store(raw, mailbox, false) } }
+}
+
+/// Another app reads the email, and moves it.
+fn Fastmail.update(server: Fastmail, message_id: str, mailbox: str, is_read: bool) {
+    server.mail.with { mut m =>
+        for i in 0..m.emails.len() {
+            if m.emails[i].message_id != message_id { continue }
+            m.emails[i].mailboxes = [mailbox.clone()]
+            m.emails[i].is_read = is_read
+            m.changes.push(("updated", m.emails[i].id.clone()))
+        }
+    }
+}
+
+fn Fastmail.delete(server: Fastmail, message_id: str) {
+    server.mail.with { mut m =>
+        for email in m.emails { if email.message_id == message_id { m.changes.push(("destroyed", email.id.clone())) } }
+        m.emails.retain { email => email.message_id != message_id }
+    }
+}
+
+/// "archive read" for an email there that was read.
+fn Fastmail.state_of(server: Fastmail, message_id: str) -> str {
+    server.mail.with { m =>
+        for email in m.emails { if email.message_id == message_id { return "${std.text.join(email.mailboxes, ",")}${if email.is_read { " read" } else { "" }}" } }
+        "gone"
+    }
+}
+
+/// Answers over HTTP for the server.
+layer FastmailWeb(server: view Fastmail): http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/", 0)? }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let path = std.text.from_utf8_lossy(req.path())
+        let body = std.text.from_utf8_lossy(req.body_bytes())
+        if req.header("Authorization") != .Some("Bearer $FASTMAIL_TOKEN") { return http.Response.empty(401) }
+        server.mail.with { mut m =>
+            if m.is_in_trouble { return http.Response.empty(503) }
+            if path.starts_with("/download/account-1/blob-") {
+                for email in m.emails { if path == "/download/account-1/blob-${email.id}/message.eml" { return http.Response.text(200, email.raw.clone()) } }
+                return http.Response.empty(404)
+            }
+            let answer = match path {
+                "/session" => SESSION
+                "/upload/account-1/" => { m.uploads.push(body); "{\"blobId\": \"${m.uploads.len() - 1}\"}" }
+                _ => {
+                    let call = json_at(std.json.Value.parse(body) ?? .Null, "methodCalls.0")
+                    let method = json_text(call, "0")
+                    "{\"methodResponses\": [[\"$method\", ${m.answer(method, json_at(call, "1")).encode()}, \"0\"]]}"
+                }
+            }
+            http.Response.text(200, answer)
+        }
+    }
+}
+
+const SESSION: str = r#"{"apiUrl": "https://fastmail.test/api", "downloadUrl": "https://fastmail.test/download/{accountId}/{blobId}/{name}?type={type}",
+    "uploadUrl": "https://fastmail.test/upload/{accountId}/", "primaryAccounts": {"urn:ietf:params:jmap:mail": "account-1"}}"#
+
+const FASTMAIL_MAILBOXES: str = r#"{"list": [{"id": "inbox", "role": "inbox"}, {"id": "sent", "role": "sent"}, {"id": "trash", "role": "trash"},
+    {"id": "archive", "role": "archive"}, {"id": "receipts", "role": null}]}"#
+
+fn FastmailSoFar.answer(mut m: FastmailSoFar, method: str, asked: std.json.Value) -> std.json.Value {
+    match method {
+        "Mailbox/get" => std.json.Value.parse(FASTMAIL_MAILBOXES) ?? .Null
+        "Identity/get" => std.json.Value.parse(r#"{"list": [{"id": "identity-1", "email": "me@example.com"}]}"#) ?? .Null
+        "Email/get" => {
+            let found: Vec<std.json.Value> = []
+            for id in json_texts(asked, "ids") { for email in m.emails { if email.id == id { found.push(email.as_json()) } } }
+            json_fields([("list", json_of_list(found)), ("state", .Str { value: "${m.changes.len()}" })])
+        }
+        "Email/query" => {
+            let header = json_text(asked, "filter.header.1")
+            let mailboxes = [json_text(one, "inMailbox") for one in json_list(asked, "filter.conditions")]
+            let ids: Vec<str> = []
+            for email in m.emails {
+                if header == "<${email.message_id}>" || mailboxes.contains(email.mailboxes[0]) { ids.push(email.id.clone()) }
+            }
+            json_fields([("ids", json_of_texts(ids))])
+        }
+        "Email/changes" => {
+            let since = std.num.parse_u64(json_text(asked, "sinceState")) ?? 0
+            let kinds: Vec<(str, std.json.Value)> = [("newState", .Str { value: "${m.changes.len()}" })]
+            for kind in ["created", "updated", "destroyed"] {
+                let ids: Vec<str> = []
+                for (its_kind, id) in m.changes[since..] { if its_kind == kind { ids.push(id.clone()) } }
+                kinds.push((kind.clone(), json_of_texts(ids)))
+            }
+            json_fields(kinds)
+        }
+        "Email/set" => {
+            for i in 0..m.emails.len() {
+                let id = m.emails[i].id.clone()
+                let update = json_at(asked, "update.$id")
+                if update.is_null() { continue }
+                if update.encode().contains("keywords/$$seen") { m.emails[i].is_read = json_is_true(update, "keywords/$$seen") }
+                for mailbox in ["inbox", "archive", "trash"] { if json_is_true(update, "mailboxIds.$mailbox") { m.emails[i].mailboxes = [mailbox.clone()] } }
+                m.changes.push(("updated", id))
+            }
+            let destroyed = json_texts(asked, "destroy")
+            m.emails.retain { email => !destroyed.contains(email.id) }
+            json_fields([])
+        }
+        "Email/import" => {
+            let raw = m.uploads[std.num.parse_u64(json_text(asked, "emails.sent.blobId")) ?? 0].clone()
+            let id = m.store(raw, if json_is_true(asked, "emails.sent.mailboxIds.sent") { "sent" } else { "?" }, true)
+            json_fields([("created", json_fields([("sent", json_object([("id", id)]))]))])
+        }
+        "EmailSubmission/set" => {
+            if m.refuses_to_send { return json_fields([("notCreated", json_fields([("send", json_object([("type", "forbiddenFrom")]))]))]) }
+            let recipients = [json_text(one, "email") for one in json_list(asked, "create.send.envelope.rcptTo")]
+            for email in m.emails { if email.id == json_text(asked, "create.send.emailId") { m.submissions.push((recipients.clone(), email.raw.clone())) } }
+            json_fields([])
+        }
+        _ => json_fields([])
+    }
+}
+
+fn FastmailEmail.as_json(email: FastmailEmail) -> std.json.Value {
+    let keywords = if email.is_read { json_fields([("$$seen", json_true())]) } else { json_fields([]) }
+    json_fields([
+        ("id", std.json.Value.Str { value: email.id.clone() }), ("blobId", .Str { value: "blob-${email.id}" }), ("keywords", keywords)
+        ("mailboxIds", json_fields([(email.mailboxes[0].clone(), json_true())])), ("messageId", json_of_texts([email.message_id.clone()]))
+    ])
+}
+
+bundle FastmailComputer = { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, News.Live, Secrets.InMemory, NewTokenEachTime, KeptEmails.InMemory, mailmessage.Boundaries.Random }
+
+fn new_mail_on_fastmail() -> TestMail needs { MailStore, std.sys.Env, std.sys.Clock, Secrets } fails { native.SqlError, Problem, std.sys.IoError } {
+    let mail = new_mail_on(0, 0, FASTMAIL_TOKEN)?
+    errdefer mail.close()
+    mail.db.run("UPDATE accounts SET jmap_session_address = 'https://fastmail.test/session'", [])?
+    mail
+}
+
+fn TestMail.sync_fastmail(mail: TestMail) needs { MailStore, http.Call, News, Secrets } fails { native.SqlError, std.sys.IoError, Problem, ServerTrouble } {
+    sync_jmap_account(mail.profile(), "account", connect_to_jmap("https://fastmail.test/session", Secrets.read("account")?)?)?
+}
+
+/// The inbox's subjects in alphabetical order, as all mail has the same date.
+fn TestMail.inbox_by_subject(mail: TestMail) -> str needs { native.Sqlite, std.sys.Clock } fails { native.SqlError } {
+    let rows = ["${row.subject}${if row.is_unread { " (unread)" } else { "" }}" for row in mail.inbox("")?.rows]
+    rows.sort()
+    std.text.join(rows, ", ")
+}
+
+test "Fastmail: mail in the inbox appears, and changes made in other apps arrive on the next pass" {
+    let server = Fastmail.new()
+    defer server.close()
+    provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
+        let mail = new_mail_on_fastmail()?
+        defer mail.close()
+        server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+        server.deliver("inbox", "report@example.com", "Monthly report")
+        server.deliver("receipts", "receipt@example.com", "Your receipt")
+        mail.sync_fastmail()?
+        assert mail.inbox_by_subject()? == "Dinner on Friday (unread), Monthly report (unread)"
+        server.update("dinner@example.com", "inbox", true)
+        server.update("report@example.com", "archive", false)
+        server.deliver("inbox", "trip@example.com", "Trip to Turin")
+        mail.sync_fastmail()?
+        assert mail.inbox_by_subject()? == "Dinner on Friday, Trip to Turin (unread)"
+        server.delete("dinner@example.com")
+        mail.sync_fastmail()?
+        // Mail deleted on the server stays in Scritto, archived.
+        assert mail.inbox_by_subject()? == "Trip to Turin (unread)"
+        assert mail.inbox("Dinner")?.rows.len() == 1
+    }
+}
+
+test "Fastmail: reading and archiving in Scritto reach the server, also after it was in trouble" {
+    let server = Fastmail.new()
+    defer server.close()
+    provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
+        let mail = new_mail_on_fastmail()?
+        defer mail.close()
+        server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+        mail.sync_fastmail()?
+        let dinner = mail.conversation_about("Dinner")?
+        mail.do_it(.MarkConversationRead(dinner.clone()))?
+        mail.do_it(.ArchiveConversation(dinner))?
+        server.mail.with { mut m => m.is_in_trouble = true }
+        for _ in 0..6 {
+            let problem = try { mail.sync_fastmail()?; "" } catch { ServerTrouble { text } => text, e => fail e }
+            assert problem == "The mail server answered with an error (503)."
+        }
+        server.mail.with { mut m => m.is_in_trouble = false }
+        mail.sync_fastmail()?
+        assert server.state_of("dinner@example.com") == "archive read"
+        assert mail.inbox_by_subject()? == ""
+    }
+}
+
+test "Fastmail: sending submits the email and keeps one copy in Sent" {
+    let server = Fastmail.new()
+    defer server.close()
+    provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
+        let mail = new_mail_on_fastmail()?
+        defer mail.close()
+        mail.sync_fastmail()?
+        let draft = start_draft(mail.db, mail.vault(), .Blank, right_now())?
+        save_draft(mail.db, draft, DraftChanges { sender_address_id: "account", to: "Anna Ferri <anna@example.com>", bcc: "marco@example.com", subject: "Lunch on Friday", body: "Shall we?" })?
+
+        // The server refuses it: it stays a draft, and nothing stays in Sent.
+        server.mail.with { mut m => m.refuses_to_send = true }
+        mail.do_it(.SendDraft(draft.clone()))?
+        send_due_emails(mail.profile(), unix_now() + 60)?
+        assert mail.today()?.not_sent[0].send_problem == "The server didn't send it: forbiddenFrom"
+        assert server.mail.with({ m => m.emails.len() }) == 0
+
+        server.mail.with { mut m => m.refuses_to_send = false }
+        mail.do_it(.SendDraft(draft))?
+        send_due_emails(mail.profile(), unix_now() + 60)?
+        mail.sync_fastmail()?
+        let submissions = server.mail.with { m => m.submissions.clone() }
+        assert submissions.len() == 1
+        let (recipients, raw) = submissions[0]
+        assert recipients == ["anna@example.com", "marco@example.com"]
+        assert raw.contains("Subject: Lunch on Friday")
+        assert server.state_of(message_id_in(raw)) == "sent read"
+        assert mail.db.int("SELECT count(*) FROM messages", [])? == 1
+    }
+}
+
+test "Fastmail: a refused token is reported" {
+    let server = Fastmail.new()
+    defer server.close()
+    provide { std.sys.Host, FastmailWeb(server), http.Call.Loopback } {
+        let problem = try { connect_to_jmap("https://fastmail.test/session", "wrong")?; "" } catch { Problem { text } | ServerTrouble { text } => text }
+        assert problem == "The server didn't accept the API token."
+    }
+}

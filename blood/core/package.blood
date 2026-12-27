@@ -4,6 +4,7 @@ Package {
     caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler]
     test_caps: [.Stdio]
     deps: [
+        Dep { name: "caldav", caps: [.Fs, .Net, .Clock, .Random] }
         Dep { name: "mailmessage", allow_ffi: true, caps: [.Random] }
         Dep { name: "emailpage" }
         Dep { name: "native", allow_ffi: true }
