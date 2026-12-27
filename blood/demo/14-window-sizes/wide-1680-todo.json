@@ -1,0 +1,385 @@
+{
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "todo",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 24
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 0,
+  "openTodos": 16,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 42
+ },
+ "todo": {
+  "colours": [
+   "#2f6bff",
+   "#16a34a",
+   "#e08a00",
+   "#8e4ec6",
+   "#e5484d",
+   "#0c8599"
+  ],
+  "dayChoices": [
+   {
+    "day": "2026-12-23",
+    "detail": "Wed",
+    "name": "Today"
+   },
+   {
+    "day": "2026-12-24",
+    "detail": "Thu",
+    "name": "Tomorrow"
+   },
+   {
+    "day": "2026-12-28",
+    "detail": "Mon",
+    "name": "Next week"
+   }
+  ],
+  "done": [
+   {
+    "colour": "#9aa0aa",
+    "dueLabel": "",
+    "fromSender": "Sara Monti",
+    "imported": null,
+    "isDone": true,
+    "isOverdue": false,
+    "note": {
+     "noteId": "01MATCX96WYD33R1Y9A093RS7F",
+     "title": "Call with Kiko"
+    },
+    "remindLabel": "",
+    "title": "Ask Paolo about the test window",
+    "todoId": "01MATCX96WYD33R1Y9A093RS7G"
+   }
+  ],
+  "groups": [
+   {
+    "isOverdue": true,
+    "rows": [
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Mon 21 Dec",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": true,
+      "note": null,
+      "remindLabel": "",
+      "title": "Send the Q3 report",
+      "todoId": "01MATCX96VZFXMXZ88ZZC7SA1S"
+     }
+    ],
+    "title": "Overdue"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "Today",
+      "fromSender": "Sara Monti",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "11:30",
+      "title": "Answer Anna about the launch date",
+      "todoId": "01MATCX96VZFXMXZ88ZZC7SA1R"
+     },
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Today",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Renew the domain",
+      "todoId": "01MATCX96VZFXMXZ88ZZC7SA1T"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "Today",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "18:00",
+      "title": "Call mum",
+      "todoId": "01MATCX96WYD33R1Y9A093RS6W"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "Today",
+      "fromSender": "",
+      "imported": {
+       "address": "https://app.todoist.com/app/task/8812",
+       "description": "Todoist task · Personal",
+       "label": "Personal",
+       "service": "todoist",
+       "serviceName": "Todoist"
+      },
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Pay the gym membership",
+      "todoId": "01MATCX96WYD33R1Y9A093RS7E"
+     }
+    ],
+    "title": "Today"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Tomorrow",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Send the November invoices to the accountant",
+      "todoId": "01MATCX96VZFXMXZ88ZZC7SA1V"
+     }
+    ],
+    "title": "Tomorrow"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "Fri",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "10:00",
+      "title": "Water the plants",
+      "todoId": "01MATCX96WYD33R1Y9A093RS6X"
+     }
+    ],
+    "title": "This week"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Mon",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Estimate the B2B area",
+      "todoId": "01MATCX96VZFXMXZ88ZZC7SA1W"
+     }
+    ],
+    "title": "Later"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Book the Lisbon hotel",
+      "todoId": "01MATCX96VZFXMXZ88ZZC7SA1X"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "",
+      "imported": {
+       "address": "https://github.com/studio/kiko-shop/pull/234",
+       "description": "Review requested on GitHub · kiko-shop#234",
+       "label": "kiko-shop#234",
+       "service": "github",
+       "serviceName": "GitHub"
+      },
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Faster checkout on Safari",
+      "todoId": "01MATCX96WYD33R1Y9A093RS78"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "",
+      "imported": {
+       "address": "https://github.com/studio/kiko-shop/issues/231",
+       "description": "GitHub issue · kiko-shop#231",
+       "label": "kiko-shop#231",
+       "service": "github",
+       "serviceName": "GitHub"
+      },
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Safari: payment page stays blank",
+      "todoId": "01MATCX96WYD33R1Y9A093RS79"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "",
+      "imported": {
+       "address": "https://github.com/studio/kiko-shop/issues/228",
+       "description": "GitHub issue · kiko-shop#228",
+       "label": "kiko-shop#228",
+       "service": "github",
+       "serviceName": "GitHub"
+      },
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Import B2B price lists from CSV",
+      "todoId": "01MATCX96WYD33R1Y9A093RS7A"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "Sara Monti",
+      "imported": {
+       "address": "https://linear.app/studio/issue/ENG-219",
+       "description": "Linear issue · ENG-219",
+       "label": "ENG-219",
+       "service": "linear",
+       "serviceName": "Linear"
+      },
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Launch checklist for January",
+      "todoId": "01MATCX96WYD33R1Y9A093RS7C"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "Sara Monti",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": {
+       "noteId": "01MATCX96WYD33R1Y9A093RS7F",
+       "title": "Call with Kiko"
+      },
+      "remindLabel": "",
+      "title": "Send the revised timeline after the call",
+      "todoId": "01MATCX96WYD33R1Y9A093RS7H"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "Sara Monti",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": {
+       "noteId": "01MATCX96WYD33R1Y9A093RS7F",
+       "title": "Call with Kiko"
+      },
+      "remindLabel": "",
+      "title": "confirm the new launch date to Anna in writing",
+      "todoId": "01MATCX96WYD33R1Y9A093RS7J"
+     },
+     {
+      "colour": "#9aa0aa",
+      "dueLabel": "",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": {
+       "noteId": "01MATCX96WYD33R1Y9A093RS7K",
+       "title": "Lisbon in May"
+      },
+      "remindLabel": "",
+      "title": "Compare two hotels",
+      "todoId": "01MATCX96X9XB7TP7K8R05V7XC"
+     }
+    ],
+    "title": "No date"
+   }
+  ],
+  "lists": [
+   {
+    "colour": "#2f6bff",
+    "listId": "01MATCX96VZFXMXZ88ZZC7SA1Q",
+    "name": "Studio",
+    "openCount": 4
+   }
+  ],
+  "openCount": 16,
+  "waiting": []
+ }
+}

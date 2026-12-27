@@ -1,0 +1,120 @@
+{
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "zzzz",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "settings",
+ "settings": {
+  "appIcon": "theme",
+  "appearance": "auto",
+  "blockedSenders": [],
+  "bundleModelStatus": "Downloads in the background, 135 MB",
+  "ruleCount": 0,
+  "switches": [
+   {
+    "detail": "New mail in your inbox, reminders, to-dos and events that are due",
+    "isOn": true,
+    "name": "Notifications",
+    "setting": "notifications"
+   },
+   {
+    "detail": "Allow or block first-time senders before they reach the inbox",
+    "isOn": true,
+    "name": "Hold mail from new senders for review",
+    "setting": "hold_new_senders"
+   },
+   {
+    "detail": "Claude Code and Codex can use Scritto, as far as allowed for each account",
+    "isOn": false,
+    "name": "On this computer",
+    "setting": "mcp"
+   },
+   {
+    "detail": "Shared across all accounts, with the calendar",
+    "isOn": false,
+    "name": "Read to-dos and notes",
+    "setting": "ai_read_plans"
+   },
+   {
+    "detail": "Shown in the calendar on their day",
+    "isOn": true,
+    "name": "To-dos with a date",
+    "setting": "calendar_todos"
+   },
+   {
+    "detail": "Shown in the calendar at their time",
+    "isOn": true,
+    "name": "Reminders",
+    "setting": "calendar_reminders"
+   },
+   {
+    "detail": "Join opens a note for the call, without asking first",
+    "isOn": false,
+    "name": "Take notes for every call I join",
+    "setting": "meeting_notes_on_join"
+   },
+   {
+    "detail": "Invitations in emails show in Calendar and on Today, to add with one press",
+    "isOn": true,
+    "name": "Find meetings in mail",
+    "setting": "find_meetings_in_mail"
+   }
+  ],
+  "theme": "paper"
+ },
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 20
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": true,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Archived, kept on this computer",
+    "unreadConversationsInInbox": 0
+   }
+  ],
+  "conversationsInLater": 1,
+  "openTodos": 16,
+  "thingsNeedingYou": 28,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 20
+ }
+}

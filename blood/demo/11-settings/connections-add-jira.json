@@ -1,0 +1,112 @@
+{
+ "confirmation": null,
+ "connections": {
+  "connected": [
+   {
+    "canSignIn": false,
+    "connectionId": "01MATCX2KXA5JTGDXJACWDYPHX",
+    "detail": "3 open items · synced 12:01",
+    "imports": "Issues and pull requests assigned to you, and review requests",
+    "isDemo": true,
+    "name": "GitHub",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "github",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATCX2KXA5JTGDXJACWDYPJ1",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Open issues assigned to you",
+    "isDemo": true,
+    "name": "Linear",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "linear",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATCX2KXA5JTGDXJACWDYPJ3",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Your open tasks, with their dates",
+    "isDemo": true,
+    "name": "Todoist",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "todoist",
+    "syncProblem": ""
+   }
+  ],
+  "servicesToAdd": [
+   {
+    "canSignIn": false,
+    "imports": "Issues assigned to you that aren't done",
+    "name": "Jira",
+    "needsSite": true,
+    "service": "jira",
+    "tokenPage": "https://id.atlassian.com/manage-profile/security/api-tokens"
+   }
+  ]
+ },
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "connections",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 24
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 0,
+  "openTodos": 16,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 42
+ }
+}

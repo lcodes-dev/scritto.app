@@ -17,7 +17,6 @@ priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, send: fn(Act) -> Msg) 
     let x = e.x
     let y = e.y
     let mods = e.mods
-    let at = e.rect
     match move e.kind {
         .Down { button, clicks } => if button == .Left { .Send(send(.Press { x, y, clicks, extend: mods.shift })) } else { .Pass }
         .Move => if f.grain is .Some(_) { .Send(send(.Drag { x, y })) } else { .Pass }
@@ -37,8 +36,13 @@ priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, send: fn(Act) -> Msg) 
 
 priv fn rect(r: richtext.Rect, scroll: f32) -> ui.Rect { ui.Rect { x: r.x, y: r.y - scroll, w: r.w, h: r.h } }
 
-/// Whether some of a paragraph can be seen.
-priv fn Field.sees(f: Field, b: richtext.Block, height: f32) -> bool { b.y + b.height >= f.scroll - 20.0 && b.y <= f.scroll + height + 20.0 }
+/// The paragraphs that can be seen.
+priv fn Field.seen(f: Field, height: f32) -> std.Range {
+    let first = f.layout.block_at(f.scroll)
+    let end = first
+    while end < f.layout.blocks.len() && f.layout.blocks[end].y < f.scroll + height { end += 1 }
+    first..end
+}
 
 /// How a run looks in its paragraph.
 @derive(Copy)
@@ -55,9 +59,8 @@ priv fn Field.ink(f: Field, style: richtext.Style, marks: richtext.Marks) -> Ink
 /// and the caret.
 priv fn Field.paint_marks<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
     let s = f.scroll
-    for i in 0..f.layout.blocks.len() {
+    for i in f.seen(height) {
         let b = f.layout.blocks[i]
-        if i >= f.editor.paragraphs.len() || !f.sees(b, height) { continue }
         let p = f.editor.paragraphs[i]
         if p.style.code {
             let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: b.left - f.look.sizes.size * 0.7, y: b.y - s, w: f.width - b.left + f.look.sizes.size * 0.7, h: b.height }, fill: f.look.code_background })
@@ -67,7 +70,6 @@ priv fn Field.paint_marks<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
             let top = b.y + b.above + line.y - s
             for k in line.first_piece..line.first_piece + line.pieces {
                 let piece = b.pieces[k]
-                if piece.run >= p.runs.len() { continue }
                 let marks = p.runs[piece.run].marks
                 let x = b.left + piece.x
                 if marks.highlight { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x, y: top, w: piece.width, h: line.height }, fill: f.look.highlight }) }
@@ -76,15 +78,14 @@ priv fn Field.paint_marks<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
         }
     }
     for r in f.selected { let _ = v.paint_rect(ui.PaintRect { at: rect(r, s), fill: if f.is_focused { f.look.selection } else { f.look.resting_selection } }) }
-    for i in 0..f.layout.blocks.len() {
+    for i in f.seen(height) {
         let b = f.layout.blocks[i]
-        if i >= f.editor.paragraphs.len() || !f.sees(b, height) { continue }
         let p = f.editor.paragraphs[i]
         for line in b.lines {
             let baseline = b.y + b.above + line.baseline - s
             for k in line.first_piece..line.first_piece + line.pieces {
                 let piece = b.pieces[k]
-                if piece.run >= p.runs.len() || p.runs[piece.run].marks.picture > 0 { continue }
+                if p.runs[piece.run].marks.picture > 0 { continue }
                 let ink = f.ink(p.style, p.runs[piece.run].marks)
                 let size = piece.font.size
                 let thick = std.num.max(size * 0.05, 1.0)
@@ -135,9 +136,8 @@ priv fn Field.paint_words<Msg>(f: Field, mut v: ui.View<Msg>, words: str, x: f32
 
 priv fn Field.paint_texts<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
     let level = f.look.sizes.size * f.look.sizes.indent
-    for i in 0..f.layout.blocks.len() {
+    for i in f.seen(height) {
         let b = f.layout.blocks[i]
-        if i >= f.editor.paragraphs.len() || !f.sees(b, height) { continue }
         let p = f.editor.paragraphs[i]
         let top = b.y + b.above - f.scroll
         if b.marker.len() > 0 && b.lines.len() > 0 {
@@ -147,8 +147,8 @@ priv fn Field.paint_texts<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
         for line in b.lines {
             for k in line.first_piece..line.first_piece + line.pieces {
                 let piece = b.pieces[k]
-                if piece.run >= p.runs.len() || p.runs[piece.run].marks.picture > 0 { continue }
-                let words: str = b.text[piece.start..piece.end].to_owned()
+                if p.runs[piece.run].marks.picture > 0 { continue }
+                let words: str = b.text[piece.start..piece.end].clone()
                 if words.starts_with("\t") { continue }
                 f.paint_words(mut v, words, b.left + piece.x, top + line.baseline, piece.width, piece.font, f.ink(p.style, p.runs[piece.run].marks).color)
             }
@@ -162,9 +162,8 @@ priv fn Field.paint_texts<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
 
 /// The marks in the boxes of finished tasks, and pictures.
 priv fn Field.draw_children<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
-    for i in 0..f.layout.blocks.len() {
+    for i in f.seen(height) {
         let b = f.layout.blocks[i]
-        if i >= f.editor.paragraphs.len() || !f.sees(b, height) { continue }
         let p = f.editor.paragraphs[i]
         if p.style.list == .Tasks && p.style.checked {
             let box = rect(f.layout.task_box(p.style, i), f.scroll)
@@ -181,7 +180,6 @@ priv fn Field.draw_children<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
         for line in b.lines {
             for k in line.first_piece..line.first_piece + line.pieces {
                 let piece = b.pieces[k]
-                if piece.run >= p.runs.len() { continue }
                 let n = p.runs[piece.run].marks.picture.to_u64()
                 if n == 0 || n > f.images.len() || f.images[n - 1].is_none() { continue }
                 let (w, h) = f.editor.picture_size(n.to_u32(), f.width - b.left)

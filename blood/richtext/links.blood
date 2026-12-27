@@ -17,41 +17,13 @@ pub fn safe_address(address: str) -> str {
     address[a..z].clone()
 }
 
-/// Where the web addresses in a text start and end.
-pub fn address_places(text: str) -> Vec<(u64, u64)> {
-    let places: Vec<(u64, u64)> = []
-    let i: u64 = 0
-    while i < text.len() {
-        let rest: view str = text[i..]
-        let prefix: u64 = if rest.starts_with("https://") { 8 } else if rest.starts_with("http://") { 7 } else if rest.starts_with("www.") { 4 } else { 0 }
-        let end = i + prefix
-        if prefix > 0 { while end < text.len() && !is_space_at(text, end) { end += 1 } }
-        if prefix == 0 || end == i + prefix {
-            i += 1
-            while i < text.len() && !text.is_char_boundary(i) { i += 1 }
-            continue
-        }
-        let next = end
-        // What ends a sentence isn't part of the address.
-        while end > i + prefix && is_sentence_end(text.byte(end - 1)) { end -= 1 }
-        places.push((i, end))
-        i = next
-    }
-    places
-}
-
-priv fn is_space_at(text: str, at: u64) -> bool {
-    let c = text.byte(at)
-    c <= ' ' || c == 0xe2 && at + 2 < text.len() && text.byte(at + 1) == 0x80 && text.byte(at + 2) == 0xa8
-}
-
-priv fn is_sentence_end(c: u8) -> bool { match c { '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' => true, _ => false } }
-
 /// Makes the web addresses in a text links.
 pub fn link_addresses(mut paragraphs: Vec<Paragraph>) {
     for p in mut paragraphs {
         let text = p.plain()
-        for (a, z) in address_places(text) {
+        for place in emailpage.addresses_in(text) {
+            let a = place.start
+            let z = place.end
             if p.marks_at(a).link.len() > 0 { continue }
             let runs: Vec<Run> = []
             let inside: Vec<Run> = []

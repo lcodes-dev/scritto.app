@@ -325,7 +325,7 @@ priv fn has_quoted_line(bytes: [u8], from: u64) -> bool {
 // Changing texts into pieces.
 
 /// A part of a text that goes into an element of its own.
-priv struct Stretch { start: u64, end: u64 }
+pub struct Stretch { pub start: u64, pub end: u64 }
 
 /// Whether a node is in an element with one of these tags.
 fn is_inside(t: html.Tree, node: u32, a: html.Tag, b: html.Tag) -> bool {
@@ -380,7 +380,8 @@ fn link_addresses(mut t: html.Tree) {
     }
 }
 
-priv fn addresses_in(text: str) -> Vec<Stretch> {
+/// Where the web addresses in a text are, without the signs that end a sentence.
+pub fn addresses_in(text: str) -> Vec<Stretch> {
     let found: Vec<Stretch> = []
     if !text.contains("://") && !text.contains("ww.") && !text.contains("WW.") { return found }
     let low = html.lowered(text)

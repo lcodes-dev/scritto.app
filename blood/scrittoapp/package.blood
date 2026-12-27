@@ -1,0 +1,10 @@
+/// Scritto's window. Until `core` is ported it shows the demo mail in `demo/`.
+Package {
+    name: "scrittoapp"
+    entry: "scrittoapp.main"
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "screens" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

@@ -1,0 +1,8 @@
+/// What Scritto's window shows: the themes, the shared controls and every page.
+Package {
+    name: "screens"
+    deps: [
+        Dep { name: "svg", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

@@ -170,9 +170,13 @@ fn Editor.change(mut e: Editor, first: u64, count: u64, move fresh: Vec<Paragrap
     e.typed_at = if typed { .Some(e.now) } else { .None }
 }
 
-/// Puts text in place of what is between two places and returns where it ends. A piece that `brings_style` keeps
-/// the styles of its own paragraphs.
-fn Editor.put(mut e: Editor, a: Spot, z: Spot, move piece: Vec<Paragraph>, brings_style: bool, typed: bool) -> Spot {
+/// Where new text comes from. Typed text joins the step before it, and only `Styled` text keeps its paragraph styles.
+@derive(Copy, Eq)
+enum Origin { Typed, Plain, Styled }
+
+/// Puts text in place of what is between two places and returns where it ends.
+fn Editor.put(mut e: Editor, a: Spot, z: Spot, move piece: Vec<Paragraph>, origin: Origin) -> Spot {
+    let brings_style = origin == .Styled
     if piece.len() == 0 { piece.push(Paragraph {}) }
     let n = piece.len()
     let start = e.paragraphs[a.paragraph].style
@@ -198,7 +202,7 @@ fn Editor.put(mut e: Editor, a: Spot, z: Spot, move piece: Vec<Paragraph>, bring
     }
     let place = Spot { paragraph: a.paragraph + n - 1, at: piece[n - 1].len() }
     for run in tail { push_text(mut piece[n - 1].runs, run.text, run.marks) }
-    e.change(a.paragraph, z.paragraph - a.paragraph + 1, move piece, typed)
+    e.change(a.paragraph, z.paragraph - a.paragraph + 1, move piece, origin == .Typed)
     place
 }
 
@@ -288,30 +292,37 @@ pub fn Editor.typing_marks(e: Editor) -> Marks {
 pub fn Editor.type_text(mut e: Editor, text: str) {
     e.finish_composing()
     let marks = e.typing_marks()
+    e.replace_selection(paragraphs_of(text, marks), .Typed)
+    if e.markdown { e.typed_markdown(text) }
+}
+
+priv fn Editor.replace_selection(mut e: Editor, move piece: Vec<Paragraph>, origin: Origin) {
     let (a, z) = e.selection()
-    let end = e.put(a, z, paragraphs_of(text, marks), false, true)
+    let end = e.put(a, z, move piece, origin)
     e.typing = .None
     e.place(end, end)
-    if e.markdown { e.typed_markdown(text) }
 }
 
 /// Puts text with formatting in place of the selection, as pasting does.
 pub fn Editor.insert(mut e: Editor, move piece: Vec<Paragraph>) {
     e.finish_composing()
-    let (a, z) = e.selection()
-    let end = e.put(a, z, move piece, true, false)
-    e.typing = .None
-    e.place(end, end)
+    e.replace_selection(move piece, .Styled)
+}
+
+/// Ends the line, and stays in the paragraph.
+pub fn Editor.break_line(mut e: Editor) {
+    e.finish_composing()
+    let marks = e.typing_marks()
+    let line_end = Run { text: LINE_END, marks: marks.clone() }
+    e.replace_selection([Paragraph { runs: [move line_end] }], .Typed)
+    e.typing = .Some(move marks)
 }
 
 /// Puts text without formatting in place of the selection. It looks like the text around it.
 pub fn Editor.insert_plain(mut e: Editor, text: str) {
     e.finish_composing()
     let marks = e.typing_marks()
-    let (a, z) = e.selection()
-    let end = e.put(a, z, paragraphs_of(text, marks), false, false)
-    e.typing = .None
-    e.place(end, end)
+    e.replace_selection(paragraphs_of(text, marks), .Plain)
 }
 
 pub fn Editor.insert_picture(mut e: Editor, picture: u32) {
@@ -323,7 +334,7 @@ pub fn Editor.delete(mut e: Editor, a: Spot, z: Spot, typed: bool) {
     if !a.is_before(z) { return }
     let marks = e.paragraphs[a.paragraph].marks_at(a.at).typed_on()
     let had = a.at < e.paragraphs[a.paragraph].len()
-    let end = e.put(a, z, [], false, typed)
+    let end = e.put(a, z, [], if typed { .Typed } else { .Plain })
     e.typing = if had && e.paragraphs[end.paragraph].len() == end.at { .Some(move marks) } else { .None }
     e.place(end, end)
 }

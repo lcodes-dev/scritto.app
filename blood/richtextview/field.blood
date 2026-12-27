@@ -24,6 +24,9 @@ pub struct Copied { plain: str = "", paragraphs: Vec<richtext.Paragraph> = [], p
 @derive(Copy, Eq)
 priv enum Grain { Letters, Words, Paragraphs }
 
+@derive(Copy)
+priv struct Held { from: richtext.Spot = richtext.Spot {}, to: richtext.Spot = richtext.Spot {} }
+
 /// How a font is placed: how much higher than its line the box of `ui` starts, and how high the box is.
 @derive(Copy)
 priv struct Fit { font: emailpage.Font, rise: f32, height: f32 }
@@ -41,7 +44,7 @@ pub struct Field {
     waiting: Vec<Act> = []
     grain: Option<Grain> = .None
     /// What was selected first, by words or paragraphs.
-    held: (richtext.Spot, richtext.Spot) = (richtext.Spot {}, richtext.Spot {})
+    held: Held = Held {}
     // What is drawn, measured by `answer`.
     selected: Vec<richtext.Rect> = []
     marked: Vec<richtext.Rect> = []
@@ -134,18 +137,19 @@ priv fn Field.lay_out(mut f: Field, sh: ui.Window) needs { ui.WindowHost } {
 
 /// Scrolls so that the caret can be seen.
 priv fn Field.show_caret(mut f: Field) {
-    let r = f.caret_box_estimate()
     if f.view_height <= 0.0 { return }
-    if r.y < f.scroll { f.scroll = r.y }
-    if r.y + r.h > f.scroll + f.view_height { f.scroll = r.y + r.h - f.view_height }
+    let (top, bottom) = f.caret_line()
+    if top < f.scroll { f.scroll = top }
+    if bottom > f.scroll + f.view_height { f.scroll = bottom - f.view_height }
 }
 
-/// The caret's line, which needs no measuring.
-priv fn Field.caret_box_estimate(f: Field) -> richtext.Rect {
+/// Where the caret's line starts and ends, from the top.
+priv fn Field.caret_line(f: Field) -> (f32, f32) {
     let s = f.editor.shown_caret()
     let b = f.layout.blocks[s.paragraph]
     let line = b.lines[b.line_at(s.at, f.editor.caret_before_wrap)]
-    richtext.Rect { x: 0.0, y: b.y + b.above + line.y, w: 1.0, h: line.height }
+    let top = b.y + b.above + line.y
+    (top, top + line.height)
 }
 
 priv fn Field.measure(mut f: Field, mut sh: ui.Window) needs { ui.WindowHost } {

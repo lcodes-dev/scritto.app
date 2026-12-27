@@ -228,12 +228,11 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 | 1 | SQLite, and Blood's TLS | All 36 migrations and a search run; an IMAP greeting arrives over TLS 1.3, directly and after STARTTLS; a bad certificate and a server with only 1.2 are refused with a clear error | Cloud |
 | 2 | Emails on the Mac | Our renderer shows the samples in a window on the Mac, and they look right beside the Go app's page in WebKit, which also settles the comparison missing from proof 3. If not, `WKWebView` in Blood's window | **Mac** |
 | 3 | HTML email on Linux: first version of our own renderer | What [EMAIL-RENDERER.md](EMAIL-RENDERER.md) lists under "It passes when" | Cloud |
-| 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text | Cloud, then **Mac** |
+| 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text. **Cloud half passed** (`proofs/editor/README.md`) | Cloud, then **Mac** |
 | 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
 Proof 3 is done and [passes](EMAIL-RENDERER.md#results-of-the-first-version), and so is proof 1, which
-[passes](proofs/mail/README.md) against test servers; a real provider still has to be tried from a Mac. Proof 5 and the cloud
-part of 4 don't depend on each other, so they can run at once. Proof 2 and the
+[passes](proofs/mail/README.md) against test servers; a real provider still has to be tried from a Mac. Proof 5 [passes](PAGES.md#pages) too. Proof 2 and the
 Mac part of 4 fit in one session on the Mac, which needs Blood installed there, with Lorenzo's OK.
 
 **Decision after phase 0:**

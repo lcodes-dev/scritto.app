@@ -195,13 +195,6 @@ pub fn Editor.toggle_quote(mut e: Editor) {
     e.change_styles { mut s => s.quote = if off { 0 } else { std.num.max(s.quote, 1) } }
 }
 
-pub fn Editor.toggle_code_block(mut e: Editor) {
-    let off = e.all_styles { s => s.code }
-    e.change_styles { mut s => s = if off { Style { code: false, ..s } } else { Style { code: true, heading: 0, list: .None, checked: false, ..s } } }
-}
-
-pub fn Editor.set_align(mut e: Editor, align: Align) { e.change_styles { mut s => s.align = align } }
-
 pub fn Editor.indent(mut e: Editor) { e.change_styles { mut s => s.indent = std.num.min(s.indent + 1, DEEPEST_INDENT) } }
 
 pub fn Editor.outdent(mut e: Editor) { e.change_styles { mut s => if s.indent > 0 { s.indent -= 1 } } }
@@ -248,7 +241,7 @@ pub fn Editor.enter(mut e: Editor) {
     let at_end = a == z && a.at == len
     let at_start = a == z && a.at == 0 && len > 0
     let marks = e.typing_marks()
-    let end = e.put(a, z, [Paragraph {}, Paragraph {}], false, false)
+    let end = e.put(a, z, [Paragraph {}, Paragraph {}], .Plain)
     e.grouped = true
     // The new paragraph is the one above when the caret was at the start.
     let fresh = if at_start { end.paragraph - 1 } else { end.paragraph }
@@ -257,18 +250,6 @@ pub fn Editor.enter(mut e: Editor) {
         if at_end { p.style.heading = 0 }
     }
     e.grouped = false
-    e.place(end, end)
-    e.typing = .Some(move marks)
-}
-
-/// Ends the line, and stays in the paragraph.
-pub fn Editor.break_line(mut e: Editor) { e.insert_line_end() }
-
-priv fn Editor.insert_line_end(mut e: Editor) {
-    e.finish_composing()
-    let marks = e.typing_marks()
-    let (a, z) = e.selection()
-    let end = e.put(a, z, [Paragraph { runs: [Run { text: LINE_END, marks: marks.clone() }] }], false, true)
     e.place(end, end)
     e.typing = .Some(move marks)
 }
@@ -330,7 +311,7 @@ fn Editor.word_before(e: Editor, s: Spot) -> Spot {
     let in_word = false
     let next: u32 = 0
     while at > 0 {
-        let before = char_before(text, at)
+        let before = std.text.char_start_before(text, at)
         let c = std.text.scalar_at(text, before)
         if in_word && is_word_edge(c, next) { break }
         in_word = in_word || is_word(c)
@@ -357,22 +338,16 @@ fn Editor.word_after(e: Editor, s: Spot) -> Spot {
     Spot { paragraph: s.paragraph, at }
 }
 
-fn char_before(text: str, at: u64) -> u64 {
-    let i = at - 1
-    while i > 0 && !text.is_char_boundary(i) { i -= 1 }
-    i
-}
-
 /// The word around a place, or the characters between words.
 pub fn Editor.word_at(e: Editor, s: Spot) -> (Spot, Spot) {
     let text = e.paragraphs[s.paragraph].plain()
     if text.len() == 0 { return (s, s) }
-    let start = if s.at >= text.len() { char_before(text, text.len()) } else { s.at }
+    let start = if s.at >= text.len() { std.text.char_start_before(text, text.len()) } else { s.at }
     let c = std.text.scalar_at(text, start)
     let end = start + std.text.from_scalar(c).len()
     let next = c
     while start > 0 {
-        let before = char_before(text, start)
+        let before = std.text.char_start_before(text, start)
         let b = std.text.scalar_at(text, before)
         if is_word_edge(b, next) { break }
         next = b
@@ -415,7 +390,7 @@ priv fn Editor.typed_block(mut e: Editor, prefix: str) {
         else { return }
     // Undo brings the typed characters back.
     let start = Spot { paragraph: at.paragraph }
-    e.put(start, at, [], false, false)
+    e.put(start, at, [], .Plain)
     e.grouped = true
     e.restyle(at.paragraph, at.paragraph) { mut p => p.style = style }
     e.grouped = false
@@ -444,7 +419,7 @@ priv fn Editor.typed_marks(mut e: Editor, before: str) {
         // Not part of a longer mark, and a word starts right after it.
         if i > 0 && before.byte(i - 1) == c || before.byte(i + m) == c || before.byte(i + m) <= ' ' { continue }
         // An underscore in a word, such as snake_case, isn't a mark.
-        if c == '_' && i > 0 && is_word(std.text.scalar_at(before, char_before(before, i))) { continue }
+        if c == '_' && i > 0 && is_word(std.text.scalar_at(before, std.text.char_start_before(before, i))) { continue }
         open = .Some(i)
         break
     }
@@ -452,9 +427,9 @@ priv fn Editor.typed_marks(mut e: Editor, before: str) {
     let format: Format = if c == '`' { .Code } else if c == '~' { .Strike } else if m == 2 { .Bold } else { .Italic }
     let p = e.caret.paragraph
     let plain = if start > 0 { e.paragraphs[p].marks_at(start - 1).typed_on() } else { Marks {} }
-    e.put(Spot { paragraph: p, at: close }, Spot { paragraph: p, at: n }, [], false, false)
+    e.put(Spot { paragraph: p, at: close }, Spot { paragraph: p, at: n }, [], .Plain)
     e.grouped = true
-    e.put(Spot { paragraph: p, at: start }, Spot { paragraph: p, at: start + m }, [], false, false)
+    e.put(Spot { paragraph: p, at: start }, Spot { paragraph: p, at: start + m }, [], .Plain)
     let end = Spot { paragraph: p, at: close - m }
     e.mark_between(Spot { paragraph: p, at: start }, end) { mut marks => marks.set(format, true) }
     e.grouped = false

@@ -81,6 +81,7 @@ func newReferenceCamera(t *testing.T, folder string, start string, look string) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	now := pretendTime(t, scritto)
 	ctx, cancel := context.WithCancel(context.Background())
 	if start != "unlicensed" {
 		if err := scritto.EnterLicence(ctx, testLicenceCode); err != nil {
@@ -97,7 +98,7 @@ func newReferenceCamera(t *testing.T, folder string, start string, look string) 
 	tester := ui.NewTesterWith(func() {
 		camera.window = ui.Current()
 		app()
-	}, 1280, 860, ui.TesterOptions{Dark: look == "dark", Now: time.Now()})
+	}, 1280, 860, ui.TesterOptions{Dark: look == "dark", Now: now})
 	tester.SetScale(2)
 	camera.Tester = tester
 	t.Cleanup(func() {
@@ -145,6 +146,7 @@ func (camera *referenceCamera) settle() {
 func (camera *referenceCamera) save(name string) {
 	camera.settle()
 	camera.saveOf(camera.Tester, name)
+	camera.saveDemoData(name)
 }
 
 func (camera *referenceCamera) saveOf(tester *ui.Tester, name string) {

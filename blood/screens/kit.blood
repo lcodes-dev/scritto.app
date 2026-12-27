@@ -1,0 +1,228 @@
+/// The controls every page is made of: text, buttons, cards, avatars. Sizes and colors are those of go/screens/kit.go.
+namespace screens
+
+/// The fonts, in the order `main` registers their files from `ui.FACE_USER` on.
+pub const FONT_FILES: [str; 5] = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "Newsreader-SemiBold"]
+pub const REGULAR: u8 = 16
+pub const MEDIUM: u8 = 17
+pub const SEMIBOLD: u8 = 18
+pub const BOLD: u8 = 19
+pub const HEADING: u8 = 20
+/// The system's font with letters of one width.
+pub const MONO: u8 = 21
+
+const RADIUS: f32 = 8.0
+const CARD_RADIUS: f32 = 16.0
+
+/// How things look now: the theme's colors and the icons.
+pub struct Look { pub colors: Palette, pub icons: Icons }
+
+/// A text's size, color and font.
+@derive(Copy)
+struct Ink { size: f32, color: ui.Color, face: u8 = REGULAR, align: ui.TextAlign = .Left, hover: Option<ui.Color> = .None }
+
+/// How far above and below its baseline a font reaches, for each point of its size.
+fn reach(face: u8) -> (f32, f32) {
+    match face {
+        HEADING => (0.735, 0.265)
+        MONO => (0.928, 0.236)
+        _ => (1.005, 0.295)
+    }
+}
+
+/// The height of a line: the Go app's text rounds both parts of it up.
+fn line_height(ink: Ink) -> f32 {
+    let (up, down) = reach(ink.face)
+    std.f32.ceil(up * ink.size) + std.f32.ceil(down * ink.size)
+}
+
+fn ink_style(mut v: ui.View<Msg>, ink: Ink) -> ui.StyleId {
+    v.style(ui.Style {
+        color: .Some(ink.color), hover_color: ink.hover, inherit_hover: ink.hover is .Some(_)
+        font: ui.Font.aligned(ink.size, ink.face, ink.align)
+    })
+}
+
+/// One line of text as wide as its words.
+fn words(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let style = ink_style(mut v, ink)
+    v.text_box(key, text, .Hug, .Fixed { pt: line_height(ink) }, style)
+}
+
+/// One line of text that takes the room left, and ends in "…" when it has too little.
+fn words_filling(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let style = ink_style(mut v, ink)
+    v.text_box(key, text, .Fill, .Fixed { pt: line_height(ink) }, style)
+}
+
+fn gap(mut v: ui.View<Msg>, key: str, height: f32) { v.spacer(key, .Fill, .Fixed { pt: height }) }
+
+/// Takes the room left in a row or a column.
+fn push_apart(mut v: ui.View<Msg>, key: str) { v.spacer(key, .Fill, .Fill) }
+
+/// A line one point high, as the border under a row.
+fn line(mut v: ui.View<Msg>, key: str, color: ui.Color) {
+    let style = v.style(ui.Style { bg: .Some(color) })
+    v.rect(key, ui.Box { h: .Fixed { pt: 1.0 }, style })
+}
+
+/// `color` as #RRGGBB, as the core writes the colors of accounts and calendars.
+fn color_from(text: str) -> ui.Color {
+    let value: u32 = 0
+    for c in std.bytes.of_str(text) {
+        let digit: u32 = if c >= 48 && c <= 57 { c.to_u32() - 48 } else if c >= 97 && c <= 102 { c.to_u32() - 87 } else if c >= 65 && c <= 70 { c.to_u32() - 55 } else { continue }
+        value = ((value & 0xFFFFFu32) << 4) | digit
+    }
+    ui.Color.from_rgb(value, 1.0)
+}
+
+fn dot(mut v: ui.View<Msg>, key: str, size: f32, color: ui.Color) { disc(mut v, key, size, size / 2.0, color) { mut _v => } }
+
+/// A colored square with round corners, or a round, and what is in its middle.
+@inline
+fn disc(mut v: ui.View<Msg>, key: str, size: f32, radius: f32, color: ui.Color, inside: |mut ui.View<Msg>| -> ()) {
+    let style = v.style(ui.Style { bg: .Some(color), radius })
+    v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style }) { mut v => inside(mut v) }
+}
+
+/// The round colored mark in front of a reminder, or of an email that wasn't sent.
+fn kind_mark(mut v: ui.View<Msg>, look: Look, key: str, name: str, background: ui.Color, color: ui.Color) {
+    disc(mut v, key, 28.0, 14.0, background) { mut v => icon(mut v, look, "icon", name, 15.0, color) }
+}
+
+const AVATAR_COLORS: [u32; 8] = [0xD9480F, 0x0C8599, 0x7048E8, 0xC2255C, 0x1C7ED6, 0x5C940D, 0xE67700, 0x2B8A3E]
+
+/// The first letters of the first two words, in capitals.
+fn initials(name: str) -> str {
+    let letters: str = ""
+    let count: u64 = 0
+    for word in name.split_whitespace() {
+        if count == 2 { break }
+        letters.push(word[0..std.text.next_grapheme(word, 0)].upper())
+        count += 1
+    }
+    letters
+}
+
+/// A sender's initials on a color picked from their name.
+fn avatar(mut v: ui.View<Msg>, key: str, name: str, size: f32) {
+    let sum: u64 = 0
+    for c in name.chars() { sum += c.to_u64() }
+    disc(mut v, key, size, size / 2.0, ui.Color.from_rgb(AVATAR_COLORS[sum % 8], 1.0)) { mut v =>
+        words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: ui.Color.from_rgb(0xFFFFFF, 1.0), face: SEMIBOLD })
+    }
+}
+
+/// A connected service's name and color.
+fn service(id: str) -> (str, u32) {
+    match id {
+        "github" => ("GitHub", 0x24292F)
+        "jira" => ("Jira", 0x1868DB)
+        "linear" => ("Linear", 0x5E6AD2)
+        "todoist" => ("Todoist", 0xE44332)
+        _ => (id.clone(), 0x888888)
+    }
+}
+
+/// The first letter of a service on its color.
+fn service_badge(mut v: ui.View<Msg>, look: Look, key: str, id: str, size: f32) {
+    let (name, color) = service(id)
+    // GitHub's near-black disappears on the dark theme.
+    let (background, letter) = if id == "github" { (look.colors.foreground, look.colors.background) } else { (ui.Color.from_rgb(color, 1.0), ui.Color.from_rgb(0xFFFFFF, 1.0)) }
+    disc(mut v, key, size, size / 4.0, background) { mut v => words(mut v, "letter", initials(name), Ink { size: size * 0.62, color: letter, face: BOLD }) }
+}
+
+@derive(Copy, Eq)
+enum ButtonLook { Bordered, Quiet, Soft, Primary, Danger, Confirm }
+
+/// A button's icon, whether it shows its label, its name for screen readers, and whether it is on the page itself
+/// and not on a card.
+struct ButtonParts { look: ButtonLook = .Bordered, icon: str = "", hides_label: bool = false, name: str = "", is_on_page: bool = false }
+
+fn label_color(c: Palette, look: ButtonLook) -> ui.Color {
+    match look {
+        .Quiet => c.muted_foreground
+        .Soft => c.primary_soft_foreground
+        .Primary | .Confirm => c.primary_foreground
+        .Danger => c.destructive
+        .Bordered => c.foreground
+    }
+}
+
+/// A see-through color laid on `under`, as the Go app mixes them. `ui` mixes see-through colors in light instead, which
+/// makes them stronger on a dark color, so they are mixed here.
+fn tint(under: ui.Color, color: ui.Color) -> ui.Color { ui.Color.over_srgb(under, color.with_alpha(1.0), color.a) }
+
+/// The fill of a button on `under`: at rest, with the pointer over it, and pressed.
+fn button_box(c: Palette, look: ButtonLook, under: ui.Color) -> ui.Style {
+    let base = ui.Style { radius: RADIUS }
+    match look {
+        .Quiet | .Danger => ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(tint(under, c.hover)), pressed_bg: .Some(tint(under, c.selected)), ..base }
+        .Soft => ui.Style { bg: .Some(c.primary_soft), hover_opacity: .Some(0.9), pressed_opacity: .Some(0.8), ..base }
+        .Primary | .Confirm => ui.Style { bg: .Some(c.primary), hover_opacity: .Some(0.9), pressed_opacity: .Some(0.8), ..base }
+        .Bordered => ui.Style { bg: .Some(c.control), hover_bg: .Some(c.muted), pressed_bg: .Some(tint(c.control, c.selected)), border_w: 1.0, border: .Some(c.input), ..base }
+    }
+}
+
+/// The app's button. `parts.name` is its name for screen readers where the label alone isn't clear.
+fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonParts, move msg: Msg) {
+    let c = look.colors
+    let style = v.style(button_box(c, parts.look, if parts.is_on_page { c.background } else { c.card }))
+    let border: f32 = if parts.look == .Bordered { 1.0 } else { 0.0 }
+    let color = label_color(c, parts.look)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(10.0 + border, 0.0), style }) { mut v =>
+        if parts.icon != "" { icon(mut v, look, "icon", parts.icon, 16.0, if parts.look == .Bordered { c.muted_foreground } else { color }) }
+        if !parts.hides_label {
+            let face = if parts.look == .Soft { SEMIBOLD } else { MEDIUM }
+            words(mut v, "label", label, Ink { size: 13.0, color, face, hover: if parts.look == .Quiet { .Some(c.foreground) } else { .None } })
+        }
+    }
+    v.on_click(move msg)
+    v.describe_click_label(if parts.name != "" { parts.name } else { label })
+}
+
+/// A card with round corners, whose border takes one point of its size on every side.
+@inline
+fn card(mut v: ui.View<Msg>, look: Look, key: str, inside: |mut ui.View<Msg>| -> ()) {
+    let style = v.style(ui.Style {
+        bg: .Some(look.colors.card), border: .Some(look.colors.border), border_w: 1.0, radius: CARD_RADIUS, clip_children: true
+    })
+    v.col(key, ui.Box { pad: ui.Insets.all(1.0), style }) { mut v => inside(mut v) }
+}
+
+/// The top bar of a card: its title, and what the card puts on the right.
+@inline
+fn card_title(mut v: ui.View<Msg>, look: Look, title: str, right: |mut ui.View<Msg>| -> ()) {
+    v.row("title", ui.Box { h: .Fixed { pt: 47.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+        words_filling(mut v, "words", title, Ink { size: 14.5, color: look.colors.foreground, face: SEMIBOLD })
+        right(mut v)
+    }
+    line(mut v, "title line", look.colors.border)
+}
+
+/// The bar at the top of a page: its title and what is said next to it.
+@inline
+fn page_header(mut v: ui.View<Msg>, look: Look, title: str, subtitle: str, right: |mut ui.View<Msg>| -> ()) {
+    v.row("header", ui.Box { h: .Fixed { pt: 64.0 }, align: .Center, gap: 12.0, pad: ui.Insets { left: 32.0, right: 24.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+        words(mut v, "title", title, Ink { size: 28.0, color: look.colors.foreground, face: HEADING })
+        v.describe_heading()
+        words_filling(mut v, "subtitle", subtitle, Ink { size: 13.0, color: look.colors.muted_foreground })
+        right(mut v)
+    }
+}
+
+/// Text on as many lines as it needs.
+fn paragraph(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let style = ink_style(mut v, ink)
+    v.text_box(key, text, .Fill, .Hug, style)
+}
+
+/// The round box that ticks off a to-do, a step or a reminder, in its list's color.
+fn done_check(mut v: ui.View<Msg>, look: Look, key: str, is_done: bool, color: ui.Color, size: f32, name: str, move msg: Msg) {
+    let style = v.style(ui.Style { bg: .Some(if is_done { color } else { ui.Color.clear() }), border: .Some(color), border_w: 1.6, radius: size / 2.0 })
+    v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style }) { mut v =>
+        if is_done { icon(mut v, look, "icon", "done", size - 6.0, look.colors.primary_foreground) }
+    }
+    v.on_click(move msg)
+    v.describe_click_label(if is_done { "$name, done" } else { name })
+}

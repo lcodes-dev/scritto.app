@@ -1,0 +1,186 @@
+{
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": false,
+  "isLicensed": true,
+  "licensedTo": "tester@scritto.app",
+  "trialDaysLeft": null
+ },
+ "page": "todo",
+ "sidebar": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Personal",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 24
+   },
+   {
+    "accountId": "demo-work",
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "hasSyncProblem": false,
+    "isArchived": false,
+    "isPaused": false,
+    "isSyncing": false,
+    "name": "Studio",
+    "notificationsOff": false,
+    "signIn": "",
+    "syncStatus": "Demo mail, not synced",
+    "unreadConversationsInInbox": 18
+   }
+  ],
+  "conversationsInLater": 0,
+  "openTodos": 17,
+  "thingsNeedingYou": 32,
+  "todosDueByToday": 5,
+  "unreadConversationsInInbox": 42
+ },
+ "todo": {
+  "colours": [
+   "#2f6bff",
+   "#16a34a",
+   "#e08a00",
+   "#8e4ec6",
+   "#e5484d",
+   "#0c8599"
+  ],
+  "dayChoices": [
+   {
+    "day": "2026-12-23",
+    "detail": "Wed",
+    "name": "Today"
+   },
+   {
+    "day": "2026-12-24",
+    "detail": "Thu",
+    "name": "Tomorrow"
+   },
+   {
+    "day": "2026-12-28",
+    "detail": "Mon",
+    "name": "Next week"
+   }
+  ],
+  "done": [],
+  "groups": [
+   {
+    "isOverdue": true,
+    "rows": [
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Mon 21 Dec",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": true,
+      "note": null,
+      "remindLabel": "",
+      "title": "Send the Q3 report",
+      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PP"
+     }
+    ],
+    "title": "Overdue"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Today",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Renew the domain",
+      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PQ"
+     }
+    ],
+    "title": "Today"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Tomorrow",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Send the November invoices to the accountant",
+      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PR"
+     },
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Tomorrow",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Call Anna 10",
+      "todoId": "01MATCWVJBGR5YS78TD7KBY0FE"
+     }
+    ],
+    "title": "Tomorrow"
+   },
+   {
+    "isOverdue": false,
+    "rows": [
+     {
+      "colour": "#2f6bff",
+      "dueLabel": "Mon",
+      "fromSender": "",
+      "imported": null,
+      "isDone": false,
+      "isOverdue": false,
+      "note": null,
+      "remindLabel": "",
+      "title": "Estimate the B2B area",
+      "todoId": "01MATCWT44XBGQA3DJ9RJWC0PS"
+     }
+    ],
+    "title": "Later"
+   }
+  ],
+  "lists": [
+   {
+    "colour": "#2f6bff",
+    "listId": "01MATCWT44XBGQA3DJ9RJWC0PM",
+    "name": "Studio",
+    "openCount": 5
+   }
+  ],
+  "openCount": 5,
+  "waiting": []
+ }
+}

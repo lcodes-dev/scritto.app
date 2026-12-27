@@ -40,11 +40,13 @@ priv fn Field.press(mut f: Field, x: f32, y: f32, clicks: u32, extend: bool, sh:
     provide { InWindow(sh, f.look.faces) } { f.editor.point_to(f.layout, x, y, extend) }
     let s = f.editor.caret
     f.grain = .Some(if clicks == 2 { .Words } else if clicks >= 3 { .Paragraphs } else { .Letters })
-    if clicks == 2 { f.held = f.editor.word_at(s) }
-    else if clicks >= 3 { f.held = f.editor.paragraph_at(s) }
-    else { f.held = (f.editor.anchor, f.editor.anchor) }
-    if clicks >= 2 { f.editor.select(f.held.0, f.held.1) }
+    if clicks == 2 { f.hold(f.editor.word_at(s)) }
+    else if clicks >= 3 { f.hold(f.editor.paragraph_at(s)) }
+    else { f.hold((f.editor.anchor, f.editor.anchor)) }
+    if clicks >= 2 { f.editor.select(f.held.from, f.held.to) }
 }
+
+priv fn Field.hold(mut f: Field, held: (richtext.Spot, richtext.Spot)) { f.held = Held { from: held.0, to: held.1 } }
 
 priv fn Field.drag(mut f: Field, x: f32, y: f32, sh: ui.Window) needs { ui.WindowHost } {
     let .Some(grain) = f.grain else { return }
@@ -55,9 +57,9 @@ priv fn Field.drag(mut f: Field, x: f32, y: f32, sh: ui.Window) needs { ui.Windo
     }
     let (s, before_wrap) = { provide { InWindow(sh, f.look.faces) } { f.layout.spot_at(x, y + f.scroll) } }
     let (from, to) = match grain { .Letters => (s, s), .Words => f.editor.word_at(s), .Paragraphs => f.editor.paragraph_at(s) }
-    if from.is_before(f.held.0) { f.editor.select(f.held.1, from) }
+    if from.is_before(f.held.from) { f.editor.select(f.held.to, from) }
     else {
-        f.editor.select(f.held.0, if to.is_before(f.held.1) { f.held.1 } else { to })
+        f.editor.select(f.held.from, if to.is_before(f.held.to) { f.held.to } else { to })
         if grain == .Letters { f.editor.caret_before_wrap = before_wrap }
     }
 }
@@ -165,20 +167,11 @@ pub fn Field.copy_selected(f: Field, mut sh: ui.Window, mut copied: Copied) need
 pub fn Field.paste(mut f: Field, sh: ui.Window, copied: Copied, plain: bool) needs { ui.WindowHost } {
     let .Some(text) = sh.clipboard_read() else { return }
     if text.len() == 0 { return }
-    if !plain && copied.paragraphs.len() > 0 && without_returns(text) == copied.plain {
+    if !plain && copied.paragraphs.len() > 0 && text.replace("\r\n", "\n") == copied.plain {
         let piece = copied.paragraphs.clone()
-        let before = f.editor.pictures.len().to_u32()
-        for p in mut piece {
-            for run in mut p.runs {
-                let n = run.marks.picture
-                if n > 0 && n.to_u64() <= copied.pictures.len() { run.marks.picture = f.editor.add_picture(copied.pictures[n.to_u64() - 1].clone()) }
-            }
-        }
-        let _ = before
+        f.editor.adopt(mut piece, copied.pictures)
         f.editor.insert(move piece)
         return
     }
     f.editor.insert_plain(text)
 }
-
-priv fn without_returns(text: str) -> str { text.replace("\r\n", "\n") }

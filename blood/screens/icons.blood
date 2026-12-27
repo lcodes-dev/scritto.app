@@ -1,0 +1,79 @@
+/// Draws the line icons as strokes, so they are sharp at every size and take any color.
+namespace screens
+
+/// A piece of an icon: a curve with one control point, on the 24-unit grid. A line's control point is its middle.
+@derive(Copy)
+struct IconStroke { from: ui.canvas.Pt, by: ui.canvas.Pt, to: ui.canvas.Pt }
+
+/// Every icon, ready to draw.
+pub struct Icons { priv strokes: Map<str, Vec<IconStroke>> }
+
+pub fn Icons.new() -> Icons {
+    let icons = Icons { strokes: Map.new() }
+    for (name, path) in ICON_PATHS { icons.strokes.insert(name.clone(), strokes_of(path)) }
+    icons
+}
+
+fn point(x: f64, y: f64) -> ui.canvas.Pt { ui.canvas.Pt.new(x.to_f32(), y.to_f32()) }
+
+fn between(a: ui.canvas.Pt, b: ui.canvas.Pt, part: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part)
+}
+
+fn strokes_of(path: str) -> Vec<IconStroke> {
+    let parsed = svg.path_buf_new(32)
+    svg.parse_path_d(std.bytes.of_str(path).view_of(), svg.Span { start: 0, end: path.len() }, mut parsed)
+    let strokes: Vec<IconStroke> = []
+    let start = point(0.0, 0.0)
+    let at = start
+    for command in parsed.cmds {
+        match command {
+            .Move { x, y } => {
+                start = point(x, y)
+                at = start
+            }
+            .Line { x, y } => {
+                let to = point(x, y)
+                strokes.push(IconStroke { from: at, by: between(at, to, 0.5), to })
+                at = to
+            }
+            .Quad { cx, cy, x, y } => {
+                let to = point(x, y)
+                strokes.push(IconStroke { from: at, by: point(cx, cy), to })
+                at = to
+            }
+            .Cubic { c1x, c1y, c2x, c2y, x, y } => {
+                let to = point(x, y)
+                push_cubic(mut strokes, at, point(c1x, c1y), point(c2x, c2y), to)
+                at = to
+            }
+            .Close => {
+                if at.x != start.x || at.y != start.y { strokes.push(IconStroke { from: at, by: between(at, start, 0.5), to: start }) }
+                at = start
+            }
+        }
+    }
+    strokes
+}
+
+/// A cubic curve as two curves with one control point each, which is within a hundredth of a unit for these icons.
+fn push_cubic(mut strokes: Vec<IconStroke>, from: ui.canvas.Pt, c1: ui.canvas.Pt, c2: ui.canvas.Pt, to: ui.canvas.Pt) {
+    let first = between(from, c1, 0.75)
+    let second = between(to, c2, 0.75)
+    let middle = between(first, second, 0.5)
+    strokes.push(IconStroke { from, by: first, to: middle })
+    strokes.push(IconStroke { from: middle, by: second, to })
+}
+
+/// An icon `size` points wide and high.
+pub fn icon(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32, color: ui.Color) {
+    let scale = size / 24.0
+    let style = ui.canvas.StrokeStyle { width: 1.7 * scale, ink: color, caps: ui.CAP_ROUND }
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c =>
+        if look.icons.strokes.get_view_str(name) is .Some(strokes) {
+            for s in strokes { c.quad_bezier(scaled(s.from, scale), scaled(s.by, scale), scaled(s.to, scale), style) }
+        }
+    }
+}
+
+fn scaled(p: ui.canvas.Pt, scale: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(p.x * scale, p.y * scale) }

@@ -167,3 +167,9 @@ test "a line end inside a paragraph" {
         assert near(l.caret(e.caret, false).y, 40.0)
     }
 }
+
+test "letters of several bytes at the end of a line" {
+    provide { Even } {
+        assert shown(laid(plain("aé\nperché così"), 35.0)) == "aé; / perché; così; "
+    }
+}
