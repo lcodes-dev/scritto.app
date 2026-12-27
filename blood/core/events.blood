@@ -39,6 +39,7 @@ pub struct EventDetail {
 @std.Json(rename_all: "camelCase")
 pub struct EventTodo { pub todo_id: str, pub title: str, pub is_done: bool }
 
+@derive(Eq)
 pub struct EventChanges {
     pub calendar_id: str
     pub title: str

@@ -1,0 +1,87 @@
+/// Opens the person's profile and joins it to the window.
+namespace scrittoapp
+
+/// Where Claude Code and Codex reach this Scritto. The Go app has another port.
+const MCP_PORT: u16 = 47824
+
+/// Keeps the key of the person's passwords in the system's keychain, or in `file` when that has a name, for tests.
+layer KeychainOfDesktop(file: str): core.Keychain needs { ui.desktop.CredentialHost, std.sys.Fs } {
+    fn read_item(name: str) -> Option<Vec<u8>> fails { core.Problem } {
+        if file != "" { return if (try std.sys.Fs.read(file)) is .Ok(key) { .Some(key.clone()) } else { .None } }
+        try { .Some(ui.desktop.CredentialHost.get(core.KEYCHAIN_SERVICE, name)?) } catch {
+            ui.desktop.CredentialError.NotFound => .None
+            _ => fail core.Problem { text: "Scritto couldn't read its key from the keychain." }
+        }
+    }
+    fn save_item(name: str, contents: [u8]) fails { core.Problem } {
+        if file != "" { std.sys.Fs.write(file, contents.to_vec()) catch { _ => fail core.Problem { text: "Scritto couldn't write $file." } } }
+        else { ui.desktop.CredentialHost.set(core.KEYCHAIN_SERVICE, name, contents) catch { _ => fail core.Problem { text: "Scritto couldn't keep its key in the keychain." } } }
+    }
+    fn remove_item(name: str) fails { core.Problem } {
+        if file == "" { ui.desktop.CredentialHost.delete(core.KEYCHAIN_SERVICE, name) catch { _ => {} } }
+    }
+}
+
+fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Host, std.tasks.Tasks, native.Sqlite, native.Iconv }
+    fails { native.SqlError, std.sys.IoError, core.Problem }
+{
+    let is_own = set.profile == ""
+    let folder = if is_own { core.own_profile_folder() } else { set.profile.clone() }
+    if folder == "" { fail core.Problem { text: "Scritto needs a home folder to keep mail in." } }
+    provide {
+        core.Ids.Live, core.News.Live, KeychainOfDesktop(set.key_file), core.Secrets.Sealed("$folder/secrets.sealed"), core.KeptEmails.InMemory
+        mailmessage.Boundaries.Random, http.DnsLookup, http.ClientFetch(core.PUBLIC_INTERNET), core.PublicWeb.Live, core.DomainRecords.Live, core.AiAppServer.Live
+        core.InstalledPrograms.Live(std.sys.Env.vars())
+    } {
+        // The person's own servers can be in their own network. They are only asked over secure connections.
+        provide { http.ClientFetch(http.ClientFetchConfig { allow_private_ips: true }), core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live } {
+            let profile = core.open_profile(folder, core.Zone.of_this_computer())?
+            defer profile.db.close()
+            let reader = core.open_database(core.profile_database(folder))?
+            defer reader.close()
+            let computer = core.this_computer(profile.db)?
+            // It would take the place of the Go app in the installed Claude Code and Codex. The person can still add it by hand.
+            let place = core.McpPlace { port: MCP_PORT, key_file: if is_own { core.mcp_key_file() } else { "" } }
+            let s = state_of(Demo.default(), set.theme, set.dark)
+            let desk = Desk.open(profile, reader, computer)
+            desk.start(mut s)
+            desk.try_to(.OpenLink(set.link.clone()), mut s)
+            let office = Office.new()
+            let chooser = Chooser.new()
+            scope {
+                let choosing = fork { chooser.work() }
+                let background = fork { core.work_in_background(profile, place) }
+                defer background.cancel()
+                let working = fork { let _ = std.tasks.for_n_bounded(ERRANDS_AT_ONCE, ERRANDS_AT_ONCE) { _ => office.work(profile, computer) } }
+                defer working.cancel()
+                show(set, mut sh, mut scene, mut s, chooser) { mut s, files, is_last => between_frames(mut desk, mut s, office, files, is_last) }
+                office.stop()
+                std.tasks.Task.join_ok(move choosing)
+            }
+            Office.release(move office)
+            Chooser.release(move chooser)
+        }
+    }
+}
+
+/// What came in from outside of the window, and all that is due. Returns whether the window changed.
+fn between_frames(mut desk: Desk, mut s: screens.State, office: Office, files: [(str, Vec<u8>)], is_last: bool) -> bool needs { Changing } {
+    let any = files.len() > 0
+    for (name, data) in files { desk.try_to(.Attach { name: name.clone(), data: data.clone() }, mut s) }
+    while (ui.desktop.Host.poll_opened() catch { _ => .None }) is .Some(link) {
+        desk.try_to(.OpenLink(link), mut s)
+        any = true
+    }
+    while (ui.desktop.poll_notification_click() catch { _ => .None }) is .Some(opens) {
+        desk.try_to(.OpenNotification(opens), mut s)
+        any = true
+    }
+    while office.answers.try_recv() is .Ok(answer) {
+        desk.try_to(.Finish(move answer), mut s)
+        any = true
+    }
+    if any { desk.read_soon() }
+    let has_changed = desk.turn(mut s, std.perf.now_ns(), is_last)
+    for errand in move std.mem.take(mut desk.errands) { office.send(move errand) }
+    has_changed || any
+}

@@ -2,7 +2,7 @@
 /// them send from), each with a name and a signature. From go/core/sender_addresses.go.
 namespace core
 
-@derive(std.Json)
+@derive(Eq, std.Json)
 @std.Json(rename_all: "camelCase")
 pub struct AccountSenderAddresses {
     pub account_id: str
@@ -12,7 +12,7 @@ pub struct AccountSenderAddresses {
     pub sender_addresses: Vec<SenderAddress>
 }
 
-@derive(std.Json)
+@derive(Eq, std.Json)
 @std.Json(rename_all: "camelCase")
 pub struct SenderAddress { pub id: str, pub email_address: str, pub display_name: str, pub signature: str }
 

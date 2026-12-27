@@ -117,6 +117,7 @@ pub struct SourceEmail {
 @std.Json(rename_all: "camelCase")
 pub struct LinkedEvent { pub event_id: str, pub label: str, pub colour: str }
 
+@derive(Eq)
 pub struct TodoChanges {
     pub title: str
     pub notes: str = ""

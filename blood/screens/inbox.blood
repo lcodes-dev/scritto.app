@@ -23,6 +23,11 @@ fn inbox_counts(s: State) -> str {
     "${s.inbox.conversation_count} · ${s.inbox.unread_conversation_count} unread"
 }
 
+/// How far below the window the list's end is when more is read.
+const READ_AHEAD: f32 = 600.0
+
+fn end_of_mail_id() -> ui.Id { id_of(["window", "beside", "page", "inbox", "scroll", "end"]) }
+
 fn inbox(mut v: ui.View<Msg>, s: State) {
     let is_bundle = s.page == .Inbox && s.filters.bundle is .Some(_)
     v.col("inbox", ui.Box { h: .Fill }) { mut v =>
@@ -32,6 +37,7 @@ fn inbox(mut v: ui.View<Msg>, s: State) {
             column(mut v, "top", 8.0, 0.0) { mut v => above_the_mail(mut v, s) }
             if s.inbox.rows.len() == 0 { nothing_here(mut v, s) } else { column(mut v, "mail", 0.0, 0.0) { mut v => mail_by_day(mut v, s) } }
             column(mut v, "bottom", 0.0, 40.0) { mut v => below_the_mail(mut v, s) }
+            v.spacer("end", .Fill, .Fixed { pt: 0.0 })
         }
     }
 }

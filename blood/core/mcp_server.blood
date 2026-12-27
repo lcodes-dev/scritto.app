@@ -20,7 +20,7 @@ pub struct McpPlace {
 }
 
 /// What serving Claude Code and Codex takes.
-bundle McpServing = { AiTools, News, InstalledPrograms, connection.Traffic, std.sys.Process, std.tasks.Tasks }
+pub bundle McpServing = { AiTools, News, InstalledPrograms, connection.Traffic, std.sys.Process, std.tasks.Tasks }
 
 /// Listens while the person has the MCP server switched on.
 fn keep_mcp_server_running(profile: Profile, place: McpPlace) needs { McpServing } {

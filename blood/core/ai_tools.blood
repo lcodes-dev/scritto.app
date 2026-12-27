@@ -2,7 +2,7 @@
 /// here: what they write waits in Scritto for the person. From go/core/mcp_server.go.
 namespace core
 
-bundle AiTools = { MailStore, AiAppServer }
+pub bundle AiTools = { MailStore, AiAppServer }
 
 struct AiTool {
     name: str

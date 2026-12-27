@@ -1,0 +1,138 @@
+/// The emails being written: each has a draft in the database from when it opens, or in the reply box once there is a file
+/// to keep or it is sent.
+namespace scrittoapp
+
+/// Starts an email and opens the composer with it. It is thrown away if nobody types in it.
+fn Desk.write(mut d: Desk, new: core.NewDraft, mut s: screens.State) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let id = core.start_draft(d.profile.db, d.profile.vault, new, d.now())?
+    d.untouched.push(id.clone())
+    d.open_draft(id, mut s)?
+}
+
+fn Desk.open_draft(d: Desk, id: str, mut s: screens.State) needs { native.Sqlite } fails { native.SqlError } {
+    if s.page == .Composer && s.writing.draft.draft_id == id { return }
+    if core.read_draft_screen(d.profile.db, id)? is .Some(draft) { s.write(draft) }
+}
+
+/// Another app opened a mail link. The email being written, if there is one, comes back once this one is done.
+fn Desk.open_link(mut d: Desk, link: str, mut s: screens.State) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    if link != "" && s.licence.is_licensed && s.sidebar.accounts.len() > 0 { d.write(.Mailto(link.clone()), mut s)? }
+}
+
+/// The draft of the email being written, which a reply only gets now.
+fn Desk.draft_of(d: Desk, mut s: screens.State) -> str needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    if s.writing.draft.draft_id == "" {
+        let .Some(open) = s.conversation else { return "" }
+        let id = core.start_draft(d.profile.db, d.profile.vault, .Reply { message: open.data.screen.shown_message.message_id.clone(), to_everyone: false }, d.now())?
+        // Whom it goes to, and about what, come from the email it answers.
+        if core.read_draft_screen(d.profile.db, id)? is .Some(draft) { s.writing.belong_to(draft) }
+    }
+    s.writing.draft.draft_id.clone()
+}
+
+/// Saves what is written now.
+fn Desk.save_draft(mut d: Desk, s: screens.State) needs { native.Sqlite } fails { native.SqlError, core.Problem } {
+    let id = s.writing.draft.draft_id
+    d.untouched.retain { draft => draft != id }
+    core.save_draft(d.profile.db, id, s.writing.changes())?
+    core.save_draft_html(d.profile.db, id, s.writing.html())?
+}
+
+/// Leaves the emails that are being written, which the sidebar keeps. One without a word is thrown away.
+fn Desk.set_aside(mut d: Desk, mut s: screens.State) needs { native.Sqlite } fails { native.SqlError, core.Problem } {
+    if s.page != .Composer { return }
+    if !d.untouched.contains(s.writing.draft.draft_id) { d.save_draft(s)? }
+    s.set_writing_aside()
+    let empty = std.mem.take(mut d.untouched)
+    s.set_aside.retain { one => !empty.contains(one.draft_id) }
+    d.discard(empty)?
+}
+
+/// Throws away these drafts.
+fn Desk.discard(mut d: Desk, drafts: Vec<str>) needs { native.Sqlite } fails { native.SqlError } {
+    d.waiting.retain { one => !drafts.contains(one.id()) }
+    d.untouched.retain { draft => !drafts.contains(draft) }
+    for id in drafts { core.discard_draft(d.profile.db, id)? }
+}
+
+fn Desk.attach(mut d: Desk, name: str, data: [u8], mut s: screens.State) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let id = d.draft_of(mut s)?
+    d.untouched.retain { draft => draft != id }
+    core.add_draft_attachment(d.profile.db, id, name, content_type_of(name), data)?
+    if core.read_draft_screen(d.profile.db, id)? is .Some(draft) { s.writing.draft.attachments = draft.attachments.clone() }
+}
+
+/// What a file is, by the end of its name.
+fn content_type_of(name: str) -> str {
+    let ending = name[name.rfind(".") ?? name.len()..].lower()
+    for (known, kind) in [
+        (".pdf", "application/pdf"), (".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".gif", "image/gif"), (".webp", "image/webp"), (".svg", "image/svg+xml"), (".heic", "image/heic")
+        (".txt", "text/plain"), (".md", "text/markdown"), (".csv", "text/csv"), (".html", "text/html"), (".ics", "text/calendar"), (".json", "application/json"), (".zip", "application/zip")
+        (".doc", "application/msword"), (".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        (".xls", "application/vnd.ms-excel"), (".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        (".ppt", "application/vnd.ms-powerpoint"), (".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation")
+        (".mp3", "audio/mpeg"), (".m4a", "audio/mp4"), (".mp4", "video/mp4"), (".mov", "video/quicktime")
+    ] { if known == ending { return kind.clone() } }
+    "application/octet-stream"
+}
+
+fn Desk.hear_writing(mut d: Desk, what: screens.WriteMsg, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let db = d.profile.db
+    match what {
+        .RemoveAttachment(id) => core.remove_draft_attachment(db, id)?
+        .ChooseSender(_) => {
+            // The core puts that sender's signature under the text.
+            if s.writing.draft.draft_id == "" || s.writing.draft.below == "" && s.page != .Composer { return }
+            d.save_draft(s)?
+            if core.read_draft_screen(db, s.writing.draft.draft_id)? is .Some(draft) { s.show_signature(draft) }
+        }
+        .Send => d.send(mut s)?
+        .SetAside => d.set_aside(mut s)?
+        .DropSuggestion => d.drop_suggestion(s)?
+        .OpenInWindow => {
+            let .Some(open) = s.conversation else { return }
+            if s.writing.is_empty() && s.writing.draft.draft_id == "" {
+                s.clear_reply()
+                return d.write(.Reply { message: open.data.screen.shown_message.message_id.clone(), to_everyone: false }, mut s)?
+            }
+            let id = d.draft_of(mut s)?
+            d.save_draft(s)?
+            s.clear_reply()
+            d.open_draft(id, mut s)?
+        }
+        .BackToQuickReply => {
+            d.save_draft(s)?
+            let id = s.writing.draft.draft_id.clone()
+            let conversation = s.writing.draft.replying_to_conversation_id.clone()
+            s.close_composer()
+            if !(s.conversation is .Some(open) && open.data.screen.conversation_id == conversation) { d.open_conversation(conversation, mut s)? }
+            if core.read_draft_screen(db, id)? is .Some(draft) { s.write_reply(draft) }
+        }
+        _ => {}
+    }
+}
+
+/// Puts the email in the outbox, where Undo can still take it back for some seconds.
+fn Desk.send(mut d: Desk, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let is_reply = s.page != .Composer
+    if is_reply && s.writing.is_empty() { return }
+    let id = d.draft_of(mut s)?
+    d.save_draft(s)?
+    try { let _ = d.perform(.SendDraft(id.clone()), mut s)? } catch {
+        core.Problem { text } => {
+            s.writing.problem = text.clone()
+            if is_reply { d.tell(mut s, text) }
+            return
+        }
+        _ => ?
+    }
+    if is_reply {
+        d.drop_suggestion(s)?
+        s.clear_reply()
+    } else { s.close_composer() }
+}
+
+/// Throws away the reply that an AI app wrote.
+fn Desk.drop_suggestion(d: Desk, s: screens.State) needs { native.Sqlite } fails { native.SqlError } {
+    if s.conversation is .Some(open) && open.data.screen.suggested_reply is .Some(suggested) { core.discard_draft(d.profile.db, suggested.draft_id)? }
+}

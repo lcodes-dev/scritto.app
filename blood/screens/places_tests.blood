@@ -11,14 +11,14 @@ fn window_of(page: Page) -> State {
     }
 }
 
-fn State.show_note(mut s: State, id: str, title: str) {
+fn State.open_note_called(mut s: State, id: str, title: str) {
     s.page = .Notes
     s.open_note = OpenNote.new(s.look.colors, core.NoteDetail { note_id: id.clone(), title: title.clone(), ..core.NoteDetail.default() })
 }
 
 test "the arrow goes back to what a linked thing was opened from, until something else shows" {
     let s = window_of(.Notes)
-    s.show_note("note", "Call with Kiko")
+    s.open_note_called("note", "Call with Kiko")
     s.remember_place(.OpenConversation("email"))
     assert !s.note_opened_place()
     assert s.previous_place() is .None
@@ -33,15 +33,15 @@ test "the arrow goes back to what a linked thing was opened from, until somethin
 test "nothing is remembered when a list opens something" {
     let s = window_of(.Notes)
     s.remember_place(.OpenNote("one"))
-    s.show_note("one", "One")
+    s.open_note_called("one", "One")
     s.remember_place(.OpenNote("two"))
-    s.show_note("two", "Two")
+    s.open_note_called("two", "Two")
     assert !s.note_opened_place()
 }
 
 test "Escape closes the one thing on top" {
     let s = window_of(.Notes)
-    s.show_note("one", "One")
+    s.open_note_called("one", "One")
     s.conversation = .Some(Conversation.of(ConversationData.default()))
     s.is_replying = true
     s.go_back()

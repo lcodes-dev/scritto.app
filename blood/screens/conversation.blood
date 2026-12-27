@@ -32,13 +32,13 @@ fn OpenEmails.place_of(e: OpenEmails, message_id: str) -> Option<u64> {
     .None
 }
 
-/// The selected text, on one line.
-fn OpenEmails.selected(e: OpenEmails) -> str {
+/// The email with selected text, and that text on one line. Both are "" when nothing is selected.
+fn OpenEmails.selected(e: OpenEmails) -> (str, str) {
     for email in e.list {
         let text = email.shown.selected_text()
-        if text != "" { return std.text.join(text.split_whitespace(), " ") }
+        if text != "" { return (email.message_id.clone(), std.text.join(text.split_whitespace(), " ")) }
     }
-    ""
+    ("", "")
 }
 
 /// Answers the pointer. Returns whether something looks different, and adds the links that were clicked to `asks`.

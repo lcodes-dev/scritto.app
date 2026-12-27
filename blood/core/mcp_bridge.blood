@@ -7,10 +7,16 @@ priv const NOT_REACHABLE: str = "Scritto isn't open, or Claude Code and Codex ar
 /// How scritto-mcp asks: Scritto listens on this computer, without TLS.
 pub const SCRITTO_ON_THIS_COMPUTER: http.ClientFetchConfig = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
 
+/// The folder of the person's profile, which isn't the Go app's; "" without a home folder.
+pub fn own_profile_folder() -> str needs { std.sys.Env } {
+    let folder = support_folder(std.sys.Env.var("HOME") ?? "", std.sys.Env.var("XDG_CONFIG_HOME") ?? "")
+    if folder == "" { "" } else { "$folder/${if std.os.macos() { "Scritto Blood" } else { "scritto-blood" }}" }
+}
+
 /// Where the MCP server's port and key are kept for scritto-mcp to read; "" without a home folder.
 pub fn mcp_key_file() -> str needs { std.sys.Env } {
-    let folder = support_folder()
-    if folder == "" { "" } else { "$folder/${if std.os.macos() { "Scritto" } else { "scritto" }}/mcp.json" }
+    let folder = own_profile_folder()
+    if folder == "" { "" } else { "$folder/mcp.json" }
 }
 
 /// Scritto's answer, or an error when it can't be reached; "" for a notification.

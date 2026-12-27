@@ -1,0 +1,217 @@
+/// Joins the window to the person's profile: reads what shows from the database, saves what the person does, and gives
+/// what takes long to `errands.blood`.
+namespace scrittoapp
+
+/// What reading the screens takes.
+bundle Reading = { core.SavedMail, core.News, core.Secrets, core.AiAppServer, core.Ids, std.sys.Clock, std.sys.Process }
+/// What the person's changes take.
+bundle Changing = { Reading, std.sys.Random, core.InstalledPrograms, ui.desktop.Host }
+
+const MILLISECOND: u64 = 1_000_000
+/// Text is saved once typing pauses this long. What is typed to find something is looked up sooner.
+const SAVE_AFTER: u64 = 600 * MILLISECOND
+const LOOK_UP_AFTER: u64 = 180 * MILLISECOND
+const TOAST_SHOWS: u64 = 5000 * MILLISECOND
+/// The trial counts down while Scritto stays open.
+const READ_LICENCE_EVERY: u64 = 3600 * 1000 * MILLISECOND
+
+struct Desk {
+    /// The person's changes go through `profile.db`. The screens are read from `reader`, so they never wait for the loops.
+    profile: core.Profile
+    reader: native.Database
+    /// Names this computer to the licence.
+    computer: str
+    /// What takes long and waits to be started.
+    errands: Vec<Errand> = []
+    /// What is open to write in as it was last saved or read, and what changed since `changed_at`.
+    saved: Vec<screens.Edited> = []
+    waiting: Vec<screens.Edited> = []
+    changed_at: u64 = 0
+    /// When to read the screens again. A burst of changes becomes one read: after each it rests for some time.
+    read_at: Option<u64> = .Some(0)
+    rests_until: u64 = 0
+    /// The last change that the screens show.
+    seen: u64 = 0
+    /// What the list of mail was read for.
+    shown_filters: Option<core.InboxFilters> = .None
+    /// When to look up what is typed in ⌘K.
+    look_up_at: Option<u64> = .None
+    read_licence_at: u64 = 0
+    /// Until when the text at the bottom of the window shows. 0 when it is new.
+    toast_until: u64 = 0
+    /// Drafts that nobody has typed in yet. Closing the composer discards them.
+    untouched: Vec<str> = []
+    /// The sender that a pressed notification is about, who shows first.
+    first_sender: str = ""
+    /// The emails of the open conversation whose pictures were asked for.
+    pictures_asked: Vec<str> = []
+}
+
+fn Desk.open(profile: core.Profile, reader: native.Database, computer: str) -> Desk { Desk { profile: profile.clone(), reader, computer: computer.clone() } }
+
+fn Desk.now(d: Desk) -> core.Now needs { std.sys.Clock } { d.profile.now() }
+
+/// One thing to do now, which can fail.
+enum Due {
+    Hear(screens.Msg), Discard(Vec<str>), Save, Read, Announce, LookUp, ReadLicence, Finish(Answer), OpenLink(str), OpenNotification(str)
+    Attach { name: str, data: Vec<u8> }
+}
+
+/// Reads the screens again in the next turn.
+fn Desk.read_soon(mut d: Desk) { d.read_at = .Some(0) }
+
+/// Does all that is due: what the person just did, then saving and reading. Returns whether the window changed. `at` is the
+/// time in nanoseconds. With `is_last` nothing waits for a pause.
+fn Desk.turn(mut d: Desk, mut s: screens.State, at: u64, is_last: bool) -> bool needs { Changing } {
+    let heard = std.mem.take(mut s.heard)
+    let made_before = d.changes_made()
+    for msg in heard {
+        if waits_for_a_pause(msg) { d.read_at = .Some(at + LOOK_UP_AFTER) } else if !is_in_the_window(msg) { d.read_at = .Some(at) }
+        d.try_to(.Hear(msg.clone()), mut s)
+    }
+    let is_typing = heard.is_empty() || heard.any { msg => is_in_the_window(msg) }
+    let discarded = std.mem.take(mut s.discarded)
+    if discarded.len() > 0 { d.try_to(.Discard(move discarded), mut s) }
+    if s.has_new_text || heard.len() > 0 { d.find_edits(s, at) }
+    s.has_new_text = false
+    if d.waiting.len() > 0 && (is_last || !is_typing || d.has_closed(s) || at >= d.changed_at + SAVE_AFTER) { d.try_to(.Save, mut s) }
+    if d.changes_made() != made_before { core.News.announce_by_person() }
+    let shows_more = heard.len() > 0
+    if d.read_at is .None && core.News.latest(.Changes) != d.seen { d.read_at = .Some(std.num.max(at, d.rests_until)) }
+    if d.read_at is .Some(due) && (at >= due || is_last) {
+        d.read_at = .None
+        d.seen = core.News.latest(.Changes)
+        let started = std.sys.Clock.now()
+        d.try_to(.Read, mut s)
+        d.try_to(.Announce, mut s)
+        d.rests_until = at + 4 * (std.sys.Clock.now() - started)
+        d.learn_edits(s)
+        shows_more = true
+    }
+    if d.look_up_at is .Some(due) && (at >= due || is_last) {
+        d.look_up_at = .None
+        d.try_to(.LookUp, mut s)
+        shows_more = true
+    }
+    if at >= d.read_licence_at {
+        d.read_licence_at = at + READ_LICENCE_EVERY
+        d.try_to(.ReadLicence, mut s)
+        shows_more = true
+    }
+    d.time_toast(mut s, at) || shows_more
+}
+
+/// Does it. What went wrong shows at the bottom of the window.
+fn Desk.try_to(mut d: Desk, due: Due, mut s: screens.State) needs { Changing } {
+    let problem: str = try {
+        match due {
+            .Hear(msg) => d.hear(msg, mut s)?
+            .Discard(drafts) => d.discard(drafts)?
+            .Save => d.save_edits()?
+            .Announce => d.announce(mut s)?
+            .OpenLink(link) => d.open_link(link, mut s)?
+            .OpenNotification(opens) => d.open_notification(opens, mut s)?
+            .Attach { name, data } => d.attach(name, data, mut s)?
+            .Read => d.read(mut s)?
+            .LookUp => d.look_up(mut s)?
+            .ReadLicence => s.licence = core.read_licence_screen(d.profile.db, core.unix_now(), d.computer)?
+            .Finish(answer) => d.finish(answer, mut s)?
+        }
+        ""
+    } catch {
+        native.SqlError { message, .. } => message
+        core.Problem { text } => text
+        std.sys.IoError { path, .. } => "Scritto couldn't use $path."
+        _ => "That didn't work."
+    }
+    if problem != "" { d.tell(mut s, problem) }
+}
+
+fn Desk.tell(mut d: Desk, mut s: screens.State, text: str) { d.show_result(mut s, core.ActionResult { confirmation: text.clone(), ..core.ActionResult.default() }) }
+
+fn Desk.show_result(mut d: Desk, mut s: screens.State, result: core.ActionResult) {
+    s.toast = .Some(result.clone())
+    d.toast_until = 0
+}
+
+/// Takes the text at the bottom of the window away after a few seconds. Returns whether it did.
+fn Desk.time_toast(mut d: Desk, mut s: screens.State, at: u64) -> bool {
+    if s.toast is .None { d.toast_until = 0 } else if d.toast_until == 0 { d.toast_until = at + TOAST_SHOWS } else if at >= d.toast_until {
+        s.toast = .None
+        return true
+    }
+    false
+}
+
+/// How many rows were changed through the profile's connection so far.
+fn Desk.changes_made(d: Desk) -> i64 needs { native.Sqlite } { d.profile.db.int("SELECT total_changes()", []) ?? 0 }
+
+/// Notes what is written differently from what was saved.
+fn Desk.find_edits(mut d: Desk, s: screens.State, at: u64) {
+    for now in s.edited() {
+        let id = now.id()
+        let is_saved = d.saved.any { one => one == now }
+        if !is_saved && !(d.saved.any { one => one.id() == id }) { d.saved.push(now.clone()) } else if is_saved { d.waiting.retain { one => one.id() != id } } else if !(d.waiting.any { one => one == now }) {
+            d.waiting.retain { one => one.id() != id }
+            d.waiting.push(now.clone())
+            d.changed_at = at
+        }
+    }
+    let open = [one.id() for one in s.edited()]
+    d.saved.retain { one => open.contains(one.id()) }
+}
+
+/// Whether something was closed before what was written in it was saved.
+fn Desk.has_closed(d: Desk, s: screens.State) -> bool {
+    let open = [one.id() for one in s.edited()]
+    d.waiting.any { one => !open.contains(one.id()) }
+}
+
+/// Takes what was just read as saved, unless the person is still changing it.
+fn Desk.learn_edits(mut d: Desk, s: screens.State) {
+    for now in s.edited() {
+        let id = now.id()
+        if d.is_waiting(id) { continue }
+        d.saved.retain { one => one.id() != id }
+        d.saved.push(now.clone())
+    }
+}
+
+/// Saves what changed in the things that are open, or were until now.
+fn Desk.save_edits(mut d: Desk) needs { native.Sqlite, core.Ids, std.sys.Clock } fails { native.SqlError, core.Problem } {
+    for edited in std.mem.take(mut d.waiting) {
+        let id = edited.id()
+        // Also when it can't be saved, or it would be tried again and again.
+        d.saved.retain { one => one.id() != id }
+        d.saved.push(edited.clone())
+        d.untouched.retain { draft => draft != id }
+        let db = d.profile.db
+        match edited {
+            .Todo { changes, .. } => core.save_todo(db, id, changes)?
+            .Event { changes, .. } => core.save_event(db, id, changes, d.now())?
+            .Note { document, .. } => core.save_note(db, id, document, d.now())?
+            .Draft { changes, html, .. } => {
+                core.save_draft(db, id, changes)?
+                core.save_draft_html(db, id, html)?
+            }
+        }
+    }
+}
+
+/// Whether the message only concerns the window: pointing, menus, and typing, which is saved from what is open.
+fn is_in_the_window(msg: screens.Msg) -> bool {
+    match msg {
+        .Typed(_, _) | .InNote(_) | .InEmail(_) | .OpenMenu(_) | .CloseMenu | .OpenPalette | .InPalette(_) | .FindInConversation | .PutOffFollowUp | .DismissToast => true
+        .OpenDialog(_) | .OpenAddress(_) | .Pick(_, _) | .GoToPreviousPlace => true
+        .Search(.MoveHighlight(_)) => true
+        .InConversation(.OnEmail { .. }) => true
+        .InTodo(.InTitle(_)) | .InTodo(.InNotes(_)) => true
+        .InCalendar(.InTitle(_)) | .InCalendar(.InNotes(_)) | .InCalendar(.OnHours { .. }) => true
+        .InWorkItem(.OnText { .. }) | .InWorkItem(.InComment(_)) => true
+        .InSettings(.InSignature(_, _)) | .InSettings(.ShowCommand(_)) | .InSettings(.CopyCommand(_)) => true
+        _ => false
+    }
+}
+
+/// Typing to find something: the list is read once typing pauses.
+fn waits_for_a_pause(msg: screens.Msg) -> bool { msg is .Search(.Typed(_)) | .Typed(.Notes, _) }

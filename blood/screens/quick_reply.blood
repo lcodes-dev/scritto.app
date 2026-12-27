@@ -3,7 +3,7 @@ namespace screens
 
 /// The room beside the text, with the card's border, and the height it has at least.
 const REPLY_SIDE: f32 = 12.0
-const REPLY_TEXT_HEIGHT: f32 = 72.0
+pub const REPLY_TEXT_HEIGHT: f32 = 72.0
 
 /// A reply that Claude Code or Codex was asked for: the app that is writing it, or why it can't.
 pub struct DraftingReply { pub conversation_id: str = "", pub app_name: str = "", pub problem: str = "" }

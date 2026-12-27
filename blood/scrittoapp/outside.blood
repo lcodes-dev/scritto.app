@@ -64,36 +64,23 @@ fn smaller_picture(name: str, data: Vec<u8>) -> (str, Vec<u8>) {
     (if is_new_jpeg { "${name[0..name.rfind(".") ?? name.len()]}.jpg" } else { name.clone() }, picture.data.clone())
 }
 
-/// Does what the window asks for.
-fn answer(ask: screens.Ask, mut s: screens.State, chooser: Chooser) needs { ui.desktop.Host, std.sys.Fs } {
+/// Does what the window asks for. Files to attach are added to `attached`.
+fn do_ask(ask: screens.Ask, mut s: screens.State, chooser: Chooser, mut attached: Vec<(str, Vec<u8>)>) needs { ui.desktop.Host, std.sys.Fs } {
     match ask {
         .OpenLink(address) => ui.desktop.open_url(address) catch { _ => {} }
         .Pick(place) => chooser.ask(place)
         .Take { paths, place } => screens.give_files(mut s, place, files_at(paths))
-        // Until `core` keeps the drafts, attached files are only shown.
-        .Attach { name, data } => screens.show_attached(mut s, core.DraftAttachment {
-            attachment_id: "new-${s.writing.draft.attachments.len()}-$name", size_label: core.size_label(data.len().to_i64()), file_name: name.clone()
-        })
+        .Attach { name, data } => attached.push((name.clone(), data.clone()))
     }
 }
 
-/// Whether something came in since the last turn: files the person chose, or an email link that another app opened.
-fn take_what_came_in(mut s: screens.State, chooser: Chooser) -> bool needs { ui.desktop.Host } {
+/// Takes the files that the person chose since the last turn. Returns whether there were any.
+fn take_chosen_files(mut s: screens.State, chooser: Chooser) -> bool {
     let any = false
     while chooser.chosen.try_recv() is .Ok(found) {
         screens.give_files(mut s, found.place, found.files)
         s.writing.problem = found.problem.clone()
         any = true
-    }
-    while (ui.desktop.Host.poll_opened() catch { _ => .None }) is .Some(link) {
-        if core.email_in_link(link) is .Some(email) {
-            let senders = s.writing.draft
-            s.write(core.DraftScreen {
-                sender_address_id: senders.sender_address_id.clone(), sender_choices: senders.sender_choices.clone(), to: email.to.clone(), cc: email.cc.clone()
-                subject: email.subject.clone(), body: email.text.clone(), ..core.DraftScreen.default()
-            })
-            any = true
-        }
     }
     any
 }

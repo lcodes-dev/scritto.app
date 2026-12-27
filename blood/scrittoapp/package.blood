@@ -1,9 +1,16 @@
-/// Scritto's window. Until `core` is ported it shows the demo mail in `demo/`.
+/// Scritto's window, joined to the person's profile. The demo mail in `demo/` shows the pages without one.
 Package {
     name: "scrittoapp"
     entry: "scrittoapp.main"
     ffi: Ffi { symbols: [] }
     deps: [
+        Dep { name: "native", allow_ffi: true }
+        Dep { name: "caldav", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "mailmessage", allow_ffi: true, caps: [.Random] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "richtext" }
+        Dep { name: "richtextview", allow_ffi: true }
         Dep { name: "core", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler] }
         Dep { name: "screens", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler] }
         Dep { name: "ui.desktop", allow_ffi: true }

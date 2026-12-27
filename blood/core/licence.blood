@@ -54,7 +54,7 @@ pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> Lice
 
 /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
 pub fn enter_licence(db: native.Database, typed: str, computer: str)
-    needs { native.Sqlite, http.Call, std.sys.Process, std.sys.Env } fails { native.SqlError, Problem }
+    needs { native.Sqlite, http.Call, std.sys.Process, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let typed = mailmessage.trimmed(typed)
     // Codes have a dot between their two parts; Creem's keys have none.
@@ -110,7 +110,7 @@ priv fn licence_checking_key() -> Option<[u8; 32]> {
 
 /// Names this computer to the licence server without saying anything about it: a hash of the id the system gives the
 /// hardware (the Mac's platform UUID, Linux's machine-id). Without one, a random id kept in the settings.
-fn this_computer(db: native.Database) -> str needs { native.Sqlite, std.sys.Fs, std.sys.Process, std.sys.Random } fails { native.SqlError, Problem } {
+pub fn this_computer(db: native.Database) -> str needs { native.Sqlite, std.sys.Fs, std.sys.Process, std.sys.Random } fails { native.SqlError, Problem } {
     let hardware = if std.os.macos() { mac_hardware_id() } else {
         mailmessage.trimmed(std.sys.Fs.read_text("/etc/machine-id") ?? std.sys.Fs.read_text("/var/lib/dbus/machine-id") ?? "")
     }
@@ -130,9 +130,9 @@ priv fn mac_hardware_id() -> str needs { std.sys.Process } {
     ""
 }
 
-priv fn computer_name() -> str needs { std.sys.Process, std.sys.Env } {
+priv fn computer_name() -> str needs { std.sys.Process, std.sys.Fs } {
     let given = if std.os.macos() { mailmessage.trimmed(output_of("scutil", ["--get", "ComputerName"])) } else { "" }
-    let name = if given == "" { std.sys.Env.hostname() ?? "" } else { given }
+    let name = if given == "" { mailmessage.trimmed(std.sys.Fs.read_text("/etc/hostname") ?? "") } else { given }
     if name == "" { "This computer" } else { name }
 }
 

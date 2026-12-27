@@ -41,7 +41,7 @@ pub fn WorkItemPage.new(c: Palette, move item: core.WorkItem) -> WorkItemPage {
 
 fn offers_to_delete_branch(merge: core.MergeChoice) -> bool { merge.can_delete_branch && !merge.deletes_branch_itself }
 
-fn WorkItemPage.has_comment(p: WorkItemPage) -> bool { richtext.plain_text(p.comment.editor.paragraphs).trim() != "" }
+pub fn WorkItemPage.has_comment(p: WorkItemPage) -> bool { richtext.plain_text(p.comment.editor.paragraphs).trim() != "" }
 
 fn comment_label(item: core.WorkItem) -> str { if item.is_saved_copy { "Comment when online" } else { "Comment" } }
 

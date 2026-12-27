@@ -13,15 +13,15 @@ fn mcp_bridge_path() -> str needs { std.sys.Process } {
 priv fn folder_of(path: str) -> str { try { std.text.rsplit_once(path, "/")?.before.clone() } catch { NotFound { .. } => "." } }
 
 /// Where apps keep their settings; "" without a home folder.
-fn support_folder() -> str needs { std.sys.Env } {
-    if !std.os.macos() { return std.sys.config_dir() ?? "" }
-    match std.sys.home_dir() { .Some(home) => "$home/Library/Application Support", .None => "" }
+fn support_folder(home: str, config_home: str) -> str {
+    if std.os.macos() { if home == "" { "" } else { "$home/Library/Application Support" } }
+    else if config_home != "" || home == "" { config_home.clone() } else { "$home/.config" }
 }
 
 /// The Claude app keeps its settings by edition (Claude, Claude-Personal, ...): every edition with a settings file, or the
 /// usual one when there is none.
-priv fn claude_app_configs() -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { Problem } {
-    let folder = support_folder()
+priv fn claude_app_configs() -> Vec<str> needs { InstalledPrograms, std.sys.Fs } fails { Problem } {
+    let folder = support_folder(InstalledPrograms.variable("HOME"), InstalledPrograms.variable("XDG_CONFIG_HOME"))
     if folder == "" { fail no_home_folder() }
     let configs = ["$folder/${entry.name}/claude_desktop_config.json" for entry in std.sys.Fs.list(folder) ?? [] if entry.name == "Claude" || entry.name.starts_with("Claude-")]
     configs.retain { file => std.sys.Fs.exists(file) ?? false }
@@ -63,7 +63,7 @@ priv fn answer_of_claude(claude: str, move arguments: Vec<str>) -> Option<str> n
 }
 
 /// Puts Scritto among the Claude app's MCP servers, keeping the others.
-pub fn add_to_claude_app() needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem } {
+pub fn add_to_claude_app() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } fails { Problem } {
     for file in claude_app_configs()? { write_config(file, with_scritto_in_claude_app_config(text_of_file(file), mcp_bridge_path())?)? }
 }
 

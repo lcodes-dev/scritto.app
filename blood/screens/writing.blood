@@ -3,7 +3,8 @@ namespace screens
 
 pub enum WriteMsg {
     ChooseSender(str), RemindAfter(i64), ShowCcAndBcc, FoldBelow, DropBelow, Pick(FilePlace), RemoveAttachment(str)
-    Send, Discard, BackToQuickReply, OpenInWindow
+    /// `SetAside` leaves the composer, and the sidebar keeps the email.
+    Send, Discard, SetAside, BackToQuickReply, OpenInWindow
     /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
     UseSuggestion(str), DropSuggestion
 }
@@ -20,16 +21,6 @@ pub struct Writing {
     pub shows_below: bool = false
     /// Why it couldn't be sent.
     pub problem: str = ""
-    /// When the text last changed without the draft, in milliseconds. 0 when the draft has it all.
-    changed_at: u64 = 0
-}
-
-const TYPING_PAUSE_MS: u64 = 600
-
-/// Puts the text in the draft once typing pauses.
-fn Writing.keep_after_pause(mut w: Writing, changed: bool) {
-    let now = w.text.editor.now
-    if changed { w.changed_at = now } else if w.changed_at > 0 && now - w.changed_at >= TYPING_PAUSE_MS { w.keep() }
 }
 
 pub fn Writing.new(c: Palette, move draft: core.DraftScreen, height: f32) -> Writing {
@@ -55,18 +46,21 @@ fn editor_of(draft: core.DraftScreen) -> richtext.Editor {
     richtext.Editor.new(richtext.paragraphs_of(written, richtext.Marks {}))
 }
 
-/// Puts what was written in the draft, with the signature and the quote below it.
-fn Writing.keep(mut w: Writing) {
-    w.changed_at = 0
+/// Whether there is something to keep: text, or a file.
+pub fn Writing.is_empty(w: Writing) -> bool { w.text.editor.is_empty() && w.draft.attachments.is_empty() }
+
+/// What the draft keeps, with the signature and the quote below the text.
+pub fn Writing.changes(w: Writing) -> core.DraftChanges {
     let written = richtext.plain_text(w.text.editor.paragraphs)
     while written.ends_with("\n") { written = written[0..written.len() - 1].clone() }
-    w.draft.body = if w.draft.below == "" { written.clone() } else { "$written\n${w.draft.below}" }
-    w.draft.body_html = "${richtext.html_of(w.text.editor.paragraphs, w.text.editor.pictures)}${richtext.html_of_quoted(w.draft.below)}"
-    w.draft.to = w.to.value.clone()
-    w.draft.cc = w.cc.value.clone()
-    w.draft.bcc = w.bcc.value.clone()
-    w.draft.subject = w.subject.value.clone()
+    core.DraftChanges {
+        sender_address_id: w.draft.sender_address_id.clone(), to: w.to.value.clone(), cc: w.cc.value.clone(), bcc: w.bcc.value.clone(), subject: w.subject.value.clone()
+        body: if w.draft.below == "" { written } else { "$written\n${w.draft.below}" }, follow_up_after_days: w.draft.follow_up_after_days
+    }
 }
+
+/// The styled version of its body.
+pub fn Writing.html(w: Writing) -> str { "${richtext.html_of(w.text.editor.paragraphs, w.text.editor.pictures)}${richtext.html_of_quoted(w.draft.below)}" }
 
 fn change_writing(mut w: Writing, msg: WriteMsg) {
     match msg {

@@ -3,7 +3,7 @@
 namespace core
 
 /// One filter applied in the filter field.
-@derive(std.Json, std.Default)
+@derive(Eq, std.Json, std.Default)
 pub struct FilterTag {
     /// "from", "to", "is", "has", "before", "after" or "on".
     pub key: str

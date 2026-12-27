@@ -19,7 +19,7 @@ pub fn SearchField.of(text: str, tags: [core.FilterTag], suggestions: [core.Filt
 fn SearchField.is_on(f: SearchField) -> bool { f.text.value != "" || f.tags.len() > 0 }
 
 /// The words to look for: a filter that is being typed isn't one.
-fn SearchField.words(f: SearchField) -> str {
+pub fn SearchField.words(f: SearchField) -> str {
     let typed = f.text.value.trim()
     let key = typed.split(":")[0].lower()
     if typed.contains(":") && (FILTER_KEYS.any { known => known.0 == key }) { "" } else { typed.clone() }

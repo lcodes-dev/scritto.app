@@ -1,54 +1,17 @@
 /// Opens Scritto's window. Usage:
 ///
-///     scrittoapp [--demo DATA.json] [--dark] [--theme NAME] [--size W,H] [STEP...] [--picture OUT.png] [MAILTO-LINK]
+///     scrittoapp [--profile FOLDER] [--key-file FILE] [--demo DATA.json] [--dark] [--theme NAME] [--size W,H] [STEP...] [--picture OUT.png] [MAILTO-LINK]
 ///
 /// With a link, an email to its address opens, in the window of the Scritto that runs already if there is one.
-/// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
+/// The person's profile is in a folder of the system's, or in FOLDER. `--key-file` keeps the key of its passwords in a file
+/// instead of the keychain, for tests. `--demo` shows the example mail in DATA.json without a profile. `--picture` saves what the window
 /// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
 /// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up|tab|LETTER`,
-/// or `--key ctrl+LETTER`.
+/// or `--key ctrl+LETTER`, `--wait SECONDS`.
 namespace scrittoapp
 
-@derive(std.Json)
-struct Demo {
-    @std.Json(default: true) sidebar: Option<core.SidebarScreen>
-    @std.Json(default: true) licence: Option<core.LicenceScreen>
-    @std.Json(default: true) page: str
-    @std.Json(default: true) today: Option<core.TodayScreen>
-    @std.Json(default: true) inbox: Option<core.InboxScreen>
-    @std.Json(default: true) filters: Option<core.InboxFilters>
-    @std.Json(default: true) suggestions: Vec<core.FilterSuggestion>
-    @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
-    @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
-    @std.Json(default: true) conversation: Option<screens.ConversationData>
-    @std.Json(default: true) confirmation: Option<core.ActionResult>
-    @std.Json(default: true) todo: Option<core.TodoScreen>
-    @std.Json(rename: "openTodo", default: true) open_todo: Option<core.TodoDetail>
-    @std.Json(rename: "todoListId", default: true) todo_list_id: Option<str>
-    @std.Json(rename: "typedTodo", default: true) typed_todo: Option<core.TypedTodo>
-    @std.Json(rename: "workItem", default: true) work_item: Option<core.WorkItem>
-    @std.Json(default: true) calendar: Option<core.CalendarScreen>
-    @std.Json(rename: "calendarView", default: true) calendar_view: Option<CalendarView>
-    @std.Json(rename: "openEvent", default: true) open_event: Option<core.EventDetail>
-    @std.Json(rename: "joinedEvent", default: true) joined_event: Option<core.ShownEvent>
-    @std.Json(default: true) notes: Option<core.NotesScreen>
-    @std.Json(default: true) note: Option<core.NoteDetail>
-    @std.Json(default: true) draft: Option<core.DraftScreen>
-    @std.Json(default: true) settings: Option<core.SettingsScreen>
-    @std.Json(default: true) connections: Option<core.ConnectionsScreen>
-    @std.Json(rename: "signIns", default: true) sign_ins: Vec<screens.BrowserSignIn>
-    @std.Json(rename: "aiApps", default: true) ai_apps: Option<core.ClaudeCodeAndCodexScreen>
-    /// What the palette's typed words mean and find.
-    @std.Json(default: true) capture: Option<core.QuickCapture>
-    @std.Json(default: true) rules: Vec<core.RuleRow>
-    @std.Json(rename: "senderAddresses", default: true) sender_accounts: Vec<core.AccountSenderAddresses>
-}
-
-@derive(std.Json)
-struct CalendarView { kind: str }
-
 struct Settings {
-    demo: str = "demo/02-overview/overview.json", dark: bool = false, theme: screens.Theme = .Paper, width: f32 = 1280.0, height: f32 = 860.0
+    demo: str = "", profile: str = "", key_file: str = "", dark: bool = false, theme: screens.Theme = .Paper, width: f32 = 1280.0, height: f32 = 860.0
     steps: Vec<(str, str)> = [], picture: str = "", link: str = "", fonts: str = "fonts"
 }
 
@@ -66,6 +29,8 @@ fn settings(args: [str]) -> Settings {
                 continue
             }
             "--demo" => s.demo = move next
+            "--profile" => s.profile = move next
+            "--key-file" => s.key_file = move next
             "--fonts" => s.fonts = move next
             "--theme" => s.theme = screens.Theme.named(next)
             "--picture" => s.picture = move next
@@ -78,7 +43,7 @@ fn settings(args: [str]) -> Settings {
                     s.steps.push(("--release", "${at[2]},${at[3]}"))
                 }
             }
-            "--press" | "--drag-files" | "--hover" | "--rest" | "--click" | "--scroll" | "--type" | "--key" => s.steps.push((args[i].clone(), move next))
+            "--press" | "--drag-files" | "--hover" | "--rest" | "--click" | "--scroll" | "--type" | "--key" | "--wait" => s.steps.push((args[i].clone(), move next))
             "--size" => {
                 let size = numbers(next)
                 if size.len() == 2 {
@@ -97,109 +62,79 @@ fn settings(args: [str]) -> Settings {
     s
 }
 
-fn page_named(name: str) -> screens.Page {
-    match name {
-        "newSenders" => .NewSenders
-        "inbox" => .Inbox
-        "later" => .Later
-        "archivedAccount" => .ArchivedAccount
-        "todo" => .Todo
-        "calendar" => .Calendar
-        "notes" => .Notes
-        "connections" => .Connections
-        "claudeCodeAndCodex" => .ClaudeCodeAndCodex
-        "addAccount" => .AddAccount
-        "senderAddresses" => .SenderAddresses
-        "rules" => .Rules
-        "blockedSenders" => .BlockedSenders
-        "settings" => .Settings
-        "licence" => .Licence
-        _ => .Today
-    }
-}
-
 /// Not the Go app's id: both can be installed. The desktop knows the window by it, since Linux takes that from the
 /// title the window opens with.
 const APP_ID: str = "app.scritto.blood"
 /// The Linux package brings its own, and emoji too.
 const MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 
-pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
-    provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host, std.tasks.PoolTasks } {
-        let args = std.os.args()
-        let set = settings(args)
+pub fn main() -> u8 {
+    provide { ui.WindowHost, ui.desktop.Host.Live, ui.desktop.CredentialHost.Live, std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv } {
+        let set = settings(std.os.args())
         if set.picture == "" && !(ui.desktop.Host.start(APP_ID, set.link) catch { _ => true }) { return 0 }
-        let demo = std.json.decode<Demo>(std.sys.Fs.read_text(set.demo)?)?
         let mode: ui.SurfaceMode = if set.picture != "" { .Headless {} } else { .Standard { min_w_pt: 480.0, min_h_pt: 400.0 } }
         let sh = ui.Window.open(set.width, set.height, APP_ID, if set.dark { .Dark } else { .Light }, mode)
         if !sh.is_open() { return 3 }
         let _ = sh.set_title("Scritto")
-        for i in 0..screens.FONT_FILES.len() {
-            let path = "${set.fonts}/${screens.FONT_FILES[i]}.ttf"
-            if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
-        }
-        if !sh.font(screens.MONO, "${set.fonts}/DejaVuSansMono.ttf", 0) && !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
-        for i in 0..screens.SLANTED_FILES.len() {
-            if !sh.font(screens.ITALIC + i.to_u8(), "${set.fonts}/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
-        }
-        let _ = sh.font(screens.EMOJI, "${set.fonts}/NotoColorEmoji.ttf", 0)
-        let colors = screens.palette_of(set.theme, set.dark)
-        let filters = demo.filters ?? core.InboxFilters.default()
-        let s = screens.State {
-            look: screens.Look { theme: set.theme, colors, icons: screens.Icons.new() }
-            page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? core.SidebarScreen.default(), licence: demo.licence ?? core.LicenceScreen.default(), toast: demo.confirmation.clone()
-            today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
-            filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
-            today_date: std.time.Date { year: 2026, month: 12, day: 23 }
-            conversation: if demo.conversation is .Some(open) { .Some(screens.Conversation.of(open)) } else { .None }
-            todo: screens.TodoPage {
-                screen: demo.todo ?? core.TodoScreen.default(), list_id: demo.todo_list_id.clone(), meaning: demo.typed_todo ?? core.TypedTodo.default()
-                open: if demo.open_todo is .Some(todo) { .Some(screens.OpenTodo.new(colors, todo.clone())) } else { .None }
-            }
-            work_item: if demo.work_item is .Some(item) { .Some(screens.WorkItemPage.new(colors, item.clone())) } else { .None }
-            calendar: screens.CalendarPage {
-                screen: demo.calendar ?? core.CalendarScreen.default(), is_month: demo.calendar_view is .Some(view) && view.kind == "month", joined: demo.joined_event.clone()
-                open: if demo.open_event is .Some(event) { .Some(screens.OpenEvent.new(colors, event.clone())) } else { .None }
-            }
-            notes: demo.notes ?? core.NotesScreen.default(), open_note: screens.OpenNote.new(colors, demo.note ?? core.NoteDetail.default())
-            settings: screens.SettingsPages {
-                screen: demo.settings ?? core.SettingsScreen.default(), connections: demo.connections ?? core.ConnectionsScreen.default(), ai_apps: demo.ai_apps ?? core.ClaudeCodeAndCodexScreen.default()
-                sign_ins: demo.sign_ins.clone(), rules: demo.rules.clone(), sender_accounts: demo.sender_accounts.clone()
-            }
-            is_dark_outside: set.dark, palette: screens.CommandPalette { found: demo.capture ?? core.QuickCapture.default() }
-            writing: screens.Writing.new(colors, demo.draft ?? core.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
-        }
-        s.settings.open_addresses(colors)
+        load_fonts(mut sh, set.fonts)
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
-        if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
-        let chooser = Chooser.new()
-        scope {
-            let choosing = fork { chooser.work() }
-            run(mut sh, mut scene, mut s, chooser)
-            sh.close()
-            // The person can close the window while a file dialog is open, which would keep the app waiting.
-            if chooser.is_choosing() { std.sys.Process.exit(0) }
-            chooser.stop()
-            std.tasks.Task.join_ok(move choosing)
+        try {
+            if set.demo != "" { show_demo(set, mut sh, mut scene)? } else { show_profile(set, mut sh, mut scene)? }
+            0
+        } catch {
+            core.Problem { text } => failed(text)
+            native.SqlError { message, .. } => failed("Scritto couldn't open its database: $message")
+            std.sys.IoError { path, .. } => failed("Scritto couldn't use $path.")
+            _ => failed("Scritto couldn't read the demo.")
         }
-        Chooser.release(move chooser)
-        0
     }
 }
 
+fn failed(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(why)
+    1
+}
+
+fn load_fonts(mut sh: ui.Window, folder: str) needs { ui.WindowHost, std.sys.Stdio } {
+    for i in 0..screens.FONT_FILES.len() {
+        let path = "$folder/${screens.FONT_FILES[i]}.ttf"
+        if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
+    }
+    if !sh.font(screens.MONO, "$folder/DejaVuSansMono.ttf", 0) && !sh.font(screens.MONO, MONO, 0) { std.sys.Stdio.eprintln("Missing font: $MONO") }
+    for i in 0..screens.SLANTED_FILES.len() {
+        if !sh.font(screens.ITALIC + i.to_u8(), "$folder/${screens.SLANTED_FILES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: ${screens.SLANTED_FILES[i]}") }
+    }
+    let _ = sh.font(screens.EMOJI, "$folder/NotoColorEmoji.ttf", 0)
+}
+
+/// Shows the window until it is closed, or takes its picture. `between` does what is due between two frames, with the files to
+/// attach, and returns whether the window changed.
+fn show(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, chooser: Chooser, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between })
+    needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks }
+{
+    if set.picture != "" { take_picture(mut sh, mut scene, mut s, set, between) } else { run(mut sh, mut scene, mut s, chooser, between) }
+    sh.close()
+    // The person can close the window while a file dialog is open, which would keep the app waiting.
+    if chooser.is_choosing() { std.sys.Process.exit(0) }
+    chooser.stop()
+}
+
 /// Shows the window until it is closed.
-fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, chooser: Chooser) needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs } {
+fn run(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, chooser: Chooser, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) needs { ui.WindowHost, ui.desktop.Host, std.sys.Fs } {
     let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let text = ui.OutlineText { advance: 8.5 }
-    loop {
-        let is_open = {
+    let is_open = true
+    while is_open {
+        is_open = {
             let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
             sh.poll_inputs_with(16, mut into, mut scene, mut s, text, screens.draw, screens.on)
         }
-        if !is_open { return }
-        if take_what_came_in(mut s, chooser) { scene.invalidate() }
+        if take_chosen_files(mut s, chooser) { scene.invalidate() }
         // Before settling, which measures the text that a picture was put in.
-        for ask in std.mem.take(mut s.asks) { answer(ask, mut s, chooser) }
+        let attached: Vec<(str, Vec<u8>)> = []
+        for ask in std.mem.take(mut s.asks) { do_ask(ask, mut s, chooser, mut attached) }
+        if between(mut s, attached, !is_open) { scene.invalidate() }
+        if !is_open { return }
         screens.settle(mut s, mut scene, mut sh)
         let kind = scene.step_host_with(s, mut sh, screens.draw)
         if !(kind is .Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
@@ -243,9 +178,10 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
 }
 
 /// Takes the steps and saves the frame after them, once everything that moves has landed.
-fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: screens.State, set: Settings, between: |mut screens.State, [(str, Vec<u8>)], bool| -> bool from { between }) needs { ui.WindowHost, std.sys.Stdio, std.tasks.Tasks } {
     for turn in 0..set.steps.len() + 1 {
         for _ in 0..2u64 {
+            let _ = between(mut s, [], true)
             screens.settle(mut s, mut scene, mut sh)
             scene.invalidate()
             let kind = scene.step_host_with(s, mut sh, screens.draw)
@@ -253,11 +189,11 @@ fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: scre
         }
         if turn < set.steps.len() {
             let (kind, what) = set.steps[turn]
-            step(mut scene, mut s, kind, what)
+            if kind == "--wait" { for _ in 0..(numbers(what)[0] * 20.0).to_u64() {
+                std.tasks.sleep(std.time.millis(50)) ?? ()
+                let _ = between(mut s, [], true)
+            } } else { step(mut scene, mut s, kind, what) }
         }
     }
-    let saved = sh.screenshot(set.picture)
-    if !saved { std.sys.Stdio.eprintln("Couldn't save ${set.picture}") }
-    sh.close()
-    if saved { 0 } else { 1 }
+    if !sh.screenshot(set.picture) { std.sys.Stdio.eprintln("Couldn't save ${set.picture}") }
 }

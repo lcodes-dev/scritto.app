@@ -6,7 +6,7 @@ namespace core
 pub struct Problem { pub text: str }
 
 /// Opens one connection to the profile's database.
-fn open_database(file: str) -> native.Database needs { native.Sqlite } fails { native.SqlError } {
+pub fn open_database(file: str) -> native.Database needs { native.Sqlite } fails { native.SqlError } {
     let db = native.Database.open(file)?
     errdefer db.close()
     db.script("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL")?
@@ -15,7 +15,7 @@ fn open_database(file: str) -> native.Database needs { native.Sqlite } fails { n
 
 /// Opens the profile in `folder`, or makes it. The window reads its screens through another connection to the same file, so it
 /// doesn't wait for the loops.
-fn open_profile(folder: str, here: Zone) -> Profile needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn open_profile(folder: str, here: Zone) -> Profile needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError, std.sys.IoError, Problem } {
     std.sys.Fs.make_dir_all(folder)?
     let db = open_database(profile_database(folder))?
     errdefer db.close()
@@ -24,7 +24,7 @@ fn open_profile(folder: str, here: Zone) -> Profile needs { native.Sqlite, std.s
     Profile { db, vault: "$folder/messages", here: here.clone() }
 }
 
-fn profile_database(folder: str) -> str { "$folder/scritto.sqlite" }
+pub fn profile_database(folder: str) -> str { "$folder/scritto.sqlite" }
 
 /// Mail saved before these versions is looked through once more.
 const CONVERSATIONS_MERGE_FROM: u64 = 14

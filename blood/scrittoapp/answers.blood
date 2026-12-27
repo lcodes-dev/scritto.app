@@ -1,0 +1,115 @@
+/// What comes back from the errands, and what comes in from outside of the window.
+namespace scrittoapp
+
+fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem, ui.desktop.Error } {
+    match answer {
+        .Say(text) => d.tell(mut s, text)
+        .OpenPage(address) => ui.desktop.open_url(address)?
+        .LicenceChecked(problem) => {
+            s.is_checking_licence = false
+            s.form.problem = problem.clone()
+            d.read_licence_at = 0
+        }
+        .FoundServers(found) => match found {
+            .Some(servers) => {
+                let typed_name = s.form.fields[1].value.clone()
+                for (i, text) in [(1u64, if typed_name == "" { servers.sign_in_name.clone() } else { typed_name }), (2, servers.imap_host.clone()), (3, "${servers.imap_port}"), (4, servers.smtp_host.clone()), (5, "${servers.smtp_port}")] { s.form.fields[i].set(text) }
+                s.new_account.working = "Signing in to ${servers.imap_host} and ${servers.smtp_host}…"
+            }
+            .None => {
+                s.new_account.working = ""
+                s.new_account.shows_servers = true
+                let domain = s.form.fields[0].value.trim().split("@").get_cloned(1) ?? ""
+                s.form.problem = "Scritto couldn't find the settings for $domain. Type them below: your mail provider's help pages have them."
+            }
+        }
+        .AccountAdded => {
+            s.new_account = screens.NewAccount {}
+            s.form = screens.Form {}
+            s.go_to(.Today)
+        }
+        .AccountProblem(problem) => {
+            s.new_account.working = ""
+            s.form.problem = problem.clone()
+        }
+        .ServerProblems(problems) => {
+            s.new_account.working = ""
+            s.new_account.has_checked = true
+            s.new_account.shows_servers = true
+            s.new_account.imap_problem = problems.imap.clone()
+            s.new_account.smtp_problem = problems.smtp.clone()
+        }
+        .SignedInAgain(problem) => if d.close_dialog(problem, mut s) { d.tell(mut s, "Signed in again") }
+        .CalendarAdded(problem) => { let _ = d.close_dialog(problem, mut s) }
+        .ConnectionAdded(problem) => {
+            s.form.problem = problem.clone()
+            if problem == "" { s.settings.token_for = "" }
+        }
+        .ShowSignIn { id, address, user_code } => {
+            if id != "" { s.settings.show_sign_in_code(id, user_code) }
+            ui.desktop.open_url(address)?
+        }
+        .SignInEnded { id, problem } => {
+            s.settings.end_sign_in(id, problem)
+            if s.work_item is .Some(open) && open.item.connection_id == id { d.errands.push(.ReadWorkItem(open.item.todo_id.clone())) }
+        }
+        .WorkItem(item) => if shows_work_item(s, item.todo_id) { s.show_work_item(item) }
+        .WorkItemChanged { todo_id, done } => if shows_work_item(s, todo_id) {
+            if done == "" { d.errands.push(.ReadWorkItem(todo_id.clone())) } else {
+                s.close_work_item()
+                d.tell(mut s, done)
+            }
+        }
+        .WorkItemProblem { todo_id, problem } => {
+            d.tell(mut s, problem)
+            if shows_work_item(s, todo_id) { s.show_work_item_problem(problem) }
+        }
+        .StepChoice { todo_id, choice } => if shows_work_item(s, todo_id) { s.choose_step(choice) }
+        .Pictures { message_id, html } => s.show_pictures(message_id, html)
+        .Drafting { conversation_id, app_name, problem } => s.drafting = screens.DraftingReply { conversation_id: conversation_id.clone(), app_name: app_name.clone(), problem: problem.clone() }
+    }
+}
+
+fn shows_work_item(s: screens.State, todo_id: str) -> bool { s.work_item is .Some(open) && open.item.todo_id == todo_id }
+
+/// Closes the dialog when it worked. Returns whether it did.
+fn Desk.close_dialog(d: Desk, problem: str, mut s: screens.State) -> bool {
+    s.form.problem = problem.clone()
+    if problem == "" { s.dialog = .None }
+    problem == ""
+}
+
+/// Shows the notifications that are due, and opens the emails that an AI app asked to show.
+fn Desk.announce(mut d: Desk, mut s: screens.State) needs { Changing } fails { native.SqlError } {
+    for due in core.take_due_notifications(d.profile.db, d.now())? {
+        // A desktop without notifications isn't worth a problem on each.
+        ui.desktop.notify(ui.desktop.Notification { title: due.title.clone(), body: due.body.clone(), identifier: .Some(due.opens.clone()) }) catch { _ => {} }
+    }
+    for draft in core.AiAppServer.take_drafts_to_show() { d.open_draft(draft, mut s)? }
+}
+
+/// Opens what a pressed notification is about, such as "conversation:<id>". An email being written waits meanwhile.
+fn Desk.open_notification(mut d: Desk, opens: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let parts = std.text.split_once(opens, ":") ?? return
+    let id = parts.after
+    d.set_aside(mut s)?
+    match parts.before {
+        "conversation" | "inbox" => {
+            s.go_to(if parts.before == "inbox" { .Inbox } else { .Today })
+            d.open_conversation(id, mut s)?
+        }
+        "newsender" => {
+            s.go_to(.NewSenders)
+            d.first_sender = id.clone()
+        }
+        "todo" => {
+            let todo = core.read_todo_detail(d.profile.db, id, d.now())?
+            if todo is .Some(found) && found.imported is .Some(link) && core.has_its_own_page(link.service) {
+                s.go_to(.Todo)
+                d.open_work_item(id, mut s)?
+            } else { d.open_todo(id, mut s)? }
+        }
+        "event" => d.open_event(id, mut s)?
+        _ => {}
+    }
+}

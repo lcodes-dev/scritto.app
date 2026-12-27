@@ -1,0 +1,220 @@
+/// What takes long: signing in, talking to a service's server, bringing in mail. A few tasks do these while the window goes
+/// on, and the answers come back to the window.
+namespace scrittoapp
+
+/// Several can wait at once, such as for a sign-in in the browser.
+const ERRANDS_AT_ONCE: u64 = 4
+
+enum Errand {
+    StartTrial, UseLicenceKey(str)
+    AddAccount { account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool }
+    SignInToMail { provider: str, email_address: str, adds_calendar: bool }
+    SignInToMailAgain(str), SignInWithPassword { account_id: str, password: str }
+    ImportFromThunderbird, Export(str)
+    AddCalendarAccount(core.NewCalendarAccount), AcceptICloudOffer(str), SignInToGoogleCalendar(str)
+    SignInToService { service: str, connection_id: str }, AddConnection(core.NewConnection), ReconnectWithToken { connection_id: str, token: str }, SyncConnection(str)
+    ReadWorkItem(str), Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
+    Complete { todo_id: str, label: str, step_id: str, remembers_step: bool }
+    LoadPictures { message_id: str, html: str }, Unsubscribe(str), DraftReply(str)
+}
+
+/// What an errand tells the window.
+enum Answer {
+    LicenceChecked(str)
+    /// The servers that were looked up, or none.
+    FoundServers(Option<core.MailSettings>)
+    AccountAdded, AccountProblem(str), ServerProblems(core.MailServerProblems)
+    SignedInAgain(str)
+    CalendarAdded(str)
+    ConnectionAdded(str)
+    ShowSignIn { id: str, address: str, user_code: str }, SignInEnded { id: str, problem: str }
+    WorkItem(core.WorkItem)
+    /// The item changed. `label` is for one that is finished, as "Merged kiko-shop#234".
+    WorkItemChanged { todo_id: str, done: str }, WorkItemProblem { todo_id: str, problem: str }, StepChoice { todo_id: str, choice: core.JiraStepChoice }
+    Pictures { message_id: str, html: str }
+    Drafting { conversation_id: str, app_name: str, problem: str }
+    OpenPage(str)
+    Say(str)
+}
+
+/// The tasks' work, and what comes back.
+struct Office { errands: std.sync.Channel<Errand>, answers: std.sync.Channel<Answer> }
+
+/// Everything the errands talk to.
+bundle Outside = {
+    core.MailStore, core.MailServers, core.SettingsSearch, core.PublicWeb, core.TokenRenewals, core.InstalledPrograms, core.News, caldav.WebDav, std.sys.Random, std.sys.Process
+}
+
+fn Office.new() -> Office { Office { errands: std.sync.Channel.new(0), answers: std.sync.Channel.new(0) } }
+
+fn Office.send(o: Office, move errand: Errand) { let _ = o.errands.try_send(move errand) }
+fn Office.stop(o: Office) { o.errands.close() }
+
+fn Office.release(move o: Office) {
+    let Office { errands, answers } = move o
+    std.sync.Channel.release(move errands)
+    std.sync.Channel.release(move answers)
+}
+
+/// Does errands until `stop`. Several tasks do this at once.
+fn Office.work(o: Office, profile: core.Profile, computer: str) needs { Outside } {
+    loop {
+        let errand = o.errands.recv() catch { _ => return }
+        // `http.Call` can't be shared between tasks.
+        provide { http.Call.FromClient, SignInInBrowser(o.answers, name_of_sign_in(errand)) } { o.do_errand(errand, profile, computer) }
+        core.News.announce_by_person()
+    }
+}
+
+/// What the window knows a sign-in by.
+fn name_of_sign_in(errand: Errand) -> str {
+    match errand { .SignInToService { service, connection_id } => if connection_id == "" { service.clone() } else { connection_id.clone() }, _ => "" }
+}
+
+/// Lets the window open the sign-in page and show the code.
+layer SignInInBrowser(answers: std.sync.Channel<Answer>, id: str): core.SignInPages {
+    fn show(address: str, user_code: str) { let _ = answers.try_send(.ShowSignIn { id: id.clone(), address: address.clone(), user_code: user_code.clone() }) }
+}
+
+fn Office.answer(o: Office, move answer: Answer) { let _ = o.answers.try_send(move answer) }
+
+/// Does the errand. What goes wrong is told in the way that the window expects for it.
+fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: str) needs { Outside, http.Call, core.SignInPages } {
+    let problem: str = try {
+        o.attempt(errand, profile, computer)?
+        return
+    } catch {
+        native.SqlError { message, .. } => message
+        std.sys.IoError { path, .. } => "Scritto couldn't use $path."
+        core.Problem { text } => text
+        core.Unreachable { service_name } => core.Unreachable { service_name }.text()
+        core.MailServerProblems { imap, smtp } => return o.answer(.ServerProblems(core.MailServerProblems { imap, smtp }))
+    }
+    o.answer(match errand {
+        .StartTrial | .UseLicenceKey(_) => .LicenceChecked(problem)
+        .AddAccount { .. } | .SignInToMail { .. } | .ImportFromThunderbird => .AccountProblem(problem)
+        .SignInToMailAgain(_) | .SignInWithPassword { .. } => .SignedInAgain(problem)
+        .AddCalendarAccount(_) | .AcceptICloudOffer(_) | .SignInToGoogleCalendar(_) => .CalendarAdded(problem)
+        .SignInToService { .. } => .SignInEnded { id: name_of_sign_in(errand), problem }
+        .AddConnection(_) | .ReconnectWithToken { .. } => .ConnectionAdded(problem)
+        .ReadWorkItem(id) => .WorkItemProblem { todo_id: id.clone(), problem }
+        .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
+        .DraftReply(conversation) => .Drafting { conversation_id: conversation.clone(), app_name: "", problem }
+        .Export(_) | .SyncConnection(_) | .LoadPictures { .. } | .Unsubscribe(_) => .Say(problem)
+    })
+}
+
+fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: str) needs { Outside, http.Call, core.SignInPages }
+    fails { native.SqlError, std.sys.IoError, core.Problem, core.Unreachable, core.MailServerProblems }
+{
+    let db = profile.db
+    let now = profile.now()
+    match errand {
+        .StartTrial => {
+            core.start_trial(db, computer)?
+            o.answer(.LicenceChecked(""))
+        }
+        .UseLicenceKey(key) => {
+            core.enter_licence(db, key, computer)?
+            o.answer(.LicenceChecked(""))
+        }
+        .AddAccount { account, looks_up_servers, adds_calendar } => o.add_account(profile, account, looks_up_servers, adds_calendar)?
+        .SignInToMail { provider, email_address, adds_calendar } => {
+            core.sign_in_in_browser(db, provider, email_address, adds_calendar, now)?
+            o.answer(.AccountAdded)
+        }
+        .SignInToMailAgain(account) => {
+            core.sign_in_to_account_again(db, account, now)?
+            o.answer(.SignedInAgain(""))
+        }
+        .SignInWithPassword { account_id, password } => {
+            core.sign_in_again_with_password(db, account_id, password)?
+            o.answer(.SignedInAgain(""))
+        }
+        .ImportFromThunderbird => {
+            let count = core.import_from_thunderbird(db, profile.vault, core.InstalledPrograms.variable("HOME"))?
+            o.answer(.AccountAdded)
+            o.answer(.Say("Brought in $count ${if count == 1 { "email" } else { "emails" }} from Thunderbird"))
+        }
+        .Export(account) => o.answer(.Say("Saved to ${core.export_as_mbox(db, profile.vault, account, downloads_folder())?}"))
+        .AddCalendarAccount(new) => {
+            core.add_calendar_account(db, new, now)?
+            o.answer(.CalendarAdded(""))
+        }
+        .AcceptICloudOffer(account) => {
+            core.accept_icloud_calendar_offer(db, account, now)?
+            o.answer(.CalendarAdded(""))
+        }
+        .SignInToGoogleCalendar(address) => {
+            core.sign_in_in_browser(db, core.GOOGLE_CALENDAR, address, true, now)?
+            o.answer(.CalendarAdded(""))
+        }
+        .SignInToService { service, connection_id } => {
+            core.sign_in_to_service(db, service, if connection_id == "" { .None } else { .Some(connection_id.clone()) }, now)?
+            o.answer(.SignInEnded { id: name_of_sign_in(errand), problem: "" })
+        }
+        .AddConnection(new) => {
+            core.add_connection(db, new, now)?
+            o.answer(.ConnectionAdded(""))
+        }
+        .ReconnectWithToken { connection_id, token } => {
+            core.reconnect_with_token(db, connection_id, token, now)?
+            o.answer(.ConnectionAdded(""))
+        }
+        // What goes wrong is also kept on the connection.
+        .SyncConnection(id) => core.sync_connection(db, id, now)?
+        .LoadPictures { message_id, html } => o.answer(.Pictures { message_id: message_id.clone(), html: core.put_remote_pictures_in(html) })
+        .Unsubscribe(conversation) => {
+            let result = core.unsubscribe(profile, conversation, now)?
+            if result.web_page_to_open is .Some(page) { o.answer(.OpenPage(page.clone())) }
+            o.answer(.Say(result.confirmation.clone()))
+        }
+        .DraftReply(conversation) => o.draft_reply(db, conversation)?
+        .ReadWorkItem(id) => o.answer(.WorkItem(core.read_work_item(db, id, now)?))
+        .Comment { todo_id, text } => {
+            core.comment_on_work_item(db, todo_id, text, now)?
+            o.answer(.WorkItemChanged { todo_id: todo_id.clone(), done: "" })
+        }
+        .CloseItem { todo_id, label } => {
+            core.close_work_item(db, todo_id, now)?
+            o.answer(.WorkItemChanged { todo_id: todo_id.clone(), done: "Closed $label" })
+        }
+        .Merge { todo_id, label, method, deletes_branch } => {
+            core.merge_pull_request(db, todo_id, method, deletes_branch, now)?
+            o.answer(.WorkItemChanged { todo_id: todo_id.clone(), done: "Merged $label" })
+        }
+        .Complete { todo_id, label, step_id, remembers_step } => match core.complete_work_item(db, todo_id, step_id, remembers_step, now)? {
+            .Some(choice) => o.answer(.StepChoice { todo_id: todo_id.clone(), choice: choice.clone() })
+            .None => o.answer(.WorkItemChanged { todo_id: todo_id.clone(), done: "Completed $label" })
+        }
+    }
+}
+
+fn downloads_folder() -> str needs { core.InstalledPrograms } { "${core.InstalledPrograms.variable("HOME")}/Downloads" }
+
+/// Finds the servers first when they weren't typed, and shows them. Then checks the password with them.
+fn Office.add_account(o: Office, profile: core.Profile, account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool) needs { Outside, http.Call }
+    fails { native.SqlError, std.sys.IoError, core.Problem, core.Unreachable, core.MailServerProblems }
+{
+    let new = account.clone()
+    if looks_up_servers {
+        let found = core.find_mail_settings(new.email_address)
+        o.answer(.FoundServers(found.clone()))
+        let .Some(servers) = found else { return }
+        new = core.NewPasswordAccount {
+            imap_host: servers.imap_host.clone(), imap_port: servers.imap_port, smtp_host: servers.smtp_host.clone(), smtp_port: servers.smtp_port
+            sign_in_name: if new.sign_in_name == "" { servers.sign_in_name.clone() } else { new.sign_in_name.clone() }, ..new
+        }
+    }
+    let _ = core.add_password_account(profile.db, new)?
+    if adds_calendar { core.add_calendar_account(profile.db, core.NewCalendarAccount { provider: new.provider.clone(), user_name: new.email_address.clone(), password: new.password.clone() }, profile.now())? }
+    o.answer(.AccountAdded)
+}
+
+/// The app that was used last writes the reply, which then shows in the reply box.
+fn Office.draft_reply(o: Office, db: native.Database, conversation: str) needs { Outside } fails { native.SqlError, core.Problem } {
+    let app = core.ai_app_to_draft_reply(db, conversation)?
+    if app == "" { return o.answer(.Say("To draft replies, connect Claude Code or Codex in Settings › Connections")) }
+    o.answer(.Drafting { conversation_id: conversation.clone(), app_name: app.clone(), problem: "" })
+    core.draft_reply_with_ai_app(conversation, app)?
+}

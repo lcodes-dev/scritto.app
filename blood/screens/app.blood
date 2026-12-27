@@ -94,13 +94,28 @@ pub struct State {
     pub writing: Writing
     /// Whether files are dragged over the email being written.
     pub drag: DraggedFiles = .None
-    /// The page that shows again when the composer closes.
-    page_before_writing: Page = .Today
+    /// What shows again when the composer closes, for each email being written in it.
+    interrupted: Vec<Interrupted> = []
     /// Whether the reply box is open.
     pub is_replying: bool = false
     pub drafting: DraftingReply = DraftingReply {}
     pub asks: Vec<Ask> = []
+    /// What the person did since the last turn, for the core. The window has already answered it.
+    pub heard: Vec<Msg> = []
+    /// Whether the text of something open changed since the last turn.
+    pub has_new_text: bool = false
+    /// The emails being written that the person threw away since the last turn.
+    pub discarded: Vec<str> = []
+    /// Emails that a notification took the place of, which the sidebar keeps.
+    pub set_aside: Vec<SetAside> = []
+    /// Whether the end of the list of mail shows, while there is more to read.
+    pub wants_more_rows: bool = false
+    /// Emails that don't show any more, whose pictures are to be released.
+    closed_emails: Vec<OpenEmail> = []
 }
+
+/// The page that the composer covers, and the email that was being written there.
+struct Interrupted { page: Page, writing: Writing, is_replying: bool }
 
 /// Whether the licence or the first account is still missing: one of the first screens then takes the whole window.
 fn State.is_first_screen(s: State) -> bool { !s.licence.is_licensed || s.sidebar.accounts.is_empty() }
@@ -194,26 +209,36 @@ fn State.close_note(mut s: State) { s.open_note = OpenNote.new(s.look.colors, co
 
 /// Goes back to the page's list.
 fn State.close_open_item(mut s: State) {
-    s.conversation = .None
-    s.work_item = .None
+    if move std.mem.take(mut s.conversation) is .Some(open) {
+        let Conversation { emails, .. } = move open
+        s.closed_emails.append_move(move emails.list)
+    }
+    if move std.mem.take(mut s.work_item) is .Some(open) {
+        let WorkItemPage { texts, .. } = move open
+        s.closed_emails.append_move(move texts.list)
+    }
     s.is_replying = false
+}
+
+/// Shows a page from its start.
+pub fn State.go_to(mut s: State, page: Page) {
+    s.page = page
+    s.filters.account_id = .None
+    s.filters.bundle = .None
+    s.menu = .None
+    s.form = Form {}
+    s.new_account = NewAccount {}
+    s.settings.token_for = ""
+    if page == .SenderAddresses { s.settings.open_addresses(s.look.colors) }
+    s.close_open_item()
 }
 
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     s.hint.dismiss()
+    s.heard.push(msg.clone())
     s.remember_place(msg)
     match move msg {
-        .GoTo(page) => {
-            s.page = page
-            s.filters.account_id = .None
-            s.filters.bundle = .None
-            s.menu = .None
-            s.form = Form {}
-            s.new_account = NewAccount {}
-            s.settings.token_for = ""
-            if page == .SenderAddresses { s.settings.open_addresses(s.look.colors) }
-            s.close_open_item()
-        }
+        .GoTo(page) => s.go_to(page)
         .OpenAccount(id) => {
             s.page = .Inbox
             s.filters.account_id = .Some(id.clone())
@@ -325,7 +350,10 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .InEmail(change) => change_text(mut s.writing.text, change, mut cmds)
         .WriteEmail => s.write(core.DraftScreen { sender_address_id: s.writing.draft.sender_address_id.clone(), sender_choices: s.writing.draft.sender_choices.clone(), ..core.DraftScreen.default() })
         .Write(.Pick(place)) => s.asks.push(.Pick(place))
-        .Write(.Discard) if s.page == .Composer => s.page = s.page_before_writing
+        .Write(.Discard) if s.page == .Composer => {
+            s.discarded.push(s.writing.draft.draft_id.clone())
+            s.close_composer()
+        }
         .Write(change) => {
             change_writing(mut s.writing, change)
             s.menu = .None
@@ -364,6 +392,9 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     if s.hint.follow(over, scene.hint_of(over), scene.rect_of(over) ?? ui.Rect.zero(), std.perf.now_ns() / 1_000_000) { scene.invalidate() }
     if s.note_opened_place() { scene.invalidate() }
     s.scroll_to_chosen(mut scene)
+    let closed = std.mem.take(mut s.closed_emails)
+    for email in mut closed { email.shown.close(mut sh) }
+    if s.inbox.rows.len().to_i64() < s.inbox.conversation_count && scene.rect_of(end_of_mail_id()) is .Some(end) && end.y < scene.vp().h + READ_AHEAD { s.wants_more_rows = true }
     for logo in shown_logos(s) {
         if s.look.logos.get_view_str(logo) is .Some(_) { continue }
         s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh).id)
@@ -391,7 +422,6 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(page_width_in(width)) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
         let answer = s.writing.text.answer(mut sh)
-        s.writing.keep_after_pause(answer.changed)
         if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }
         if !answer.pasted_files.is_empty() { s.asks.push(.Take { paths: answer.pasted_files.clone(), place: .Text }) }
         s.follow_drag(mut scene, sh)
@@ -436,6 +466,7 @@ fn State.settle_calendar(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Wind
 
 fn State.heed(mut s: State, answer: richtextview.Answer, mut scene: ui.Scene<Msg>) {
     if answer.redraw { scene.invalidate() }
+    if answer.changed { s.has_new_text = true }
     if answer.open != "" { s.asks.push(.OpenLink(answer.open.clone())) }
 }
 
@@ -449,10 +480,22 @@ pub fn give_files(mut s: State, place: FilePlace, files: Vec<(str, Vec<u8>)>) {
 
 pub fn show_attached(mut s: State, move file: core.DraftAttachment) { s.writing.draft.attachments.push(move file) }
 
-/// Opens the composer with an email.
+/// Opens the composer with an email. One that was already being written comes back when it closes.
 pub fn State.write(mut s: State, move draft: core.DraftScreen) {
-    if s.page != .Composer { s.page_before_writing = s.page }
-    s.writing = Writing.new(s.look.colors, move draft, COMPOSER_TEXT_HEIGHT)
+    s.set_aside.retain { one => one.draft_id != draft.draft_id }
+    let writing = std.mem.replace(mut s.writing, Writing.new(s.look.colors, move draft, COMPOSER_TEXT_HEIGHT))
+    s.interrupted.push(Interrupted { page: s.page, writing: move writing, is_replying: s.is_replying })
     s.menu = .None
+    s.is_replying = false
     s.page = .Composer
+}
+
+/// Shows what was there before the composer.
+pub fn State.close_composer(mut s: State) {
+    let before = s.interrupted.pop() catch { std.NotFound { .. } => return }
+    let Interrupted { page, writing, is_replying } = move before
+    s.page = page
+    s.writing = move writing
+    s.is_replying = is_replying
+    s.menu = .None
 }

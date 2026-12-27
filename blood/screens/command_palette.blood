@@ -21,7 +21,7 @@ pub enum PaletteMsg { Close, Typed(ui.FieldChange), Step { is_down: bool }, Next
 
 pub struct CommandPalette {
     is_open: bool = false
-    typed: ui.TextField = ui.TextField {}
+    pub typed: ui.TextField = ui.TextField {}
     /// What the typed words mean and what they find, read once typing pauses.
     pub found: core.QuickCapture
     pub more_mail: Vec<core.InboxRow> = []

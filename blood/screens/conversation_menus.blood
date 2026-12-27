@@ -8,7 +8,7 @@ fn is_adding(menu: Menu) -> bool { menu == .Add || menu == .AddTodo || menu == .
 fn Conversation.first_text(c: Conversation, menu: Menu) -> Option<str> {
     match menu {
         .AddTodo | .AddEvent => {
-            let selected = c.emails.selected()
+            let selected = c.emails.selected().1
             .Some(if selected == "" { c.data.screen.subject.clone() } else { selected })
         }
         .Later | .AddReminder | .LinkIssue => .Some("")
@@ -62,7 +62,7 @@ fn add_menu(mut v: ui.View<Msg>, s: State, open: Conversation, across: f32) {
 }
 
 fn add_choices(mut v: ui.View<Msg>, look: Look, open: Conversation) {
-    let selected = open.emails.selected()
+    let (_, selected) = open.emails.selected()
     if selected != "" {
         v.row("selected", ui.Box { gap: 6.0, pad: ui.Insets { left: 8.0, right: 8.0, top: 4.0, bottom: 6.0 } }) { mut v =>
             icon(mut v, look, "icon", "quote", 13.0, look.colors.faint)

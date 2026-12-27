@@ -1,7 +1,7 @@
 /// Signing in to Gmail, Outlook and Google Calendar in the browser. From go/core/browser_sign_in.go.
 namespace core
 
-const GOOGLE_CALENDAR: str = "google-calendar"
+pub const GOOGLE_CALENDAR: str = "google-calendar"
 
 struct BrowserProvider {
     /// "Google"

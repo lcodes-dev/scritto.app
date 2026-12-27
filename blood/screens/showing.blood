@@ -1,0 +1,239 @@
+/// What the program puts in the window: things it read, which replace what showed, without losing what the person is doing.
+namespace screens
+
+/// An email that a pressed notification took the place of. Its draft is saved.
+pub struct SetAside { pub draft_id: str, pub subject: str }
+
+/// Whether the text was changed elsewhere, and not by what the person typed here.
+fn is_changed_elsewhere(now: str, before: str, typed: str) -> bool { now != before && now.trim() != typed.trim() }
+
+/// Shows a to-do, or closes the open one.
+pub fn State.show_todo(mut s: State, detail: Option<core.TodoDetail>) {
+    let .Some(todo) = detail else {
+        s.todo.open = .None
+        return
+    }
+    if move std.mem.take(mut s.todo.open) is .Some(open) && open.detail.todo_id == todo.todo_id {
+        let written = open.changes()
+        if !is_changed_elsewhere(todo.title, open.detail.title, written.title) && !is_changed_elsewhere(todo.notes, open.detail.notes, written.notes) {
+            open.detail = todo.clone()
+            s.todo.open = .Some(move open)
+            return
+        }
+    }
+    s.todo.open = .Some(OpenTodo.new(s.look.colors, todo.clone()))
+}
+
+pub fn State.show_event(mut s: State, detail: Option<core.EventDetail>) {
+    let .Some(event) = detail else {
+        s.calendar.open = .None
+        return
+    }
+    if move std.mem.take(mut s.calendar.open) is .Some(open) && open.detail.event_id == event.event_id {
+        let written = open.changes()
+        let is_changed = is_changed_elsewhere(event.title, open.detail.title, written.title) || is_changed_elsewhere(event.notes, open.detail.notes, written.notes)
+            || is_changed_elsewhere(event.location, open.detail.location, written.location) || is_changed_elsewhere(event.day, open.detail.day, written.day)
+            || is_changed_elsewhere(event.starts, open.detail.starts, written.starts) || is_changed_elsewhere(event.ends, open.detail.ends, written.ends)
+        if !is_changed {
+            open.detail = event.clone()
+            s.calendar.open = .Some(move open)
+            return
+        }
+    }
+    s.calendar.open = .Some(OpenEvent.new(s.look.colors, event.clone()))
+}
+
+pub fn State.show_note(mut s: State, detail: Option<core.NoteDetail>) {
+    let .Some(note) = detail else { return s.close_note() }
+    let before = s.open_note.detail
+    if before.note_id == note.note_id && !is_changed_elsewhere(note.document, before.document, richtext.note_of(s.open_note.text.editor.paragraphs)) { s.open_note.detail = note.clone() }
+    else { s.open_note = OpenNote.new(s.look.colors, note.clone()) }
+}
+
+/// Goes back to the list that the conversation or the work item was opened from.
+pub fn State.close_conversation(mut s: State) {
+    s.close_open_item()
+    s.menu = .None
+}
+
+/// Shows a conversation, or what is new in the open one. The emails that look the same keep their place and selection.
+pub fn State.show_conversation(mut s: State, data: ConversationData) {
+    let open = Conversation.of(data)
+    if move std.mem.take(mut s.conversation) is .Some(before) {
+        let Conversation { data: old, find, emails, picked } = move before
+        let is_same = old.screen.conversation_id == data.screen.conversation_id
+        if is_same {
+            open.find = move find
+            open.find.suggestions = data.suggestions.clone()
+            open.picked = picked
+        }
+        for email in move emails.list {
+            if is_same && old.find_text == data.find_text && looks_the_same(old.read, data.read, email.message_id) { open.emails.list.push(move email) } else { s.closed_emails.push(move email) }
+        }
+    }
+    s.work_item = .None
+    s.conversation = .Some(move open)
+}
+
+fn looks_the_same(before: [core.ShownMessage], now: [core.ShownMessage], id: str) -> bool {
+    for old in before {
+        if old.message_id != id { continue }
+        for new in now { if new.message_id == id { return new.body_html == old.body_html && [p.passage.clone() for p in new.linked_passages] == [p.passage.clone() for p in old.linked_passages] } }
+    }
+    false
+}
+
+/// Puts the pictures from other websites in an email.
+pub fn State.show_pictures(mut s: State, message_id: str, html: str) {
+    let .Some(open) = s.conversation else { return }
+    let data = open.data.clone()
+    for message in mut data.read {
+        if message.message_id == message_id {
+            message.body_html = html.clone()
+            message.has_remote_images = false
+        }
+    }
+    s.show_conversation(data)
+}
+
+/// What a conversation's find field offers: for "from:" and "to:" its own people, for the rest what all mail offers.
+pub fn find_suggestions(screen: core.ConversationScreen, typed: str, general: [core.FilterSuggestion]) -> Vec<core.FilterSuggestion> {
+    let parts = std.text.split_once(typed.trim(), ":") ?? std.text.Pair { before: "", after: "" }
+    let key = parts.before.lower()
+    if key != "from" && key != "to" { return [one.clone() for one in general if one.key != "from" && one.key != "to" || one.value == ""] }
+    let found: Vec<core.FilterSuggestion> = []
+    for message in screen.messages {
+        let people: Vec<(str, str)> = if key == "from" { [(message.sender_name.clone(), message.sender_address.lower())] } else { [(address.clone(), address.lower()) for address in message.addresses[1..]] }
+        for (name, address) in people {
+            if (found.any { one => one.value == address }) || !"$name $address".lower().contains(parts.after.lower()) { continue }
+            found.push(core.FilterSuggestion { group: "People in this conversation", key: key.clone(), value: address.clone(), shown: name.clone(), title: name.clone(), detail: address.clone() })
+        }
+    }
+    found
+}
+
+/// The selected text of the open conversation, and the email it is in. Without one the text is "".
+pub fn State.picked_passage(s: State) -> (str, str) {
+    if s.conversation is .Some(open) { open.emails.selected() } else { ("", "") }
+}
+
+/// The day and time that are picked for a new event, as "2026-12-23" and "15:45".
+pub fn State.picked_day_and_time(s: State) -> Option<(str, str)> {
+    let .Some(open) = s.conversation else { return .None }
+    let .Some(day) = open.picked.day else { return .None }
+    .Some(("$day", clock_text(open.picked.minutes)))
+}
+
+/// What the typed words mean as a time, in the menus that ask for one.
+pub fn State.show_typed_time(mut s: State, choice: Option<core.LaterChoice>) {
+    if move std.mem.take(mut s.conversation) is .Some(open) {
+        open.data.typed_later_choices = if choice is .Some(one) { [one.clone()] } else { [] }
+        s.conversation = .Some(move open)
+    }
+}
+
+/// Who sent the newest email of a conversation, or "".
+pub fn State.sender_of(s: State, conversation: str) -> str {
+    if s.conversation is .Some(open) && open.data.screen.conversation_id == conversation { return open.data.screen.shown_message.sender_address.clone() }
+    for row in s.inbox.rows { if row.conversation_id == conversation { return row.sender_address.clone() } }
+    ""
+}
+
+/// The sender that a notification was about shows above the others.
+pub fn State.put_new_sender_first(mut s: State, address: str) {
+    let first = [sender.clone() for sender in s.today.new_senders if sender.sender_address == address]
+    s.today.new_senders.retain { sender => sender.sender_address != address }
+    first.append_move(std.mem.take(mut s.today.new_senders))
+    s.today.new_senders = move first
+}
+
+/// Shows an item, or what is new in the open one: a comment that is being written stays.
+pub fn State.show_work_item(mut s: State, item: core.WorkItem) {
+    let page = WorkItemPage.new(s.look.colors, item.clone())
+    if move std.mem.take(mut s.work_item) is .Some(before) && before.item.todo_id == item.todo_id {
+        let is_same = [entry.body.clone() for entry in before.item.entries] == [entry.body.clone() for entry in item.entries]
+        let WorkItemPage { comment, texts, .. } = move before
+        page.comment = move comment
+        if is_same { page.texts = move texts } else { s.closed_emails.append_move(move texts.list) }
+    }
+    s.work_item = .Some(move page)
+}
+
+/// Why the open item couldn't be read or changed.
+pub fn State.show_work_item_problem(mut s: State, problem: str) {
+    let .Some(open) = s.work_item else { return }
+    let item = open.item.clone()
+    item.problem = problem.clone()
+    s.show_work_item(item)
+}
+
+pub fn State.close_work_item(mut s: State) { s.close_open_item() }
+
+/// The comment was sent.
+pub fn State.clear_comment(mut s: State) {
+    if move std.mem.take(mut s.work_item) is .Some(open) {
+        open.comment.editor.set_all([])
+        open.comment.touch()
+        s.work_item = .Some(move open)
+    }
+}
+
+/// Asks which step of Jira's workflow finishes the item.
+pub fn State.choose_step(mut s: State, choice: core.JiraStepChoice) {
+    if move std.mem.take(mut s.work_item) is .Some(open) {
+        open.step_choice = .Some(choice.clone())
+        open.step_id = if choice.steps.len() > 0 { choice.steps[0].id.clone() } else { "" }
+        s.menu = .JiraStep
+        s.work_item = .Some(move open)
+    }
+}
+
+/// The text of the new step, and empties its field.
+pub fn State.take_typed_step(mut s: State) -> Option<str> {
+    let typed = ""
+    if move std.mem.take(mut s.todo.open) is .Some(open) {
+        typed = open.step.value.trim().clone()
+        open.step.set("")
+        s.todo.open = .Some(move open)
+    }
+    if typed == "" { .None } else { .Some(typed) }
+}
+
+/// Opens the reply box with a draft.
+pub fn State.write_reply(mut s: State, move draft: core.DraftScreen) {
+    s.writing = Writing.new(s.look.colors, move draft, REPLY_TEXT_HEIGHT)
+    s.is_replying = true
+}
+
+/// Closes the reply box, and forgets its text.
+pub fn State.clear_reply(mut s: State) {
+    s.writing = Writing.new(s.look.colors, core.DraftScreen.default(), REPLY_TEXT_HEIGHT)
+    s.is_replying = false
+}
+
+/// The choosen address's signature, under the text.
+pub fn State.show_signature(mut s: State, draft: core.DraftScreen) {
+    if s.page == .Composer && draft.below == "" {
+        s.writing.text.editor.set_all(editor_of(draft).paragraphs.clone())
+        s.writing.text.touch()
+    }
+    s.writing.draft.below = draft.below.clone()
+}
+
+/// Gives a reply that is being written the draft that was made for it.
+pub fn Writing.belong_to(mut w: Writing, draft: core.DraftScreen) {
+    w.to.set(draft.to)
+    w.cc.set(draft.cc)
+    w.subject.set(draft.subject)
+    w.draft.draft_id = draft.draft_id.clone()
+}
+
+/// Leaves the composer for something else. The sidebar keeps the emails that were being written.
+pub fn State.set_writing_aside(mut s: State) {
+    while s.page == .Composer {
+        let id = s.writing.draft.draft_id.clone()
+        let subject = s.writing.subject.value.trim().clone()
+        if id != "" { s.set_aside.push(SetAside { draft_id: id, subject: if subject == "" { "No subject" } else { subject } }) }
+        s.close_composer()
+    }
+}

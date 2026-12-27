@@ -13,7 +13,7 @@ pub enum InboxView {
 }
 
 /// What the list shows. The filter chips narrow it down.
-@derive(std.Json, std.Default)
+@derive(Eq, std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct InboxFilters {
     pub view: InboxView = .Inbox

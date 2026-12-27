@@ -1,0 +1,144 @@
+/// Reads what the window shows from the database.
+namespace scrittoapp
+
+/// How many conversations of a list are read at a time.
+const ROWS_PER_READ: i64 = 100
+/// The setting that says whether mail lists show done mail too, as the person left it.
+const SHOWS_DONE: str = "inbox_shows_done"
+
+/// Reads the page and what is open on it.
+fn Desk.read(mut d: Desk, mut s: screens.State) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let now = d.now()
+    let db = d.reader
+    s.today_date = now.today()
+    s.sidebar = core.read_sidebar_screen(db, now)?
+    match s.page {
+        .Today | .NewSenders => {
+            s.today = core.read_today_screen(db, now)?
+            s.put_new_sender_first(d.first_sender)
+        }
+        .Inbox | .Later | .ArchivedAccount => d.read_inbox(mut s)?
+        .Todo => {
+            s.todo.screen = core.read_todo_screen(db, s.todo.list_id, now)?
+            if s.todo.open is .Some(open) && !d.is_waiting(open.detail.todo_id) { s.show_todo(core.read_todo_detail(db, open.detail.todo_id, now)?) }
+        }
+        .Calendar => {
+            s.calendar.screen = core.read_calendar_screen(db, if s.calendar.is_month { .Month } else { .Week }, s.calendar.day, now)?
+            if s.calendar.open is .Some(open) && !d.is_waiting(open.detail.event_id) { s.show_event(core.read_event_detail(db, open.detail.event_id, now)?) }
+        }
+        .Notes => {
+            s.notes = core.read_notes_screen(db, s.note_filter.value, now)?
+            if s.open_note.detail.note_id != "" && !d.is_waiting(s.open_note.detail.note_id) { s.show_note(core.read_note_detail(db, s.open_note.detail.note_id, now)?) }
+        }
+        .Composer => {}
+        _ => d.read_settings(mut s)?
+    }
+    let open_id = if s.conversation is .Some(open) { open.data.screen.conversation_id.clone() } else { "" }
+    if open_id != "" { d.read_conversation(mut s, open_id)? }
+}
+
+/// Whether the person is still changing it: what the database has is older then.
+fn Desk.is_waiting(d: Desk, id: str) -> bool { d.waiting.any { one => one.id() == id } }
+
+fn Desk.read_inbox(mut d: Desk, mut s: screens.State) needs { Reading } fails { native.SqlError } {
+    let now = d.now()
+    s.filters.search_text = s.filter.words()
+    s.filters.tags = s.filter.tags.clone()
+    s.filter.suggestions = core.filter_suggestions(d.reader, s.filter.text.value, now)?
+    let filters = match s.page {
+        .Later => core.InboxFilters { view: .Later, ..core.InboxFilters.default() }
+        .ArchivedAccount => core.InboxFilters { view: .ArchivedAccount, account_id: s.archived_account.clone(), ..core.InboxFilters.default() }
+        _ => s.filters.clone()
+    }
+    // As many rows as before, so the list doesn't jump back.
+    let count = if d.shown_filters == .Some(filters.clone()) { std.num.max(s.inbox.rows.len().to_i64(), ROWS_PER_READ) } else { ROWS_PER_READ }
+    if s.wants_more_rows { count += ROWS_PER_READ }
+    s.wants_more_rows = false
+    s.inbox = core.read_inbox_screen(d.reader, filters, 0, count, now)?
+    d.shown_filters = .Some(filters)
+}
+
+fn Desk.read_settings(d: Desk, mut s: screens.State) needs { Reading } fails { native.SqlError, core.Problem } {
+    let now = d.now()
+    let db = d.reader
+    match s.page {
+        .Connections => {
+            s.settings.connections = core.read_connections_screen(db, now)?
+            s.settings.ai_apps = core.read_claude_code_and_codex_screen(db, now)?
+        }
+        .ClaudeCodeAndCodex => s.settings.ai_apps = core.read_claude_code_and_codex_screen(db, now)?
+        .Rules => s.settings.rules = core.read_rule_rows(db)?
+        .SenderAddresses => {
+            let accounts = core.read_accounts_sender_addresses(db)?
+            if accounts != s.settings.sender_accounts {
+                s.settings.sender_accounts = accounts
+                s.settings.open_addresses(s.look.colors)
+            }
+        }
+        .Settings => {
+            s.settings.connections = core.read_connections_screen(db, now)?
+            s.settings.ai_apps = core.read_claude_code_and_codex_screen(db, now)?
+        }
+        _ => {}
+    }
+    s.settings.screen = core.read_settings_screen(db)?
+}
+
+/// Reads the open conversation again. Its emails keep the pictures that were loaded, and a new newest email opens.
+fn Desk.read_conversation(mut d: Desk, mut s: screens.State, id: str) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let now = d.now()
+    let screen = core.read_conversation_screen(d.reader, d.profile.vault, id, .None, now)? ?? {
+        s.close_conversation()
+        return
+    }
+    let was_open = s.conversation is .Some(open) && open.data.screen.conversation_id == id
+    let data = if s.conversation is .Some(open) && was_open { open.data.clone() } else { screens.ConversationData.default() }
+    let newest = screen.shown_message.message_id
+    if !was_open { d.pictures_asked = [] }
+    if !was_open || data.screen.shown_message.message_id != newest {
+        for message in screen.messages { if message.message_id == newest || !was_open && message.is_unread { if !data.open_ids.contains(message.message_id) { data.open_ids.push(message.message_id.clone()) } } }
+        data.reply_senders = core.read_reply_senders(d.reader, d.profile.vault, newest, now)?
+    }
+    data.screen = screen
+    data.day_choices = core.read_todo_screen(d.reader, .None, now)?.day_choices
+    data.later_choices = now.later_presets()
+    if s.conversation is .Some(open) && was_open {
+        data.suggestions = screens.find_suggestions(open.data.screen, open.find.text.value, core.filter_suggestions(d.reader, open.find.text.value, now)?)
+        data.find_text = open.find.words()
+        let found = core.find_in_conversation(d.reader, id, data.find_text)?
+        for found_id in found { if data.find_text != open.data.find_text && !data.open_ids.contains(found_id) { data.open_ids.push(found_id.clone()) } }
+        data.dimmed = [
+            message.message_id.clone() for message in data.screen.messages
+            if data.find_text != "" && !found.contains(message.message_id) || open.find.tags.any { tag => !message.matches_filter(tag, now) }
+        ]
+    }
+    let read: Vec<core.ShownMessage> = []
+    for message_id in data.open_ids {
+        let message = core.read_message(d.reader, d.profile.vault, message_id, now)? ?? continue
+        for known in data.read { if known.message_id == message_id { message = core.ShownMessage { body_html: known.body_html.clone(), has_remote_images: known.has_remote_images, ..message } } }
+        if message.has_remote_images && message.always_load_images_from_sender && !d.pictures_asked.contains(message_id) { d.ask_for_pictures(message) }
+        read.push(message)
+    }
+    data.read = read
+    s.show_conversation(data)
+}
+
+fn Desk.ask_for_pictures(mut d: Desk, message: core.ShownMessage) {
+    d.pictures_asked.push(message.message_id.clone())
+    d.errands.push(.LoadPictures { message_id: message.message_id.clone(), html: message.body_html.clone() })
+}
+
+/// What the words typed in ⌘K mean and find.
+fn Desk.look_up(d: Desk, mut s: screens.State) needs { Reading } fails { native.SqlError } {
+    s.palette.found = core.read_quick_capture(d.reader, s.palette.typed.value, d.now())?
+    s.palette.more_mail = []
+}
+
+/// Reads what the window shows first, before anything was pressed.
+fn Desk.start(mut d: Desk, mut s: screens.State) needs { Changing } {
+    d.try_to(.ReadLicence, mut s)
+    s.settings.screen = core.read_settings_screen(d.reader) ?? core.SettingsScreen.default()
+    s.choose_look(screens.Theme.named(s.settings.screen.theme), s.settings.screen.appearance.clone())
+    s.filters.shows_done = (core.read_setting(d.reader, SHOWS_DONE) ?? .None) == .Some("on")
+    d.try_to(.Read, mut s)
+}

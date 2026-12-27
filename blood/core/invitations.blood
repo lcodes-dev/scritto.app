@@ -23,7 +23,7 @@ pub enum InvitationAnswer { Accepted, Tentative, Declined }
 /// As the database keeps it, and, in capitals, as calendars write it.
 fn InvitationAnswer.name(a: InvitationAnswer) -> str { match a { .Accepted => "accepted", .Tentative => "tentative", .Declined => "declined" } }
 
-fn InvitationAnswer.named(name: str) -> Option<InvitationAnswer> {
+pub fn InvitationAnswer.named(name: str) -> Option<InvitationAnswer> {
     match name { "accepted" => .Some(.Accepted), "tentative" => .Some(.Tentative), "declined" => .Some(.Declined), _ => .None }
 }
 

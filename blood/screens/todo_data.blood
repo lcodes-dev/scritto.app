@@ -1,5 +1,0 @@
-/// What the core gives the To-do page.
-namespace screens
-
-/// Whether the service's items open on their own page, where they are also finished.
-fn has_its_own_page(link: core.ImportedLink) -> bool { link.service == "github" || link.service == "jira" || link.service == "linear" }

@@ -3,6 +3,8 @@ namespace screens
 
 pub struct CalendarPage {
     pub screen: core.CalendarScreen
+    /// The day whose week or month shows, or "" for today.
+    pub day: str = ""
     pub is_month: bool = false
     pub open: Option<OpenEvent> = .None
     /// The call that was just joined, while Scritto asks whether to take notes for it.

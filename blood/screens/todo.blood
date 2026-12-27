@@ -152,7 +152,7 @@ fn todo_row(mut v: ui.View<Msg>, look: Look, row: core.TodoRow, group: str, is_l
     let c = look.colors
     let when = joined(if row.due_label == group { "" } else { row.due_label.clone() }, row.remind_label)
     let style = v.style(row_style(c.card, c.muted, 0.0))
-    let has_its_own_page = row.imported is .Some(link) && has_its_own_page(link)
+    let has_its_own_page = row.imported is .Some(link) && core.has_its_own_page(link.service)
     v.row(row.todo_id, ui.Box { min_h: if is_last { 54.0 } else { 55.0 }, align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 8.0), style }) { mut v =>
         if row.imported is .Some(link) && has_its_own_page {
             v.row("service", ui.Box { w: .Fixed { pt: 18.0 }, justify: .Center }) { mut v => service_badge(mut v, look, "badge", link.service, 20.0) }

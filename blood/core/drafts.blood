@@ -45,6 +45,7 @@ pub struct DraftAttachment {
 }
 
 /// What the composer saves as the person types.
+@derive(Eq)
 pub struct DraftChanges {
     pub sender_address_id: str
     pub to: str = ""

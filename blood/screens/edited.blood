@@ -1,0 +1,39 @@
+/// What the person changed in the things that are open, for the core to save.
+namespace screens
+
+/// Something open that the person writes in, as it is now.
+@derive(Eq)
+pub enum Edited {
+    Todo { id: str, changes: core.TodoChanges }
+    Event { id: str, changes: core.EventChanges }
+    /// `document` is the editor's, as JSON.
+    Note { id: str, document: str }
+    Draft { id: str, changes: core.DraftChanges, html: str }
+}
+
+pub fn Edited.id(e: Edited) -> str { match e { .Todo { id, .. } | .Event { id, .. } | .Note { id, .. } | .Draft { id, .. } => id.clone() } }
+
+/// What is open to write in. An email without a draft isn't kept yet, and a repeating event can't be changed here.
+pub fn State.edited(s: State) -> Vec<Edited> {
+    let all: Vec<Edited> = []
+    if s.todo.open is .Some(open) { all.push(.Todo { id: open.detail.todo_id.clone(), changes: open.changes() }) }
+    if s.calendar.open is .Some(open) && open.detail.can_be_changed { all.push(.Event { id: open.detail.event_id.clone(), changes: open.changes() }) }
+    if s.open_note.detail.note_id != "" { all.push(.Note { id: s.open_note.detail.note_id.clone(), document: richtext.note_of(s.open_note.text.editor.paragraphs) }) }
+    if s.writing.draft.draft_id != "" { all.push(.Draft { id: s.writing.draft.draft_id.clone(), changes: s.writing.changes(), html: s.writing.html() }) }
+    all
+}
+
+pub fn OpenTodo.changes(t: OpenTodo) -> core.TodoChanges {
+    core.TodoChanges {
+        title: richtext.plain_text(t.title.editor.paragraphs), notes: richtext.plain_text(t.notes.editor.paragraphs)
+        due_on: t.detail.due_on.clone(), remind_at: t.detail.remind_at, list_id: t.detail.list_id.clone()
+    }
+}
+
+pub fn OpenEvent.changes(e: OpenEvent) -> core.EventChanges {
+    core.EventChanges {
+        calendar_id: e.detail.calendar_id.clone(), title: richtext.plain_text(e.title.editor.paragraphs), notes: richtext.plain_text(e.notes.editor.paragraphs)
+        day: if e.day.day is .Some(day) { "$day" } else { e.detail.day.clone() }, starts: clock_text(e.starts.minutes), ends: clock_text(e.ends.minutes)
+        is_all_day: e.detail.is_all_day, location: e.place.value.clone(), alert_minutes_before: e.detail.alert_minutes_before
+    }
+}

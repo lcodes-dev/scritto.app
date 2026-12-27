@@ -115,7 +115,12 @@ fn AddressForm.new(c: Palette, address: core.SenderAddress) -> AddressForm {
     form
 }
 
-fn AddressForm.has_changes(f: AddressForm) -> bool { f.name.value != f.address.display_name || richtext.plain_text(f.signature.editor.paragraphs) != f.address.signature }
+/// The address as it is written now.
+pub fn AddressForm.written(f: AddressForm) -> core.SenderAddress {
+    core.SenderAddress { display_name: f.name.value.clone(), signature: richtext.plain_text(f.signature.editor.paragraphs), ..f.address.clone() }
+}
+
+fn AddressForm.has_changes(f: AddressForm) -> bool { f.written() != f.address }
 
 /// Starts writing from what the addresses have now.
 pub fn SettingsPages.open_addresses(mut p: SettingsPages, c: Palette) {
