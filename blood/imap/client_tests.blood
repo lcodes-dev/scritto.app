@@ -1,0 +1,126 @@
+/// From go/imap/client_test.go, and against the fake server.
+namespace imap
+
+bundle Computer = { std.sys.Host, std.tasks.PoolTasks }
+
+/// Sends the greeting, and then answers each command with what `answer` gives for it, with TAG for the tag.
+fn follow_script(mut c: connection.Connection, greeting: str, answer: fn(str) -> str) needs { connection.Traffic } fails { connection.Error } {
+    c.write(greeting)?
+    while true {
+        let line = std.text.from_utf8_lossy(c.read_line(10_000)?).split_once(" ") ?? { return }
+        let command = line.after
+        // A literal at the end of the line.
+        if command.ends_with("}") {
+            c.write("+ go on\r\n")?
+            let size = std.num.parse_u64(command[((command.rfind("{") ?? 0) + 1)..(command.len() - 1)]) ?? 0
+            command.push(std.text.from_utf8_lossy(c.read_exactly(size)?))
+            command.push(std.text.from_utf8_lossy(c.read_line(10_000)?))
+        }
+        c.write(answer(command).replace("TAG", line.before))?
+    }
+}
+
+fn mail_answer(command: str) -> str {
+    if command.starts_with("LOGIN") { return "TAG OK signed in\r\n" }
+    if command.starts_with("LIST") {
+        return "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n* LIST (\\HasNoChildren \\Sent) \"/\" {9}\r\nSent Mail\r\nTAG OK\r\n"
+    }
+    if command.starts_with("SELECT") {
+        return "* 3 EXISTS\r\n* OK [UIDVALIDITY 77] ok\r\n* OK [UIDNEXT 12] ok\r\n* OK [HIGHESTMODSEQ 900] ok\r\nTAG OK [READ-WRITE] done\r\n"
+    }
+    if command.starts_with("UID SEARCH") { return "* SEARCH 4 7 11\r\nTAG OK\r\n" }
+    if command.starts_with("UID FETCH") {
+        let envelope = "(\"Thu, 3 Dec 2026\" \"Hi \\\"you\\\"\" NIL NIL NIL NIL NIL NIL NIL \"<a@b>\")"
+        return "* 1 FETCH (UID 4 FLAGS (\\Seen) ENVELOPE $envelope BODY[] {15}\r\nSubject: Hi\r\n\r\n)\r\nTAG OK\r\n"
+    }
+    if command.starts_with("APPEND") { return if command.contains("Subject: Sent") { "TAG OK appended\r\n" } else { "TAG NO missing\r\n" } }
+    "TAG BAD unknown\r\n"
+}
+
+test "folders, select, search and fetch are read" {
+    provide { Computer } {
+        let (listener, port) = fakeservers.listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        scope {
+            let serving = fork { fakeservers.serve_each(listener) { mut c => try follow_script(mut c, "* OK ready\r\n", mail_answer) } }
+            defer serving.cancel()
+            let client = connect("127.0.0.1", port)?
+            defer client.logout()
+            client.login("me@example.com", "pass word")?
+            let folders = client.list()?
+            assert folders.len() == 2
+            assert folders[1].name == "Sent Mail"
+            assert folders[1].attributes[1] == "\\Sent"
+            assert client.select("INBOX", true)? == SelectedFolder { exists: 3, uid_validity: 77, uid_next: 12, highest_modseq: 900 }
+            assert client.uid_search("ALL")? == [4u32, 7, 11]
+            let fetched = client.uid_fetch("4", "(UID FLAGS ENVELOPE BODY.PEEK[])")?
+            assert fetched.len() == 1
+            assert fetched[0].uid() == .Some(4u32)
+            assert fetched[0].has_flag("\\seen")
+            assert fetched[0].message_id() == "<a@b>"
+            assert std.text.from_utf8_lossy(fetched[0].take_body() ?? []) == "Subject: Hi\r\n\r\n"
+            client.append("Sent", "(\\Seen)", std.bytes.of_str("Subject: Sent\r\n\r\nHi"))?
+            let refusal = try { let _ = client.run("NOOP", [])?; "" } catch { Error.Refused { status, .. } => status, e => fail e }
+            assert refusal == "BAD"
+        }
+    }
+}
+
+fn wait_until_idle(server: fakeservers.MailServer) needs { std.tasks.Tasks } {
+    while !server.is_idling() { std.tasks.sleep(std.time.millis(5)) ?? { return } }
+}
+
+test "IDLE ends with new mail, at its end, and when another task wakes it" {
+    provide { Computer } {
+        let server = fakeservers.MailServer.start(false)?
+        defer server.close()
+        scope {
+            let serving = fork { server.serve() }
+            defer serving.cancel()
+            let client = connect("127.0.0.1", server.port)?
+            defer client.logout()
+            client.login("me@example.com", fakeservers.MAIL_PASSWORD)?
+            assert client.has("IDLE")?
+            let _ = client.select("INBOX", false)?
+            assert !client.idle(connection.SECOND / 20)?
+
+            let delivering = fork {
+                wait_until_idle(server)
+                server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+            }
+            defer delivering.cancel()
+            assert client.idle(10 * connection.SECOND)?
+            assert client.uid_search("ALL")? == [1u32]
+
+            let waker = client.waker()?
+            defer waker.release()
+            let started = std.sys.Clock.now()
+            scope {
+                let waking = fork {
+                    wait_until_idle(server)
+                    waker.wake()
+                }
+                defer waking.cancel()
+                assert !client.idle(10 * connection.SECOND)?
+            }
+            assert std.sys.Clock.now() - started < 5 * connection.SECOND
+            // The connection still works.
+            assert client.uid_search("ALL")? == [1u32]
+        }
+    }
+}
+
+test "a wrong password is refused" {
+    provide { Computer } {
+        let server = fakeservers.MailServer.start(false)?
+        defer server.close()
+        scope {
+            let serving = fork { server.serve() }
+            defer serving.cancel()
+            let client = connect("127.0.0.1", server.port)?
+            defer client.logout()
+            let text = try { client.login("me@example.com", "wrong")?; "" } catch { Error.Refused { text, .. } => text, e => fail e }
+            assert text == "wrong password"
+        }
+    }
+}

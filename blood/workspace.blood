@@ -11,6 +11,7 @@ Workspace {
         "emailpage"
         "emailview"
         "emailviewer"
+        "fakeservers"
         "imap"
         "mailmessage"
         "native"
@@ -19,5 +20,6 @@ Workspace {
         "richtextview"
         "screens"
         "scrittoapp"
+        "smtp"
     ]
 }
