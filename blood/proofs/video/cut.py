@@ -1,6 +1,7 @@
 """Puts a take on a backdrop, with headings, a drawn pointer, close-ups and the measured time of each action.
 
-Usage: cut.py TAKE OUT.mp4, or cut.py TAKE --stills FOLDER SECONDS... to look at single frames first. TAKE is what take.py wrote.
+Usage: cut.py [--short] TAKE OUT.mp4, or cut.py [--short] TAKE --stills FOLDER SECONDS... to look at single frames first. TAKE is what
+take.py wrote. --short makes the video of 20 seconds.
 The names of moments are the marks in scenes.py. The times are those of times.json, which times.py writes.
 """
 import json
@@ -41,27 +42,46 @@ LAST_LINES = [  # number, what it is
     ("{Scroll the overview} ms", "slowest step while scrolling the overview"), ("{slowest} ms", "slowest action in this video"),
     ("0.27 s", "from start to the first frame, 20,000 emails"), ("12 MB", "program, one file without its fonts"),
 ]
-INTRO, OUTRO, CROSSFADE = int(1.9 * FPS), int(4.5 * FPS), 16
+THEMES = ["Paper", "Night", "Sage", "Harbour", "Lilac", "Clay", "Blood light", "Blood dark"]
+SHORT_PARTS = [  # an action, the frames kept before and after it, where the camera is
+    ("Scroll the overview", 20, 55, WHOLE_WINDOW), ("Open a pull request", 25, 70, (715, 300, 1.2)), ("Merge the pull request", 30, 60, (715, 300, 1.2)),
+    ("Complete it in Jira", 60, 35, (715, 250, 1.2)), ("Open the conversation", 12, 50, (720, 230, 1.3)), ("Tick off a to-do", 15, 47, (720, 230, 1.3)),
+    ("Open the linked note", 15, 65, (710, 400, 1.2)), ("Search 20,000 emails", 5, 80, (600, 300, 1.2)),
+] + [(theme, 1, 28, WHOLE_WINDOW) for theme in THEMES]
 HERE = pathlib.Path(__file__).resolve().parent
 FONTS = HERE / "../../fonts"
 
-take = sys.argv[1]
+arguments = [text for text in sys.argv[1:] if text != "--short"]
+is_short = len(arguments) < len(sys.argv) - 1
+INTRO, OUTRO, CROSSFADE, CAMERA_TIME = (100, 224, 1, 1) if is_short else (int(1.9 * FPS), int(4.5 * FPS), 16, 50)
+take = arguments[0]
 recorded = json.loads(pathlib.Path(f"{take}.json").read_text())
 marks, track, presses = recorded["marks"], recorded["track"], recorded["presses"]
 times_measured = json.loads((HERE / "times.json").read_text())
 
-# The way through the settings is left out: from the press on Settings to just before the first theme.
-cut_from = next(n for n in presses if n >= marks["settings"]) + 3
-cut_to = marks["themes"] - 14
-last = marks["end"] - 1
+acted_at = dict(recorded["actions"])
+if is_short:
+    kept = [(acted_at[name] - before, acted_at[name] + after) for name, before, after, _ in SHORT_PARTS]
+else:
+    # The way through the settings is left out: from the press on Settings to just before the first theme.
+    kept = [(0, next(n for n in presses if n >= marks["settings"]) + 3), (marks["themes"] - 14, marks["end"] - 1)]
 # For each frame of the video, the frame of the take.
-sources = [0] * INTRO + list(range(cut_from)) + list(range(cut_to, last)) + [last] * OUTRO
+sources = [kept[0][0]] * INTRO + [n for start, end in kept for n in range(start, end)] + [kept[-1][1]] * OUTRO
 outro_from = len(sources) - OUTRO
 
 
+def is_kept(n):
+    return any(start <= n < end for start, end in kept)
+
+
 def shown_at(n):
-    """When the frame of the take shows in the video."""
-    return INTRO + (n if n < cut_from else cut_from + max(0, n - cut_to))
+    """When the frame of the take shows in the video, or the first one after it that does."""
+    return INTRO + sum(max(0, min(n, end) - start) for start, end in kept)
+
+
+def announced_at(n):
+    """When the heading and the time of what is done at n show: from the start of its part in the short video."""
+    return shown_at(next(start for start, end in kept if start <= n < end)) if is_short else shown_at(n)
 
 
 def moment(name, seconds):
@@ -160,12 +180,19 @@ BIG, HEADING, NUMBER, BIG_NUMBER = font("Anton-Stamped", 170), font("Anton-Stamp
 MIDDLE, SMALL, TINY = font("OpenMono-Regular", 32), font("OpenMono-Regular", 23), font("Geist-Regular", 20)
 FIRST_CARD, LAST_CARD = first_card(), last_card()
 FOOTER = np.asarray(written(40, [(FOOTNOTE, TINY, GREY, OUT_W / 2, 0, "ma")]))
-acted_at = presses + [n for _, n in recorded["actions"]]
-headings = [(moment(name, -0.33) if name == "overview" else shown_at(min(n for n in acted_at if n >= marks[name])), heading_picture(heading, line)) for name, heading, line in HEADINGS]
+done_at = sorted(n for n in presses + list(acted_at.values()) if is_kept(n))
+headings = []
+for (name, heading, line), following in zip(HEADINGS, [marks[name] for name, _, _ in HEADINGS[1:]] + [marks["end"]]):
+    done = [n for n in done_at if marks[name] <= n < following]
+    if done:
+        headings.append((moment(name, -0.33) if name == "overview" else announced_at(done[0]), heading_picture(heading, line)))
 # An action's time shows from its press until the next one's.
-actions = [(shown_at(n), action_picture(name)) for name, n in recorded["actions"]]
-camera_moves = [(moment(name, after), place) for name, after, place in CAMERA]
-shown_presses = [(shown_at(n), track[n]) for n in presses if not cut_from <= n < cut_to]
+actions = [(announced_at(n), action_picture(name)) for name, n in recorded["actions"] if is_kept(n)]
+if is_short:
+    camera_moves = [(shown_at(start) - 1, place) for (start, _), (_, _, _, place) in zip(kept, SHORT_PARTS)]
+else:
+    camera_moves = [(moment(name, after), place) for name, after, place in CAMERA]
+shown_presses = [(shown_at(n), track[n]) for n in presses if is_kept(n)]
 
 
 # What is drawn for each frame.
@@ -184,7 +211,7 @@ def lay(frame, picture, y, strength):
 def camera(i):
     place = np.array(WHOLE_WINDOW, float)
     for start, following in camera_moves:
-        place = mixed(place, np.array(following, float), eased((i - start) / 50))
+        place = mixed(place, np.array(following, float), eased((i - start) / CAMERA_TIME))
     x, y, close = place
     half_w, half_h = POINTS[0] / 2 / close, POINTS[1] / 2 / close
     return min(POINTS[0] - half_w, max(half_w, x)), min(POINTS[1] - half_h, max(half_h, y)), close
@@ -249,7 +276,8 @@ def compose(i, picture):
     lay(frame, FOOTER, 1022, eased(since_intro / 62) - eased(since_outro / 20))
     for pictures in headings, actions:
         for (start, words), end in zip(pictures, [start for start, _ in pictures[1:]] + [outro_from]):
-            lay(frame, words, 34, min(eased((i - start - 5) / 6), 1 - eased((i - end) / 5)))
+            faded = min(eased((i - start - 5) / 6), 1 - eased((i - end) / 5))
+            lay(frame, words, 34, float(start <= i < end) if is_short else faded)
     return frame
 
 
@@ -277,14 +305,14 @@ def save_video(path):
         ["ffmpeg", "-v", "error", "-y", *RAW, "-s", f"{OUT_W}x{OUT_H}", "-r", str(FPS), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv",
          "-c:v", "libx264", "-crf", "16", "-profile:v", "high", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
          "-movflags", "+faststart", path], stdin=subprocess.PIPE)
-    read, picture, before_cut = 0, None, None
+    read, picture, before_cut, cut_at = 0, None, None, 0
     for i, n in enumerate(sources):
+        if i and n > sources[i - 1] + 1:
+            before_cut, cut_at = picture, i
         while read <= n:
-            if read == cut_from:
-                before_cut = picture
             picture = as_picture(decoder.stdout.read(TAKE_SIZE[0] * TAKE_SIZE[1] * 3))
             read += 1
-        part = eased((n - cut_to + 1) / CROSSFADE)
+        part = eased((i - cut_at + 1) / CROSSFADE)
         shown = picture if before_cut is None or part == 1 else cv2.addWeighted(before_cut, 1 - part, picture, part, 0)
         encoder.stdin.write(compose(i, shown).data)
     encoder.stdin.close()
@@ -292,7 +320,7 @@ def save_video(path):
     sys.exit(encoder.wait())
 
 
-if sys.argv[2] == "--stills":
-    save_stills(sys.argv[3], sys.argv[4:])
+if arguments[1] == "--stills":
+    save_stills(arguments[2], arguments[3:])
 else:
-    save_video(sys.argv[2])
+    save_video(arguments[1])

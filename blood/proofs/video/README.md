@@ -31,6 +31,7 @@ proofs/video/film.sh /tmp/filled /tmp/scrittoapp /tmp/take 1                 # r
 proofs/video/film.sh /tmp/filled /tmp/scrittoapp /tmp/take 12                # film: 10 minutes, 60 frames a second
 python3 proofs/video/cut.py /tmp/take --stills /tmp/stills 5 20 40
 python3 proofs/video/cut.py /tmp/take scritto.mp4                            # 4 minutes
+python3 proofs/video/cut.py --short /tmp/take scritto-20s.mp4                # the same take in 20 seconds: 2 minutes
 ```
 
 - The film can't show speed, because its clock was slowed. The times on the screen come from the runs with `MEASURE=1`: full speed, no filming.
