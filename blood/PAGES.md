@@ -52,6 +52,14 @@ filters and what an action answers. Change those to `core`'s when the pages show
 | To-do | Matches in light and dark: 0.5 to 1.4% differ |
 | GitHub, Jira and Linear items | Match in light and dark: 0.9 to 2.4% differ. The Go app has no pictures of choosing a Jira step, a saved copy or signing in again |
 | Calendar | Matches in light and dark: 0.6 to 1.9% differ. Opening an event keeps the week where it was: the Go app jumps to midnight, so the pictures scroll there first |
+| Settings, Connections, Claude Code and Codex, rules, blocked senders, addresses, adding an account | Match in light and dark: 0.4 to 2.3% differ. Signing in to GitHub with a code isn't drawn yet |
+| First start, licence | Match in light and dark: 1.1 to 2.2% differ |
+| Command palette | Matches in light and dark: 1.7 to 2.8% differ. In an open conversation it lists what can be done with it first; the Go app's picture was taken before those rows came |
+| Themes | Overview, inbox and a conversation match in all six: 1.7 to 3.0% differ |
+| Window sizes | Match at 1680 and 900 points: 0.6 to 3.7% differ. Under 720 points ours is better on purpose: the Go app cuts its bars off there, ours shows the sidebar and the bars as icons (`is_narrow`) |
+
+The window's keys are in `shortcuts.blood`, and the back arrow in `places.blood`: it shows after something linked was
+opened, and goes back to where that was. No Go picture shows it, so its look comes from the Go code.
 
 Buttons without words have a hint, like the Go app's (`hint.blood`): `button` gives it by itself, and `named` gives it
 to anything else. See one with `--rest X,Y`, which works like `--hover` but without the wait.

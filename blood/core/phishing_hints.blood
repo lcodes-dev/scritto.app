@@ -53,7 +53,7 @@ priv fn first_address_in(name: str) -> Option<str> {
 }
 
 /// Words of letters and digits; other characters split them, except those in `kept` between two of them.
-priv fn plain_words(text: str, kept: str) -> Vec<str> {
+fn plain_words(text: str, kept: str) -> Vec<str> {
     let words: Vec<str> = []
     let word = ""
     let waiting = ""

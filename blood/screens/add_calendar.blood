@@ -44,8 +44,8 @@ fn calendar_password_form(mut v: ui.View<Msg>, s: State, provider: str, hint: st
 
 /// What went wrong, Back, and the button that adds.
 fn calendar_answers(mut v: ui.View<Msg>, s: State, label: str, move add: CalendarMsg) {
-    if s.form.problem != "" { paragraph(mut v, "problem", s.form.problem, Ink { size: 13.0, color: s.look.colors.destructive }) }
-    dialog_buttons(mut v) { mut v =>
+    form_problem(mut v, s, ui.Insets.zero())
+    answers(mut v, 8.0) { mut v =>
         button(mut v, s.look, "back", "Back", ButtonParts {}, .OpenDialog(.AddCalendar))
         button(mut v, s.look, "add", label, ButtonParts { look: .Confirm }, .InCalendar(move add))
     }
@@ -77,7 +77,7 @@ fn calendar_providers(mut v: ui.View<Msg>, look: Look, screen: core.CalendarScre
                 if choice.is_on_this_computer { added_calendar(mut v, look, "${choice.name} · On this computer", "Delete ${choice.name} and its events", .RemoveCalendar(choice.calendar_id.clone())) }
             }
         }
-        dialog_buttons(mut v) { mut v => button(mut v, look, "done", "Done", ButtonParts {}, .OpenDialog(.None)) }
+        answers(mut v, 8.0) { mut v => button(mut v, look, "done", "Done", ButtonParts {}, .OpenDialog(.None)) }
     }
 }
 

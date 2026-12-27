@@ -5,7 +5,8 @@
 /// With a link, an email to its address opens, in the window of the Scritto that runs already if there is one.
 /// `--demo` is what the window shows, as go/screens/blood_demo_test.go writes it. `--picture` saves what the window
 /// shows and stops, without a screen. Before that it takes each STEP in order: `--hover X,Y`, `--click X,Y`,
-/// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up`.
+/// `--drag X,Y,X,Y`, `--scroll X,Y,DOWN`, `--type TEXT` and `--key enter|escape|backspace|down|up|tab|LETTER`,
+/// or `--key ctrl+LETTER`.
 namespace scrittoapp
 
 @derive(std.Json)
@@ -19,7 +20,6 @@ struct Demo {
     @std.Json(default: true) suggestions: Vec<core.FilterSuggestion>
     @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
     @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
-    @std.Json(rename: "previousPlace", default: true) previous_place: str
     @std.Json(default: true) conversation: Option<screens.ConversationData>
     @std.Json(default: true) confirmation: Option<screens.ActionResult>
     @std.Json(default: true) todo: Option<core.TodoScreen>
@@ -34,6 +34,13 @@ struct Demo {
     @std.Json(default: true) notes: Option<core.NotesScreen>
     @std.Json(default: true) note: Option<core.NoteDetail>
     @std.Json(default: true) draft: Option<screens.DraftScreen>
+    @std.Json(default: true) settings: Option<core.SettingsScreen>
+    @std.Json(default: true) connections: Option<core.ConnectionsScreen>
+    @std.Json(rename: "aiApps", default: true) ai_apps: Option<screens.AiAppsScreen>
+    /// What the palette's typed words mean and find.
+    @std.Json(default: true) capture: Option<core.QuickCapture>
+    @std.Json(default: true) rules: Vec<core.RuleRow>
+    @std.Json(rename: "senderAddresses", default: true) sender_accounts: Vec<core.AccountSenderAddresses>
 }
 
 @derive(std.Json)
@@ -45,17 +52,6 @@ struct Settings {
 }
 
 fn numbers(text: str) -> Vec<f32> { [std.num.parse_f32(part) ?? 0.0 for part in text.split(",")] }
-
-fn theme_named(name: str) -> screens.Theme {
-    match name {
-        "night" => .Night
-        "sage" => .Sage
-        "harbour" => .Harbour
-        "clay" => .Clay
-        "lilac" => .Lilac
-        _ => .Paper
-    }
-}
 
 fn settings(args: [str]) -> Settings {
     let s = Settings {}
@@ -70,7 +66,7 @@ fn settings(args: [str]) -> Settings {
             }
             "--demo" => s.demo = move next
             "--fonts" => s.fonts = move next
-            "--theme" => s.theme = theme_named(next)
+            "--theme" => s.theme = screens.Theme.named(next)
             "--picture" => s.picture = move next
             "--drag" => {
                 // What the pointer does on an email is answered between steps.
@@ -149,11 +145,11 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
         let colors = screens.palette_of(set.theme, set.dark)
         let filters = demo.filters ?? screens.InboxFilters.default()
         let s = screens.State {
-            look: screens.Look { colors, icons: screens.Icons.new() }
+            look: screens.Look { theme: set.theme, colors, icons: screens.Icons.new() }
             page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? screens.SidebarScreen.default(), licence: demo.licence ?? screens.LicenceScreen.default(), toast: demo.confirmation.clone()
             today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
             filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
-            previous_place: demo.previous_place.clone(), today_date: std.time.Date { year: 2026, month: 12, day: 23 }
+            today_date: std.time.Date { year: 2026, month: 12, day: 23 }
             conversation: if demo.conversation is .Some(open) { .Some(screens.Conversation.of(open)) } else { .None }
             todo: screens.TodoPage {
                 screen: demo.todo ?? core.TodoScreen.default(), list_id: demo.todo_list_id.clone(), meaning: demo.typed_todo ?? core.TypedTodo.default()
@@ -165,8 +161,14 @@ pub fn main() -> u8 fails { std.sys.IoError, std.json.Bad, std.Malformed } {
                 open: if demo.open_event is .Some(event) { .Some(screens.OpenEvent.new(colors, event.clone())) } else { .None }
             }
             notes: demo.notes ?? core.NotesScreen.default(), open_note: screens.OpenNote.new(colors, demo.note ?? core.NoteDetail.default())
+            settings: screens.SettingsPages {
+                screen: demo.settings ?? core.SettingsScreen.default(), connections: demo.connections ?? core.ConnectionsScreen.default(), ai_apps: demo.ai_apps ?? screens.AiAppsScreen.default()
+                rules: demo.rules.clone(), sender_accounts: demo.sender_accounts.clone()
+            }
+            is_dark_outside: set.dark, palette: screens.CommandPalette { found: demo.capture ?? core.QuickCapture.default() }
             writing: screens.Writing.new(colors, demo.draft ?? screens.DraftScreen.default(), screens.COMPOSER_TEXT_HEIGHT)
         }
+        s.settings.open_addresses(colors)
         let scene = ui.Scene.open<screens.Msg>(1024, set.width, set.height)
         if set.picture != "" { return take_picture(mut sh, mut scene, mut s, set) }
         let chooser = Chooser.new()
@@ -210,7 +212,8 @@ fn key_named(name: str) -> ui.KeyIn {
         "backspace" => .Backspace
         "down" => .Down
         "up" => .Up
-        _ => .Tab
+        "tab" => .Tab
+        letter => .Char { ch: std.bytes.of_str(letter)[0].to_u32() }
     }
 }
 
@@ -234,7 +237,7 @@ fn step(mut scene: ui.Scene<screens.Msg>, mut s: screens.State, kind: str, what:
         "--release" => scene.input_with(mut s, .Up { x, y }, screens.draw, screens.on)
         "--scroll" => scene.input_with(mut s, .Wheel { x, y, dy: at[2] }, screens.draw, screens.on)
         "--type" => scene.input_with(mut s, .Commit { text: what.clone() }, screens.draw, screens.on)
-        _ => scene.input_with(mut s, .Key { key: key_named(what) }, screens.draw, screens.on)
+        _ => scene.input_with(mut s, .Key { key: key_named(what.replace("ctrl+", "")), mods: ui.Mods { cmd: what.starts_with("ctrl+") } }, screens.draw, screens.on)
     }
 }
 

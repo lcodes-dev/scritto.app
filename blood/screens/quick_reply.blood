@@ -92,5 +92,4 @@ fn open_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pa
         reminder_menu(mut v, s, true)
         button(mut v, look, "send", "Send", ButtonParts { look: .Confirm }, .Write(.Send))
     }
-    if s.menu == .None { v.key(.Escape, ui.Mods {}, .CloseReply) }
 }

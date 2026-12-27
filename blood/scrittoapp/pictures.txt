@@ -128,3 +128,88 @@
 08-calendar/calendar-next-month
 08-calendar/calendar-offer-from-account-staged
 08-calendar/calendar-take-notes-for-the-call
+11-settings/settings
+11-settings/settings-whole-page
+11-settings/settings-account-menu --click 1115,192
+11-settings/settings-archive-account --click 1115,192 --click 1010,265
+11-settings/settings-remove-account --click 1115,192 --click 1010,299
+11-settings/settings-account-problem-and-paused-staged
+11-settings/settings-sign-in-again-staged --click 1020,192
+11-settings/add-account
+11-settings/sender-addresses
+11-settings/rules-none
+11-settings/rules-field-menu --click 480,184
+11-settings/rules
+11-settings/blocked-senders-empty
+11-settings/connections
+11-settings/connections-menu --click 1114,277
+11-settings/connections-add-jira --click 1110,518
+11-settings/connections-needs-reconnecting-staged
+11-settings/claude-code-off
+11-settings/claude-code-off-whole-page
+11-settings/claude-code-setup-command --click 1060,202
+11-settings/claude-code-on-with-activity-staged --click 1060,202 --click 1060,202 --hover 1060,202
+01-start/licence-first-start
+01-start/licence-wrong-key --click 640,431 --type wrong.code
+01-start/licence-trial-ended-staged
+01-start/welcome-add-your-mail
+01-start/welcome-gmail --click 640,366
+01-start/welcome-outlook --click 640,423
+01-start/welcome-icloud --click 640,480
+01-start/welcome-fastmail --click 640,537
+01-start/welcome-proton --click 640,594
+01-start/welcome-other --click 640,651
+01-start/welcome-other-missing-address --click 640,651 --click 852,556
+01-start/welcome-other-set-up-manually --click 640,651 --click 852,556 --click 450,582
+12-palette/palette --click 90,70
+12-palette/palette-capture-todo --click 90,70 --type "call Anna tomorrow 10"
+12-palette/palette-capture-event --click 90,70 --type "lunch with Marco friday 13-14"
+12-palette/palette-search --click 90,70 --type invoice
+12-palette/palette-go-to --click 90,70 --type settings
+12-palette/palette-in-a-conversation --click 90,70 --hover 640,380
+13-themes/paper-overview --theme paper
+13-themes/paper-inbox --theme paper
+13-themes/paper-conversation --theme paper
+13-themes/sage-overview --theme sage
+13-themes/sage-inbox --theme sage
+13-themes/sage-conversation --theme sage
+13-themes/clay-overview --theme clay
+13-themes/clay-inbox --theme clay
+13-themes/clay-conversation --theme clay
+13-themes/harbour-overview --theme harbour
+13-themes/harbour-inbox --theme harbour
+13-themes/harbour-conversation --theme harbour
+13-themes/lilac-overview --theme lilac
+13-themes/lilac-inbox --theme lilac
+13-themes/lilac-conversation --theme lilac
+13-themes/night-overview --theme night --demo demo/13-themes/paper-overview.json
+13-themes/night-inbox --theme night --demo demo/13-themes/paper-inbox.json
+13-themes/night-conversation --theme night --demo demo/13-themes/paper-conversation.json
+14-window-sizes/wide-1680-overview
+14-window-sizes/wide-1680-inbox
+14-window-sizes/wide-1680-todo
+14-window-sizes/wide-1680-calendar
+14-window-sizes/wide-1680-notes
+14-window-sizes/wide-1680-settings
+14-window-sizes/wide-1680-conversation
+14-window-sizes/medium-900-overview
+14-window-sizes/medium-900-inbox
+14-window-sizes/medium-900-todo
+14-window-sizes/medium-900-calendar
+14-window-sizes/medium-900-notes
+14-window-sizes/medium-900-settings
+14-window-sizes/medium-900-conversation
+14-window-sizes/narrow-560-overview
+14-window-sizes/narrow-560-inbox
+14-window-sizes/narrow-560-todo
+14-window-sizes/narrow-560-calendar
+14-window-sizes/narrow-560-notes
+14-window-sizes/narrow-560-settings
+14-window-sizes/narrow-560-conversation
+14-window-sizes/smallest-480-overview
+14-window-sizes/smallest-480-inbox
+14-window-sizes/smallest-480-todo
+14-window-sizes/smallest-480-calendar
+14-window-sizes/smallest-480-notes
+14-window-sizes/smallest-480-settings
+14-window-sizes/smallest-480-conversation

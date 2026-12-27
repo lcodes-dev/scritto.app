@@ -60,7 +60,7 @@ fn WorkItemPage.on(mut p: WorkItemPage, move msg: WorkItemMsg) {
 
 /// Lays out the entries' texts for the window's width and answers the pointer. Returns whether something looks different.
 fn WorkItemPage.settle(mut p: WorkItemPage, colors: Palette, window_width: f32, mut asks: Vec<Ask>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
-    let card = std.num.min(window_width - SIDEBAR_WIDTH, WORK_ITEM_WIDTH) - 2.0 * WORK_ITEM_SIDE
+    let card = std.num.min(page_width_in(window_width), WORK_ITEM_WIDTH) - 2.0 * WORK_ITEM_SIDE
     let width = card - 2.0 * ENTRY_SIDE - ENTRY_INDENT
     let changed = false
     if p.texts.list.len() == 0 {
@@ -96,7 +96,7 @@ fn work_item_page(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
                             service_badge(mut v, s.look, "badge", item.service, 20.0)
                             words_filling(mut v, "text", item.heading, Ink { size: 13.0, color: c.muted_foreground })
                         }
-                        big_title(mut v, "title", c, item.title, 28.0)
+                        big_title(mut v, "title", c, item.title, 28.0, width - 2.0 * WORK_ITEM_SIDE)
                     }
                     fact_chips(mut v, s.look, item.facts, width - 2.0 * WORK_ITEM_SIDE)
                     if item.problem != "" { paragraph(mut v, "problem", item.problem, Ink { size: 13.0, color: c.muted_foreground }) }

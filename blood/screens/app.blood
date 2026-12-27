@@ -15,6 +15,7 @@ pub enum Action {
     BlockSender(str), BlockDomain(str), AllowSender(str), MoveToInbox(str), MoveToSpam(str), NotSpam(str), MoveToTrash(str), MarkBundleAsRead(str)
     StopFollowingUp(str), ArchiveConversation(str), ArchiveBundle(str), MarkTodoDone(str), DeleteTodo(str)
     MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str), MarkTodoNotDone(str), DeleteEvent(str)
+    AlwaysArchive(str), FindMoreMail, AddTyped { typed: str, kind: CaptureKind, opens: bool }, AddEventInTheNextHour
 }
 
 /// What the program does outside of the window. `give_files` takes the files it finds, and `show_attached` what it attached.
@@ -27,15 +28,15 @@ pub enum FilePlace { Text, Attachments }
 
 /// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
 @derive(Copy, Eq)
-pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject, Place, Form(u8), Password }
+pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject, Place, Form(u8), Password, AddressName(u8), NewAddress(u8), Palette }
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, Account(u64), Connection(u64), RuleField, RuleAction }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
-    OpenLaterMenu(str), OpenPalette, WriteEmail, Reply(str), Join(str), CheckForNewMail, Act(Action), Undo, DismissToast
+    OpenLaterMenu(str), OpenPalette, InPalette(PaletteMsg), WriteEmail, Reply(str), Join(str), CheckForNewMail, CheckForNewMailHere, GoBack, GoToPreviousPlace, FindInConversation, Act(Action), Undo, DismissToast
     Typed(FieldName, ui.FieldChange), OpenMenu(Menu), CloseMenu, Export(str)
     ToggleUnread, ToggleDone, ToggleSpam
     /// For the search field that shows: the open conversation's, or else the page's.
@@ -44,6 +45,7 @@ pub enum Msg {
     InTodo(TodoMsg)
     InWorkItem(WorkItemMsg)
     InCalendar(CalendarMsg), OpenDialog(Dialog)
+    InSettings(SettingsMsg), AddAccount(AccountMsg), StartTrial, UseLicenceKey
     /// A day or a time in a calendar.
     Pick(Picker, PickMsg)
     OpenAddress(str)
@@ -56,8 +58,7 @@ pub enum Msg {
 pub struct State {
     pub look: Look
     pub page: Page = .Today
-    /// The page before this one, when the back arrow shows.
-    pub previous_place: str = ""
+    places: Vec<PlaceChange> = []
     pub menu: Menu = .None
     pub licence: LicenceScreen
     pub sidebar: SidebarScreen
@@ -69,6 +70,7 @@ pub struct State {
     pub filter: SearchField
     pub hint: Hint = Hint {}
     pub toast: Option<ActionResult> = .None
+    pub palette: CommandPalette
     pub today_date: std.time.Date
     /// The text of the open menu's field.
     pub menu_text: ui.TextField = ui.TextField {}
@@ -78,6 +80,11 @@ pub struct State {
     /// The GitHub, Jira or Linear item that shows over the page.
     pub work_item: Option<WorkItemPage> = .None
     pub calendar: CalendarPage
+    pub settings: SettingsPages
+    pub new_account: NewAccount = NewAccount {}
+    pub is_checking_licence: bool = false
+    /// Whether the computer has its dark look on, which "Match system" follows.
+    pub is_dark_outside: bool = false
     pub dialog: Dialog = .None
     pub form: Form = Form {}
     pub notes: core.NotesScreen
@@ -94,6 +101,12 @@ pub struct State {
     pub drafting: DraftingReply = DraftingReply {}
     pub asks: Vec<Ask> = []
 }
+
+/// Whether the licence or the first account is still missing: one of the first screens then takes the whole window.
+fn State.is_first_screen(s: State) -> bool { !s.licence.is_licensed || s.sidebar.accounts.is_empty() }
+
+/// The app icons that show now.
+fn shown_app_icons(s: State) -> Vec<str> { if s.is_first_screen() { ["paper"] } else if s.page == .Settings { ["theme", "paper", "plum", "green"] } else { [] } }
 
 /// The logos of the senders that are listed or open.
 fn shown_logos(s: State) -> Vec<str> {
@@ -116,6 +129,12 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     let c = s.look.colors
     let style = v.style(ui.Style { bg: .Some(c.background) })
     v.stack("window", ui.Box { h: .Fill, style }) { mut v =>
+        if s.is_first_screen() {
+            if s.licence.is_licensed { welcome(mut v, s) } else { licence_first(mut v, s) }
+            toast(mut v, s)
+            return
+        }
+        window_shortcuts(mut v, s)
         v.row("beside", ui.Box { h: .Fill }) { mut v =>
             sidebar(mut v, s)
             v.stack("page", ui.Box { h: .Fill }) { mut v =>
@@ -127,12 +146,21 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
                     .Todo => todo_page(mut v, s)
                     .Calendar => calendar_page(mut v, s)
                     .Notes => notes(mut v, s)
-                    _ => {}
+                    .Settings => settings(mut v, s)
+                    .Connections => connections(mut v, s)
+                    .ClaudeCodeAndCodex => ai_apps(mut v, s)
+                    .AddAccount => add_account(mut v, s)
+                    .SenderAddresses => sender_addresses(mut v, s)
+                    .Rules => rules(mut v, s)
+                    .BlockedSenders => blocked_senders(mut v, s)
+                    .Licence => licence(mut v, s)
+                    .Composer => {}
                 } }
                 toast(mut v, s)
             }
         }
         dialog(mut v, s)
+        command_palette(mut v, s)
         hint(mut v, c, s.hint)
     }
 }
@@ -173,6 +201,8 @@ fn toast_action(mut v: ui.View<Msg>, c: Palette, label: str, move msg: Msg) {
     v.on_click(move msg)
 }
 
+fn State.close_note(mut s: State) { s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default()) }
+
 /// Goes back to the page's list.
 fn State.close_open_item(mut s: State) {
     s.conversation = .None
@@ -182,12 +212,17 @@ fn State.close_open_item(mut s: State) {
 
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     s.hint.dismiss()
+    s.remember_place(msg)
     match move msg {
         .GoTo(page) => {
             s.page = page
             s.filters.account_id = .None
             s.filters.bundle = .None
             s.menu = .None
+            s.form = Form {}
+            s.new_account = NewAccount {}
+            s.settings.token_for = ""
+            if page == .SenderAddresses { s.settings.open_addresses(s.look.colors) }
             s.close_open_item()
         }
         .OpenAccount(id) => {
@@ -209,6 +244,9 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             }
         }
         .CloseMenu => s.menu = .None
+        .OpenPalette => s.open_palette(mut cmds)
+        .Typed(.Palette, change) => { let _ = s.in_palette(.Typed(change)) }
+        .InPalette(what) => if s.in_palette(move what) is .Some(does) { return on(mut s, does.clone(), move cmds) }
         .Typed(.Menu, change) => { let _ = s.menu_text.apply_change(change) }
         .Typed(.Search, change) => return on(mut s, .Search(.Typed(change)), move cmds)
         .Search(what) => {
@@ -245,10 +283,23 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.calendar.on(move what)
             s.menu = .None
         }
+        .InSettings(.ChooseTheme(theme)) => s.choose_look(theme, s.settings.screen.appearance.clone())
+        .InSettings(.ChooseAppearance(appearance)) => {
+            let theme = s.look.theme
+            s.choose_look(theme, appearance)
+        }
+        .InSettings(what) => {
+            if what is .AskForToken(_) { s.form = Form {} }
+            s.settings.on(move what)
+            s.menu = .None
+        }
+        .AddAccount(what) => s.new_account.on(move what, mut s.form)
+        .Typed(.AddressName(ix), change) => { let _ = s.settings.addresses[ix.to_u64()].name.apply_change(change) }
+        .Typed(.NewAddress(ix), change) => { let _ = s.settings.new_addresses[ix.to_u64()].apply_change(change) }
         .OpenDialog(dialog) => {
             s.dialog = dialog
             s.menu = .None
-            s.form = Form { focused: if dialog == .None { .None } else { .Some(.Form(0)) } }
+            s.form = Form { focused: if dialog == .None { .None } else if dialog is .SignInAgain(_) { .Some(.Password) } else { .Some(.Form(0)) } }
             cmds.focus(first_field_id())
         }
         .Typed(name, change) if name is .Form(_) || name == .Password => s.form.type_in(name, change)
@@ -297,7 +348,10 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             cmds.focus(text)
         }
         .CloseReply => s.is_replying = false
-        .CloseNote => s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default())
+        .CloseNote => s.close_note()
+        .GoBack => s.go_back()
+        .GoToPreviousPlace => for step in s.take_previous_place() { cmds = on(mut s, step.clone(), move cmds) }
+        .FindInConversation => cmds.focus(find_field_id())
         .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
         .ToggleDone => {
             s.filters.shows_done = !s.filters.shows_done
@@ -318,13 +372,21 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     let width = scene.vp().w
     let over = scene.hovered()
     if s.hint.follow(over, scene.hint_of(over), scene.rect_of(over) ?? ui.Rect.zero(), std.perf.now_ns() / 1_000_000) { scene.invalidate() }
+    if s.note_opened_place() { scene.invalidate() }
+    s.scroll_to_chosen(mut scene)
     for logo in shown_logos(s) {
         if s.look.logos.get_view_str(logo) is .Some(_) { continue }
         s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh).id)
         scene.invalidate()
     }
+    for name in shown_app_icons(s) {
+        let key = app_icon_key(name, s.look)
+        if s.look.logos.get_view_str(key) is .Some(_) { continue }
+        s.look.logos.insert(move key, emailview.uploaded_drawing(std.bytes.of_str(app_icon(name, s.look)), mut sh).id)
+        scene.invalidate()
+    }
     if move std.mem.take(mut s.conversation) is .Some(open) {
-        if open.settle(s.look.colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
+        if open.settle(s.look.colors, reading_width(page_width_in(width)) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
         s.conversation = .Some(move open)
     }
     if move std.mem.take(mut s.work_item) is .Some(item) {
@@ -337,7 +399,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     }
     if s.page == .Composer || s.is_replying {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
-        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(width - SIDEBAR_WIDTH) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
+        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(page_width_in(width)) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
         let answer = s.writing.text.answer(mut sh)
         s.writing.keep_after_pause(answer.changed)
         if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }
@@ -353,6 +415,16 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
     } else if s.page == .Calendar {
         s.settle_calendar(mut scene, mut sh)
+    } else if s.page == .ClaudeCodeAndCodex {
+        if s.settings.copy_command(mut sh) { scene.invalidate() }
+    } else if s.page == .SenderAddresses {
+        let forms = std.mem.take(mut s.settings.addresses)
+        for form in mut forms {
+            form.signature.set_size(column_width_in(width) - 52.0, 0.0)
+            let answer = form.signature.answer(mut sh)
+            s.heed(answer, mut scene)
+        }
+        s.settings.addresses = move forms
     } else if s.page == .Notes && s.open_note.detail.note_id != "" {
         if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.open_note.text.set_size(column_width_in(width) - NOTE_TEXT_INSET, 0.0)

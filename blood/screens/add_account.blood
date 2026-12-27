@@ -1,0 +1,227 @@
+/// Adds a mail account: where the mail is, then how to sign in. Scritto finds the servers of other providers by itself.
+namespace screens
+
+/// Where mail can come from: what Scritto calls it, its name, how it signs in and its color.
+struct MailProvider { id: str, name: str, detail: str, color: u32 = 0 }
+
+const MAIL_PROVIDERS: [MailProvider; 6] = [
+    MailProvider { id: "gmail", name: "Gmail", detail: "Sign in with Google in your browser", color: 0xD2504A }
+    MailProvider { id: "outlook", name: "Outlook", detail: "Sign in with Microsoft in your browser", color: 0x3E6EE8 }
+    MailProvider { id: "icloud", name: "iCloud", detail: "Uses an app-specific password", color: 0x8A8C96 }
+    MailProvider { id: "fastmail", name: "Fastmail", detail: "Uses an API token", color: 0x6B4FD8 }
+    MailProvider { id: "proton", name: "Proton Mail", detail: "Through Proton Mail Bridge on this computer", color: 0x5B4A9E }
+    MailProvider { id: "imap", name: "Other mail account", detail: "Any provider with IMAP and SMTP" }
+]
+
+/// The fields of the form for any provider, by their place in `Form.fields`.
+const ADDRESS_FIELD: u8 = 0
+const USER_NAME_FIELD: u8 = 1
+
+/// A server mail comes from or goes out through, and what signing in to it gave. Its two fields follow each other.
+struct MailServer { title: str, host_hint: str, first_field: u8, tls_port: str, start_tls_port: str, problem: str }
+
+pub struct NewAccount {
+    /// The provider that was chosen, or empty.
+    pub provider: str = ""
+    pub adds_calendar: bool = true
+    pub shows_servers: bool = false
+    /// What Scritto is doing now: "Looking up the settings for example.com…".
+    pub working: str = ""
+    /// Whether signing in to both servers was tried, and what went wrong with each.
+    pub has_checked: bool = false
+    pub imap_problem: str = ""
+    pub smtp_problem: str = ""
+}
+
+pub enum AccountMsg { Choose(str), ToggleCalendar, ShowServers, SetPort(u8, str), Add, ImportFromThunderbird, TryDemoMail }
+
+/// Changes what the window can change by itself. The rest waits for the core.
+fn NewAccount.on(mut a: NewAccount, move msg: AccountMsg, mut form: Form) {
+    match move msg {
+        .Choose(provider) => {
+            a = NewAccount { provider: provider.clone() }
+            form = Form {}
+            form.fields[3].set("993")
+            form.fields[5].set("465")
+        }
+        .ToggleCalendar => a.adds_calendar = !a.adds_calendar
+        .ShowServers => a.shows_servers = true
+        .SetPort(field, port) => form.fields[field.to_u64()].set(port)
+        .Add => form.problem = if a.provider == "imap" { a.missing(form) } else { "" }
+        _ => {}
+    }
+}
+
+/// What the person still has to type, before anything is looked up.
+fn NewAccount.missing(a: NewAccount, form: Form) -> str {
+    let parts = form.fields[ADDRESS_FIELD.to_u64()].value.trim().split("@")
+    if parts.len() < 2 || parts[1] == "" { "Please type the whole email address." }
+    else if form.password.text == "" { "Please type the password." }
+    else if a.shows_servers && form.fields[2].value.trim() == "" { "Please type the IMAP server." }
+    else if a.shows_servers && form.fields[4].value.trim() == "" { "Please type the SMTP server." }
+    else { "" }
+}
+
+fn add_account(mut v: ui.View<Msg>, s: State) { settings_page(mut v, s, "Add an account") { mut v => account_steps(mut v, s, false) } }
+
+/// The providers, or the form of the one that was chosen.
+fn account_steps(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
+    match s.new_account.provider {
+        "" => mail_providers(mut v, s, is_welcome)
+        "gmail" | "outlook" => browser_sign_in(mut v, s)
+        "imap" => other_account(mut v, s)
+        _ => password_account(mut v, s)
+    }
+}
+
+fn mail_providers(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
+    let look = s.look
+    let c = look.colors
+    let is_importing = s.new_account.working != ""
+    section_label(mut v, look, "Where's your mail?")
+    card(mut v, look, "providers", CARD_RADIUS) { mut v =>
+        for i in 0..MAIL_PROVIDERS.len() {
+            let choice = MAIL_PROVIDERS[i]
+            choice_row(mut v, look, choice.name, choice.detail, "", i == 0, .AddAccount(.Choose(choice.id.clone()))) { mut v =>
+                if choice.color == 0 { framed_icon(mut v, look, "mail", 14.0, c.muted, c.muted_foreground) } else {
+                    disc(mut v, "badge", 28.0, 14.0, ui.Color.from_rgb(choice.color, 1.0)) { mut v => words(mut v, "letter", choice.name[0..1], Ink { size: 12.5, color: WHITE, face: SEMIBOLD }) }
+                }
+            }
+        }
+        choice_row(mut v, look, "Mail from Thunderbird", if is_importing { s.new_account.working } else { "Its Local Folders, kept as an archived account" }, "", false, .AddAccount(.ImportFromThunderbird)) { mut v =>
+            framed_icon(mut v, look, "archive", 14.0, c.muted, c.muted_foreground)
+        }
+    }
+    form_problem(mut v, s, ui.Insets { left: 4.0, right: 4.0, top: 8.0, bottom: 0.0 })
+    if is_welcome { demo_mail(mut v, look) }
+}
+
+/// Made-up mail to look around in, on the first start.
+fn demo_mail(mut v: ui.View<Msg>, look: Look) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(tint(c.background, c.muted.with_alpha(0.4))), radius: CARD_RADIUS })
+    gap(mut v, "above demo mail", 14.0)
+    let width = column_width_of(mut v, true)
+    let height: f32 = 62.0
+    v.stack("demo mail", ui.Box { h: .Fixed { pt: height }, style }) { mut v =>
+        v.row("row", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets.xy(17.0, 13.0) }) { mut v =>
+            framed_icon(mut v, look, "sparkle", 14.0, c.card, c.muted_foreground)
+            name_and_detail(mut v, c, "Just looking around?", "Made-up mail you can remove anytime")
+            button(mut v, look, "try", "Try with demo mail", ButtonParts {}, .AddAccount(.TryDemoMail))
+        }
+        dashed_border(mut v, width, height, CARD_RADIUS, c.border)
+    }
+}
+
+/// Back, and the button that goes on, or nothing while Scritto waits.
+fn account_answers(mut v: ui.View<Msg>, look: Look, label: str) {
+    button(mut v, look, "back", "Back", ButtonParts { is_on_page: true }, .AddAccount(.Choose("")))
+    if label != "" { button(mut v, look, "add", label, ButtonParts { look: .Confirm, is_on_page: true }, .AddAccount(.Add)) }
+}
+
+fn browser_sign_in(mut v: ui.View<Msg>, s: State) {
+    let is_gmail = s.new_account.provider == "gmail"
+    let is_waiting = s.new_account.working != ""
+    let company = if is_gmail { "Google" } else { "Microsoft" }
+    v.col("form", ui.Box { gap: 12.0 }) { mut v =>
+        section_label(mut v, s.look, if is_gmail { "Gmail" } else { "Outlook" })
+        paragraph(mut v, "how", if is_waiting { "Waiting for you to sign in to $company in your browser…" } else { "$company's sign-in page opens in your browser. Scritto never sees your password." }, Ink { size: 13.5, color: s.look.colors.foreground })
+        if is_gmail { calendar_too(mut v, s, "Also add the Google calendar") }
+        form_problem(mut v, s, ui.Insets.zero())
+        answers(mut v, 8.0) { mut v => account_answers(mut v, s.look, if is_waiting { "" } else { "Continue in the browser" }) }
+    }
+}
+
+/// How to get the password that each provider asks for.
+fn password_hint(provider: str) -> str {
+    match provider {
+        "icloud" => "Type your iCloud Mail address (…@icloud.com or @me.com). Make an app-specific password at account.apple.com, under Sign-In and Security."
+        "fastmail" => "Make an API token in Fastmail under Settings, Privacy & Security, API tokens. Give it access to mail and to sending email."
+        _ => "Open Proton Mail Bridge, pick your account and copy the password it shows for mail apps. Bridge must keep running for Scritto to get your mail."
+    }
+}
+
+fn password_account(mut v: ui.View<Msg>, s: State) {
+    let provider = s.new_account.provider
+    let name = ""
+    for choice in MAIL_PROVIDERS { if choice.id == provider { name = choice.name.clone() } }
+    v.col("form", ui.Box { gap: 12.0 }) { mut v =>
+        section_label(mut v, s.look, name)
+        form_field(mut v, s, "address", "Email address", "you@example.com", .Some(ADDRESS_FIELD), .None)
+        form_field(mut v, s, "password", if provider == "fastmail" { "API token" } else { "Password" }, "", .None, .Some(.AddAccount(.Add)))
+        paragraph(mut v, "hint", password_hint(provider), Ink { size: 12.5, color: s.look.colors.muted_foreground })
+        if provider == "icloud" { calendar_too(mut v, s, "Also add the iCloud calendar") }
+        form_problem(mut v, s, ui.Insets.zero())
+        answers(mut v, 8.0) { mut v => account_answers(mut v, s.look, if s.new_account.working == "" { "Add account" } else { "Checking…" }) }
+    }
+}
+
+/// Brings in the account's calendar with its mail.
+fn calendar_too(mut v: ui.View<Msg>, s: State, label: str) {
+    let c = s.look.colors
+    v.row("calendar", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 4.0, bottom: 0.0 } }) { mut v =>
+        small_switch(mut v, c, label, s.new_account.adds_calendar, .AddAccount(.ToggleCalendar))
+        v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+            words_filling(mut v, "name", label, Ink { size: 13.0, color: c.foreground })
+            paragraph(mut v, "detail", "You can hide or remove it later on the Calendar page; the mail stays.", Ink { size: 12.0, color: c.muted_foreground })
+        }
+    }
+}
+
+/// Asks for the address and the password. The servers show when Scritto found none, when signing in to them failed, or
+/// when the person asks for them.
+fn other_account(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let account = s.new_account
+    let add: Option<Msg> = .Some(.AddAccount(.Add))
+    v.col("form", ui.Box { gap: 12.0 }) { mut v =>
+        section_label(mut v, look, "Other mail account")
+        form_field(mut v, s, "address", "Email address", "you@example.com", .Some(ADDRESS_FIELD), add.clone())
+        form_field(mut v, s, "password", "Password", "", .None, add.clone())
+        if account.shows_servers {
+            form_field(mut v, s, "user name", "User name", "The email address, unless your provider says otherwise", .Some(USER_NAME_FIELD), add.clone())
+            mail_server(mut v, s, MailServer { title: "Incoming mail (IMAP)", host_hint: "imap.example.com", first_field: 2, tls_port: "993", start_tls_port: "143", problem: account.imap_problem.clone() })
+            mail_server(mut v, s, MailServer { title: "Outgoing mail (SMTP)", host_hint: "smtp.example.com", first_field: 4, tls_port: "465", start_tls_port: "587", problem: account.smtp_problem.clone() })
+        }
+        paragraph(mut v, "how", if account.shows_servers { "Scritto signs in to both servers before adding the account, and always connects securely." }
+            else { "Scritto finds your provider's servers and signs in to check them before adding the account. Your password stays in this computer's keychain." }, Ink { size: 12.5, color: c.muted_foreground })
+        form_problem(mut v, s, ui.Insets.zero())
+        if account.working != "" { paragraph(mut v, "working", account.working, Ink { size: 13.0, color: c.muted_foreground }) }
+        answers(mut v, 8.0) { mut v =>
+            if !account.shows_servers { button(mut v, look, "servers", "Set up manually", ButtonParts { look: .Quiet, is_on_page: true }, .AddAccount(.ShowServers)) }
+            push_apart(mut v, "between")
+            account_answers(mut v, look, if account.working != "" { "Checking…" } else if account.shows_servers { "Check and add" } else { "Continue" })
+        }
+    }
+}
+
+fn mail_server(mut v: ui.View<Msg>, s: State, server: MailServer) {
+    let look = s.look
+    let c = look.colors
+    let port_field = server.first_field + 1
+    let port = s.form.fields[port_field.to_u64()].value
+    // SMTP starts without TLS on most ports, IMAP only on its own.
+    let starts_tls = port == server.start_tls_port || server.start_tls_port == "587" && port != server.tls_port
+    v.col(server.title, ui.Box { gap: 8.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 0.0 } }) { mut v =>
+        v.row("title", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            words(mut v, "text", server.title, Ink { size: 13.0, color: c.foreground, face: SEMIBOLD })
+            if s.new_account.has_checked && server.problem == "" {
+                icon(mut v, look, "icon", "done", 13.0, c.ok)
+                words(mut v, "signed in", "Signed in", Ink { size: 12.5, color: c.ok })
+            }
+        }
+        v.row("fields", ui.Box { gap: 12.0 }) { mut v =>
+            form_field(mut v, s, "host", "Server", server.host_hint, .Some(server.first_field), .Some(.AddAccount(.Add)))
+            v.col("port place", ui.Box { w: .Fixed { pt: 80.0 } }) { mut v => form_field(mut v, s, "port", "Port", "", .Some(port_field), .Some(.AddAccount(.Add))) }
+            v.col("security", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+                words(mut v, "label", "Security", Ink { size: 12.0, color: c.muted_foreground, face: SEMIBOLD })
+                v.row("choices", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, gap: 4.0, align: .Center }) { mut v =>
+                    button(mut v, look, "tls", "SSL/TLS", ButtonParts { look: if starts_tls { .Quiet } else { .Soft }, is_on_page: true }, .AddAccount(.SetPort(port_field, server.tls_port.clone())))
+                    button(mut v, look, "start tls", "STARTTLS", ButtonParts { look: if starts_tls { .Soft } else { .Quiet }, is_on_page: true }, .AddAccount(.SetPort(port_field, server.start_tls_port.clone())))
+                }
+            }
+        }
+        if server.problem != "" { paragraph(mut v, "problem", server.problem, Ink { size: 13.0, color: c.destructive }) }
+    }
+}

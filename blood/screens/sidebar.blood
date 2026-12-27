@@ -2,6 +2,7 @@
 namespace screens
 
 const SIDEBAR_WIDTH: f32 = 220.0
+const NARROW_SIDEBAR_WIDTH: f32 = 57.0
 
 /// How a row of the sidebar looks, chosen or not.
 fn sidebar_row(mut v: ui.View<Msg>, c: Palette, is_chosen: bool) -> ui.StyleId {
@@ -24,10 +25,12 @@ fn sidebar_item(mut v: ui.View<Msg>, look: Look, item: SidebarItem, move msg: Ms
     let style = sidebar_row(mut v, c, item.is_chosen)
     v.row(item.label, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 10.0, pad: ui.Insets { left: 11.0, right: 12.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
         icon(mut v, look, "icon", item.icon, 16.0, if item.is_chosen { c.sidebar_foreground } else { c.sidebar_muted })
+        if is_narrow(v.width()) { return }
         words_filling(mut v, "label", item.label, sidebar_ink(c, 13.5, item.is_chosen))
         sidebar_count(mut v, c, item.count, item.is_strong)
     }
     v.on_click(move msg)
+    if is_narrow(v.width()) { named(mut v, item.label) }
 }
 
 fn sidebar_ink(c: Palette, size: f32, is_chosen: bool) -> Ink {
@@ -55,6 +58,7 @@ fn account_item(mut v: ui.View<Msg>, s: State, account: SidebarAccount) {
     v.row(account.account_id, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: 15.0, right: 12.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
         let color = color_from(account.color)
         v.row("dot", ui.Box { w: .Fixed { pt: 11.0 } }) { mut v => dot(mut v, "dot", 7.0, if account.is_paused { color.with_alpha(0.35) } else { color }) }
+        if is_narrow(v.width()) { return }
         words_filling(mut v, "address", account.email_address, sidebar_ink(c, 12.5, is_chosen))
         if account.is_syncing { icon(mut v, s.look, "syncing", "sync", 13.0, c.faint) }
         if account.is_archived { sidebar_tag(mut v, c, "Archive") }
@@ -74,7 +78,8 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
         if !account.has_sync_problem { continue }
         v.row("sync problem", box) { mut v =>
             dot(mut v, "dot", 8.0, c.destructive)
-            paragraph(mut v, "text", "${account.email_address}: ${account.sync_status}", Ink { size: 12.0, color: c.destructive })
+            if is_narrow(v.width()) { return }
+            two_lines(mut v, "text", "${account.email_address}: ${account.sync_status}", Ink { size: 12.0, color: c.destructive }, SIDEBAR_WIDTH - 52.0)
         }
         v.on_click(.GoTo(.Settings))
         return
@@ -82,6 +87,7 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
     let is_syncing = s.sidebar.accounts.any { a => a.is_syncing }
     v.row("sync", box) { mut v =>
         if is_syncing { icon(mut v, s.look, "syncing", "sync", 12.0, c.sidebar_muted) } else { dot(mut v, "dot", 7.0, c.ok) }
+        if is_narrow(v.width()) { return }
         words_filling(mut v, "text", if is_syncing { "Checking for new mail…" } else { "On this computer · works offline" }, Ink { size: 11.5, color: c.sidebar_muted })
     }
     v.on_click(.CheckForNewMail)
@@ -90,34 +96,42 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
 
 fn trial_status(mut v: ui.View<Msg>, s: State) {
     if s.licence.trial_days_left is .Some(days) {
-        let label = if days == 1 { "1 day left in your trial" } else { "$days days left in your trial" }
+        let label = "${days_left(days)} in your trial"
         sidebar_item(mut v, s.look, SidebarItem { label, icon: "key", is_chosen: s.page == .Licence }, .GoTo(.Licence))
     }
 }
 
-/// The two buttons at the top: ⌘K and a new message.
+/// The two buttons at the top, below each other in a narrow window.
 fn sidebar_buttons(mut v: ui.View<Msg>, look: Look) {
+    if is_narrow(v.width()) {
+        v.col("buttons", ui.Box { gap: 6.0, pad: ui.Insets { left: 1.0, right: 0.0, top: 0.0, bottom: 10.0 } }) { mut v => capture_and_write(mut v, look) }
+    } else {
+        v.row("buttons", ui.Box { gap: 6.0, h: .Fixed { pt: 44.0 } }) { mut v => capture_and_write(mut v, look) }
+    }
+}
+
+/// ⌘K and a new message.
+fn capture_and_write(mut v: ui.View<Msg>, look: Look) {
     let c = look.colors
     let control = ui.Style { bg: .Some(c.sidebar_control), border: .Some(c.sidebar_border), border_w: 1.0, radius: RADIUS }
     let capture = v.style(ui.Style { hover_bg: .Some(c.muted), pressed_bg: .Some(c.muted), ..control })
     let write = v.style(ui.Style { hover_bg: .Some(tint(c.sidebar, c.sidebar_hover)), pressed_bg: .Some(tint(c.sidebar, c.sidebar_hover)), ..control })
     let tag = v.style(ui.Style { bg: .Some(c.muted), radius: 5.0 })
-    v.row("buttons", ui.Box { gap: 6.0, h: .Fixed { pt: 44.0 } }) { mut v =>
-        v.row("capture", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 5.0, pad: ui.Insets { left: 9.0, right: 5.0, top: 0.0, bottom: 0.0 }, style: capture }) { mut v =>
-            icon(mut v, look, "icon", "command", 13.0, c.sidebar_foreground)
-            words_filling(mut v, "label", "Capture or go to…", Ink { size: 12.0, color: c.sidebar_muted, face: MEDIUM })
-            v.row("keys", ui.Box { w: .Hug, pad: ui.Insets.xy(3.0, 1.0), style: tag }) { mut v =>
-                words(mut v, "text", shortcut_text("K"), Ink { size: 10.0, color: c.sidebar_muted, face: MEDIUM })
-            }
+    v.row("capture", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 5.0, pad: ui.Insets { left: 9.0, right: 5.0, top: 0.0, bottom: 0.0 }, style: capture }) { mut v =>
+        icon(mut v, look, "icon", "command", 13.0, c.sidebar_foreground)
+        if is_narrow(v.width()) { return }
+        words_filling(mut v, "label", "Capture or go to…", Ink { size: 12.0, color: c.sidebar_muted, face: MEDIUM })
+        v.row("keys", ui.Box { w: .Hug, pad: ui.Insets.xy(3.0, 1.0), style: tag }) { mut v =>
+            words(mut v, "text", shortcut_text("K"), Ink { size: 10.0, color: c.sidebar_muted, face: MEDIUM })
         }
-        v.on_click(.OpenPalette)
-        named(mut v, "Capture or go to…", "Capture or go to… (${shortcut_text("K")})")
-        v.row("write", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 34.0 }, align: .Center, justify: .Center, style: write }) { mut v =>
-            icon(mut v, look, "icon", "write", 16.0, c.sidebar_foreground)
-        }
-        v.on_click(.WriteEmail)
-        named(mut v, "New message", "New message (C)")
     }
+    v.on_click(.OpenPalette)
+    named(mut v, "Capture or go to…", "Capture or go to… (${shortcut_text("K")})")
+    v.row("write", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 34.0 }, align: .Center, justify: .Center, style: write }) { mut v =>
+        icon(mut v, look, "icon", "write", 16.0, c.sidebar_foreground)
+    }
+    v.on_click(.WriteEmail)
+    named(mut v, "New message", "New message (C)")
 }
 
 /// A shortcut as the system writes it.
@@ -131,7 +145,7 @@ fn sidebar(mut v: ui.View<Msg>, s: State) {
     let style = v.style(ui.Style { bg: .Some(c.sidebar) })
     let edge = v.style(ui.Style { bg: .Some(c.sidebar_border) })
     let inside = ui.Insets { left: 10.0, right: 10.0, top: 0.0, bottom: 0.0 }
-    v.row("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, style }) { mut v =>
+    v.row("sidebar", ui.Box { w: .Fixed { pt: v.width() - page_width(mut v) }, h: .Fill, style }) { mut v =>
         v.col("rows", ui.Box { h: .Fill }) { mut v =>
             v.col("top", ui.Box { gap: 2.0, pad: inside }) { mut v =>
                 gap(mut v, "title bar", 52.0)
@@ -142,7 +156,7 @@ fn sidebar(mut v: ui.View<Msg>, s: State) {
                 page_item(mut v, s, "Calendar", "calendar", .Calendar)
                 page_item(mut v, s, "Notes", "note", .Notes)
                 v.row("accounts", ui.Box { pad: ui.Insets { left: 10.0, right: 10.0, top: 24.0, bottom: 4.0 } }) { mut v =>
-                    words(mut v, "text", "Accounts", Ink { size: 12.0, color: c.sidebar_muted, face: MEDIUM })
+                    if !is_narrow(v.width()) { words(mut v, "text", "Accounts", Ink { size: 12.0, color: c.sidebar_muted, face: MEDIUM }) }
                 }
                 for account in s.sidebar.accounts { account_item(mut v, s, account) }
             }

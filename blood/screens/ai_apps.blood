@@ -1,0 +1,242 @@
+/// Claude Code and Codex, which reach Scritto on this computer, do only what each account allows, and never send mail.
+/// What they made is listed for 30 days, to review or undo.
+namespace screens
+
+@derive(std.Json, std.Default)
+pub struct AiAppsScreen {
+    /// Whether the server they connect to is on.
+    @std.Json(rename_all: "camelCase", default: true) pub is_on: bool
+    /// "on since 09:12", or empty.
+    pub on_since_label: str
+    /// Why the server isn't listening though it is on.
+    pub server_problem: str
+    pub apps: Vec<AiAppRow>
+    pub same_for_every_account: bool
+    pub can_read_todos_and_notes: bool
+    pub accounts: Vec<AiAccount>
+    pub activity: Vec<AiActivityGroup>
+}
+
+/// Claude Code or Codex. Its detail is "Last used 11:26 · 12 actions today".
+@derive(std.Json, std.Default)
+pub struct AiAppRow { @std.Json(rename_all: "camelCase") pub name: str, pub detail: str, pub setup_command: str }
+
+/// What they can do with an account.
+@derive(std.Json, std.Default)
+pub struct AiAccount {
+    @std.Json(rename_all: "camelCase") pub account_id: str
+    pub email_address: str
+    pub color: str
+    pub is_archived: bool
+    pub can_read: bool
+    pub can_draft: bool
+    pub can_plan: bool
+}
+
+@derive(std.Json, std.Default)
+pub struct AiActivityGroup { pub title: str, pub rows: Vec<AiActivity> }
+
+/// Something they made: a "draft", a "todo" or a "note".
+@derive(std.Json, std.Default)
+pub struct AiActivity {
+    @std.Json(rename_all: "camelCase") pub activity_id: str
+    pub summary: str
+    /// "Claude Code · 11:26 · Re: Q4 budget".
+    pub detail: str
+    pub made_kind: str
+    pub made_id: str
+    /// The conversation a drafted reply is in.
+    pub conversation_id: Option<str>
+    pub is_undone: bool
+    /// Whether it can still be reviewed and undone: a draft that was sent can't.
+    pub still_exists: bool
+}
+
+fn AiAccount.allow(mut a: AiAccount, permission: str, is_allowed: bool) {
+    match permission {
+        "read" => a.can_read = is_allowed
+        "draft" => a.can_draft = is_allowed
+        _ => a.can_plan = is_allowed
+    }
+}
+
+const SAYS_COPIED_MS: u64 = 2000
+
+/// Puts the setup command in the clipboard, and says so for two seconds. Gives whether the page changed.
+fn SettingsPages.copy_command(mut p: SettingsPages, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    if p.copied_command == "" { return false }
+    let now = std.perf.now_ns() / 1_000_000
+    if p.copied_at == 0 {
+        p.copied_at = now
+        let _ = sh.clipboard_write(p.copied_command)
+        return true
+    }
+    if now < p.copied_at + SAYS_COPIED_MS { return false }
+    p.copied_command = ""
+    true
+}
+
+fn ai_apps(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let screen = s.settings.ai_apps
+    settings_page(mut v, s, "Claude Code and Codex") { mut v =>
+        v.col("intro", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 0.0, bottom: 4.0 } }) { mut v =>
+            paragraph(mut v, "text", "Ask Claude Code or Codex to handle your mail from the terminal. What they make waits here for you to review.", Ink { size: 13.5, color: c.muted_foreground })
+        }
+        card(mut v, look, "apps", CARD_RADIUS) { mut v =>
+            server_row(mut v, look, screen)
+            for app in screen.apps { ai_app_row(mut v, look, app, s.settings.shown_commands.contains(app.name), s.settings.copied_command) }
+            setting_row(mut v, c, "claude app", false) { mut v =>
+                framed_icon(mut v, look, "sparkle", 8.0, c.card, c.foreground)
+                name_and_detail(mut v, c, "Claude app", "The desktop app, on its own settings")
+                button(mut v, look, "add", "Add to the Claude app", ButtonParts {}, .InSettings(.AddToApp("Claude")))
+            }
+        }
+        section_label(mut v, look, "What they can do")
+        card(mut v, look, "permissions", CARD_RADIUS) { mut v => permissions(mut v, look, screen) }
+        let count: u64 = 0
+        for group in screen.activity { count += group.rows.len() }
+        section_label(mut v, look, "Activity", "$count")
+        card(mut v, look, "activity", CARD_RADIUS) { mut v => activity(mut v, look, screen.activity) }
+        gap(mut v, "above disconnect", 24.0)
+        card(mut v, look, "disconnect", CARD_RADIUS) { mut v =>
+            v.row("row", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+                name_and_detail(mut v, c, "Disconnect Claude Code and Codex", "Stops the server and forgets both. Drafts, to-dos and notes they made stay. Set up again any time with the commands above.")
+                button(mut v, look, "button", "Disconnect", ButtonParts { look: .Danger }, .InSettings(.DisconnectAiApps))
+            }
+        }
+    }
+}
+
+fn server_row(mut v: ui.View<Msg>, look: Look, screen: AiAppsScreen) {
+    let c = look.colors
+    v.row("server", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+        terminal_tile(mut v, look)
+        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+            v.row("name", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                words(mut v, "text", "On this computer", Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
+                if screen.is_on && screen.server_problem == "" {
+                    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)), radius: 9.0 })
+                    v.row("running", ui.Box { w: .Hug, gap: 4.0, align: .Center, pad: ui.Insets.xy(8.0, 1.0), style }) { mut v =>
+                        dot(mut v, "dot", 9.0, c.muted_foreground)
+                        words(mut v, "text", "Running", Ink { size: 11.5, color: c.muted_foreground })
+                    }
+                }
+            }
+            words_filling(mut v, "detail", joined("scritto-mcp · only this computer can reach it", screen.on_since_label), Ink { size: 12.5, color: c.muted_foreground })
+            if screen.server_problem != "" { paragraph(mut v, "problem", screen.server_problem, Ink { size: 12.5, color: c.destructive }) }
+        }
+        setting_switch(mut v, c, "On this computer", screen.is_on, .InSettings(.Switch { setting: "mcp", is_on: !screen.is_on }))
+    }
+}
+
+/// A coding agent, when it was last used and the command that sets it up. Codex can also be added with one press.
+fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: AiAppRow, shows_command: bool, copied: str) {
+    let c = look.colors
+    let is_codex = app.name == "Codex"
+    line(mut v, "line above ${app.name}", c.border)
+    v.col(app.name, ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
+        v.row("app", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            framed_icon(mut v, look, "terminal", 8.0, c.card, c.foreground)
+            name_and_detail(mut v, c, if is_codex { "Codex app, CLI and IDE" } else { app.name }, app.detail)
+            button(mut v, look, "command", "Setup command", ButtonParts { look: .Quiet, icon: "chevronDown", name: "Setup command for ${app.name}" }, .InSettings(.ShowCommand(app.name.clone())))
+            if is_codex { button(mut v, look, "add", "Add to Codex", ButtonParts {}, .InSettings(.AddToApp(app.name.clone()))) }
+        }
+        if shows_command { setup_command(mut v, look, app.setup_command, copied == app.setup_command) }
+    }
+}
+
+/// The command to run in a terminal, to copy.
+fn setup_command(mut v: ui.View<Msg>, look: Look, command: str, is_copied: bool) {
+    let c = look.colors
+    let style = bordered(mut v, tint(c.card, c.hover), c.border, RADIUS)
+    v.col("setup", ui.Box { gap: 6.0, pad: ui.Insets { left: 40.0, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+        v.row("line", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, right: 5.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
+            paragraph(mut v, "text", "$$ $command", Ink { size: 12.5, color: c.foreground, face: MONO })
+            button(mut v, look, "copy", if is_copied { "Copied" } else { "Copy" }, ButtonParts { icon: if is_copied { "done" } else { "" } }, .InSettings(.CopyCommand(command.clone())))
+        }
+        paragraph(mut v, "how", "Run it in any terminal, then ask: “Draft a reply to Marco about the Q4 budget”", Ink { size: 12.5, color: c.muted_foreground })
+    }
+}
+
+/// How wide a column of the permissions is.
+const PERMISSION_WIDTH: f32 = 88.0
+
+fn permissions(mut v: ui.View<Msg>, look: Look, screen: AiAppsScreen) {
+    let c = look.colors
+    let faint_ink = Ink { size: 12.5, color: c.muted_foreground }
+    setting_row(mut v, c, "same", true) { mut v =>
+        name_and_detail(mut v, c, "Same for every account", "Turn on to give all accounts one set of permissions")
+        setting_switch(mut v, c, "Same for every account", screen.same_for_every_account, .InSettings(.SameForEveryAccount(!screen.same_for_every_account)))
+    }
+    line(mut v, "line above columns", c.border)
+    v.row("columns", ui.Box { pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+        words_filling(mut v, "account", "Account", faint_ink)
+        for name in ["Read", "Drafts", "To-dos, notes", "Send"] {
+            v.row(name, ui.Box { w: .Fixed { pt: PERMISSION_WIDTH }, justify: .Center }) { mut v => words(mut v, "name", name, faint_ink) }
+        }
+    }
+    for account in screen.accounts {
+        line(mut v, "line above ${account.account_id}", c.border)
+        v.row(account.account_id, ui.Box { align: .Center, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+            v.row("account", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+                dot(mut v, "dot", 8.0, color_from(account.color))
+                words_filling(mut v, "address", account.email_address, Ink { size: 13.5, color: if account.is_archived { c.muted_foreground } else { c.foreground } })
+            }
+            for (permission, name, is_allowed) in [("read", "Read", account.can_read), ("draft", "Drafts", account.can_draft), ("plan", "To-dos, notes", account.can_plan)] {
+                permission_box(mut v, look, permission, is_allowed, if is_allowed { c.primary } else { c.border })
+                v.on_click(.InSettings(.Allow { account_id: account.account_id.clone(), permission: permission.clone(), is_allowed: !is_allowed }))
+                v.describe_click_label("$name for ${account.email_address}")
+            }
+            // Sending is off everywhere.
+            permission_box(mut v, look, "send", false, tint(c.card, c.border.with_alpha(0.5)))
+        }
+    }
+    setting_row(mut v, c, "send note", false) { mut v => paragraph(mut v, "text", "Send is off everywhere, so nothing goes out until you press Send.", faint_ink) }
+    setting_row(mut v, c, "plans", false) { mut v =>
+        name_and_detail(mut v, c, "Read to-dos and notes", "Shared across all accounts, with the calendar")
+        setting_switch(mut v, c, "Read to-dos and notes", screen.can_read_todos_and_notes, .InSettings(.Switch { setting: "ai_read_plans", is_on: !screen.can_read_todos_and_notes }))
+    }
+}
+
+fn permission_box(mut v: ui.View<Msg>, look: Look, key: str, is_allowed: bool, border: ui.Color) {
+    v.row(key, ui.Box { w: .Fixed { pt: PERMISSION_WIDTH }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center }) { mut v =>
+        tick_box(mut v, look, 16.0, is_allowed, look.colors.primary, border, look.colors.primary_foreground)
+    }
+}
+
+fn activity(mut v: ui.View<Msg>, look: Look, groups: [AiActivityGroup]) {
+    let c = look.colors
+    for i in 0..groups.len() {
+        if i > 0 { line(mut v, "line above ${groups[i].title}", c.border) }
+        v.row(groups[i].title, ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 10.0, bottom: 4.0 } }) { mut v =>
+            words_filling(mut v, "title", groups[i].title, Ink { size: 12.5, color: c.muted_foreground, face: SEMIBOLD })
+        }
+        for row in groups[i].rows { activity_row(mut v, look, row) }
+    }
+    if groups.is_empty() { v.row("nothing", ui.Box { pad: ui.Insets.xy(16.0, 12.0) }) { mut v => words_filling(mut v, "text", "Nothing yet.", Ink { size: 13.0, color: c.muted_foreground }) } }
+    line(mut v, "line above kept", c.border)
+    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)) })
+    v.row("kept", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
+        icon(mut v, look, "icon", "later", 14.0, c.faint)
+        words_filling(mut v, "text", "Kept for 30 days on this computer.", Ink { size: 12.5, color: c.muted_foreground })
+    }
+}
+
+/// "Drafted a reply to Marco Rossi", with Review or Open and Undo while it is still there.
+fn activity_row(mut v: ui.View<Msg>, look: Look, row: AiActivity) {
+    let c = look.colors
+    v.row(row.activity_id, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+            if row.is_undone { struck_words(mut v, "summary", row.summary, Ink { size: 13.5, color: c.faint }) } else { words_filling(mut v, "summary", row.summary, Ink { size: 13.5, color: c.foreground }) }
+            words_filling(mut v, "detail", row.detail, Ink { size: 12.5, color: c.muted_foreground })
+        }
+        if row.is_undone || !row.still_exists { return }
+        if row.made_kind != "draft" {
+            let open: Msg = if row.made_kind == "todo" { .OpenTodo(row.made_id.clone()) } else { .OpenNote(row.made_id.clone()) }
+            button(mut v, look, "open", "Open", ButtonParts { look: .Quiet, name: "Open: ${row.summary}" }, move open)
+        } else if row.conversation_id is .Some(id) { button(mut v, look, "review", "Review", ButtonParts { name: "Review: ${row.summary}" }, .OpenConversation(id.clone())) }
+        button(mut v, look, "undo", "Undo", ButtonParts { look: .Quiet, name: "Undo: ${row.summary}" }, .InSettings(.UndoActivity(row.activity_id.clone())))
+    }
+}

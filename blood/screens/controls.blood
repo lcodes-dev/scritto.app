@@ -4,12 +4,18 @@ namespace screens
 /// How wide the text of a page gets.
 const COLUMN_WIDTH: f32 = 800.0
 
-fn page_width(mut v: ui.View<Msg>) -> f32 { v.width() - SIDEBAR_WIDTH }
+/// Whether a window has too little room for the words of the sidebar and of the bars above a page: only their icons show.
+/// The Go app cuts the bars off.
+fn is_narrow(window_width: f32) -> bool { window_width < 720.0 }
+
+fn page_width_in(window_width: f32) -> f32 { window_width - if is_narrow(window_width) { NARROW_SIDEBAR_WIDTH } else { SIDEBAR_WIDTH } }
+
+fn page_width(mut v: ui.View<Msg>) -> f32 { page_width_in(v.width()) }
 
 /// How wide what a page's column holds is.
 fn column_width(mut v: ui.View<Msg>) -> f32 { column_width_in(v.width()) }
 
-fn column_width_in(window_width: f32) -> f32 { std.num.min(window_width - SIDEBAR_WIDTH - 48.0, COLUMN_WIDTH) }
+fn column_width_in(window_width: f32) -> f32 { std.num.min(page_width_in(window_width) - 48.0, COLUMN_WIDTH) }
 
 /// The calm centered column pages show their content in.
 @inline
@@ -22,16 +28,14 @@ fn column(mut v: ui.View<Msg>, key: str, top: f32, bottom: f32, inside: |mut ui.
 
 fn bundle_icon(id: str) -> str { if id == "notifications" { "bell" } else { "newsletter" } }
 
-fn bundle_name(id: str) -> str { if id == "notifications" { "Notifications" } else { "Newsletters" } }
-
-/// The small grey label above a group of rows.
-fn section_label(mut v: ui.View<Msg>, look: Look, text: str) {
-    group_title(mut v, text, Ink { size: 13.0, color: look.colors.muted_foreground, face: MEDIUM })
-}
-
-/// What is above a group of rows.
-fn group_title(mut v: ui.View<Msg>, text: str, ink: Ink) {
-    v.row("label $text", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 24.0, bottom: 8.0 } }) { mut v => words(mut v, "text", text, ink) }
+/// The small grey label above a group of rows, with how many they are and what is said about them on the right.
+fn section_label(mut v: ui.View<Msg>, look: Look, text: str, count: str = "", note: str = "") {
+    let c = look.colors
+    v.row("label $text", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 4.0, right: 4.0, top: 24.0, bottom: 8.0 } }) { mut v =>
+        words(mut v, "text", text, Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
+        words_filling(mut v, "count", count, Ink { size: 12.0, color: c.faint })
+        if note != "" { words(mut v, "note", note, Ink { size: 12.5, color: c.faint }) }
+    }
 }
 
 /// Two texts in a row that end in "…" together, with `room` points for both.
@@ -49,6 +53,12 @@ fn words_pair(mut v: ui.View<Msg>, key: str, room: f32, first: str, first_ink: I
 /// A box with a border, whose content starts inside the border.
 fn bordered(mut v: ui.View<Msg>, background: ui.Color, border: ui.Color, radius: f32) -> ui.StyleId {
     v.style(ui.Style { bg: .Some(background), border: .Some(border), border_w: 1.0, radius })
+}
+
+/// An icon on a small badge with a border.
+fn framed_icon(mut v: ui.View<Msg>, look: Look, name: str, radius: f32, background: ui.Color, color: ui.Color) {
+    let style = bordered(mut v, background, look.colors.border, radius)
+    v.row("badge", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", name, 14.0, color) }
 }
 
 /// A round with an icon, which sits where a list has nothing in it, and why.
@@ -135,12 +145,16 @@ fn menu_field(mut v: ui.View<Msg>, s: State, hint: str, enter: Msg) {
 /// The field for `menu_text`, in a box. `keys` says what its keys do.
 @inline
 fn boxed_field(mut v: ui.View<Msg>, s: State, key: str, hint: str, border: ui.Color, pad: ui.Insets, keys: |mut ui.View<Msg>| -> ()) {
-    let style = bordered(mut v, s.look.colors.background, border, RADIUS)
-    v.col(key, ui.Box { pad }) { mut v =>
-        v.row("field", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
-            field_input(mut v, s.look, "typed", hint, s.menu_text, FieldLook { size: 13.0, height: 28.0 }, .Menu)
-            keys(mut v)
-        }
+    v.col(key, ui.Box { pad }) { mut v => field_box(mut v, s.look, "field", hint, s.menu_text, 13.0, .Fill, border, .Menu) { mut v => keys(mut v) } }
+}
+
+/// A line to write on, in a box of the page's color.
+@inline
+fn field_box(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, size: f32, w: ui.Sizing, border: ui.Color, name: FieldName, keys: |mut ui.View<Msg>| -> ()) {
+    let style = bordered(mut v, look.colors.background, border, RADIUS)
+    v.row(key, ui.Box { w, h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
+        field_input(mut v, look, "typed", hint, field, FieldLook { size, height: 28.0 }, name)
+        keys(mut v)
     }
 }
 
@@ -303,7 +317,7 @@ fn runs_with_links(text: str) -> Vec<richtext.Run> {
 }
 
 /// A text to write in a box that shows where it is while the pointer is over it or it has the keyboard.
-fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: fn(richtextview.Act) -> Msg) {
+fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: |richtextview.Act| -> Msg) {
     let base = row_style(c.control, c.hover, 6.0)
     let style = v.style(if text.is_focused { ui.Style { bg: .Some(c.background), hover_bg: .Some(c.background), ..base } } else { base })
     v.row(key, ui.Box { w: .Hug, pad, style }) { mut v => text.draw(mut v, "text", pane, send) }
@@ -316,9 +330,13 @@ fn segments(mut v: ui.View<Msg>, c: Palette, key: str, each: |mut ui.View<Msg>| 
     v.row(key, ui.Box { gap: 2.0, pad: ui.Insets.all(3.0), style }) { mut v => each(mut v) }
 }
 
-fn segment(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
+fn segment_style(chosen: ui.Color, is_chosen: bool) -> ui.Style {
     let base = ui.Style { bg: .Some(ui.Color.clear()), radius: 6.0 }
-    let style = v.style(if is_chosen { ui.Style { bg: .Some(c.control), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08, ..base } } else { base })
+    if is_chosen { ui.Style { bg: .Some(chosen), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08, ..base } } else { base }
+}
+
+fn segment(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
+    let style = v.style(segment_style(c.control, is_chosen))
     v.row(name, ui.Box { h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v =>
         words(mut v, "name", name, Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: if is_chosen { MEDIUM } else { REGULAR } })
     }
@@ -345,10 +363,32 @@ fn check_line(mut v: ui.View<Msg>, look: Look, label: str, is_on: bool, move msg
 
 /// A small switch, for a choice said beside it.
 fn small_switch(mut v: ui.View<Msg>, c: Palette, name: str, is_on: bool, move msg: Msg) {
-    let style = v.style(ui.Style { bg: .Some(if is_on { c.primary } else { c.border }), radius: 8.0 })
-    v.stack("switch", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 16.0 }, style }) { mut v =>
-        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(if is_on { 14.0 } else { 2.0 }, 2.0, 12.0, 12.0), fill: if is_on { c.primary_foreground } else { ui.Color.srgb(255, 255, 255, 1.0) }, radius: 6.0 })
+    switch(mut v, c, name, is_on, 28.0, 16.0, if is_on { c.primary_foreground } else { WHITE }, move msg)
+}
+
+/// The switch of a setting.
+fn setting_switch(mut v: ui.View<Msg>, c: Palette, name: str, is_on: bool, move msg: Msg) { switch(mut v, c, name, is_on, 36.0, 20.0, WHITE, move msg) }
+
+fn switch(mut v: ui.View<Msg>, c: Palette, name: str, is_on: bool, w: f32, h: f32, knob_color: ui.Color, move msg: Msg) {
+    let style = v.style(ui.Style { bg: .Some(if is_on { c.primary } else { c.border }), radius: h / 2.0 })
+    let knob = h - 4.0
+    v.stack("switch", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style }) { mut v =>
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(if is_on { w - knob - 2.0 } else { 2.0 }, 2.0, knob, knob), fill: knob_color, radius: knob / 2.0 })
     }
     v.on_click(move msg)
     v.describe_click_label(name)
+}
+
+/// Cards beside each other that fill `room`, each at least `least` points wide.
+@inline
+fn cards_across(mut v: ui.View<Msg>, key: str, count: u64, room: f32, least: f32, gap: f32, one: |mut ui.View<Msg>, u64, f32| -> ()) {
+    let across = std.num.max(((room + gap) / (least + gap)).floor(), 1.0).to_u64()
+    v.col(key, ui.Box { gap }) { mut v =>
+        for row in 0..(count + across - 1) / across {
+            let first = row * across
+            let end = std.num.min(first + across, count)
+            let in_row = (end - first).to_f32()
+            v.row_at("row", row, ui.Box { gap }) { mut v => for i in first..end { one(mut v, i, (room - gap * (in_row - 1.0)) / in_row) } }
+        }
+    }
 }

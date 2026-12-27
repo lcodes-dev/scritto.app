@@ -1,0 +1,53 @@
+namespace screens
+
+fn window_of(page: Page) -> State {
+    let colors = palette_of(.Paper, false)
+    State {
+        look: Look { colors, icons: Icons.new() }, page, licence: LicenceScreen.default(), sidebar: SidebarScreen.default(), today: core.TodayScreen.default(), inbox: core.InboxScreen.default()
+        filters: InboxFilters.default(), filter: SearchField.of("", [], []), palette: CommandPalette { found: core.QuickCapture.default() }, today_date: std.time.Date { year: 2026, month: 12, day: 23 }
+        todo: TodoPage { screen: core.TodoScreen.default(), meaning: core.TypedTodo.default() }, calendar: CalendarPage { screen: core.CalendarScreen.default() }
+        settings: SettingsPages { screen: core.SettingsScreen.default(), connections: core.ConnectionsScreen.default(), ai_apps: AiAppsScreen.default(), rules: [], sender_accounts: [] }
+        notes: core.NotesScreen.default(), open_note: OpenNote.new(colors, core.NoteDetail.default()), writing: Writing.new(colors, DraftScreen.default(), 100.0)
+    }
+}
+
+fn State.show_note(mut s: State, id: str, title: str) {
+    s.page = .Notes
+    s.open_note = OpenNote.new(s.look.colors, core.NoteDetail { note_id: id.clone(), title: title.clone(), ..core.NoteDetail.default() })
+}
+
+test "the arrow goes back to what a linked thing was opened from, until something else shows" {
+    let s = window_of(.Notes)
+    s.show_note("note", "Call with Kiko")
+    s.remember_place(.OpenConversation("email"))
+    assert !s.note_opened_place()
+    assert s.previous_place() is .None
+    s.conversation = .Some(Conversation.of(ConversationData { screen: core.ConversationScreen { conversation_id: "email", ..core.ConversationScreen.default() }, ..ConversationData.default() }))
+    assert s.note_opened_place()
+    let .Some(place) = s.previous_place() else { assert false }
+    assert place.name == "Call with Kiko"
+    s.close_open_item()
+    assert s.previous_place() is .None
+}
+
+test "nothing is remembered when a list opens something" {
+    let s = window_of(.Notes)
+    s.remember_place(.OpenNote("one"))
+    s.show_note("one", "One")
+    s.remember_place(.OpenNote("two"))
+    s.show_note("two", "Two")
+    assert !s.note_opened_place()
+}
+
+test "Escape closes the one thing on top" {
+    let s = window_of(.Notes)
+    s.show_note("one", "One")
+    s.conversation = .Some(Conversation.of(ConversationData.default()))
+    s.is_replying = true
+    s.go_back()
+    assert !s.is_replying && s.conversation is .Some(_)
+    s.go_back()
+    assert s.conversation is .None && s.open_note.detail.note_id == "one"
+    s.go_back()
+    assert s.open_note.detail.note_id == ""
+}

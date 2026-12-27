@@ -97,14 +97,19 @@ const SVG_WIDTH: u64 = 128
 @derive(Copy)
 pub struct Uploaded { pub id: ui.ImageId, pub width: f32 = 0.0, pub height: f32 = 0.0 }
 
+/// Puts a picture made of lines, as an SVG file has it, in the window. Its id is none when it can't be read.
+pub fn uploaded_drawing(data: [u8], mut sh: ui.Window) -> Uploaded needs { ui.WindowHost } {
+    try {
+        let drawn = svg.render(data, SVG_WIDTH, 0)?
+        Uploaded { id: sh.upload_image(drawn.pixels, drawn.width, drawn.height), width: drawn.width.to_f32(), height: drawn.height.to_f32() }
+    } catch { _ => Uploaded { id: ui.ImageId.none() } }
+}
+
 /// Puts the picture that a data address holds in the window. Its id is none when it can't be read.
 pub fn uploaded(address: str, mut sh: ui.Window) -> Uploaded needs { ui.WindowHost } {
     let .Some(data) = emailpage.data_of(address, 40_000_000) else { return Uploaded { id: ui.ImageId.none() } }
     if address.starts_with("data:image/svg") {
-        return try {
-            let drawn = svg.render(data, SVG_WIDTH, 0)?
-            Uploaded { id: sh.upload_image(drawn.pixels, drawn.width, drawn.height), width: drawn.width.to_f32(), height: drawn.height.to_f32() }
-        } catch { _ => Uploaded { id: ui.ImageId.none() } }
+        return uploaded_drawing(data, mut sh)
     }
     try {
         let picture = image.decode(data, image.Caps.default())?

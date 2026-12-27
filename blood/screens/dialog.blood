@@ -2,17 +2,19 @@
 namespace screens
 
 @derive(Copy, Eq)
-pub enum Dialog { None, AddCalendar, AddGoogleCalendar, AddICloudCalendar, AddFastmailCalendar, AddCalDavCalendar, AddCalendarHere }
+pub enum Dialog { None, AddCalendar, AddGoogleCalendar, AddICloudCalendar, AddFastmailCalendar, AddCalDavCalendar, AddCalendarHere, ArchiveAccount(u64), RemoveAccount(u64), SignInAgain(u64) }
 
-/// What is typed in the open dialog.
+/// What is typed in the open dialog, or in the form on the page.
 pub struct Form {
     /// Besides the password.
-    pub fields: Vec<ui.TextField> = [ui.TextField {}, ui.TextField {}, ui.TextField {}, ui.TextField {}]
+    pub fields: Vec<ui.TextField> = empty_fields()
     pub password: SecretField = SecretField {}
     /// The field that has the keyboard.
     pub focused: Option<FieldName> = .None
     pub problem: str = ""
 }
+
+fn empty_fields() -> Vec<ui.TextField> { [ui.TextField {} for _ in 0..6u64] }
 
 /// The first field of a dialog, which has the keyboard when the dialog opens.
 fn first_field_id() -> ui.Id { id_of(["window", "dialog place", "dialog", "first field", "box", "typed"]) }
@@ -25,16 +27,24 @@ fn Form.type_in(mut f: Form, name: FieldName, change: ui.FieldChange) {
 fn dialog(mut v: ui.View<Msg>, s: State) {
     if s.dialog == .None { return }
     let c = s.look.colors
-    // As dark as 0.3 of black in the Go app, which mixes in another way.
-    let behind = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0, 0, 0, 0.545)) })
     let style = v.style(floating(c, 12.0))
-    v.rect("behind the dialog", ui.Box { h: .Fill, style: behind })
-    v.on_click(.OpenDialog(.None))
-    v.decorative()
+    let is_about_account = s.dialog is .ArchiveAccount(_) | .RemoveAccount(_) | .SignInAgain(_)
+    dimmed_window(mut v, "behind the dialog", if is_about_account { 0.4 } else { 0.3 }, .OpenDialog(.None))
     v.key(.Escape, ui.Mods {}, .OpenDialog(.None))
     v.col("dialog place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-        v.col("dialog", ui.Box { w: .Fixed { pt: 460.0 }, gap: 12.0, pad: ui.Insets.all(21.0), style }) { mut v => add_calendar_dialog(mut v, s) }
+        v.col("dialog", ui.Box { w: .Fixed { pt: if is_about_account { 420.0 } else { 460.0 } }, gap: 12.0, pad: ui.Insets.all(21.0), style }) { mut v =>
+            if is_about_account { account_dialog(mut v, s) } else { add_calendar_dialog(mut v, s) }
+        }
     }
+}
+
+/// The window behind what lies over it, darkened by `darkness` of black. A press there closes that.
+fn dimmed_window(mut v: ui.View<Msg>, key: str, darkness: f32, move closes: Msg) {
+    // `ui` mixes colors as light, the Go app as numbers.
+    let style = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - darkness, 2.2))) })
+    v.rect(key, ui.Box { h: .Fill, style })
+    v.on_click(move closes)
+    v.decorative()
 }
 
 fn dialog_title(mut v: ui.View<Msg>, c: Palette, title: str) {
@@ -42,10 +52,45 @@ fn dialog_title(mut v: ui.View<Msg>, c: Palette, title: str) {
     v.describe_heading()
 }
 
-/// The buttons at the bottom of a dialog.
+/// The buttons at the bottom of a dialog or a form.
 @inline
-fn dialog_buttons(mut v: ui.View<Msg>, buttons: |mut ui.View<Msg>| -> ()) {
-    v.row("buttons", ui.Box { gap: 8.0, justify: .End, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 0.0 } }) { mut v => buttons(mut v) }
+fn answers(mut v: ui.View<Msg>, top: f32, buttons: |mut ui.View<Msg>| -> ()) {
+    v.row("answers", ui.Box { gap: 8.0, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, right: 0.0, top, bottom: 0.0 } }) { mut v => buttons(mut v) }
+}
+
+/// What went wrong with what was typed.
+fn form_problem(mut v: ui.View<Msg>, s: State, pad: ui.Insets) {
+    if s.form.problem != "" { v.col("problem", ui.Box { pad }) { mut v => paragraph(mut v, "text", s.form.problem, Ink { size: 13.0, color: s.look.colors.destructive }) } }
+}
+
+/// Archives an account, removes it, or signs in to it again.
+fn account_dialog(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let ix = match s.dialog { .ArchiveAccount(i) | .RemoveAccount(i) | .SignInAgain(i) => i, _ => 0 }
+    if ix >= s.sidebar.accounts.len() { return }
+    let account = s.sidebar.accounts[ix]
+    let id = account.account_id
+    let is_by_browser = account.sign_in == "browser"
+    let (title, text, answer, does): (str, str, str, SettingsMsg) = match s.dialog {
+        .ArchiveAccount(_) => ("Archive ${account.name}?", "Scritto stops syncing it and forgets its password. Its mail stays on this computer, read-only, and leaves the inbox and Today. Sign in again to sync it again.", "Archive", .ArchiveAccount(id.clone()))
+        .RemoveAccount(_) => ("Remove ${account.email_address}?", "Scritto deletes its mail, drafts and folders from this computer and forgets its password. The mail on the server stays as it is, and the account can be added again.", "Remove", .RemoveAccount(id.clone()))
+        _ => (
+            "Sign in to ${account.email_address} again",
+            if is_by_browser { "The sign-in page opens in your browser. Allow every permission Scritto asks for, or it can't read your mail." } else { "For iCloud, an app-specific password. For Fastmail, an API token. For Proton Mail, the password Bridge shows." },
+            if is_by_browser { "Continue in the browser" } else { "Sign in" },
+            .SignInAgain(id.clone())
+        )
+    }
+    let asks_for_password = s.dialog is .SignInAgain(_) && !is_by_browser
+    let msg: Msg = .InSettings(move does)
+    dialog_title(mut v, look.colors, title)
+    if asks_for_password { form_field(mut v, s, "first field", "Password", "", .None, .Some(msg.clone())) }
+    paragraph(mut v, "text", text, Ink { size: if asks_for_password { 12.5 } else { 13.5 }, color: look.colors.muted_foreground })
+    form_problem(mut v, s, ui.Insets.zero())
+    answers(mut v, 8.0) { mut v =>
+        button(mut v, look, "cancel", "Cancel", ButtonParts {}, .OpenDialog(.None))
+        button(mut v, look, "answer", answer, ButtonParts { look: .Confirm }, msg.clone())
+    }
 }
 
 /// A field with its name above it. `ix` is its place in the form, and none is the password.

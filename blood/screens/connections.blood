@@ -1,0 +1,136 @@
+/// Connections: Claude Code and Codex, and GitHub, Jira, Linear and Todoist, whose open work comes into To-do.
+namespace screens
+
+fn connections(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let screen = s.settings.connections
+    settings_page(mut v, s, "Connections") { mut v =>
+        page_intro(mut v, c, "Let Claude Code and Codex help with your mail, and bring work from the tools you use into To-do. Ticking off a Todoist task ticks it off in Todoist; GitHub, Jira and Linear items open on their own page, where you can comment, close, merge or complete them.")
+        section_label(mut v, look, "Connected", "${screen.connected.len() + 1}")
+        card(mut v, look, "connected", CARD_RADIUS) { mut v =>
+            ai_apps_row(mut v, look, s.settings.ai_apps.is_on)
+            for i in 0..screen.connected.len() { connected_service(mut v, s, screen.connected[i], i) }
+        }
+        let to_add = screen.services_to_add
+        if to_add.len() > 0 {
+            section_label(mut v, look, "Add a connection")
+            let room = column_width(mut v)
+            cards_across(mut v, "to add", to_add.len(), room, 300.0, 12.0) { mut v, i, width =>
+                v.col(to_add[i].service, ui.Box { w: .Fixed { pt: width } }) { mut v => service_to_connect(mut v, s, to_add[i]) }
+            }
+        }
+    }
+}
+
+fn service_tile(mut v: ui.View<Msg>, id: str, name: str) {
+    let (_, color) = service(id)
+    disc(mut v, "tile", 36.0, 10.0, ui.Color.from_rgb(color, 1.0)) { mut v => words(mut v, "letter", initials(name), Ink { size: 15.0, color: WHITE, face: BOLD }) }
+}
+
+/// The terminal on the text's color, which is the coding agents' tile.
+fn terminal_tile(mut v: ui.View<Msg>, look: Look) {
+    disc(mut v, "tile", 36.0, 10.0, look.colors.foreground) { mut v => icon(mut v, look, "icon", "terminal", 18.0, look.colors.background) }
+}
+
+/// A connection's name with what it is doing, and what it brings in.
+fn connection_words(mut v: ui.View<Msg>, c: Palette, name: str, detail: str, brings: str) {
+    v.row("name", ui.Box { gap: 7.0, align: .Center }) { mut v =>
+        words(mut v, "name", name, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
+        words_filling(mut v, "detail", detail, Ink { size: 13.0, color: c.muted_foreground })
+    }
+    words_filling(mut v, "brings", brings, Ink { size: 12.5, color: c.muted_foreground })
+}
+
+fn ai_apps_row(mut v: ui.View<Msg>, look: Look, is_on: bool) {
+    let c = look.colors
+    let status = if is_on { "on this computer" } else { "off" }
+    let style = v.style(row_style(c.card, c.hover, 0.0))
+    v.row("ai apps", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0), style }) { mut v =>
+        terminal_tile(mut v, look)
+        v.col("words", ui.Box { gap: 1.0 }) { mut v => connection_words(mut v, c, "Claude Code and Codex", status, "Reply drafts → Inbox, to-dos and notes → To-do, Notes · never sends mail") }
+        icon(mut v, look, "next", "next", 14.0, c.faint)
+    }
+    v.on_click(.GoTo(.ClaudeCodeAndCodex))
+    v.describe_click_label("Claude Code and Codex, $status")
+}
+
+/// Reconnects in the browser, or asks for a new token.
+fn reconnect(row: core.ConnectionRow) -> Msg { .InSettings(if row.can_sign_in { .Reconnect(row.connection_id.clone()) } else { .AskForToken(row.connection_id.clone()) }) }
+
+fn connected_service(mut v: ui.View<Msg>, s: State, row: core.ConnectionRow, ix: u64) {
+    let look = s.look
+    let c = look.colors
+    let id = row.connection_id
+    line(mut v, "line above $id", c.border)
+    v.row(id, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+        service_tile(mut v, row.service, row.name)
+        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+            connection_words(mut v, c, row.name, row.detail, "${row.imports} → To-do")
+            if row.sync_problem != "" { paragraph(mut v, "problem", row.sync_problem, Ink { size: 12.5, color: c.destructive }) }
+            if row.needs_sign_in { paragraph(mut v, "sign in", "Sign in again to let Scritto tick off, comment and complete items in ${row.name}.", Ink { size: 12.5, color: c.warn }) }
+        }
+        if row.needs_sign_in || row.needs_reconnecting {
+            button(mut v, look, "reconnect", if row.needs_sign_in { "Sign in again" } else { "Reconnect" }, ButtonParts { look: .Primary }, reconnect(row))
+            v.describe_hint(if !row.can_sign_in { "Paste a new ${row.name} token" } else if row.needs_sign_in { "Sign in with ${row.name} in your browser, allowing Scritto to write" } else { "Sign in with ${row.name} in your browser again" })
+        }
+        let is_open = s.menu == .Connection(ix)
+        v.row("more", ui.Box { w: .Hug }) { mut v =>
+            button(mut v, look, "button", "More for ${row.name}", ButtonParts { icon: "more", hides_label: true, is_open }, .OpenMenu(.Connection(ix)))
+            if is_open {
+                menu(mut v, look, "menu", MenuPlace { width: 280.0, down: 32.0, is_to_left: true }) { mut v =>
+                    menu_row(mut v, look, "Sync now", "", .InSettings(.SyncConnection(id.clone())))
+                    if !row.is_demo { menu_row(mut v, look, "Reconnect", "", reconnect(row)) }
+                    if row.service == "jira" { menu_row(mut v, look, "Ask again which step completes issues", "", .InSettings(.ForgetJiraSteps)) }
+                    menu_row(mut v, look, "Disconnect", "", .InSettings(.Disconnect(id.clone())))
+                }
+            }
+        }
+    }
+    if s.settings.token_for == id { token_form(mut v, s, row.service, row.name, "New ${row.name} token", "Reconnect", false, id) }
+}
+
+/// A service that isn't connected yet. Connect asks for its token in its card.
+fn service_to_connect(mut v: ui.View<Msg>, s: State, to_add: core.ServiceToAdd) {
+    let look = s.look
+    let c = look.colors
+    let asks_for_token = s.settings.token_for == to_add.service
+    let ask: Msg = .InSettings(.AskForToken(to_add.service.clone()))
+    card(mut v, look, "card", CARD_RADIUS) { mut v =>
+        v.row("service", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+            service_tile(mut v, to_add.service, to_add.name)
+            v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+                words_filling(mut v, "name", to_add.name, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
+                paragraph(mut v, "imports", to_add.imports, Ink { size: 12.5, color: c.muted_foreground })
+                if to_add.can_sign_in && !asks_for_token { word_button(mut v, look, "Use a token instead", 12.5, ask.clone()) }
+            }
+            if !asks_for_token {
+                if to_add.can_sign_in {
+                    button(mut v, look, "sign in", "Sign in", ButtonParts {}, .InSettings(.SignInToService(to_add.service.clone())))
+                    v.describe_hint("Sign in with ${to_add.name} in your browser")
+                } else { button(mut v, look, "connect", "Connect", ButtonParts { name: "Connect ${to_add.name}" }, ask.clone()) }
+            }
+        }
+        if asks_for_token { token_form(mut v, s, to_add.service, to_add.name, "${to_add.name} token", "Connect", to_add.needs_site, to_add.service) }
+    }
+}
+
+/// Asks for a service's token, and with `needs_site` for where the service is too. `id` is what gets connected.
+fn token_form(mut v: ui.View<Msg>, s: State, service_id: str, name: str, label: str, answer: str, needs_site: bool, id: str) {
+    let look = s.look
+    let token_page = (core.service_with_id(service_id) catch { _ => core.SERVICES[0].clone() }).token_page
+    line(mut v, "line above the token", look.colors.border)
+    v.col("token form", ui.Box { gap: 12.0, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
+        if needs_site {
+            form_field(mut v, s, "site", "$name site", "studio.atlassian.net", .Some(0), .None)
+            form_field(mut v, s, "address", "Email address", "you@example.com", .Some(1), .None)
+        }
+        form_field(mut v, s, "token", label, "", .None, .Some(.InSettings(.Connect(id.clone()))))
+        v.row("make", ui.Box {}) { mut v => button(mut v, look, "button", "Make a token in your $name settings", ButtonParts { look: .Quiet, icon: "arrow" }, .OpenAddress(token_page.clone())) }
+        form_problem(mut v, s, ui.Insets.zero())
+        answers(mut v, 0.0) { mut v =>
+            button(mut v, look, "cancel", "Cancel", ButtonParts {}, .InSettings(.AskForToken("")))
+            button(mut v, look, "connect", answer, ButtonParts { look: .Confirm }, .InSettings(.Connect(id.clone())))
+        }
+    }
+}

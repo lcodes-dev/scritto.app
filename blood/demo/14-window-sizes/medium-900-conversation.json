@@ -1,5 +1,338 @@
 {
+ "aiApps": {
+  "accounts": [
+   {
+    "accountId": "demo-personal",
+    "canDraft": true,
+    "canPlan": false,
+    "canRead": true,
+    "color": "#E5484D",
+    "emailAddress": "lorenzo@example.com",
+    "isArchived": false
+   },
+   {
+    "accountId": "demo-work",
+    "canDraft": true,
+    "canPlan": false,
+    "canRead": true,
+    "color": "#2F6BFF",
+    "emailAddress": "hello@studio.example",
+    "isArchived": false
+   }
+  ],
+  "activity": [],
+  "apps": [
+   {
+    "detail": "Not set up yet",
+    "name": "Claude Code",
+    "setupCommand": "claude mcp add scritto -- /tmp/scritto-mcp"
+   },
+   {
+    "detail": "Not set up yet",
+    "name": "Codex",
+    "setupCommand": "codex mcp add scritto -- /tmp/scritto-mcp"
+   }
+  ],
+  "canReadTodosAndNotes": false,
+  "isOn": false,
+  "onSinceLabel": "",
+  "sameForEveryAccount": false,
+  "serverProblem": ""
+ },
  "confirmation": null,
+ "connections": {
+  "connected": [
+   {
+    "canSignIn": false,
+    "connectionId": "01MATHQZ4EDW59Y35D1S43ZFZ2",
+    "detail": "3 open items · synced 12:01",
+    "imports": "Issues and pull requests assigned to you, and review requests",
+    "isDemo": true,
+    "name": "GitHub",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "github",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATHQZ4EDW59Y35D1S43ZFZ6",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Open issues assigned to you",
+    "isDemo": true,
+    "name": "Linear",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "linear",
+    "syncProblem": ""
+   },
+   {
+    "canSignIn": false,
+    "connectionId": "01MATHQZ4EDW59Y35D1S43ZFZ8",
+    "detail": "1 open item · synced 12:01",
+    "imports": "Your open tasks, with their dates",
+    "isDemo": true,
+    "name": "Todoist",
+    "needsReconnecting": false,
+    "needsSignIn": false,
+    "service": "todoist",
+    "syncProblem": ""
+   }
+  ],
+  "servicesToAdd": [
+   {
+    "canSignIn": false,
+    "imports": "Issues assigned to you that aren't done",
+    "name": "Jira",
+    "needsSite": true,
+    "service": "jira",
+    "tokenPage": "https://id.atlassian.com/manage-profile/security/api-tokens"
+   }
+  ]
+ },
+ "conversation": {
+  "dayChoices": [
+   {
+    "day": "2026-12-23",
+    "detail": "Wed",
+    "name": "Today"
+   },
+   {
+    "day": "2026-12-24",
+    "detail": "Thu",
+    "name": "Tomorrow"
+   },
+   {
+    "day": "2026-12-28",
+    "detail": "Mon",
+    "name": "Next week"
+   }
+  ],
+  "dimmed": [],
+  "findTags": [],
+  "findText": "",
+  "laterChoices": [
+   {
+    "name": "Later today",
+    "timeLabel": "Today, 18:00",
+    "until": 1798048800
+   },
+   {
+    "name": "Tomorrow",
+    "timeLabel": "Tomorrow, 09:00",
+    "until": 1798102800
+   },
+   {
+    "name": "This weekend",
+    "timeLabel": "Sat 26 Dec, 09:00",
+    "until": 1798275600
+   },
+   {
+    "name": "Next week",
+    "timeLabel": "Mon 28 Dec, 09:00",
+    "until": 1798448400
+   }
+  ],
+  "openIds": [
+   "01MATHQZ4CG5Q8RPBS68XVAMH2"
+  ],
+  "read": [
+   {
+    "addressLines": [
+     {
+      "label": "From",
+      "people": [
+       "Anna Ferri \u003canna@kiko.example\u003e"
+      ]
+     },
+     {
+      "label": "To",
+      "people": [
+       "Lorenzo \u003chello@studio.example\u003e"
+      ]
+     }
+    ],
+    "alwaysLoadImagesFromSender": false,
+    "attachmentNames": [],
+    "bodyHtml": "\u003cdiv style=\"white-space: pre-wrap; word-wrap: break-word\"\u003eThanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\nAnna\u003c/div\u003e",
+    "brandLogo": null,
+    "bundle": null,
+    "canUnsubscribe": false,
+    "dateLabel": "Wednesday 23 December 2026, 09:01",
+    "hasRemoteImages": false,
+    "isUnsubscribed": false,
+    "linkedPassages": [],
+    "meeting": null,
+    "messageId": "01MATHQZ4CG5Q8RPBS68XVAMH2",
+    "phishingHints": [],
+    "recipients": "Lorenzo",
+    "senderAddress": "anna@kiko.example",
+    "senderIsVerified": false,
+    "senderName": "Anna Ferri"
+   }
+  ],
+  "replySenders": {
+   "below": "\nLorenzo\n\nOn Wednesday 23 December 2026, 09:01, Anna Ferri wrote:\n\u003e Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\u003e \n\u003e Anna\n",
+   "senderAddressId": "demo-work",
+   "senderChoices": [
+    {
+     "label": "Lorenzo \u003chello@studio.example\u003e",
+     "senderAddressId": "demo-work"
+    },
+    {
+     "label": "Lorenzo \u003clorenzo@example.com\u003e",
+     "senderAddressId": "demo-personal"
+    }
+   ]
+  },
+  "screen": {
+   "accountColor": "#2F6BFF",
+   "accountId": "demo-work",
+   "accountName": "Studio",
+   "conversationId": "01MATHQZ4CG5Q8RPBS68XVAMH1",
+   "isInInbox": true,
+   "isUnread": false,
+   "issuesToLink": [
+    {
+     "detail": "Review requested on GitHub · kiko-shop#234",
+     "id": "01MATHQZ4EDW59Y35D1S43ZFZ3",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Faster checkout on Safari"
+    },
+    {
+     "detail": "GitHub issue · kiko-shop#231",
+     "id": "01MATHQZ4EDW59Y35D1S43ZFZ4",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Safari: payment page stays blank"
+    },
+    {
+     "detail": "GitHub issue · kiko-shop#228",
+     "id": "01MATHQZ4EDW59Y35D1S43ZFZ5",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Import B2B price lists from CSV"
+    },
+    {
+     "detail": "Linear issue · ENG-219",
+     "id": "01MATHQZ4EDW59Y35D1S43ZFZ7",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Launch checklist for January"
+    },
+    {
+     "detail": "Todoist task · Personal",
+     "id": "01MATHQZ4EDW59Y35D1S43ZFZ9",
+     "isDone": false,
+     "isDue": false,
+     "kind": "issue",
+     "title": "Pay the gym membership"
+    }
+   ],
+   "linked": [],
+   "messages": [
+    {
+     "addresses": [
+      "hello@studio.example",
+      "anna@kiko.example"
+     ],
+     "attachmentNames": [],
+     "dateLabel": "Monday 21 December 2026, 20:01",
+     "isShown": false,
+     "isUnread": false,
+     "messageId": "01MATHQZ4CG5Q8RPBS68XVAMH0",
+     "preview": "Hi Anna, attached the quote for phase 2: catalogue, search and the B2B area. Timeline is 6 weeks. Lorenzo",
+     "receivedAt": 1797883260,
+     "recipients": "Anna Ferri",
+     "senderAddress": "hello@studio.example",
+     "senderName": "Me",
+     "timeLabel": "Mon"
+    },
+    {
+     "addresses": [
+      "anna@kiko.example",
+      "hello@studio.example"
+     ],
+     "attachmentNames": [],
+     "dateLabel": "Wednesday 23 December 2026, 09:01",
+     "isShown": true,
+     "isUnread": false,
+     "messageId": "01MATHQZ4CG5Q8RPBS68XVAMH2",
+     "preview": "Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it? Anna",
+     "receivedAt": 1798016460,
+     "recipients": "Lorenzo",
+     "senderAddress": "anna@kiko.example",
+     "senderName": "Anna Ferri",
+     "timeLabel": "09:01"
+    }
+   ],
+   "outgoing": [],
+   "shownMessage": {
+    "addressLines": [
+     {
+      "label": "From",
+      "people": [
+       "Anna Ferri \u003canna@kiko.example\u003e"
+      ]
+     },
+     {
+      "label": "To",
+      "people": [
+       "Lorenzo \u003chello@studio.example\u003e"
+      ]
+     }
+    ],
+    "alwaysLoadImagesFromSender": false,
+    "attachmentNames": [],
+    "bodyHtml": "\u003cdiv style=\"white-space: pre-wrap; word-wrap: break-word\"\u003eThanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\nAnna\u003c/div\u003e",
+    "brandLogo": null,
+    "bundle": null,
+    "canUnsubscribe": false,
+    "dateLabel": "Wednesday 23 December 2026, 09:01",
+    "hasRemoteImages": false,
+    "isUnsubscribed": false,
+    "linkedPassages": [],
+    "meeting": null,
+    "messageId": "01MATHQZ4CG5Q8RPBS68XVAMH2",
+    "phishingHints": [],
+    "recipients": "Lorenzo",
+    "senderAddress": "anna@kiko.example",
+    "senderIsVerified": false,
+    "senderName": "Anna Ferri"
+   },
+   "subject": "Website quote, phase 2",
+   "suggestedReply": null
+  },
+  "suggestions": [],
+  "typedLaterChoices": [
+   {
+    "name": "Later today",
+    "timeLabel": "Today, 18:00",
+    "until": 1798048800
+   },
+   {
+    "name": "Tomorrow",
+    "timeLabel": "Tomorrow, 09:00",
+    "until": 1798102800
+   },
+   {
+    "name": "This weekend",
+    "timeLabel": "Sat 26 Dec, 09:00",
+    "until": 1798275600
+   },
+   {
+    "name": "Next week",
+    "timeLabel": "Mon 28 Dec, 09:00",
+    "until": 1798448400
+   }
+  ],
+  "withAddresses": []
+ },
  "filters": {
   "accountId": null,
   "bundle": null,

@@ -1,0 +1,259 @@
+/// Settings: accounts, connections, Claude Code and Codex, mail, new senders, and last how Scritto looks.
+namespace screens
+
+/// What Settings and the pages behind it show.
+pub struct SettingsPages {
+    pub screen: core.SettingsScreen
+    pub connections: core.ConnectionsScreen
+    pub ai_apps: AiAppsScreen
+    pub rules: Vec<core.RuleRow>
+    pub sender_accounts: Vec<core.AccountSenderAddresses>
+    /// What is being written for each sender address, account after account.
+    pub addresses: Vec<AddressForm> = []
+    /// A new address for each account.
+    pub new_addresses: Vec<ui.TextField> = []
+    /// The part of the email that a new rule looks at, and what it does, by their place in `core.RULE_FIELDS` and `core.RULE_ACTIONS`.
+    pub rule_field: u64 = 0
+    pub rule_action: u64 = 0
+    /// The connection or the service whose token is asked for.
+    pub token_for: str = ""
+    /// The coding agents whose setup command shows.
+    pub shown_commands: Vec<str> = []
+    /// The setup command that was copied last, and when, in milliseconds. Until it is in the clipboard that is 0.
+    pub copied_command: str = ""
+    copied_at: u64 = 0
+    /// What the test of the notifications gave.
+    pub notification_test: str = ""
+}
+
+pub enum SettingsMsg {
+    Switch { setting: str, is_on: bool }, ChooseTheme(Theme), ChooseAppearance(str), ChooseAppIcon(str), TestNotifications
+    PauseSyncing { account_id: str, is_paused: bool }, SetNotifications { account_id: str, is_on: bool }, OpenArchivedMail(str), ExportMbox(str)
+    ArchiveAccount(str), RemoveAccount(str), SignInAgain(str)
+    Unblock(str), ChooseRuleField(u64), ChooseRuleAction(u64), AddRule, RemoveRule(str)
+    InSignature(u8, richtextview.Act), SaveAddress(u8), RemoveAddress(str), AddAddress(str)
+    SyncConnection(str), Reconnect(str), ForgetJiraSteps, Disconnect(str), AskForToken(str), SignInToService(str), Connect(str)
+    ShowCommand(str), CopyCommand(str), AddToApp(str), SameForEveryAccount(bool), Allow { account_id: str, permission: str, is_allowed: bool }, UndoActivity(str), DisconnectAiApps
+}
+
+/// Changes what the window can change by itself. The rest waits for the core.
+fn SettingsPages.on(mut p: SettingsPages, move msg: SettingsMsg) {
+    match move msg {
+        .Switch { setting, is_on } => {
+            for choice in mut p.screen.switches { if choice.setting == setting { choice.is_on = is_on } }
+            if setting == "mcp" { p.ai_apps.is_on = is_on }
+            if setting == "ai_read_plans" { p.ai_apps.can_read_todos_and_notes = is_on }
+        }
+        .ChooseAppIcon(name) => p.screen.app_icon = name.clone()
+        .ChooseRuleField(ix) => p.rule_field = ix
+        .ChooseRuleAction(ix) => p.rule_action = ix
+        .InSignature(ix, act) => p.addresses[ix.to_u64()].signature.hear(act.clone())
+        .AskForToken(id) => p.token_for = id.clone()
+        .ShowCommand(app) => if p.shown_commands.contains(app) { p.shown_commands.retain { shown => shown != app } } else { p.shown_commands.push(app.clone()) }
+        .CopyCommand(command) => {
+            p.copied_command = command.clone()
+            p.copied_at = 0
+        }
+        .SameForEveryAccount(is_same) => p.ai_apps.same_for_every_account = is_same
+        .Allow { account_id, permission, is_allowed } => for account in mut p.ai_apps.accounts {
+            if account.account_id == account_id || p.ai_apps.same_for_every_account { account.allow(permission, is_allowed) }
+        }
+        _ => {}
+    }
+}
+
+fn SettingsPages.switch_named(p: SettingsPages, setting: str) -> core.SettingSwitch {
+    for choice in p.screen.switches { if choice.setting == setting { return choice.clone() } }
+    core.SettingSwitch { setting: setting.clone(), ..core.SettingSwitch.default() }
+}
+
+/// Shows the theme and the light or dark look that are chosen. `is_dark_outside` is what the computer has.
+fn State.choose_look(mut s: State, theme: Theme, appearance: str) {
+    s.settings.screen.theme = theme.id()
+    s.settings.screen.appearance = appearance.clone()
+    s.look.theme = theme
+    s.look.colors = palette_of(theme, appearance == "dark" || appearance == "auto" && s.is_dark_outside)
+    // Texts being written keep the colors they were opened with.
+    s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default())
+    s.todo.open = .None
+    s.calendar.open = .None
+}
+
+/// A page behind Settings: its title, and what it holds in the middle.
+@inline
+fn settings_page(mut v: ui.View<Msg>, s: State, title: str, inside: |mut ui.View<Msg>| -> ()) {
+    v.col("settings", ui.Box { h: .Fill }) { mut v =>
+        page_header(mut v, s, title, "") { mut _v => }
+        v.scroll("scroll", ui.Box { h: .Fill }) { mut v => column(mut v, "middle", 24.0, 40.0) { mut v => inside(mut v) } }
+    }
+}
+
+/// What a page behind Settings is for, above its cards.
+fn page_intro(mut v: ui.View<Msg>, c: Palette, text: str) {
+    v.col("intro", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 0.0, bottom: 4.0 } }) { mut v =>
+        let width = column_width(mut v) - 8.0
+        spaced_lines(mut v, "text", text, Ink { size: 13.5, color: c.muted_foreground }, 13.5 * 1.5, width)
+    }
+}
+
+/// A row of a card in Settings. A line goes above all but the first.
+@inline
+fn setting_row(mut v: ui.View<Msg>, c: Palette, key: str, is_first: bool, inside: |mut ui.View<Msg>| -> ()) {
+    if !is_first { line(mut v, "line above $key", c.border) }
+    v.row(key, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v => inside(mut v) }
+}
+
+fn name_and_detail(mut v: ui.View<Msg>, c: Palette, name: str, detail: str) {
+    v.col("name and detail", ui.Box { gap: 1.0 }) { mut v =>
+        words_filling(mut v, "name", name, Ink { size: 13.5, color: c.foreground, face: MEDIUM })
+        if detail != "" { paragraph(mut v, "detail", detail, Ink { size: 12.5, color: c.muted_foreground }) }
+    }
+}
+
+fn switch_row(mut v: ui.View<Msg>, c: Palette, choice: core.SettingSwitch, is_first: bool) {
+    setting_row(mut v, c, choice.setting, is_first) { mut v =>
+        name_and_detail(mut v, c, choice.name, choice.detail)
+        setting_switch(mut v, c, choice.name, choice.is_on, .InSettings(.Switch { setting: choice.setting.clone(), is_on: !choice.is_on }))
+    }
+}
+
+/// A row that a press opens something with. `badge` is in front of its name and `summary` at its end.
+@inline
+fn choice_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, summary: str, is_first: bool, move msg: Msg, badge: |mut ui.View<Msg>| -> ()) {
+    let c = look.colors
+    if !is_first { line(mut v, "line above $name", c.border) }
+    let style = v.style(row_style(c.card, c.hover, 0.0))
+    v.row(name, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
+        badge(mut v)
+        name_and_detail(mut v, c, name, detail)
+        if summary != "" { words(mut v, "summary", summary, Ink { size: 12.5, color: c.muted_foreground }) }
+        icon(mut v, look, "next", "next", 14.0, c.faint)
+    }
+    v.on_click(move msg)
+    v.describe_click_label(if summary == "" { name } else { "$name, $summary" })
+}
+
+/// A row that opens a page of its own, with what it holds on the right.
+fn page_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, summary: str, page: Page, is_first: bool = false) {
+    choice_row(mut v, look, name, detail, summary, is_first, .GoTo(page)) { mut _v => }
+}
+
+/// "1 domain, 2 senders", or "None".
+fn blocked_summary(blocked: [str]) -> str {
+    let domains: u64 = 0
+    for address in blocked { if address.starts_with("@") { domains += 1 } }
+    let parts: Vec<str> = []
+    if domains > 0 { parts.push(counted(domains, "domain")) }
+    if blocked.len() > domains { parts.push(counted(blocked.len() - domains, "sender")) }
+    if parts.is_empty() { "None" } else { std.text.join(parts, ", ") }
+}
+
+/// "Claude Code: last used 11:26 · Codex: not set up yet".
+fn ai_apps_summary(apps: [AiAppRow]) -> str {
+    std.text.join(["${app.name}: ${if app.detail == "" { "" } else { "${app.detail[0..1].lower()}${app.detail[1..app.detail.len()]}" }}" for app in apps], " · ")
+}
+
+fn settings(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let p = s.settings
+    settings_page(mut v, s, "Settings") { mut v =>
+        page_intro(mut v, c, "Mail, to-dos, calendar and notes all live on this computer. Nothing here needs an internet connection.")
+        section_label(mut v, look, "Accounts")
+        card(mut v, look, "accounts", CARD_RADIUS) { mut v =>
+            for i in 0..s.sidebar.accounts.len() { account_row(mut v, s, i) }
+            setting_row(mut v, c, "add account", false) { mut v => button(mut v, look, "add", "Add account", ButtonParts { icon: "add" }, .GoTo(.AddAccount)) }
+        }
+        section_label(mut v, look, "Connections", "", "Imports become to-dos")
+        card(mut v, look, "connections", CARD_RADIUS) { mut v =>
+            let connected = p.connections.connected
+            for i in 0..connected.len() {
+                let has_problem = connected[i].sync_problem != ""
+                page_row(mut v, look, connected[i].name, if has_problem { connected[i].sync_problem } else { connected[i].detail }, if has_problem { "Needs a look" } else { "Connected" }, .Connections, i == 0)
+            }
+            page_row(mut v, look, if connected.is_empty() { "GitHub, Jira, Linear and Todoist" } else { "Add a connection" }, "Bring in issues and tasks assigned to you", "", .Connections, connected.is_empty())
+        }
+        section_label(mut v, look, "Claude Code and Codex")
+        card(mut v, look, "ai apps", CARD_RADIUS) { mut v =>
+            page_row(mut v, look, "Draft replies with your coding agent", ai_apps_summary(p.ai_apps.apps), if p.ai_apps.is_on { "On" } else { "Off" }, .ClaudeCodeAndCodex, true)
+            switch_row(mut v, c, p.switch_named("find_meetings_in_mail"), false)
+            switch_row(mut v, c, p.switch_named("meeting_notes_on_join"), false)
+            setting_row(mut v, c, "bundles", false) { mut v =>
+                name_and_detail(mut v, c, "Newsletters and notifications", "Sorted into bundles by a small model that runs on this computer, in most languages")
+                words(mut v, "status", p.screen.bundle_model_status, Ink { size: 12.5, color: c.muted_foreground })
+            }
+        }
+        section_label(mut v, look, "Mail")
+        card(mut v, look, "mail", CARD_RADIUS) { mut v =>
+            switch_row(mut v, c, p.switch_named("notifications"), true)
+            notification_test_row(mut v, look, p.notification_test)
+            page_row(mut v, look, "Sender addresses and signatures", "The addresses you write from, each with its own signature", "", .SenderAddresses)
+            page_row(mut v, look, "Rules", "", counted(p.screen.rule_count.to_u64(), "rule"), .Rules)
+        }
+        section_label(mut v, look, "New senders")
+        card(mut v, look, "new senders", CARD_RADIUS) { mut v =>
+            switch_row(mut v, c, p.switch_named("hold_new_senders"), true)
+            page_row(mut v, look, "Blocked", "", blocked_summary(p.screen.blocked_senders), .BlockedSenders)
+        }
+        section_label(mut v, look, "Appearance")
+        card(mut v, look, "appearance", CARD_RADIUS) { mut v => appearance(mut v, look, p.screen) }
+    }
+}
+
+fn notification_test_row(mut v: ui.View<Msg>, look: Look, answer: str) {
+    let c = look.colors
+    setting_row(mut v, c, "notification test", false) { mut v =>
+        v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+            words_filling(mut v, "name", "Test notifications", Ink { size: 13.5, color: c.foreground })
+            paragraph(mut v, "detail", if answer == "" { "Sends one now, to see that macOS shows them" } else { answer }, Ink { size: 12.5, color: c.muted_foreground })
+        }
+        if answer.starts_with("macOS") {
+            button(mut v, look, "open", "Open System Settings", ButtonParts { look: .Quiet }, .OpenAddress("x-apple.systempreferences:com.apple.Notifications-Settings.extension"))
+        }
+        button(mut v, look, "send", "Send", ButtonParts {}, .InSettings(.TestNotifications))
+    }
+}
+
+/// An account and what it is doing. Its menu signs in to it again, pauses it, turns its notifications on or off, archives
+/// it or removes it with its mail. Once archived, it opens its mail or exports it as an mbox file.
+fn account_row(mut v: ui.View<Msg>, s: State, ix: u64) {
+    let look = s.look
+    let c = look.colors
+    let account = s.sidebar.accounts[ix]
+    let id = account.account_id
+    line(mut v, "line above $id", c.border)
+    v.row(id, ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
+        v.row("color", ui.Box { w: .Hug, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => dot(mut v, "dot", 8.0, color_from(account.color)) }
+        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+            let status = joined(account.name, account.sync_status)
+            words_filling(mut v, "address", account.email_address, Ink { size: 13.5, color: c.foreground, face: MEDIUM })
+            lines_up_to(mut v, "status", if account.notifications_off && !account.is_archived { "$status · Notifications off" } else { status }
+                Ink { size: 12.5, color: if account.has_sync_problem { c.destructive } else { c.muted_foreground } }, 2.0)
+        }
+        if account.has_sync_problem && account.sign_in != "" { button(mut v, look, "sign in", "Sign in again", ButtonParts {}, .OpenDialog(.SignInAgain(ix))) }
+        if account.is_paused { button(mut v, look, "resume", "Resume", ButtonParts { name: "Resume syncing" }, .InSettings(.PauseSyncing { account_id: id.clone(), is_paused: false })) }
+        let is_open = s.menu == .Account(ix)
+        v.row("more", ui.Box { w: .Hug }) { mut v =>
+            button(mut v, look, "button", "More for ${account.email_address}", ButtonParts { look: .Quiet, icon: "more", hides_label: true, is_open }, .OpenMenu(.Account(ix)))
+            if is_open { account_menu(mut v, look, account, ix) }
+        }
+    }
+}
+
+fn account_menu(mut v: ui.View<Msg>, look: Look, account: SidebarAccount, ix: u64) {
+    let id = account.account_id
+    menu(mut v, look, "menu", MenuPlace { width: 220.0, down: 32.0, is_to_left: true }) { mut v =>
+        if account.sign_in != "" {
+            menu_row(mut v, look, "Sign in again…", "", .OpenDialog(.SignInAgain(ix)))
+            if !account.is_archived { menu_row(mut v, look, if account.is_paused { "Resume syncing" } else { "Pause syncing" }, "", .InSettings(.PauseSyncing { account_id: id.clone(), is_paused: !account.is_paused })) }
+        }
+        if account.is_archived {
+            menu_row(mut v, look, "Open its mail", "", .InSettings(.OpenArchivedMail(id.clone())))
+            menu_row(mut v, look, "Export as mbox", "", .InSettings(.ExportMbox(id.clone())))
+        } else {
+            menu_row(mut v, look, if account.notifications_off { "Turn on notifications" } else { "Turn off notifications" }, "", .InSettings(.SetNotifications { account_id: id.clone(), is_on: account.notifications_off }))
+            menu_row(mut v, look, "Archive this account…", "", .OpenDialog(.ArchiveAccount(ix)))
+        }
+        menu_row(mut v, look, "Remove this account…", "", .OpenDialog(.RemoveAccount(ix)))
+    }
+}

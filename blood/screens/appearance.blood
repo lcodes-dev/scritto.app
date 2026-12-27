@@ -1,0 +1,116 @@
+/// The last card of Settings: the theme, light or dark, and the app's icon.
+namespace screens
+
+/// A theme's name, what it is like, and the colors of its page, its buttons and its sidebar in the small picture of it.
+struct ThemeCard { theme: Theme, name: str, detail: str, page: u32, accent: u32, sidebar: u32 }
+
+fn theme_cards() -> Vec<ThemeCard> {
+    [
+        ThemeCard { theme: .Paper, name: "Paper", detail: "Warm off-white, like a good notebook", page: 0xFFFDF9, accent: 0x201D19, sidebar: 0xF3EEE6 }
+        ThemeCard { theme: .Night, name: "Night", detail: "Soft charcoal, always dark", page: 0x151412, accent: 0xF0A868, sidebar: 0x191715 }
+        ThemeCard { theme: .Sage, name: "Sage", detail: "Green and calm, easy on the eyes", page: 0xF8FAF5, accent: 0x2E6B45, sidebar: 0xE7EEE2 }
+        ThemeCard { theme: .Harbour, name: "Harbour", detail: "Crisp blue, for a tidy morning", page: 0xF7F9FD, accent: 0x2F49B8, sidebar: 0xE6ECF6 }
+        ThemeCard { theme: .Clay, name: "Clay", detail: "Terracotta warmth, sunny all day", page: 0xFEF8F3, accent: 0xC4532C, sidebar: 0xF6E6DA }
+        ThemeCard { theme: .Lilac, name: "Lilac", detail: "A soft violet with a bit of character", page: 0xFBF8FD, accent: 0x6D45D9, sidebar: 0xEEE6F4 }
+    ]
+}
+
+/// The name the settings keep a theme under.
+pub fn Theme.id(theme: Theme) -> str {
+    for shown in theme_cards() { if shown.theme == theme { return shown.name.lower() } }
+    "paper"
+}
+
+pub fn Theme.named(id: str) -> Theme {
+    for shown in theme_cards() { if shown.name.lower() == id { return shown.theme } }
+    .Paper
+}
+
+/// The app icons to choose from: what the settings call them, and their names.
+const APP_ICONS: [(str, str); 4] = [("theme", "Your theme"), ("paper", "Paper"), ("plum", "Plum"), ("green", "Green")]
+
+fn appearance(mut v: ui.View<Msg>, look: Look, screen: core.SettingsScreen) {
+    let c = look.colors
+    let cards = theme_cards()
+    let room = column_width(mut v) - 30.0
+    v.col("themes", ui.Box { pad: ui.Insets.all(14.0) }) { mut v =>
+        cards_across(mut v, "cards", cards.len(), room, 220.0, 10.0) { mut v, i, width => theme_card(mut v, c, cards[i], width, screen.theme == cards[i].name.lower()) }
+    }
+    setting_row(mut v, c, "light or dark", false) { mut v =>
+        name_and_detail(mut v, c, "Light or dark", "Match system follows your computer")
+        let track = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
+        v.row("choices", ui.Box { w: .Hug, pad: ui.Insets.all(2.0), style: track }) { mut v =>
+            for (id, name) in [("light", "Light"), ("dark", "Dark"), ("auto", "Match system")] {
+                let is_chosen = screen.appearance == id
+                let style = v.style(if is_chosen { ui.Style { bg: .Some(c.card), radius: 6.0, shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08 } } else { row_style(c.muted, c.hover, 6.0) })
+                v.row(id, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
+                    words(mut v, "name", name, Ink { size: 12.5, color: c.foreground, face: if is_chosen { SEMIBOLD } else { REGULAR } })
+                }
+                v.on_click(.InSettings(.ChooseAppearance(id.clone())))
+                v.describe_click_label("$name appearance")
+            }
+        }
+    }
+    setting_row(mut v, c, "app icon", false) { mut v =>
+        name_and_detail(mut v, c, "App icon", "In the Dock or your app list. Your theme changes with the theme and with light or dark")
+        for (id, name) in APP_ICONS {
+            let style = v.style(ui.Style { border: .Some(if screen.app_icon == id { c.primary } else { ui.Color.clear() }), border_w: 2.0, ..row_style(c.card, c.hover, 12.0) })
+            v.col(id, ui.Box { w: .Hug, gap: 3.0, align: .Center, pad: ui.Insets.xy(8.0, 6.0), style }) { mut v =>
+                app_picture(mut v, look, "picture", id, 40.0)
+                words(mut v, "name", name, Ink { size: 11.5, color: c.muted_foreground })
+            }
+            v.on_click(.InSettings(.ChooseAppIcon(id.clone())))
+            v.describe_click_label("$name app icon")
+        }
+    }
+}
+
+/// Where `Look.logos` has an app icon. Each theme has its own.
+fn app_icon_key(name: str, look: Look) -> str { if name == "theme" { "app icon ${look.theme} ${look.colors.is_dark}" } else { "app icon $name" } }
+
+fn app_picture(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32) {
+    let place = ui.Size { w: size, h: size }
+    if look.logos.get_view_str(app_icon_key(name, look)) is .Some(picture) && !picture.is_none() {
+        // The drawing's own round corners, which svg leaves out.
+        let round = v.style(ui.Style { radius: size * 184.0 / 824.0 })
+        v.image_styled(key, place, picture, round)
+    } else { v.spacer(key, .Fixed { pt: size }, .Fixed { pt: size }) }
+}
+
+/// A theme to choose, with a small picture of it.
+fn theme_card(mut v: ui.View<Msg>, c: Palette, shown: ThemeCard, width: f32, is_chosen: bool) {
+    let page = ui.Color.from_rgb(shown.page, 1.0)
+    let sidebar = ui.Color.from_rgb(shown.sidebar, 1.0)
+    let grey = ui.Color.srgb(140, 140, 140, 0.33)
+    let style = v.style(ui.Style { border: .Some(if is_chosen { c.primary } else { c.border }), border_w: if is_chosen { 2.0 } else { 1.0 }, ..row_style(c.card, c.hover, 12.0) })
+    let picture = v.style(ui.Style { bg: .Some(page), border: .Some(c.border), border_w: 1.0, radius: 8.0, clip_children: true })
+    let side = v.style(ui.Style { bg: .Some(sidebar) })
+    let inside = width - 20.0
+    v.col(shown.name, ui.Box { w: .Fixed { pt: width }, gap: 8.0, pad: ui.Insets.all(9.0), style }) { mut v =>
+        v.row("picture", ui.Box { h: .Fixed { pt: 58.0 }, pad: ui.Insets.all(1.0), style: picture }) { mut v =>
+            v.col("sidebar", ui.Box { w: .Fixed { pt: inside * 0.34 }, h: .Fill, gap: 4.0, pad: ui.Insets.all(6.0), style: side }) { mut v =>
+                let room = inside * 0.34 - 12.0
+                bar(mut v, "chosen", room * 0.8, 6.0, ui.Color.from_rgb(shown.accent, 1.0))
+                bar(mut v, "second", room * 0.6, 6.0, tint(sidebar, grey))
+                bar(mut v, "third", room * 0.75, 6.0, tint(sidebar, grey))
+            }
+            v.col("page", ui.Box { gap: 4.0, pad: ui.Insets.all(8.0) }) { mut v =>
+                let room = inside * 0.66 - 16.0
+                bar(mut v, "title", room * 0.5, 8.0, tint(page, grey.with_alpha(0.53)))
+                bar(mut v, "first", room * 0.8, 6.0, tint(page, grey))
+                bar(mut v, "second", room * 0.66, 6.0, tint(page, grey))
+            }
+        }
+        v.col("words", ui.Box { gap: 1.0, pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
+            words_filling(mut v, "name", shown.name, Ink { size: 13.0, color: c.foreground, face: SEMIBOLD })
+            words_filling(mut v, "detail", shown.detail, Ink { size: 11.5, color: c.muted_foreground })
+        }
+    }
+    v.on_click(.InSettings(.ChooseTheme(shown.theme)))
+    v.describe_click_label("${shown.name} theme")
+}
+
+fn bar(mut v: ui.View<Msg>, key: str, w: f32, h: f32, color: ui.Color) {
+    let style = v.style(ui.Style { bg: .Some(color), radius: h / 2.0 })
+    v.rect(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style })
+}

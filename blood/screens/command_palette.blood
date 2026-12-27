@@ -1,0 +1,333 @@
+/// ⌘K, over the whole window: quick capture and search. Typed words become a to-do, an event or a note ("call Anna
+/// tomorrow 10"), and find mail, to-dos and notes; the app's commands show below them.
+namespace screens
+
+/// What typed words can become.
+@derive(Copy, Eq, Show)
+pub enum CaptureKind { Todo, Event, Note }
+
+const CAPTURE_KINDS: [(CaptureKind, str, str); 3] = [(.Todo, "To-do", "todo"), (.Event, "Event", "calendar"), (.Note, "Note", "note")]
+
+/// The rows that don't close the palette, by their ids.
+const CAPTURE_ROW: str = "capture"
+const MORE_MAIL_ROW: str = "mail-see-more"
+
+const PALETTE_WIDTH: f32 = 660.0
+/// The field at its top and the keys at its bottom, with its border.
+const PALETTE_BARS: f32 = 98.0
+const PALETTE_LIST: f32 = 480.0
+
+pub enum PaletteMsg { Close, Typed(ui.FieldChange), Step { is_down: bool }, NextKind, ChooseKind(u64), Run(str), RunChosen, Add { opens: bool } }
+
+pub struct CommandPalette {
+    is_open: bool = false
+    typed: ui.TextField = ui.TextField {}
+    /// What the typed words mean and what they find, read once typing pauses.
+    pub found: core.QuickCapture
+    pub more_mail: Vec<core.InboxRow> = []
+    /// Which of `CAPTURE_KINDS` the typed words become.
+    kind: u64 = 0
+    /// The row that Enter runs. The first one when it isn't shown.
+    chosen: str = ""
+    /// Whether the list has to scroll to the chosen row.
+    has_stepped: bool = false
+}
+
+/// A row: a command, something found, or what the typed words would add.
+struct PaletteRow { id: str, label: str, does: Msg, group: str, keywords: str = "", keys: str = "", detail: str = "", icon: str = "", person: str = "" }
+
+fn palette_id(inside: [str]) -> ui.Id {
+    let id = id_of(["window", "palette place", "palette"])
+    for key in inside { id = id.child(key) }
+    id
+}
+
+fn State.open_palette(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    s.palette.is_open = true
+    s.menu = .None
+    cmds.focus(palette_id(["search", "typed"]))
+}
+
+fn CommandPalette.close(mut p: CommandPalette) {
+    p.is_open = false
+    p.typed = ui.TextField {}
+    p.more_mail = []
+    p.kind = 0
+    p.chosen = ""
+}
+
+/// Changes the palette. Returns what the chosen row does.
+fn State.in_palette(mut s: State, move msg: PaletteMsg) -> Option<Msg> {
+    match move msg {
+        .Close => s.palette.close()
+        .Add { opens } => {
+            if s.palette.found.title == "" || s.palette.typed.value.trim() == "" { return .None }
+            let does: Msg = .Act(.AddTyped { typed: s.palette.typed.value.clone(), kind: CAPTURE_KINDS[s.palette.kind].0, opens })
+            s.palette.close()
+            return .Some(move does)
+        }
+        .Typed(change) => {
+            let _ = s.palette.typed.apply_change(change)
+            s.palette.chosen = ""
+        }
+        .Step { is_down } => {
+            let rows = palette_rows(s)
+            let count = rows.len()
+            if count == 0 { return .None }
+            let at = chosen_row(s.palette, rows)
+            s.palette.chosen = rows[(at + if is_down { 1 } else { count - 1 }) % count].id.clone()
+            s.palette.has_stepped = true
+        }
+        .NextKind => {
+            let rows = palette_rows(s)
+            if rows.len() > 0 && rows[chosen_row(s.palette, rows)].id == CAPTURE_ROW { s.palette.kind = (s.palette.kind + 1) % CAPTURE_KINDS.len() }
+        }
+        .ChooseKind(kind) => s.palette.kind = kind
+        .RunChosen => {
+            let rows = palette_rows(s)
+            if rows.len() > 0 { return s.run_row(rows[chosen_row(s.palette, rows)]) }
+        }
+        .Run(id) => for row in palette_rows(s) { if row.id == id { return s.run_row(row) } }
+    }
+    .None
+}
+
+fn State.run_row(mut s: State, row: PaletteRow) -> Option<Msg> {
+    if row.id != CAPTURE_ROW && row.id != MORE_MAIL_ROW { s.palette.close() }
+    .Some(row.does.clone())
+}
+
+fn chosen_row(p: CommandPalette, rows: [PaletteRow]) -> u64 {
+    for i in 0..rows.len() { if rows[i].id == p.chosen { return i } }
+    0
+}
+
+fn palette_rows(s: State) -> Vec<PaletteRow> {
+    let words = s.palette.typed.value.trim().lower()
+    if words == "" { return palette_commands(s) }
+    let found = s.palette.found
+    let rows: Vec<PaletteRow> = []
+    if found.title != "" { rows.push(PaletteRow { id: CAPTURE_ROW, label: found.title.clone(), does: .InPalette(.Add { opens: false }), group: "" }) }
+    add_found(mut rows, found, s.palette.more_mail)
+    for command in palette_commands(s) {
+        if command.label.lower().contains(words) || command.keywords.contains(words) { rows.push(PaletteRow { group: "Commands", ..command.clone() }) }
+    }
+    rows
+}
+
+/// The mail, to-dos and notes that the typed words found.
+fn add_found(mut rows: Vec<PaletteRow>, found: core.QuickCapture, more_mail: [core.InboxRow]) {
+    let mail_group = "Mail  ${found.mail_count}"
+    for list in [found.mail.clone(), more_mail.to_vec()] {
+        for row in list {
+            rows.push(PaletteRow {
+                id: "mail-${row.conversation_id}", label: row.sender_names.clone(), does: .OpenConversation(row.conversation_id.clone()), group: mail_group.clone()
+                detail: joined(row.subject, row.preview), keys: row.time_label.clone(), person: row.sender_names.clone()
+            })
+        }
+    }
+    let hidden = found.mail_count - (found.mail.len() + more_mail.len()).to_i64()
+    if hidden > 0 { rows.push(PaletteRow { id: MORE_MAIL_ROW, label: "See more", does: .Act(.FindMoreMail), group: mail_group.clone(), detail: "$hidden more", icon: "chevronDown" }) }
+    for todo in found.todos {
+        rows.push(PaletteRow { id: "todo-${todo.todo_id}", label: todo.title.clone(), does: .OpenTodo(todo.todo_id.clone()), group: "To-do  ${found.todos.len()}", keys: todo.due_label.clone(), icon: "todo" })
+    }
+    for note in found.notes {
+        rows.push(PaletteRow {
+            id: "note-${note.note_id}", label: note.title.clone(), does: .OpenNote(note.note_id.clone()), group: "Notes  ${found.notes.len()}"
+            detail: note.preview.clone(), keys: note.time_label.clone(), icon: "note"
+        })
+    }
+}
+
+fn palette_commands(s: State) -> Vec<PaletteRow> {
+    let rows: Vec<PaletteRow> = []
+    if s.conversation is .Some(open) { add_conversation_commands(mut rows, open) }
+    let commands: Vec<(str, str, str, str, Msg)> = [
+        ("Go to", "Go to Overview", shortcut_text("1"), "", .GoTo(.Today)), ("Go to", "Go to Inbox", shortcut_text("2"), "", .GoTo(.Inbox))
+        ("Go to", "Go to All mail", "", "", .GoTo(.ArchivedAccount)), ("Go to", "Go to To-do", shortcut_text("3"), "", .GoTo(.Todo))
+        ("Go to", "Go to Calendar", shortcut_text("4"), "", .GoTo(.Calendar)), ("Go to", "Go to Notes", shortcut_text("5"), "", .GoTo(.Notes))
+        ("Go to", "New note", "", "write notes", .StartNote), ("Go to", "Connections", "", "github jira linear todoist import", .GoTo(.Connections))
+        ("Go to", "Go to Later", shortcut_text("6"), "snoozed put off", .GoTo(.Later)), ("Go to", "Add an account", "", "", .GoTo(.AddAccount))
+        ("Go to", "Rules", "", "filter automatic", .GoTo(.Rules)), ("Go to", "Claude Code and Codex", "", "mcp ai codex", .GoTo(.ClaudeCodeAndCodex))
+        ("Go to", "Blocked senders", "", "unblock filter", .GoTo(.BlockedSenders)), ("Go to", "Settings", "", "preferences mcp ai notifications", .GoTo(.Settings))
+        ("Go to", "Sender addresses and signatures", "", "alias signature from", .GoTo(.SenderAddresses)), ("Mail", "New message", "C", "write compose", .WriteEmail)
+        ("Mail", "Undo", shortcut_text("Z"), "", .Undo), ("Plan", "New to-do", "", "task", .GoTo(.Todo)), ("Plan", "New event", "", "meeting calendar", .Act(.AddEventInTheNextHour))
+    ]
+    for (group, label, keys, keywords, does) in commands { rows.push(PaletteRow { id: label.clone(), label: label.clone(), does: does.clone(), group: group.clone(), keywords: keywords.clone(), keys: keys.clone() }) }
+    rows
+}
+
+/// What can be done with the open conversation.
+fn add_conversation_commands(mut rows: Vec<PaletteRow>, open: Conversation) {
+    let screen = open.data.screen
+    let id = screen.conversation_id
+    let message_id = screen.shown_message.message_id
+    let sender = screen.shown_message.sender_address
+    let commands: Vec<(str, str, str, Msg)> = [
+        ("Reply", "R", "", .InConversation(.Reply { message_id: message_id.clone(), to_everyone: false }))
+        ("Reply all", "A", "", .InConversation(.Reply { message_id: message_id.clone(), to_everyone: true }))
+        ("Forward", "F", "", .InConversation(.Forward(message_id.clone())))
+    ]
+    if screen.is_in_inbox {
+        commands.push(("Done (archive)", "E", "", .Act(.ArchiveConversation(id.clone()))))
+        for choice in open.data.later_choices { commands.push(("Later: ${choice.name}", "", "snooze remind", .InConversation(.PutOff(choice.clone())))) }
+    }
+    commands.push(("Mark as unread", "U", "", .InConversation(.MarkUnread)))
+    commands.push(("Move to Trash", "", "", .Act(.MoveToTrash(id.clone()))))
+    commands.push(("Always archive mail from $sender", "", "rule filter", .Act(.AlwaysArchive(sender.clone()))))
+    commands.push(("Block $sender", "", "", .Act(.BlockSender(sender.clone()))))
+    for (label, keys, keywords, does) in commands { rows.push(PaletteRow { id: label.clone(), label: label.clone(), does: does.clone(), group: "This conversation", keywords: keywords.clone(), keys: keys.clone() }) }
+}
+
+fn command_palette(mut v: ui.View<Msg>, s: State) {
+    if !s.palette.is_open { return }
+    let look = s.look
+    let c = look.colors
+    let rows = palette_rows(s)
+    let chosen = chosen_row(s.palette, rows)
+    dimmed_window(mut v, "behind the palette", 0.25, .InPalette(.Close))
+    let style = v.style(ui.Style { clip_children: true, ..floating(c, 16.0) })
+    v.col("palette place", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 72.0, bottom: 0.0 } }) { mut v =>
+        v.col("palette", ui.Box { w: .Fixed { pt: PALETTE_WIDTH }, pad: ui.Insets.all(1.0), style }) { mut v =>
+            v.row("search", ui.Box { h: .Fixed { pt: 55.0 }, gap: 12.0, align: .Center, pad: ui.Insets.xy(20.0, 0.0) }) { mut v =>
+                icon(mut v, look, "icon", "search", 17.0, c.faint)
+                field_input(mut v, look, "typed", "Capture or go to… try “call Anna tomorrow 10”", s.palette.typed, FieldLook { size: 16.0, height: 22.0 }, .Palette)
+                palette_keys(mut v)
+                key_cap(mut v, c, "esc")
+            }
+            line(mut v, "line under the search", c.border)
+            v.scroll("list", ui.Box { max_h: std.num.min(PALETTE_LIST, v.height() * 0.9 - PALETTE_BARS), pad: ui.Insets.all(8.0) }) { mut v =>
+                for i in 0..rows.len() {
+                    let row = rows[i]
+                    if row.group != "" && (i == 0 || rows[i - 1].group != row.group) {
+                        v.row_at("group", i, ui.Box { pad: ui.Insets { left: 12.0, right: 12.0, top: 12.0, bottom: 6.0 } }) { mut v =>
+                            words(mut v, "name", row.group, Ink { size: 12.5, color: c.muted_foreground, face: SEMIBOLD })
+                        }
+                    }
+                    if row.id == CAPTURE_ROW { capture_card(mut v, look, s.palette) } else { palette_row(mut v, look, row, i == chosen) }
+                }
+                if rows.is_empty() { v.col("none", ui.Box { pad: ui.Insets.all(20.0) }) { mut v => paragraph(mut v, "text", "Nothing matches.", Ink { size: 13.0, color: c.muted_foreground, align: .Center }) } }
+            }
+            palette_footer(mut v, c)
+        }
+    }
+}
+
+/// What the keys do while the field has the keyboard.
+fn palette_keys(mut v: ui.View<Msg>) {
+    let keys: Vec<(ui.KeyIn, ui.Mods, PaletteMsg)> = [
+        (.Down, ui.Mods {}, .Step { is_down: true }), (.Up, ui.Mods {}, .Step { is_down: false }), (.Tab, ui.Mods {}, .NextKind), (.Enter, ui.Mods {}, .RunChosen)
+        (.Enter, ui.Mods { cmd: true }, .Add { opens: true }), (.Escape, ui.Mods {}, .Close)
+    ]
+    for (key, mods, does) in keys { v.on_key(key, mods, .InPalette(does.clone())) }
+}
+
+fn palette_row(mut v: ui.View<Msg>, look: Look, row: PaletteRow, is_chosen: bool) {
+    let c = look.colors
+    let base = row_style(c.card, c.hover, RADIUS)
+    let style = v.style(if is_chosen { ui.Style { bg: base.hover_bg, ..base } } else { base })
+    v.row(row.id, ui.Box { h: .Fixed { pt: 40.0 }, gap: 12.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0), style }) { mut v =>
+        if row.person != "" { avatar(mut v, "avatar", row.person, 24.0) }
+        if row.icon != "" { disc(mut v, "mark", 24.0, 6.0, c.muted) { mut v => icon(mut v, look, "icon", row.icon, 14.0, c.muted_foreground) } }
+        words_up_to(mut v, "label", row.label, Ink { size: 14.0, color: c.foreground, face: MEDIUM }, (PALETTE_WIDTH - 42.0) * 0.6)
+        words_filling(mut v, "detail", row.detail, Ink { size: 13.5, color: c.muted_foreground })
+        if row.keys != "" { words(mut v, "keys", row.keys, Ink { size: 12.0, color: c.faint, face: MONO }) }
+    }
+    v.on_click(.InPalette(.Run(row.id.clone())))
+    v.describe_click_label(row.label)
+}
+
+/// What the typed words would add: a to-do, an event or a note, with when it is.
+fn capture_card(mut v: ui.View<Msg>, look: Look, p: CommandPalette) {
+    let c = look.colors
+    let found = p.found
+    let (_, kind, kind_icon) = CAPTURE_KINDS[p.kind]
+    let style = bordered(mut v, tint(c.card, c.muted.with_alpha(0.4)), c.border, 12.0)
+    v.col("capture", ui.Box { pad: ui.Insets.xy(0.0, 4.0) }) { mut v =>
+        v.col("card", ui.Box { gap: 12.0, pad: ui.Insets.all(17.0), style }) { mut v =>
+            v.row("what", ui.Box { gap: 12.0 }) { mut v =>
+                disc(mut v, "mark", 36.0, RADIUS, c.primary_soft) { mut v => icon(mut v, look, "icon", kind_icon, 17.0, c.primary_soft_foreground) }
+                v.col("words", ui.Box { gap: 6.0 }) { mut v =>
+                    paragraph(mut v, "title", core.capitalized(found.title), Ink { size: 16.0, color: c.foreground, face: SEMIBOLD })
+                    if found.when_label != "" {
+                        let tag = bordered(mut v, c.card, c.border, 6.0)
+                        v.row("when", ui.Box { w: .Hug, gap: 6.0, align: .Center, pad: ui.Insets.xy(9.0, 3.0), style: tag }) { mut v =>
+                            icon(mut v, look, "icon", "calendar", 13.0, c.muted_foreground)
+                            words(mut v, "text", found.when_label, Ink { size: 12.5, color: c.foreground })
+                        }
+                    }
+                    if found.calendar_label != "" { words(mut v, "calendar", found.calendar_label, Ink { size: 12.5, color: c.muted_foreground }) }
+                }
+                capture_kinds(mut v, look, p.kind)
+            }
+            line(mut v, "line", c.border)
+            v.row("answers", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                paragraph(mut v, "how", "Keep typing to change it, like “at 15”, “in 3 days” or “next week”", Ink { size: 12.5, color: c.muted_foreground })
+                let box = v.style(ui.Style { hover_bg: .Some(tint(c.card, c.hover)), bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: 6.0 })
+                v.row("open", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(11.0, 0.0), style: box }) { mut v =>
+                    words(mut v, "text", "Add and open", Ink { size: 12.5, color: c.foreground, face: MEDIUM })
+                    key_cap(mut v, c, shortcut_text("Enter"))
+                }
+                v.on_click(.InPalette(.Add { opens: true }))
+                v.describe_click_label("Add and open")
+                let label = "Add ${kind.lower()}"
+                let filled = v.style(ui.Style { bg: .Some(c.primary), hover_opacity: .Some(0.9), radius: 6.0 })
+                v.row("add", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: filled }) { mut v =>
+                    words(mut v, "text", label, Ink { size: 12.5, color: c.primary_foreground, face: SEMIBOLD })
+                }
+                v.on_click(.InPalette(.Add { opens: false }))
+                v.describe_click_label(label)
+            }
+        }
+    }
+}
+
+fn capture_kinds(mut v: ui.View<Msg>, look: Look, chosen: u64) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.muted), radius: RADIUS })
+    v.row("kinds", ui.Box { w: .Hug, pad: ui.Insets.all(2.0), style }) { mut v =>
+        for i in 0..CAPTURE_KINDS.len() {
+            let (_, name, icon_name) = CAPTURE_KINDS[i]
+            let color = if i == chosen { c.foreground } else { c.muted_foreground }
+            let box = v.style(segment_style(c.card, i == chosen))
+            v.row(name, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: box }) { mut v =>
+                icon(mut v, look, "icon", icon_name, 13.0, color)
+                words(mut v, "name", name, Ink { size: 12.5, color, face: if i == chosen { MEDIUM } else { REGULAR } })
+            }
+            v.on_click(.InPalette(.ChooseKind(i)))
+            v.describe_click_label(name)
+        }
+    }
+}
+
+fn palette_footer(mut v: ui.View<Msg>, c: Palette) {
+    line(mut v, "line above the keys", c.border)
+    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.muted.with_alpha(0.4))) })
+    v.row("keys", ui.Box { h: .Fixed { pt: 39.0 }, gap: 16.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0), style }) { mut v =>
+        v.row("where", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            dot(mut v, "dot", 6.0, c.ok)
+            words_filling(mut v, "text", "Searched on this computer", Ink { size: 12.0, color: c.muted_foreground })
+        }
+        for (keys, does) in [("↑↓", "Results"), ("Tab", "Type"), ("↵", "Add"), ("esc", "Close")] {
+            v.row(does, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                key_cap(mut v, c, keys)
+                words(mut v, "text", does, Ink { size: 12.0, color: c.muted_foreground })
+            }
+        }
+    }
+}
+
+/// A key of the keyboard.
+fn key_cap(mut v: ui.View<Msg>, c: Palette, keys: str) {
+    let style = bordered(mut v, c.card, c.border, 4.0)
+    v.row("key $keys", ui.Box { w: .Hug, pad: ui.Insets.xy(7.0, 2.0), style }) { mut v => words(mut v, "text", keys, Ink { size: 11.0, color: c.muted_foreground, face: MONO }) }
+}
+
+/// Scrolls to the row that the arrow keys chose.
+fn State.scroll_to_chosen(mut s: State, mut scene: ui.Scene<Msg>) {
+    if !std.mem.take(mut s.palette.has_stepped) { return }
+    let .Some(list) = scene.rect_of(palette_id(["list"])) else { return }
+    let .Some(row) = scene.rect_of(palette_id(["list", s.palette.chosen.clone()])) else { return }
+    let dy = if row.y < list.y { row.y - list.y } else { std.num.max(row.y + row.h - list.y - list.h, 0.0) }
+    if dy != 0.0 { scene.input_with(mut s, .Wheel { x: list.x + 1.0, y: list.y + 1.0, dy }, draw, on) }
+}

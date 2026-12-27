@@ -5,7 +5,7 @@ namespace core
 
 pub const BUNDLES: [Choice; 2] = [Choice { id: "newsletters", name: "Newsletters" }, Choice { id: "notifications", name: "Notifications" }]
 
-fn bundle_name(bundle: str) -> str { name_of(BUNDLES, bundle) }
+pub fn bundle_name(bundle: str) -> str { name_of(BUNDLES, bundle) }
 
 @derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
