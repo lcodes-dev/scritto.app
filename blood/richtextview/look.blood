@@ -1,0 +1,45 @@
+/// The colours and fonts of an editor.
+namespace richtextview
+
+@derive(Copy)
+pub struct Look {
+    pub sizes: richtext.Sizes
+    pub faces: Faces
+    pub text: ui.Color
+    /// The placeholder, finished tasks and the boxes of open ones.
+    pub muted: ui.Color
+    pub link: ui.Color
+    pub caret: ui.Color
+    pub selection: ui.Color
+    /// The selection while the person is somewhere else.
+    pub resting_selection: ui.Color
+    pub marker: ui.Color
+    pub checkbox: ui.Color
+    pub checkmark: ui.Color
+    pub quote_bar: ui.Color
+    pub quote_text: ui.Color
+    pub highlight: ui.Color
+    pub code_background: ui.Color
+}
+
+/// The faces of the window's font slots. The first four are Regular, Medium, SemiBold and Bold, and then the same
+/// slanted.
+@derive(Copy)
+pub struct Faces { pub text: [u8; 8], pub code: u8 = ui.FACE_MONO }
+
+pub fn Faces.of(f: Faces, font: emailpage.Font) -> u8 {
+    if font.mono { return f.code }
+    let weight: u64 = if font.weight < 450 { 0 } else if font.weight < 550 { 1 } else if font.weight < 650 { 2 } else { 3 }
+    f.text[weight + if font.italic { 4 } else { 0 }]
+}
+
+/// Measures with the window's own text, so that what is measured is what is drawn.
+layer InWindow(sh: view ui.Window, faces: Faces): emailpage.Measure needs { ui.WindowHost } {
+    fn width(text: str, font: emailpage.Font) -> f32 { sh.measure_text(text, font.size, faces.of(font), "") }
+    fn heights(font: emailpage.Font) -> emailpage.FontHeights {
+        match sh.font_metrics(font.size, faces.of(font)) {
+            .Some(m) => emailpage.FontHeights { ascent: m.ascent, descent: m.descent, x_height: font.size * 0.53 }
+            .None => emailpage.FontHeights { ascent: font.size, descent: font.size * 0.3, x_height: font.size * 0.53 }
+        }
+    }
+}

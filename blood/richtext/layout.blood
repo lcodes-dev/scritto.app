@@ -45,12 +45,15 @@ pub fn Sizes.note() -> Sizes {
     s
 }
 
+/// How a heading looks.
+fn Sizes.heading(s: Sizes, level: u8) -> HeadingLook { s.headings[std.num.clamp(level, 1, 6).to_u64() - 1] }
+
 /// The font of a run in a paragraph.
 pub fn Sizes.font(s: Sizes, style: Style, marks: Marks) -> emailpage.Font {
     let size = s.size
     let weight: u16 = 400
     if style.heading > 0 {
-        let look = s.headings[std.num.min(style.heading, 6).to_u64() - 1]
+        let look = s.heading(style.heading)
         size = look.size
         weight = look.weight
     }
@@ -60,6 +63,7 @@ pub fn Sizes.font(s: Sizes, style: Style, marks: Marks) -> emailpage.Font {
 }
 
 /// Part of a line that looks the same.
+@derive(Copy)
 pub struct Piece {
     /// The bytes of the paragraph.
     pub start: u64
@@ -118,6 +122,12 @@ pub struct Layout {
     fonts: Vec<KnownFont> = []
 }
 
+/// Measures part of a text. The copy is because the compiler refuses to lend a view to a layer that borrows.
+priv fn width_of(part: view str, font: emailpage.Font) -> f32 needs { emailpage.Measure } {
+    let text = part.to_owned()
+    emailpage.Measure.width(text, font)
+}
+
 /// A font with the widths measured so far.
 priv struct KnownFont { font: emailpage.Font, heights: emailpage.FontHeights, widths: Map<str, f32> = Map.new() }
 
@@ -131,16 +141,10 @@ priv fn Layout.font_number(mut l: Layout, font: emailpage.Font) -> u64 needs { e
 
 priv fn Layout.word_width(mut l: Layout, font: u64, word: view str) -> f32 needs { emailpage.Measure } {
     if l.fonts[font].widths.lookup(word) is .Some(width) { return width }
-    let width = emailpage.Measure.width(word, l.fonts[font].font)
+    let width = width_of(word, l.fonts[font].font)
     if l.fonts[font].widths.len() > 20_000 { l.fonts[font].widths = Map.new() }
     l.fonts[font].widths.insert(word.to_owned(), width)
     width
-}
-
-/// Forgets what was measured, when the letters themselves changed.
-pub fn Layout.forget(mut l: Layout) {
-    l.fonts.clear()
-    l.blocks.clear()
 }
 
 /// Brings the layout up to date with the text.
@@ -249,7 +253,7 @@ priv fn Layout.lay_out(mut l: Layout, e: Editor, i: u64, around: Around, width: 
     let line_height = s.line
     let below: f32 = 0.0
     if style.heading > 0 {
-        let look = s.headings[std.num.min(style.heading, 6).to_u64() - 1]
+        let look = s.heading(style.heading)
         line_height = look.line
         if !around.first { b.above = look.above }
         below = look.below
@@ -271,7 +275,7 @@ priv fn Layout.lay_out(mut l: Layout, e: Editor, i: u64, around: Around, width: 
         let line = Line { start, end, shown_end: end, y, height: line_height, baseline: 0.0, first_piece: b.pieces.len(), pieces: 0, x: 0.0 }
         // The space or line end that a line stops at isn't shown.
         while line.shown_end > start && end < b.text.len() && b.text.byte(line.shown_end - 1) == ' ' { line.shown_end -= 1 }
-        if end >= 3 && end - 3 >= start && b.text[end - 3..end] == LINE_END { line.shown_end = end - 3 }
+        if end >= start + 3 && b.text.matches_at(end - 3, LINE_END) { line.shown_end = end - 3 }
         let line_width = l.add_pieces(e, p, mut b, start, line.shown_end, room)
         line.pieces = b.pieces.len() - line.first_piece
         let number = l.font_number(base_font)
@@ -387,7 +391,7 @@ priv fn Layout.add_pieces(mut l: Layout, e: Editor, p: Paragraph, mut b: Block, 
             while stop < to && (text.byte(stop - run_start) == '\t') == is_tab && (!is_tab || stop == from) { stop += 1 }
             let picture = p.runs[r].marks.picture
             let width = if picture > 0 { e.picture_size(picture, room).0 } else if is_tab { l.word_width(number, " ") * 4.0 }
-                else { emailpage.Measure.width(text[from - run_start..stop - run_start], font) }
+                else { width_of(text[from - run_start..stop - run_start], font) }
             b.pieces.push(Piece { start: from, end: stop, x, width, run: r, font })
             x += width
             from = stop
@@ -418,7 +422,7 @@ fn Block.x_of(b: Block, line: u64, at: u64) -> f32 needs { emailpage.Measure } {
             continue
         }
         if at <= piece.start { return piece.x }
-        return piece.x + emailpage.Measure.width(b.text[piece.start..at], piece.font)
+        return piece.x + width_of(b.text[piece.start..at], piece.font)
     }
     x
 }
@@ -467,7 +471,7 @@ fn Block.byte_at(b: Block, line: u64, x: f32) -> (u64, bool) needs { emailpage.M
         let left: f32 = 0.0
         while at < piece.end {
             let next = std.num.min(std.text.next_grapheme(b.text, at), piece.end)
-            let right = if next == piece.end { piece.width } else { emailpage.Measure.width(b.text[piece.start..next], piece.font) }
+            let right = if next == piece.end { piece.width } else { width_of(b.text[piece.start..next], piece.font) }
             if x - piece.x < (left + right) / 2.0 { return (at, false) }
             at = next
             left = right
@@ -502,7 +506,7 @@ pub fn Layout.boxes_between(l: Layout, a: Spot, z: Spot) -> Vec<Rect> needs { em
 /// The box of a task, for drawing it and for clicking on it.
 pub fn Layout.task_box(l: Layout, style: Style, i: u64) -> Rect {
     let b = l.blocks[i]
-    let size = if style.heading > 0 { l.sizes.headings[std.num.min(style.heading, 6).to_u64() - 1].size } else { l.sizes.size }
+    let size = if style.heading > 0 { l.sizes.heading(style.heading).size } else { l.sizes.size }
     let level = l.sizes.size * l.sizes.indent
     let side = size * 0.95
     let height = if b.lines.len() > 0 { b.lines[0].height } else { l.sizes.line }

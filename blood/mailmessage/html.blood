@@ -1,0 +1,78 @@
+namespace mailmessage
+
+/// Shows plain text as HTML, with its line breaks.
+pub fn text_to_html(text: str) -> str {
+    let out = "<html><body>"
+    let is_first = true
+    for line in text.replace("\r\n", "\n").split("\n") {
+        if !is_first { out.push("<br/>") }
+        is_first = false
+        out.push(escaped(line))
+    }
+    out.push("</body></html>")
+    out
+}
+
+/// Text with the characters that mean something in HTML written as references.
+pub fn escaped(text: str) -> str {
+    text.replace("&", "&amp;").replace("'", "&#39;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&#34;")
+}
+
+const BLOCK_TAGS: [str; 16] = [
+    "p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "ul", "ol", "hr"
+]
+
+priv fn is_block(name: str) -> bool {
+    for tag in BLOCK_TAGS { if tag == name { return true } }
+    false
+}
+
+/// The text of HTML: tags dropped, blocks on their own lines, scripts and styles left out.
+pub fn html_to_text(source: str) -> str {
+    let bytes: [u8] = source
+    let out = ""
+    let at: u64 = 0
+    let skip_until = ""
+    while at < bytes.len() {
+        let open = bytes.find_byte(at, bytes.len(), '<')
+        if skip_until == "" { out.push(source[at..open]) }
+        at = open
+        if at == bytes.len() { break }
+        if source[at..].starts_with("<!--") {
+            at = (source.find_from("-->", at) ?? { break }) + 3
+            continue
+        }
+        let close = bytes.find_byte(at, bytes.len(), '>')
+        if close == bytes.len() { break }
+        let tag = trimmed(source[(at + 1)..close]).lower()
+        at = close + 1
+        let is_closing = tag.starts_with("/")
+        let name = tag_name(if is_closing { tag[1..].clone() } else { tag })
+        if skip_until != "" {
+            if is_closing && name == skip_until { skip_until = "" }
+        } else if !is_closing && (name == "script" || name == "style" || name == "head" || name == "title") {
+            skip_until = name
+        } else if is_block(name) {
+            out.push("\n")
+        }
+    }
+    let kept: Vec<str> = []
+    let blanks: u64 = 0
+    for line in emailpage.html.unescape(out).replace("\u{a0}", " ").split("\n") {
+        let words = std.text.join(words(line), " ")
+        if words == "" {
+            blanks += 1
+            if blanks > 1 || kept.is_empty() { continue }
+        } else {
+            blanks = 0
+        }
+        kept.push(words)
+    }
+    trimmed(std.text.join(kept, "\n"))
+}
+
+priv fn tag_name(tag: str) -> str {
+    let bytes: [u8] = tag
+    for i in 0..bytes.len() { if is_white(bytes[i]) || bytes[i] == '/' { return tag[0..i].clone() } }
+    tag.clone()
+}

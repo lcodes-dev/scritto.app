@@ -10,6 +10,13 @@ pub struct Picture {
     pub height: f32 = 0.0
 }
 
+/// Keeps the pictures of text from somewhere else, and gives its runs their numbers here.
+pub fn Editor.adopt(mut e: Editor, mut paragraphs: Vec<Paragraph>, pictures: Vec<Picture>) {
+    let before = e.pictures.len().to_u32()
+    for p in mut paragraphs { for run in mut p.runs { if run.marks.picture > 0 { run.marks.picture += before } } }
+    e.pictures.append_cloned(pictures)
+}
+
 /// Keeps a picture for the text and returns its number.
 pub fn Editor.add_picture(mut e: Editor, move picture: Picture) -> u32 {
     e.pictures.push(move picture)

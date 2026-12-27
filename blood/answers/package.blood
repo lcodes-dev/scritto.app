@@ -1,0 +1,7 @@
+/// Checks that the port gives the same answers as the Go app. The Go app writes what it answers to files in `data/`:
+///
+///     cd go && SCRITTO_BLOOD_ANSWERS=1 go test -run BloodAnswers ./...
+///
+/// Each `*_answers_tests.blood` then reads a file, asks the Blood code the same and compares. Without the variable the Go
+/// tests check that the files are still what Go answers.
+Package { name: "answers", caps: [.Fs, .Stdio] }

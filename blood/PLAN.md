@@ -228,7 +228,7 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 | 1 | SQLite, and Blood's TLS | All 36 migrations and a search run; an IMAP greeting arrives over TLS 1.3, directly and after STARTTLS; a bad certificate and a server with only 1.2 are refused with a clear error | Cloud |
 | 2 | Emails on the Mac | Our renderer shows the samples in a window on the Mac, and they look right beside the Go app's page in WebKit, which also settles the comparison missing from proof 3. If not, `WKWebView` in Blood's window | **Mac** |
 | 3 | HTML email on Linux: first version of our own renderer | What [EMAIL-RENDERER.md](EMAIL-RENDERER.md) lists under "It passes when" | Cloud |
-| 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text | Cloud, then **Mac** |
+| 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text. **Cloud half passed** (`proofs/editor/README.md`) | Cloud, then **Mac** |
 | 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
 Proof 3 is done and [passes](EMAIL-RENDERER.md#results-of-the-first-version), and so is proof 1, which
@@ -254,11 +254,19 @@ show is ported. Phase 5 is last, except for the Linux desktop code, which can st
   must give the same.
 - Done when the database opens, migrates and passes its ported tests in the cloud.
 
+**State.** Done in the cloud: `core` (the database), `native` (SQLite and `iconv`), `connection` (sockets and TLS) and
+`answers`, the comparison tool, whose `package.blood` says how to use it. The Mac's code in `native` is still to come,
+and so are the two changes to very old profiles in `bringSchemaUpToDate`, which come with the mail store.
+
 ### Phase 2: mail
 
 - `mailmessage`, `imap`, sending, mail store, conversations, mail sync,
   JMAP, rules and bundles.
 - Done when the ported tests pass against the fake servers.
+
+**State.** `mailmessage` gives the same answers as the Go code for some 3,700 texts and messages. Known differences: an
+abbreviated time zone other than UTC and GMT counts as UTC, where Go on a Mac knows those of the Mac's own zone; parts inside
+parts stop at 100; and text in Chinese, Japanese and Korean encodings is read by the system's `iconv`.
 
 ### Phase 3: the rest of core
 

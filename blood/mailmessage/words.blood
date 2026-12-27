@@ -1,0 +1,154 @@
+/// Encoded words, such as `=?utf-8?q?Ci=C3=A0o?=`, as Go's package mime reads and writes them.
+namespace mailmessage
+
+/// Reads the encoded words of a header. Broken ones stay as written.
+priv fn decode_words(text: str) -> str needs { native.Iconv } {
+    let bytes: [u8] = text
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    let at: u64 = 0
+    let is_between = false
+    while true {
+        let start = bytes.find(at, bytes.len(), "=?")
+        if start == bytes.len() { break }
+        let name_end = bytes.find_byte(start + 2, bytes.len(), '?')
+        if name_end + 5 > bytes.len() { break }
+        let kind = bytes[name_end + 1]
+        if bytes[name_end + 2] != '?' { break }
+        let from = name_end + 3
+        let to = bytes.find(from, bytes.len(), "?=")
+        if to == bytes.len() { break }
+        let content = decode_word(kind, bytes[from..to])
+        match content {
+            .None => {
+                is_between = false
+                out.push_bytes(bytes[at..(to + 2)])
+            }
+            .Some(content) => {
+                // Spaces between two encoded words don't count.
+                if start > at && (!is_between || !is_blank(bytes[at..start])) { out.push_bytes(bytes[at..start]) }
+                out.push_str(word_text(text[(start + 2)..name_end], content))
+                is_between = true
+            }
+        }
+        at = to + 2
+    }
+    out.push_bytes(bytes[at..])
+    std.text.from_utf8_lossy(out)
+}
+
+priv fn is_blank(bytes: [u8]) -> bool {
+    for c in bytes { if !is_white(c) { return false } }
+    true
+}
+
+/// The bytes a word stands for, or none when it is broken.
+priv fn decode_word(kind: u8, text: [u8]) -> Option<Vec<u8>> {
+    if kind == 'b' || kind == 'B' {
+        let cleaned: Vec<u8> = [c for c in text if c != '\r' && c != '\n']
+        let length = cleaned.len()
+        while length > 0 && cleaned.len() - length < 2 && cleaned[length - 1] == '=' { length -= 1 }
+        if cleaned.len() % 4 != 0 { return .None }
+        for i in 0..length { if base64_value(cleaned[i]) == 255 { return .None } }
+        return .Some(decode_base64(cleaned))
+    }
+    if kind != 'q' && kind != 'Q' { return .None }
+    let out: Vec<u8> = Vec.with_capacity(text.len())
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text[i]
+        if c == '=' {
+            if i + 2 >= text.len() || hex_value(text[i + 1]) == 255 || hex_value(text[i + 2]) == 255 { return .None }
+            out.push(hex_value(text[i + 1]) * 16 + hex_value(text[i + 2]))
+            i += 2
+        } else if c == '_' {
+            out.push(' ')
+        } else if (c >= ' ' && c <= '~') || is_white(c) {
+            out.push(c)
+        } else {
+            return .None
+        }
+        i += 1
+    }
+    .Some(out)
+}
+
+priv fn word_text(charset: str, content: [u8]) -> str needs { native.Iconv } {
+    let name = charset.lower()
+    if name == "utf-8" { return std.text.from_utf8_lossy(content) }
+    if name == "iso-8859-1" { return latin1(content) }
+    if name == "us-ascii" {
+        let out = std.bytes.Bytes.with_capacity(content.len())
+        for c in content { if c < 0x80 { out.push_byte(c) } else { out.push_str("\u{fffd}") } }
+        return std.text.from_utf8_lossy(out)
+    }
+    decode_named(content, name) ?? std.text.from_utf8_lossy(content)
+}
+
+/// Whether a text can't be in a header as it is.
+priv fn needs_encoding(text: str) -> bool {
+    let bytes: [u8] = text
+    for c in bytes { if (c < ' ' || c > '~') && c != '\t' { return true } }
+    false
+}
+
+/// What fits in one word besides "=?utf-8?q?" and "?=".
+const LONGEST_WORD: u64 = 63
+const LONGEST_WORD_BASE64: u64 = 45
+
+/// Text as base64 words, each on its own line. Plain text stays as it is.
+priv fn encode_header_text(text: str) -> str {
+    if !needs_encoding(text) { return text.clone() }
+    let out = "=?utf-8?b?"
+    let from: u64 = 0
+    // Go doesn't split a word whose base64 fits.
+    let fits = std.enc.base64_encoded_len(text.len(), .Standard) <= LONGEST_WORD
+    let at: u64 = 0
+    while at < text.len() && !fits {
+        let size = std.text.scalar_len(text.byte(at))
+        if at + size - from > LONGEST_WORD_BASE64 {
+            out.push(std.enc.base64_str(text[from..at], .Standard))
+            out.push("?=\r\n =?utf-8?b?")
+            from = at
+        }
+        at += size
+    }
+    out.push(std.enc.base64_str(text[from..], .Standard))
+    out.push("?=")
+    out
+}
+
+const HEX: [u8; 16] = b"0123456789ABCDEF"
+
+/// Adds "=C3", or "%C3" for a file name.
+priv fn push_hex(mut out: std.bytes.Bytes, sign: u8, c: u8) {
+    out.push_byte(sign)
+    out.push_byte(HEX[(c >> 4).to_u64()])
+    out.push_byte(HEX[(c & 15).to_u64()])
+}
+
+/// A name as quoted-printable words, or as base64 when it has a character that a name's word can't have.
+priv fn encode_name(name: str) -> str {
+    let bytes: [u8] = name
+    for c in bytes { if std.bytes.find_byte_opt("\"#$%&'(),.:;<>@[]^`{|}~", c) is .Some(_) { return encode_header_text(name).replace("\r\n", "") } }
+    if !needs_encoding(name) { return name.clone() }
+    let out = std.bytes.Bytes.new()
+    out.push_str("=?utf-8?q?")
+    let length: u64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        let is_plain = bytes[at] >= ' ' && bytes[at] <= '~' && bytes[at] != '=' && bytes[at] != '?' && bytes[at] != '_'
+        let size = if is_plain { 1 } else { std.text.scalar_len(bytes[at]) }
+        let encoded = if is_plain { 1 } else { 3 * size }
+        if length + encoded > LONGEST_WORD {
+            out.push_str("?= =?utf-8?q?")
+            length = 0
+        }
+        for i in at..(at + size) {
+            if bytes[i] == ' ' { out.push_byte('_') } else if is_plain { out.push_byte(bytes[i]) } else { push_hex(mut out, '=', bytes[i]) }
+        }
+        length += encoded
+        at += size
+    }
+    out.push_str("?=")
+    std.text.from_utf8_lossy(out)
+}

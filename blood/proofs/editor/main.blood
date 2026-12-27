@@ -1,0 +1,129 @@
+/// One text editor in a window. Usage:
+///
+///     app [--html FILE | --note FILE] [--dark] [--width 560] [--save FILE] [--headless-render OUT.png --frames 2]
+///
+/// With `--note` it is a note, with its sizes and formatting while typing. Without it is an email. `--save` writes the
+/// text to a file after each change, as HTML or as a note.
+namespace proofs.editor
+
+const FACES: [str; 9] = [
+    "Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "Geist-Italic", "Geist-MediumItalic", "Geist-SemiBoldItalic", "Geist-BoldItalic"
+    "Newsreader-SemiBold"
+]
+
+enum Msg { Act(richtextview.Act), Quit }
+
+const SIDE: f32 = 24.0
+const VIEW_HEIGHT: f32 = 420.0
+
+struct State {
+    field: richtextview.Field
+    card: ui.Color
+    is_new: bool = true
+}
+
+fn hex(value: u32) -> ui.Color { ui.Color.srgb((value >> 16 & 255).to_u8(), (value >> 8 & 255).to_u8(), (value & 255).to_u8(), 1.0) }
+
+/// The app's Paper theme. See-through colours are laid on the card first, because `ui` mixes them in linear light.
+fn look_of(dark: bool, note: bool) -> richtextview.Look {
+    let card = hex(if dark { 0x1F1D1A } else { 0xF6F3EE })
+    let ink = hex(if dark { 0xF1ECE5 } else { 0x201D19 })
+    let border = hex(if dark { 0x302D29 } else { 0xE7E2DA })
+    let soft = hex(if dark { 0xA69E93 } else { 0x6F685E })
+    let light: [u8; 8] = [0, 1, 2, 3, 4, 5, 6, 7]
+    for i in 0..8u64 { light[i] += ui.FACE_USER }
+    richtextview.Look {
+        sizes: if note { richtext.Sizes.note() } else { richtext.Sizes.email() }
+        faces: richtextview.Faces { text: light }
+        text: ink, caret: ink, checkbox: ink, muted: hex(if dark { 0x6F685F } else { 0xA59D91 })
+        link: hex(if dark { 0xE2A64D } else { 0xBB7514 }), marker: soft
+        selection: ui.Color.over_srgb(card, hex(0xC99A52), if dark { 0.35 } else { 0.4 })
+        resting_selection: ui.Color.over_srgb(card, ink, 0.12)
+        checkmark: hex(if dark { 0x1F1D1A } else { 0xFFFDF9 })
+        quote_bar: if note { ink } else { border }, quote_text: if note { ink } else { soft }
+        highlight: hex(if dark { 0x2D2314 } else { 0xFAEFDC }), code_background: ui.Color.over_srgb(card, ink, 0.07)
+    }
+}
+
+fn wrapped(act: richtextview.Act) -> Msg { .Act(act.clone()) }
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.key(ui.KeyIn.Escape, ui.Mods {}, .Quit)
+    v.stack("page", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(s.card), pad: ui.Insets.all(SIDE) }) }) { mut v =>
+        s.field.draw(mut v, "text", { act => wrapped(act) })
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Act(act) => s.field.hear(move act)
+        .Quit => cmds.quit()
+    }
+    move cmds
+}
+
+struct Settings { html: str = "", note: str = "", save: str = "", dark: bool = false, width: f32 = 560.0 }
+
+fn settings(args: Vec<str>) -> Settings {
+    let s = Settings {}
+    let i: u64 = 0
+    while i < args.len() {
+        let next = if i + 1 < args.len() { args[i + 1].clone() } else { "" }
+        match args[i] {
+            "--html" => s.html = move next
+            "--note" => s.note = move next
+            "--save" => s.save = move next
+            "--width" => s.width = std.num.parse_f32(next) ?? 560.0
+            "--dark" => s.dark = true
+            _ => {}
+        }
+        i += 1
+    }
+    s
+}
+
+fn text_to_save(f: richtextview.Field, note: bool) -> str {
+    if note { richtext.note_of(f.editor.paragraphs) } else { richtext.html_of(f.editor.paragraphs, f.editor.pictures) }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { ui.WindowHost, ui.desktop.Host.Live, std.sys.Host } {
+        let set = settings(std.os.args())
+        let note = set.note != ""
+        let source = if note { std.sys.Fs.read_text(set.note)? } else if set.html != "" { std.sys.Fs.read_text(set.html)? } else { "" }
+        let editor = if note { richtext.Editor.from_note(source) } else { richtext.Editor.from_html(source) }
+        editor.markdown = note
+        let height = VIEW_HEIGHT + 2.0 * SIDE
+        let sh = ui.Window.open(set.width + 2.0 * SIDE, height, "Editor", if set.dark { .Dark } else { .Light }, .Standard {})
+        if !sh.is_open() { return 3 }
+        for i in 0..FACES.len() {
+            if !sh.font(ui.FACE_USER + i.to_u8(), "fonts/${FACES[i]}.ttf", 0) { std.sys.Stdio.eprintln("Missing font: fonts/${FACES[i]}.ttf. Start this from the blood folder.") }
+        }
+        let field = richtextview.Field.new(move editor, look_of(set.dark, note), set.width)
+        field.placeholder = if note { "Write, or start a line with “TODO:”" } else { "Write your email" }
+        field.set_size(set.width, VIEW_HEIGHT)
+        let s = State { field: move field, card: hex(if set.dark { 0x1F1D1A } else { 0xF6F3EE }) }
+        let copied = richtextview.Copied {}
+        let _ = s.field.answer(mut sh, mut copied)
+        let w = ui.Scene.open<Msg>(64, set.width + 2.0 * SIDE, height)
+        let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+        let text = ui.OutlineText { advance: 8.5 }
+        let is_open = true
+        while is_open {
+            is_open = {
+                let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
+                sh.poll_inputs_with(12, mut into, mut w, mut s, text, draw, on)
+            }
+            let answer = s.field.answer(mut sh, mut copied)
+            if answer.redraw { w.invalidate() }
+            if answer.open.len() > 0 { std.sys.Stdio.eprintln("Opens ${answer.open}") }
+            if answer.changed && set.save != "" { std.sys.write_text(set.save, text_to_save(s.field, note))? }
+            if is_open {
+                let kind = w.step_with(s, mut sh, text, draw)
+                if !(kind is .Idle) { let _ = sh.present(mut w, kind, w.wants_frame()) }
+            }
+        }
+        sh.close()
+        0
+    }
+}

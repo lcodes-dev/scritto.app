@@ -1,0 +1,159 @@
+namespace mailmessage
+
+/// One header line, unfolded, its value as written.
+@derive(Eq, Show)
+pub struct Header { pub name: str, pub raw_value: str }
+
+/// The headers of a message or a part, in its order.
+pub struct Headers { pub all: Vec<Header> = [] }
+
+/// Splits a message or part at its first empty line. The number is where its body starts.
+priv fn split_headers(raw: [u8]) -> (Headers, u64) {
+    let headers = Headers {}
+    let at: u64 = 0
+    while at < raw.len() {
+        let end = raw.find_byte(at, raw.len(), '\n')
+        let next = std.num.min(end + 1, raw.len())
+        let stop = if end > at && raw[end - 1] == '\r' { end - 1 } else { end }
+        if stop == at { return (headers, next) }
+        headers.add_line(raw[at..stop])
+        at = next
+    }
+    (headers, raw.len())
+}
+
+priv fn Headers.add_line(mut h: Headers, line: [u8]) {
+    let count = h.all.len()
+    if (line[0] == ' ' || line[0] == '\t') && count > 0 {
+        let more = trimmed(text_of_line(line))
+        h.all[count - 1].raw_value.push(" ")
+        h.all[count - 1].raw_value.push(more)
+        return
+    }
+    let colon = line.find_byte(0, line.len(), ':')
+    if colon == 0 || colon == line.len() { return }
+    h.all.push(Header { name: trimmed(std.text.from_utf8_lossy(line[0..colon])), raw_value: trimmed(text_of_line(line[(colon + 1)..])) })
+}
+
+/// The first header of that name as written.
+pub fn Headers.raw(h: Headers, name: str) -> Option<str> {
+    for header in h.all { if is_same_name(header.name, name) { return .Some(header.raw_value.clone()) } }
+    .None
+}
+
+/// The first header of that name with its encoded words decoded.
+pub fn Headers.get(h: Headers, name: str) -> Option<str> needs { native.Iconv } {
+    match h.raw(name) { .Some(raw) => .Some(decode_words(raw)), .None => .None }
+}
+
+/// A Content-Type header, with the type and subtype in small letters.
+pub struct ContentType {
+    pub kind: str = "text"
+    pub subtype: str = "plain"
+    pub parameters: Map<str, str> = Map.new()
+}
+
+pub fn ContentType.is(c: ContentType, kind: str, subtype: str) -> bool { c.kind == kind && c.subtype == subtype }
+pub fn ContentType.parameter(c: ContentType, name: str) -> str { c.parameters.get_cloned(name) ?? "" }
+
+/// Reads "type/subtype; name=value". No header means text/plain.
+pub fn parse_content_type(text: str) -> ContentType needs { native.Iconv } {
+    let parameters = parse_parameters(text)
+    let value = trimmed(before(text, ";")).lower()
+    if cut(value, "/") is .Some((kind, subtype)) {
+        if kind != "" { return ContentType { kind: trimmed(kind), subtype: trimmed(subtype), parameters } }
+    }
+    if value != "" { return ContentType { kind: value, subtype: "", parameters } }
+    ContentType { parameters }
+}
+
+/// Reads the "; name=value" list after a header's value, with the continuations and encodings of RFC 2231.
+priv fn parse_parameters(text: str) -> Map<str, str> needs { native.Iconv } {
+    let parameters: Map<str, str> = Map.new()
+    let pieces: Map<str, Vec<str>> = Map.new()
+    let encoded: Set<str> = Set.new()
+    let start = text.find(";") ?? { return parameters }
+    for item in split_outside_quotes(text[(start + 1)..]) {
+        let .Some((name_text, value_text)) = cut(item, "=") else { continue }
+        let name = trimmed(name_text).lower()
+        let value = unquote(trimmed(value_text))
+        let .Some((base, number)) = cut(name, "*") else { parameters.insert(name, value); continue }
+        let is_encoded = number == "" || number.ends_with("*")
+        let index: u64 = 0
+        let digits: [u8] = number
+        for c in digits { if c >= '0' && c <= '9' && index < 1000 { index = index * 10 + (c - '0').to_u64() } }
+        if index >= 1000 { continue }
+        let found = pieces.remove(base) ?? []
+        while found.len() <= index { found.push("") }
+        found[index] = value
+        pieces.insert(base.clone(), found)
+        if is_encoded && index == 0 { encoded.insert(base.clone()) }
+    }
+    for name in pieces.keys_view() {
+        let joined = std.text.join(pieces.get_cloned(name) ?? [], "")
+        parameters.insert(name.clone(), if encoded.contains(name) { decode_extended(joined) } else { joined })
+    }
+    parameters
+}
+
+/// Reads RFC 2231's charset'language'percent-encoded.
+priv fn decode_extended(value: str) -> str needs { native.Iconv } {
+    let .Some((charset, rest)) = cut(value, "'") else { return value.clone() }
+    let .Some((_, escaped)) = cut(rest, "'") else { return value.clone() }
+    let bytes: [u8] = escaped
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < bytes.len() {
+        if bytes[i] == '%' {
+            if i + 2 >= bytes.len() || hex_value(bytes[i + 1]) == 255 || hex_value(bytes[i + 2]) == 255 { return value.clone() }
+            out.push(hex_value(bytes[i + 1]) * 16 + hex_value(bytes[i + 2]))
+            i += 3
+        } else {
+            out.push(bytes[i])
+            i += 1
+        }
+    }
+    decode_charset(out, charset)
+}
+
+priv fn split_outside_quotes(text: str) -> Vec<str> {
+    let bytes: [u8] = text
+    let items: Vec<str> = []
+    let in_quotes = false
+    let start: u64 = 0
+    let i: u64 = 0
+    while i < bytes.len() {
+        if bytes[i] == '\\' {
+            i += 1
+        } else if bytes[i] == '"' {
+            in_quotes = !in_quotes
+        } else if bytes[i] == ';' && !in_quotes {
+            items.push(text[start..i].clone())
+            start = i + 1
+        }
+        i += 1
+    }
+    items.push(text[start..].clone())
+    items
+}
+
+priv fn unquote(value: str) -> str {
+    if value.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") { return value.clone() }
+    let inside = value[1..(value.len() - 1)].clone()
+    inside.replace("\\\"", "\"").replace("\\\\", "\\")
+}
+
+/// The ids in a Message-ID, In-Reply-To or References header, without their brackets.
+pub fn parse_message_ids(text: str) -> Vec<str> {
+    let ids: Vec<str> = []
+    let at: u64 = 0
+    while true {
+        let start = text.find_from("<", at) ?? { break }
+        let end = text.find_from(">", start) ?? { break }
+        let id = trimmed(text[(start + 1)..end])
+        if id != "" { ids.push(id) }
+        at = end + 1
+    }
+    if !ids.is_empty() { return ids }
+    [word.clone() for word in words(text[at..]) if word.contains("@")]
+}

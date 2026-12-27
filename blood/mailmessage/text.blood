@@ -1,0 +1,205 @@
+/// The text helpers that reading mail needs, as Go has them.
+namespace mailmessage
+
+/// The text before and after the first `separator`.
+priv fn cut(text: str, separator: str) -> Option<(str, str)> {
+    let at = text.find(separator) ?? { return .None }
+    .Some((text[0..at].clone(), text[(at + separator.len())..].clone()))
+}
+
+priv fn before(text: str, separator: str) -> str { if cut(text, separator) is .Some((first, _)) { first.clone() } else { text.clone() } }
+
+priv fn is_same_name(a: str, b: str) -> bool { std.text.eq_ignore_ascii_case(a, b) }
+
+/// The text's words and nothing else. Unlike Blood's own, it knows Unicode's spaces, such as the no-break space.
+pub fn words(text: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let start: Option<u64> = .None
+    let at: u64 = 0
+    while at < text.len() {
+        let c = std.text.decode_char(text, at)
+        if !std.text.is_whitespace(c.c) {
+            if start is .None { start = .Some(at) }
+        } else if start is .Some(from) {
+            found.push(text[from..at].clone())
+            start = .None
+        }
+        at = at + c.len
+    }
+    if start is .Some(from) { found.push(text[from..].clone()) }
+    found
+}
+
+/// The text without Unicode's spaces at its ends.
+pub fn trimmed(text: str) -> str {
+    let from: Option<u64> = .None
+    let to: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let c = std.text.decode_char(text, at)
+        if !std.text.is_whitespace(c.c) {
+            if from is .None { from = .Some(at) }
+            to = at + c.len
+        }
+        at = at + c.len
+    }
+    text[(from ?? 0)..to].clone()
+}
+
+/// Bytes as UTF-8, or as Latin-1 if they aren't.
+priv fn text_of_line(line: [u8]) -> str { std.text.from_utf8_slice(line) ?? latin1(line) }
+
+priv fn latin1(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(bytes.len() * 2)
+    for b in bytes { emailpage.html.push_character(mut out, b.to_u32()) }
+    std.text.from_utf8_lossy(out)
+}
+
+/// Text in the named encoding. An unknown encoding is read as UTF-8, or as Latin-1 if it isn't that.
+pub fn decode_charset(contents: [u8], charset: str) -> str needs { native.Iconv } {
+    let name = trimmed(charset).lower()
+    if name == "" || name == "utf-8" || name == "us-ascii" || name == "utf8" {
+        return std.text.from_utf8_slice(contents) ?? decode_named(contents, "windows-1252") ?? ""
+    }
+    if name == "utf-16" {
+        // Big-endian, unless its first two bytes say otherwise.
+        let is_little = contents.len() >= 2 && contents[0] == 0xFF && contents[1] == 0xFE
+        let is_marked = is_little || (contents.len() >= 2 && contents[0] == 0xFE && contents[1] == 0xFF)
+        name = if is_little { "utf-16le" } else { "utf-16be" }
+        if is_marked { return decode_named(contents[2..], name) ?? text_of_line(contents[2..]) }
+    }
+    decode_named(contents, name) ?? text_of_line(contents)
+}
+
+/// `None` for an encoding that isn't known.
+priv fn decode_named(contents: [u8], name: str) -> Option<str> needs { native.Iconv } {
+    let low: u64 = 0
+    let high = ENCODINGS.len()
+    while low < high {
+        let middle = (low + high) / 2
+        match std.text.cmp(ENCODINGS[middle].0, name) {
+            .Equal => {
+                let encoding = ENCODINGS[middle].1
+                if encoding == "UTF-8" { return .Some(std.text.from_utf8_lossy(contents)) }
+                let place = std.num.parse_u64(encoding) ?? { return native.decode_text(encoding, contents) }
+                return .Some(decode_single(contents, UPPER_HALVES[place]))
+            }
+            .Less => low = middle + 1
+            .Greater => high = middle
+        }
+    }
+    .None
+}
+
+/// Text in an encoding with one byte for each character.
+priv fn decode_single(contents: [u8], upper_half: str) -> str {
+    let characters: Vec<u32> = []
+    for c: u32 in upper_half.chars() { characters.push(c) }
+    let out = std.bytes.Bytes.with_capacity(contents.len() * 2)
+    for b in contents { emailpage.html.push_character(mut out, if b < 0x80 { b.to_u32() } else { characters[b.to_u64() - 0x80] }) }
+    std.text.from_utf8_lossy(out)
+}
+
+/// Undoes a Content-Transfer-Encoding.
+priv fn decode_transfer(body: [u8], encoding: str) -> Vec<u8> {
+    match trimmed(encoding).lower() {
+        "base64" => decode_base64(body)
+        "quoted-printable" => decode_quoted_printable(body)
+        _ => body.to_vec()
+    }
+}
+
+/// The value of a base64 character, or 255.
+priv fn base64_value(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { return c - 'A' }
+    if c >= 'a' && c <= 'z' { return c - 'a' + 26 }
+    if c >= '0' && c <= '9' { return c - '0' + 52 }
+    if c == '+' { 62 } else if c == '/' { 63 } else { 255 }
+}
+
+/// As much as can be read of base64, up to the group of four with its first mistake.
+priv fn decode_base64(body: [u8]) -> Vec<u8> {
+    let end = body.len()
+    while end > 0 && (body[end - 1] == '=' || is_white(body[end - 1])) { end -= 1 }
+    let out: Vec<u8> = Vec.with_capacity(body.len() / 4 * 3 + 3)
+    let bits: u32 = 0
+    let count: u64 = 0
+    for c in body[0..end] {
+        if c == '\r' || c == '\n' || c == ' ' || c == '\t' { continue }
+        let value = base64_value(c)
+        if value == 255 { return out }
+        bits = (bits << 6) | value.to_u32()
+        count += 1
+        if count == 4 {
+            out.push((bits >> 16).to_u8())
+            out.push((bits >> 8).to_u8())
+            out.push(bits.to_u8())
+            bits = 0
+            count = 0
+        }
+    }
+    // What is left of the last group.
+    if count == 2 { out.push((bits >> 4).to_u8()) }
+    if count == 3 {
+        out.push((bits >> 10).to_u8())
+        out.push((bits >> 2).to_u8())
+    }
+    out
+}
+
+priv fn hex_value(c: u8) -> u8 {
+    if c >= '0' && c <= '9' { return c - '0' }
+    if c >= 'A' && c <= 'F' { return c - 'A' + 10 }
+    if c >= 'a' && c <= 'f' { return c - 'a' + 10 }
+    255
+}
+
+priv fn is_white(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+/// Quoted-printable, as Go's mime/quotedprintable reads it: what follows a mistake is left out, and a body that starts
+/// with one stays as it is.
+priv fn decode_quoted_printable(body: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(body.len())
+    let at: u64 = 0
+    let is_broken = false
+    while at < body.len() && !is_broken {
+        let end = body.find_byte(at, body.len(), '\n')
+        let has_end = end < body.len()
+        let stop = if has_end { end + 1 } else { end }
+        let last = stop
+        while last > at && is_white(body[last - 1]) { last -= 1 }
+        let ending = if !has_end { "" } else if end > at && body[end - 1] == '\r' { "\r\n" } else { "\n" }
+        if last > at && body[last - 1] == '=' {
+            let rest = last
+            while rest < stop && (body[rest] == ' ' || body[rest] == '\t') { rest += 1 }
+            last -= 1
+            ending = ""
+            let goes_on = rest < stop && (body[rest] == '\n' || (body[rest] == '\r' && rest + 1 < stop && body[rest + 1] == '\n'))
+            // A lone "=" may end the text, when its line has something else.
+            let ends = rest == stop && last > at && !has_end
+            is_broken = !goes_on && !ends
+        }
+        let i = at
+        while i < last {
+            let c = body[i]
+            if c == '=' {
+                let is_hex = i + 2 < last && hex_value(body[i + 1]) != 255 && hex_value(body[i + 2]) != 255
+                if is_hex {
+                    out.push(hex_value(body[i + 1]) * 16 + hex_value(body[i + 2]))
+                    i += 3
+                    continue
+                }
+                if i + 1 >= last && ending == "" { return if out.is_empty() { body.to_vec() } else { out } }
+                if i + 1 < last { out.push('=') } else { return if out.is_empty() { body.to_vec() } else { out } }
+            } else if c != '\t' && c != '\r' && c < 0x80 && (c < ' ' || c > '~') {
+                return if out.is_empty() { body.to_vec() } else { out }
+            } else {
+                out.push(c)
+            }
+            i += 1
+        }
+        out.push_bytes(ending)
+        at = stop
+    }
+    if is_broken && out.is_empty() { body.to_vec() } else { out }
+}

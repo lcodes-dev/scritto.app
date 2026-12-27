@@ -45,19 +45,16 @@ pub fn read_html(source: str) -> Read {
 /// Reads HTML into an editor's text, with its pictures.
 pub fn Editor.read(mut e: Editor, source: str) -> Vec<Paragraph> {
     let found = read_html(source)
-    let before = e.pictures.len().to_u32()
-    for p in mut found.paragraphs { for run in mut p.runs { if run.marks.picture > 0 { run.marks.picture += before } } }
-    e.pictures.append_move(std.mem.take(mut found.pictures))
+    e.adopt(mut found.paragraphs, found.pictures)
     std.mem.take(mut found.paragraphs)
 }
 
 /// An editor with the text of some HTML.
 pub fn Editor.from_html(source: str) -> Editor {
-    let e = Editor.new([])
-    let paragraphs = e.read(source)
-    let filled = Editor.new(move paragraphs)
-    filled.pictures = std.mem.take(mut e.pictures)
-    filled
+    let found = read_html(source)
+    let e = Editor.new(std.mem.take(mut found.paragraphs))
+    e.pictures = std.mem.take(mut found.pictures)
+    e
 }
 
 /// Ends the paragraph.

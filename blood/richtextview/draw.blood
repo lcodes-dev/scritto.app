@@ -1,0 +1,196 @@
+/// Draws the editor.
+namespace richtextview
+
+/// Draws the editor as one item with the key `key`. `send` makes the page's own message.
+pub fn Field.draw<Msg>(f: Field, mut v: ui.View<Msg>, key: str, send: fn(Act) -> Msg) {
+    let height = f.shown_height()
+    let style = v.style(ui.Style { clip_children: f.view_height > 0.0 })
+    v.stack(key, ui.Box { w: .Fixed { pt: f.width }, h: .Fixed { pt: height }, style }) { mut v =>
+        f.paint_marks(mut v, height)
+        f.paint_texts(mut v, height)
+        f.draw_children(mut v, height)
+    }
+    v.on_input { move e => f.reply(move e, send) }
+}
+
+priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, send: fn(Act) -> Msg) -> ui.Reply<Msg> {
+    let x = e.x
+    let y = e.y
+    let mods = e.mods
+    match move e.kind {
+        .Down { button, clicks } => if button == .Left { .Send(send(.Press { x, y, clicks, extend: mods.shift })) } else { .Pass }
+        .Move => if f.grain is .Some(_) { .Send(send(.Drag { x, y })) } else { .Pass }
+        .Up { .. } | .Cancel => .Send(send(.Release))
+        .Wheel { dy, .. } => {
+            let most = f.text_height() - f.shown_height()
+            if most <= 0.0 || dy < 0.0 && f.scroll <= 0.0 || dy > 0.0 && f.scroll >= most { .Pass } else { .Send(send(.Wheel { dy })) }
+        }
+        .Key { key, .. } => if f.wants(key, mods) { .Send(send(.Key { key, mods })) } else { .Pass }
+        .Text { text } => .Send(send(.Text { text: move text }))
+        .Composing { text, caret } => .Send(send(.Compose { text: move text, caret }))
+        .Focus => .Send(send(.Focus))
+        .Blur => .Send(send(.Blur))
+        _ => .Pass
+    }
+}
+
+priv fn rect(r: richtext.Rect, scroll: f32) -> ui.Rect { ui.Rect { x: r.x, y: r.y - scroll, w: r.w, h: r.h } }
+
+/// The paragraphs that can be seen.
+priv fn Field.seen(f: Field, height: f32) -> std.Range {
+    let first = f.layout.block_at(f.scroll)
+    let end = first
+    while end < f.layout.blocks.len() && f.layout.blocks[end].y < f.scroll + height { end += 1 }
+    first..end
+}
+
+/// How a run looks in its paragraph.
+@derive(Copy)
+priv struct Ink { color: ui.Color, underline: bool, strike: bool }
+
+priv fn Field.ink(f: Field, style: richtext.Style, marks: richtext.Marks) -> Ink {
+    let done = style.list == .Tasks && style.checked
+    let is_link = marks.link.len() > 0
+    let color = if is_link { f.look.link } else if done { f.look.muted } else if style.quote > 0 { f.look.quote_text } else { f.look.text }
+    Ink { color, underline: marks.underline || is_link, strike: marks.strike || done }
+}
+
+/// Everything flat, which `ui` draws below the text: backgrounds, the selection, lines through and under text, boxes
+/// and the caret.
+priv fn Field.paint_marks<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
+    let s = f.scroll
+    for i in f.seen(height) {
+        let b = f.layout.blocks[i]
+        let p = f.editor.paragraphs[i]
+        if p.style.code {
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: b.left - f.look.sizes.size * 0.7, y: b.y - s, w: f.width - b.left + f.look.sizes.size * 0.7, h: b.height }, fill: f.look.code_background })
+        }
+        f.paint_quote(mut v, i, b, p.style)
+        for line in b.lines {
+            let top = b.y + b.above + line.y - s
+            for k in line.first_piece..line.first_piece + line.pieces {
+                let piece = b.pieces[k]
+                let marks = p.runs[piece.run].marks
+                let x = b.left + piece.x
+                if marks.highlight { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x, y: top, w: piece.width, h: line.height }, fill: f.look.highlight }) }
+                if marks.code { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: x - 2.0, y: top, w: piece.width + 4.0, h: line.height }, fill: f.look.code_background, radius: std.num.max(3.0, piece.font.size / 4.0) }) }
+            }
+        }
+    }
+    for r in f.selected { let _ = v.paint_rect(ui.PaintRect { at: rect(r, s), fill: if f.is_focused { f.look.selection } else { f.look.resting_selection } }) }
+    for i in f.seen(height) {
+        let b = f.layout.blocks[i]
+        let p = f.editor.paragraphs[i]
+        for line in b.lines {
+            let baseline = b.y + b.above + line.baseline - s
+            for k in line.first_piece..line.first_piece + line.pieces {
+                let piece = b.pieces[k]
+                if p.runs[piece.run].marks.picture > 0 { continue }
+                let ink = f.ink(p.style, p.runs[piece.run].marks)
+                let size = piece.font.size
+                let thick = std.num.max(size * 0.05, 1.0)
+                // Geist's own places for these lines.
+                if ink.underline { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: b.left + piece.x, y: baseline + size * 0.1 - thick / 2.0, w: piece.width, h: thick }, fill: ink.color }) }
+                if ink.strike { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: b.left + piece.x, y: baseline - size * 0.293 - thick / 2.0, w: piece.width, h: thick }, fill: ink.color }) }
+            }
+        }
+        if p.style.list == .Tasks {
+            let box = rect(f.layout.task_box(p.style, i), s)
+            let _ = v.paint_rect(if p.style.checked { ui.PaintRect { at: box, fill: f.look.checkbox, radius: box.w * 0.25 } }
+                else { ui.PaintRect { at: box, fill: ui.Color.clear(), radius: box.w * 0.25, border_w: 1.25, border_color: f.look.muted } })
+        }
+    }
+    for r in f.composing { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: r.x, y: r.y + r.h - 2.0 - s, w: r.w, h: 1.0 }, fill: f.look.text }) }
+    if f.is_focused && !f.is_blinked_off && !f.editor.has_selection() {
+        let _ = v.paint_rect(ui.PaintRect { at: rect(f.caret, s), fill: f.look.caret })
+    }
+}
+
+/// The bars beside a quote. Paragraphs of the same quote share theirs.
+priv fn Field.paint_quote<Msg>(f: Field, mut v: ui.View<Msg>, i: u64, b: richtext.Block, style: richtext.Style) {
+    let level = f.look.sizes.size * f.look.sizes.indent
+    for k in 0..style.quote {
+        // The first paragraph draws the bar for all.
+        if i > 0 && f.editor.paragraphs[i - 1].style.quote > k { continue }
+        let end = i
+        while end + 1 < f.layout.blocks.len() && f.editor.paragraphs[end + 1].style.quote > k { end += 1 }
+        let last = f.layout.blocks[end]
+        let top = b.y + (if i > 0 { b.above } else { 0.0 })
+        let _ = v.paint_rect(ui.PaintRect {
+            at: ui.Rect { x: style.indent.to_f32() * level + k.to_f32() * level * 0.75, y: top - f.scroll, w: f.look.sizes.quote_bar, h: last.y + last.height - top }
+            fill: f.look.quote_bar, radius: f.look.sizes.quote_bar / 2.0
+        })
+    }
+}
+
+priv fn Field.fit(f: Field, font: emailpage.Font) -> Fit {
+    for fit in f.fits { if fit.font == font { return fit } }
+    Fit { font, rise: font.size, height: font.size * 1.3 }
+}
+
+priv fn Field.paint_words<Msg>(f: Field, mut v: ui.View<Msg>, words: str, x: f32, baseline: f32, width: f32, font: emailpage.Font, color: ui.Color) {
+    let fit = f.fit(font)
+    // Some extra width, so that `ui` never shortens the text.
+    let _ = v.paint_text(words, ui.PaintText { at: ui.Rect { x, y: baseline - fit.rise, w: width + 8.0, h: fit.height }, color, font: ui.Font.sized(font.size, f.look.faces.of(font)) })
+}
+
+priv fn Field.paint_texts<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
+    let level = f.look.sizes.size * f.look.sizes.indent
+    for i in f.seen(height) {
+        let b = f.layout.blocks[i]
+        let p = f.editor.paragraphs[i]
+        let top = b.y + b.above - f.scroll
+        if b.marker.len() > 0 && b.lines.len() > 0 {
+            let x = if p.style.list == .Bullets { b.left - level * 0.5 - b.marker_width / 2.0 } else { b.left - b.marker_width - level * 0.25 }
+            f.paint_words(mut v, b.marker, x, top + b.lines[0].baseline, b.marker_width, f.look.sizes.font(p.style, richtext.Marks {}), f.look.marker)
+        }
+        for line in b.lines {
+            for k in line.first_piece..line.first_piece + line.pieces {
+                let piece = b.pieces[k]
+                if p.runs[piece.run].marks.picture > 0 { continue }
+                let words: str = b.text[piece.start..piece.end].clone()
+                if words.starts_with("\t") { continue }
+                f.paint_words(mut v, words, b.left + piece.x, top + line.baseline, piece.width, piece.font, f.ink(p.style, p.runs[piece.run].marks).color)
+            }
+        }
+    }
+    if f.placeholder.len() > 0 && f.editor.is_empty() && f.layout.blocks.len() > 0 {
+        let b = f.layout.blocks[0]
+        f.paint_words(mut v, f.placeholder, b.left, b.above + b.lines[0].baseline, f.width, f.look.sizes.font(richtext.Style {}, richtext.Marks {}), f.look.muted)
+    }
+}
+
+/// The marks in the boxes of finished tasks, and pictures.
+priv fn Field.draw_children<Msg>(f: Field, mut v: ui.View<Msg>, height: f32) {
+    for i in f.seen(height) {
+        let b = f.layout.blocks[i]
+        let p = f.editor.paragraphs[i]
+        if p.style.list == .Tasks && p.style.checked {
+            let box = rect(f.layout.task_box(p.style, i), f.scroll)
+            v.stack("done$i", placed(box)) { mut v =>
+                v.canvas_static("mark", ui.Size { w: box.w, h: box.h }) { mut c =>
+                    let u = box.w / 16.0
+                    let stroke = ui.canvas.StrokeStyle { width: 2.0 * u, ink: f.look.checkmark, caps: 3 }
+                    let corner = ui.canvas.Pt { x: 6.5 * u, y: 11.5 * u }
+                    c.line(ui.canvas.Pt { x: 3.5 * u, y: 8.5 * u }, corner, stroke)
+                    c.line(corner, ui.canvas.Pt { x: 12.5 * u, y: 4.5 * u }, stroke)
+                }
+            }
+        }
+        for line in b.lines {
+            for k in line.first_piece..line.first_piece + line.pieces {
+                let piece = b.pieces[k]
+                let n = p.runs[piece.run].marks.picture.to_u64()
+                if n == 0 || n > f.images.len() || f.images[n - 1].is_none() { continue }
+                let (w, h) = f.editor.picture_size(n.to_u32(), f.width - b.left)
+                let at = ui.Rect { x: b.left + piece.x, y: b.y + b.above + line.baseline - h - f.scroll, w, h }
+                v.stack("picture$i.$k", placed(at)) { mut v => v.image("image", ui.Size { w, h }, f.images[n - 1]) }
+            }
+        }
+    }
+}
+
+/// A box that reaches from the corner to a place, with the place inside of its padding.
+priv fn placed(at: ui.Rect) -> ui.Box {
+    ui.Box { w: .Fixed { pt: at.x + at.w }, h: .Fixed { pt: at.y + at.h }, pad: ui.Insets { left: at.x, top: at.y, right: 0.0, bottom: 0.0 } }
+}
