@@ -64,3 +64,18 @@
 04-conversation/conversation-sender-details
 04-conversation/conversation-attachment
 04-conversation/reply-sending-and-not-sent-staged
+05-composer/composer-new
+05-composer/composer-from-menu --click 200,48
+05-composer/composer-cc-bcc --click 639,88
+05-composer/composer-written --click 639,88
+05-composer/composer-reminder-menu --click 639,88 --click 130,595
+05-composer/composer-attachment --click 639,88
+05-composer/composer-reply
+05-composer/composer-reply-quote-open --click 30,507
+05-composer/composer-forward
+09-notes/notes
+09-notes/note-open
+09-notes/note-new
+09-notes/notes-filtered
+09-notes/notes-nothing-found
+09-notes/notes-empty-staged

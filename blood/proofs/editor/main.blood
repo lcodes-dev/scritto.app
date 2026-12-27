@@ -50,7 +50,7 @@ fn wrapped(act: richtextview.Act) -> Msg { .Act(act.clone()) }
 fn draw(s: State, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Escape, ui.Mods {}, .Quit)
     v.stack("page", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(s.card), pad: ui.Insets.all(SIDE) }) }) { mut v =>
-        s.field.draw(mut v, "text", { act => wrapped(act) })
+        s.field.draw(mut v, "text", ui.Id.none(), { act => wrapped(act) })
     }
 }
 

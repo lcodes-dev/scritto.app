@@ -11,10 +11,9 @@ pub enum Act {
     Key { key: ui.KeyIn, mods: ui.Mods }
     Text { text: str }
     Compose { text: str, caret: u64 }
-    Focus
+    /// `pane` is what the page scrolls the text in.
+    Focus { id: ui.Id, pane: ui.Id }
     Blur
-    /// Where the editor is in the window.
-    At { x: f32, y: f32 }
 }
 
 /// What was copied last from an editor of this app, with its formatting. The clipboard itself only holds plain text.
@@ -38,6 +37,8 @@ pub struct Field {
     pub width: f32
     /// How high the shown part is. 0 shows all of it.
     pub view_height: f32 = 0.0
+    /// How high it is at least while all of it is shown.
+    pub min_height: f32 = 0.0
     pub is_focused: bool = false
     pub layout: richtext.Layout
     scroll: f32 = 0.0
@@ -57,8 +58,10 @@ pub struct Field {
     moved_at: u64 = 0
     drawn_version: u64 = 0
     is_stale: bool = true
-    at_x: f32 = 0.0
-    at_y: f32 = 0.0
+    id: ui.Id = ui.Id.none()
+    pane: ui.Id = ui.Id.none()
+    /// Whether the page still has to scroll to the caret.
+    is_caret_lost: bool = false
 }
 
 /// What the page should do after an answer.
@@ -69,6 +72,8 @@ pub struct Answer {
     pub changed: bool = false
     /// The link that was clicked, to open it.
     pub open: str = ""
+    /// Whether the person pasted while the clipboard had no text: it may have a picture or files.
+    pub pasted_files: bool = false
 }
 
 pub fn Field.new(move editor: richtext.Editor, look: Look, width: f32) -> Field {
@@ -78,7 +83,7 @@ pub fn Field.new(move editor: richtext.Editor, look: Look, width: f32) -> Field 
 /// How high all of the text is.
 pub fn Field.text_height(f: Field) -> f32 { std.num.max(f.layout.height, f.look.sizes.line) }
 
-fn Field.shown_height(f: Field) -> f32 { if f.view_height > 0.0 { f.view_height } else { f.text_height() } }
+fn Field.shown_height(f: Field) -> f32 { if f.view_height > 0.0 { f.view_height } else { std.num.max(f.text_height(), f.min_height) } }
 
 pub fn Field.set_look(mut f: Field, look: Look) {
     if look.sizes != f.look.sizes { f.layout = richtext.Layout.new(look.sizes) }
@@ -99,6 +104,9 @@ pub fn Field.touch(mut f: Field) {
 }
 
 pub fn Field.hear(mut f: Field, move act: Act) { f.waiting.push(move act) }
+
+/// What stays free above and below the caret when the page scrolls to it.
+priv const ROOM_AROUND_CARET: f32 = 12.0
 
 const BLINK_MS: u64 = 530
 
@@ -124,11 +132,29 @@ pub fn Field.answer(mut f: Field, mut sh: ui.Window, mut copied: Copied) -> Answ
     f.is_blinked_off = blinked_off
     if had || f.is_stale || f.editor.version != f.drawn_version {
         f.lay_out(sh)
-        if moves || out.changed { f.show_caret() }
+        if moves || out.changed {
+            f.show_caret()
+            f.is_caret_lost = true
+        }
         f.measure(mut sh)
         out.redraw = true
     }
     out
+}
+
+/// Call this once the frame after an answer was laid out. Tells input methods where the caret is, and gives the turn of
+/// the wheel that brings it back when it left the part of the page that can be seen.
+pub fn Field.follow_caret<Msg>(mut f: Field, scene: ui.Scene<Msg>, mut sh: ui.Window) -> Option<ui.Input> needs { ui.WindowHost } {
+    if !f.is_caret_lost { return .None }
+    f.is_caret_lost = false
+    let at = scene.rect_of(f.id)?
+    let caret = ui.Rect { x: at.x + f.caret.x, y: at.y + f.caret.y - f.scroll, w: 1.5, h: f.caret.h }
+    let _ = sh.set_ime_cursor(if f.is_focused { ui.ImeCursor.at(caret, 0, 0) } else { ui.ImeCursor.inactive() })
+    let pane = scene.rect_of(f.pane)?
+    let above = pane.y + ROOM_AROUND_CARET - caret.y
+    let below = caret.y + caret.h + ROOM_AROUND_CARET - pane.y - pane.h
+    let dy = if above > 0.0 { -above } else if below > 0.0 { below } else { return .None }
+    .Some(.Wheel { x: pane.x + 1.0, y: pane.y + 1.0, dy })
 }
 
 priv fn Field.lay_out(mut f: Field, sh: ui.Window) needs { ui.WindowHost } {
@@ -178,10 +204,6 @@ priv fn Field.measure(mut f: Field, mut sh: ui.Window) needs { ui.WindowHost } {
     }
     f.drawn_version = f.editor.version
     f.is_stale = false
-    // Input methods show their choices at the caret.
-    let _ = sh.set_ime_cursor(if f.is_focused {
-        ui.ImeCursor.at(ui.Rect { x: f.at_x + caret.x, y: f.at_y + caret.y - f.scroll, w: 1.5, h: caret.h }, 0, 0)
-    } else { ui.ImeCursor.inactive() })
 }
 
 priv fn fit_for(mut fits: Vec<Fit>, font: emailpage.Font, faces: Faces, sh: ui.Window) needs { ui.WindowHost } {

@@ -11,7 +11,7 @@ fn message_box(mut v: ui.View<Msg>, look: Look, open: Conversation, message: Con
     let fold = ConversationMsg.ToggleMessage(message.message_id.clone())
     let shows_addresses = read is .Some(_) && open.data.with_addresses.any { id => id == message.message_id }
     let is_dimmed = open.data.dimmed.any { id => id == message.message_id }
-    let place = v.style(ui.Style { opacity: if is_dimmed { faded(c, 0.35) } else { 1.0 }, group_opacity: is_dimmed })
+    let place = v.style(ui.Style { opacity: if is_dimmed { faded_opacity(c, 0.35) } else { 1.0 }, group_opacity: is_dimmed })
     v.col(message.message_id, ui.Box { style: place }) { mut v =>
         card(mut v, look, "card", CARD_RADIUS) { mut v =>
             v.row("top", ui.Box {}) { mut v =>

@@ -2,7 +2,7 @@
 namespace screens
 
 /// Whether the menu is one of the forms that Add opens.
-fn is_adding(menu: Menu) -> bool { menu == .AddTodo || menu == .AddEvent || menu == .AddReminder || menu == .LinkIssue }
+fn is_adding(menu: Menu) -> bool { menu == .Add || menu == .AddTodo || menu == .AddEvent || menu == .AddReminder || menu == .LinkIssue }
 
 /// What the menu's field starts with, for a menu that has one.
 fn Conversation.first_text(c: Conversation, menu: Menu) -> Option<str> {

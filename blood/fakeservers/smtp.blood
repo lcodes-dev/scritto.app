@@ -1,0 +1,61 @@
+/// An SMTP server that takes mail after a sign-in with the test password, and keeps what it received.
+namespace fakeservers
+
+@derive(Eq, Show)
+pub struct ReceivedEmail { pub recipients: Vec<str>, pub data: str }
+
+pub struct SmtpServer { pub port: u16, priv listener: std.os.Fd, priv received: std.sync.Mutex<Vec<ReceivedEmail>> }
+
+pub fn SmtpServer.start() -> SmtpServer needs { std.sys.Net } fails { std.sys.IoError } {
+    let (listener, port) = listen()?
+    SmtpServer { port, listener, received: std.sync.Mutex.new([]) }
+}
+
+pub fn SmtpServer.close(move server: SmtpServer) needs { std.sys.Net } {
+    let SmtpServer { listener, received, .. } = move server
+    std.sys.Net.close_quiet(move listener)
+    let _ = std.sync.Mutex.into_inner(move received)
+}
+
+pub fn SmtpServer.received_emails(server: SmtpServer) -> Vec<ReceivedEmail> { server.received.with { all => all.clone() } }
+
+/// Answers every connection until the task is cancelled.
+pub fn SmtpServer.serve(server: SmtpServer) needs { Serving } {
+    serve_each(server.listener) { mut c => try server.converse(mut c) }
+}
+
+priv fn SmtpServer.converse(server: SmtpServer, mut c: connection.Connection) needs { connection.Traffic } fails { connection.Error } {
+    let recipients: Vec<str> = []
+    c.write("220 fake smtp server ready\r\n")?
+    while true {
+        let line = std.text.from_utf8_lossy(c.read_line(10_000)?)
+        let words = line.split_whitespace()
+        match if words.is_empty() { "" } else { words[0].upper() } {
+            "EHLO" => c.write("250-fake smtp server\r\n250 AUTH PLAIN LOGIN\r\n")?
+            "AUTH" => {
+                let secret = std.text.from_utf8_lossy(std.enc.base64_decode_vec(if words.len() > 2 { words[2] } else { "" }, .Standard) ?? [])
+                c.write(if secret.ends_with("\u{0}$MAIL_PASSWORD") { "235 signed in\r\n" } else { "535 wrong password\r\n" })?
+            }
+            "RCPT" => {
+                let start = (line.find("<") ?? 0) + 1
+                recipients.push(line[start..(line.find(">") ?? line.len())].clone())
+                c.write("250 ok\r\n")?
+            }
+            "DATA" => {
+                c.write("354 go ahead\r\n")?
+                let data = ""
+                while true {
+                    let next = std.text.from_utf8_lossy(c.read_line(1_000_000)?)
+                    if next == "." { break }
+                    data.push(if next.starts_with(".") { next[1..].clone() } else { next })
+                    data.push("\r\n")
+                }
+                server.received.with { mut all => all.push(ReceivedEmail { recipients, data }) }
+                recipients = []
+                c.write("250 queued\r\n")?
+            }
+            "QUIT" => { c.write("221 bye\r\n")?; return }
+            _ => c.write("250 ok\r\n")?
+        }
+    }
+}

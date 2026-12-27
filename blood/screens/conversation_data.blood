@@ -64,17 +64,6 @@ pub struct ShownMessage {
     pub linked_passages: Vec<LinkedPassage>
 }
 
-/// An issue, to-do, event or note that belongs to a conversation.
-@derive(std.Json, std.Default)
-pub struct LinkedItem {
-    @std.Json(rename_all: "camelCase") pub kind: str
-    pub id: str
-    pub title: str
-    pub detail: str
-    pub is_done: bool
-    pub is_due: bool
-}
-
 /// A reply whose Send was pressed: on its way, or not sent because of `problem`.
 @derive(std.Json, std.Default)
 pub struct OutgoingReply {

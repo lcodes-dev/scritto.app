@@ -1,0 +1,32 @@
+/// Pictures from files, for the text.
+namespace richtextview
+
+/// The most points a picture has on its longer side. Larger ones are made smaller, so that emails stay small.
+priv const LONGEST_SIDE: u32 = 1600
+priv const JPEG_QUALITY: u32 = 85
+const PNG_START: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10]
+
+/// The picture in a file, or none when it isn't one this app can show. A PNG stays a PNG, for its see-through parts.
+pub fn picture_of(name: str, data: [u8]) -> Option<richtext.Picture> {
+    let kind = if data.starts_with(PNG_START) { "png" } else if data.starts_with([255, 216, 255]) { "jpeg" }
+        else if data.starts_with([71, 73, 70, 56]) { "gif" } else if data.len() > 12 && data[8..12] == [87, 69, 66, 80] { "webp" } else { return .None }
+    try {
+        let picture = image.decode(data, image.Caps.default())?
+        let longer = std.num.max(picture.w, picture.h)
+        if longer <= LONGEST_SIDE { return .Some(picture_from(name, kind, data, picture.w, picture.h)) }
+        let small = image.resize(picture, std.num.max(picture.w * LONGEST_SIDE / longer, 1), std.num.max(picture.h * LONGEST_SIDE / longer, 1))?
+        if kind == "png" { return .Some(picture_from(name, kind, image.png_encode(small)?, small.w, small.h)) }
+        .Some(picture_from(name, "jpeg", image.jpeg_encode(small, JPEG_QUALITY)?, small.w, small.h))
+    } catch { _ => .None }
+}
+
+priv fn picture_from(name: str, kind: str, data: [u8], width: u32, height: u32) -> richtext.Picture {
+    richtext.Picture { name: name.clone(), address: "data:image/$kind;base64,${std.enc.base64_str(data, .Standard)}", width: width.to_f32(), height: height.to_f32() }
+}
+
+/// Puts a picture in the text at the caret.
+pub fn Field.insert_picture(mut f: Field, move picture: richtext.Picture) {
+    let number = f.editor.add_picture(move picture)
+    f.editor.insert_picture(number)
+    f.touch()
+}

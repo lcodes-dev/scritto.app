@@ -530,6 +530,7 @@ func photographComposer(camera *referenceCamera) {
 		use(composer, func(name string) {
 			composer.Advance(600 * time.Millisecond)
 			camera.saveOf(composer, name)
+			camera.saveDraftDemo(name, draftID)
 		})
 	}
 	take(core.NewDraft{Type: "new"}, 680, 620, func(composer *ui.Tester, save func(string)) {

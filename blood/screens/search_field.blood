@@ -65,7 +65,7 @@ fn SearchField.on(mut f: SearchField, move msg: SearchMsg, shows_suggestions: bo
 /// The tags, then the field to type in. While something is offered, Up, Down and Enter choose from it.
 fn search_input(mut v: ui.View<Msg>, s: State, f: SearchField, hint: str) {
     for i in 0..f.tags.len() { tag_chip(mut v, s.look, f.tags[i], i) }
-    text_input(mut v, s.look, "typed", if f.tags.len() > 0 { "" } else { hint }, f.text, 13.0, 28.0) { move change => .Search(.Typed(move change)) }
+    field_input(mut v, s.look, "typed", if f.tags.len() > 0 { "" } else { hint }, f.text, FieldLook { size: 13.0, height: 28.0 }, .Search)
     if s.menu == .Suggestions && f.suggestions.len() > 0 {
         v.on_key(.Down, ui.Mods {}, .Search(.MoveHighlight(1)))
         v.on_key(.Up, ui.Mods {}, .Search(.MoveHighlight(-1)))

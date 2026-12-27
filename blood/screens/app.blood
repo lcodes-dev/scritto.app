@@ -5,6 +5,8 @@ namespace screens
 pub enum Page {
     Today, NewSenders, Inbox, Later, Todo, Calendar, Notes, Connections, ClaudeCodeAndCodex, AddAccount, SenderAddresses, Rules
     BlockedSenders, Settings, Licence, ArchivedAccount
+    /// A window of its own, in which an email is written.
+    Composer
 }
 
 /// A change to the person's mail, to-dos or calendar, which the core makes.
@@ -12,21 +14,31 @@ pub enum Page {
 pub enum Action {
     BlockSender(str), BlockDomain(str), AllowSender(str), MoveToInbox(str), MoveToSpam(str), NotSpam(str), MoveToTrash(str), MarkBundleAsRead(str)
     StopFollowingUp(str), ArchiveConversation(str), ArchiveBundle(str), MarkTodoDone(str), DeleteTodo(str)
-    MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str)
+    MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str)
 }
+
+/// What the program does outside of the window. `give_files` takes the files it finds.
+@derive(Eq)
+pub enum Ask { OpenLink(str), PickPictures, PasteFiles }
+
+/// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
+@derive(Copy, Eq)
+pub enum FieldName { Search, Menu, Notes, To, Cc, Bcc, Subject }
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
     OpenLaterMenu(str), OpenPalette, WriteEmail, Reply(str), Join(str), CheckForNewMail, Act(Action), Undo, DismissToast
-    OpenMenu(Menu), CloseMenu, TypedInMenu(ui.FieldChange), Export(str)
+    Typed(FieldName, ui.FieldChange), OpenMenu(Menu), CloseMenu, Export(str)
     ToggleUnread, ToggleDone, ToggleSpam
     /// For the search field that shows: the open conversation's, or else the page's.
     Search(SearchMsg)
     InConversation(ConversationMsg)
+    StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
+    InEmail(TextMsg), Write(WriteMsg)
 }
 
 pub struct State {
@@ -49,22 +61,14 @@ pub struct State {
     pub menu_text: ui.TextField = ui.TextField {}
     /// The conversation that shows over the page.
     pub conversation: Option<Conversation> = .None
-}
-
-/// What needs the window, after each round of input: it puts the logos in it, lays out the open emails and answers the
-/// pointer on them. Returns whether something looks different, and adds the addresses to open to `links`.
-pub fn settle(mut s: State, mut sh: ui.Window, width: f32, mut links: Vec<str>) -> bool needs { ui.WindowHost } {
-    let changed = false
-    for logo in shown_logos(s) {
-        if s.look.logos.get_view_str(logo) is .Some(_) { continue }
-        s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh))
-        changed = true
-    }
-    let colors = s.look.colors
-    let .Some(open) = move std.mem.take(mut s.conversation) else { return changed }
-    if open.settle(colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut links, mut sh) { changed = true }
-    s.conversation = .Some(move open)
-    changed
+    pub notes: NotesScreen
+    pub note_filter: ui.TextField = ui.TextField {}
+    pub open_note: OpenNote
+    /// The email in the composer, or the reply under the open conversation.
+    pub writing: Writing
+    /// The formatted text that was copied last.
+    pub copied: richtextview.Copied = richtextview.Copied {}
+    pub asks: Vec<Ask> = []
 }
 
 /// The logos of the senders that are listed or open.
@@ -77,28 +81,36 @@ fn shown_logos(s: State) -> Vec<str> {
 }
 
 pub fn draw(s: State, mut v: ui.View<Msg>) {
+    if s.page == .Composer {
+        composer(mut v, s)
+        return
+    }
     let c = s.look.colors
     let style = v.style(ui.Style { bg: .Some(c.background) })
     v.row("window", ui.Box { h: .Fill, style }) { mut v =>
         sidebar(mut v, s)
         v.stack("page", ui.Box { h: .Fill }) { mut v =>
-            // A press outside a menu closes it: this lies between the page and the menu.
-            if s.menu != .None {
-                let cover = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) })
-                v.rect("outside the menu", ui.Box { h: .Fill, style: cover })
-                v.on_click(.CloseMenu)
-                v.decorative()
-                v.key(.Escape, ui.Mods {}, .CloseMenu)
-            }
+            menu_cover(mut v, s.menu)
             if s.conversation is .Some(open) { conversation_page(mut v, s, open) } else { match s.page {
                 .Today => overview(mut v, s)
                 .Inbox | .Later | .ArchivedAccount => inbox(mut v, s)
                 .NewSenders => new_senders(mut v, s)
+                .Notes => notes(mut v, s)
                 _ => {}
             } }
             toast(mut v, s)
         }
     }
+}
+
+/// A press outside a menu closes it: this lies between the page and the menu.
+fn menu_cover(mut v: ui.View<Msg>, menu: Menu) {
+    if menu == .None { return }
+    let cover = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) })
+    v.rect("outside the menu", ui.Box { h: .Fill, style: cover })
+    v.on_click(.CloseMenu)
+    v.decorative()
+    v.key(.Escape, ui.Mods {}, .CloseMenu)
 }
 
 /// "Archived · Undo" at the bottom of the window, for a few seconds after a change.
@@ -155,26 +167,38 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             }
         }
         .CloseMenu => s.menu = .None
-        .TypedInMenu(change) => { let _ = s.menu_text.apply_change(change) }
-        .Search(msg) => {
+        .Typed(.Menu, change) => { let _ = s.menu_text.apply_change(change) }
+        .Typed(.Search, change) => return on(mut s, .Search(.Typed(change)), move cmds)
+        .Search(what) => {
             let shows = s.menu == .Suggestions
             shows = match move std.mem.take(mut s.conversation) {
                 .Some(open) => {
-                    let still = open.find.on(msg.clone(), shows)
+                    let still = open.find.on(what.clone(), shows)
                     s.conversation = .Some(move open)
                     still
                 }
-                .None => s.filter.on(msg.clone(), shows)
+                .None => s.filter.on(what.clone(), shows)
             }
             s.menu = if shows { .Suggestions } else { .None }
         }
         .InConversation(.Close) => s.conversation = .None
-        .InConversation(msg) => {
+        .InConversation(what) => {
             if move std.mem.take(mut s.conversation) is .Some(open) {
-                open.on(move msg)
+                open.on(move what)
                 s.conversation = .Some(move open)
             }
         }
+        .Typed(.Notes, change) => { let _ = s.note_filter.apply_change(change) }
+        .Typed(name, change) => type_in_writing(mut s.writing, name, change)
+        .InNote(change) => change_text(mut s.open_note.text, change, mut cmds)
+        .InEmail(change) => change_text(mut s.writing.text, change, mut cmds)
+        .Write(.PickPictures) => s.asks.push(.PickPictures)
+        .Write(change) => {
+            change_writing(mut s.writing, change)
+            s.menu = .None
+        }
+        .CloseNote => s.open_note = OpenNote.new(s.look.colors, NoteDetail.default())
+        .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
         .ToggleDone => {
             s.filters.shows_done = !s.filters.shows_done
             s.filters.shows_spam = false
@@ -186,4 +210,43 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         _ => {}
     }
     move cmds
+}
+
+/// Does what needs the window, after each round of input: changes the texts being written, measures them and scrolls to
+/// the caret.
+pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs { ui.WindowHost } {
+    let width = scene.vp().w
+    for logo in shown_logos(s) {
+        if s.look.logos.get_view_str(logo) is .Some(_) { continue }
+        s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh))
+        scene.invalidate()
+    }
+    if move std.mem.take(mut s.conversation) is .Some(open) {
+        if open.settle(s.look.colors, reading_width(width - SIDEBAR_WIDTH) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
+        s.conversation = .Some(move open)
+    }
+    if s.page == .Composer {
+        if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
+        s.writing.text.set_size(width - 2.0 * COMPOSER_SIDE, 0.0)
+        let answer = s.writing.text.answer(mut sh, mut s.copied)
+        if answer.changed { s.writing.keep() }
+        if answer.pasted_files { s.asks.push(.PasteFiles) }
+        s.heed(answer, mut scene)
+    }
+    if s.page == .Notes && s.open_note.detail.note_id != "" {
+        if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
+        s.open_note.text.set_size(column_width_in(width) - NOTE_TEXT_INSET, 0.0)
+        let answer = s.open_note.text.answer(mut sh, mut s.copied)
+        s.heed(answer, mut scene)
+    }
+}
+
+fn State.heed(mut s: State, answer: richtextview.Answer, mut scene: ui.Scene<Msg>) {
+    if answer.redraw { scene.invalidate() }
+    if answer.open != "" { s.asks.push(.OpenLink(answer.open.clone())) }
+}
+
+/// Puts the pictures among files in the email being written.
+pub fn give_files(mut s: State, files: Vec<(str, Vec<u8>)>) {
+    for (name, data) in files { if richtextview.picture_of(name, data) is .Some(picture) { s.writing.text.insert_picture(picture.clone()) } }
 }

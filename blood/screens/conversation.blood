@@ -197,14 +197,14 @@ fn conversation_header(mut v: ui.View<Msg>, s: State, open: Conversation) {
             push_apart(mut v, "middle")
             if s.page == .Later { header_button(mut v, look, "Bring back", "inbox", .InConversation(.BringBack)) } else if screen.is_in_inbox {
                 header_button(mut v, look, "Done", "done", .Act(.ArchiveConversation(screen.conversation_id.clone())))
-                menu_button(mut v, s, "Later", "later", s.menu == .Later, false, .Later)
+                menu_button(mut v, s, "Later", "later", .Later)
             }
-            menu_button(mut v, s, "Add", "add", s.menu == .Add || is_adding(s.menu), false, .Add)
-            menu_button(mut v, s, "More", "more", s.menu == .More, true, .More)
+            menu_button(mut v, s, "Add", "add", .Add)
+            menu_button(mut v, s, "More", "more", .More)
         }
         let room = page_width(mut v)
         if s.menu == .Later { later_menu(mut v, s, open, room - 284.0) }
-        if s.menu == .Add || is_adding(s.menu) { add_menu(mut v, s, open, room - 304.0) }
+        if is_adding(s.menu) { add_menu(mut v, s, open, room - 304.0) }
         if s.menu == .More { more_menu(mut v, look, screen, room - 216.0) }
     }
 }
@@ -214,8 +214,9 @@ fn header_button(mut v: ui.View<Msg>, look: Look, label: str, name: str, move ms
 }
 
 /// A button that opens a menu, and stays pressed while it is open.
-fn menu_button(mut v: ui.View<Msg>, s: State, label: str, name: str, is_open: bool, hides_label: bool, menu: Menu) {
-    button(mut v, s.look, label, label, ButtonParts { look: .Quiet, icon: name.clone(), hides_label, is_on_page: true, is_open }, .OpenMenu(if is_open { .None } else { menu }))
+fn menu_button(mut v: ui.View<Msg>, s: State, label: str, name: str, menu: Menu) {
+    let is_open = s.menu == menu || (menu == .Add && is_adding(s.menu))
+    button(mut v, s.look, label, label, ButtonParts { look: .Quiet, icon: name.clone(), hides_label: menu == .More, is_on_page: true, is_open }, .OpenMenu(if is_open { .None } else { menu }))
 }
 
 /// What is used less: reply to everyone, forward, unread and trash.
@@ -274,8 +275,8 @@ fn Conversation.on(mut c: Conversation, move msg: ConversationMsg) {
 }
 
 /// Lays out emails that were opened, or whose page has another width now, and answers the pointer. Returns whether
-/// something looks different, and adds the addresses to open to `links`.
-fn Conversation.settle(mut c: Conversation, colors: Palette, width: f32, mut links: Vec<str>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+/// something looks different, and adds what the window can't do to `asks`.
+fn Conversation.settle(mut c: Conversation, colors: Palette, width: f32, mut asks: Vec<Ask>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
     let changed = false
     for message in c.data.read {
         if !c.is_open(message.message_id) { continue }
@@ -294,7 +295,7 @@ fn Conversation.settle(mut c: Conversation, colors: Palette, width: f32, mut lin
     for (ix, pointer) in move std.mem.take(mut c.waiting) {
         if ix >= c.emails.len() { continue }
         if pointer is .Press { .. } { for i in 0..c.emails.len() { if i != ix { c.emails[i].shown.unselect() } } }
-        if c.emails[ix].shown.answer(pointer, mut sh) is .OpenLink(address) { links.push(address.clone()) }
+        if c.emails[ix].shown.answer(pointer, mut sh) is .OpenLink(address) { asks.push(.OpenLink(address.clone())) }
         changed = true
     }
     changed
@@ -306,7 +307,7 @@ fn words_to_mark(text: str) -> Vec<str> { [word.lower() for word in text.split_w
 fn email_faces() -> emailview.Faces {
     let reach = emailview.Reach { ascent: 1.005, descent: 0.295, x_height: 0.53 }
     emailview.Faces {
-        text: [REGULAR, MEDIUM, SEMIBOLD, BOLD, BOLD, ITALIC, ITALIC + 1, ITALIC + 2, ITALIC + 3, ITALIC + 3], code: [MONO, MONO, MONO, MONO]
+        text: [REGULAR, MEDIUM, SEMIBOLD, BOLD, BOLD, ITALIC, MEDIUM_ITALIC, SEMIBOLD_ITALIC, BOLD_ITALIC, BOLD_ITALIC], code: [MONO, MONO, MONO, MONO]
         text_reach: reach, code_reach: emailview.Reach { ascent: 0.928, descent: 0.236, x_height: 0.547 }
     }
 }

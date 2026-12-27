@@ -1,0 +1,27 @@
+{
+ "draft": {
+  "attachments": [],
+  "bcc": "",
+  "below": "\nLorenzo\n\nOn Wednesday 23 December 2026, 09:01, Anna Ferri wrote:\n\u003e Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\u003e \n\u003e Anna\n",
+  "body": "\n\nLorenzo\n\nOn Wednesday 23 December 2026, 09:01, Anna Ferri wrote:\n\u003e Thanks! Two questions: does the B2B area include price lists per customer? And can invoices be sent from it?\n\u003e \n\u003e Anna\n",
+  "bodyHtml": "",
+  "cc": "",
+  "draftId": "01MATDRWHR3E4Q1P19P82AS2XH",
+  "followUpAfterDays": 0,
+  "replyingToConversationId": "01MATDRW3RN4NQEG91CY0R6MC0",
+  "sendProblem": "",
+  "senderAddressId": "demo-work",
+  "senderChoices": [
+   {
+    "label": "Lorenzo \u003chello@studio.example\u003e",
+    "senderAddressId": "demo-work"
+   },
+   {
+    "label": "Lorenzo \u003clorenzo@example.com\u003e",
+    "senderAddressId": "demo-personal"
+   }
+  ],
+  "subject": "Re: Website quote, phase 2",
+  "to": "Anna Ferri \u003canna@kiko.example\u003e"
+ }
+}

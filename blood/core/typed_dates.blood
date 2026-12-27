@@ -1,0 +1,403 @@
+/// Days and times typed in plain words, in English, Italian, French, German, Spanish, Portuguese and Dutch:
+/// "tomorrow 10", "domani alle 15", "in 3 days", "tra una settimana", "next month", "le 12 décembre",
+/// "nächsten Freitag um 9 Uhr". From go/core/typed_dates.go.
+///
+/// The word lists keep their phrases in one text, with "|" between them. They have no accents, as `TypedWords.plain`.
+namespace core
+
+struct TypedWhen {
+    /// The typed words without the day and time: "call Anna".
+    words_left: str
+    day: Option<std.time.Date>
+    time: Option<ClockTime>
+}
+
+/// Takes the day and the time out of the typed words.
+fn read_typed_when(typed: str, now: Now) -> TypedWhen {
+    let words = TypedWords.of(typed)
+    let found_day = words.find_day(now)
+    let day_words = match found_day { .Some(d) => d.words, .None => Range {} }
+    let day: Option<std.time.Date> = match found_day { .Some(d) => .Some(d.day), .None => .None }
+    let time: Option<ClockTime> = match found_day { .Some(d) => d.time, .None => .None }
+    let time_words = Range {}
+    if time is .None && words.find_time(day_words) is .Some(found) {
+        time = .Some(found.time)
+        time_words = found.words
+    }
+    TypedWhen { words_left: words.without([day_words, time_words]), day, time }
+}
+
+/// Takes only the day out of the typed words, leaving any time in them.
+fn take_typed_day(typed: str, now: Now) -> (str, Option<std.time.Date>) {
+    let words = TypedWords.of(typed)
+    match words.find_day(now) {
+        .Some(found) => (words.without([found.words]), .Some(found.day))
+        .None => (typed.clone(), .None)
+    }
+}
+
+/// Words from `first` to before `end`.
+@derive(Copy)
+struct Range { first: u64 = 0, end: u64 = 0 }
+
+priv fn Range.has(r: Range, at: u64) -> bool { at >= r.first && at < r.end }
+
+/// The words as written, in lower case without end punctuation, and also without accents.
+struct TypedWords { written: Vec<str>, lowercase: Vec<str>, plain: Vec<str> }
+
+priv fn TypedWords.of(typed: str) -> TypedWords {
+    let written = mailmessage.words(typed)
+    let lowercase: Vec<str> = [without_end_mark(w).lower() for w in written]
+    let plain = [without_accents(w) for w in lowercase]
+    TypedWords { written, lowercase, plain }
+}
+
+/// The text without punctuation at its end.
+priv fn without_end_mark(text: str) -> view str {
+    let end = text.len()
+    while end > 0 && text.byte(end - 1) is ',' | '.' | ';' | '!' | '?' { end -= 1 }
+    text[0..end]
+}
+
+priv fn TypedWords.without(w: TypedWords, taken: [Range]) -> str {
+    std.text.join([w.written[i].clone() for i in 0..w.written.len() if !std.slice.any(taken, { r => r.has(i) })], " ")
+}
+
+/// How many words from `at` spell one of the phrases; the longest wins.
+priv fn phrase_at(words: [str], at: u64, phrases: str) -> u64 {
+    let longest: u64 = 0
+    for phrase in phrases.split("|") {
+        let parts = phrase.split(" ")
+        if at + parts.len() > words.len() || parts.len() <= longest { continue }
+        let matches = true
+        for i in 0..parts.len() { if words[at + i] != parts[i] { matches = false; break } }
+        if matches { longest = parts.len() }
+    }
+    longest
+}
+
+fn without_accents(word: str) -> str {
+    let out = ""
+    for c in word.chars() {
+        let plain = match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' => "a"
+            'è' | 'é' | 'ê' | 'ë' => "e"
+            'ì' | 'í' | 'î' | 'ï' => "i"
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => "o"
+            'ù' | 'ú' | 'û' | 'ü' => "u"
+            'ç' => "c"
+            'ñ' => "n"
+            '’' => "'"
+            _ => ""
+        }
+        if plain == "" { std.text.push_scalar(mut out, c) } else { out.push(plain) }
+    }
+    out
+}
+
+fn is_word_of(phrases: str, word: str) -> bool { std.slice.any(std.text.split_views(phrases, "|")) { p => p == word } }
+
+/// Which of the lists has the word.
+fn list_with(lists: [str], word: str) -> Option<i64> {
+    for i in 0..lists.len() { if is_word_of(lists[i], word) { return .Some(i.to_i64()) } }
+    .None
+}
+
+const TODAY_WORDS: str = "today|oggi|aujourd'hui|aujourdhui|heute|hoy|hoje|vandaag"
+const TOMORROW_WORDS: str = "tomorrow|domani|demain|morgen|manana|amanha"
+const DAY_AFTER_TOMORROW_WORDS: str = "day after tomorrow|the day after tomorrow|dopodomani|apres-demain|apres demain|ubermorgen|pasado manana|depois de amanha|overmorgen"
+const WEEKEND_WORDS: str = "weekend|this weekend|fine settimana|questo fine settimana|week-end|ce week-end|wochenende|fin de semana|este fin de semana|fim de semana|este fim de semana|dit weekend"
+/// These may be shortened ("fri", "thurs"); those of other languages are written in full. Monday first.
+const ENGLISH_WEEKDAYS: [str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+const WEEKDAY_WORDS: [str; 7] = [
+    "lunedi|lundi|montag|lunes|segunda-feira|maandag"
+    "martedi|mardi|dienstag|martes|terca-feira|dinsdag"
+    "mercoledi|mercredi|mittwoch|miercoles|quarta-feira|woensdag"
+    "giovedi|jeudi|donnerstag|jueves|quinta-feira|donderdag"
+    "venerdi|vendredi|freitag|viernes|sexta-feira|vrijdag"
+    "sabato|samedi|samstag|sabado|zaterdag"
+    "domenica|dimanche|sonntag|domingo|zondag"
+]
+const MONTH_WORDS: [str; 12] = [
+    "january|jan|gennaio|gen|janvier|januar|janner|enero|janeiro|januari"
+    "february|feb|febbraio|fevrier|februar|febrero|fevereiro|februari"
+    "march|mar|marzo|mars|marz|marco|maart"
+    "april|apr|aprile|avril|abril"
+    "may|maggio|mai|mayo|maio|mei"
+    "june|jun|giugno|juin|juni|junio|junho"
+    "july|jul|luglio|juillet|juli|julio|julho"
+    "august|aug|agosto|aout|augustus"
+    "september|sep|sept|settembre|septembre|septiembre|setembro"
+    "october|oct|ottobre|octobre|oktober|octubre|outubro"
+    "november|nov|novembre|noviembre|novembro"
+    "december|dec|dicembre|decembre|dezember|diciembre|dezembro"
+]
+/// "in 3 days", "tra 3 giorni", "dans 3 jours", "in 3 Tagen", "en 3 días", "daqui a 3 dias", "over 3 dagen".
+const IN_WORDS: str = "in|tra|fra|dans|en|dentro de|em|daqui a|over"
+/// One to ten.
+const NUMBER_WORDS: [str; 10] = [
+    "a|an|one|un|una|uno|une|ein|eine|einer|einem|einen|um|uma|een"
+    "two|due|deux|zwei|dos|dois|duas|twee"
+    "three|tre|trois|drei|tres|drie"
+    "four|quattro|quatre|vier|cuatro|quatro"
+    "five|cinque|cinq|funf|cinco|vijf"
+    "six|sei|sechs|seis|zes"
+    "seven|sette|sept|sieben|siete|sete|zeven"
+    "eight|otto|huit|acht|ocho|oito"
+    "nine|nove|neuf|neun|nueve|negen"
+    "ten|dieci|dix|zehn|diez|dez|tien"
+]
+
+@derive(Copy, Eq)
+enum TimeUnit { Minutes, Hours, Days, Weeks, Months }
+
+const MINUTE_WORDS: str = "min|mins|minute|minutes|minuto|minuti|minuten|minutos"
+const HOUR_WORDS: str = "h|hour|hours|ora|ore|heure|heures|stunde|stunden|hora|horas|uur|uren"
+const DAY_WORDS: str = "d|day|days|giorno|giorni|jour|jours|tag|tage|tagen|dia|dias|dag|dagen"
+const WEEK_WORDS: str = "w|week|weeks|settimana|settimane|semaine|semaines|woche|wochen|semana|semanas|weken"
+const MONTH_UNIT_WORDS: str = "month|months|mese|mesi|mois|monat|monate|monaten|mes|meses|maand|maanden"
+
+fn TimeUnit.named(word: str) -> Option<TimeUnit> {
+    match list_with([MINUTE_WORDS, HOUR_WORDS, DAY_WORDS, WEEK_WORDS, MONTH_UNIT_WORDS], word) {
+        .Some(0) => .Some(.Minutes)
+        .Some(1) => .Some(.Hours)
+        .Some(2) => .Some(.Days)
+        .Some(3) => .Some(.Weeks)
+        .Some(_) => .Some(.Months)
+        .None => .None
+    }
+}
+
+/// "next week", "la prossima settimana", "nächsten Monat", "volgende vrijdag".
+const NEXT_BEFORE: str = "next|prossimo|prossima|prochain|prochaine|nachste|nachsten|nachster|kommende|kommenden|proximo|proxima|volgende|volgend|komende"
+/// "settimana prossima", "la semaine prochaine", "el mes que viene", "a semana que vem".
+const NEXT_AFTER: str = "prossimo|prossima|prochain|prochaine|que viene|que vem|proximo|proxima"
+/// Words in front of a day that go with it: "on Friday", "il 12 dicembre", "am Montag".
+const BEFORE_A_DAY: str = "on|the|by|il|lo|la|le|el|nel|nella|entro|per|am|op|na"
+
+@derive(Copy)
+struct FoundDay {
+    words: Range
+    day: std.time.Date
+    /// For words that name a moment, like "in 2 hours".
+    time: Option<ClockTime> = .None
+}
+
+priv fn TypedWords.find_day(w: TypedWords, now: Now) -> Option<FoundDay> {
+    for at in 0..w.plain.len() {
+        if w.day_at(at, now) is .Some(found) {
+            let has_word_before = at > 0 && phrase_at(w.plain, at - 1, BEFORE_A_DAY) > 0
+            return .Some(FoundDay { words: Range { first: if has_word_before { at - 1 } else { at }, end: found.words.end }, ..found })
+        }
+    }
+    .None
+}
+
+/// The day that words from `at` name.
+priv fn TypedWords.day_at(w: TypedWords, at: u64, now: Now) -> Option<FoundDay> {
+    let today = now.today()
+    if w.amount_from_now_at(at, now) is .Some(found) { return .Some(found) }
+    if w.next_period_at(at, today) is .Some(found) { return .Some(found) }
+    for (phrases, days) in [(DAY_AFTER_TOMORROW_WORDS, 2i64), (TODAY_WORDS, 0), (TOMORROW_WORDS, 1)] {
+        let length = phrase_at(w.plain, at, phrases)
+        if length > 0 { return .Some(found_day(at, length, std.time.add_days(today, days))) }
+    }
+    let length = phrase_at(w.plain, at, WEEKEND_WORDS)
+    if length > 0 { return .Some(found_day(at, length, next_weekday(today, 5))) }
+    if weekday_named(w.plain[at]) is .Some(weekday) { return .Some(found_day(at, 1, next_weekday(today, weekday))) }
+    w.day_and_month_at(at, today)
+}
+
+priv fn found_day(at: u64, length: u64, day: std.time.Date) -> FoundDay { FoundDay { words: Range { first: at, end: at + length }, day } }
+
+/// "in 3 days", "tra 2h".
+priv fn TypedWords.amount_from_now_at(w: TypedWords, at: u64, now: Now) -> Option<FoundDay> {
+    let in_length = phrase_at(w.plain, at, IN_WORDS)
+    let amount_at = at + in_length
+    if in_length == 0 || amount_at >= w.plain.len() { return .None }
+    let word = w.plain[amount_at].clone()
+    let end = amount_at + 1
+    let amount = amount_written_as(word)
+    let unit: Option<TimeUnit> = if end < w.plain.len() { TimeUnit.named(w.plain[end]) } else { .None }
+    if amount.is_some() && unit.is_some() {
+        end += 1
+    } else {
+        // "2h", in one word.
+        let (number, letters) = split_letters(word)
+        amount = whole_number(number)
+        unit = TimeUnit.named(letters)
+    }
+    let .Some(count) = amount else { return .None }
+    let .Some(unit) = unit else { return .None }
+    // Too far away for a date.
+    if count < -1_000_000_000 || count > 1_000_000_000 { return .None }
+    let words = Range { first: at, end }
+    let today = now.today()
+    match unit {
+        .Minutes | .Hours => {
+            let moment = now.unix + count * (if unit == .Hours { 3600 } else { 60 })
+            .Some(FoundDay { words, day: now.day_of(moment), time: .Some(now.clock_of(moment)) })
+        }
+        .Days => .Some(FoundDay { words, day: std.time.add_days(today, count) })
+        .Weeks => .Some(FoundDay { words, day: std.time.add_days(today, count * 7) })
+        .Months => .Some(FoundDay { words, day: std.time.add_months(today, count) })
+    }
+}
+
+/// "15min" is "15" and "min".
+fn split_letters(word: str) -> (str, str) {
+    let end = word.len()
+    while end > 0 {
+        let start = std.text.char_start_before(word, end)
+        if !std.text.is_alphabetic(std.text.decode_char(word, start).c) { break }
+        end = start
+    }
+    (word[0..end].clone(), word[end..].clone())
+}
+
+/// A whole number, perhaps with a sign.
+fn whole_number(text: str) -> Option<i64> {
+    let bytes: [u8] = text
+    let has_sign = bytes.len() > 0 && (bytes[0] == '-' || bytes[0] == '+')
+    let .Some(n) = digits(if has_sign { text[1..] } else { text[0..] }) else { return .None }
+    .Some(if has_sign && bytes[0] == '-' { 0 - n } else { n })
+}
+
+priv fn amount_written_as(word: str) -> Option<i64> {
+    if whole_number(word) is .Some(n) { return if n >= 1 && n <= 999 { .Some(n) } else { .None } }
+    match list_with(NUMBER_WORDS, word) { .Some(i) => .Some(i + 1), .None => .None }
+}
+
+/// "next week" is next Monday, "next month" the first of next month, "next Friday" the coming Friday.
+priv fn TypedWords.next_period_at(w: TypedWords, at: u64, today: std.time.Date) -> Option<FoundDay> {
+    let next_length = phrase_at(w.plain, at, NEXT_BEFORE)
+    let period_at = at + next_length
+    if period_at >= w.plain.len() { return .None }
+    let day = match weekday_named(w.plain[period_at]) {
+        .Some(weekday) => next_weekday(today, weekday)
+        .None => match TimeUnit.named(w.plain[period_at]) {
+            .Some(.Weeks) => next_weekday(today, 0)
+            .Some(.Months) => std.time.add_months(first_of_month(today), 1)
+            _ => return .None
+        }
+    }
+    if next_length > 0 { return .Some(found_day(at, next_length + 1, day)) }
+    let after_length = phrase_at(w.plain, period_at + 1, NEXT_AFTER)
+    if after_length == 0 { .None } else { .Some(found_day(at, 1 + after_length, day)) }
+}
+
+/// 0 for Monday.
+priv fn weekday_named(word: str) -> Option<i64> {
+    if english_weekday(word) is .Some(i) { return .Some(i) }
+    list_with(WEEKDAY_WORDS, word)
+}
+
+/// "fri", "thurs" or "monday"; 0 for Monday.
+fn english_weekday(word: str) -> Option<i64> {
+    if word.len() < 3 { return .None }
+    for i in 0..7 { if ENGLISH_WEEKDAYS[i].starts_with(word) { return .Some(i.to_i64()) } }
+    .None
+}
+
+/// Reads "12 dec", "12 dicembre", "12. Dezember", "12 de diciembre", "dec 12", "1st of may", "1er mai". A day already
+/// past this year is next year's.
+priv fn TypedWords.day_and_month_at(w: TypedWords, at: u64, today: std.time.Date) -> Option<FoundDay> {
+    let day_first = day_of_month_written_as(w.plain[at])
+    let other_at = at + 1 + if day_first.is_some() { phrase_at(w.plain, at + 1, "de|of") } else { 0 }
+    if other_at >= w.plain.len() { return .None }
+    let (day, month) = if day_first.is_some() {
+        (day_first, list_with(MONTH_WORDS, w.plain[other_at]))
+    } else {
+        (day_of_month_written_as(w.plain[other_at]), list_with(MONTH_WORDS, w.plain[at]))
+    }
+    let .Some(day) = day else { return .None }
+    let .Some(month) = month else { return .None }
+    match coming_date(day, month + 1, today) {
+        .Some(date) => .Some(FoundDay { words: Range { first: at, end: other_at + 1 }, day: date })
+        .None => .None
+    }
+}
+
+/// This year's date, or next year's when it has passed or this year hasn't got it.
+priv fn coming_date(day: i64, month: i64, today: std.time.Date) -> Option<std.time.Date> {
+    let year = today.year.to_i64()
+    if valid_date(year, month, day) is .Some(date) && date >= today { return .Some(date) }
+    valid_date(year + 1, month, day)
+}
+
+priv fn day_of_month_written_as(word: str) -> Option<i64> {
+    let number = word.clone()
+    for ending in ["st", "nd", "rd", "th", "er"] {
+        if word.ends_with(ending) { number = word[0..(word.len() - 2)].clone(); break }
+    }
+    match digits(number) { .Some(n) if n >= 1 && n <= 31 => .Some(n), _ => .None }
+}
+
+/// "at 15", "alle 15", "à 10h", "um 9 Uhr", "a las 10", "às 10", "om 10 uur". With accents, as "a" is another word.
+const AT_WORDS: str = "at|@|alle|alle ore|ore|verso le|à|um|a las|a la|às|om"
+const HOUR_WORDS_AFTER: str = "uhr|uur|h|o'clock|heures|heure"
+const AFTERNOON_AFTER: str = "pm|p.m|di pomeriggio|del pomeriggio|di sera|della sera|de l'apres-midi|du soir|de la tarde|de la noche|da tarde|da noite|nachmittags|abends|'s middags|'s avonds"
+const MORNING_AFTER: str = "am|a.m|di mattina|del mattino|della mattina|du matin|de la manana|da manha|morgens|'s ochtends"
+const NOON_WORDS: str = "noon|a mezzogiorno|midday|mezzogiorno|midi|mittag|mediodia|meio-dia"
+const MIDNIGHT_WORDS: str = "midnight|a mezzanotte|mezzanotte|minuit|mitternacht|medianoche|meia-noite|middernacht"
+
+@derive(Copy)
+struct FoundTime { words: Range, time: ClockTime }
+
+/// A time written with a colon, "h", "am" or "pm" counts anywhere; a bare hour only after a word like "at" or right
+/// after the day ("tomorrow 10"). `day_words` is empty without a day.
+priv fn TypedWords.find_time(w: TypedWords, day_words: Range) -> Option<FoundTime> {
+    for first in 0..w.plain.len() {
+        if day_words.has(first) { continue }
+        let at_length = phrase_at(w.lowercase, first, AT_WORDS)
+        let at = first + at_length
+        if day_words.has(at) || at >= w.plain.len() { continue }
+        for (phrases, hour) in [(NOON_WORDS, 12i64), (MIDNIGHT_WORDS, 0)] {
+            let length = phrase_at(w.plain, at, phrases)
+            if length > 0 { return .Some(FoundTime { words: Range { first, end: at + length }, time: ClockTime { hour, minute: 0 } }) }
+        }
+        let word = w.plain[at].clone()
+        let .Some(written) = WrittenTime.read(word) else { continue }
+        let part_at = at + 1 + phrase_at(w.plain, at + 1, HOUR_WORDS_AFTER)
+        let afternoon_length = phrase_at(w.plain, part_at, AFTERNOON_AFTER)
+        let morning_length = phrase_at(w.plain, part_at, MORNING_AFTER)
+        let end = part_at + if afternoon_length > 0 { afternoon_length } else { morning_length }
+        let follows_the_day = day_words.end > 0 && day_words.end == at
+        if !written.is_only_a_time && at_length == 0 && !follows_the_day && end == at + 1 { continue }
+        let hour = written.time.hour
+        if hour == 12 && (morning_length > 0 || word.ends_with("am")) {
+            hour = 0
+        } else if hour < 12 && (afternoon_length > 0 || word.ends_with("pm")) {
+            hour += 12
+        }
+        return .Some(FoundTime { words: Range { first, end }, time: ClockTime { hour, minute: written.time.minute } })
+    }
+    .None
+}
+
+@derive(Copy)
+struct WrittenTime {
+    time: ClockTime
+    /// It couldn't be another number.
+    is_only_a_time: bool
+}
+
+/// Reads "10", "10:30", "10.30", "3pm", "11:15am", "10h", "10h30".
+priv fn WrittenTime.read(word: str) -> Option<WrittenTime> {
+    let has_part_of_day = word.ends_with("pm") || word.ends_with("am")
+    let number = if has_part_of_day { word[0..(word.len() - 2)].clone() } else { word.clone() }
+    let hour_text = number.clone()
+    let minute_text = "0"
+    for separator in [":", "h", "."] {
+        if !number.contains(separator) { continue }
+        let parts = std.text.split_once(number, separator) ?? { return .None }
+        if parts.after != "" && parts.after.len() != 2 { return .None }
+        hour_text = parts.before.clone()
+        if parts.after != "" { minute_text = parts.after.clone() }
+        break
+    }
+    let .Some(hour) = whole_number(hour_text) else { return .None }
+    let .Some(minute) = whole_number(minute_text) else { return .None }
+    if hour < 0 || hour > 23 || minute < 0 || minute > 59 { return .None }
+    .Some(WrittenTime { time: ClockTime { hour, minute }, is_only_a_time: has_part_of_day || number.contains(":") || number.contains("h") })
+}

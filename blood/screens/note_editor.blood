@@ -1,0 +1,80 @@
+/// The open note, with headings, lists, checklists, bold, italic and highlighted text.
+namespace screens
+
+/// The note that is open. Its `note_id` is empty when none is.
+pub struct OpenNote { pub detail: NoteDetail, pub text: richtextview.Field, pub is_follow_up_put_off: bool = false }
+
+/// How much narrower the text is than the list, with the reach of the open card.
+const NOTE_TEXT_INSET: f32 = 58.0 - 2.0 * OPEN_CARD_REACH
+const NOTE_LEFT: f32 = 33.0
+const NOTE_RIGHT: f32 = 25.0
+
+pub fn OpenNote.new(c: Palette, move detail: NoteDetail) -> OpenNote {
+    let editor = richtext.Editor.from_note(detail.document)
+    editor.markdown = true
+    editor.select(editor.end(), editor.end())
+    let text = richtextview.Field.new(move editor, text_look(c, c.control, richtext.Sizes.note(), true), 0.0)
+    text.placeholder = "Write, or start a line with “TODO:”"
+    text.min_height = 136.0
+    OpenNote { detail: move detail, text: move text }
+}
+
+fn open_note(mut v: ui.View<Msg>, s: State, pane: ui.Id) {
+    let look = s.look
+    let c = look.colors
+    let note = s.open_note
+    if note.detail.email is .Some(email) { if note.detail.call_has_ended && !note.is_follow_up_put_off { beside_open_card(mut v, "follow up") { mut v => follow_up_strip(mut v, look, email) } } }
+    let style = v.style(ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: CARD_RADIUS, shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 })
+    v.col("open note", ui.Box { gap: 12.0, pad: ui.Insets { left: NOTE_LEFT, right: NOTE_RIGHT, top: 21.0, bottom: 21.0 }, style }) { mut v =>
+        let id = v.scope_id().child("text")
+        v.row("header", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            push_apart(mut v, "left")
+            note_buttons(mut v, look, Written { text: note.text, id, under: c.control, is_note: true })
+            v.row("right", ui.Box { justify: .End }) { mut v => button(mut v, look, "close", "Close", ButtonParts { icon: "close", look: .Quiet, hides_label: true }, .CloseNote) }
+        }
+        if note.detail.email is .Some(_) || note.detail.events.len() > 0 {
+            v.row("linked", ui.Box { gap: 8.0 }) { mut v =>
+                for event in note.detail.events { linked_part(mut v, look, "calendar", "${event.title} ${event.detail}", .OpenEvent(event.id.clone())) }
+                if note.detail.email is .Some(email) { linked_part(mut v, look, "mail", email.subject, .OpenConversation(email.conversation_id.clone())) }
+            }
+        }
+        note.text.draw(mut v, "text", pane, { act => .InNote(.Act(act.clone())) })
+        gap(mut v, "under text", 12.0)
+        v.col("footer", ui.Box { gap: 10.0 }) { mut v =>
+            line(mut v, "line", c.border)
+            v.row("words", ui.Box { align: .Center }) { mut v =>
+                words_filling(mut v, "changed", "Changed ${note.detail.changed_label}", Ink { size: 12.0, color: c.muted_foreground })
+                button(mut v, look, "delete", "Delete", ButtonParts { icon: "trash", look: .Danger }, .Act(.DeleteNote(note.detail.note_id.clone())))
+            }
+        }
+    }
+    gap(mut v, "under note", 12.0)
+}
+
+/// One thing the note belongs to. A press opens it.
+fn linked_part(mut v: ui.View<Msg>, look: Look, name: str, title: str, move msg: Msg) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(tint(c.control, c.selected)), radius: 14.0 })
+    v.row(title, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
+        icon(mut v, look, "icon", name, 13.0, c.muted_foreground)
+        words(mut v, "title", title, Ink { size: 12.5, color: c.foreground })
+    }
+    v.on_click(move msg)
+}
+
+/// Once the call a note was taken in is over: offers to draft the follow-up to the email it came from.
+fn follow_up_strip(mut v: ui.View<Msg>, look: Look, email: SourceEmail) {
+    let c = look.colors
+    let first_name = email.sender_name.split(" ")[0]
+    let style = bordered(mut v, c.card, c.border, CARD_RADIUS)
+    v.row("strip", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(17.0, 11.0), style }) { mut v =>
+        icon(mut v, look, "icon", "sparkle", 15.0, c.foreground)
+        v.row("words", ui.Box { gap: 4.0 }) { mut v =>
+            words(mut v, "ended", "The call ended.", Ink { size: 13.0, color: c.foreground, face: SEMIBOLD })
+            words_filling(mut v, "question", "Draft the follow-up to $first_name from this note?", Ink { size: 13.0, color: c.muted_foreground })
+        }
+        button(mut v, look, "not now", "Not now", ButtonParts { look: .Quiet }, .PutOffFollowUp)
+        button(mut v, look, "draft", "Draft reply", ButtonParts { look: .Primary }, .DraftReply(email.conversation_id.clone()))
+    }
+    gap(mut v, "under strip", 12.0)
+}

@@ -33,42 +33,23 @@ pub fn Error.explained(e: Error, host: str, port: u16) -> str {
     }
 }
 
-/// Whether a server is on this computer: a bridge app, or a test's server.
-pub fn is_on_this_computer(host: str) -> bool { host == "localhost" || host == "127.0.0.1" || host == "::1" }
-
-/// Connects with TLS from the start, or on port 143 with STARTTLS, which the server must offer.
-///
-/// A server on this computer is reached with STARTTLS when it offers it and this computer trusts its certificate, and
-/// otherwise without TLS, as the connection never leaves the computer. (The Go app takes any certificate there, which
-/// Blood's TLS can't.)
+/// Connects with TLS from the start, or on port 143 with STARTTLS, which the server must offer. A server on this
+/// computer is reached without TLS, see `connection.is_on_this_computer`.
 pub fn connect(host: str, port: u16) -> Client needs { connection.Internet } fails { connection.Error, Error } {
-    if is_on_this_computer(host) {
-        return try { connect_with(host, port, .IfOffered)? } catch {
-            connection.Error.BadCertificate { .. } => connect_with(host, port, .Never)?
-            e => fail e
-        }
-    }
-    connect_with(host, port, if port == 143 { .StartTls } else { .AtOnce })?
-}
-
-@derive(Copy, Eq)
-enum Security { AtOnce, StartTls, IfOffered, Never }
-
-priv fn connect_with(host: str, port: u16, security: Security) -> Client needs { connection.Internet } fails { connection.Error, Error } {
     let client = Client { c: connection.open(host, port, CONNECT_LIMIT)? }
     errdefer client.close()
-    if security == .AtOnce { client.c.secure(host, connection.Trust {})? }
+    let is_here = connection.is_on_this_computer(host)
+    let starts_later = port == 143 && !is_here
+    if !starts_later && !is_here { client.c.secure(host, connection.Trust {})? }
     let greeting = read_response(mut client.c)?
-    if security == .AtOnce || security == .Never { return client }
-    if !offers_start_tls(greeting) && (security == .IfOffered || !client.has("STARTTLS")?) {
-        if security == .IfOffered { return client }
-        fail .NoStartTls
+    if starts_later {
+        if !offers_start_tls(greeting) && !client.has("STARTTLS")? { fail .NoStartTls }
+        let _ = client.run("STARTTLS", [])?
+        client.c.set_time_limit(.Some(CONNECT_LIMIT))
+        client.c.secure(host, connection.Trust {})?
+        // What the server said before it was secure doesn't count.
+        client.capabilities = .None
     }
-    let _ = client.run("STARTTLS", [])?
-    client.c.set_time_limit(.Some(CONNECT_LIMIT))
-    client.c.secure(host, connection.Trust {})?
-    // What the server said before it was secure doesn't count.
-    client.capabilities = .None
     client
 }
 

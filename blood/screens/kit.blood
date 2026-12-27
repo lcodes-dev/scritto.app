@@ -3,8 +3,6 @@ namespace screens
 
 /// The fonts, in the order `main` registers their files from `ui.FACE_USER` on.
 pub const FONT_FILES: [str; 5] = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "Newsreader-SemiBold"]
-/// The files of the slanted fonts, from `ITALIC` on: regular, medium, semibold and bold.
-pub const ITALIC_FILES: [str; 4] = ["Geist-Italic", "Geist-MediumItalic", "Geist-SemiBoldItalic", "Geist-BoldItalic"]
 pub const REGULAR: u8 = 16
 pub const MEDIUM: u8 = 17
 pub const SEMIBOLD: u8 = 18
@@ -12,7 +10,12 @@ pub const BOLD: u8 = 19
 pub const HEADING: u8 = 20
 /// The system's font with letters of one width.
 pub const MONO: u8 = 21
+/// The files of the slanted fonts, from `ITALIC` on.
+pub const SLANTED_FILES: [str; 4] = ["Geist-Italic", "Geist-MediumItalic", "Geist-SemiBoldItalic", "Geist-BoldItalic"]
 pub const ITALIC: u8 = 22
+pub const MEDIUM_ITALIC: u8 = 23
+pub const SEMIBOLD_ITALIC: u8 = 24
+pub const BOLD_ITALIC: u8 = 25
 
 const RADIUS: f32 = 8.0
 const CARD_RADIUS: f32 = 16.0
@@ -152,7 +155,7 @@ fn sender_avatar(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32
 }
 
 /// The opacity that makes things on the page look as faded as `opacity` does in the Go app, which doesn't mix in light.
-fn faded(c: Palette, opacity: f32) -> f32 {
+fn faded_opacity(c: Palette, opacity: f32) -> f32 {
     let page = c.background.g
     (tint(c.background, c.foreground.with_alpha(opacity)).g - page) / (c.foreground.g - page)
 }

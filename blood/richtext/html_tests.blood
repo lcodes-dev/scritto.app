@@ -56,3 +56,9 @@ test "a note with quotes, line ends and links" {
     assert e.paragraphs[0].runs[1].marks.link == "https://www.a.example"
     assert note_of(Editor.from_note("not a note").paragraphs) == "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\"}]}"
 }
+
+test "a signature and a quote as HTML" {
+    let quote = "<blockquote style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\">"
+    assert html_of_quoted("") == ""
+    assert html_of_quoted("\nAnna\nShe wrote:\n> a < b\n>\n> > c\n") == "<br><p>Anna</p><p>She wrote:</p>$quote<p>a &lt; b</p><br>$quote<p>c</p></blockquote></blockquote><br>"
+}

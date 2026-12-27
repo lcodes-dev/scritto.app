@@ -1,0 +1,122 @@
+/// The buttons above a text being written, and the look of that text. Emails and notes share them.
+namespace screens
+
+/// What a formatting button does.
+@derive(Copy, Eq)
+pub enum Edit { Format(richtext.Format), List(richtext.List), Quote, Heading, Body }
+
+/// What happens to a text being written: in it, or with a button, which gives the keyboard back to the text.
+pub enum TextMsg { Act(richtextview.Act), Edit(Edit, ui.Id) }
+
+fn is_on(e: richtext.Editor, edit: Edit) -> bool {
+    match edit {
+        .Format(format) => e.has(format)
+        .List(list) => e.style().list == list
+        .Quote => e.style().quote > 0
+        .Heading => e.style().heading == 2
+        .Body => e.style().heading == 0 && !e.is_in_list()
+    }
+}
+
+fn change_text(mut text: richtextview.Field, msg: TextMsg, mut cmds: ui.Cmds<Msg>) {
+    match msg {
+        .Act(act) => text.hear(act.clone())
+        .Edit(edit, id) => {
+            match edit {
+                .Format(format) => text.editor.toggle(format)
+                .List(list) => text.editor.toggle_list(list)
+                .Quote => text.editor.toggle_quote()
+                .Heading => text.editor.set_heading(if is_on(text.editor, edit) { 0 } else { 2 })
+                .Body => text.editor.make_body()
+            }
+            text.touch()
+            cmds.focus(id)
+        }
+    }
+}
+
+/// The colors of a text on `under`. A note's quotes stand out more than an email's.
+pub fn text_look(c: Palette, under: ui.Color, sizes: richtext.Sizes, is_note: bool) -> richtextview.Look {
+    richtextview.Look {
+        sizes, faces: richtextview.Faces { text: [REGULAR, MEDIUM, SEMIBOLD, BOLD, ITALIC, MEDIUM_ITALIC, SEMIBOLD_ITALIC, BOLD_ITALIC], code: MONO }
+        text: c.foreground, muted: c.faint, link: c.link, caret: c.primary, marker: c.muted_foreground
+        selection: tint(under, c.selection), resting_selection: tint(under, c.foreground.with_alpha(0.12))
+        checkbox: c.primary, checkmark: c.primary_foreground
+        quote_bar: if is_note { c.primary } else { c.border }, quote_text: if is_note { c.foreground } else { c.muted_foreground }
+        highlight: c.warn_soft, code_background: tint(under, c.foreground.with_alpha(0.07))
+    }
+}
+
+/// The text the buttons change, where it is, and what they lie on.
+struct Written { text: view richtextview.Field, id: ui.Id, under: ui.Color, is_note: bool }
+
+fn Written.edited(w: Written, edit: Edit) -> Msg { if w.is_note { .InNote(.Edit(edit, w.id)) } else { .InEmail(.Edit(edit, w.id)) } }
+
+/// A small button without a border. `hint` is its name for screen readers.
+@inline
+fn small_button(mut v: ui.View<Msg>, look: Look, hint: str, width: f32, under: ui.Color, is_on: bool, move msg: Msg, inside: |mut ui.View<Msg>| -> ()) {
+    let c = look.colors
+    let base = row_style(under, c.hover, 6.0)
+    let style = v.style(if is_on { ui.Style { bg: .Some(tint(under, c.selected)), hover_bg: .None, ..base } } else { base })
+    v.row(hint, ui.Box { w: .Fixed { pt: std.num.max(width + 12.0, 28.0) }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => inside(mut v) }
+    v.on_click(move msg)
+    v.describe_click_label(hint)
+}
+
+fn icon_button(mut v: ui.View<Msg>, look: Look, hint: str, name: str, under: ui.Color, is_on: bool, move msg: Msg) {
+    small_button(mut v, look, hint, 15.0, under, is_on, move msg) { mut v => icon(mut v, look, "icon", name, 15.0, look.colors.muted_foreground) }
+}
+
+fn edit_icon(mut v: ui.View<Msg>, look: Look, w: Written, hint: str, name: str, edit: Edit) {
+    icon_button(mut v, look, hint, name, w.under, is_on(w.text.editor, edit), w.edited(edit))
+}
+
+fn edit_letter(mut v: ui.View<Msg>, look: Look, w: Written, hint: str, letter: str, face: u8, edit: Edit) {
+    let c = look.colors
+    let ink = Ink { size: 13.0, color: c.muted_foreground, face }
+    let width = v.measure_text(letter, ui.Font.sized(ink.size, ink.face))
+    let is_mark = edit == .Format(.Highlight)
+    small_button(mut v, look, hint, if is_mark { width + 8.0 } else { width }, w.under, is_on(w.text.editor, edit), w.edited(edit)) { mut v =>
+        let style = v.style(if is_mark { ui.Style { bg: .Some(c.warn_soft), radius: 3.0 } } else { ui.Style {} })
+        v.stack("letter", ui.Box { w: .Fixed { pt: if is_mark { width + 8.0 } else { width } }, h: .Fixed { pt: line_height(ink) }, pad: ui.Insets.xy(if is_mark { 4.0 } else { 0.0 }, 0.0), style }) { mut v =>
+            let line: Option<f32> = if edit == .Format(.Underline) { .Some(15.0) } else if edit == .Format(.Strike) { .Some(10.0) } else { .None }
+            if line is .Some(y) { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, y, width, 1.0), fill: ink.color }) }
+            // A slanted letter reaches past its width, where a box as wide as the letter cuts it.
+            v.text_box("text", letter, .Fixed { pt: width + 4.0 }, .Fixed { pt: line_height(ink) }, ink_style(mut v, ink))
+        }
+    }
+}
+
+fn separator(mut v: ui.View<Msg>, key: str, c: Palette) {
+    v.row(key, ui.Box { w: .Hug, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => v.rect("line", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 }, style: v.style(ui.Style { bg: .Some(c.border) }) }) }
+}
+
+fn email_buttons(mut v: ui.View<Msg>, look: Look, w: Written) {
+    v.row("formatting", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+        edit_letter(mut v, look, w, "Bold", "B", BOLD, .Format(.Bold))
+        edit_letter(mut v, look, w, "Italic", "I", ITALIC, .Format(.Italic))
+        edit_letter(mut v, look, w, "Underline", "U", REGULAR, .Format(.Underline))
+        edit_letter(mut v, look, w, "Strikethrough", "S", REGULAR, .Format(.Strike))
+        separator(mut v, "before lists", look.colors)
+        edit_icon(mut v, look, w, "Bullets", "list", .List(.Bullets))
+        edit_icon(mut v, look, w, "Numbered list", "listNumbered", .List(.Numbers))
+        edit_icon(mut v, look, w, "Quote", "quote", .Quote)
+        separator(mut v, "before files", look.colors)
+        icon_button(mut v, look, "Insert a picture", "fileImage", w.under, false, .Write(.PickPictures))
+        icon_button(mut v, look, "Attach files", "attachment", w.under, false, .Write(.PickFiles))
+    }
+}
+
+fn note_buttons(mut v: ui.View<Msg>, look: Look, w: Written) {
+    v.row("formatting", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+        edit_letter(mut v, look, w, "Bold", "B", BOLD, .Format(.Bold))
+        edit_letter(mut v, look, w, "Italic", "I", ITALIC, .Format(.Italic))
+        edit_letter(mut v, look, w, "Highlight", "H", SEMIBOLD, .Format(.Highlight))
+        separator(mut v, "before headings", look.colors)
+        edit_letter(mut v, look, w, "Heading", "H", SEMIBOLD, .Heading)
+        edit_letter(mut v, look, w, "Body text", "Aa", SEMIBOLD, .Body)
+        separator(mut v, "before lists", look.colors)
+        edit_icon(mut v, look, w, "Bullets", "list", .List(.Bullets))
+        edit_icon(mut v, look, w, "Checklist", "todo", .List(.Tasks))
+    }
+}

@@ -1,0 +1,191 @@
+/// The days a repeating event happens on, from its RRULE (RFC 5545, 3.3.10). Daily, weekly, monthly and yearly repeats
+/// with an interval, a count or an end, weekdays, days of the month and months are understood. A rule with other parts
+/// shows only the first time. From go/core/repeats.go.
+namespace core
+
+/// How far a repeat is followed before giving up, in periods.
+const MOST_PERIODS: i64 = 20_000
+/// And in days, weeks, months or years: beyond this there are no dates.
+const MOST_STEPS: i64 = 4_000_000
+
+struct RepeatingEvent {
+    starts_at: i64
+    is_all_day: bool
+    /// The zone the repeats keep their time of day in.
+    zone: Zone
+    rule: str
+    skipped_starts: Vec<i64>
+}
+
+@derive(Copy, Eq)
+enum Frequency { Daily, Weekly, Monthly, Yearly }
+
+/// "2MO" is the second Monday, "-1FR" the last Friday, and "MO", with an `nth` of 0, every Monday.
+@derive(Copy)
+struct NthWeekday { nth: i64, weekday: i64 }
+
+struct RepeatRule {
+    frequency: Frequency = .Daily
+    interval: i64 = 1
+    count: Option<i64> = .None
+    until: Option<i64> = .None
+    weekdays: Vec<NthWeekday> = []
+    month_days: Vec<i64> = []
+    months: Vec<i64> = []
+}
+
+/// The starts of the times the event happens, from `from` to before `until`.
+fn RepeatingEvent.starts_between(e: RepeatingEvent, from: i64, until: i64) -> Vec<i64> {
+    let .Some(rule) = RepeatRule.read(e.rule) else {
+        return if e.starts_at >= from && e.starts_at < until { [e.starts_at] } else { [] }
+    }
+    let first = if e.is_all_day { utc_time(e.starts_at) } else { e.zone.local(e.starts_at) }
+    let seconds = first.time.hour.to_i64() * 3600 + first.time.minute.to_i64() * 60 + first.time.second.to_i64()
+    let starts: Vec<i64> = []
+    let happened: i64 = 0
+    for period in 0..MOST_PERIODS {
+        if period * rule.interval > MOST_STEPS { break }
+        for day in rule.days_in_period(first.date, period * rule.interval) {
+            let start = if e.is_all_day { all_day_seconds(day) } else { e.zone.moment(day, seconds) }
+            if start < e.starts_at { continue }
+            happened += 1
+            if rule.count is .Some(count) && happened > count || rule.until is .Some(end) && start > end || start >= until { return starts }
+            if start >= from && !e.skipped_starts.contains(start) { starts.push(start) }
+        }
+    }
+    starts
+}
+
+priv fn RepeatRule.read(text: str) -> Option<RepeatRule> {
+    let rule = RepeatRule {}
+    let has_frequency = false
+    for part in text.split(";") {
+        if part == "" { continue }
+        let pair = std.text.split_once(part, "=") ?? { return .None }
+        let key = pair.before.upper()
+        let value = pair.after.clone()
+        if key == "FREQ" {
+            rule.frequency = match value.upper() { "DAILY" => .Daily, "WEEKLY" => .Weekly, "MONTHLY" => .Monthly, "YEARLY" => .Yearly, _ => return .None }
+            has_frequency = true
+        } else if key == "INTERVAL" {
+            rule.interval = whole_number(value) ?? 0
+            // The limit only keeps the arithmetic in range.
+            if rule.interval <= 0 || rule.interval > MOST_STEPS { return .None }
+        } else if key == "COUNT" {
+            rule.count = whole_number(value)
+            if rule.count is .None { return .None }
+        } else if key == "UNTIL" {
+            rule.until = until_seconds(value)
+        } else if key == "BYDAY" {
+            rule.weekdays = []
+            for item in value.split(",") {
+                let .Some(weekday) = NthWeekday.read(item) else { return .None }
+                rule.weekdays.push(weekday)
+            }
+        } else if key == "BYMONTHDAY" || key == "BYMONTH" {
+            let numbers: Vec<i64> = []
+            for item in value.split(",") {
+                let .Some(number) = whole_number(item) else { return .None }
+                numbers.push(number)
+            }
+            if key == "BYMONTH" { rule.months = move numbers } else { rule.month_days = move numbers }
+        } else if key != "WKST" {
+            return .None
+        }
+    }
+    if has_frequency { .Some(rule) } else { .None }
+}
+
+const WEEKDAY_CODES: [str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+
+priv fn NthWeekday.read(text: str) -> Option<NthWeekday> {
+    if text.len() < 2 || !text.is_char_boundary(text.len() - 2) { return .None }
+    let split = text.len() - 2
+    let nth = if split == 0 { 0 } else { whole_number(text[0..split]) ?? { return .None } }
+    for weekday in 0..7 {
+        if std.text.eq_ignore_ascii_case(WEEKDAY_CODES[weekday], text[split..]) { return .Some(NthWeekday { nth, weekday: weekday.to_i64() }) }
+    }
+    .None
+}
+
+/// The end of a rule; the whole day counts when it is a day. None when it can't be read.
+priv fn until_seconds(value: str) -> Option<i64> {
+    if value.len() == 8 {
+        return match read_compact_date(value) { .Some(day) => .Some(all_day_seconds(day) + DAY - 1), .None => .None }
+    }
+    let end = value.len()
+    while end > 0 && value.byte(end - 1) == 'Z' { end -= 1 }
+    match CompactTime.read(value[0..end]) { .Some(t) => .Some(all_day_seconds(t.day) + t.seconds), .None => .None }
+}
+
+/// "20261203T150000".
+@derive(Copy)
+struct CompactTime { day: std.time.Date, seconds: i64 }
+
+fn CompactTime.read(text: str) -> Option<CompactTime> {
+    let bytes: [u8] = text
+    if bytes.len() != 15 || bytes[8] != 'T' { return .None }
+    let day = read_compact_date(text[0..8])?
+    let n = digits(text[9..])?
+    let (hour, minute, second) = (n / 10000, n / 100 % 100, n % 100)
+    if hour > 23 || minute > 59 || second > 59 { return .None }
+    .Some(CompactTime { day, seconds: hour * 3600 + minute * 60 + second })
+}
+
+/// The days of one period (a day, a week, a month or a year), `steps` periods after the first, in order.
+priv fn RepeatRule.days_in_period(r: RepeatRule, first: std.time.Date, steps: i64) -> Vec<std.time.Date> {
+    match r.frequency {
+        .Daily => [std.time.add_days(first, steps)]
+        .Weekly => {
+            let monday = std.time.add_days(monday_of(first), steps * 7)
+            if r.weekdays.is_empty() { return [std.time.add_days(monday, weekday_number(first))] }
+            let days = [std.time.add_days(monday, item.weekday) for item in r.weekdays]
+            days.sort()
+            days
+        }
+        .Monthly => r.days_in_month(std.time.add_months(first_of_month(first), steps), first.day.to_i64())
+        .Yearly => {
+            let january = std.time.add_months(first_of_month(first), steps * 12 - first.month.to_i64() + 1)
+            let months = r.months.clone()
+            if months.is_empty() { months.push(first.month.to_i64()) }
+            let days: Vec<std.time.Date> = []
+            for month in months {
+                if month >= 1 && month <= 12 { days.append_copy(r.days_in_month(std.time.add_months(january, month - 1), first.day.to_i64())) }
+            }
+            days
+        }
+    }
+}
+
+/// The days of a month the rule picks, or `usual_day`, which short months may not have.
+priv fn RepeatRule.days_in_month(r: RepeatRule, month: std.time.Date, usual_day: i64) -> Vec<std.time.Date> {
+    let length = length_of_month(month)
+    let numbers: Vec<i64> = [if n < 0 { length + n + 1 } else { n } for n in r.month_days]
+    for item in r.weekdays {
+        // The first such weekday of the month, and how many it has.
+        let first = 1 + std.i64.rem_floor(item.weekday - weekday_number(month), 7)
+        let count = (length - first) / 7 + 1
+        if item.nth == 0 {
+            for i in 0..count { numbers.push(first + i * 7) }
+        } else if item.nth <= count && item.nth >= 0 - count {
+            numbers.push(first + 7 * if item.nth > 0 { item.nth - 1 } else { count + item.nth })
+        }
+    }
+    if r.month_days.is_empty() && r.weekdays.is_empty() { numbers.push(usual_day) }
+    numbers.retain { n => n >= 1 && n <= length }
+    numbers.sort()
+    numbers.dedup()
+    [std.time.add_days(month, n - 1) for n in numbers]
+}
+
+/// "Every week on Mon and Thu", "Every day", "Every 2 months". "Repeats" for a rule Scritto doesn't understand.
+fn repeat_label(text: str) -> str {
+    let .Some(rule) = RepeatRule.read(text) else { return if text == "" { "" } else { "Repeats" } }
+    let unit = match rule.frequency { .Daily => "day", .Weekly => "week", .Monthly => "month", .Yearly => "year" }
+    let label = if rule.interval == 1 { "Every $unit" } else { "Every ${rule.interval} ${unit}s" }
+    if rule.frequency == .Weekly && !rule.weekdays.is_empty() {
+        let names = [std.time.weekday_short(std.time.weekday(all_day_date((item.weekday + 4) * DAY))) for item in rule.weekdays]
+        label.push(" on ${std.text.join(names, " and ")}")
+    }
+    label
+}

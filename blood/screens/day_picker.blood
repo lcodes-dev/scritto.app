@@ -13,26 +13,14 @@ pub struct DayAndTime {
 
 fn DayAndTime.show_month(mut d: DayAndTime, by: i64) { d.months_away += by }
 
-const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-
-/// The first day of the month that is `away` months from the month of `day`.
-fn first_of_month(day: std.time.Date, away: i64) -> std.time.Date {
-    let first = std.time.add_days(day, 1 - day.day.to_i64())
-    for _ in 0..std.num.max(away, -away) {
-        let inside = std.time.add_days(first, if away > 0 { 31 } else { -1 })
-        first = std.time.add_days(inside, 1 - inside.day.to_i64())
-    }
-    first
-}
-
 fn day_picker(mut v: ui.View<Msg>, look: Look, picked: DayAndTime, today: std.time.Date) {
     let c = look.colors
-    let first = first_of_month(today, picked.months_away)
+    let first = std.time.add_months(std.time.add_days(today, 1 - today.day.to_i64()), picked.months_away)
     let chosen = std.time.days_from_civil(picked.day ?? today)
     v.col("days", ui.Box { gap: 2.0 }) { mut v =>
         v.row("month", ui.Box { align: .Center, gap: 4.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 4.0 } }) { mut v =>
             month_button(mut v, look, "back", "Month before", -1)
-            words_filling(mut v, "name", "${MONTHS[first.month.to_u64() - 1]} ${first.year}", Ink { size: 14.0, color: c.foreground, face: BOLD, align: .Center })
+            words_filling(mut v, "name", "${std.time.month_long(first.month)} ${first.year}", Ink { size: 14.0, color: c.foreground, face: BOLD, align: .Center })
             month_button(mut v, look, "next", "Month after", 1)
         }
         v.row("weekdays", ui.Box {}) { mut v =>
