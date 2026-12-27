@@ -45,7 +45,7 @@ priv fn send_email(profile: Profile, draft: str) needs { SendingNow } fails { na
     try {
         let t = profile.db.begin()?
         defer t.end()
-        let _ = keep_sent_email(profile.db, profile.vault, sent, raw.clone(), Now { unix: unix_now(), zone: profile.here.clone() })?
+        let _ = keep_sent_email(profile.db, profile.vault, sent, raw.clone(), profile.now())?
         t.commit()?
     } catch { _ => fail Problem { text: MAY_HAVE_BEEN_SENT } }
     if is_jmap { return }

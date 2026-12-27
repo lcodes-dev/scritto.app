@@ -28,6 +28,22 @@ pub shareable service News {
     fn is_syncing(account: str) -> bool
 }
 
+/// Waits at most `longest` nanoseconds until the person changed something that left work for a loop, and gives whether it
+/// did. `has_work` is only asked after a change, so one that a server keeps refusing can't make the loop spin.
+fn News.wait_for_work(since: u64, longest: u64, has_work: || -> bool from { has_work }) -> bool needs { News, std.sys.Clock } {
+    let seen = since
+    let end = std.sys.Clock.now() + longest
+    while true {
+        let now = std.sys.Clock.now()
+        if now >= end { return false }
+        let latest = News.wait_past(.ChangesByThePerson, seen, end - now)
+        if latest == seen { return false }
+        seen = latest
+        if has_work() { return true }
+    }
+    false
+}
+
 /// Goes up on every change. Each number has its own flag, set when the next one comes.
 linear struct Counter { number: u64, passed: std.sync.Shared<std.sync.WaitFlag> }
 

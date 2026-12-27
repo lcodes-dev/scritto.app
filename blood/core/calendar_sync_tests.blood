@@ -122,7 +122,7 @@ priv fn call_with_kiko(title: str) -> str {
     calendar_text(["UID:call-with-kiko", "DTSTART:${TEST_DAY}T140000Z", "DTEND:${TEST_DAY}T144500Z", "SUMMARY:$title", "ATTENDEE;CN=Anna:mailto:anna@kiko.example"])
 }
 
-priv struct Calendars { db: native.Database, account: str }
+struct Calendars { db: native.Database, account: str }
 
 bundle CalendarComputer = { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory, NewTokenEachTime, TestCalendars }
 
@@ -160,7 +160,7 @@ priv fn Calendars.event_id(c: Calendars, title: str) -> str needs { native.Sqlit
 }
 
 /// Renames "Call with Kiko", and gives its id.
-priv fn Calendars.rename_call(c: Calendars, title: str) -> str needs { native.Sqlite, Ids, std.sys.Fs } fails { native.SqlError, Problem, NotFound } {
+fn Calendars.rename_call(c: Calendars, title: str) -> str needs { native.Sqlite, Ids, std.sys.Fs } fails { native.SqlError, Problem, NotFound } {
     let id = c.event_id("Call with Kiko")?
     let detail = event_detail(c.db, id)?
     save_event(c.db, id, EventChanges { calendar_id: detail.calendar_id, title: title.clone(), day: detail.day, starts: detail.starts, ends: detail.ends }, thursday_morning())?

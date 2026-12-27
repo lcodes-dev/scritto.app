@@ -1,7 +1,7 @@
 namespace core
 
 test "a conversation that comes back from Later is announced" {
-    provide { ServersComputer, http.Client.Stub(.empty()) } {
+    provide { ServersComputer, http.Client.Stub(.empty()), TokenRenewals.Live, TestCalendars } {
         with_mail_server(false) { mail, server =>
             let dinner = with_dinner_synced(mail, server)?
             mail.db.run("UPDATE accounts SET sync_paused = 1", [])?
@@ -15,6 +15,29 @@ test "a conversation that comes back from Later is announced" {
                 assert News.wait_past(.Changes, seen, 10 * connection.SECOND) == seen + 1
             }
             assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
+
+test "a changed event and a ticked task go to their servers soon" {
+    provide { CalendarComputer, std.tasks.PoolTasks, http.Client.Stub(.empty()), TokenRenewals.Live, News.Live } {
+        with_calendars { c =>
+            let todo = connect_to(c.db, "todoist")?
+            for (path, answer) in [("/api/v1/projects", "{}"), one_open_item("todoist")] { http.ClientStubCtrl.on_get(path, 200, answer) }
+            http.ClientStubCtrl.on_post("/api/v1/tasks/7/close", 200, "")
+            let profile = Profile { db: c.db, vault: "", here: thursday_morning().zone }
+            scope {
+                let calendars = fork { keep_calendars_in_sync(profile) }
+                defer calendars.cancel()
+                let connections = fork { keep_connections_in_sync(profile) }
+                defer connections.cancel()
+                assert wait_until { => http.ClientStubCtrl.request_count() >= 2 }
+                c.rename_call("Call with Kiko, phase 2")?
+                perform(c.db, .MarkTodoDone(todo))?
+                News.announce_by_person()
+                assert wait_until { => CalendarServer.event_text(CALL_PATH).contains("phase 2") }
+                assert wait_until { => std.slice.any(http.ClientStubCtrl.requests(), { r => r.url.ends_with("/close") }) }
+            }
         }?
     }
 }
