@@ -22,5 +22,12 @@ Workspace {
         "screens"
         "scrittoapp"
         "smtp"
+        "ui"
+        "ui/authority"
+        "ui/desktop"
+        "ui/doc"
+        "ui/handoff"
+        "ui/render_plan"
+        "ui/tokens"
     ]
 }

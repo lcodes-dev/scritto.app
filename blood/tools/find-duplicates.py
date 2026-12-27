@@ -4,7 +4,7 @@
     find-duplicates.py [LENGTH]
 
 LENGTH is how many tokens in a row count as the same code (60 by default, about 5 lines). Names count, so code that
-was copied and renamed can escape it: read the new code too.
+was copied and renamed can escape it: read the new code too. `ui`, which is Blood's, isn't looked at.
 """
 import re, sys
 from collections import defaultdict
@@ -19,7 +19,7 @@ def main():
     files, places, functions = {}, defaultdict(list), defaultdict(list)
     for path in sorted(BLOOD.rglob("*.blood")):
         name = str(path.relative_to(BLOOD))
-        if name.endswith(("package.blood", "icon_paths.blood", "theme_colors.blood")):
+        if name.startswith(("ui/", ".blood/")) or name.endswith(("package.blood", "icon_paths.blood", "theme_colors.blood")):
             continue
         tokens = []
         for number, line in enumerate(path.read_text().splitlines(), 1):
