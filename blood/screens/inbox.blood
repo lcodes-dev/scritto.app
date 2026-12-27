@@ -223,8 +223,8 @@ fn mail_row_actions(mut v: ui.View<Msg>, look: Look, row: core.InboxRow) {
         for (_, _, letter, action) in actions { v.key(.Char { ch: std.bytes.of_str(letter)[0].to_u32() }, ui.Mods {}, .Act(action.clone())) }
     }
     row_actions(mut v, c, 9.0, true) { mut v =>
-        for (name, icon_name, _, action) in actions {
-            button(mut v, look, name, name, ButtonParts { look: .Quiet, icon: icon_name.clone(), hides_label: true }, .Act(action.clone()))
+        for (name, icon_name, letter, action) in actions {
+            button(mut v, look, name, name, ButtonParts { look: .Quiet, icon: icon_name.clone(), hides_label: true, hint: "$name  ${letter.upper()}" }, .Act(action.clone()))
         }
     }
 }

@@ -52,7 +52,7 @@ struct Written { text: view richtextview.Field, id: ui.Id, under: ui.Color, is_n
 
 fn Written.edited(w: Written, edit: Edit) -> Msg { if w.is_note { .InNote(.Edit(edit, w.id)) } else { .InEmail(.Edit(edit, w.id)) } }
 
-/// A small button without a border. `hint` is its name for screen readers.
+/// A small button without a border. `hint` is also its name for screen readers.
 @inline
 fn small_button(mut v: ui.View<Msg>, look: Look, hint: str, width: f32, under: ui.Color, is_on: bool, move msg: Msg, inside: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
@@ -60,7 +60,7 @@ fn small_button(mut v: ui.View<Msg>, look: Look, hint: str, width: f32, under: u
     let style = v.style(if is_on { ui.Style { bg: .Some(tint(under, c.selected)), hover_bg: .None, ..base } } else { base })
     v.row(hint, ui.Box { w: .Fixed { pt: std.num.max(width + 12.0, 28.0) }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v => inside(mut v) }
     v.on_click(move msg)
-    v.describe_click_label(hint)
+    named(mut v, hint)
 }
 
 fn icon_button(mut v: ui.View<Msg>, look: Look, hint: str, name: str, under: ui.Color, is_on: bool, move msg: Msg) {

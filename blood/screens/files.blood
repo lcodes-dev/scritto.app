@@ -49,7 +49,7 @@ fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage,
                 if extensions[i] != "" { words(mut v, "extension", extensions[i], Ink { size: 11.0, color: c.faint }) }
             }
             v.on_click(.InConversation(.OpenAttachment { message_id: message.message_id.clone(), ix: i }))
-            v.describe_click_label("Open ${names[i]}")
+            named(mut v, "Open ${names[i]}", "Open (saves it in Downloads)")
         }
     }
 }
@@ -66,7 +66,7 @@ fn attachment_pills(mut v: ui.View<Msg>, look: Look, message: core.ConversationM
                 words_up_to(mut v, "name", names[i], Ink { size: 11.5, color: c.foreground, face: MEDIUM }, 159.0)
             }
             v.on_click(.InConversation(.OpenAttachment { message_id: message.message_id.clone(), ix: i }))
-            v.describe_click_label("Open ${names[i]}")
+            named(mut v, "Open ${names[i]}", "Open (saves it in Downloads)")
         }
         if names.len() > 3 { words(mut v, "more", "+${names.len() - 3}", Ink { size: 11.5, color: c.muted_foreground, face: MEDIUM }) }
     }
