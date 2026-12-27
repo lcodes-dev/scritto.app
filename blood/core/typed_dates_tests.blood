@@ -1,0 +1,29 @@
+namespace core
+
+/// A value as Go's fmt.Sprint writes it, and "" for none.
+fn shown_or_empty<T: std.Show>(value: Option<T>) -> str { match value { .Some(v) => "$v", .None => "" } }
+
+test "typed days and times mean what they mean in the Go app" {
+    provide { std.sys.Host } {
+        let r = answers.Report {}
+        for c in answers.read("core/typed_times")? {
+            let now = asked_now(c)?
+            let typed_when = read_typed_when(c.ask[2], now)
+            let (words_left, day) = take_typed_day(c.ask[2], now)
+            let later = match now.typed_later_time(c.ask[2]) {
+                .Some(choice) => "${choice.name}|${choice.time_label}|${choice.until}"
+                .None => ""
+            }
+            let time = match typed_when.time { .Some(t) => t.text(), .None => "" }
+            r.compare(c, [typed_when.words_left, shown_or_empty(typed_when.day), time, words_left, shown_or_empty(day), later])
+        }
+        r.check()?
+    }
+}
+
+test "the presets are this evening, tomorrow morning, Saturday and Monday" {
+    provide { std.sys.Host } {
+        let labels = ["${c.name}: ${c.time_label}" for c in thursday_morning().later_presets()]
+        assert labels == ["Later today: Today, 18:00", "Tomorrow: Tomorrow, 09:00", "This weekend: Sat 5 Dec, 09:00", "Next week: Mon 7 Dec, 09:00"]
+    }
+}

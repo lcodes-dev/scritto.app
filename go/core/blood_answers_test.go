@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,4 +55,53 @@ func TestBloodAnswersDates(t *testing.T) {
 			atClockTime(day, clock, now).Unix(), dayStart(day, zone), nextWeekday(day, clock.Hour%7), addMonths(day, clock.Minute-30))
 	}
 	bloodanswers.Check(t, "core/dates", answers.cases)
+}
+
+// optional is "" for nil, else the value.
+func optional[Value any](value *Value) string {
+	if value == nil {
+		return ""
+	}
+	return fmt.Sprint(*value)
+}
+
+func TestBloodAnswersTypedTimes(t *testing.T) {
+	answers := newAnswers(2)
+	var pieces []string
+	for _, phrases := range append(append(append(append(append(append([][]string{}, weekdayWords...), monthWords...), numberWords...),
+		unitWords[minutesUnit], unitWords[hoursUnit], unitWords[daysUnit], unitWords[weeksUnit], unitWords[monthsUnit]),
+		todayWords, tomorrowWords, dayAfterTomorrowWords, weekendWords, englishWeekdays, inWords, nextBefore, nextAfter, beforeADay),
+		atWords, hourWordsAfter, afternoonAfter, morningAfter, noonWords, midnightWords) {
+		pieces = append(pieces, phrases...)
+	}
+	others := []string{"call", "Anna", "10", "9:30", "15", "3pm", "11:15am", "10h30", "10.30", "12", "31", "1st", "22nd", "2h", "15min", "3d",
+		"fri", "thurs", "décembre", "nächsten", "mañana", "12/12", "31/2", "2026-12-24", "tonight", "tmr", "24:00", "12pm", "12am", "9,", "+3",
+		"-2", "0", "99", "10:5", ":30", "am", "5h", "à", "dell'", "noon.", "12.", "dec", "2"}
+	typed := []string{"call Anna tomorrow 10", "domani alle 15", "in 3 days", "tra una settimana", "next month", "le 12 décembre",
+		"nächsten Freitag um 9 Uhr", "sat 9am", "in 2 hours", "in 2h", "12 dec 9am", "dec 12", "noon", "next week", "this weekend", "weekend",
+		"12/12", "2026-12-12 14:30", "tonight", "fri 2pm", "29 feb", "31 nov", "", "  ", "in", "in 3", "el mes que viene", "9.30pm", "13pm"}
+	for len(typed) < 2500 {
+		var words []string
+		for range 1 + answers.random.IntN(4) {
+			if answers.random.IntN(5) < 2 {
+				words = append(words, pick(answers.random, others...))
+			} else {
+				words = append(words, pick(answers.random, pieces...))
+			}
+		}
+		typed = append(typed, strings.Join(words, " "))
+	}
+	for _, text := range typed {
+		zone := answers.zone(t)
+		now := time.Unix(answers.moment(), 0).In(zone)
+		when := readTypedWhen(text, now)
+		wordsLeft, day := takeTypedDay(text, now)
+		var later []string
+		if choice := typedLaterTime(text, now); choice != nil {
+			later = []string{choice.Name, choice.TimeLabel, fmt.Sprint(choice.Until)}
+		}
+		answers.add([]string{zone.String(), fmt.Sprint(now.Unix()), text},
+			when.wordsLeft, optional(when.day), optional(when.time), wordsLeft, optional(day), strings.Join(later, "|"))
+	}
+	bloodanswers.Check(t, "core/typed_times", answers.cases)
 }

@@ -11,11 +11,16 @@ fn in_rome(text: str) -> i64 needs { std.sys.Fs } fails { NotFound } {
     thursday_morning().at(day, clock)
 }
 
+/// The present of a question to the Go code, which starts with a zone and a moment.
+fn asked_now(c: answers.Case) -> Now needs { std.sys.Fs } fails { NotFound, std.Malformed, std.Overflow } {
+    Now { zone: Zone.find(c.ask[0]).get()?, unix: std.num.parse_i64(c.ask[1])? }
+}
+
 test "dates, times and labels are those of the Go app" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("core/dates")? {
-            let now = Now { zone: Zone.find(c.ask[0]).get()?, unix: std.num.parse_i64(c.ask[1])? }
+            let now = asked_now(c)?
             let moment = std.num.parse_i64(c.ask[2])?
             let clock = ClockTime.read(c.ask[3]).get()?
             let day = now.day_of(moment)
