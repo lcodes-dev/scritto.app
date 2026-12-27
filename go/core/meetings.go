@@ -110,7 +110,12 @@ func TidyEventNotes(notes string) []NotePart {
 		}
 		before := rest[:place[0]]
 		address := rest[place[2]:place[3]]
-		labelStart := max(strings.LastIndex(before, "\n")+1, strings.LastIndex(before, "| ")+2, strings.LastIndex(before, ": ")+2)
+		labelStart := 0
+		for _, mark := range []string{"\n", "| ", ": "} {
+			if place := strings.LastIndex(before, mark); place >= 0 {
+				labelStart = max(labelStart, place+len(mark))
+			}
+		}
 		label := strings.TrimSpace(before[labelStart:])
 		if label == "" {
 			addText(before)
