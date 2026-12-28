@@ -2,7 +2,7 @@
 export default [
 {
   id: 'themes', title: 'Themes and the look', name: 'Themes',
-  lede: 'Six themes, each light and dark. Every colour in the app comes from one <code>Palette</code> of 38 colours, copied from the Go app.',
+  lede: 'Seven themes, each light and dark. Every colour in the app comes from one <code>Palette</code> of 38 colours. Paper, Sage, Harbour and Lilac are copied from the Go app. Blood, Git and Cutout are only here, and also have letters and shapes of their own.',
   flow: {
     caption: 'A colour is chosen by what it is for, never by its value.',
     nodes: { set: [0, 0, 'Theme', 'and light or dark', 'person'], pal: [1, 0, 'palette_of', '38 named colours'], look: [2, 0, 'Look', 'colours, fonts, width'], kit: [2, 1, 'kit', 'buttons, cards, fields'], email: [1, 1, 'Email renderer', 'the same colours'], page: [3, 0, 'Every page', ''] },
