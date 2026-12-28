@@ -1,8 +1,8 @@
 /// Native `Host` layer (`Host.Live`) backed by the narrow C ABI in `desktop_abi.h`.
 ///
 /// On macOS, calls dispatch into `mac/desktop_mac.m` (AppKit panels, dock tile, NSWorkspace,
-/// UNUserNotificationCenter, NSPasteboard). On Linux they go to `linux/*.c` (D-Bus), where the
-/// clipboard functions answer `Unsupported`. On WebAssembly targets, calls short-circuit to `Unsupported` without linking.
+/// UNUserNotificationCenter, NSPasteboard). On Linux and Windows, `desktop_stub.c` returns
+/// `Unsupported`. On WebAssembly targets, calls short-circuit to `Unsupported` without linking.
 namespace ui.desktop
 
 priv const DESKTOP_OK: i32 = 0i32
@@ -20,9 +20,8 @@ priv const OPEN_FLAG_MULTI: u32 = 4u32
 
 priv const MAX_RESULT_BYTES: u64 = 16777216u64
 
-/// Low-level C ABI backing `Host.Live`. Any thread can call it: on Linux each dialog has a connection of its own and the
-/// rest is locked, and on a Mac what needs the main thread is sent there.
-pub shareable extern service DesktopSys {
+/// Low-level C ABI backing `Host.Live`.
+pub extern service DesktopSys {
     @target(os = "macos", os = "linux", os = "windows")
     fn open_files(
         title: [u8],
@@ -55,20 +54,7 @@ pub shareable extern service DesktopSys {
     fn set_dock_badge(has_label: u32, label: [u8]) -> i32 = "blood_ui_desktop_set_dock_badge"
 
     @target(os = "macos", os = "linux", os = "windows")
-    fn set_app_icon(svg: [u8]) -> i32 = "blood_ui_desktop_set_app_icon"
-    fn is_dark(mut out_dark: u32) -> i32 = "blood_ui_desktop_is_dark"
-
-    @target(os = "macos", os = "linux", os = "windows")
     fn open_url(url: [u8]) -> i32 = "blood_ui_desktop_open_url"
-
-    @target(os = "macos", os = "linux", os = "windows")
-    fn open_file(path: [u8]) -> i32 = "blood_ui_desktop_open_file"
-
-    @target(os = "macos", os = "linux", os = "windows")
-    fn start(app_id: [u8], link: [u8]) -> i32 = "blood_ui_desktop_start"
-
-    @target(os = "macos", os = "linux", os = "windows")
-    fn poll_opened(mut out_token: u64, mut out_len: u64) -> i32 = "blood_ui_desktop_poll_opened"
 
     @target(os = "macos", os = "linux", os = "windows")
     fn reveal_file(path: [u8]) -> i32 = "blood_ui_desktop_reveal_file"
@@ -244,17 +230,8 @@ pub layer Host.Live: Host needs { DesktopSys } {
         if rc == DESKTOP_CANCELLED { return .None }
         if rc != DESKTOP_OK { fail status_to_error(rc) }
         if n == 0u64 { return .Some([]) }
-        if n > MAX_RESULT_BYTES {
-            fail .Failed { message: "desktop dialog result exceeded size limit" }
-        }
-        provide { std.mem.Arena } {
-            let buf: [u8] = std.slice.new<u8>(n, 0u8)
-            let got: u64 = DesktopSys.result_copy(token, mut buf)
-            if got != n {
-                fail .Failed { message: "desktop dialog result copy failed" }
-            }
-            .Some(decode_nul_paths(buf)?)
-        }
+        let buf: Vec<u8> = copy_result_bytes(token, n, MAX_RESULT_BYTES, "desktop dialog result")?
+        .Some(decode_nul_paths(buf)?)
     }
 
     fn save_file(opts: SaveFileOptions) -> Option<str> fails { Error } {
@@ -274,17 +251,8 @@ pub layer Host.Live: Host needs { DesktopSys } {
         if n == 0u64 {
             fail .Failed { message: "desktop save dialog returned empty path" }
         }
-        if n > MAX_RESULT_BYTES {
-            fail .Failed { message: "desktop dialog result exceeded size limit" }
-        }
-        provide { std.mem.Arena } {
-            let buf: [u8] = std.slice.new<u8>(n, 0u8)
-            let got: u64 = DesktopSys.result_copy(token, mut buf)
-            if got != n {
-                fail .Failed { message: "desktop dialog result copy failed" }
-            }
-            .Some(decode_single_utf8(buf, "desktop save dialog path")?)
-        }
+        let buf: Vec<u8> = copy_result_bytes(token, n, MAX_RESULT_BYTES, "desktop dialog result")?
+        .Some(decode_single_utf8(buf, "desktop save dialog path")?)
     }
 
     fn set_dock_badge(label: Option<str>) fails { Error } {
@@ -296,54 +264,11 @@ pub layer Host.Live: Host needs { DesktopSys } {
         if rc != DESKTOP_OK { fail status_to_error(rc) }
     }
 
-    fn set_app_icon(drawing: str) fails { Error } {
-        validate_text("app icon", drawing)?
-        if std.os.target() is .Wasm { fail .Unsupported }
-        let rc: i32 = DesktopSys.set_app_icon(drawing)
-        if rc != DESKTOP_OK { fail status_to_error(rc) }
-    }
-
-    fn is_dark() -> bool fails { Error } {
-        if std.os.target() is .Wasm { fail .Unsupported }
-        let dark: u32 = 0u32
-        let rc: i32 = DesktopSys.is_dark(mut dark)
-        if rc != DESKTOP_OK { fail status_to_error(rc) }
-        dark != 0u32
-    }
-
     fn open_url(url: str) fails { Error } {
         validate_open_url(url)?
         if std.os.target() is .Wasm { fail .Unsupported }
         let rc: i32 = DesktopSys.open_url(url)
         if rc != DESKTOP_OK { fail status_to_error(rc) }
-    }
-
-    fn open_file(path: str) fails { Error } {
-        validate_reveal_path(path)?
-        if std.os.target() is .Wasm { fail .Unsupported }
-        let rc: i32 = DesktopSys.open_file(path)
-        if rc != DESKTOP_OK { fail status_to_error(rc) }
-    }
-
-    fn start(app_id: str, link: str) -> bool fails { Error } {
-        validate_text("app id", app_id)?
-        validate_text("link", link)?
-        if std.os.target() is .Wasm { fail .Unsupported }
-        let rc: i32 = DesktopSys.start(app_id, link)
-        if rc != DESKTOP_OK && rc != DESKTOP_CANCELLED { fail status_to_error(rc) }
-        rc == DESKTOP_OK
-    }
-
-    fn poll_opened() -> Option<str> fails { Error } {
-        if std.os.target() is .Wasm { fail .Unsupported }
-        let token: u64 = 0u64
-        let n: u64 = 0u64
-        let rc: i32 = DesktopSys.poll_opened(mut token, mut n)
-        defer DesktopSys.result_free(token)
-        if rc != DESKTOP_OK { fail status_to_error(rc) }
-        if n == 0u64 { return .None }
-        let link: str = decode_single_utf8(copy_result_bytes(token, n, MAX_INPUT_BYTES, "opened link")?, "opened link")?
-        .Some(if link == "-" { "" } else { link })
     }
 
     fn reveal_file(path: str) fails { Error } {
@@ -379,17 +304,8 @@ pub layer Host.Live: Host needs { DesktopSys } {
         defer DesktopSys.result_free(token)
         if rc != DESKTOP_OK { fail status_to_error(rc) }
         if n == 0u64 { return .None }
-        if n > MAX_INPUT_BYTES {
-            fail .Failed { message: "notification identifier exceeded size limit" }
-        }
-        provide { std.mem.Arena } {
-            let buf: [u8] = std.slice.new<u8>(n, 0u8)
-            let got: u64 = DesktopSys.result_copy(token, mut buf)
-            if got != n {
-                fail .Failed { message: "notification identifier copy failed" }
-            }
-            .Some(decode_single_utf8(buf, "notification identifier")?)
-        }
+        let buf: Vec<u8> = copy_result_bytes(token, n, MAX_INPUT_BYTES, "notification identifier")?
+        .Some(decode_single_utf8(buf, "notification identifier")?)
     }
 
     fn clipboard_read_files() -> Vec<str> fails { Error } {

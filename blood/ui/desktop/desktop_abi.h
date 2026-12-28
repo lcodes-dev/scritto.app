@@ -1,6 +1,7 @@
 /* Shared C ABI for `pkg/ui_desktop` (`namespace ui.desktop`).
  *
- * Implemented on macOS in `mac/desktop_mac.m` and on Linux in `linux/`.
+ * Implemented on macOS in `mac/desktop_mac.m` and stubbed (returning
+ * `BLOOD_DESKTOP_ERR_UNSUPPORTED`) on Linux and Windows in `desktop_stub.c`.
  * Blood validates inputs (including strict URL scheme filtering and embedded
  * NUL checks) before crossing FFI; the macOS implementation repeats length,
  * overflow, NUL, and scheme checks as defense-in-depth.
@@ -91,30 +92,10 @@ void blood_ui_desktop_result_free(uint64_t token);
  */
 int32_t blood_ui_desktop_set_dock_badge(uint32_t has_label, const uint8_t *label, uint64_t label_len);
 
-/* Shows an SVG drawing as the app's icon. On Linux, call `blood_ui_desktop_start` first. */
-int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len);
-
-/* Sets `*out_dark` to 1 when the system has its dark look on, else 0. Main thread only on macOS. */
-int32_t blood_ui_desktop_is_dark(uint32_t *out_dark);
-
 /* Opens a validated `https://`, `http://`, or `mailto:` URL in the OS handler without a shell.
  * Off-main-thread calls validate/copy synchronously and return immediately upon queueing on the main queue.
  */
 int32_t blood_ui_desktop_open_url(const uint8_t *url, uint64_t url_len);
-
-/* Opens an absolute file path with the person's app for it. */
-int32_t blood_ui_desktop_open_file(const uint8_t *path, uint64_t path_len);
-
-/* Says that the app `app_id` starts, with the link it was started for (may be empty). Returns
- * `BLOOD_DESKTOP_CANCELLED` when the app runs already, which has the link then. On macOS the system
- * itself runs an app once, and this starts listening for the links it is asked to open.
- */
-int32_t blood_ui_desktop_start(const uint8_t *app_id, uint64_t app_id_len, const uint8_t *link, uint64_t link_len);
-
-/* Pops the oldest thing opened from outside: a link, or "-" for a second start without one.
- * `*out_token == 0` when there is none.
- */
-int32_t blood_ui_desktop_poll_opened(uint64_t *out_token, uint64_t *out_len);
 
 /* Reveals an existing absolute file or directory path in the system file manager without
  * executing it. `path` must be non-empty valid UTF-8 with no embedded NUL (at most

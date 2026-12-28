@@ -1,6 +1,6 @@
 # Our copy of Blood's `ui`
 
-This is `pkg/ui` of Blood 0.0.24 (MIT, `LICENSE`, with the work of others in `THIRD-PARTY-NOTICES.md`), copied with `tools/copy-ui.py`, because its Linux side lacks things
+This is `pkg/ui` of Blood 0.0.26 (MIT, `LICENSE`, with the work of others in `THIRD-PARTY-NOTICES.md`), copied with `tools/copy-ui.py`, because its Linux side lacks things
 Scritto needs and Blood takes no outside changes. The copy came in as it was, in a commit of its own, so this shows
 what we changed since:
 
