@@ -75,6 +75,9 @@ fn Conversation.read(c: Conversation, message_id: str) -> Option<core.ShownMessa
 /// How wide the subject and the emails are.
 fn reading_width(page: f32) -> f32 { std.num.min(page - 64.0, COLUMN_WIDTH) }
 
+/// How wide an email's text is. In the Git theme it is beside the conversation's line.
+fn email_width(c: Palette, page: f32) -> f32 { reading_width(page) - 42.0 - if c.is_git { MESSAGE_SIDE } else { 0.0 } }
+
 fn conversation_page(mut v: ui.View<Msg>, s: State, open: Conversation) {
     let c = s.look.colors
     v.col("conversation", ui.Box { h: .Fill }) { mut v =>
@@ -87,7 +90,7 @@ fn conversation_page(mut v: ui.View<Msg>, s: State, open: Conversation) {
                     conversation_top(mut v, s, open)
                     let shown = open.data.screen.shown_message
                     if shown.bundle is .Some(_) || shown.can_unsubscribe || shown.is_unsubscribed { bundle_bar(mut v, s, shown) }
-                    for message in open.data.screen.messages { message_box(mut v, s.look, open, message) }
+                    if c.is_git { messages_frame(mut v, s.look, open) } else { for message in open.data.screen.messages { message_box(mut v, s.look, open, message) } }
                     for reply in open.data.screen.outgoing { outgoing_box(mut v, s.look, reply) }
                     quick_reply(mut v, s, open, pane)
                 }
@@ -212,15 +215,15 @@ fn conversation_header(mut v: ui.View<Msg>, s: State, open: Conversation) {
     let look = s.look
     let screen = open.data.screen
     v.stack("header", ui.Box { h: .Fixed { pt: 55.0 } }) { mut v =>
-        v.row("bar", ui.Box { h: .Fill, align: .Center, gap: 2.0, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+        v.row("bar", ui.Box { h: .Fill, align: .Center, gap: if look.colors.is_git { 6.0 } else { 2.0 }, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
             let (label, name, does): (str, str, Msg) = if s.previous_place() is .Some(place) { ("Back to ${place.name}", "", .GoToPreviousPlace) } else { (page_name(s.page), "Back to the list", .InConversation(.Close)) }
-            button(mut v, look, "back", label, ButtonParts { look: .Quiet, icon: "back", name, hides_label: is_narrow(v.width()), is_on_page: true }, does.clone())
+            button(mut v, look, "back", label, ButtonParts { look: look.colors.beside(), icon: "back", name, hides_label: is_narrow(v.width()), is_on_page: true }, does.clone())
             toolbar_divider(mut v, look, "divider")
             v.spacer("before find", .Fixed { pt: 8.0 }, .Fixed { pt: 1.0 })
             find_field(mut v, s, open)
             push_apart(mut v, "middle")
-            if s.page == .Later { header_button(mut v, look, "Bring back", "inbox", .InConversation(.BringBack)) } else if screen.is_in_inbox {
-                header_button(mut v, look, "Done", "done", .Act(.ArchiveConversation(screen.conversation_id.clone())))
+            if s.page == .Later { header_button(mut v, look, "Bring back", "inbox", "", .InConversation(.BringBack)) } else if screen.is_in_inbox {
+                header_button(mut v, look, "Done", "done", "E", .Act(.ArchiveConversation(screen.conversation_id.clone())))
                 menu_button(mut v, s, "Later", "later", .Later)
             }
             menu_button(mut v, s, "Add", "add", .Add)
@@ -233,14 +236,14 @@ fn conversation_header(mut v: ui.View<Msg>, s: State, open: Conversation) {
     }
 }
 
-fn header_button(mut v: ui.View<Msg>, look: Look, label: str, name: str, move msg: Msg) {
-    button(mut v, look, label, label, ButtonParts { look: .Quiet, icon: name.clone(), hides_label: is_narrow(v.width()), is_on_page: true }, move msg)
+fn header_button(mut v: ui.View<Msg>, look: Look, label: str, name: str, key: str, move msg: Msg) {
+    button(mut v, look, label, label, ButtonParts { look: look.colors.beside(), icon: name.clone(), hides_label: is_narrow(v.width()), is_on_page: true, key: key.clone() }, move msg)
 }
 
 /// A button that opens a menu, and stays pressed while it is open.
 fn menu_button(mut v: ui.View<Msg>, s: State, label: str, name: str, menu: Menu) {
     let is_open = s.menu == menu || (menu == .Add && is_adding(s.menu))
-    button(mut v, s.look, label, label, ButtonParts { look: .Quiet, icon: name.clone(), hides_label: menu == .More || is_narrow(v.width()), is_on_page: true, is_open }, .OpenMenu(if is_open { .None } else { menu }))
+    button(mut v, s.look, label, label, ButtonParts { look: s.look.colors.beside(), icon: name.clone(), hides_label: menu == .More || is_narrow(v.width()), is_on_page: true, is_open }, .OpenMenu(if is_open { .None } else { menu }))
 }
 
 /// What is used less: reply to everyone, forward, unread and trash.

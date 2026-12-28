@@ -4,6 +4,31 @@ namespace screens
 /// The size of an email's text, open or folded.
 const EMAIL_TEXT: f32 = 13.5
 
+/// How far the Git theme moves an email in, and where the round of its line is.
+const MESSAGE_SIDE: f32 = 34.0
+const MESSAGE_AT: f32 = 31.0
+
+/// The emails of a conversation in one frame of the Git theme, on a line that goes on to the reply box.
+fn messages_frame(mut v: ui.View<Msg>, look: Look, open: Conversation) {
+    let c = look.colors
+    let messages = open.data.screen.messages
+    v.col("messages", ui.Box {}) { mut v =>
+        graph_line(mut v, c.primary, -FRAME_AT, 2.0 * FRAME_AT, NOW_AT + 1.0)
+        framed(mut v, look, "frame", FrameTitle { title: "Messages", count: "${messages.len()}" }, { mut _v => }) { mut v => for message in messages { message_box(mut v, look, open, message) } }
+    }
+}
+
+/// What an email is on: a card, or its place on the line of the Git theme.
+fn message_place(mut v: ui.View<Msg>, look: Look, is_unread: bool, is_first: bool, inside: |mut ui.View<Msg>| -> ()) {
+    let c = look.colors
+    if !c.is_git { return card(mut v, look, "card", CARD_RADIUS) { mut v => inside(mut v) } }
+    v.col("on the line", ui.Box { pad: ui.Insets { left: MESSAGE_SIDE, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+        graph_node(mut v, c, NOW_AT, .Some(MESSAGE_AT), c.primary, is_unread)
+        if !is_first { v.col("line above", ui.Box { pad: ui.Insets.xy(20.0, 0.0) }) { mut v => line(mut v, "line", c.border) } }
+        inside(mut v)
+    }
+}
+
 /// A press on the names shows everyone's address in their place, or hides it. The rest of the top folds the email.
 fn message_box(mut v: ui.View<Msg>, look: Look, open: Conversation, message: core.ConversationMessage) {
     let c = look.colors
@@ -13,7 +38,7 @@ fn message_box(mut v: ui.View<Msg>, look: Look, open: Conversation, message: cor
     let is_dimmed = open.data.dimmed.any { id => id == message.message_id }
     let place = v.style(ui.Style { opacity: if is_dimmed { faded_opacity(c, 0.35) } else { 1.0 }, group_opacity: is_dimmed })
     v.col(message.message_id, ui.Box { style: place }) { mut v =>
-        card(mut v, look, "card", CARD_RADIUS) { mut v =>
+        message_place(mut v, look, message.is_unread, open.data.screen.messages[0].message_id == message.message_id) { mut v =>
             v.row("top", ui.Box {}) { mut v =>
                 v.row("avatar", ui.Box { w: .Hug, pad: ui.Insets { left: 20.0, right: 12.0, top: 14.0, bottom: 12.0 } }) { mut v => sender_avatar(mut v, look, "round", message.sender_name, 34.0, if read is .Some(shown) { shown.brand_logo.clone() } else { .None }) }
                 v.on_click(.InConversation(fold.clone()))
@@ -56,7 +81,7 @@ fn message_names(mut v: ui.View<Msg>, look: Look, message: core.ConversationMess
                 icon(mut v, look, "verified", "verified", 14.0, c.strong())
             }
             if message.attachment_names.len() > 0 { icon(mut v, look, "attachment", "attachment", 13.0, c.faint) }
-            words(mut v, "time", if read is .Some(_) { message.date_label } else { message.time_label }, Ink { size: 12.0, color: c.faint })
+            words(mut v, "time", if read is .Some(_) { message.date_label } else { message.time_label }, Ink { size: 12.0, color: c.faint, face: if c.is_git { LABEL } else { REGULAR } })
         }
         v.on_click(.InConversation(.ToggleMessage(message.message_id.clone())))
         v.describe_click_label(if read is .Some(_) { "Fold" } else { "Open" })
@@ -91,7 +116,7 @@ fn open_message(mut v: ui.View<Msg>, look: Look, open: Conversation, message: co
     let id = message.message_id
     v.col("open", ui.Box { gap: 12.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 0.0, bottom: 14.0 } }) { mut v =>
         if message.phishing_hints.len() > 0 { phishing_warning(mut v, look, message.phishing_hints) }
-        if message.attachment_names.len() > 0 { attachment_cards(mut v, look, message, reading_width(page_width(mut v)) - 42.0) }
+        if message.attachment_names.len() > 0 { attachment_cards(mut v, look, message, email_width(c, page_width(mut v))) }
         if message.has_remote_images { remote_images_bar(mut v, look, message) }
         if open.emails.place_of(id) is .Some(ix) { email_text(mut v, c, open.emails.list[ix], ix, { ix, pointer => .InConversation(.OnEmail { ix, pointer }) }) }
         if message.meeting is .Some(meeting) { meeting_card(mut v, look, meeting) }

@@ -11,7 +11,7 @@ fn theme_cards() -> Vec<ThemeCard> {
         ThemeCard { theme: .Harbour, name: "Harbour", detail: "Crisp blue, for a tidy morning", page: 0xF7F9FD, accent: 0x2F49B8, sidebar: 0xE6ECF6 }
         ThemeCard { theme: .Lilac, name: "Lilac", detail: "A soft violet with a bit of character", page: 0xFBF8FD, accent: 0x6D45D9, sidebar: 0xEEE6F4 }
         ThemeCard { theme: .Blood, name: "Blood", detail: "Red stamps on paper, or on black when dark", page: 0xF8F7F3, accent: 0xC8172F, sidebar: 0xE2DFD7 }
-        ThemeCard { theme: .Git, name: "Git", detail: "Your day as a graph, one line for now", page: 0xFFFFFF, accent: 0x151116, sidebar: 0xFAF7F9 }
+        ThemeCard { theme: .Git, name: "Git", detail: "A terminal, with your day as a graph", page: 0xFCFDFD, accent: 0x14171A, sidebar: 0xEAEEF0 }
         ThemeCard { theme: .Cutout, name: "Cutout", detail: "Paper shapes, cut out by hand", page: 0xCDEDEA, accent: 0xFF7A2F, sidebar: 0xA3DDD8 }
     ]
 }

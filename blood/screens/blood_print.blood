@@ -26,7 +26,7 @@ const MARK: f32 = 18.0
 const PRINT_SCALE: f32 = 2.0
 
 /// Corners are almost square in the Blood theme, a little round in Git, and cut in Cutout.
-fn Palette.corner(c: Palette, radius: f32) -> f32 { std.num.min(radius, if c.is_blood { 2.0 } else if c.is_git { 5.0 } else if c.is_cutout { 0.0 } else { radius }) }
+fn Palette.corner(c: Palette, radius: f32) -> f32 { std.num.min(radius, if c.is_blood { 2.0 } else if c.is_git { 4.0 } else if c.is_cutout { 0.0 } else { radius }) }
 
 /// Titles and labels are in capitals in the Blood theme.
 fn Palette.caps(c: Palette, text: str) -> str { if c.is_blood { text.upper() } else { text.clone() } }

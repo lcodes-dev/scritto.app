@@ -4,8 +4,9 @@
 upright letters by 14 degrees, which is what the Go app does while drawing.
 
 Three themes have their own letters, all under the Open Font License: Blood has OpenMono, and Anton with rough edges for
-titles; Git has Geist Mono beside Geist, with Geist in bold for titles; Cutout has Figtree, with Bricolage Grotesque for
-titles. They get the heights of Geist and Newsreader, so that a theme changes no layout.
+titles; Git has IBM Plex Sans, with IBM Plex Mono for what the app itself prints; Cutout has Figtree, with Bricolage
+Grotesque for titles. They get the heights of Geist and Newsreader, so that a theme changes no layout. "Plex" is a
+reserved name, which a changed copy can't have, so those files are called Git Sans and Git Mono.
 
     pip install fonttools && blood/fonts/make_fonts.py
 """
@@ -104,11 +105,22 @@ def tighten(font, part):
             font["hmtx"][name] = (width - less, left)
 
 
-def save_cut(name, other, data, places, heights, tighter=0.0):
-    """One cut of the variable font in `data`, with the letters of `other`."""
-    font = instantiateVariableFont(with_letters_of(other, data), places)
+def save_cut(name, other, data, places, heights, tighter=0.0, space=None, family=None):
+    """One cut of the font in `data`, variable when `places` says where, with the letters of `other`. `space` is how wide
+    a space is, as a part of the size, and `family` a name in place of the font's own."""
+    font = with_letters_of(other, data)
+    if places:
+        font = instantiateVariableFont(font, places)
     set_heights(font, *heights)
     tighten(font, tighter)
+    if space:
+        font["hmtx"]["space"] = (round(space * font["head"].unitsPerEm), 0)
+    if family:
+        style = name.split("-")[1]
+        for number in (16, 17, 21, 22, 25):
+            font["name"].removeNames(nameID=number)
+        for number, text in {1: f"{family} {style}", 2: "Regular", 3: name, 4: f"{family} {style}", 6: name}.items():
+            font["name"].setName(text, number, 3, 1, 0x409)
     font.save(HERE / f"{name}.ttf")
 
 
@@ -186,9 +198,18 @@ set_heights(anton, *TITLE)
 anton.save(HERE / "Anton-Stamped.ttf")
 (HERE / "Anton-OFL.txt").write_bytes(fetched(GOOGLE + "anton/OFL.txt"))
 
-save_cut("Geist-Title", "Newsreader-SemiBold", (SOURCE / "Geist.ttf").read_bytes(), {"wght": 700}, TITLE, 0.03)
-save_cut("GeistMono-Regular", "Geist-Regular", fetched(GOOGLE + "geistmono/GeistMono%5Bwght%5D.ttf"), {"wght": 400}, MONO)
-(HERE / "GeistMono-OFL.txt").write_bytes(fetched(GOOGLE + "geistmono/OFL.txt"))
+for slant in ("", "-Italic"):
+    plex = fetched(f"{GOOGLE}ibmplexsans/IBMPlexSans{slant}%5Bwdth,wght%5D.ttf")
+    for style, weight in WEIGHTS.items():
+        name = "GitSans-" + (style + slant[1:]).replace("RegularItalic", "Italic")
+        save_cut(name, "Geist-Regular", plex, {"wght": weight, "wdth": 100}, TEXT, family="Git Sans")
+plex_mono = {weight: fetched(f"{GOOGLE}ibmplexmono/IBMPlexMono-{weight}.ttf") for weight in ("Regular", "Medium", "SemiBold")}
+save_cut("GitMono-Regular", "Geist-Regular", plex_mono["Regular"], None, MONO, family="Git Mono")
+# Titles, menus and labels are tighter, and a space of a full letter would pull their words apart. The titles' capitals are
+# in the middle of their line, as those of the labels beside them.
+save_cut("GitMono-Label", "Geist-Regular", plex_mono["Medium"], None, MONO, 0.02, 0.42, "Git Mono")
+save_cut("GitMono-Title", "Newsreader-SemiBold", plex_mono["SemiBold"], None, (0.85, 0.15), 0.045, 0.37, "Git Mono")
+(HERE / "IBMPlex-OFL.txt").write_bytes(fetched(GOOGLE + "ibmplexsans/OFL.txt"))
 
 for slant, file in {"": "Figtree", "Italic": "Figtree-Italic"}.items():
     figtree = fetched(f"{GOOGLE}figtree/{file}%5Bwght%5D.ttf")

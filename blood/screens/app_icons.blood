@@ -27,7 +27,7 @@ fn in_colors_of(theme: Theme, c: Palette) -> str {
     let (top, bottom, card) = if c.is_dark { (mixed(c.card, c.foreground, 0.06), c.background, mixed(c.card, c.foreground, 0.1)) }
         else { (c.sidebar, mixed(c.background, c.foreground, 0.08), c.card) }
     // Git's page is white, which would leave no shape of the icon on a light Dock.
-    let (top, bottom, letter) = if theme == .Git && !c.is_dark { (ui.Color.from_rgb(0xDB2A8A, 1.0), c.primary, c.foreground) } else { (top, bottom, c.primary) }
+    let (top, bottom, letter) = if theme == .Git && !c.is_dark { (ui.Color.from_rgb(0xF0713F, 1.0), c.primary, c.foreground) } else { (top, bottom, c.primary) }
     // Paper's main color is its text's, so its tick has one of its own.
     let tick = if theme != .Paper { hex(c.primary) } else if c.is_dark { "#6E8BFF" } else { "#3D5BD6" }
     let shadow = if c.is_dark { "#000000" } else { "#3a2010" }

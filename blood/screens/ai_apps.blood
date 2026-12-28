@@ -43,12 +43,10 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
                 button(mut v, look, "add", "Add to the Claude app", ButtonParts {}, .InSettings(.AddToApp("Claude")))
             }
         }
-        section_label(mut v, look, "What they can do")
-        card(mut v, look, "permissions", CARD_RADIUS) { mut v => permissions(mut v, look, screen) }
+        labelled_card(mut v, look, FrameTitle { title: "What they can do" }, "permissions", CARD_RADIUS) { mut v => permissions(mut v, look, screen) }
         let count: u64 = 0
         for group in screen.activity { count += group.rows.len() }
-        section_label(mut v, look, "Activity", "$count")
-        card(mut v, look, "activity", CARD_RADIUS) { mut v => activity(mut v, look, screen.activity) }
+        labelled_card(mut v, look, FrameTitle { title: "Activity", count: "$count" }, "activity", CARD_RADIUS) { mut v => activity(mut v, look, screen.activity) }
         gap(mut v, "above disconnect", 24.0)
         card(mut v, look, "disconnect", CARD_RADIUS) { mut v =>
             v.row("row", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>

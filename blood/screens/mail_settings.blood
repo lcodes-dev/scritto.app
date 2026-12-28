@@ -33,8 +33,7 @@ fn rules(mut v: ui.View<Msg>, s: State) {
         section_label(mut v, look, "New rule")
         new_rule(mut v, s)
         if rows.len() > 0 {
-            section_label(mut v, look, "Your rules", "${rows.len()}")
-            card(mut v, look, "rules", CARD_RADIUS) { mut v =>
+            labelled_card(mut v, look, FrameTitle { title: "Your rules", count: "${rows.len()}" }, "rules", CARD_RADIUS) { mut v =>
                 for i in 0..rows.len() {
                     setting_row(mut v, c, rows[i].rule_id, i == 0) { mut v =>
                         v.col("words", ui.Box { gap: 1.0 }) { mut v =>
@@ -141,8 +140,7 @@ fn sender_addresses(mut v: ui.View<Msg>, s: State) {
         let form: u64 = 0
         for ix in 0..p.sender_accounts.len() {
             let account = p.sender_accounts[ix]
-            section_label(mut v, look, account.account_name)
-            card(mut v, look, account.account_id, CARD_RADIUS) { mut v =>
+            labelled_card(mut v, look, FrameTitle { title: account.account_name.clone() }, account.account_id, CARD_RADIUS) { mut v =>
                 for i in 0..account.sender_addresses.len() {
                     if i > 0 { line(mut v, "line $i", c.border) }
                     address_form(mut v, look, p.addresses[form + i], (form + i).to_u8(), i == 0)

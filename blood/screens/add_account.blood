@@ -78,8 +78,7 @@ fn mail_providers(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
     let look = s.look
     let c = look.colors
     let is_importing = s.new_account.working != ""
-    section_label(mut v, look, "Where's your mail?")
-    card(mut v, look, "providers", CARD_RADIUS) { mut v =>
+    labelled_card(mut v, look, FrameTitle { title: "Where's your mail?" }, "providers", CARD_RADIUS) { mut v =>
         for i in 0..MAIL_PROVIDERS.len() {
             let choice = MAIL_PROVIDERS[i]
             choice_row(mut v, look, choice.name, choice.detail, "", i == 0, .AddAccount(.Choose(choice.id.clone()))) { mut v =>

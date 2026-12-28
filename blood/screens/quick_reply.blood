@@ -31,12 +31,17 @@ fn emails_id() -> ui.Id { id_of(["window", "beside", "page", "conversation", "em
 fn quick_reply(mut v: ui.View<Msg>, s: State, open: Conversation, pane: ui.Id) {
     // Not a `card`, which cuts off the menus that open from it.
     let c = s.look.colors
+    if c.is_git { return framed(mut v, s.look, "reply", FrameTitle { title: "Reply", is_main: true }, { mut _v => }) { mut v => reply_box(mut v, s, open, pane) } }
     let style = v.style(ui.Style { clip_children: false, ..sheet_style(c, CARD_RADIUS) })
     v.col("reply", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
         if c.is_cutout { cut_sheet(mut v, c.card, 4.0, 2) }
-        let text = v.scope_id().child("text row").child("text")
-        if s.is_replying { open_reply(mut v, s, open.data.screen, pane, text) } else { closed_reply(mut v, s, open.data.screen) }
+        reply_box(mut v, s, open, pane)
     }
+}
+
+fn reply_box(mut v: ui.View<Msg>, s: State, open: Conversation, pane: ui.Id) {
+    let text = v.scope_id().child("text row").child("text")
+    if s.is_replying { open_reply(mut v, s, open.data.screen, pane, text) } else { closed_reply(mut v, s, open.data.screen) }
 }
 
 fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen) {
@@ -48,7 +53,7 @@ fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen) 
     let draft_label: str = if is_asked && problem == "" { "${s.drafting.app_name} is drafting…" } else { "Draft reply" }
     v.row("closed", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 12.0, right: 8.0, top: 8.0, bottom: 8.0 } }) { mut v =>
         v.row("write", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(0.0, 4.0) }) { mut v =>
-            avatar(mut v, c, "avatar", screen.shown_message.sender_name, 22.0)
+            if c.is_git { v.row("prompt", ui.Box { w: .Hug, align: .Center }) { mut v => prompt(mut v, c, 15.0, 10.0) } } else { avatar(mut v, c, "avatar", screen.shown_message.sender_name, 22.0) }
             words_filling(mut v, "hint", hint, Ink { size: 13.5, color: c.faint })
         }
         v.on_click(.OpenReply)

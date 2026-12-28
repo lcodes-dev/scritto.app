@@ -13,6 +13,8 @@ pub const ITALIC: u8 = 22
 pub const MEDIUM_ITALIC: u8 = 23
 pub const SEMIBOLD_ITALIC: u8 = 24
 pub const BOLD_ITALIC: u8 = 25
+/// The names, times and counts that the Git theme prints. Only it has this one.
+pub const LABEL: u8 = 27
 /// Emoji, when the app comes with them.
 pub const EMOJI: u8 = 26
 
@@ -29,7 +31,7 @@ const LIST_RADIUS: f32 = 14.0
 fn Look.load_fonts(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
     let (family, heading, mono): (str, str, str) = match look.theme {
         .Blood => ("OpenMono", "Anton-Stamped", "OpenMono-Regular")
-        .Git => ("Geist", "Geist-Title", "GeistMono-Regular")
+        .Git => ("GitSans", "GitMono-Title", "GitMono-Regular")
         .Cutout => ("Figtree", "BricolageGrotesque-Title", "Figtree-Medium")
         _ => ("Geist", "Newsreader-SemiBold", "DejaVuSansMono")
     }
@@ -40,6 +42,7 @@ fn Look.load_fonts(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowH
         (ITALIC, "$family-Italic"), (MEDIUM_ITALIC, "$family-MediumItalic"), (SEMIBOLD_ITALIC, "$family-SemiBoldItalic"), (BOLD_ITALIC, "$family-BoldItalic")
     ] { let _ = sh.font(face, "${look.fonts}/$file.ttf", 0) }
     if !sh.font(MONO, "${look.fonts}/$mono.ttf", 0) { let _ = sh.font(MONO, if std.os.macos() { MAC_MONO } else { LINUX_MONO }, 0) }
+    if look.colors.is_git { let _ = sh.font(LABEL, "${look.fonts}/GitMono-Label.ttf", 0) }
     let _ = sh.font(EMOJI, "${look.fonts}/NotoColorEmoji.ttf", 0)
     true
 }
@@ -66,7 +69,7 @@ struct Ink { size: f32, color: ui.Color, face: u8 = REGULAR, align: ui.TextAlign
 fn reach(face: u8) -> (f32, f32) {
     match face {
         HEADING => (0.735, 0.265)
-        MONO => (0.928, 0.236)
+        MONO | LABEL => (0.928, 0.236)
         _ => (1.005, 0.295)
     }
 }
@@ -113,7 +116,8 @@ fn title_size(title: str, size: f32) -> f32 {
 /// A page's or an item's big title, on as many lines as it needs in `width` points.
 fn big_title(mut v: ui.View<Msg>, key: str, c: Palette, title: str, size: f32, width: f32) {
     let shown = title_size(title, size)
-    spaced_lines(mut v, key, title, Ink { size: shown, color: c.foreground, face: HEADING }, shown * 1.25, width)
+    // Git prints only the app's own titles as a terminal does, and not what people write.
+    spaced_lines(mut v, key, title, Ink { size: shown, color: c.foreground, face: if c.is_git { BOLD } else { HEADING } }, shown * 1.25, width)
     v.describe_heading()
 }
 
@@ -218,7 +222,7 @@ fn avatar(mut v: ui.View<Msg>, c: Palette, key: str, name: str, size: f32) {
         return
     }
     if c.is_cutout { return cut_avatar(mut v, c, key, name, size, (scattered(sum) * 2.99).to_u64()) }
-    if c.is_git { return disc(mut v, key, size, c.corner(size / 2.0), c.primary_soft) { mut v => words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: c.foreground, face: SEMIBOLD }) } }
+    if c.is_git { return disc(mut v, key, size, c.corner(size / 2.0), c.primary_soft) { mut v => words(mut v, "initials", initials(name), Ink { size: size * 0.42, color: c.foreground, face: HEADING }) } }
     disc(mut v, key, size, size / 2.0, ui.Color.from_rgb(AVATAR_COLORS[sum % 8], 1.0)) { mut v =>
         words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: WHITE, face: SEMIBOLD })
     }
@@ -261,8 +265,9 @@ fn faded_opacity(c: Palette, opacity: f32) -> f32 {
 enum ButtonLook { Bordered, Quiet, Soft, Primary, Danger, Confirm }
 
 /// A button's icon, whether it shows its label, its name for screen readers, whether it is on the page itself and not
-/// on a card, and whether the menu it opens shows.
-struct ButtonParts { look: ButtonLook = .Bordered, icon: str = "", hides_label: bool = false, name: str = "", is_on_page: bool = false, is_open: bool = false, hint: str = "" }
+/// on a card, whether the menu it opens shows,
+/// and the letter that presses it, which the Git theme prints on it.
+struct ButtonParts { look: ButtonLook = .Bordered, icon: str = "", hides_label: bool = false, name: str = "", is_on_page: bool = false, is_open: bool = false, hint: str = "", key: str = "" }
 
 fn label_color(c: Palette, look: ButtonLook) -> ui.Color {
     match look {
@@ -324,6 +329,11 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
         if !parts.hides_label {
             words(mut v, "label", shown, Ink { size: 13.0, color, face, hover: if parts.look == .Quiet { .Some(c.foreground) } else { .None } })
         }
+        if c.is_git && parts.key != "" {
+            let edge = v.style(ui.Style { bg: .Some(c.input) })
+            v.rect("line before the key", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 26.0 }, style: edge })
+            words(mut v, "key", parts.key, Ink { size: 12.0, color: c.muted_foreground, face: MONO })
+        }
     }
     v.on_click(move msg)
     let name = if parts.name != "" { parts.name } else { label }
@@ -341,28 +351,23 @@ fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, inside: |mut ui.
     }
 }
 
-/// How a card is filled. A sheet of the Cutout theme has no border, and its edges reach out of it.
+/// How a card is filled. A sheet of the Cutout theme has no border, and its edges reach out of it. Git has stronger lines.
 fn sheet_style(c: Palette, radius: f32) -> ui.Style {
     if c.is_cutout { return ui.Style { bg: .Some(c.card) } }
-    ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(radius), clip_children: true }
+    ui.Style { bg: .Some(c.card), border: .Some(if c.is_git { c.input } else { c.border }), border_w: 1.0, radius: c.corner(radius), clip_children: true }
 }
 
 /// The top bar of a card: its title, and what the card puts on the right.
 @inline
 fn card_title(mut v: ui.View<Msg>, look: Look, title: str, right: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
-    let has_own_title = c.is_git || c.is_cutout
-    v.row("title", ui.Box { h: .Fixed { pt: 47.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: if c.is_git { 0.0 } else { 16.0 }, right: if c.is_git { 0.0 } else { 12.0 }, top: 0.0, bottom: 0.0 } }) { mut v =>
-        let ink = if has_own_title { Ink { size: 19.0, color: c.foreground, face: HEADING } } else { Ink { size: 14.5, color: c.foreground, face: SEMIBOLD } }
+    v.row("title", ui.Box { h: .Fixed { pt: 47.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+        let ink = if c.is_cutout { Ink { size: 19.0, color: c.foreground, face: HEADING } } else { Ink { size: 14.5, color: c.foreground, face: SEMIBOLD } }
         if c.is_blood { print_line(mut v, 16.0, 46.0, v.measure_text(c.caps(title), ui.Font.sized(ink.size, ink.face)), c.primary) }
         words_filling(mut v, "words", c.caps(title), ink)
         right(mut v)
     }
     if c.is_cutout { return cut_line(mut v, "title line", 16.0, 16.0, 3.0, 3.4, 1.6, c.toast) }
-    if c.is_git {
-        let rule = v.style(ui.Style { bg: .Some(c.foreground) })
-        return v.rect("title line", ui.Box { h: .Fixed { pt: 2.0 }, style: rule })
-    }
     line(mut v, "title line", c.border)
 }
 
@@ -456,7 +461,7 @@ fn joined(first: str, second: str) -> str { if first == "" { second.clone() } el
 /// of dots, and in Cutout a hole.
 fn done_check(mut v: ui.View<Msg>, look: Look, key: str, is_done: bool, color: ui.Color, size: f32, name: str, move msg: Msg) {
     let c = look.colors
-    let radius = if c.is_git { 5.0 } else { size / 2.0 }
+    let radius = if c.is_git { c.corner(size) } else { size / 2.0 }
     let style = v.style(ui.Style { bg: .Some(if is_done { color } else { ui.Color.clear() }), border: .Some(color), border_w: 1.6, radius })
     v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: if c.is_blood || c.is_cutout { ui.StyleId.none() } else { style } }) { mut v =>
         if c.is_cutout { cut_hole(mut v, look, is_done, color, size) } else if c.is_blood {

@@ -166,7 +166,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             return
         }
         window_shortcuts(mut v, s)
-        v.row("beside", ui.Box { h: .Fill }) { mut v =>
+        v.row("beside", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: if c.is_git { STATUS_HEIGHT } else { 0.0 } } }) { mut v =>
             sidebar(mut v, s)
             v.stack("page", ui.Box { h: .Fill }) { mut v =>
                 menu_cover(mut v, s)
@@ -190,6 +190,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
                 toast(mut v, s)
             }
         }
+        if c.is_git { status_line(mut v, s) }
         dialog(mut v, s)
         command_palette(mut v, s)
         blood_splashes(mut v, c, s.blood)
@@ -433,7 +434,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         scene.invalidate()
     }
     if move std.mem.take(mut s.conversation) is .Some(open) {
-        if open.settle(s.look.colors, reading_width(page_width_in(width)) - 42.0, mut s.asks, mut sh) { scene.invalidate() }
+        if open.settle(s.look.colors, email_width(s.look.colors, page_width_in(width)), mut s.asks, mut sh) { scene.invalidate() }
         s.conversation = .Some(move open)
     }
     if move std.mem.take(mut s.work_item) is .Some(item) {

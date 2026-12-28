@@ -164,8 +164,7 @@ fn mail_by_day(mut v: ui.View<Msg>, s: State) {
         let label = rows[first].day_section_label
         let end = first + 1
         while end < rows.len() && rows[end].day_section_label == label { end += 1 }
-        section_label(mut v, s.look, label)
-        card(mut v, s.look, "day $label", LIST_RADIUS) { mut v =>
+        labelled_card(mut v, s.look, FrameTitle { title: label.clone() }, "day $label", LIST_RADIUS) { mut v =>
             for i in first..end {
                 if i > first { row_line(mut v, s.look.colors, "line$i") }
                 mail_row(mut v, s, rows[i])

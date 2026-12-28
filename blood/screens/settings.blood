@@ -197,13 +197,11 @@ fn settings(mut v: ui.View<Msg>, s: State) {
     let p = s.settings
     settings_page(mut v, s, "Settings") { mut v =>
         page_intro(mut v, c, "Mail, to-dos, calendar and notes all live on this computer. Nothing here needs an internet connection.")
-        section_label(mut v, look, "Accounts")
-        card(mut v, look, "accounts", CARD_RADIUS) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Accounts" }, "accounts", CARD_RADIUS) { mut v =>
             for i in 0..s.sidebar.accounts.len() { account_row(mut v, s, i) }
             setting_row(mut v, c, "add account", false) { mut v => button(mut v, look, "add", "Add account", ButtonParts { icon: "add" }, .GoTo(.AddAccount)) }
         }
-        section_label(mut v, look, "Connections", "", "Imports become to-dos")
-        card(mut v, look, "connections", CARD_RADIUS) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Connections", note: "Imports become to-dos" }, "connections", CARD_RADIUS) { mut v =>
             let connected = p.connections.connected
             for i in 0..connected.len() {
                 let has_problem = connected[i].sync_problem != ""
@@ -211,8 +209,7 @@ fn settings(mut v: ui.View<Msg>, s: State) {
             }
             page_row(mut v, look, if connected.is_empty() { "GitHub, Jira, Linear and Todoist" } else { "Add a connection" }, "Bring in issues and tasks assigned to you", "", .Connections, connected.is_empty())
         }
-        section_label(mut v, look, "Claude Code and Codex")
-        card(mut v, look, "ai apps", CARD_RADIUS) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Claude Code and Codex" }, "ai apps", CARD_RADIUS) { mut v =>
             page_row(mut v, look, "Draft replies with your coding agent", ai_apps_summary(p.ai_apps.apps), if p.ai_apps.is_on { "On" } else { "Off" }, .ClaudeCodeAndCodex, true)
             switch_row(mut v, c, p.switch_named("find_meetings_in_mail"), false)
             switch_row(mut v, c, p.switch_named("meeting_notes_on_join"), false)
@@ -221,20 +218,17 @@ fn settings(mut v: ui.View<Msg>, s: State) {
                 words(mut v, "status", p.screen.bundle_model_status, Ink { size: 12.5, color: c.muted_foreground })
             }
         }
-        section_label(mut v, look, "Mail")
-        card(mut v, look, "mail", CARD_RADIUS) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Mail" }, "mail", CARD_RADIUS) { mut v =>
             switch_row(mut v, c, p.switch_named("notifications"), true)
             notification_test_row(mut v, look, p.notification_test)
             page_row(mut v, look, "Sender addresses and signatures", "The addresses you write from, each with its own signature", "", .SenderAddresses)
             page_row(mut v, look, "Rules", "", counted(p.screen.rule_count.to_u64(), "rule"), .Rules)
         }
-        section_label(mut v, look, "New senders")
-        card(mut v, look, "new senders", CARD_RADIUS) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "New senders" }, "new senders", CARD_RADIUS) { mut v =>
             switch_row(mut v, c, p.switch_named("hold_new_senders"), true)
             page_row(mut v, look, "Blocked", "", blocked_summary(p.screen.blocked_senders), .BlockedSenders)
         }
-        section_label(mut v, look, "Appearance")
-        card(mut v, look, "appearance", CARD_RADIUS) { mut v => appearance(mut v, look, p.screen) }
+        labelled_card(mut v, look, FrameTitle { title: "Appearance" }, "appearance", CARD_RADIUS) { mut v => appearance(mut v, look, p.screen) }
     }
 }
 
@@ -259,7 +253,8 @@ fn account_row(mut v: ui.View<Msg>, s: State, ix: u64) {
     let c = look.colors
     let account = s.sidebar.accounts[ix]
     let id = account.account_id
-    line(mut v, "line above $id", c.border)
+    // The title of a Git frame has no line under it.
+    if !(c.is_git && ix == 0) { line(mut v, "line above $id", c.border) }
     v.row(id, ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
         v.row("color", ui.Box { w: .Hug, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => dot(mut v, "dot", 8.0, color_from(account.color)) }
         v.col("words", ui.Box { gap: 1.0 }) { mut v =>

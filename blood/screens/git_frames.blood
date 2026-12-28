@@ -1,0 +1,125 @@
+/// The Git theme's look of a terminal: thin frames with their title in the top line, the side menu, the accounts as a
+/// tree, and the line of status at the bottom of the window.
+namespace screens
+
+/// How far below its title's top a frame's line is, and the room between it and what is inside.
+const FRAME_AT: f32 = 12.0
+const FRAME_ROOM: f32 = 10.0
+/// How high the status line is.
+const STATUS_HEIGHT: f32 = 30.0
+
+/// What is set into the top line of a frame. The line of the main one on a page is darker.
+struct FrameTitle { title: str, count: str = "", note: str = "", is_main: bool = false }
+
+/// A section in a thin frame, with what `right` puts at the end of its top line. The frame has no ground, so that a line
+/// of the graph can go on from one to the next.
+fn framed(mut v: ui.View<Msg>, look: Look, key: str, top: FrameTitle, right: |mut ui.View<Msg>| -> (), inside: |mut ui.View<Msg>| -> ()) {
+    let c = look.colors
+    let frame = v.style(ui.Style { border: .Some(if !top.is_main { c.input } else if c.is_dark { c.faint } else { c.foreground }), border_w: 1.0, radius: c.corner(RADIUS) })
+    let ground = v.style(ui.Style { bg: .Some(c.background) })
+    v.stack(key, ui.Box {}) { mut v =>
+        v.col("below the title", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: FRAME_AT, bottom: 0.0 } }) { mut v =>
+            v.col("frame", ui.Box { pad: ui.Insets { left: 1.0, right: 1.0, top: 1.0 + FRAME_ROOM, bottom: 1.0 }, style: frame }) { mut v => inside(mut v) }
+        }
+        v.row("title", ui.Box { h: .Fixed { pt: 2.0 * FRAME_AT }, align: .Center, pad: ui.Insets { left: GRAPH_WIDTH - 1.0, right: 12.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+            v.row("words", ui.Box { w: .Hug, gap: 7.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: ground }) { mut v =>
+                words(mut v, "title", top.title, Ink { size: 15.5, color: c.foreground, face: HEADING })
+                v.describe_heading()
+                if top.count != "" { words(mut v, "count", top.count, Ink { size: 13.0, color: c.muted_foreground, face: LABEL }) }
+            }
+            push_apart(mut v, "line")
+            if top.note != "" { v.row("note", ui.Box { w: .Hug, pad: ui.Insets.xy(8.0, 0.0), style: ground }) { mut v => words(mut v, "text", top.note, Ink { size: 12.5, color: c.muted_foreground }) } }
+            right(mut v)
+        }
+    }
+}
+
+/// A block of the main color, as a terminal's cursor, after its prompt.
+fn prompt(mut v: ui.View<Msg>, c: Palette, size: f32, gap: f32) {
+    let block = v.style(ui.Style { bg: .Some(c.primary) })
+    words(mut v, "prompt", ">", Ink { size, color: c.primary, face: HEADING })
+    v.spacer("after the prompt", .Fixed { pt: gap }, .Fixed { pt: 1.0 })
+    v.rect("cursor", ui.Box { w: .Fixed { pt: size * 0.52 }, h: .Fixed { pt: size * 1.15 }, style: block })
+}
+
+/// The mark in front of the open page's name.
+fn chosen_mark_color(c: Palette) -> ui.Color { ui.Color.from_rgb(if c.is_dark { 0xB03705 } else { 0xFF8358 }, 1.0) }
+
+/// What is in a row of the side menu: the prompt on the open page, its name, its shortcut and its count, in columns.
+fn menu_columns(mut v: ui.View<Msg>, c: Palette, item: SidebarItem) {
+    let quiet = if item.is_chosen { tint(c.sidebar_selected, c.sidebar_selected_foreground.with_alpha(0.72)) } else { c.sidebar_faint }
+    v.row("mark", ui.Box { w: .Fixed { pt: 16.0 } }) { mut v => if item.is_chosen { words(mut v, "prompt", ">", Ink { size: 13.5, color: chosen_mark_color(c), face: HEADING }) } }
+    words_filling(mut v, "label", item.label, Ink { size: 13.5, color: if item.is_chosen { c.sidebar_selected_foreground } else { c.sidebar_foreground }, face: if item.is_chosen { HEADING } else { LABEL } })
+    if item.shortcut != "" { words(mut v, "shortcut", shortcut_text(item.shortcut), Ink { size: 12.0, color: quiet, face: MONO }) }
+    if item.shortcut != "" || item.count != 0 {
+        v.row("count", ui.Box { w: .Fixed { pt: 32.0 }, justify: .End }) { mut v => if item.count != 0 { sidebar_count(mut v, c, item.count, item.is_strong, item.is_chosen) } }
+    }
+}
+
+/// ⌘K as a line to type on, and a new message under it.
+fn prompt_buttons(mut v: ui.View<Msg>, look: Look) {
+    let c = look.colors
+    let style = v.style(ui.Style { bg: .Some(c.sidebar_control), border: .Some(c.input), border_w: 1.0, radius: c.corner(RADIUS), hover_bg: .Some(c.muted), pressed_bg: .Some(c.muted) })
+    let key = Ink { size: 12.0, color: c.sidebar_faint, face: MONO }
+    v.col("buttons", ui.Box { gap: 6.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 12.0 } }) { mut v =>
+        v.row("capture", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
+            prompt(mut v, c, 13.5, 8.0)
+            v.spacer("after the cursor", .Fixed { pt: 5.0 }, .Fixed { pt: 1.0 })
+            words_filling(mut v, "label", "Capture or go to…", Ink { size: 13.0, color: c.sidebar_muted })
+            words(mut v, "keys", shortcut_text("K"), key)
+        }
+        v.on_click(.OpenPalette)
+        v.describe_click_label("Capture or go to…")
+        v.row("write", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
+            v.row("mark", ui.Box { w: .Fixed { pt: 16.0 } }) { mut v => words(mut v, "plus", "+", Ink { size: 13.5, color: c.primary, face: HEADING }) }
+            words_filling(mut v, "label", "New message", Ink { size: 13.5, color: c.sidebar_foreground, face: LABEL })
+            words(mut v, "keys", "C", key)
+        }
+        v.on_click(.WriteEmail)
+        v.describe_click_label("New message")
+    }
+}
+
+/// How far an account is from the left of the side menu's rows, and where the tree's line is.
+const TREE_WIDTH: f32 = 18.0
+const TREE_AT: f32 = 13.0
+
+/// The line that leads to an account, from the title above or from the account before. It ends at the last one.
+fn tree_line(mut v: ui.View<Msg>, c: Palette, is_last: bool) {
+    let line_color = ui.Color.from_rgb(if c.is_dark { 0x7F8C94 } else { 0x7A868D }, 1.0)
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(TREE_AT, -2.0, 1.0, if is_last { 19.0 } else { 34.0 }), fill: line_color })
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(TREE_AT, 16.0, 7.0, 1.0), fill: line_color })
+}
+
+/// The next event of the calendar, in a few words.
+fn next_event(today: core.TodayScreen) -> Option<(str, str)> {
+    for event in today.coming_up {
+        if event.invitation_id is .Some(_) { continue }
+        let day = if event.day_heading == "Today" { "" } else { "${event.day_heading}, " }
+        return .Some((event.event_id.clone(), if event.time_label == "All day" { "${event.title}, ${if day == "" { "today" } else { event.day_heading }}" } else { "${event.title}, $day${event.time_label}" }))
+    }
+    .None
+}
+
+/// The bottom line of the window: how syncing goes, and the next event.
+fn status_line(mut v: ui.View<Msg>, s: State) {
+    let c = s.look.colors
+    let style = v.style(ui.Style { bg: .Some(c.sidebar) })
+    let ink = Ink { size: 12.0, color: c.sidebar_muted, face: LABEL }
+    v.col("status place", ui.Box { h: .Fill, justify: .End }) { mut v =>
+        v.col("status", ui.Box { h: .Fixed { pt: STATUS_HEIGHT }, style }) { mut v =>
+            line(mut v, "line", c.sidebar_border)
+            v.row("words", ui.Box { h: .Fill, align: .Center, gap: 12.0, pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
+                sync_status(mut v, s)
+                if is_narrow(v.width()) { return }
+                if next_event(s.today) is .Some((id, words_for_it)) {
+                    v.row("next", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                        words(mut v, "label", "Next event", ink)
+                        words_up_to(mut v, "event", words_for_it, Ink { size: 12.0, color: c.sidebar_foreground, face: LABEL }, v.width() * 0.45)
+                    }
+                    v.on_click(.OpenEvent(id.clone()))
+                }
+            }
+        }
+    }
+}

@@ -126,7 +126,7 @@ fn work_item_header(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
     let item = open.item
     let can_act = !item.needs_sign_in && !item.is_saved_copy
     v.row("header", ui.Box { h: .Fixed { pt: 55.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
-        button(mut v, look, "back", page_name(s.page), ButtonParts { look: .Quiet, icon: "back", name: "Back to the list", is_on_page: true }, .InWorkItem(.Close))
+        button(mut v, look, "back", page_name(s.page), ButtonParts { look: look.colors.beside(), icon: "back", name: "Back to the list", is_on_page: true }, .InWorkItem(.Close))
         push_apart(mut v, "middle")
         button(mut v, look, "open", "Open in ${item.service_name}", ButtonParts { icon: "arrow", is_on_page: true }, .OpenAddress(item.address.clone()))
         if !item.is_open { return }

@@ -32,10 +32,20 @@ fn bundle_icon(id: str) -> str { if id == "notifications" { "bell" } else { "new
 fn section_label(mut v: ui.View<Msg>, look: Look, text: str, count: str = "", note: str = "") {
     let c = look.colors
     v.row("label $text", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 4.0, right: 4.0, top: 24.0, bottom: 8.0 } }) { mut v =>
-        words(mut v, "text", c.caps(text), Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
+        words(mut v, "text", c.caps(text), if c.is_git { Ink { size: 15.5, color: c.foreground, face: HEADING } } else { Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM } })
         words_filling(mut v, "count", count, Ink { size: 12.0, color: c.faint })
         if note != "" { words(mut v, "note", note, Ink { size: 12.5, color: c.faint }) }
     }
+}
+
+/// A card with a label above it, or in the top line of its frame in the Git theme.
+fn labelled_card(mut v: ui.View<Msg>, look: Look, top: FrameTitle, key: str, radius: f32, inside: |mut ui.View<Msg>| -> ()) {
+    if look.colors.is_git {
+        gap(mut v, "above $key", 20.0)
+        return framed(mut v, look, key, top, { mut _v => }) { mut v => inside(mut v) }
+    }
+    section_label(mut v, look, top.title, top.count, top.note)
+    card(mut v, look, key, radius) { mut v => inside(mut v) }
 }
 
 /// Two texts in a row that end in "…" together, with `room` points for both.
