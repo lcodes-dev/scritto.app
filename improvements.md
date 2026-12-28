@@ -42,28 +42,30 @@
   emailed link with the buyer's email, the Licences page (codes, computers, Deactivate, Receipt opens Creem's
   customer page), feature requests with areas, statuses and votes, support mail to contact@scritto.app, Terms,
   Privacy and a 404 page. The app sends the licence key once to `scritto.app/api/activate-licence`, which
-  activates it on Creem for that computer and answers with a signed licence code the app checks offline. To set up:
-  - In Creem, make the Scritto product with the licence key feature on (3 computers per key, as the site says),
-    add the webhook `https://scritto.app/webhooks/creem` for `checkout.completed`, and note the product id, API
-    key and webhook secret.
-  - Make a licence key pair once (the Rust tool that did it, `licence_codes`, went with the Rust app; a Go
-    command for it is still to be written). Give the public key to releases as
+  activates it on Creem for that computer and answers with a signed licence code the app checks offline. Another
+  year ($24) and the move to Lifetime ($25) extend the same licence, and a refund made by hand in Creem turns it off or
+  puts it back. To set up:
+  - In Creem, make the four products, the webhook and the API key that `server/README.md` lists.
+  - Make a licence key pair once, with `go run . licence:new-key` in `server/`. Give the public key to releases as
     `SCRITTO_LICENCE_PUBLIC_KEY` and the signing key to the site as `LICENCE_SIGNING_KEY`. Keep the signing key
     in a password manager.
   - In AWS SES, verify the scritto.app domain and make an access key that may only send email.
   - Deploy the site on Coolify as `server/README.md` describes (Dockerfile build, a persistent volume for
     `/app/storage`, the environment variables). Try it first with `CREEM_API_ADDRESS=https://test-api.creem.io`
-    and Creem's test keys. The redesign changed the tables, so start from an empty database.
-  - Feature request statuses (Under review, Planned, In progress, Shipped, Not planned) are changed in the
-    database for now: `sqlite3 storage/scritto.sqlite "update feature_requests set status='Planned' where id=3"`.
-  - Licences show under the email they were bought with. Licences bought before the site went live activate as
-    before but don't show on the Licences page.
-  - To check on the site: macOS 14 as the oldest Mac on the download pages; 14-day refunds in Terms.
+    and Creem's test keys. An older database is upgraded when the container starts.
+  - Feature request statuses (Under review, Planned, In progress, Shipped, Not planned) and the version one
+    shipped in (`shipped_in`) are changed in the database for now: `sqlite3 storage/scritto.sqlite "update feature_requests set status='Planned' where id=3"`.
+  - Licences show under the email they were bought with. A key that the site has no purchase for isn't activated: the app
+    is told to try again later, and the error is logged.
   - The 7-day trial: on first start the app asks `scritto.app/api/start-trial` for a trial code tied to the
     computer (a hash of its hardware id), signed like licence codes and ending after 7 days; the server gives
     each computer one trial, so reinstalling doesn't restart it. Licence codes from a key are tied to the
     computer too, so a copied code doesn't open Scritto elsewhere. A computer deactivated on the Licences page
     keeps its code until Scritto is reinstalled there (the app never calls home after activating).
+  - The app doesn't use two things the site has for it: `updates_until` in the code, the date updates end, and
+    `POST /api/refresh-licence`, which gives a new code after another year or the move to Lifetime and says when the
+    licence was refunded or the computer removed. Until it does, "Scritto picks up the new date by itself" isn't true.
+  - Emailing a download link from a phone is still missing, and `dispute.created` from Creem does nothing yet.
   - To try the trial and licences without scritto.app: run the site locally (`cd server && ./app`, with
     `LICENCE_SIGNING_KEY=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc`, the debug builds' test key) and build
     the app with `SCRITTO_LICENCE_SERVER=http://localhost:8000`.
@@ -71,7 +73,7 @@
     the .deb and .rpm downloads (releases have the Mac zip and the AppImage), the download progress bar (the
     browser shows it), comment counts and names on feature requests (there are no comments, and emails stay
     hidden).
-  Codes made by hand, without the server, need that same Go command.
+  - Codes made by hand: `go run . licence:sign "Name"` in `server/`, with `LICENCE_SIGNING_KEY` set.
   - Search engines: once live, add scritto.app to Google Search Console and Bing Webmaster Tools and submit
     `https://scritto.app/sitemap.xml`. The social card is `server/public/social-card.png` (1200 × 630).
 - **Releases.** The release workflow built the Rust app and went with it. One for the Go app (`mygo build` for

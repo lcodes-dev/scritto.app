@@ -1,7 +1,6 @@
 # The scritto.app website, redesigned
 
-The public pages are built in `server/`: Home, Features, Pricing, Download, Support, Terms, Privacy and the page for a
-wrong address. The signed-in pages, sign-in and thank-you are design only and keep their old look. The board is in Paraframe,
+All the pages are built in `server/`. The board is in Paraframe,
 [scritto - website](https://paraframe.app/boards/01maym1yfc0j5tt8p4v8jgkypf). The pictures here are its frames.
 
 The app shown in the pages is the real one, drawn from the demos in each theme. For the home page, copies of
@@ -23,8 +22,12 @@ the demos got a Jira issue and a to-do made from the email's own question.
 | `terms.jpg`, `privacy.jpg` | The legal pages. Their texts are in [`terms.md`](terms.md) and [`privacy.md`](privacy.md) |
 | `phone-home.jpg`, `phone-licences.jpg` | Two pages on a phone. The home page follows `home.jpg` |
 
-Not drawn, because they follow the same pages: 404, sign-in link sent and expired, support message
-sent, the form to suggest a feature, and the thank-you page while a payment is pending.
+Built but not drawn, because they follow the same pages: 404, sign-in link sent, expired and opened in another browser,
+support message sent, the form to suggest a feature, the page while a download starts, a refunded licence, and the thank-you
+page while a payment is pending.
+
+The sign-in and thank-you pages show the app's own licence page, `server/public/shots/<theme>/licence.webp`. The pictures here
+show a welcome page with a field for the key, which the app doesn't have.
 
 `board.jpg` shows all of them together, except the temporary home page.
 
@@ -54,34 +57,32 @@ Adding a year ($24) and moving to Lifetime ($25, the difference) extend the same
 change. A year bought early starts when the current one ends. A year bought late starts on the day it is bought.
 Nothing on the page suggests that the app will stop working, because it won't.
 
-### What this asks of the server
+### How the server does it
 
-- **Standard and Lifetime** are Creem products with a licence key for 3 computers. Their ids go in
-  `CREEM_PRODUCT_ID` and `CREEM_LIFETIME_PRODUCT_ID`.
+`server/README.md` lists what to create in Creem, the settings and the calls the app can make.
+
+- **Standard and Lifetime** come with a licence key for 3 computers.
 - **Another year and the move to Lifetime** are Creem products *without* a licence key. Otherwise Creem makes a second key.
   The checkout carries the licence's id in its `metadata`, and the webhook extends that licence.
-- **The app has to learn the new date.** Activating again would be wrong: every activation makes a new instance and takes a
-  place. It needs a small new endpoint that takes the key and this computer, and answers with a newly signed code.
-  The app can call it when it looks for updates.
-- **Refunds** are made by hand: people write within 14 days, and the refund is made in Creem's dashboard. Creem then sends
-  [`refund.created`](https://docs.creem.io/features/subscriptions/refunds-and-cancellations), which the webhook has to handle, as it
-  knows only `checkout.completed` today. Creem's docs don't say that a refund turns the key off, so the server does it:
-  - For the licence itself, mark it refunded, refuse new computers and deactivate the ones it has.
-  - For another year or the move to Lifetime, put the licence back as it was before.
-  - The app checks its code offline, so a computer that already has one keeps working. To end that, the endpoint above has to
-    tell the app that the licence was refunded.
-  - `dispute.created`, for a payment contested at the bank, can do the same.
-- **On a phone** the main button emails a download link, which needs a small new endpoint.
+- **The app learns the new date** from `POST /api/refresh-licence`. It takes the key and this computer, answers with a newly
+  signed code and never takes a place. The app has to call it, for example when it looks for updates, and to read
+  `updates_until` in the code. It does neither yet.
+- **Refunds** are made by hand: people write within 14 days, and the refund is made in Creem's dashboard. The site handles the
+  [`refund.created`](https://docs.creem.io/features/subscriptions/refunds-and-cancellations) that Creem then sends:
+  - For the licence itself, it marks it refunded, refuses new computers and deactivates the ones it has.
+  - For another year or the move to Lifetime, it puts the licence back as it was before.
+  - The app checks its code offline, so a computer that already has one keeps working until the app asks for a new one.
+  - `dispute.created`, for a payment contested at the bank, does nothing yet. That is still to be decided.
+- **On a phone** the main button should email a download link. That needs a small new endpoint, which is still missing.
 
-### Check in today's code
+### Try in Creem's test mode before launch
 
-Both come from reading Creem's docs. They have not been tried against the live API.
+The server follows Creem's docs and has not been tried against the live API. Where the docs leave room, it accepts both forms:
 
-- Creem's example answer has `instance` as one object. `server/creem/creem.go` reads it as a list, so activating may fail.
-- Creem's docs give 400 when a key has no places left. The code expects 403, so people would read that the key couldn't be
-  checked, not that it is used on too many computers.
-
-The tests use a list and a 403, so they pass either way. Try both in Creem's test mode before launch.
+- `instance` as one object or as a list, and `product`, `customer` and `order` as an object or only its id.
+- 400 or 403 when a key has no places left. The server then asks Creem for the key's state, to tell a full key from another
+  mistake.
+- A refund counts as full when the refunded amount reaches the paid one. The docs show no refund of a one-time payment.
 
 ## Before Creem approves the site
 
@@ -96,7 +97,7 @@ beside "Coming soon" for that reason. The ready-made app doesn't exist yet, so C
 | Open source, GPLv3 | A licence file on the default branch |
 | Building it yourself needs no key | Builds from source still ask for a licence |
 | `git clone`, then `cd scritto.app/blood` | The Blood code has to be on the default branch |
-| $24 and $49, a year of updates | The two Creem products. The app has to check the date updates end |
+| $24 and $49, a year of updates | The four Creem products. The app has to check the date updates end |
 | Download for Mac and Linux, `brew install --cask scritto`, automatic updates | A signed and notarized Mac build, an AppImage of the Blood app, the cask, the updater and the place where releases live |
 
 [blood-lang.org](https://blood-lang.org/) says that Blood is early pre-alpha, and that its cryptography and TLS are unaudited
@@ -106,7 +107,7 @@ and not for production. A mail app relies on both. Decide what the site says abo
 
 The texts follow what the code did on 28 December 2026. They are not legal advice.
 
-- **True only once it is built:** a refund turns the key off, and the app looks for updates on GitHub.
+- **True only once it is built:** the app looks for updates on GitHub.
 - **Hosting:** the page names no company, as it may change. The server has to be in the EU. Emails go through Amazon SES in `eu-central-1`.
 - **Refunds:** Creem is the seller. Its [buyer terms](https://www.creem.io/buyer-terms) say that digital products have no right of
   withdrawal, so the 14 days are Scritto's own promise, kept by hand. Creem
