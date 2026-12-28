@@ -44,7 +44,7 @@ export default [
   ],
   built: [
     'It listens only on 127.0.0.1, so no other computer can reach it. Requests that come from a web page are refused, and the key is compared in constant time.',
-    'The Blood app uses port 47824 and the Go app 47823, so both can be open.',
+    'This app uses port 47824 and the Go app 47823, so both can be open.',
     'What the programs did is listed for 30 days on the page.',
   ],
   trade: [

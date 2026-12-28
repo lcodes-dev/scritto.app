@@ -20,7 +20,7 @@ if [ "$way" = --wayland ]; then
   cat >"$run/config" <<'CONFIG'
 output X11-1 resolution 1300x900
 default_border none
-for_window [app_id="app.scritto.blood"] floating enable, resize set 720 620, move absolute position 0 0
+for_window [app_id="app.scritto.mail"] floating enable, resize set 720 620, move absolute position 0 0
 for_window [title="Files"] floating enable, resize set 120 120, move absolute position 900 100
 CONFIG
   sway -c "$run/config" >"$out/sway.txt" 2>&1 & jobs+=($!)

@@ -100,7 +100,7 @@ pub shareable service Host {
     fn open_url(url: str) fails { Error }
     /// Opens a file with the app the person has for it.
     fn open_file(path: str) fails { Error }
-    /// Says that the app `app_id`, such as "app.scritto.blood", starts, with the link it was started for or "". False
+    /// Says that the app `app_id`, such as "app.scritto.mail", starts, with the link it was started for or "". False
     /// when it runs already: that one has the link now, and this one has to stop. Call it before any other.
     fn start(app_id: str, link: str) -> bool fails { Error }
     /// What was opened from outside, oldest first: a link, or "" when the app was started again without one.

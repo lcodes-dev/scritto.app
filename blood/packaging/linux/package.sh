@@ -7,7 +7,7 @@ out=$(mkdir -p "$1" && cd "$1" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../.."
 version=$(python3 -c 'import json; print(json.load(open("../go/mygo.json"))["version"])')
-name=Scritto-Blood-$version-linux-$(uname -m)
+name=Scritto-$version-linux-$(uname -m)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 folder=$work/$name
@@ -27,7 +27,7 @@ cp /usr/share/doc/fonts-dejavu-core/copyright "$folder/fonts/DejaVuSansMono-lice
 # Claude Code and Codex start this one, next to the app, to talk to it.
 blood build scrittomcp.main --release -o "$folder/scritto-mcp"
 strip "$folder/scritto-mcp"
-cp "$here"/{install.sh,scritto-blood,app.scritto.blood.desktop} "$folder/"
-cp ../packaging/linux/app.scritto.mail.svg "$folder/app.scritto.blood.svg"
+cp "$here"/{install.sh,scritto.sh,app.scritto.mail.desktop} "$folder/"
+cp ../packaging/linux/app.scritto.mail.svg "$folder/app.scritto.mail.svg"
 tar -C "$work" -czf "$out/$name.tar.gz" "$name"
 echo "$out/$name.tar.gz"

@@ -12,8 +12,8 @@ const GOOGLE_CLIENT_SECRET: str = ""
 /// Fills a new profile with made-up mail, for pictures and videos. tools/build-demo.sh turns it on. Such a build has an id,
 /// a profile and a Keychain entry of its own, so it never meets the person's mail.
 pub const HAS_DEMO_MAIL: bool = false
-/// The keychain's items are kept under it, and the desktop knows the window by it. Not the Go app's: both can be installed.
-pub const APP_ID: str = if HAS_DEMO_MAIL { "app.scritto.blood.demo" } else { "app.scritto.blood" }
+/// The keychain's items are kept under it, and the desktop knows the window by it. The Go app's is another one.
+pub const APP_ID: str = if HAS_DEMO_MAIL { "app.scritto.mail.demo" } else { "app.scritto.mail" }
 
 /// Codes signed with the test key open only builds that aren't a release.
 const IS_RELEASE: bool = false

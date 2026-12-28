@@ -343,13 +343,12 @@ stop; the page a sign-in comes back to answers one connection at a time; a sign-
 - `Scritto.app`, signed; on Linux a package that includes `wgpu-native`, since Blood expects users to
   have it installed ([#180](https://github.com/anomalyco/blood/issues/180)): `blood/packaging/linux/package.sh`.
   For the Mac, `blood/packaging/mac/build-local.sh` is written and tried on Linux with stand-ins for the Mac's own tools.
-- Done when it runs beside the Go app for a while with a test account. Replacing the Go app is a
-  separate decision, and should wait for Blood to become stable.
+- Since 28 December 2026 it is named just "Scritto" and takes the place of the Go app on Lorenzo's Mac, as Lorenzo asked. Its id is
+  `app.scritto.mail`, and its data is in "Scritto" in Application Support. The Go app keeps its data in `app.scritto.go`.
 
 ## Rules while porting
 
-- **Your mail stays safe.** The Blood app gets its own identifier, profile folder, Keychain entry and
-  MCP port. It never opens the Go app's profile, only a copy.
+- **Your mail stays safe.** The Blood app has its own identifier, profile folder and MCP port. It never opens the Go app's profile, only a copy.
 - **No real accounts** until phase 5, and then a test account first.
 - **Pin Blood's version.** Upgrade between phases, in a commit of its own, with all tests run.
 - **Work around the known compiler bugs above:** no changed value used twice in one call, no `if` or

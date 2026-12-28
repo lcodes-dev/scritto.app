@@ -1,9 +1,9 @@
 #!/bin/sh
-# Builds "Scritto Blood.app" for this Mac: packaging/mac/build-local.sh OUT_FOLDER [--demo]. Blood has to be installed, and
-# `blood pkg fetch` run once in blood/. It has its own id, so it can be installed beside the Go app.
+# Builds "Scritto.app" for this Mac: packaging/mac/build-local.sh OUT_FOLDER [--demo]. Blood has to be installed, and
+# `blood pkg fetch` run once in blood/. Its id and data aren't the Go app's.
 # The sign-in ids come from .env.local in the repository's top folder, as for the Go app, and are only put in a copy of the
 # code. The licence server is the local one, with the test key.
-# With --demo it is "Scritto Blood Demo.app", which has made-up mail and an id and profile of its own.
+# With --demo it is "Scritto Demo.app", which has made-up mail and an id and profile of its own.
 # Without the certificate of go/tools/make-local-signing-identity.sh every build asks for the keychain again.
 set -eu
 out=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -25,8 +25,8 @@ for id in GITHUB_CLIENT_ID LINEAR_CLIENT_ID TODOIST_CLIENT_ID MICROSOFT_CLIENT_I
   eval "put '$id: str' \"\\\"\${SCRITTO_$id:-}\\\"\""
 done
 put "LICENCE_SERVER: str" '"http://localhost:8000"'
-name="Scritto Blood"
-id=app.scritto.blood
+name=Scritto
+id=app.scritto.mail
 if [ "${2:-}" = --demo ]; then
   put "HAS_DEMO_MAIL: bool" true
   name="$name Demo"
@@ -41,7 +41,7 @@ cp -R "$top/blood/fonts" "$app/Contents/Resources/fonts"
 rm "$app/Contents/Resources/fonts/make_fonts.py"
 cp "$top/blood/openssl/built/LICENSE.txt" "$app/Contents/Resources/OpenSSL-license.txt"
 version=$(sed -n 's/.*"version": *"\(.*\)".*/\1/p' "$top/go/mygo.json")
-sed "s/VERSION/$version/; s/>app.scritto.blood</>$id</; s/>Scritto Blood</>$name</" "$here/Info.plist" >"$app/Contents/Info.plist"
+sed "s/VERSION/$version/; s/IDENTIFIER/$id/; s/>NAME</>$name</" "$here/Info.plist" >"$app/Contents/Info.plist"
 icons=$work/Scritto.iconset
 mkdir "$icons"
 for size in 16 32 128 256 512; do

@@ -66,7 +66,7 @@ fn settings(args: [str]) -> Settings {
 fn fonts_folder(app: str) -> str { if app.contains(".app/Contents/MacOS/") { app.replace("/MacOS/Scritto", "/Resources/fonts") } else { "fonts" } }
 
 test "the fonts are in Scritto.app, or beside it while it is built" {
-    assert fonts_folder("/Applications/Scritto Blood.app/Contents/MacOS/Scritto") == "/Applications/Scritto Blood.app/Contents/Resources/fonts"
+    assert fonts_folder("/Applications/Scritto.app/Contents/MacOS/Scritto") == "/Applications/Scritto.app/Contents/Resources/fonts"
     assert fonts_folder("/tmp/scrittoapp") == "fonts"
 }
 

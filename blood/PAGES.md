@@ -27,7 +27,7 @@ scrittoapp --profile /tmp/profile --key-file /tmp/key --click 60,150 --picture /
 ```
 
 A new profile starts with the trial and has no mail. `tools/build-demo.sh OUT_FILE` builds the app with demo mail (`core/demo_mailbox.blood`),
-which fills a new profile on its first start; `packaging/mac/build-local.sh OUT --demo` makes "Scritto Blood Demo.app". Nothing of the demo mail is in the normal build, as Lorenzo asked. Without `--profile` the app uses the person's own folder ("Scritto Blood", or `scritto-blood` on Linux). It never opens the Go app's.
+which fills a new profile on its first start; `packaging/mac/build-local.sh OUT --demo` makes "Scritto Demo.app". Nothing of the demo mail is in the normal build, as Lorenzo asked. Without `--profile` the app uses the person's own folder ("Scritto" in Application Support, or `scritto` in `~/.config` on Linux). It never opens the Go app's.
 
 ## Compare with the Go app
 

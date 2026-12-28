@@ -17,7 +17,7 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
 | Choosing files | The desktop's own dialog, through its portal. Without a portal the composer says to drag files instead |
 | Notifications, and pressing one | `org.freedesktop.Notifications` |
 | Passwords | The Secret Service: GNOME Keyring or KWallet. It can wait for the person, so call it away from the window's thread |
-| One Scritto at a time, `mailto:` links | The first one owns `app.scritto.blood` on the session bus. A second start hands over its link and stops |
+| One Scritto at a time, `mailto:` links | The first one owns `app.scritto.mail` on the session bus. A second start hands over its link and stops |
 | Opening links and files, showing a file in its folder, the number on the icon | `xdg-open`, `org.freedesktop.FileManager1`, the launcher signal of Ubuntu and KDE |
 | The app icon chosen in Settings | Saved in the person's own icon folder, where desktops look first |
 | Copying and pasting | Text with its formatting as HTML, pictures as PNG, and files |
@@ -30,7 +30,7 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
 
 ## On a Mac
 
-First `packaging/mac/build-local.sh OUT`, which makes "Scritto Blood.app" beside the Go app. In the
+First `packaging/mac/build-local.sh OUT`, which makes "Scritto.app". In the
 cloud, `blood build scrittoapp.main --dev --target macos-arm64 --emit ir -o /tmp/mac.ll`
 checks that the Blood code compiles for the Mac.
 

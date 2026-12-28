@@ -11,7 +11,7 @@ pub const SCRITTO_ON_THIS_COMPUTER: http.ClientFetchConfig = http.ClientFetchCon
 pub fn own_profile_folder() -> str needs { std.sys.Env } {
     let folder = support_folder(std.sys.Env.var("HOME") ?? "", std.sys.Env.var("XDG_CONFIG_HOME") ?? "")
     if folder == "" { return "" }
-    if std.os.macos() { "$folder/Scritto Blood${if HAS_DEMO_MAIL { " Demo" } else { "" }}" } else { "$folder/scritto-blood${if HAS_DEMO_MAIL { "-demo" } else { "" }}" }
+    if std.os.macos() { "$folder/Scritto${if HAS_DEMO_MAIL { " Demo" } else { "" }}" } else { "$folder/scritto${if HAS_DEMO_MAIL { "-demo" } else { "" }}" }
 }
 
 /// Where the MCP server's port and key are kept for scritto-mcp to read; "" without a home folder.

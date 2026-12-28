@@ -27,7 +27,7 @@ compiles, tests and renders a small window. It is safe to run again. `--check` o
 blood/packaging/mac/build-local.sh build
 ```
 
-That makes `build/Scritto Blood.app`, which needs `.env.local`. To try things without touching the person's own profile, start its
+That makes `build/Scritto.app`, which needs `.env.local`. To try things without touching the person's own profile, start its
 `Contents/MacOS/Scritto` with `--profile FOLDER --key-file FILE`. Run one `blood` build at a time: a second one stops the first.
 
 ## Work with Blood
