@@ -95,8 +95,7 @@ and not for production. A mail app relies on both. Decide what the site says abo
 The texts follow what the code did on 28 December 2026. They are not legal advice.
 
 - **True only once it is built:** a refund turns the key off, a cookie remembers the theme, and the app looks for updates on GitHub.
-- **To confirm:** the site is hosted at Hetzner and emails go through Amazon SES in `eu-central-1`, as `server/README.md` and
-  `.env.example` say.
+- **Hosting:** the page names no company, as it may change. The server has to be in the EU. Emails go through Amazon SES in `eu-central-1`.
 - **Refunds:** Creem is the seller. Its [buyer terms](https://www.creem.io/buyer-terms) say that digital products have no right of
   withdrawal, so the 14 days are Scritto's own promise. They have to be in the product's settings on Creem too.
 - **Withdrawal button:** since 19 June 2026, EU law asks online sellers for one wherever consumers have that right

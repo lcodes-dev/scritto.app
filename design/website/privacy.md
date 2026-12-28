@@ -61,7 +61,7 @@ I don't use your data for advertising, and I don't send newsletters.
 | Company | What for |
 |---|---|
 | Creem | Payments, receipts and licence keys. It is the seller, and keeps its own purchase records |
-| Hetzner | Hosting this website and its database |
+| A hosting provider | Hosting this website and its database, on servers in the EU |
 | Amazon Web Services | Sending sign-in links and support mail, from its region in Germany |
 
 ## 8. How long I keep it
