@@ -10,21 +10,26 @@ the demos got a Jira issue and a to-do made from the email's own question.
 
 | Picture | Page |
 |---|---|
-| `home.jpg` | **Home, the chosen one.** It wears Blood, and a picker changes the theme of the whole site. After the app it follows one email to its to-do and its note, then shows GitHub, Linear and Jira |
-| `home-three-at-once.jpg`, `home-walk.jpg` | Home pages that were not picked. Their wording is not up to date |
+| `home.jpg` | Home, in Blood. After the app it follows one email to its to-do and its note, then shows GitHub, Linear and Jira |
+| `theme-menu.jpg` | The theme switcher of the top bar, open |
 | `features.jpg`, `pricing.jpg`, `download.jpg`, `support.jpg`, `sign-in.jpg` | Public pages |
 | `thank-you.jpg` | After paying, with the key |
 | `licences.jpg` | The licence, its computers and its updates |
 | `licences-updates-over.jpg`, `licences-lifetime.jpg`, `licences-none.jpg` | The same page in its other states |
+| `licences-git.jpg`, `licences-cutout.jpg` | The licence page in the other two fun themes |
 | `feature-requests.jpg` | What people asked for, with votes |
 | `phone-home.jpg`, `phone-licences.jpg` | Two pages on a phone. The home page follows `home.jpg` |
 
-Not drawn, because they follow the same calm pages: terms, privacy, 404, sign-in link sent and expired, support message
+Not drawn, because they follow the same pages: terms, privacy, 404, sign-in link sent and expired, support message
 sent, the form to suggest a feature, and the thank-you page while a payment is pending.
 
-`board.jpg` shows all of them together. The Themes link in the top bar goes to the themes on the home page.
+`board.jpg` shows all of them together.
 
-The other public pages are drawn in Paper. The three fun themes appear where they have something to say.
+## Themes
+
+The whole site wears one theme, also when you are signed in. The switcher is in the top bar of every page, and the home page
+has a bigger one too. The pages are drawn in Blood, which is what a first visit gets. The licence page is drawn in Git and
+Cutout too, to show how a page changes. The four calm themes are not drawn as pages yet.
 
 ## Does the site need its own licence page?
 
@@ -56,6 +61,8 @@ Nothing on the page suggests that the app will stop working, because it won't.
   The app can call it when it looks for updates.
 - **Refunds:** the webhook handles only `checkout.completed`. `refund.created` and `dispute.created` exist too, and the
   docs don't say that a refund turns the key off.
+- **The chosen theme** has to be remembered between pages and visits. A cookie lets the server send the page in the right
+  theme from the start, with no flash of another one.
 - **On a phone** the main button emails a download link, which needs a small new endpoint.
 
 ### Check in today's code
@@ -75,7 +82,6 @@ The tests use a list and a 403, so they pass either way. Try both in Creem's tes
 | Open source, GPLv3 | A licence file. Terms also still forbid decompiling and removing the licence check, which contradicts the GPLv3 |
 | Building it yourself needs no key | Builds from source still ask for a licence |
 | `git clone`, then `cd scritto.app/blood` | The Blood code has to be on the default branch |
-| Free for 14 days | The app and the server give 7 |
 | $24 and $49, a year of updates | Terms still say 49 EUR per major version. The app has to check the date updates end |
 | Download for Mac and Linux, `brew install --cask scritto`, automatic updates | A signed and notarized Mac build, an AppImage of the Blood app, the cask, the updater and the place where releases live |
 | macOS 15 or later | The current download page says 14 |
@@ -85,9 +91,9 @@ and not for production. A mail app relies on both. Decide what the site says abo
 
 ## Assumed
 
-These were reviewed without objections.
+These were reviewed without objections. The trial is decided: 7 days, as the app and the server already give.
 
-- A 14-day trial with no card, started in the app.
+- The trial needs no card and starts in the app. Money back is within 14 days of buying.
 - Another year extends the same licence, with no new key.
 - Moving from Standard to Lifetime costs $25.
 - Feature requests stay on the site.
