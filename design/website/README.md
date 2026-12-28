@@ -60,8 +60,14 @@ Nothing on the page suggests that the app will stop working, because it won't.
 - **The app has to learn the new date.** Activating again would be wrong: every activation makes a new instance and takes a
   place. It needs a small new endpoint that takes the key and this computer, and answers with a newly signed code.
   The app can call it when it looks for updates.
-- **Refunds:** the webhook handles only `checkout.completed`. `refund.created` and `dispute.created` exist too, and the
-  docs don't say that a refund turns the key off.
+- **Refunds** are made by hand: people write within 14 days, and the refund is made in Creem's dashboard. Creem then sends
+  [`refund.created`](https://docs.creem.io/features/subscriptions/refunds-and-cancellations), which the webhook has to handle, as it
+  knows only `checkout.completed` today. Creem's docs don't say that a refund turns the key off, so the server does it:
+  - For the licence itself, mark it refunded, refuse new computers and deactivate the ones it has.
+  - For another year or the move to Lifetime, put the licence back as it was before.
+  - The app checks its code offline, so a computer that already has one keeps working. To end that, the endpoint above has to
+    tell the app that the licence was refunded.
+  - `dispute.created`, for a payment contested at the bank, can do the same.
 - **The chosen theme** has to be remembered between pages and visits. A cookie lets the server send the page in the right
   theme from the start, with no flash of another one.
 - **On a phone** the main button emails a download link, which needs a small new endpoint.
@@ -97,7 +103,8 @@ The texts follow what the code did on 28 December 2026. They are not legal advic
 - **True only once it is built:** a refund turns the key off, a cookie remembers the theme, and the app looks for updates on GitHub.
 - **Hosting:** the page names no company, as it may change. The server has to be in the EU. Emails go through Amazon SES in `eu-central-1`.
 - **Refunds:** Creem is the seller. Its [buyer terms](https://www.creem.io/buyer-terms) say that digital products have no right of
-  withdrawal, so the 14 days are Scritto's own promise. They have to be in the product's settings on Creem too.
+  withdrawal, so the 14 days are Scritto's own promise, kept by hand. Creem
+  [lets sellers set their refund policy](https://docs.creem.io/merchant-of-record/finance/refunds-and-chargebacks) and keeps its payment fee.
 - **Withdrawal button:** since 19 June 2026, EU law asks online sellers for one wherever consumers have that right
   ([Hogan Lovells](https://www.hoganlovells.com/en/publications/eu-consumer-protection-law-update-new-mandatory-withdrawal-button-what-online-traders-need-to-know)).
   Ask Creem, as the seller, whether it covers this.
