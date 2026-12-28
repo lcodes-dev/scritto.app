@@ -39,13 +39,13 @@ fn section_label(mut v: ui.View<Msg>, look: Look, text: str, count: str = "", no
 }
 
 /// A card with a label above it, or in the top line of its frame in the Git theme.
-fn labelled_card(mut v: ui.View<Msg>, look: Look, top: FrameTitle, key: str, radius: f32, inside: |mut ui.View<Msg>| -> ()) {
+fn labelled_card(mut v: ui.View<Msg>, look: Look, top: FrameTitle, key: str, radius: f32, has_open_menu: bool = false, inside: |mut ui.View<Msg>| -> ()) {
     if look.colors.is_git {
         gap(mut v, "above $key", 20.0)
         return framed(mut v, look, key, top, { mut _v => }) { mut v => inside(mut v) }
     }
     section_label(mut v, look, top.title, top.count, top.note)
-    card(mut v, look, key, radius) { mut v => inside(mut v) }
+    card(mut v, look, key, radius, has_open_menu) { mut v => inside(mut v) }
 }
 
 /// Two texts in a row that end in "…" together, with `room` points for both.

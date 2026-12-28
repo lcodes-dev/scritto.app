@@ -7,7 +7,7 @@ fn connections(mut v: ui.View<Msg>, s: State) {
     let screen = s.settings.connections
     settings_page(mut v, s, "Connections") { mut v =>
         page_intro(mut v, c, "Let Claude Code and Codex help with your mail, and bring work from the tools you use into To-do. Ticking off a Todoist task ticks it off in Todoist; GitHub, Jira and Linear items open on their own page, where you can comment, close, merge or complete them.")
-        labelled_card(mut v, look, FrameTitle { title: "Connected", count: "${screen.connected.len() + 1}" }, "connected", CARD_RADIUS) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Connected", count: "${screen.connected.len() + 1}" }, "connected", CARD_RADIUS, s.menu is .Connection(_)) { mut v =>
             ai_apps_row(mut v, look, s.settings.ai_apps.is_on)
             for i in 0..screen.connected.len() { connected_service(mut v, s, screen.connected[i], i) }
         }

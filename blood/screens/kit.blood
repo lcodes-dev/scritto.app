@@ -340,11 +340,13 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
     if parts.hides_label { named(mut v, name, if parts.hint != "" { parts.hint } else { label }) } else { v.describe_click_label(name) }
 }
 
-/// A card with round corners, whose border takes one point of its size on every side.
+/// A card with round corners, whose border takes one point of its size on every side. `has_open_menu` lets a menu in it reach
+/// out of it, as cards cut off what does.
 @inline
-fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, inside: |mut ui.View<Msg>| -> ()) {
+fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, has_open_menu: bool = false, inside: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
-    let style = v.style(sheet_style(c, radius))
+    let sheet = sheet_style(c, radius)
+    let style = v.style(if has_open_menu { ui.Style { clip_children: false, ..sheet } } else { sheet })
     v.col(key, ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
         if c.is_cutout { cut_sheet(mut v, c.card, 5.0, key.len()) }
         inside(mut v)

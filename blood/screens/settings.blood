@@ -197,7 +197,7 @@ fn settings(mut v: ui.View<Msg>, s: State) {
     let p = s.settings
     settings_page(mut v, s, "Settings") { mut v =>
         page_intro(mut v, c, "Mail, to-dos, calendar and notes all live on this computer. Nothing here needs an internet connection.")
-        labelled_card(mut v, look, FrameTitle { title: "Accounts" }, "accounts", CARD_RADIUS) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Accounts" }, "accounts", CARD_RADIUS, s.menu is .Account(_)) { mut v =>
             for i in 0..s.sidebar.accounts.len() { account_row(mut v, s, i) }
             setting_row(mut v, c, "add account", false) { mut v => button(mut v, look, "add", "Add account", ButtonParts { icon: "add" }, .GoTo(.AddAccount)) }
         }
