@@ -1,0 +1,165 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap');
+:root{
+  /* surfaces */
+  --ground:#06090A;--ground-side:#0B1213;--tile:#0F343A;--row-hover:#0B2226;
+  /* text */
+  --text:#EFF6F7;--text-muted:#B0C0C3;--text-quiet:#92A5A9;
+  /* lines */
+  --rule:#D2DFE1;--divider:#1F2D30;--control:#506469;--tick:#8FA4A8;
+  /* selected sign */
+  --sign:#D8E6E8;--on-sign:#06090A;
+  /* graph: now is the main line, the rest are its branches */
+  --line-main:#1FD6E2;--branch-tomorrow:#FFB13D;--branch-no-date:#C9E052;--branch-unread:#AC98FF;
+  /* primary button */
+  --primary:#1FD6E2;--on-primary:#06090A;
+  /* the row to start with, folded bundles, busy days, today's progress */
+  --row-edge:#2A8C95;--fold:#0B1C1F;--fold-gutter:#0F343A;
+  --day-free:#61767B;--day-1:#126E76;--day-2:#1FB4BF;--day-3:#B5F7FB;--day-today:#EFF6F7;
+  --progress-done:#3FCB68;--progress-left:#61767B;
+  /* accounts and calendars */
+  --account-1:#FF6A45;--account-2:#4DB2FF;
+  --calendar-1:#3FCB68;--calendar-2:#5C93FF;
+  /* states */
+  --done:#3FCB68;--overdue:#FF8A82;
+  /* services */
+  --github:#415155;--jira:#1F69DC;--todoist:#C93C30;--on-service:#FFFFFF;
+  /* shape and type: one radius, hairlines of 1px, strokes of 2px */
+  --radius:5px;--hair:1px;--stroke:2px;--gutter:50px;--mono:'Geist Mono',ui-monospace,monospace
+}
+body{font-family:Geist,system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--ground);-webkit-font-smoothing:antialiased}
+
+/* shell */
+#app{display:flex;height:100vh;overflow:hidden}
+#sidebar{width:220px;flex:none;background:var(--ground-side);border-right:var(--hair) solid var(--divider);display:flex;flex-direction:column;padding:52px 12px 14px}
+#main{flex:1;min-width:0;overflow:hidden}
+#conversation{width:800px;margin:0 auto}
+
+/* sidebar */
+.sb-top{display:flex;gap:6px;margin-bottom:16px}
+.cmd,.sq{height:34px;background:var(--ground);border:var(--hair) solid var(--control);border-radius:var(--radius)}
+.cmd{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:0 7px 0 8px;font-size:12px;letter-spacing:-.015em;color:var(--text-muted);white-space:nowrap}
+.cmd svg{width:13px;height:13px;flex:none}
+.kbd{flex:none;margin-left:auto;font:500 11px var(--mono);letter-spacing:-.03em}
+.sq{width:34px;flex:none;display:grid;place-items:center}
+.sq svg{width:15px;height:15px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px 0 9px;border-radius:var(--radius);font-weight:500;color:var(--text)}
+.nav a svg{width:16px;height:16px;flex:none;color:var(--text-muted)}
+.nav a.active{background:var(--sign);color:var(--on-sign);font-weight:600}
+.nav a.active svg{color:var(--on-sign)}
+.nm{flex:1;min-width:0;font-size:12.5px;white-space:nowrap}
+.cnt{flex:none;margin-left:auto;font:500 12.5px var(--mono);color:var(--text-muted);text-align:right}
+.cnt.acc{font-weight:600;color:var(--on-sign)}
+/* accounts hang from Inbox */
+.nav a.branch{position:relative;height:28px;gap:6px;padding-left:22px}
+.nav a.branch .nm{letter-spacing:-.02em}
+.nav a.branch::before{content:"";position:absolute;left:16px;top:-21px;width:7px;height:35px;border:solid var(--tick);border-width:0 0 1px 1px;border-bottom-left-radius:4px}
+.nav a.branch.first::before{top:-2px;height:16px}
+.dot{width:8px;height:8px;flex:none;border-radius:50%}
+.account-1{background:var(--account-1)}
+.account-2{background:var(--account-2)}
+.sb-bottom{margin-top:auto;border-top:var(--hair) solid var(--divider);padding-top:8px}
+.status{display:flex;align-items:center;gap:7px;padding:8px 0 0 9px;font-size:11.5px;white-space:nowrap;color:var(--text-muted)}
+.status .dot{background:var(--done)}
+
+/* conversation header, on the rule the line hangs from */
+#page-header{padding-top:20px;border-bottom:var(--stroke) solid var(--rule)}
+.back{display:inline-flex;align-items:center;gap:6px;height:24px;font-size:13px;font-weight:500;color:var(--text-muted)}
+.back svg{width:16px;height:16px}
+.title{display:flex;align-items:center;gap:14px;height:56px;padding-bottom:6px}
+.title h1{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:36px}
+.title .sub{padding-top:9px;font-size:14.5px;color:var(--text-muted)}
+.acts{margin-left:auto;display:flex;gap:6px}
+.btn{height:28px;flex:none;display:inline-flex;align-items:center;gap:5px;padding:0 10px;background:var(--ground);border:var(--hair) solid var(--control);border-radius:var(--radius);font-size:13px;font-weight:500;color:var(--text);white-space:nowrap}
+.btn svg{width:14px;height:14px;color:var(--text-muted)}
+.btn.done svg{color:var(--done)}
+.btn.primary{height:34px;padding:0 16px;gap:7px;background:var(--primary);border-color:var(--primary);font-size:14px;font-weight:600;color:var(--on-primary)}
+.btn.primary svg{color:var(--on-primary)}
+
+/* thread: one straight line, from the rule to the reply */
+#thread{--reply-h:264px;position:relative;display:flex;flex-direction:column;gap:16px;padding:20px 0 0 var(--gutter)}
+#thread::before{content:"";position:absolute;left:11px;top:0;bottom:calc(var(--reply-h) - 28px);width:2px;background:var(--line-main)}
+.node{position:absolute;left:calc(-1 * var(--gutter) - 1px);top:15px;width:24px;height:24px;fill:var(--ground);stroke:var(--line-main);stroke-width:2}
+.node .full{fill:var(--line-main);stroke:none}
+.node .open{stroke-dasharray:3.6 2.16}
+
+/* a message: a box whose pointer meets its node */
+.msg{position:relative;padding:13px 15px 16px;border:var(--hair) solid var(--control);border-radius:var(--radius);background:var(--ground)}
+.msg::after,#reply::after{content:"";position:absolute;left:-5px;top:22.5px;width:9px;height:9px;border:solid var(--control);border-width:0 0 1px 1px;background:var(--ground);transform:rotate(45deg)}
+.msg.unread{border-color:var(--row-edge);background:var(--row-hover)}
+.msg.unread::after{border-color:var(--row-edge);background:var(--row-hover)}
+.from{display:flex;align-items:center;gap:8px;height:28px}
+.lead{width:28px;height:28px;flex:none;margin-right:4px;display:grid;place-items:center;border-radius:var(--radius);background:var(--tile);font-size:11.5px;font-weight:600}
+.who{font-size:14.5px;font-weight:600}
+.unread .who{font-weight:700}
+.to{font-size:13px;color:var(--text-muted)}
+.when{margin-left:auto;font-size:13px;color:var(--text-muted)}
+.when b{margin-left:8px;font:500 13px var(--mono);color:var(--text)}
+.body{margin:6px 0 0 40px;font-size:15.5px;line-height:24px}
+.file{display:inline-flex;align-items:center;height:38px;margin:12px 0 0 40px;padding-right:14px;border-radius:var(--radius);background:var(--fold);font-size:13.5px;font-weight:500;vertical-align:top}
+.file .ic{width:34px;height:38px;margin-right:11px;display:grid;place-items:center;border-radius:var(--radius) 0 0 var(--radius);background:var(--fold-gutter);color:var(--text-muted)}
+.file .ic svg{width:16px;height:16px}
+.file .size{margin-left:10px;font:400 12.5px var(--mono);color:var(--text-muted)}
+
+/* reply */
+#reply{position:relative;height:var(--reply-h);display:flex;flex-direction:column;border:var(--stroke) solid var(--line-main);border-radius:var(--radius);background:var(--ground)}
+#reply::after{left:-6.5px;top:21px;width:10px;height:10px;border-color:var(--line-main);border-width:0 0 2px 2px}
+#reply .node{left:calc(-1 * var(--gutter) - 2px);top:14px}
+.addr{display:flex;align-items:center;gap:7px;height:53px;margin:0 14px;border-bottom:var(--hair) solid var(--divider);font-size:13.5px;color:var(--text-muted)}
+.addr b{font-weight:600;color:var(--text)}
+.addr .as{margin-left:auto;display:flex;align-items:center;gap:7px}
+.addr .as span:last-child{color:var(--text)}
+.write{flex:1;display:flex;align-items:flex-start;padding:14px 14px 0;font-size:15.5px;line-height:24px;color:var(--text-quiet)}
+.caret{width:2px;height:20px;margin:2px 2px 0 0;background:var(--text)}
+.send{display:flex;align-items:center;justify-content:space-between;padding:0 14px 14px}
+.send .btn:first-child{height:34px}
+</style>
+<div id="app">
+  <aside id="sidebar">
+  <div class="sb-top"><div class="cmd" id="command-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" data-icon="lucide:command" aria-hidden="true" class="lucide lucide-command"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg><span class="lb">Capture or go to…</span><span class="kbd">⌘K</span></div><div class="sq"><icon name="pencil" variant="mini"></icon></div></div>
+  <nav class="nav">
+    <a><icon name="home"></icon>Overview<span class="cnt">24</span></a>
+    <a class="active"><icon name="inbox"></icon>Inbox<span class="cnt acc">37</span></a>
+    <a class="branch first"><span class="dot account-1"></span><span class="nm">lorenzo@example.com</span><span class="cnt">19</span></a>
+    <a class="branch"><span class="dot account-2"></span><span class="nm">hello@studio.example</span><span class="cnt">18</span></a>
+    <a><icon name="check-circle"></icon>To-do<span class="cnt">5</span></a>
+    <a><icon name="calendar"></icon>Calendar</a>
+    <a><icon name="document-text"></icon>Notes</a>
+  </nav>
+  <div class="sb-bottom">
+    <nav class="nav"><a><icon name="cog-6-tooth"></icon>Settings</a></nav>
+    <div class="status"><span class="dot"></span>On this computer · works offline</div>
+  </div>
+</aside>
+  <main id="main"><div id="conversation">
+    <header id="page-header">
+      <a class="back"><icon name="arrow-left" variant="micro"></icon>Inbox</a>
+      <div class="title"><h1>Website quote, phase 2</h1><span class="sub">with Anna Ferri</span><div class="acts"><span class="btn done"><icon name="check" variant="micro"></icon>Done</span><span class="btn"><icon name="clock" variant="micro"></icon>Later</span></div></div>
+    </header>
+    <section id="thread">
+      <article class="msg" id="message-1">
+        <svg class="node" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
+        <div class="from"><span class="lead">L</span><span class="who">Lorenzo</span><span class="to">lorenzo@example.com · to Anna Ferri</span><span class="when">Thursday 10 December<b>10:12</b></span></div>
+        <p class="body">Hi Anna, here is the quote for phase 2 of the website: the new shop pages and the booking form. Delivery would be the end of January. Let me know if anything is unclear.</p>
+        <span class="file"><span class="ic"><icon name="paper-clip" variant="micro"></icon></span>Quote phase 2.pdf<span class="size">184 KB</span></span>
+      </article>
+      <article class="msg" id="message-2">
+        <svg class="node" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
+        <div class="from"><span class="lead">AF</span><span class="who">Anna Ferri</span><span class="to">anna@ferri.example · to Lorenzo</span><span class="when">Friday 11 December<b>16:40</b></span></div>
+        <p class="body">Thanks Lorenzo, it looks good. Two questions before I sign: does the price include the Italian and English texts, and could the booking form go live first?</p>
+      </article>
+      <article class="msg unread" id="message-3">
+        <svg class="node" viewBox="0 0 24 24" aria-hidden="true"><circle class="full" cx="12" cy="12" r="5.5"/></svg>
+        <div class="from"><span class="lead">AF</span><span class="who">Anna Ferri</span><span class="to">anna@ferri.example · to Lorenzo</span><span class="when">Monday 14 December<b>09:05</b></span></div>
+        <p class="body">Good morning! Did you get a chance to look at my two questions? I have a meeting with my partner tomorrow and would love to have the answer by then.</p>
+      </article>
+      <div id="reply">
+        <svg class="node" viewBox="0 0 24 24" aria-hidden="true"><circle class="open" cx="12" cy="12" r="5.5"/></svg>
+        <div class="addr">To <b>Anna Ferri</b><span class="as">From <span class="dot account-1"></span><span>lorenzo@example.com</span></span></div>
+        <div class="write"><span class="caret"></span>Write your reply</div>
+        <div class="send"><span class="btn"><icon name="paper-clip" variant="micro"></icon>Attach a file</span><span class="btn primary"><icon name="paper-airplane" variant="micro"></icon>Send</span></div>
+      </div>
+    </section>
+  </div></main>
+</div>
