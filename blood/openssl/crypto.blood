@@ -1,0 +1,21 @@
+namespace openssl
+
+/// A nonce of 12 bytes and a tag of 16.
+const SEAL_LENGTH: u64 = 28
+
+/// Seals `plain` with AES-256-GCM: a new random nonce, the sealed bytes, then the tag. None when the key isn't 32 bytes, or
+/// the computer gives nothing random.
+pub fn seal(key: [u8], plain: [u8]) -> Option<Vec<u8>> needs { Library } {
+    let sealed: Vec<u8> = Vec.filled(plain.len() + SEAL_LENGTH, 0u8)
+    if Library.seal(key, plain, mut sealed) == 1 { .Some(sealed) } else { .None }
+}
+
+/// What `seal` sealed. None with another key, or when a byte was changed.
+pub fn unseal(key: [u8], sealed: [u8]) -> Option<Vec<u8>> needs { Library } {
+    if sealed.len() < SEAL_LENGTH { return .None }
+    let plain: Vec<u8> = Vec.filled(sealed.len() - SEAL_LENGTH, 0u8)
+    if Library.unseal(key, sealed, mut plain) == 1 { .Some(plain) } else { .None }
+}
+
+/// Whether the Ed25519 `signature` of `text` was made with the secret half of `key`.
+pub fn is_signed(key: [u8], text: [u8], signature: [u8]) -> bool needs { Library } { Library.is_signed(key, text, signature) == 1 }

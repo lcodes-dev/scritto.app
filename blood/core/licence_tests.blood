@@ -4,6 +4,9 @@ namespace core
 priv const SOLD_KEY: str = "SCRT-4F2K-9QX1"
 priv const TRIAL_ENDS: str = "2026-12-10T10:00:00Z"
 
+/// Signs the codes of tests and of a local licence server.
+priv const TEST_SEED: [u8; 32] = [7; 32]
+
 /// As the licence server makes them, with the test key.
 fn licence_code(text: str) -> str {
     "${std.enc.base64_str(std.bytes.of_str(text), .UrlNoPad)}.${std.enc.base64_str(std.crypto.ed25519_sign_bytes(TEST_SEED, std.bytes.of_str(text)), .UrlNoPad)}"
@@ -20,20 +23,22 @@ priv fn licence_server_answers() -> str {
 }
 
 test "a signed code opens Scritto for its text, and a changed one or another computer's doesn't" {
-    assert grant_of(licence_code("anna@example.com"), "any")? == Grant { for_whom: "anna@example.com" }
-    let for_one = licence_code("{\"for\": \"SCRT-1\", \"computer\": \"computer-1\"}")
-    assert grant_of(for_one, "computer-1")?.for_whom == "SCRT-1"
-    assert grant_problem(for_one, "computer-2") == "This licence code was made for another computer. Type your licence key instead."
-    let changed = "${std.enc.base64_str(std.bytes.of_str("marco@example.com"), .UrlNoPad)}.${licence_code("anna@example.com").split(".")[1]}"
-    for wrong in [changed, "hello", "", ".", "a.b.c"] { assert grant_problem(wrong, "any") == WRONG_CODE }
+    provide { openssl.Library } {
+        assert grant_of(licence_code("anna@example.com"), "any")? == Grant { for_whom: "anna@example.com" }
+        let for_one = licence_code("{\"for\": \"SCRT-1\", \"computer\": \"computer-1\"}")
+        assert grant_of(for_one, "computer-1")?.for_whom == "SCRT-1"
+        assert grant_problem(for_one, "computer-2") == "This licence code was made for another computer. Type your licence key instead."
+        let changed = "${std.enc.base64_str(std.bytes.of_str("marco@example.com"), .UrlNoPad)}.${licence_code("anna@example.com").split(".")[1]}"
+        for wrong in [changed, "hello", "", ".", "a.b.c"] { assert grant_problem(wrong, "any") == WRONG_CODE }
+    }
 }
 
-priv fn grant_problem(code: str, computer: str) -> str {
+priv fn grant_problem(code: str, computer: str) -> str needs { openssl.Library } {
     try { let _ = grant_of(code, computer)?; "" } catch { Problem { text } => text }
 }
 
 test "a licence key is activated once and then checked offline" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live } {
         let db = new_test_database()?
         defer db.close()
         provide { RecordedServer(r#"{"/api/activate-licence": [{"status": 404, "body": "{\"message\": \"This licence key doesn't exist.\"}"}]}"#), http.Call.Loopback } {
@@ -50,7 +55,7 @@ test "a licence key is activated once and then checked offline" {
 }
 
 test "the trial lasts seven days, also when the clock is turned back" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live, RecordedServer(licence_server_answers()), http.Call.Loopback } {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, RecordedServer(licence_server_answers()), http.Call.Loopback } {
         let db = new_test_database()?
         defer db.close()
         start_trial(db, "computer-1")?
@@ -68,7 +73,7 @@ test "the trial lasts seven days, also when the clock is turned back" {
 }
 
 test "this computer always has the same name" {
-    provide { std.sys.Host, native.Sqlite, Ids.Live } {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live } {
         let db = new_test_database()?
         defer db.close()
         let name = this_computer(db)?

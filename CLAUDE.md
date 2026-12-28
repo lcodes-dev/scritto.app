@@ -37,7 +37,7 @@ That makes `build/Scritto Blood.app`, which needs `.env.local`. To try things wi
 - See a page without a screen: `./app --headless-render page.png --frames 2`.
 - We use our own copy of Blood's `ui`, in `blood/ui`: its `README.md` says what we changed. The other packages of Blood
   are fetched: run `blood pkg fetch` in `blood/` first.
-- Connections use OpenSSL, compiled into the app: `blood/tools/build-openssl.sh` builds it, once for each version, and every
+- Connections, the password file and the licence check use OpenSSL, compiled into the app: `blood/tools/build-openssl.sh` builds it, once for each version, and every
   build or test that connects needs it. After changes to `openssl`, `connection` or `web`, run `blood/proofs/mail/run.sh`.
 - Dialogs, notifications, passwords, the clipboard and dropped files: `blood/proofs/desktop/README.md`.
 - The email renderer is `blood/emailpage`. `blood/EMAIL-RENDERER.md` says how to compare it with the Go page.

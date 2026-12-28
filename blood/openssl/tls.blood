@@ -4,22 +4,6 @@
 /// The functions need the C code: `needs { openssl.Library }`. A program or test provides it.
 namespace openssl
 
-/// The C functions of tls.c.
-pub shareable extern service Library {
-    fn trust_new() -> u64 = "scritto_tls_trust_new"
-    fn trust_pem(trust: u64, pem: [u8]) = "scritto_tls_trust_pem"
-    fn trust_certificate(trust: u64, der: [u8], only_authorities: i32) = "scritto_tls_trust_certificate"
-    fn trust_refuse(trust: u64, der: [u8]) = "scritto_tls_trust_refuse"
-    fn trust_free(trust: u64) = "scritto_tls_trust_free"
-    fn open(trust: u64, socket: i32, host: [u8], protocol: [u8]) -> u64 = "scritto_tls_open"
-    fn shake_hands(session: u64) -> i32 = "scritto_tls_shake_hands"
-    fn read(session: u64, mut to: [u8]) -> i64 = "scritto_tls_read"
-    fn write(session: u64, from: [u8]) -> i64 = "scritto_tls_write"
-    fn say_goodbye(session: u64) = "scritto_tls_say_goodbye"
-    fn why(session: u64, mut words: [u8], mut length: u64) -> i32 = "scritto_tls_why"
-    fn free(session: u64) = "scritto_tls_free"
-}
-
 /// The authorities whose certificates count, and the certificates that never do. Connections keep what they need of it.
 @derive(Copy)
 pub struct Trust { priv handle: u64 }

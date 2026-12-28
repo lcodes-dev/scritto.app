@@ -16,8 +16,7 @@ passed: showing emails with our own renderer.
 
 - **Keep shipping the Go app.** Blood calls itself "early pre-alpha", promises no compatibility before
   1.0. Scritto holds people's mail and mail passwords.
-- **Connections use OpenSSL,** which is compiled into the app. The password file and the licence check still use Blood's own
-  encryption, which nobody independent has checked.
+- **Connections use OpenSSL,** which is compiled into the app, and so do the password file and the licence check.
 - **SQLite stays the C library.** The HTML parser is ported from the Go package Scritto uses.
 - **No gap still decides the port.** Showing HTML email is solved by our own renderer, the rich text editor by our own
   `richtext`, and desktop integration on Linux in our copy of `ui`. The last two still have to be tried on a Mac.
@@ -78,7 +77,7 @@ These exist in Blood; we still have to test them with Scritto's data.
 | XML for CalDAV | `xml`, which is a scanner, so we build the tree |
 | Local HTTP server for MCP and sign-in | `http` |
 | HTTP | `http`, over our own TLS; see below |
-| Licence check (Ed25519) and password file (AES-GCM) | `std.crypto` |
+| SHA-256 | `std.crypto` |
 | Starting Claude Code and Codex | `std.sys` processes |
 | Background work and cancelling | `std.tasks`, with `ui.inbox` to reach the window |
 | Several windows, menus, dialogs, popovers | `ui.app`, `ui.kit` |
@@ -97,8 +96,9 @@ fixes until April 2030. Every OpenSSL security fix needs a new Scritto.
 - A mail server on the same computer, such as Proton Mail Bridge, is reached without TLS.
 - `scritto-mcp` only talks to the Scritto on the same computer, over plain HTTP, so it has no OpenSSL.
 - `proofs/mail/run.sh` tries it with good and bad servers. Still to try on the Mac: the build, the Keychain's list, and real providers.
-- **The password file and licence check** use AES-GCM, SHA-256 and Ed25519 from Blood's `std.crypto`. These are standard formats, so
-  OpenSSL could take over without anyone's saved passwords becoming unreadable. Not decided.
+- **The password file and licence check** use OpenSSL's AES-256-GCM and Ed25519. The formats are those of Blood's `std.crypto`, which the
+  first versions used: on 28 December a version from before and one from after read each other's password files. Only SHA-256, for the
+  computer's name, the browser sign-in and the downloaded model, still comes from `std.crypto`.
 
 ### Exists, but use something else
 
@@ -361,8 +361,7 @@ stop; the page a sign-in comes back to answers one connection at a time; a sign-
 1. **Blood changes under us.** Each upgrade may break code, and we may have to update our copy of `ui`.
 2. **A compiler bug corrupts data without an error.** The comparison tool and test accounts reduce this
    risk but don't remove it.
-3. **Unaudited encryption.** Connections use OpenSSL, but our layer around it is new, and the password file and licence check still
-   use Blood's own.
+3. **Our layer around OpenSSL is new,** and nobody independent has checked it.
 4. **The rich text editor grows.** It is the largest piece we would build from nothing.
 5. **Linux ends up behind the Mac,** because dialogs, notifications, passwords, emoji and Asian text are all ours
    to build there.

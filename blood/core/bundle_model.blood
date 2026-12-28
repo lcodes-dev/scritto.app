@@ -117,7 +117,7 @@ priv fn normalized_sum(vectors: [Vec<f32>]) -> Vec<f32> {
 /// Downloads the bundle model as soon as Scritto is licensed, then reads the mail the headers didn't bundle, as it arrives,
 /// until the task is cancelled.
 fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
-    needs { native.Sqlite, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, News }
+    needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, News }
 {
     wait_until_licensed(profile.db)
     News.show_bundle_model("Downloading in the background, 135 MB")
@@ -140,7 +140,7 @@ fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
 }
 
 priv fn wait_until_licensed(db: native.Database)
-    needs { native.Sqlite, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, News }
+    needs { native.Sqlite, openssl.Library, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, News }
 {
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.Changes)

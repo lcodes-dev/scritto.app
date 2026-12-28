@@ -3,7 +3,7 @@
 namespace scrittoapp
 
 /// What reading the screens takes.
-bundle Reading = { core.SavedMail, core.News, core.Secrets, core.AiAppServer, core.Ids, std.sys.Clock, std.sys.Process }
+bundle Reading = { core.SavedMail, core.News, core.Secrets, core.AiAppServer, core.Ids, std.sys.Clock, std.sys.Process, openssl.Library }
 /// What the person's changes take.
 bundle Changing = { Reading, std.sys.Random, core.InstalledPrograms, ui.desktop.Host }
 

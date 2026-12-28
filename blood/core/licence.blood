@@ -7,7 +7,8 @@
 /// From go/core/licence.go.
 namespace core
 
-const TEST_SEED: [u8; 32] = [7; 32]
+/// The public half of the key in licence_tests.blood.
+priv const TEST_PUBLIC_KEY: str = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
 
 const WRONG_CODE: str = "This licence key isn't right. Please copy it again from your email."
 
@@ -33,7 +34,7 @@ priv struct Grant {
     until: i64 = 0
 }
 
-pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> LicenceScreen needs { native.Sqlite } fails { native.SqlError } {
+pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> LicenceScreen needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
     // Turning the clock back doesn't give the trial more days.
     let latest = std.num.max(digits(read_setting(db, "latest_time_seen")? ?? "") ?? 0, now)
     save_setting(db, "latest_time_seen", "$latest")?
@@ -54,7 +55,7 @@ pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> Lice
 
 /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
 pub fn enter_licence(db: native.Database, typed: str, computer: str)
-    needs { native.Sqlite, http.Call, std.sys.Process, std.sys.Fs } fails { native.SqlError, Problem }
+    needs { native.Sqlite, openssl.Library, http.Call, std.sys.Process, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let typed = mailmessage.trimmed(typed)
     // Codes have a dot between their two parts; Creem's keys have none.
@@ -65,11 +66,11 @@ pub fn enter_licence(db: native.Database, typed: str, computer: str)
 }
 
 /// Starts the 7-day trial. The server gives each computer one, so after a reinstall the same days come back.
-pub fn start_trial(db: native.Database, computer: str) needs { native.Sqlite, http.Call } fails { native.SqlError, Problem } {
+pub fn start_trial(db: native.Database, computer: str) needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem } {
     keep_licence_code(db, ask_licence_server("start-trial", [("computer", computer.clone())])?, computer)?
 }
 
-priv fn keep_licence_code(db: native.Database, code: str, computer: str) needs { native.Sqlite } fails { native.SqlError, Problem } {
+priv fn keep_licence_code(db: native.Database, code: str, computer: str) needs { native.Sqlite, openssl.Library } fails { native.SqlError, Problem } {
     grant_of(code, computer)?
     save_setting(db, "licence_code", code)?
 }
@@ -83,29 +84,21 @@ priv fn ask_licence_server(what: str, fields: [(str, str)]) -> str needs { http.
     json_at(answer, "code").as_str() ?? fail Problem { text: "The licence server gave no licence code." }
 }
 
-fn grant_of(code: str, computer: str) -> Grant fails { Problem } {
+fn grant_of(code: str, computer: str) -> Grant needs { openssl.Library } fails { Problem } {
     let wrong = Problem { text: WRONG_CODE.clone() }
     let parts = code.split(".")
     if parts.len() != 2 { fail wrong }
     let signed = std.enc.base64_decode_vec(parts[0], .UrlNoPad) ?? fail wrong
     let signature = std.enc.base64_decode_vec(parts[1], .UrlNoPad) ?? fail wrong
-    let key = licence_checking_key() ?? fail Problem { text: "This copy of Scritto was built without a licence key, so no code works in it." }
-    if std.crypto.ed25519_verify_bytes(key, signed, signature) != .Valid { fail wrong }
+    let key = if IS_RELEASE { LICENCE_PUBLIC_KEY } else { TEST_PUBLIC_KEY }
+    if key == "" { fail Problem { text: "This copy of Scritto was built without a licence key, so no code works in it." } }
+    if !openssl.is_signed(std.enc.base64_decode_vec(key, .UrlNoPad) ?? fail wrong, signed, signature) { fail wrong }
     let text = std.text.from_utf8_lossy(signed)
     if !text.starts_with("{") { return Grant { for_whom: text } }
     let json = std.json.Value.parse(text) ?? fail wrong
     let grant = Grant { for_whom: json_text(json, "for"), computer: json_text(json, "computer"), until: json_number(json, "until") }
     if grant.computer != "" && grant.computer != computer { fail Problem { text: "This licence code was made for another computer. Type your licence key instead." } }
     grant
-}
-
-priv fn licence_checking_key() -> Option<[u8; 32]> {
-    if !IS_RELEASE { return .Some(std.crypto.ed25519_public(TEST_SEED)) }
-    let known = std.enc.base64_decode_vec(LICENCE_PUBLIC_KEY, .UrlNoPad) ?? return .None
-    if known.len() != 32 { return .None }
-    let key: [u8; 32] = [0; 32]
-    let _ = std.slice.copy_bytes(mut key, known)
-    .Some(key)
 }
 
 /// Names this computer to the licence server without saying anything about it: a hash of the id the system gives the

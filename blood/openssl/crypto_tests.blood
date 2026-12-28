@@ -1,0 +1,40 @@
+/// Files and signatures of Blood's own `std.crypto`, which Scritto used first, and of OpenSSL work with each other.
+namespace openssl
+
+const SEED: [u8; 32] = [7; 32]
+
+test "sealed files open with the other's code too, and only unchanged with the right key" {
+    provide { Library } {
+        for text in ["", "{}", "{\"mail\":\"p\u{e0}ssword\"}", "long ".repeat(10_000)] {
+            let ours = seal(SEED, std.bytes.of_str(text)) ?? []
+            assert unseal(SEED, ours) == .Some(std.bytes.of_str(text))
+            assert seal(SEED, std.bytes.of_str(text)) != .Some(ours.clone())
+            let opened = std.bytes.Bytes.new()
+            std.crypto.aes_gcm_open(SEED, ours.view_of()[0..12], [], ours.view_of()[12..], mut opened)?
+            assert opened.view_of() == std.bytes.of_str(text)
+
+            let theirs = std.bytes.Bytes.from_vec([9u8; 12].to_vec())
+            std.crypto.aes_gcm_seal(SEED, [9u8; 12], [], std.bytes.of_str(text), mut theirs)?
+            assert unseal(SEED, theirs.view_of()) == .Some(std.bytes.of_str(text))
+
+            let changed = ours.clone()
+            changed[ours.len() - 1] ^= 1
+            assert unseal(SEED, changed) is .None
+            assert unseal([8u8; 32], ours) is .None
+        }
+        assert unseal(SEED, []) is .None && unseal(SEED, [0u8; 27]) is .None
+        assert seal([7u8; 16], [1u8]) is .None
+    }
+}
+
+test "a signature is right only for its text and key" {
+    provide { Library } {
+        let key = std.crypto.ed25519_public(SEED)
+        let signature = std.crypto.ed25519_sign_bytes(SEED, std.bytes.of_str("anna@example.com"))
+        assert is_signed(key, std.bytes.of_str("anna@example.com"), signature)
+        assert !is_signed(key, std.bytes.of_str("marco@example.com"), signature)
+        assert !is_signed(std.crypto.ed25519_public([8u8; 32]), std.bytes.of_str("anna@example.com"), signature)
+        assert !is_signed(key, std.bytes.of_str("anna@example.com"), [0u8; 64])
+        assert !is_signed(key, std.bytes.of_str("anna@example.com"), signature[0..63]) && !is_signed([], [], [])
+    }
+}

@@ -136,7 +136,7 @@ export default [
     ['core/secrets.blood', 'layer Secrets.Sealed', 'Saving, reading and removing.'],
     ['core/secrets.blood', 'fn OpenedSecrets.write(', 'How the file is sealed.'],
   ],
-  limits: ['The Mac keychain part is written but was never built or tried. The encryption is Blood\'s own, which nobody independent has checked.'],
+  limits: ['The Mac keychain part is written but was never built or tried.'],
 },
 {
   id: 'licence', title: 'Trial and licence', name: 'Licence',
@@ -180,7 +180,7 @@ export default [
   ],
   built: [
     'The first version used Blood\'s own TLS. It was replaced on 28 December, when selling Scritto came closer.',
-    'The layer to OpenSSL is about 270 lines of C and 120 of Blood. It copies everything that crosses, so neither side keeps an address of the other\'s memory.',
+    'The layer to OpenSSL is about 320 lines of C and 140 of Blood. It copies everything that crosses, so neither side keeps an address of the other\'s memory.',
     'A server on this computer, such as Proton\'s bridge, is reached without TLS, because the traffic never leaves the machine.',
   ],
   trade: [
