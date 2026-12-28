@@ -522,10 +522,6 @@ fn Desk.hear_new_account(mut d: Desk, what: screens.AccountMsg, mut s: screens.S
             s.new_account.working = "Bringing in its mail…"
             d.errands.push(.ImportFromThunderbird)
         }
-        .TryDemoMail => {
-            s.new_account.working = "Adding the demo mail…"
-            d.errands.push(.TryDemoMail)
-        }
         _ => {}
     }
 }

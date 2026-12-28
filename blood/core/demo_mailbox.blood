@@ -1,8 +1,9 @@
-/// A made-up mailbox, to try the app without an account and to measure it with many messages. From go/core/demo_mailbox.go.
+/// A made-up mailbox, for pictures and videos of the app and to measure it with many messages. Only a build with
+/// `HAS_DEMO_MAIL` has it. From go/core/demo_mailbox.go.
 namespace core
 
-/// How much mail "Try with demo mail" adds.
-pub const DEMO_MESSAGES: u64 = 2000
+/// How much mail a new profile gets.
+priv const DEMO_MESSAGES: u64 = 2000
 
 priv const ACCOUNTS: [(str, str, str, str); 2] = [
     ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"), ("demo-work", "hello@studio.example", "Studio", "#2F6BFF")
@@ -37,8 +38,13 @@ priv const SUBJECTS_AND_OPENINGS: [(str, str); 16] = [
 /// An email from one of the people. All but the times are places in the lists above.
 priv struct DemoMessage { account: u64, person: u64, subject: u64, has_attachment: bool, sent_at: i64 }
 
+/// Fills a profile on its first start. What the person removes doesn't come back.
+pub fn fill_new_profile(profile: Profile) needs { MailStore, std.sys.Clock } fails { native.SqlError, std.sys.IoError, Problem } {
+    if read_setting(profile.db, "demo_first_id")? is .None { add_demo_mailbox(profile.db, profile.vault, DEMO_MESSAGES, profile.now())? }
+}
+
 /// Fills a new database with the accounts, `count` emails from `now` backwards, and plans around today.
-pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
     let first = Ids.next()
     let t = db.begin()?
     defer t.end()

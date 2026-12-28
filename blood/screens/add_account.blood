@@ -33,7 +33,7 @@ pub struct NewAccount {
     pub smtp_problem: str = ""
 }
 
-pub enum AccountMsg { Choose(str), ToggleCalendar, ShowServers, SetPort(u8, str), Add, ImportFromThunderbird, TryDemoMail }
+pub enum AccountMsg { Choose(str), ToggleCalendar, ShowServers, SetPort(u8, str), Add, ImportFromThunderbird }
 
 /// Changes what the window can change by itself. The rest waits for the core.
 fn NewAccount.on(mut a: NewAccount, move msg: AccountMsg, mut form: Form) {
@@ -62,19 +62,19 @@ fn NewAccount.missing(a: NewAccount, form: Form) -> str {
     else { "" }
 }
 
-fn add_account(mut v: ui.View<Msg>, s: State) { settings_page(mut v, s, "Add an account") { mut v => account_steps(mut v, s, false) } }
+fn add_account(mut v: ui.View<Msg>, s: State) { settings_page(mut v, s, "Add an account") { mut v => account_steps(mut v, s) } }
 
 /// The providers, or the form of the one that was chosen.
-fn account_steps(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
+fn account_steps(mut v: ui.View<Msg>, s: State) {
     match s.new_account.provider {
-        "" => mail_providers(mut v, s, is_welcome)
+        "" => mail_providers(mut v, s)
         "outlook" => outlook_sign_in(mut v, s)
         "imap" => other_account(mut v, s)
         _ => password_account(mut v, s)
     }
 }
 
-fn mail_providers(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
+fn mail_providers(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let is_importing = s.new_account.working != ""
@@ -92,24 +92,6 @@ fn mail_providers(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
         }
     }
     form_problem(mut v, s, ui.Insets { left: 4.0, right: 4.0, top: 8.0, bottom: 0.0 })
-    if is_welcome { demo_mail(mut v, look) }
-}
-
-/// Made-up mail to look around in, on the first start.
-fn demo_mail(mut v: ui.View<Msg>, look: Look) {
-    let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(tint(c.background, c.muted.with_alpha(0.4))), radius: c.corner(CARD_RADIUS) })
-    gap(mut v, "above demo mail", 14.0)
-    let width = column_width_of(mut v, true)
-    let height: f32 = 62.0
-    v.stack("demo mail", ui.Box { h: .Fixed { pt: height }, style }) { mut v =>
-        v.row("row", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets.xy(17.0, 13.0) }) { mut v =>
-            framed_icon(mut v, look, "sparkle", 14.0, c.card, c.muted_foreground)
-            name_and_detail(mut v, c, "Just looking around?", "Made-up mail you can remove anytime")
-            button(mut v, look, "try", "Try with demo mail", ButtonParts {}, .AddAccount(.TryDemoMail))
-        }
-        dashed_border(mut v, width, height, c.corner(CARD_RADIUS), c.border)
-    }
 }
 
 /// Back, and the button that goes on, or nothing while Scritto waits.

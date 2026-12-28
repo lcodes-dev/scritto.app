@@ -7,13 +7,11 @@ cd "$(dirname "$0")/../.."
 
 until_there_is() { until [ "$(in_database "SELECT count(*) $1")" = 1 ]; do sleep 1; done; }
 
-open_app "$filler" 1; close_app
+# This build fills a new profile when it opens.
+open_app "$filler" 1
+until_there_is "FROM notes WHERE title = 'Opening day'"; close_app
 # The licence of the tests, so that the app opens without scritto.app.
 in_database "INSERT OR REPLACE INTO settings (name, value) VALUES ('licence_code', '$(grep -o 'dGVzdGVy[^"]*' scrittoapp/desk_tests.blood)')"
-open_app "$filler" 1
-xdotool mousemove 1200 900 click --repeat 30 5; sleep 1
-xdotool mousemove 1530 1192 click 1  # "Try with demo mail"
-until_there_is "FROM notes WHERE title = 'Opening day'"; close_app
 # It imports from GitHub and Jira when it opens.
 open_app "$filler" 1
 until_there_is "FROM todos WHERE imported_label = 'SHOP-112'"; close_app

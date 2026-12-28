@@ -26,7 +26,8 @@ for its key, and take pictures after some steps:
 scrittoapp --profile /tmp/profile --key-file /tmp/key --click 60,150 --picture /tmp/inbox.png
 ```
 
-A new profile starts with the trial, and "Try with demo mail" fills it (`core/demo_mailbox.blood`). Without `--profile` the app uses the person's own folder ("Scritto Blood", or `scritto-blood` on Linux). It never opens the Go app's.
+A new profile starts with the trial and has no mail. `tools/build-demo.sh OUT_FILE` builds the app with demo mail (`core/demo_mailbox.blood`),
+which fills a new profile on its first start; `packaging/mac/build-local.sh OUT --demo` makes "Scritto Blood Demo.app". Nothing of the demo mail is in the normal build, as Lorenzo asked. Without `--profile` the app uses the person's own folder ("Scritto Blood", or `scritto-blood` on Linux). It never opens the Go app's.
 
 ## Compare with the Go app
 
@@ -82,7 +83,7 @@ A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 | GitHub, Jira and Linear items | Match in light and dark: 0.9 to 2.4% differ. The Go app has no pictures of choosing a Jira step, a saved copy or signing in again |
 | Calendar | Matches in light and dark: 0.6 to 1.9% differ. Opening an event keeps the week where it was: the Go app jumps to midnight, so the pictures scroll there first |
 | Settings, Connections, Claude Code and Codex, rules, blocked senders, addresses, adding an account | Match in light and dark: 0.4 to 2.3% differ. No Go picture shows a sign-in in the browser with GitHub's code (`browser_sign_in.blood`), so it follows the Go code: see it with `--demo demo/11-settings/connections-signing-in.json` |
-| First start, licence | Match in light and dark, but for the start of the trial. Lorenzo chose that ours opens at once: the trial starts by itself, a button with the days left opens the licence page, and only the end of the trial blocks the window. The Go app first asks to start the trial, so its pictures `licence-first-start` and `licence-wrong-key` aren't compared |
+| First start, licence | Match in light and dark, but for the start of the trial. Lorenzo chose that ours opens at once: the trial starts by itself, a button with the days left opens the licence page, and only the end of the trial blocks the window. The Go app first asks to start the trial, so its pictures `licence-first-start` and `licence-wrong-key` aren't compared. Ours has no "Try with demo mail" either |
 | Command palette | Matches in light and dark: 1.7 to 2.8% differ. In an open conversation it lists what can be done with it first; the Go app's picture was taken before those rows came |
 | Themes | Overview, inbox and a conversation match in the four of the Go app that are here too, Paper, Sage, Harbour and Lilac: 1.7 to 3.0% differ. Night and Clay are gone: `chosen_look` in `core/settings.blood` gives Paper to who had them. Blood, Git and Cutout are only here |
 | Window sizes | Match at 1680 and 900 points: 0.6 to 3.7% differ. Under 720 points ours is better on purpose: the Go app cuts its bars off there, ours shows the sidebar and the bars as icons (`is_narrow`) |

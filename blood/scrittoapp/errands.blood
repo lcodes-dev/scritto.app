@@ -10,7 +10,7 @@ enum Errand {
     AddAccount { account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool }
     SignInToOutlook
     SignInToMailAgain(str), SignInWithPassword { account_id: str, password: str }
-    ImportFromThunderbird, TryDemoMail, Export(str)
+    ImportFromThunderbird, Export(str)
     AddCalendarAccount(core.NewCalendarAccount), AcceptICloudOffer(str), SignInToGoogleCalendar(str)
     SignInToService { service: str, connection_id: str }, AddConnection(core.NewConnection), ReconnectWithToken { connection_id: str, token: str }, SyncConnection(str)
     ReadWorkItem(str), LoadItemPictures { item: core.WorkItem, loaded: Vec<str> }, OpenItemFile { connection_id: str, file: core.WorkItemFile }
@@ -95,7 +95,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
     }
     o.answer(match errand {
         .UseLicenceKey(_) => .LicenceChecked(problem)
-        .AddAccount { .. } | .SignInToOutlook | .ImportFromThunderbird | .TryDemoMail => .AccountProblem(problem)
+        .AddAccount { .. } | .SignInToOutlook | .ImportFromThunderbird => .AccountProblem(problem)
         .SignInToMailAgain(_) | .SignInWithPassword { .. } => .SignedInAgain(problem)
         .AddCalendarAccount(_) | .AcceptICloudOffer(_) | .SignInToGoogleCalendar(_) => .CalendarAdded(problem)
         .SignInToService { .. } => .SignInEnded { id: name_of_sign_in(errand), problem }
@@ -134,10 +134,6 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
             let count = core.import_from_thunderbird(db, profile.vault, core.InstalledPrograms.variable("HOME"))?
             o.answer(.AccountAdded)
             o.answer(.Say("Brought in $count ${if count == 1 { "email" } else { "emails" }} from Thunderbird"))
-        }
-        .TryDemoMail => {
-            core.add_demo_mailbox(db, profile.vault, core.DEMO_MESSAGES, now)?
-            o.answer(.AccountAdded)
         }
         .Export(account) => o.answer(.Say("Saved to ${core.export_as_mbox(db, profile.vault, account, downloads_folder())?}"))
         .AddCalendarAccount(new) => {

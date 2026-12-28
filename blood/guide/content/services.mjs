@@ -242,7 +242,7 @@ export default [
   built: [
     'The pages differ from the Go pictures in 0.4 to 3.7 percent of the pixels, most of it at the edges of letters.',
     'It worked in both directions. The port found mistakes in the Go app too, such as a crash on some attachments, and they were fixed there.',
-    '"Try with demo mail" fills the app with 2,000 made-up emails. All pictures in this guide come from it.',
+    'A demo build fills the app with 2,000 made-up emails. All pictures in this guide come from it. The normal app has none of it.',
   ],
   trade: [
     ['The Go app as the measure', 'writing down what is right from scratch', 'Hundreds of small decisions came along for free. Where Go is wrong, the port is wrong in the same way until somebody notices.'],

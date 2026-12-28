@@ -1,13 +1,26 @@
+diff --git a/blood/core/build_settings.blood b/blood/core/build_settings.blood
+index 0406fa5..3694c50 100644
+--- a/blood/core/build_settings.blood
++++ b/blood/core/build_settings.blood
+@@ -11,7 +11,7 @@ const GOOGLE_CLIENT_SECRET: str = ""
+ 
+ /// Fills a new profile with made-up mail, for pictures and videos. tools/build-demo.sh turns it on. Such a build has an id,
+ /// a profile and a Keychain entry of its own, so it never meets the person's mail.
+-pub const HAS_DEMO_MAIL: bool = false
++pub const HAS_DEMO_MAIL: bool = true
+ /// The keychain's items are kept under it, and the desktop knows the window by it. Not the Go app's: both can be installed.
+ pub const APP_ID: str = if HAS_DEMO_MAIL { "app.scritto.blood.demo" } else { "app.scritto.blood" }
+ 
 diff --git a/blood/core/demo_mailbox.blood b/blood/core/demo_mailbox.blood
-index 510102e..9d29b94 100644
+index b421f55..7128414 100644
 --- a/blood/core/demo_mailbox.blood
 +++ b/blood/core/demo_mailbox.blood
-@@ -2,43 +2,66 @@
+@@ -3,48 +3,71 @@
  namespace core
  
- /// How much mail "Try with demo mail" adds.
--pub const DEMO_MESSAGES: u64 = 2000
-+pub const DEMO_MESSAGES: u64 = 20000
+ /// How much mail a new profile gets.
+-priv const DEMO_MESSAGES: u64 = 2000
++priv const DEMO_MESSAGES: u64 = 20000
  
  priv const ACCOUNTS: [(str, str, str, str); 2] = [
 -    ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"), ("demo-work", "hello@studio.example", "Studio", "#2F6BFF")
@@ -87,13 +100,19 @@ index 510102e..9d29b94 100644
  /// An email from one of the people. All but the times are places in the lists above.
  priv struct DemoMessage { account: u64, person: u64, subject: u64, has_attachment: bool, sent_at: i64 }
  
+ /// Fills a profile on its first start. What the person removes doesn't come back.
+-pub fn fill_new_profile(profile: Profile) needs { MailStore, std.sys.Clock } fails { native.SqlError, std.sys.IoError, Problem } {
++pub fn fill_new_profile(profile: Profile) needs { MailStore, Secrets, std.sys.Clock } fails { native.SqlError, std.sys.IoError, Problem } {
+     if read_setting(profile.db, "demo_first_id")? is .None { add_demo_mailbox(profile.db, profile.vault, DEMO_MESSAGES, profile.now())? }
+ }
+ 
  /// Fills a new database with the accounts, `count` emails from `now` backwards, and plans around today.
--pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
-+pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore, Secrets } fails { native.SqlError, std.sys.IoError, Problem } {
+-fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
++fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs { MailStore, Secrets } fails { native.SqlError, std.sys.IoError, Problem } {
      let first = Ids.next()
      let t = db.begin()?
      defer t.end()
-@@ -47,7 +70,7 @@ pub fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) n
+@@ -53,7 +76,7 @@ fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs
      let newest = db.texts("SELECT id FROM messages WHERE mailbox = 'inbox' ORDER BY received_at DESC LIMIT 1", [])?.get(0) ?? fail Problem { text: "The demo has no mail." }
      add_demo_todos(db, newest, now)?
      add_demo_events(db, newest, now)?
@@ -102,7 +121,7 @@ index 510102e..9d29b94 100644
      add_demo_notes(db, newest, now)?
      // Removing the demo mail removes what has an id from this range. Ids start with the moment they were made, so whole
      // moments are kept: from the first to the last.
-@@ -61,34 +84,540 @@ priv fn add_demo_accounts(db: native.Database) needs { native.Sqlite } fails { n
+@@ -67,34 +90,540 @@ priv fn add_demo_accounts(db: native.Database) needs { native.Sqlite } fails { n
          db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())"
              [.Text(id.clone()), .Text(address.clone()), .Text(name.clone()), .Text(colour.clone())])?
          add_own_sender_address(db, id)?
@@ -659,7 +678,7 @@ index 510102e..9d29b94 100644
  priv fn save_demo_email(db: native.Database, vault: str, account: u64, mailbox: str, text: str, is_read: bool, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
      let raw = std.bytes.of_str(text.replace("\n", "\r\n"))
      let _ = save_new_message(db, vault, NewMessage { account: ACCOUNTS[account].0.clone(), mailbox: mailbox.clone(), raw, is_read }, now.zone)?
-@@ -102,18 +631,22 @@ priv fn add_demo_todos(db: native.Database, newest: str, now: Now) needs { nativ
+@@ -108,18 +637,22 @@ priv fn add_demo_todos(db: native.Database, newest: str, now: Now) needs { nativ
      let studio = add_todo_list(db, "Studio", .None)?
      let answer_anna = Ids.next()
      let todos: [(str, str, Option<i64>, bool); 6] = [
@@ -688,7 +707,7 @@ index 510102e..9d29b94 100644
      let _ = add_todo_with_time(db, "Call mum", demo_moment(now, 0, 18, 0), .None, now)?
      let _ = add_todo_with_time(db, "Water the plants", demo_moment(now, 2, 10, 0), .None, now)?
  }
-@@ -125,15 +658,21 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
+@@ -131,15 +664,21 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
      let work = add_calendar_on_this_computer(db, "Work", "#2f6bff")?
      let personal = add_calendar_on_this_computer(db, "Personal", "#16a34a")?
      let monday = 0 - days_between(monday_of(now.today()), now.today())
@@ -717,7 +736,7 @@ index 510102e..9d29b94 100644
      ] {
          let starts_at = demo_moment(now, e.days, e.hour, e.minute)
          db.run("INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, time_zone, location, repeat_rule, from_message_id, notes, alert_minutes_before, updated_at)
-@@ -143,108 +682,34 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
+@@ -149,108 +688,34 @@ priv fn add_demo_events(db: native.Database, newest: str, now: Now) needs { nati
              ])?
      }
      let holiday = std.time.add_days(now.today(), 5)
@@ -843,7 +862,7 @@ index 510102e..9d29b94 100644
  
  // Which emails there are.
  
-@@ -283,7 +748,7 @@ priv fn demo_messages(count: u64, newest: i64) -> Vec<DemoMessage> {
+@@ -289,7 +754,7 @@ priv fn demo_messages(count: u64, newest: i64) -> Vec<DemoMessage> {
          let person = random.below(PEOPLE.len())
          let subject = random.below(SUBJECTS_AND_OPENINGS.len())
          messages.push(DemoMessage { account, person, subject, has_attachment: random.below_small(10) == 0, sent_at })
@@ -852,7 +871,7 @@ index 510102e..9d29b94 100644
      }
      messages
  }
-@@ -302,69 +767,61 @@ priv const PLAIN_TEXT: str = "Content-Type: text/plain; charset=utf-8\n\n"
+@@ -308,69 +773,61 @@ priv const PLAIN_TEXT: str = "Content-Type: text/plain; charset=utf-8\n\n"
  priv fn person_email(i: u64, m: DemoMessage) -> str {
      let (name, address) = PEOPLE[m.person]
      let (subject, opening) = SUBJECTS_AND_OPENINGS[m.subject]

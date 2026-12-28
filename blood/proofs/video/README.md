@@ -6,7 +6,7 @@ last, technical video of 35 seconds. The ones before it are in dd2d3ed (the firs
 
 | File | What it does |
 |---|---|
-| `mailbox.patch` | The made-up mailbox of Nora Lind, a designer: 20,000 emails. One is an HTML email with pictures and files. A change to `core/demo_mailbox.blood`, only for the build that fills the profile |
+| `mailbox.patch` | The made-up mailbox of Nora Lind, a designer: 20,000 emails. One is an HTML email with pictures and files. A change to `core/demo_mailbox.blood` that also turns on `HAS_DEMO_MAIL`, only for the build that fills the profile |
 | `services.py` | Stands in for GitHub and Jira, so that the app imports, comments, merges and completes for real, with nobody's account |
 | `fill.sh` | Fills a profile with that mailbox |
 | `film.sh` | Films the app in a copy of the profile |

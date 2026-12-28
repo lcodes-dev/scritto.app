@@ -5,9 +5,6 @@ namespace screens
 /// How wide what they say is.
 const WELCOME_WIDTH: f32 = 500.0
 
-/// How wide what a page holds is, or one of the first screens with `is_welcome`.
-fn column_width_of(mut v: ui.View<Msg>, is_welcome: bool) -> f32 { if is_welcome { std.num.min(v.width() - 48.0, WELCOME_WIDTH) } else { column_width(mut v) } }
-
 @inline
 fn first_screen(mut v: ui.View<Msg>, width: f32, inside: |mut ui.View<Msg>| -> ()) {
     v.col("first screen", ui.Box { h: .Fill }) { mut v =>
@@ -38,7 +35,7 @@ fn welcome_heading(mut v: ui.View<Msg>, s: State) {
             spaced_lines(mut v, "text", "Welcome to Scritto", Ink { size: 44.0, color: c.foreground, face: HEADING }, 44.0 * 1.1, WELCOME_WIDTH)
             v.describe_heading()
         }
-        let width = std.num.min(470.0, column_width_of(mut v, true))
+        let width = std.num.min(v.width() - 48.0, 470.0)
         let intro = "Add your mail to begin. It's downloaded to this computer and never leaves it, so you can read, search and write with no connection."
         spaced_lines(mut v, "intro", intro, Ink { size: 15.0, color: c.muted_foreground }, 22.5, width)
         v.row("promises", ui.Box { gap: 20.0 }) { mut v =>
@@ -54,9 +51,9 @@ fn welcome_heading(mut v: ui.View<Msg>, s: State) {
 
 /// The first mail account, on the first start.
 fn welcome(mut v: ui.View<Msg>, s: State) {
-    first_screen(mut v, column_width_of(mut v, true)) { mut v =>
+    first_screen(mut v, std.num.min(v.width() - 48.0, WELCOME_WIDTH)) { mut v =>
         welcome_heading(mut v, s)
-        account_steps(mut v, s, true)
+        account_steps(mut v, s)
     }
 }
 

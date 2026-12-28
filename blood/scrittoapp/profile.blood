@@ -8,17 +8,17 @@ const MCP_PORT: u16 = 47824
 layer KeychainOfDesktop(file: str): core.Keychain needs { ui.desktop.CredentialHost, std.sys.Fs } {
     fn read_item(name: str) -> Option<Vec<u8>> fails { core.Problem } {
         if file != "" { return if (try std.sys.Fs.read(file)) is .Ok(key) { .Some(key.clone()) } else { .None } }
-        try { .Some(ui.desktop.CredentialHost.get(core.KEYCHAIN_SERVICE, name)?) } catch {
+        try { .Some(ui.desktop.CredentialHost.get(core.APP_ID, name)?) } catch {
             ui.desktop.CredentialError.NotFound => .None
             _ => fail core.Problem { text: "Scritto couldn't read its key from the keychain." }
         }
     }
     fn save_item(name: str, contents: [u8]) fails { core.Problem } {
         if file != "" { std.sys.Fs.write(file, contents.to_vec()) catch { _ => fail core.Problem { text: "Scritto couldn't write $file." } } }
-        else { ui.desktop.CredentialHost.set(core.KEYCHAIN_SERVICE, name, contents) catch { _ => fail core.Problem { text: "Scritto couldn't keep its key in the keychain." } } }
+        else { ui.desktop.CredentialHost.set(core.APP_ID, name, contents) catch { _ => fail core.Problem { text: "Scritto couldn't keep its key in the keychain." } } }
     }
     fn remove_item(name: str) fails { core.Problem } {
-        if file == "" { ui.desktop.CredentialHost.delete(core.KEYCHAIN_SERVICE, name) catch { _ => {} } }
+        if file == "" { ui.desktop.CredentialHost.delete(core.APP_ID, name) catch { _ => {} } }
     }
 }
 
@@ -39,6 +39,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             defer profile.db.close()
             let reader = core.open_database(core.profile_database(folder))?
             defer reader.close()
+            if core.HAS_DEMO_MAIL { core.fill_new_profile(profile)? }
             let computer = core.this_computer(profile.db)?
             // It would take the place of the Go app in the installed Claude Code and Codex. The person can still add it by hand.
             let place = core.McpPlace { port: MCP_PORT, key_file: if is_own { core.mcp_key_file() } else { "" } }
