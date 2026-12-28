@@ -2,6 +2,16 @@
 
 A desktop mail, calendar, to-do and notes app, and the scritto.app website that sells its licences.
 
+Scritto is open source, under the [GPLv3](LICENSE). There are two ways to get it:
+
+- **Build it yourself, for free.** The steps are below. Your own build opens with the
+  [licence code for local builds](#a-licence-for-local-testing), which costs nothing.
+- **Buy the ready-made app** on [scritto.app](https://scritto.app), once it is out: signed, with automatic updates and
+  sign-in to other services already set up. That pays for the work on Scritto.
+
+This branch has the original app, in Go. The version that will be released is its port to
+[Blood](https://blood-lang.org), on the [`blood` branch](https://github.com/lcodes-dev/scritto.app/tree/blood).
+
 - `go/` the app (Go module `scritto`, native UI with [MyGo](https://mygo.run), no cgo).
   `go/cmd/scritto` is the app, `go/cmd/scritto-mcp` the bridge Claude Code and Codex start.
   More in [go/PORT.md](go/PORT.md).
@@ -117,3 +127,11 @@ Screenshots of every page, in light and dark, to check the UI by eye:
 cd go
 SCRITTO_SCREENSHOTS=/tmp/scritto-shots go test ./screens -run TestTakeScreenshots
 ```
+
+## Licence
+
+Copyright © 2026 Lorenzo Cattaneo. Scritto is free software: you can use, change and share its code under the
+[GNU General Public License, version 3](LICENSE). It comes without any warranty.
+
+- The name "Scritto" and the app icons aren't part of that: [TRADEMARK.md](TRADEMARK.md) says how you can use them.
+- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the work of others in Scritto, with its licences.
