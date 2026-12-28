@@ -18,5 +18,5 @@
 | Never answers | localhost didn't answer on port … (after the time limit) |
 | Closes at once | The connection to localhost was lost. |
 
-**Not tried:** a real provider's server. A cloud session can't reach mail ports, so `mail imap.gmail.com 993 direct`, which only
-reads the greeting and signs in to nothing, has to run on a Mac.
+**Real providers:** Gmail, Outlook and iCloud answer with their greeting on port 993, and Gmail on 465, from a Mac on 28 December 2026. That
+only reads the greeting and signs in to nothing: `mail imap.gmail.com 993 direct`. Signing in to a real account is still to try.

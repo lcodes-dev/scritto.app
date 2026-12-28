@@ -15,12 +15,23 @@ const FACES: [str; 14] = [
     "", "-Bold", "-Oblique", "-BoldOblique"
 ]
 
+/// The same for a Mac: the app's own fonts, from the `blood` folder the viewer is started in. There is no extra bold.
+const MAC_FACES: [str; 14] = [
+    "Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "Geist-Bold", "Geist-Italic", "Geist-MediumItalic", "Geist-SemiBoldItalic", "Geist-BoldItalic", "Geist-BoldItalic"
+    "OpenMono-Regular", "OpenMono-Bold", "OpenMono-Italic", "OpenMono-BoldItalic"
+]
+
+fn font_file(i: u64) -> str {
+    if std.os.macos() { "fonts/${MAC_FACES[i]}.ttf" } else if i < 10 { "$FONTS${FACES[i]}.otf" } else { "$MONO${FACES[i]}.ttf" }
+}
+
 fn face(i: u8) -> u8 { ui.FACE_USER + i }
 
 fn faces() -> emailview.Faces {
     emailview.Faces {
         text: [face(0), face(1), face(2), face(3), face(4), face(5), face(6), face(7), face(8), face(9)], code: [face(10), face(11), face(12), face(13)]
-        text_reach: emailview.Reach { ascent: 0.96875, descent: 0.2412, x_height: 0.546 }, code_reach: emailview.Reach { ascent: 0.928, descent: 0.236, x_height: 0.547 }
+        text_reach: if std.os.macos() { emailview.Reach { ascent: 1.005, descent: 0.295, x_height: 0.53 } } else { emailview.Reach { ascent: 0.96875, descent: 0.2412, x_height: 0.546 } }
+        code_reach: emailview.Reach { ascent: 0.928, descent: 0.236, x_height: 0.547 }
     }
 }
 
@@ -170,7 +181,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
         let sh = ui.Window.open(set.width + 2.0 * side, 900.0, "Email", theme, .Standard {})
         if !sh.is_open() { return 3 }
         for i in 0..FACES.len() {
-            let path = if i < 10 { "$FONTS${FACES[i]}.otf" } else { "$MONO${FACES[i]}.ttf" }
+            let path = font_file(i)
             if !sh.font(ui.FACE_USER + i.to_u8(), path, 0) { std.sys.Stdio.eprintln("Missing font: $path") }
         }
         let safe = if set.path.ends_with(".txt") { emailpage.plain_text_as_html(source) } else { emailpage.make_safe_to_show(source) }

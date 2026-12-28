@@ -192,7 +192,7 @@ The backup, a GTK window with WebKitGTK in it, isn't needed any more.
 
 Lorenzo's choice, still open. I recommend our own renderer there too: one piece of code for both systems, no native
 web view and no change to `ui` for it, and cloud sessions can test it. `WKWebView` would match the Go app exactly, but
-it has to be built and tested on a Mac. Proof 2 compares the two before the choice is final.
+it has to be built and tested on a Mac. Proof 2 [passes](EMAIL-RENDERER.md): 99.6% of lines break as in the Mac's WebKit.
 
 ## Working from the cloud
 
@@ -232,8 +232,8 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 | 5 | One real page | Overview, with demo data, matches `reference/go-app/02-overview/overview` in light and dark | Cloud |
 
 Proof 3 is done and [passes](EMAIL-RENDERER.md#results-of-the-first-version), and so is proof 1, which
-[passes](proofs/mail/README.md) against test servers; a real provider still has to be tried from a Mac. Proof 5 [passes](PAGES.md#pages) too. Proof 2 and the
-Mac part of 4 fit in one session on the Mac, which needs Blood installed there, with Lorenzo's OK.
+[passes](proofs/mail/README.md) against test servers; Gmail, Outlook and iCloud answer from a Mac too. Proof 5 [passes](PAGES.md#pages), and so does
+proof 2. Of proof 4, the Mac part is still to try. Blood is installed on Lorenzo's Mac with mise, since 28 December 2026.
 
 **Decision after phase 0:**
 
@@ -274,7 +274,7 @@ typed dates, 700 texts and 250 lists. `work_in_background` in `core/background.b
 
 Not done or not checked:
 
-- TLS to a real provider can only be tried from the Mac, Proton Mail Bridge too.
+- Proton Mail Bridge can only be tried from the Mac.
 - Name servers are read from `/etc/resolv.conf`; check on the Mac that brand logos arrive.
 - The window has to provide two web clients: `http.ClientFetch(PUBLIC_INTERNET)` with `PublicWeb.Live` for what emails and
   their senders name, and inside it another one for the person's own servers. The last test in

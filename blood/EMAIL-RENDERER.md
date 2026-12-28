@@ -161,9 +161,12 @@ like. All end within about 100 ms. `page_tests.blood` has eleven of them.
 
 **Not known yet:**
 
-- WebKit. Proof 2 in `PLAN.md` compares with it on a Mac. The pictures in `reference/` only have emails of plain text, so there was nothing to compare tables
-  and quotes with. It needs these samples in the Go app itself.
 - Real emails. Only written samples were used, as agreed.
+
+**WebKit on a Mac, 28 December 2026.** `emailpage/compare/webkit.swift` measures the Go app's pages in the Mac's WebKit, as `measure.cjs`
+does in Chromium, with the app's own fonts on both sides. 956 of 960 lines (99.6%) break at the same word, and no text is missing.
+The other four are the receipt at 380, where the narrow column splits "Qty" as "Qt/y" and WebKit as "Q/ty". A picture
+can be missing from WebKit's own pictures when they are taken too early; its place is measured all the same.
 
 **To solve before real use on Linux:** Blood's `ui` looks for a missing letter in one other font only (DejaVu
 Sans), so Chinese, Japanese and Korean text and emoji show as empty boxes. That is a limit of `ui` for the whole
@@ -178,6 +181,12 @@ emailpage/compare/ours.sh /tmp/cmp         # ours; a second word limits it to so
 emailpage/compare/compare.py /tmp/cmp -v   # differences
 emailpage/compare/side_by_side.py /tmp/cmp # the pictures
 blood test --release emailpage
+```
+
+On a Mac, WebKit takes Chromium's place. The Go tests in `run.sh` write the pages:
+
+```sh
+swift emailpage/compare/webkit.swift /tmp/cmp/pages /tmp/cmp/go
 ```
 
 `emailviewer` is the throwaway window. `emailpage` is the package to keep; its public parts are in `page.blood`.

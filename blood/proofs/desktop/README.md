@@ -28,12 +28,14 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
 
 - Copying more than about 16 MB at once to an X11 app.
 
-## To try on a Mac
+## On a Mac
 
-First `packaging/mac/build-local.sh OUT`, which makes "Scritto Blood.app" beside the Go app. All the Blood code compiles for the Mac: in the
-cloud, `blood build scrittoapp.main --dev --target macos-arm64 --emit ir -o /tmp/mac.ll` checks that. The Objective-C has never been compiled.
+First `packaging/mac/build-local.sh OUT`, which makes "Scritto Blood.app" beside the Go app. In the
+cloud, `blood build scrittoapp.main --dev --target macos-arm64 --emit ir -o /tmp/mac.ll`
+checks that the Blood code compiles for the Mac.
 
-Written without a Mac, so expect mistakes:
+Tried on 28 December 2026, with made-up mail: it all compiles, Objective-C too, the window opens, and a `mailto:` link opens an email in a window
+of its own in the running app. The rest was written without a Mac and is still to try:
 
 - several windows in one program: each email has its own (`scrittoapp/windows.blood`)
 - `bring_forward`, `open_file`, `start`, `poll_opened` and `set_app_icon` in `ui/desktop/mac/desktop_mac.m`

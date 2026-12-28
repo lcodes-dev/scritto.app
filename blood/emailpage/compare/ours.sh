@@ -22,4 +22,4 @@ for file in $(cd emailpage/samples && ls | grep "^[0-9]" | grep -e "${2:-}"); do
     [ "$open" = 0 ] || [ -e "$1/go/${file%.*}-$look-$width-open.json" ] || [ -e "$out/../go/${file%.*}-$look-$width-open.json" ] || continue
     echo "$file $look $width $open"
   done; done; done
-done | xargs -P "$(nproc)" -L 1 bash -c 'show "$@"' _
+done | xargs -P "$(getconf _NPROCESSORS_ONLN)" -L 1 bash -c 'show "$@"' _

@@ -195,24 +195,24 @@ fn found(address: str) -> str needs { SettingsSearch } {
 }
 
 test "settings come from known providers, the domain's file, its records or its provider" {
-    let file = "<clientConfig><emailProvider><incomingServer type='imap'><hostname>in.shop.test</hostname><port>993</port><socketType>SSL</socketType></incomingServer>
-        <outgoingServer type='smtp'><hostname>out.shop.test</hostname><port>465</port><socketType>SSL</socketType></outgoingServer></emailProvider></clientConfig>"
+    let file = "<clientConfig><emailProvider><incomingServer type='imap'><hostname>in.shop.invalid</hostname><port>993</port><socketType>SSL</socketType></incomingServer>
+        <outgoingServer type='smtp'><hostname>out.shop.invalid</hostname><port>465</port><socketType>SSL</socketType></outgoingServer></emailProvider></clientConfig>"
     let web = http.ClientStubConfig.empty().with_route(http.StubRoute.text(.Get, .Exact { path: "/.well-known/autoconfig/mail/config-v1.1.xml" }, 200, file))
-        .with_default_reply(.Err { kind: .Dns { host: "nowhere.test", detail: "no such host" } })
+        .with_default_reply(.Err { kind: .Dns { host: "nowhere.invalid", detail: "no such host" } })
     let records: Vec<(str, DomainRecord)> = [
-        ("_imaps._tcp.records.test", DomainRecord { value: "imap.records.test", port: 993 })
-        ("_submission._tcp.records.test", DomainRecord { value: "smtp.records.test", port: 587 })
-        ("hosted.test", DomainRecord { value: "mailserver.purelymail.com", preference: 10 })
+        ("_imaps._tcp.records.invalid", DomainRecord { value: "imap.records.invalid", port: 993 })
+        ("_submission._tcp.records.invalid", DomainRecord { value: "smtp.records.invalid", port: 587 })
+        ("hosted.invalid", DomainRecord { value: "mailserver.purelymail.com", preference: 10 })
     ]
     provide { std.sys.Host, std.tasks.PoolTasks, MadeUpDomains(records.clone()), http.Client.Stub(web) } {
         assert found("someone@gmail.com") == "imap.gmail.com:993 smtp.gmail.com:465"
-        assert found(" Anna@shop.test ") == "in.shop.test:993 out.shop.test:465"
+        assert found(" Anna@shop.invalid ") == "in.shop.invalid:993 out.shop.invalid:465"
         assert found("not an address") == "nothing"
     }
     provide { std.sys.Host, std.tasks.PoolTasks, MadeUpDomains(records), http.Client.Stub(.empty()) } {
-        assert found("anna@records.test") == "imap.records.test:993 smtp.records.test:587"
-        assert found("anna@hosted.test") == "imap.purelymail.com:993 smtp.purelymail.com:465"
-        assert found("anna@nowhere.test") == "nothing"
+        assert found("anna@records.invalid") == "imap.records.invalid:993 smtp.records.invalid:587"
+        assert found("anna@hosted.invalid") == "imap.purelymail.com:993 smtp.purelymail.com:465"
+        assert found("anna@nowhere.invalid") == "nothing"
     }
 }
 

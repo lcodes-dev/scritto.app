@@ -18,6 +18,18 @@ Push with `git push origin blood`, and pull first, since several sessions may wo
 The script installs the pinned Blood version, Clang 19, wgpu-native and a software Vulkan driver, then
 compiles, tests and renders a small window. It is safe to run again. `--check` only runs the checks.
 
+## Start on a Mac
+
+`mise.toml` pins Blood, so `mise install` in this folder gets it. Then:
+
+```sh
+(cd blood && blood pkg fetch)
+blood/packaging/mac/build-local.sh build
+```
+
+That makes `build/Scritto Blood.app`, which needs `.env.local`. To try things without touching the person's own profile, start its
+`Contents/MacOS/Scritto` with `--profile FOLDER --key-file FILE`. Run one `blood` build at a time: a second one stops the first.
+
 ## Work with Blood
 
 - Blood is new and changes often, so don't write it from memory. Use `blood guide`,
