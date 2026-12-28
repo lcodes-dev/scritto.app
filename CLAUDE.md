@@ -1,6 +1,10 @@
-# Scritto on the `blood` branch
+# Scritto
 
-This branch ports Scritto from Go to [Blood](https://blood-lang.org/). `go/` stays as the reference.
+Scritto was first written in Go, and is ported here to [Blood](https://blood-lang.org/). `go/` stays as the reference.
+
+Work goes to the `blood` branch. `main`, which visitors see, follows it: when work is finished, `git push origin blood:main`.
+The `go` branch keeps the Go app as it was.
+
 Read `blood/PLAN.md` first. `reference/README.md` lists pictures of every page of the Go app, which the port has to match; the Paraframe exports aren't used. Commit and push all work, designs and plans to `blood`, never only to a Mac.
 
 ## Start a cloud session
