@@ -1,8 +1,8 @@
-/// What the two Blood themes are printed with, as blood-lang.org is: stamps with worn edges, rough lines, hatching, and
+/// What the Blood theme is printed with, as blood-lang.org is: stamps with worn edges, rough lines, hatching, and
 /// pictures in a screen of dots. One red ink, on black or on paper.
 namespace screens
 
-/// The pictures of a Blood theme, which are made when it is first shown.
+/// The pictures of the Blood theme, which are made when it is first shown.
 @derive(Copy)
 pub struct Prints {
     /// The colors they are made for.
@@ -25,10 +25,10 @@ const MARK: f32 = 18.0
 /// Pixels for each point, as on the screens of most computers the app runs on.
 const PRINT_SCALE: f32 = 2.0
 
-/// Corners are almost square in a Blood theme.
+/// Corners are almost square in the Blood theme.
 fn Palette.corner(c: Palette, radius: f32) -> f32 { if c.is_blood { std.num.min(radius, 2.0) } else { radius } }
 
-/// Titles and labels are in capitals in a Blood theme.
+/// Titles and labels are in capitals in the Blood theme.
 fn Palette.caps(c: Palette, text: str) -> str { if c.is_blood { text.upper() } else { text.clone() } }
 
 /// How far an edge is out at `place`: mostly not at all, and here and there one step in or out. `make_fonts.py` wears the
@@ -195,7 +195,7 @@ fn grain(is_dark: bool) -> Vec<u8> {
     pixels
 }
 
-/// Makes the pictures when a Blood theme shows and they aren't there. Returns whether the window has to be drawn again.
+/// Makes the pictures when the Blood theme shows and they aren't there. Returns whether the window has to be drawn again.
 fn Look.make_prints(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
     let c = look.colors
     let old = look.prints

@@ -290,6 +290,12 @@ static bool desk_make_folder_of(char *path) {
     return true;
 }
 
+int32_t blood_ui_desktop_is_dark(uint32_t *out_dark) {
+    if (!out_dark) return BLOOD_DESKTOP_ERR_INVALID_ARG;
+    *out_dark = 0;
+    return BLOOD_DESKTOP_ERR_UNSUPPORTED;
+}
+
 // Desktops look in the person's own icon folder before they take the icon that was installed for everyone.
 int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len) {
     const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");

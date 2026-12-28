@@ -56,6 +56,7 @@ pub shareable extern service DesktopSys {
 
     @target(os = "macos", os = "linux", os = "windows")
     fn set_app_icon(svg: [u8]) -> i32 = "blood_ui_desktop_set_app_icon"
+    fn is_dark(mut out_dark: u32) -> i32 = "blood_ui_desktop_is_dark"
 
     @target(os = "macos", os = "linux", os = "windows")
     fn open_url(url: [u8]) -> i32 = "blood_ui_desktop_open_url"
@@ -300,6 +301,14 @@ pub layer Host.Live: Host needs { DesktopSys } {
         if std.os.target() is .Wasm { fail .Unsupported }
         let rc: i32 = DesktopSys.set_app_icon(drawing)
         if rc != DESKTOP_OK { fail status_to_error(rc) }
+    }
+
+    fn is_dark() -> bool fails { Error } {
+        if std.os.target() is .Wasm { fail .Unsupported }
+        let dark: u32 = 0u32
+        let rc: i32 = DesktopSys.is_dark(mut dark)
+        if rc != DESKTOP_OK { fail status_to_error(rc) }
+        dark != 0u32
     }
 
     fn open_url(url: str) fails { Error } {

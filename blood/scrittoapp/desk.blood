@@ -32,7 +32,7 @@ struct Desk {
     /// When to look up what is typed in ⌘K.
     look_up_at: Option<u64> = .None
     read_licence_at: u64 = 0
-    /// The app icon that was put in the Dock or the app list, "" before the first. It is left alone for a profile that isn't the person's own.
+    /// The app icon that was put in the Dock or the app list, "" before the first. .None leaves it alone.
     app_icon: Option<str> = .None
     /// The sender that a pressed notification is about, who shows first.
     first_sender: str = ""

@@ -76,11 +76,45 @@ pub fn State.choose_look(mut s: State, theme: Theme, appearance: str) {
     s.settings.screen.theme = theme.id()
     s.settings.screen.appearance = appearance.clone()
     s.look.theme = theme
-    s.look.colors = palette_of(theme, appearance == "dark" || appearance == "auto" && s.is_dark_outside)
-    // Texts being written keep the colors they were opened with.
-    s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default())
-    s.todo.open = .None
-    s.calendar.open = .None
+    s.show_colors(palette_of(theme, appearance == "dark" || appearance == "auto" && s.is_dark_outside))
+}
+
+/// The computer went dark or light. Returns whether the window changed, which it only does with "Match system".
+pub fn State.follow_computer(mut s: State, is_dark: bool) -> bool {
+    if s.is_dark_outside == is_dark { return false }
+    s.is_dark_outside = is_dark
+    let screen = s.settings.screen
+    if screen.appearance != "auto" { return false }
+    s.show_colors(palette_of(s.look.theme, is_dark))
+    true
+}
+
+/// Shows everything in these colors, also what is open and being written.
+fn State.show_colors(mut s: State, c: Palette) {
+    s.look.colors = c
+    recolor(mut s.writing.text, c, c.card)
+    recolor(mut s.open_note.text, c, c.control, true)
+    if move std.mem.take(mut s.todo.open) is .Some(todo) {
+        recolor(mut todo.title, c, c.control)
+        recolor(mut todo.notes, c, c.control)
+        s.todo.open = .Some(move todo)
+    }
+    if move std.mem.take(mut s.calendar.open) is .Some(event) {
+        recolor(mut event.title, c, c.card)
+        recolor(mut event.notes, c, c.card)
+        s.calendar.open = .Some(move event)
+    }
+    for form in mut s.settings.addresses { recolor(mut form.signature, c, c.background) }
+    // Emails are laid out again before the next frame.
+    if move std.mem.take(mut s.conversation) is .Some(open) {
+        s.closed_emails.append_move(std.mem.take(mut open.emails.list))
+        s.conversation = .Some(move open)
+    }
+    if move std.mem.take(mut s.work_item) is .Some(item) {
+        recolor(mut item.comment, c, c.card)
+        s.closed_emails.append_move(std.mem.take(mut item.texts.list))
+        s.work_item = .Some(move item)
+    }
 }
 
 /// A page behind Settings: its title, and what it holds in the middle.

@@ -1,9 +1,9 @@
-/// The colors of the themes. The first six are as go/screens/theme_colors.go has them; the Blood themes are only here.
+/// The colors of the themes. The first six are as go/screens/theme_colors.go has them; Blood is only here.
 namespace screens
 
-/// The themes Scritto comes in. Night and Blood dark are always dark, and Blood light is always light.
+/// The themes Scritto comes in. Night is always dark.
 @derive(Copy, Eq, Show)
-pub enum Theme { Paper, Night, Sage, Harbour, Clay, Lilac, BloodLight, BloodDark }
+pub enum Theme { Paper, Night, Sage, Harbour, Clay, Lilac, Blood }
 
 /// A theme's colors in one appearance.
 @derive(Copy)
@@ -215,7 +215,7 @@ pub fn palette_of(theme: Theme, dark: bool) -> Palette {
             sidebar_border: rgba(0x2B2634FFu32), sidebar_hover: rgba(0xEBDCFF0Du32), sidebar_selected: rgba(0x201B29FFu32), sidebar_selected_foreground: rgba(0xEFE9F7FFu32)
             sidebar_control: rgba(0x201B29FFu32), link: rgba(0xA68BF5FFu32)
         }
-        (.BloodLight, _) => Palette {
+        (.Blood, false) => Palette {
             is_blood: true
             is_dark: false
             background: rgba(0xEDECE7FFu32), foreground: rgba(0x14110FFFu32), card: rgba(0xF6F4EFFFu32), muted: rgba(0xEBE9E3FFu32)
@@ -229,7 +229,7 @@ pub fn palette_of(theme: Theme, dark: bool) -> Palette {
             sidebar_border: rgba(0xDBD8CFFFu32), sidebar_hover: rgba(0x5A0A140Du32), sidebar_selected: rgba(0xC8172FFFu32), sidebar_selected_foreground: rgba(0xFFFAF6FFu32)
             sidebar_control: rgba(0xFBFAF7FFu32), link: rgba(0xC8172FFFu32)
         }
-        (.BloodDark, _) => Palette {
+        (.Blood, true) => Palette {
             is_blood: true
             is_dark: true
             background: rgba(0x0C0C0CFFu32), foreground: rgba(0xEFEEE9FFu32), card: rgba(0x151413FFu32), muted: rgba(0x1E1C1AFFu32)

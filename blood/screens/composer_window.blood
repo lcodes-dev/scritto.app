@@ -35,9 +35,7 @@ pub fn State.hear_from(mut s: State, mut composer: State) {
 pub fn State.look_like(mut composer: State, main: State) {
     if composer.look.theme == main.look.theme && composer.look.colors.is_dark == main.look.colors.is_dark { return }
     composer.look.theme = main.look.theme
-    composer.look.colors = main.look.colors
-    composer.writing.text.look = email_look(main.look.colors)
-    composer.writing.text.touch()
+    composer.show_colors(main.look.colors)
 }
 
 /// Whether what has just opened to write in has the keyboard.

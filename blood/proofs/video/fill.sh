@@ -18,7 +18,7 @@ until_there_is "FROM notes WHERE title = 'Opening day'"; close_app
 open_app "$filler" 1
 until_there_is "FROM todos WHERE imported_label = 'SHOP-112'"; close_app
 in_database "
-  INSERT OR REPLACE INTO settings (name, value) VALUES ('theme', 'blood dark');
+  INSERT OR REPLACE INTO settings (name, value) VALUES ('theme', 'blood'), ('appearance', 'dark');
   UPDATE todos SET remind_at = remind_at - 7200 WHERE title = 'Water the plants';
   UPDATE todos SET from_message_id = (SELECT id FROM messages WHERE subject = 'Re: Launch of the new shop') WHERE imported_label = 'SHOP-112';
   UPDATE todo_steps SET is_done = 1 WHERE title = 'Compare the green with the bowls';

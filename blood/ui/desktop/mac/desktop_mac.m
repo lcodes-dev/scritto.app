@@ -814,6 +814,19 @@ int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len) {
     }
 }
 
+int32_t blood_ui_desktop_is_dark(uint32_t *out_dark) {
+    if (out_dark == NULL) return BLOOD_DESKTOP_ERR_INVALID_ARG;
+    *out_dark = 0;
+    if (![NSThread isMainThread]) return BLOOD_DESKTOP_ERR_FAILED;
+    if (!desktop_has_app()) return BLOOD_DESKTOP_ERR_NO_APP;
+    @autoreleasepool {
+        /* The windows have an appearance of their own; the app's follows the system. */
+        NSAppearanceName name = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
+        *out_dark = [name isEqualToString:NSAppearanceNameDarkAqua] ? 1u : 0u;
+        return BLOOD_DESKTOP_OK;
+    }
+}
+
 /* ---- Open URL ---- */
 
 int32_t blood_ui_desktop_open_url(const uint8_t *url_ptr, uint64_t url_len) {

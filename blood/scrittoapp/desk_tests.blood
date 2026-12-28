@@ -141,6 +141,16 @@ test "an event and a note are kept, and settings too" {
         assert w.s.notes.note_count == 1
         w.press(.InSettings(.ChooseTheme(.Harbour)))
         assert core.read_settings_screen(w.desk.reader)?.theme == "harbour"
+        // "Match system" follows the computer, also with a note open that is being written.
+        w.press(.StartNote)
+        w.s.open_note.text.editor.type_text("At sunset")
+        assert w.s.follow_computer(true) && w.s.look.colors.is_dark
+        assert w.s.open_note.text.look.text == w.s.look.colors.foreground
+        w.s.has_new_text = true
+        w.turn()
+        assert w.text("SELECT title FROM notes ORDER BY created_at DESC, id DESC LIMIT 1")? == "At sunset"
+        w.press(.InSettings(.ChooseAppearance("light")))
+        assert !w.s.follow_computer(false) && !w.s.follow_computer(true) && !w.s.look.colors.is_dark
     }
 }
 

@@ -17,6 +17,11 @@ test "settings start as the app comes and keep what the person chose" {
         assert was_refused
         let screen = read_settings_screen(db)?
         assert screen.theme == "sage" && screen.appearance == "dark"
+        for look in ["light", "dark"] {
+            save_setting(db, "theme", "blood $look")?
+            let old = read_settings_screen(db)?
+            assert old.theme == "blood" && old.appearance == look
+        }
         assert unused_colour(db, "todo_lists")? == COLOURS[0]
     }
 }

@@ -47,6 +47,12 @@ pub fn text_look(c: Palette, under: ui.Color, sizes: richtext.Sizes, is_note: bo
     }
 }
 
+/// Shows an open text in other colors, with what is typed in it and the caret as they are.
+fn recolor(mut text: richtextview.Field, c: Palette, under: ui.Color, is_note: bool = false) {
+    let old = text.look
+    text.set_look(richtextview.Look { faces: old.faces, underlines_links: old.underlines_links, ..text_look(c, under, old.sizes, is_note) })
+}
+
 /// The text the buttons change, where it is, and what they lie on.
 struct Written { text: view richtextview.Field, id: ui.Id, under: ui.Color, is_note: bool }
 

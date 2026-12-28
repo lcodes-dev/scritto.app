@@ -94,6 +94,9 @@ int32_t blood_ui_desktop_set_dock_badge(uint32_t has_label, const uint8_t *label
 /* Shows an SVG drawing as the app's icon. On Linux, call `blood_ui_desktop_start` first. */
 int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len);
 
+/* Sets `*out_dark` to 1 when the system has its dark look on, else 0. Main thread only on macOS. */
+int32_t blood_ui_desktop_is_dark(uint32_t *out_dark);
+
 /* Opens a validated `https://`, `http://`, or `mailto:` URL in the OS handler without a shell.
  * Off-main-thread calls validate/copy synchronously and return immediately upon queueing on the main queue.
  */

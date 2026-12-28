@@ -83,16 +83,19 @@ A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 | Settings, Connections, Claude Code and Codex, rules, blocked senders, addresses, adding an account | Match in light and dark: 0.4 to 2.3% differ. No Go picture shows a sign-in in the browser with GitHub's code (`browser_sign_in.blood`), so it follows the Go code: see it with `--demo demo/11-settings/connections-signing-in.json` |
 | First start, licence | Match in light and dark: 1.1 to 2.2% differ |
 | Command palette | Matches in light and dark: 1.7 to 2.8% differ. In an open conversation it lists what can be done with it first; the Go app's picture was taken before those rows came |
-| Themes | Overview, inbox and a conversation match in the Go app's six: 1.7 to 3.0% differ. "Blood light" and "Blood dark" are only here, so Settings shows two rows of four |
+| Themes | Overview, inbox and a conversation match in the Go app's six: 1.7 to 3.0% differ. "Blood" is only here |
 | Window sizes | Match at 1680 and 900 points: 0.6 to 3.7% differ. Under 720 points ours is better on purpose: the Go app cuts its bars off there, ours shows the sidebar and the bars as icons (`is_narrow`) |
 
-The two Blood themes look like blood-lang.org, and only there `Palette.is_blood` is true. `blood_print.blood` has what they
+The Blood theme looks like blood-lang.org, on paper or on black, and only there `Palette.is_blood` is true. `blood_print.blood` has what they
 are printed with: stamps with worn edges, hand-drawn lines, hatching, and pictures in dots (the ground, the balls that tick
 off, the drop). `Palette.corner` and `Palette.caps` make corners square and titles capital, and `tab` takes the place of
 grey choices. `Look.load_fonts` puts OpenMono and Anton in the window instead of Geist and Newsreader: `fonts/make_fonts.py`
 gives them the same heights, so no layout changes. `blood_ink.blood` has the ring where the person presses and the drops
 that fly off when something is done. They rest within a second, and the window is then not drawn again.
-`--theme "blood dark"` shows one.
+`--theme blood --dark` shows it on black. Until 28 December 2026 it was two themes, which `chosen_look` in `core/settings.blood` still reads.
+
+"Match system" asks the computer in each turn of the window (`State.follow_computer`), on a Mac only: `is_dark` in `ui/desktop` has
+no answer on Linux yet, where it stays light. What is open and being written takes the new colors and stays open.
 
 The window's keys are in `shortcuts.blood`, and the back arrow in `places.blood`: it shows after something linked was
 opened, and goes back to where that was. No Go picture shows it, so its look comes from the Go code.

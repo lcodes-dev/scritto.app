@@ -94,6 +94,8 @@ pub shareable service Host {
     /// Shows `drawing`, an SVG, as the app's icon: in the Dock while the app runs on macOS, and in the person's own icon
     /// folder on Linux, for the app that `start` named.
     fn set_app_icon(drawing: str) fails { Error }
+    /// Whether the person's computer has its dark look on now. Call it on the window's thread. Only on macOS so far.
+    fn is_dark() -> bool fails { Error }
     /// Opens a strictly validated `https://`, `http://`, or `mailto:` URL without a shell.
     fn open_url(url: str) fails { Error }
     /// Opens a file with the app the person has for it.

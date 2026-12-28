@@ -45,7 +45,9 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             let s = state_of(Demo.default(), set.theme, set.dark, set.fonts)
             let desk = Desk.open(profile, reader, computer)
             desk.start(mut s)
-            if is_own && set.picture == "" { desk.app_icon = .Some("") }
+            let is_shown = set.picture == ""
+            // On Linux the icon is saved in the person's own folder, so another profile leaves it alone. In the Dock it only lasts while the app runs.
+            if is_shown && (is_own || std.os.macos()) { desk.app_icon = .Some("") }
             desk.try_to(.OpenLink(set.link.clone()), mut s)
             let office = Office.new()
             let chooser = Chooser.new()
@@ -55,7 +57,10 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
                 defer background.cancel()
                 let working = fork { let _ = std.tasks.for_n_bounded(ERRANDS_AT_ONCE, ERRANDS_AT_ONCE) { _ => office.work(profile, computer) } }
                 defer working.cancel()
-                show(set, mut sh, mut scene, mut s, chooser) { mut s, files, is_last => between_frames(mut desk, mut s, office, files, is_last) }
+                show(set, mut sh, mut scene, mut s, chooser) { mut s, files, is_last =>
+                    let went_dark = is_shown && s.page != .Composer && s.follow_computer(ui.desktop.Host.is_dark() ?? s.is_dark_outside)
+                    between_frames(mut desk, mut s, office, files, is_last) || went_dark
+                }
                 office.stop()
                 std.tasks.Task.join_ok(move choosing)
             }

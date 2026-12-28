@@ -12,8 +12,7 @@ fn theme_cards() -> Vec<ThemeCard> {
         ThemeCard { theme: .Harbour, name: "Harbour", detail: "Crisp blue, for a tidy morning", page: 0xF7F9FD, accent: 0x2F49B8, sidebar: 0xE6ECF6 }
         ThemeCard { theme: .Clay, name: "Clay", detail: "Terracotta warmth, sunny all day", page: 0xFEF8F3, accent: 0xC4532C, sidebar: 0xF6E6DA }
         ThemeCard { theme: .Lilac, name: "Lilac", detail: "A soft violet with a bit of character", page: 0xFBF8FD, accent: 0x6D45D9, sidebar: 0xEEE6F4 }
-        ThemeCard { theme: .BloodLight, name: "Blood light", detail: "Red stamps on paper, like a printed page", page: 0xF8F7F3, accent: 0xC8172F, sidebar: 0xE2DFD7 }
-        ThemeCard { theme: .BloodDark, name: "Blood dark", detail: "Red stamps on black, always dark", page: 0x141312, accent: 0xE8304A, sidebar: 0x0E0D0D }
+        ThemeCard { theme: .Blood, name: "Blood", detail: "Red stamps on paper, or on black when dark", page: 0xF8F7F3, accent: 0xC8172F, sidebar: 0xE2DFD7 }
     ]
 }
 
@@ -97,7 +96,7 @@ fn theme_card(mut v: ui.View<Msg>, c: Palette, shown: ThemeCard, width: f32, is_
         v.row("picture", ui.Box { h: .Fixed { pt: 58.0 }, pad: ui.Insets.all(1.0), style: picture }) { mut v =>
             v.col("sidebar", ui.Box { w: .Fixed { pt: inside * 0.34 }, h: .Fill, gap: 4.0, pad: ui.Insets.all(6.0), style: side }) { mut v =>
                 let room = inside * 0.34 - 12.0
-                if palette_of(shown.theme, false).is_blood {
+                if shown.theme == .Blood {
                     printed(mut v, "chosen", room, 8.0, ui.Color.from_rgb(shown.accent, 1.0), 0) { mut _v => }
                 } else { bar(mut v, "chosen", room * 0.8, 6.0, ui.Color.from_rgb(shown.accent, 1.0)) }
                 bar(mut v, "second", room * 0.6, 6.0, tint(sidebar, grey))
