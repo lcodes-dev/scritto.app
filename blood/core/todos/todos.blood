@@ -1,4 +1,4 @@
-/// To-dos: the To-do page, one to-do with its steps, and adding and changing them. From go/core/todos.go.
+/// To-dos: the To-do page and what its rows say. From go/core/todos.go.
 namespace core
 
 @derive(std.Json, std.Default)
@@ -67,74 +67,6 @@ pub struct ImportedLink {
 @std.Json(rename_all: "camelCase")
 pub struct DayChoice { pub name: str, pub detail: str, pub day: str }
 
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct TodoDetail {
-    pub todo_id: str
-    pub title: str
-    pub notes: str
-    pub due_on: Option<str>
-    pub due_label: str
-    pub is_overdue: bool
-    pub remind_at: Option<i64>
-    pub remind_label: str
-    pub remind_choices: Vec<TimeChoice>
-    pub list_id: Option<str>
-    pub list_name: str
-    pub colour: str
-    pub steps: Vec<TodoStep>
-    pub steps_done: u64
-    pub source_email: Option<SourceEmail>
-    /// The event made with Block time.
-    pub blocked_time: Option<LinkedEvent>
-    pub is_done: bool
-    pub created_label: str
-    pub note: Option<NoteLink>
-    pub imported: Option<ImportedLink>
-}
-
-/// `detail` is "09:00".
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct TimeChoice { pub name: str, pub detail: str, pub at: i64 }
-
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct TodoStep { pub step_id: str, pub title: str, pub is_done: bool }
-
-/// `label` is "Fri 10:00".
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct LinkedEvent { pub event_id: str, pub label: str, pub colour: str }
-
-@derive(Eq)
-pub struct TodoChanges {
-    pub title: str
-    pub notes: str = ""
-    pub due_on: Option<str> = .None
-    pub remind_at: Option<i64> = .None
-    pub list_id: Option<str> = .None
-}
-
-/// What a typed to-do means, shown while typing: "Call Anna tomorrow #work".
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct TypedTodo {
-    pub title: str
-    pub due_on: Option<str>
-    pub due_label: str
-    pub list_name: str
-    pub list_is_new: bool
-}
-
-pub struct NewTodo {
-    pub typed: str
-    /// The list shown when it was typed, unless the typed words name one.
-    pub list_id: Option<str> = .None
-    pub from_message_id: Option<str> = .None
-    pub due_on: Option<str> = .None
-}
-
 /// The to-dos of one list, or of all of them.
 pub fn read_todo_screen(db: native.Database, list_id: Option<str>, now: Now) -> TodoScreen needs { native.Sqlite } fails { native.SqlError } {
     let today = now.today()
@@ -201,7 +133,7 @@ struct TodoFacts {
 }
 
 /// Reads TODO_COLUMNS, which start at this column.
-priv fn TodoFacts.read(row: native.Row, at: u64, now: Now) -> TodoFacts {
+fn TodoFacts.read(row: native.Row, at: u64, now: Now) -> TodoFacts {
     let today = now.today()
     let due_on = read_date(row.text(at))
     let remind_at = row.optional_int(at + 1)
@@ -257,156 +189,4 @@ priv fn read_todo_rows(db: native.Database, list_id: Option<str>, now: Now) -> V
             imported: facts.imported
         })
     }?
-}
-
-/// None when the to-do is gone.
-pub fn read_todo_detail(db: native.Database, todo_id: str, now: Now) -> Option<TodoDetail> needs { native.Sqlite } fails { native.SqlError } {
-    let id = [native.Value.Text(todo_id.clone())]
-    let .Some(row) = db.first("SELECT todos.title, todos.notes, todos.due_on, todos.list_id, coalesce(todo_lists.name, ''),
-                todos.from_message_id, todos.created_at, $TODO_COLUMNS
-         FROM todos $TODO_JOINS WHERE todos.id = ?1 AND todos.deleted_at IS NULL", id)? else { return .None }
-    let facts = TodoFacts.read(row, 7, now)
-    let from_message_id = row.optional_text(5)
-    let made = if facts.note.is_some() {
-        "Made from a note,"
-    } else if facts.imported is .Some(imported) {
-        "Imported from ${imported.service_name},"
-    } else if from_message_id.is_some() { "Made from an email," } else { "Added" }
-    let steps = db.all("SELECT id, title, is_done FROM todo_steps WHERE todo_id = ?1 ORDER BY position", id) { step =>
-        TodoStep { step_id: step.text(0), title: step.text(1), is_done: step.bool(2) }
-    }?
-    let blocked = db.first("SELECT events.id, events.starts_at, calendars.colour FROM events
-             JOIN calendars ON calendars.id = events.calendar_id
-             WHERE events.todo_id = ?1 AND events.deleted_at IS NULL ORDER BY events.starts_at LIMIT 1", id)?
-    .Some(TodoDetail {
-        todo_id: todo_id.clone()
-        title: row.text(0)
-        notes: row.text(1)
-        due_on: row.optional_text(2)
-        due_label: facts.due_label
-        is_overdue: facts.is_overdue
-        remind_at: facts.remind_at
-        remind_label: facts.remind_label
-        remind_choices: now.remind_choices(facts.due_on ?? now.today())
-        list_id: row.optional_text(3)
-        list_name: row.text(4)
-        colour: facts.colour
-        steps_done: [s.is_done for s in steps if s.is_done].len()
-        steps
-        source_email: match from_message_id { .Some(message_id) => read_source_email(db, message_id, now)?, .None => .None }
-        blocked_time: match blocked {
-            .Some(event) => .Some(LinkedEvent { event_id: event.text(0), label: now.day_and_time_label(event.int(1)), colour: event.text(2) })
-            .None => .None
-        }
-        is_done: facts.is_done
-        created_label: "$made ${now.short_time_label(row.int(6))}"
-        note: facts.note
-        imported: facts.imported
-    })
-}
-
-/// The morning, afternoon and evening of a day.
-priv fn Now.remind_choices(now: Now, day: std.time.Date) -> Vec<TimeChoice> {
-    let choices: Vec<TimeChoice> = []
-    for (name, hour) in [("Morning", 9i64), ("Afternoon", 13i64), ("Evening", 18i64)] {
-        let clock = ClockTime { hour, minute: 0 }
-        choices.push(TimeChoice { name: name.clone(), detail: clock.text(), at: now.at(day, clock) })
-    }
-    choices
-}
-
-/// Adds the typed to-do; a list the words name that doesn't exist yet is made. Returns the to-do's id.
-pub fn add_todo(db: native.Database, new: NewTodo, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
-    let typed = read_typed_todo(db, new.typed, now)?
-    let list_id = new.list_id.clone()
-    if typed.list_is_new {
-        list_id = .Some(add_todo_list(db, typed.list_name, .None)?)
-    } else if typed.list_name != "" {
-        list_id = .Some(db.text("SELECT id FROM todo_lists WHERE name = ?1", [.Text(typed.list_name.clone())])?)
-    }
-    let due_on = if typed.due_on.is_some() { typed.due_on.clone() } else { new.due_on.clone() }
-    let id = Ids.next()
-    db.run("INSERT INTO todos (id, title, due_on, list_id, from_message_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        [.Text(id.clone()), .Text(typed.title), native.Value.from_text(due_on), native.Value.from_text(list_id), native.Value.from_text(new.from_message_id), .Int(now.unix)])?
-    id
-}
-
-/// Finds a day ("today", "fri", "next week") and a "#list" in the words. A list may be named by its first letters.
-pub fn read_typed_todo(db: native.Database, typed: str, now: Now) -> TypedTodo needs { native.Sqlite } fails { native.SqlError } {
-    let (without_day, due_on) = take_typed_day(typed, now)
-    let words = mailmessage.words(without_day)
-    let list_name = ""
-    let list_is_new = false
-    if words.find_index({ word => word.len() > 1 && word.starts_with("#") }) is .Some(at) {
-        let typed_name = words[at][1..].clone()
-        words.remove(at) ?? ""
-        let known = [list.name.clone() for list in read_todo_lists(db)? if list.name.lower().starts_with(typed_name.lower())]
-        list_is_new = known.is_empty()
-        list_name = if list_is_new { capitalized(typed_name) } else { known[0].clone() }
-    }
-    TypedTodo {
-        title: std.text.join(words, " ")
-        due_on: match due_on { .Some(day) => .Some("$day"), .None => .None }
-        due_label: match due_on { .Some(day) => day_label(day, now.today()), .None => "" }
-        list_name
-        list_is_new
-    }
-}
-
-/// Adds a reminder: a to-do with a time, due on that time's day. Returns its id.
-pub fn add_todo_with_time(db: native.Database, title: str, remind_at: i64, from_message_id: Option<str>, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
-    let id = Ids.next()
-    db.run("INSERT INTO todos (id, title, due_on, remind_at, from_message_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", [
-        .Text(id.clone()), .Text(mailmessage.trimmed(title)), .Text("${now.day_of(remind_at)}"), .Int(remind_at), native.Value.from_text(from_message_id), .Int(now.unix)
-    ])?
-    id
-}
-
-/// Replying ticks off the open to-dos made from the conversation the reply is in. The to-dos of a note's lines stay: the
-/// note's lines say when they are done. So do linked issues: they are done when they are closed in their own app.
-fn tick_off_todos_for_reply(db: native.Database, reply_message_id: str, now: Now) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("UPDATE todos SET done_at = ?2
-         WHERE done_at IS NULL AND note_id IS NULL AND connection_id IS NULL AND from_message_id IN (
-             SELECT id FROM messages WHERE conversation_id =
-                 (SELECT conversation_id FROM messages WHERE id = ?1))", [.Text(reply_message_id.clone()), .Int(now.unix)])?
-}
-
-/// Ties an imported issue to an email, or unties it. An issue is tied to one email at most.
-pub fn link_issue_to_email(db: native.Database, todo_id: str, message_id: Option<str>) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("UPDATE todos SET from_message_id = ?2 WHERE id = ?1 AND connection_id IS NOT NULL", [.Text(todo_id.clone()), native.Value.from_text(message_id)])?
-}
-
-pub fn save_todo(db: native.Database, todo_id: str, changes: TodoChanges) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("UPDATE todos SET title = ?2, notes = ?3, due_on = ?4, remind_at = ?5, list_id = ?6 WHERE id = ?1", [
-        .Text(todo_id.clone()), .Text(mailmessage.trimmed(changes.title)), .Text(changes.notes.clone()), native.Value.from_text(changes.due_on)
-        native.Value.from_time(changes.remind_at), native.Value.from_text(changes.list_id)
-    ])?
-}
-
-pub fn add_step(db: native.Database, todo_id: str, title: str) needs { native.Sqlite, Ids } fails { native.SqlError } {
-    db.run("INSERT INTO todo_steps (id, todo_id, title, position)
-         VALUES (?1, ?2, ?3, (SELECT coalesce(max(position), 0) + 1 FROM todo_steps WHERE todo_id = ?2))",
-        [.Text(Ids.next()), .Text(todo_id.clone()), .Text(mailmessage.trimmed(title))])?
-}
-
-pub fn set_step_done(db: native.Database, step_id: str, is_done: bool) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("UPDATE todo_steps SET is_done = ?2 WHERE id = ?1", [.Text(step_id.clone()), native.Value.from_bool(is_done)])?
-}
-
-pub fn remove_step(db: native.Database, step_id: str) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("DELETE FROM todo_steps WHERE id = ?1", [.Text(step_id.clone())])?
-}
-
-/// Without a colour the list gets the next unused one. Returns its id.
-pub fn add_todo_list(db: native.Database, name: str, colour: Option<str>) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
-    let id = Ids.next()
-    let chosen = match colour { .Some(c) => c.clone(), .None => unused_colour(db, "todo_lists")? }
-    db.run("INSERT INTO todo_lists (id, name, colour, created_at) VALUES (?1, ?2, ?3, unixepoch())",
-        [.Text(id.clone()), .Text(mailmessage.trimmed(name)), .Text(chosen)])?
-    id
-}
-
-/// Its to-dos stay, without a list.
-pub fn remove_todo_list(db: native.Database, list_id: str) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("DELETE FROM todo_lists WHERE id = ?1", [.Text(list_id.clone())])?
 }

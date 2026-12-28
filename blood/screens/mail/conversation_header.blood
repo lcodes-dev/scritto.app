@@ -1,0 +1,92 @@
+/// The bar above an open conversation: where it goes back to, its actions and menus, and the find field.
+namespace screens
+
+// The bar at the top.
+
+/// A page's name on what goes back to it, or `otherwise`.
+fn page_name(page: Page, otherwise: str = "Back") -> str {
+    match page {
+        .Today => "Overview"
+        .NewSenders => "New senders"
+        .Inbox => "Inbox"
+        .Later => "Later"
+        .Todo => "To-do"
+        .Calendar => "Calendar"
+        .Notes => "Notes"
+        .Settings => "Settings"
+        .Connections => "Connections"
+        .ClaudeCodeAndCodex => "Claude Code and Codex"
+        _ => otherwise.clone()
+    }
+}
+
+fn conversation_header(mut v: ui.View<Msg>, s: State, open: Conversation) {
+    let look = s.look
+    let screen = open.data.screen
+    v.stack("header", ui.Box { h: .Fixed { pt: 55.0 } }) { mut v =>
+        v.row("bar", ui.Box { h: .Fill, align: .Center, gap: if look.colors.is_git { 6.0 } else { 2.0 }, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+            let (label, name, does): (str, str, Msg) = if s.previous_place() is .Some(place) { ("Back to ${place.name}", "", .GoToPreviousPlace) } else { (page_name(s.page), "Back to the list", .InConversation(.Close)) }
+            button(mut v, look, "back", label, ButtonParts { look: look.colors.beside(), icon: "back", name, hides_label: is_narrow(v.width()), is_on_page: true }, does.clone())
+            toolbar_divider(mut v, look, "divider")
+            v.spacer("before find", .Fixed { pt: 8.0 }, .Fixed { pt: 1.0 })
+            find_field(mut v, s, open)
+            push_apart(mut v, "middle")
+            if s.page == .Later { header_button(mut v, look, "Bring back", "inbox", "", .InConversation(.BringBack)) } else if screen.is_in_inbox {
+                header_button(mut v, look, "Done", "done", "E", .Act(.ArchiveConversation(screen.conversation_id.clone())))
+                menu_button(mut v, s, "Later", "later", .Later)
+            }
+            menu_button(mut v, s, "Add", "add", .Add)
+            menu_button(mut v, s, "More", "more", .More)
+        }
+        let room = page_width(mut v)
+        if s.menu == .Later { later_menu(mut v, s, open, room - 284.0) }
+        if is_adding(s.menu) { add_menu(mut v, s, open, room - 304.0) }
+        if s.menu == .More { more_menu(mut v, look, screen, room - 216.0) }
+    }
+}
+
+fn header_button(mut v: ui.View<Msg>, look: Look, label: str, name: str, key: str, move msg: Msg) {
+    button(mut v, look, label, label, ButtonParts { look: look.colors.beside(), icon: name.clone(), hides_label: is_narrow(v.width()), is_on_page: true, key: key.clone() }, move msg)
+}
+
+/// A button that opens a menu, and stays pressed while it is open.
+fn menu_button(mut v: ui.View<Msg>, s: State, label: str, name: str, menu: Menu) {
+    let is_open = s.menu == menu || (menu == .Add && is_adding(s.menu))
+    button(mut v, s.look, label, label, ButtonParts { look: s.look.colors.beside(), icon: name.clone(), hides_label: menu == .More || is_narrow(v.width()), is_on_page: true, is_open }, .OpenMenu(if is_open { .None } else { menu }))
+}
+
+/// What is used less: reply to everyone, forward, unread and trash.
+fn more_menu(mut v: ui.View<Msg>, look: Look, screen: core.ConversationScreen, across: f32) {
+    let message_id = screen.shown_message.message_id
+    menu(mut v, look, "more", MenuPlace { width: 200.0, down: 46.0, across }) { mut v =>
+        menu_row(mut v, look, "Reply to everyone", "", .InConversation(.Reply { message_id: message_id.clone(), to_everyone: true }))
+        menu_row(mut v, look, "Forward", "", .InConversation(.Forward(message_id.clone())))
+        menu_row(mut v, look, "Mark as unread", "", .InConversation(.MarkUnread))
+        menu_row(mut v, look, "Move to Trash", "", .Act(.MoveToTrash(screen.conversation_id.clone())))
+    }
+}
+
+/// Words to find in the conversation, and typed filters that become tags. Emails that don't match are dimmed.
+fn find_field(mut v: ui.View<Msg>, s: State, open: Conversation) {
+    let look = s.look
+    let c = look.colors
+    v.stack("find", ui.Box { h: .Fixed { pt: 34.0 }, min_w: 160.0, max_w: 520.0 }) { mut v =>
+        let style = search_box_style(mut v, s)
+        v.row("box", ui.Box { h: .Fill, align: .Center, gap: 6.0, pad: ui.Insets { left: 11.0, right: 7.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+            icon(mut v, look, "icon", "search", 14.0, c.muted_foreground)
+            search_input(mut v, s, open.find, "Find in this conversation… try has:attachment")
+            if open.find.words() != "" || open.find.tags.len() > 0 {
+                let total = open.data.screen.messages.len()
+                words(mut v, "count", "${total - open.data.dimmed.len()} of $total", Ink { size: 12.5, color: c.faint })
+                clear_button(mut v, look, "Clear the find")
+            }
+        }
+        suggestions_menu(mut v, s, open.find, 400.0, 40.0, "")
+    }
+}
+
+// What happens.
+
+fn toggle(mut ids: Vec<str>, id: str) {
+    if (ids.any { one => one == id }) { ids.retain { one => one != id } } else { ids.push(id.clone()) }
+}

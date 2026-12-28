@@ -22,7 +22,7 @@ export default [
   code: [
     ['core/today.blood', 'fn read_today_screen(', 'The whole page as one value.'],
     ['core/today.blood', 'fn read_mail_that_needs_you(', 'What counts as needing a reply.'],
-    ['screens/overview.blood', 'fn up_next(', 'How the list is drawn.'],
+    ['screens/up_next.blood', 'fn up_next(', 'How the list is drawn.'],
   ],
 },
 {
@@ -76,7 +76,7 @@ export default [
   code: [
     ['core/text/typed_dates.blood', 'fn read_typed_when(', 'Day first, then time.'],
     ['core/text/typed_dates.blood', 'const TODAY_WORDS', 'The words in all languages follow from here.', 12],
-    ['core/todos/todos.blood', 'fn read_typed_todo(', 'Adds the list.'],
+    ['core/todos/todo_changes.blood', 'fn read_typed_todo(', 'Adds the list.'],
   ],
 },
 {

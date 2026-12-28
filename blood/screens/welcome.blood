@@ -90,7 +90,7 @@ fn first_title(mut v: ui.View<Msg>, c: Palette, title: str) {
 }
 
 /// "3 days left".
-fn days_left(days: i64) -> str { "${counted(days.to_u64(), "day")} left" }
+fn days_left(days: i64) -> str { "${core.counted(days, "day")} left" }
 
 /// How long the trial still lasts, and the key that ends it.
 fn trial_licence(mut v: ui.View<Msg>, s: State, top: f32) {

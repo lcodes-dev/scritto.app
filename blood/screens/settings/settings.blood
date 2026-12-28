@@ -175,8 +175,8 @@ fn blocked_summary(blocked: [str]) -> str {
     let domains: u64 = 0
     for address in blocked { if address.starts_with("@") { domains += 1 } }
     let parts: Vec<str> = []
-    if domains > 0 { parts.push(counted(domains, "domain")) }
-    if blocked.len() > domains { parts.push(counted(blocked.len() - domains, "sender")) }
+    if domains > 0 { parts.push(core.counted(domains.to_i64(), "domain")) }
+    if blocked.len() > domains { parts.push(core.counted((blocked.len() - domains).to_i64(), "sender")) }
     if parts.is_empty() { "None" } else { std.text.join(parts, ", ") }
 }
 
@@ -216,7 +216,7 @@ fn settings(mut v: ui.View<Msg>, s: State) {
             switch_row(mut v, c, p.switch_named("notifications"), true)
             notification_test_row(mut v, look, p.notification_test)
             page_row(mut v, look, "Sender addresses and signatures", "The addresses you write from, each with its own signature", "", .SenderAddresses)
-            page_row(mut v, look, "Rules", "", counted(p.screen.rule_count.to_u64(), "rule"), .Rules)
+            page_row(mut v, look, "Rules", "", core.counted(p.screen.rule_count, "rule"), .Rules)
         }
         labelled_card(mut v, look, FrameTitle { title: "New senders" }, "new senders", CARD_RADIUS) { mut v =>
             switch_row(mut v, c, p.switch_named("hold_new_senders"), true)

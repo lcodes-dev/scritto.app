@@ -106,7 +106,7 @@ priv fn read_app_row(db: native.Database, name: str, tool: str, now: Now) -> AiA
     let used = db.first("SELECT max(last_used_at) FROM ai_apps WHERE lower(name) LIKE ?1", [.Text("%$tool%")])?
     let last_used_at: Option<i64> = match used { .Some(row) => row.optional_int(0), .None => .None }
     let actions_today = db.int("SELECT count(*) FROM ai_activity WHERE app_name = ?1 AND happened_at >= ?2", [.Text(name.clone()), .Int(now.days_ago(0))])?
-    let actions = if actions_today == 0 { "" } else { " · ${counted(actions_today, "action", "actions")} today" }
+    let actions = if actions_today == 0 { "" } else { " · ${counted(actions_today, "action")} today" }
     let bridge = mcp_bridge_path()
     AiAppRow {
         name: name.clone()

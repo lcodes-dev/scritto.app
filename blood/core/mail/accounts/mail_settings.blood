@@ -1,5 +1,4 @@
-/// Finds the servers of an email address, as other mail apps do, and adds accounts that sign in with a password.
-/// From go/core/mail_settings.go and go/core/scritto_sync.go.
+/// Finds the servers of an email address, as other mail apps do. From go/core/mail_settings.go.
 namespace core
 
 /// Where an IMAP and SMTP account's mail is, as found for its address.
@@ -203,91 +202,4 @@ priv fn settings_of_servers(incoming: [AutoconfigServer], outgoing: [AutoconfigS
 priv fn first_server(servers: [AutoconfigServer], fits: AutoconfigServer -> bool) -> Option<AutoconfigServer> {
     for server in servers { if server.host != "" && fits(server) { return .Some(server.clone()) } }
     .None
-}
-
-/// What went wrong with signing in to each server; "" where it worked.
-@derive(Eq, Show)
-pub struct MailServerProblems { pub imap: str, pub smtp: str }
-
-/// Checks the password with the server, then adds the account and returns its id; the loops start syncing it. For "imap"
-/// both servers are checked. An account that is here already, archived or not, gets the new password. The calendar that comes
-/// with an iCloud account is added with `add_calendar_account`.
-pub fn add_password_account(db: native.Database, new_account: NewPasswordAccount) -> str needs { MailServers, native.Sqlite, Ids, News, http.Call, std.tasks.Tasks }
-    fails { native.SqlError, Problem, MailServerProblems }
-{
-    let server = mail_server_for(new_account)?
-    let password = password_for(server.provider, new_account.password)?
-    if server.provider == "imap" { check_both_servers(server, password)? } else { check_password(server, password)? }
-    if find_account(db, server.email_address, server.provider)? is .Some(known) {
-        keep_new_password(db, known, password)?
-        return known
-    }
-    let account = insert_account(db, server)?
-    Secrets.save(account, password)?
-    News.announce_by_person()
-    account
-}
-
-/// Checks the new password with the server, keeps it and syncs the account again.
-pub fn sign_in_again_with_password(db: native.Database, account: str, password: str) needs { MailServers, native.Sqlite, News, http.Call } fails { native.SqlError, Problem } {
-    let server = read_mail_server(db, account)?
-    let new_password = password_for(server.provider, password)?
-    check_password(server, new_password)?
-    keep_new_password(db, account, new_password)?
-}
-
-priv fn keep_new_password(db: native.Database, account: str, password: str) needs { native.Sqlite, Secrets, News } fails { native.SqlError, Problem } {
-    Secrets.save(account, password)?
-    bring_back_account(db, account)?
-    News.announce_by_person()
-}
-
-priv fn check_password(server: MailServer, password: str) needs { MailServers, http.Call } fails { Problem } {
-    if server.jmap_session_address == "" {
-        let problem = imap_problem_with(server, password)
-        if problem != "" { fail Problem { text: problem } }
-        return
-    }
-    try { let _ = connect_to_jmap(server.jmap_session_address, password)? } catch { Problem { text } | ServerTrouble { text } => fail Problem { text } }
-}
-
-priv fn check_both_servers(server: MailServer, password: str) needs { MailServers, std.tasks.Tasks } fails { MailServerProblems } {
-    let (imap_problem, smtp_problem) = all { imap_problem_with(server, password), smtp_problem_with(server, password) }
-    if imap_problem == "" && smtp_problem == "" { return }
-    let imap = if imap_problem == "" { "" } else { "Getting mail from ${server.imap_host} didn't work: $imap_problem" }
-    let smtp = if smtp_problem == "" { "" } else { "Sending through ${server.smtp_host} didn't work: $smtp_problem" }
-    fail MailServerProblems { imap, smtp }
-}
-
-/// Signs in and out. Returns "" when that works.
-priv fn imap_problem_with(server: MailServer, password: str) -> str needs { MailServers } {
-    let host = server.imap_host
-    let port = server.imap_port.to_u16()
-    try {
-        let client = imap.connect(host, port)?
-        errdefer client.close()
-        client.login(server.imap_name(), password)?
-        client.logout()
-        ""
-    } catch {
-        imap.Error.Refused { status, text } => "The server didn't accept the sign-in: $status $text"
-        imap.Error.NoStartTls => imap.Error.NoStartTls.explained(host, port)
-        imap.Error.Unreadable => imap.Error.Unreadable.explained(host, port)
-        e => e.explained(host, port)
-    }
-}
-
-priv fn smtp_problem_with(server: MailServer, password: str) -> str needs { MailServers } {
-    let host = server.smtp_host
-    let port = server.smtp_port.to_u16()
-    try {
-        smtp.sign_in(host, port, server.sign_in_name, .Password { text: password.clone() })?.quit()
-        ""
-    } catch {
-        smtp.Error.Refused { code, text } => "The server didn't accept the sign-in: $code $text"
-        smtp.Error.NoStartTls => smtp.Error.NoStartTls.explained(host, port)
-        smtp.Error.BadAddress { address } => smtp.Error.BadAddress { address }.explained(host, port)
-        smtp.Error.Unreadable => smtp.Error.Unreadable.explained(host, port)
-        e => e.explained(host, port)
-    }
 }

@@ -1,0 +1,64 @@
+/// Fields to write in, of one line and of more.
+namespace screens
+
+/// The field for `menu_text`, in a box. `keys` says what its keys do.
+@inline
+fn boxed_field(mut v: ui.View<Msg>, s: State, key: str, hint: str, border: ui.Color, pad: ui.Insets, keys: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { pad }) { mut v => field_box(mut v, s.look, "field", hint, s.menu_text, 13.0, .Fill, border, .Menu) { mut v => keys(mut v) } }
+}
+
+/// A line to write on, in a box of the page's color.
+@inline
+fn field_box(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, size: f32, w: ui.Sizing, border: ui.Color, name: FieldName, keys: (mut ui.View<Msg>) -> ()) {
+    let style = bordered(mut v, look.colors.background, border, look.colors.corner(RADIUS))
+    v.row(key, ui.Box { w, h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
+        field_input(mut v, look, "typed", hint, field, FieldLook { size, height: 28.0 }, name)
+        keys(mut v)
+    }
+}
+
+@derive(Copy)
+struct FieldLook { size: f32, height: f32, face: u8 = REGULAR }
+
+/// Text to write in. `hint` shows while it is empty.
+fn field_input(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, looks: FieldLook, name: FieldName) {
+    let c = look.colors
+    let style = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(if field.value == "" { c.faint } else { c.foreground })
+        caret_ink: .Some(c.foreground), font: ui.Font.sized(looks.size, looks.face), pad: ui.Insets.zero()
+    })
+    v.text_field(key, hint, field, ui.FieldSpec { h: .Fixed { pt: looks.height }, style }) { move change => .Typed(name, move change) }
+}
+
+/// Text of one look to write on more than one line.
+fn plain_text(c: Palette, under: ui.Color, text: str, size: f32, line: f32, face: u8) -> richtextview.Field {
+    let editor = richtext.Editor.new([richtext.Paragraph { runs: runs_with_links(part) } for part in text.split("\n")])
+    editor.markdown = false
+    let look = text_look(c, under, richtext.Sizes.of(size, size * line), false)
+    look.faces = richtextview.Faces { text: [face; 8], code: face }
+    look.underlines_links = false
+    let field = richtextview.Field.new(move editor, look, 0.0)
+    field.is_plain = true
+    field
+}
+
+/// A line of plain text, in which web addresses are links.
+fn runs_with_links(text: str) -> Vec<richtext.Run> {
+    let runs: Vec<richtext.Run> = []
+    let at: u64 = 0
+    for found in emailpage.addresses_in(text) {
+        if found.start > at { runs.push(richtext.Run { text: text[at..found.start].clone() }) }
+        let address = text[found.start..found.end].clone()
+        runs.push(richtext.Run { text: address.clone(), marks: richtext.Marks { link: if address.contains("://") { address } else { "https://$address" } } })
+        at = found.end
+    }
+    if at < text.len() { runs.push(richtext.Run { text: text[at..text.len()].clone() }) }
+    runs
+}
+
+/// A text to write in a box that shows where it is while the pointer is over it or it has the keyboard.
+fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: richtextview.Act -> Msg) {
+    let base = row_style(c.control, c.hover, c.corner(6.0))
+    let style = v.style(if text.is_focused { ui.Style { bg: .Some(c.background), hover_bg: .Some(c.background), ..base } } else { base })
+    v.row(key, ui.Box { w: .Hug, pad, style }) { mut v => text.draw(mut v, "text", pane, send) }
+}

@@ -28,8 +28,8 @@ pub fn capitalized(text: str) -> str {
     "${first.upper()}${text[first.len()..]}"
 }
 
-/// "1 commit", "3 commits"
-fn counted(count: i64, one: str, many: str) -> str { "$count ${if count == 1 { one } else { many }}" }
+/// "1 commit", "3 commits".
+pub fn counted(count: i64, one: str) -> str { if count == 1 { "1 $one" } else { "$count ${one}s" } }
 
 /// "kiko-shop" of "studio/kiko-shop"
 fn after_last_slash(text: str) -> str { try { std.text.rsplit_once(text, "/")?.after } catch { NotFound { .. } => text.clone() } }

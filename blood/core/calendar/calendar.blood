@@ -1,4 +1,4 @@
-/// The Calendar page, and the coming events of Today. Events of calendars on a server are changed here first and marked for
+/// The Calendar page. Events of calendars on a server are changed here first and marked for
 /// upload; the calendar sync sends them. From go/core/calendar.go.
 namespace core
 
@@ -91,65 +91,6 @@ pub struct DayTodo { pub todo_id: str, pub title: str, pub colour: str }
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
 pub struct DayReminder { pub todo_id: str, pub title: str, pub time_label: str, pub minute: i64, pub conversation_id: Option<str> }
-
-@derive(std.Json)
-@std.Json(rename_all: "camelCase")
-pub struct CalendarChoice {
-    pub calendar_id: str
-    pub name: str
-    /// The account it comes from, or "On this computer".
-    pub detail: str
-    pub colour: str
-    pub is_shown: bool
-    pub is_read_only: bool
-    pub is_on_this_computer: bool
-}
-
-@derive(std.Json)
-@std.Json(rename_all: "camelCase")
-pub struct CalendarAccountRow { pub calendar_account_id: str, pub user_name: str, pub sync_problem: Option<str> }
-
-/// `provider` is "gmail" or "icloud".
-@derive(std.Json)
-@std.Json(rename_all: "camelCase")
-pub struct CalendarOffer { pub account_id: str, pub email_address: str, pub provider: str }
-
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct ComingUpEvent {
-    /// Empty for an invitation found in mail.
-    pub event_id: str = ""
-    /// An invitation found in mail, which Add puts in the calendar.
-    pub invitation_id: Option<str> = .None
-    /// "15:00" or "All day".
-    pub time_label: str
-    /// "Today", "Tomorrow", "Saturday 5 December".
-    pub day_heading: str
-    pub title: str
-    pub detail: str
-    pub colour: str
-    /// Joins its online meeting, of `meeting_service`: "Zoom", "Microsoft Teams" and so on.
-    pub join_address: Option<str> = .None
-    pub meeting_service: str = ""
-    pub is_starting: bool = false
-}
-
-/// One time an event happens.
-struct Occurrence {
-    event_id: str
-    title: str
-    location: str
-    notes: str
-    colour: str
-    span: Span
-    repeats: bool
-    is_from_email: bool
-    alert_minutes_before: Option<i64>
-}
-
-/// When an event is. All-day events have midnight UTC of their first day, and of the day after their last one.
-@derive(Copy, Eq, Show)
-struct Span { starts_at: i64, ends_at: i64, is_all_day: bool }
 
 pub fn read_calendar_screen(db: native.Database, span: CalendarSpan, chosen_day: str, now: Now) -> CalendarScreen
     needs { native.Sqlite, std.sys.Fs } fails { native.SqlError }
@@ -271,8 +212,6 @@ priv fn OnDays.calendar_day(all: OnDays, day: std.time.Date, view: CalendarView,
 
 priv fn minutes_between(earlier: i64, later: i64) -> i64 { (later - earlier) / 60 }
 
-priv fn Occurrence.meeting(item: Occurrence) -> Option<Meeting> { find_meeting([item.location.clone(), item.notes.clone()]) }
-
 priv fn Occurrence.shown(item: Occurrence, top_minute: i64, bottom_minute: i64, now: Now) -> ShownEvent {
     ShownEvent {
         event_id: item.event_id.clone()
@@ -290,14 +229,6 @@ priv fn Occurrence.shown(item: Occurrence, top_minute: i64, bottom_minute: i64, 
         is_starting: item.span.is_starting(now)
     }
 }
-
-/// "15:00–15:45" or "All day".
-fn Span.label(span: Span, now: Now) -> str {
-    if span.is_all_day { "All day" } else { "${now.time_label(span.starts_at)}–${now.time_label(span.ends_at)}" }
-}
-
-/// Starts within 15 minutes or is on now, the time Join stands out.
-fn Span.is_starting(span: Span, now: Now) -> bool { !span.is_all_day && now.unix >= span.starts_at - 15 * 60 && now.unix < span.ends_at }
 
 /// Events that overlap share the day's width: each gets the first free column of its group of overlapping events.
 priv fn put_overlapping_events_side_by_side(mut events: Vec<ShownEvent>) {
@@ -322,48 +253,6 @@ priv fn put_overlapping_events_side_by_side(mut events: Vec<ShownEvent>) {
 }
 
 priv fn set_lane_count(mut events: Vec<ShownEvent>, first: u64, end: u64, count: u64) { for i in first..end { events[i].lane_count = count } }
-
-/// Every time an event of a shown calendar happens between two moments.
-fn read_occurrences(db: native.Database, from: i64, until: i64, now: Now) -> Vec<Occurrence> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
-    let rows = db.rows("SELECT events.id, events.title, events.location, events.notes, calendars.colour, events.starts_at, events.ends_at,
-                events.is_all_day, events.from_message_id IS NOT NULL, events.alert_minutes_before, events.time_zone, events.repeat_rule,
-                events.skipped_starts
-         FROM events JOIN calendars ON calendars.id = events.calendar_id
-         WHERE calendars.is_shown AND events.deleted_at IS NULL AND events.starts_at < ?2
-           AND (events.ends_at > ?1 OR events.repeat_rule != '' AND coalesce(events.repeats_until, ?1) >= ?1
-                OR events.starts_at >= ?1)
-         ORDER BY events.starts_at", [.Int(from), .Int(until)])?
-    let found: Vec<Occurrence> = []
-    for row in rows {
-        let event = Occurrence {
-            event_id: row.text(0)
-            title: row.text(1)
-            location: row.text(2)
-            notes: row.text(3)
-            colour: row.text(4)
-            span: Span { starts_at: row.int(5), ends_at: row.int(6), is_all_day: row.bool(7) }
-            repeats: false
-            is_from_email: row.bool(8)
-            alert_minutes_before: row.optional_int(9)
-        }
-        let rule = row.text(11)
-        if rule == "" { found.push(event); continue }
-        let zone_name = row.text(10)
-        let repeating = RepeatingEvent {
-            starts_at: event.span.starts_at
-            is_all_day: event.span.is_all_day
-            zone: if zone_name == "" { now.zone.clone() } else { Zone.find(zone_name) ?? now.zone.clone() }
-            rule
-            skipped_starts: [std.num.parse_i64(word) ?? 0 for word in mailmessage.words(row.text(12))]
-        }
-        let length = event.span.ends_at - event.span.starts_at
-        for start in repeating.starts_between(from - std.num.max(length, 0), until) {
-            found.push(Occurrence { span: Span { starts_at: start, ends_at: start + length, ..event.span }, repeats: true, ..event.clone() })
-        }
-    }
-    found.sort_by { a, b => a.span.starts_at.cmp(b.span.starts_at) }
-    found
-}
 
 /// Open to-dos without a time, each with its day.
 priv fn read_todos_with_a_day(db: native.Database) -> Vec<(str, DayTodo)> needs { native.Sqlite } fails { native.SqlError } {
@@ -394,100 +283,4 @@ priv fn OpenReminder.shown(r: OpenReminder, now: Now) -> DayReminder {
         minute: clock.seconds() / 60
         conversation_id: r.conversation_id.clone()
     }
-}
-
-fn read_calendar_choices(db: native.Database) -> Vec<CalendarChoice> needs { native.Sqlite } fails { native.SqlError } {
-    db.all("SELECT calendars.id, calendars.name, coalesce(calendar_accounts.user_name, 'On this computer'), calendars.colour,
-                calendars.is_shown, calendars.is_read_only, calendars.calendar_account_id IS NULL
-         FROM calendars LEFT JOIN calendar_accounts ON calendar_accounts.id = calendars.calendar_account_id
-         ORDER BY calendars.is_read_only, calendars.created_at, calendars.name", []) { row =>
-        CalendarChoice {
-            calendar_id: row.text(0)
-            name: row.text(1)
-            detail: row.text(2)
-            colour: row.text(3)
-            is_shown: row.bool(4)
-            is_read_only: row.bool(5)
-            is_on_this_computer: row.bool(6)
-        }
-    }?
-}
-
-/// Gmail and iCloud accounts whose calendar isn't in Scritto, unless the person said no.
-fn read_calendar_offers(db: native.Database) -> Vec<CalendarOffer> needs { native.Sqlite } fails { native.SqlError } {
-    db.all("SELECT id, email_address, provider FROM accounts
-         WHERE archived_at IS NULL AND provider IN ('gmail', 'icloud')
-           AND NOT EXISTS (SELECT 1 FROM settings WHERE settings.name = 'no_calendar_offer_' || accounts.id)
-           AND NOT EXISTS (SELECT 1 FROM calendar_accounts WHERE
-                 (calendar_accounts.provider = 'google' AND accounts.provider = 'gmail' AND calendar_accounts.user_name = accounts.email_address COLLATE NOCASE)
-              OR (calendar_accounts.provider = 'icloud' AND accounts.provider = 'icloud'
-                  AND calendar_accounts.user_name IN (accounts.sign_in_name, accounts.email_address) COLLATE NOCASE))
-         ORDER BY created_at", []) { row => CalendarOffer { account_id: row.text(0), email_address: row.text(1), provider: row.text(2) } }?
-}
-
-fn read_calendar_accounts(db: native.Database) -> Vec<CalendarAccountRow> needs { native.Sqlite } fails { native.SqlError } {
-    db.all("SELECT id, user_name, sync_problem FROM calendar_accounts ORDER BY created_at", []) { row =>
-        CalendarAccountRow { calendar_account_id: row.text(0), user_name: row.text(1), sync_problem: row.optional_text(2) }
-    }?
-}
-
-/// The next few events from now on, for Today, with the invitations found in mail that no calendar has yet.
-fn read_coming_up(db: native.Database, now: Now, most: u64) -> Vec<ComingUpEvent> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
-    let from = now.zone.day_start(now.today())
-    let until = now.unix + 14 * DAY
-    let coming: Vec<(i64, ComingUpEvent)> = []
-    for item in read_occurrences(db, from, until, now)? {
-        if item.span.has_ended(now) { continue }
-        let row = item.span.coming_up(item.title, [item.location.clone(), if item.is_from_email { "from an email" } else { "" }], item.colour, now)
-        row.event_id = item.event_id.clone()
-        row.is_starting = item.span.is_starting(now)
-        if item.meeting() is .Some(meeting) {
-            row.join_address = .Some(meeting.address)
-            row.meeting_service = meeting.service
-        }
-        coming.push((item.span.starts_at, row))
-    }
-    for invitation in read_offered_invitations(db, from, until)? {
-        if invitation.span.has_ended(now) { continue }
-        let row = invitation.span.coming_up(invitation.title, [invitation.location.clone(), "Found in an email from ${invitation.sender_name}"], INVITATION_COLOUR, now)
-        row.invitation_id = .Some(invitation.id.clone())
-        coming.push((invitation.span.starts_at, row))
-    }
-    coming.sort_by { a, b => a.0.cmp(b.0) }
-    coming.truncate(most)
-    [row.clone() for (_, row) in coming]
-}
-
-priv fn Span.has_ended(span: Span, now: Now) -> bool {
-    if span.is_all_day { all_day_date(span.ends_at) <= now.today() } else { span.ends_at <= now.unix && span.starts_at < now.unix }
-}
-
-priv fn Span.coming_up(span: Span, title: str, details: [str], colour: str, now: Now) -> ComingUpEvent {
-    let today = now.today()
-    let day = if span.is_all_day { std.num.max(all_day_date(span.starts_at), today) } else { now.day_of(span.starts_at) }
-    ComingUpEvent {
-        time_label: if span.is_all_day { "All day" } else { now.time_label(span.starts_at) }
-        day_heading: day_heading(day, today)
-        title: title.clone()
-        detail: std.text.join([d.clone() for d in details if d != ""], " · ")
-        colour: colour.clone()
-    }
-}
-
-/// Without a colour it gets the next unused one. Returns the new calendar's id.
-pub fn add_calendar_on_this_computer(db: native.Database, name: str, colour: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
-    let id = Ids.next()
-    let chosen = if colour == "" { unused_colour(db, "calendars")? } else { colour.clone() }
-    db.run("INSERT INTO calendars (id, name, colour, created_at) VALUES (?1, ?2, ?3, unixepoch())",
-        [.Text(id.clone()), .Text(mailmessage.trimmed(name)), .Text(chosen)])?
-    id
-}
-
-pub fn show_calendar(db: native.Database, calendar_id: str, is_shown: bool) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("UPDATE calendars SET is_shown = ?2 WHERE id = ?1", [.Text(calendar_id.clone()), native.Value.from_bool(is_shown)])?
-}
-
-/// Only calendars on this computer are removed; the others go with their account.
-pub fn remove_calendar_on_this_computer(db: native.Database, calendar_id: str) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("DELETE FROM calendars WHERE id = ?1 AND calendar_account_id IS NULL", [.Text(calendar_id.clone())])?
 }

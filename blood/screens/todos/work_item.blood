@@ -242,10 +242,10 @@ fn changes_bar(mut v: ui.View<Msg>, look: Look, changes: core.PullRequestChanges
     v.row("changes", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0), style }) { mut v =>
         icon(mut v, look, "icon", "code", 15.0, c.muted_foreground)
         v.row("words", ui.Box {}) { mut v =>
-            words(mut v, "files", "${counted(changes.files.to_u64(), "file")} changed · ", ink)
+            words(mut v, "files", "${core.counted(changes.files, "file")} changed · ", ink)
             words(mut v, "added", "+${changes.added}", Ink { color: c.ok, ..ink })
             words(mut v, "removed", " −${changes.removed}", Ink { color: c.destructive, ..ink })
-            words(mut v, "comments", " · ${counted(changes.code_comments.to_u64(), "comment")} on the code", ink)
+            words(mut v, "comments", " · ${core.counted(changes.code_comments, "comment")} on the code", ink)
         }
         v.row("see", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
             words(mut v, "text", "See the changes on GitHub", Ink { size: 13.0, color: c.foreground, face: MEDIUM })

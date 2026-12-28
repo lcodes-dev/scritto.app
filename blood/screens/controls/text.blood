@@ -1,0 +1,170 @@
+/// Text in the window: its fonts, its sizes, and lines that end, wrap or are struck through.
+namespace screens
+
+/// The places of the fonts in the window. `Look.load_fonts` fills them.
+pub const REGULAR: u8 = 16
+pub const MEDIUM: u8 = 17
+pub const SEMIBOLD: u8 = 18
+pub const BOLD: u8 = 19
+pub const HEADING: u8 = 20
+/// The system's font with letters of one width.
+pub const MONO: u8 = 21
+pub const ITALIC: u8 = 22
+pub const MEDIUM_ITALIC: u8 = 23
+pub const SEMIBOLD_ITALIC: u8 = 24
+pub const BOLD_ITALIC: u8 = 25
+/// The names, times and counts that the Git theme prints. Only it has this one.
+pub const LABEL: u8 = 27
+/// Emoji, when the app comes with them.
+pub const EMOJI: u8 = 26
+
+/// The system's font for code. The Linux package brings its own, and emoji too.
+const LINUX_MONO: str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+const MAC_MONO: str = "/System/Library/Fonts/Menlo.ttc"
+
+/// Puts the theme's letters in the window when it has others. Returns whether the window has to be drawn again.
+fn Look.load_fonts(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let (family, heading, mono): (str, str, str) = match look.theme {
+        .Blood => ("OpenMono", "Anton-Stamped", "OpenMono-Regular")
+        .Git => ("GitSans", "GitMono-Title", "GitMono-Regular")
+        .Cutout => ("Figtree", "BricolageGrotesque-Title", "Figtree-Medium")
+        _ => ("Geist", "Newsreader-SemiBold", "DejaVuSansMono")
+    }
+    if look.fonts_shown == heading { return false }
+    look.fonts_shown = heading.clone()
+    for (face, file) in [
+        (REGULAR, "$family-Regular"), (MEDIUM, "$family-Medium"), (SEMIBOLD, "$family-SemiBold"), (BOLD, "$family-Bold"), (HEADING, heading)
+        (ITALIC, "$family-Italic"), (MEDIUM_ITALIC, "$family-MediumItalic"), (SEMIBOLD_ITALIC, "$family-SemiBoldItalic"), (BOLD_ITALIC, "$family-BoldItalic")
+    ] { let _ = sh.font(face, "${look.fonts}/$file.ttf", 0) }
+    if !sh.font(MONO, "${look.fonts}/$mono.ttf", 0) { let _ = sh.font(MONO, if std.os.macos() { MAC_MONO } else { LINUX_MONO }, 0) }
+    if look.colors.is_git { let _ = sh.font(LABEL, "${look.fonts}/GitMono-Label.ttf", 0) }
+    let _ = sh.font(EMOJI, "${look.fonts}/NotoColorEmoji.ttf", 0)
+    true
+}
+
+/// A text's size, color and font.
+@derive(Copy)
+struct Ink { size: f32, color: ui.Color, face: u8 = REGULAR, align: ui.TextAlign = .Left, hover: Option<ui.Color> = .None }
+
+/// How far above and below its baseline a font reaches, for each point of its size.
+fn reach(face: u8) -> (f32, f32) {
+    match face {
+        HEADING => (0.735, 0.265)
+        MONO | LABEL => (0.928, 0.236)
+        _ => (1.005, 0.295)
+    }
+}
+
+/// The height of a line: the Go app's text rounds both parts of it up.
+fn line_height(ink: Ink) -> f32 {
+    let (up, down) = reach(ink.face)
+    std.f32.ceil(up * ink.size) + std.f32.ceil(down * ink.size)
+}
+
+fn ink_style(mut v: ui.View<Msg>, ink: Ink) -> ui.StyleId {
+    v.style(ui.Style {
+        color: .Some(ink.color), hover_color: ink.hover, inherit_hover: ink.hover is .Some(_)
+        font: ui.Font.aligned(ink.size, ink.face, ink.align)
+    })
+}
+
+/// One line of text as wide as its words.
+fn words(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let style = ink_style(mut v, ink)
+    v.text_box(key, text, .Hug, .Fixed { pt: line_height(ink) }, style)
+}
+
+/// One line of text that takes the room left, and ends in "…" when it has too little.
+fn words_filling(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let style = ink_style(mut v, ink)
+    v.text_box(key, text, .Fill, .Fixed { pt: line_height(ink) }, style)
+}
+
+/// One line of text that is no wider than its words, and at most `most` points.
+fn words_up_to(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, most: f32) {
+    if v.measure_text(text, ui.Font.sized(ink.size, ink.face)) <= most { words(mut v, key, text, ink) } else {
+        v.row(key, ui.Box { w: .Fixed { pt: most } }) { mut v => words_filling(mut v, "text", text, ink) }
+    }
+}
+
+/// A long title is smaller, as is one in capitals, so it takes fewer lines.
+fn title_size(title: str, size: f32) -> f32 {
+    let length = title.char_count()
+    if title.upper() == title && title.lower() != title { length = length * 3 / 2 }
+    if length > 110 { size * 0.72 } else if length > 60 { size * 0.82 } else { size }
+}
+
+/// A page's or an item's big title, on as many lines as it needs in `width` points.
+fn big_title(mut v: ui.View<Msg>, key: str, c: Palette, title: str, size: f32, width: f32) {
+    let shown = title_size(title, size)
+    // Git prints only the app's own titles as a terminal does, and not what people write.
+    spaced_lines(mut v, key, title, Ink { size: shown, color: c.foreground, face: if c.is_git { BOLD } else { HEADING } }, shown * 1.25, width)
+    v.describe_heading()
+}
+
+/// The lines a text takes in `width` points. Words are measured one by one: `ui` measures new texts only after a frame,
+/// so one that depends on the last would take a frame for each word.
+fn lines_in(mut v: ui.View<Msg>, text: str, ink: Ink, width: f32) -> Vec<str> {
+    let font = ui.Font.sized(ink.size, ink.face)
+    let space = v.measure_text(" ", font)
+    let lines: Vec<str> = []
+    let line = ""
+    let used: f32 = 0.0
+    for word in text.split_whitespace() {
+        let more = v.measure_text(word, font)
+        if line == "" {
+            line = word.clone()
+            used = more
+        } else if used + space + more <= width {
+            line.push(" $word")
+            used += space + more
+        } else {
+            lines.push(move line)
+            line = word.clone()
+            used = more
+        }
+    }
+    lines.push(move line)
+    lines
+}
+
+/// Text with `height` points for each of its lines. `Font.line_height` of `ui` changes only how much room they get.
+fn spaced_lines(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, height: f32, width: f32) {
+    let lines = lines_in(mut v, text, ink, width)
+    let style = ink_style(mut v, ink)
+    v.col(key, ui.Box {}) { mut v =>
+        for i in 0..lines.len() { v.row_at("line", i, ui.Box { h: .Fixed { pt: height }, align: .Center }) { mut v => v.text_box("text", lines[i], .Fill, .Fixed { pt: line_height(ink) }, style) } }
+    }
+}
+
+/// Text on as many lines as it needs.
+fn paragraph(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let style = ink_style(mut v, ink)
+    v.text_box(key, text, .Fill, .Hug, style)
+}
+
+/// Text on at most `most` lines, cut off after them.
+fn lines_up_to(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, most: f32) {
+    let clipped = v.style(ui.Style { clip_children: true })
+    v.col(key, ui.Box { max_h: most * line_height(ink), style: clipped }) { mut v => paragraph(mut v, "text", text, ink) }
+}
+
+/// Text on one or two lines, `width` points wide, which ends in "…" when it has too little room.
+fn two_lines(mut v: ui.View<Msg>, key: str, text: str, ink: Ink, width: f32) {
+    let lines = lines_in(mut v, text, ink, width)
+    if lines.len() < 2 { return words_filling(mut v, key, text, ink) }
+    v.col(key, ui.Box {}) { mut v =>
+        words_filling(mut v, "first", lines[0], ink)
+        words_filling(mut v, "second", std.text.join([lines[i].clone() for i in 1..lines.len()], " "), ink)
+    }
+}
+
+/// One line of text with a line through it, for what is done.
+fn struck_words(mut v: ui.View<Msg>, key: str, text: str, ink: Ink) {
+    let width = v.measure_text(text, ui.Font.sized(ink.size, ink.face))
+    let style = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    v.stack(key, ui.Box { h: .Fixed { pt: line_height(ink) }, style }) { mut v =>
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, (line_height(ink) * 0.55).floor(), width, 1.0), fill: ink.color })
+        words_filling(mut v, "text", text, ink)
+    }
+}

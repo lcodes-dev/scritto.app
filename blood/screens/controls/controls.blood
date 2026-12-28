@@ -1,4 +1,4 @@
-/// The controls beyond text and buttons: menus, fields, empty pages, page columns.
+/// The columns, labels, empty pages and rows that pages are made of.
 namespace screens
 
 /// How wide the text of a page gets.
@@ -90,86 +90,11 @@ fn empty_state(mut v: ui.View<Msg>, look: Look, name: str, title: str, detail: s
     }
 }
 
-/// Where a menu opens: how far below the top of what it belongs to, or above it, and where its left side is, or its right
-/// one with `is_to_left`.
-@derive(Copy)
-struct MenuPlace { width: f32, down: f32, across: f32 = 0.0, is_wide_border: bool = false, gap: f32 = 2.0, is_above: bool = false, is_to_left: bool = false }
-
-/// A panel over the page. It goes right after what it belongs to, in a stack.
-@inline
-fn menu(mut v: ui.View<Msg>, look: Look, key: str, place: MenuPlace, inside: (mut ui.View<Msg>) -> ()) {
-    let c = look.colors
-    let shadow = ui.Style { overlay: true, radius: c.corner(12.0), border_w: 1.0, bg: .Some(c.card), border: .Some(c.border), shadow_blur: 15.0, shadow_dy: 8.0, shadow_alpha: 0.1 }
-    let panel = v.style(if place.is_wide_border { ui.Style { bg: .Some(c.popover), border: .Some(c.input), shadow_blur: 24.0, shadow_alpha: 0.08, ..shadow } } else { shadow })
-    v.row(key, ui.Box { w: .Fixed { pt: if place.is_to_left { place.across } else { 0.0 } }, h: .Fixed { pt: 0.0 }, justify: if place.is_to_left { .End } else { .Start } }) { mut v =>
-        if !place.is_to_left { v.spacer("across", .Fixed { pt: place.across }, .Fixed { pt: 0.0 }) }
-        v.col("down", ui.Box { w: .Fixed { pt: place.width }, h: if place.is_above { .Fixed { pt: 0.0 } } else { .Hug }, justify: if place.is_above { .End } else { .Start } }) { mut v =>
-            if !place.is_above { v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: place.down }) }
-            v.col("panel", ui.Box { w: .Fixed { pt: place.width }, gap: place.gap, pad: ui.Insets.all(7.0), style: panel }) { mut v =>
-                if c.is_cutout { cut_sheet(mut v, if place.is_wide_border { c.popover } else { c.card }, 3.0, key.len()) }
-                inside(mut v)
-            }
-            if place.is_above { v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: place.down }) }
-        }
-    }
-}
-
-/// The small title above a group of a menu's rows.
-fn menu_title(mut v: ui.View<Msg>, look: Look, text: str) {
-    v.row("title $text", ui.Box { pad: ui.Insets { left: 8.0, right: 8.0, top: 6.0, bottom: 4.0 } }) { mut v =>
-        words(mut v, "text", look.colors.caps(text), Ink { size: 12.0, color: look.colors.muted_foreground, face: MEDIUM })
-    }
-}
-
-/// A row of a menu, with something said about it on the right. `dot_color` is a list's or a calendar's color.
-fn menu_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, move msg: Msg, dot_color: str = "") {
-    let c = look.colors
-    let style = v.style(row_style(c.card, c.hover, c.corner(6.0)))
-    v.row("row $name", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
-        if dot_color != "" { dot(mut v, "dot", 8.0, color_from(dot_color)) }
-        words_filling(mut v, "name", name, Ink { size: 13.0, color: c.foreground })
-        if detail != "" { words(mut v, "detail", detail, Ink { size: 12.0, color: c.faint }) }
-    }
-    v.on_click(move msg)
-    v.describe_click_label(if detail == "" { name } else { "$name, $detail" })
-}
-
-fn menu_divider(mut v: ui.View<Msg>, look: Look, key: str) {
-    v.col(key, ui.Box { pad: ui.Insets.all(4.0) }) { mut v => line(mut v, "line", look.colors.border) }
-}
-
-/// Where the field of the header's menu is, to give it the keyboard.
-fn menu_field_id(menu: str) -> ui.Id { id_of(["window", "beside", "page", "conversation", "header", menu.clone(), "down", "panel", "field place", "field", "typed"]) }
-
 /// What has these keys, from the window down to it.
 fn id_of(keys: [str]) -> ui.Id {
     let id = ui.Id.root()
     for key in keys { id = id.child(key) }
     id
-}
-
-/// The field at the top of a menu, which has the keyboard when the menu opens.
-fn menu_field(mut v: ui.View<Msg>, s: State, hint: str, enter: Msg) {
-    boxed_field(mut v, s, "field place", hint, s.look.colors.ring, ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 4.0 }) { mut v =>
-        v.on_key(.Enter, ui.Mods {}, enter.clone())
-        v.on_key(.Escape, ui.Mods {}, .CloseMenu)
-    }
-}
-
-/// The field for `menu_text`, in a box. `keys` says what its keys do.
-@inline
-fn boxed_field(mut v: ui.View<Msg>, s: State, key: str, hint: str, border: ui.Color, pad: ui.Insets, keys: (mut ui.View<Msg>) -> ()) {
-    v.col(key, ui.Box { pad }) { mut v => field_box(mut v, s.look, "field", hint, s.menu_text, 13.0, .Fill, border, .Menu) { mut v => keys(mut v) } }
-}
-
-/// A line to write on, in a box of the page's color.
-@inline
-fn field_box(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, size: f32, w: ui.Sizing, border: ui.Color, name: FieldName, keys: (mut ui.View<Msg>) -> ()) {
-    let style = bordered(mut v, look.colors.background, border, look.colors.corner(RADIUS))
-    v.row(key, ui.Box { w, h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
-        field_input(mut v, look, "typed", hint, field, FieldLook { size, height: 28.0 }, name)
-        keys(mut v)
-    }
 }
 
 fn toolbar_divider(mut v: ui.View<Msg>, look: Look, key: str) {
@@ -232,203 +157,12 @@ fn row_style(under: ui.Color, hover: ui.Color, radius: f32) -> ui.Style {
     ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(over), pressed_bg: .Some(over), radius }
 }
 
-@derive(Copy)
-struct FieldLook { size: f32, height: f32, face: u8 = REGULAR }
-
-/// Text to write in. `hint` shows while it is empty.
-fn field_input(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, looks: FieldLook, name: FieldName) {
-    let c = look.colors
-    let style = v.style(ui.Style {
-        bg: .Some(ui.Color.clear()), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), color: .Some(if field.value == "" { c.faint } else { c.foreground })
-        caret_ink: .Some(c.foreground), font: ui.Font.sized(looks.size, looks.face), pad: ui.Insets.zero()
-    })
-    v.text_field(key, hint, field, ui.FieldSpec { h: .Fixed { pt: looks.height }, style }) { move change => .Typed(name, move change) }
-}
-
 /// A small button with a cross, on a row or in a menu.
 fn close_button(mut v: ui.View<Msg>, look: Look, label: str, size: f32, color: ui.Color, move msg: Msg) {
     let style = v.style(row_style(look.colors.card, look.colors.hover, look.colors.corner(6.0)))
     v.row("close", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: .Center, style }) { mut v => icon(mut v, look, "icon", "close", size, color) }
     v.on_click(move msg)
     v.describe_click_label(label)
-}
-
-/// What a chip says about its item: nothing yet, something, something whose menu is open, or that it is due.
-@derive(Copy, Eq)
-enum ChipLook { Unset, Set, Open, Today, Overdue }
-
-const CHIP_FONT: (f32, u8) = (12.5, MEDIUM)
-
-fn chip_width(mut v: ui.View<Msg>, label: str, icon_name: str, dot_color: str) -> f32 {
-    22.0 + (if dot_color != "" { 14.0 } else { 0.0 }) + (if icon_name != "" { 20.0 } else { 0.0 }) + v.measure_text(label, ui.Font.sized(CHIP_FONT.0, CHIP_FONT.1))
-}
-
-/// A property of an open item. A press changes it.
-fn chip(mut v: ui.View<Msg>, look: Look, label: str, icon_name: str, dot_color: str, kind: ChipLook, move msg: Msg) {
-    let c = look.colors
-    let clear = ui.Style { bg: .Some(ui.Color.clear()), radius: c.corner(RADIUS) }
-    let (box, color): (ui.Style, ui.Color) = match kind {
-        .Unset => (row_style(c.control, c.hover, c.corner(RADIUS)), c.muted_foreground)
-        .Set => (ui.Style { bg: .Some(c.control), hover_bg: .Some(c.muted), border: .Some(c.input), border_w: 1.0, ..clear }, c.foreground)
-        .Open => (ui.Style { bg: .Some(c.muted), border: .Some(c.input), border_w: 1.0, ..clear }, c.foreground)
-        .Today => (ui.Style { bg: .Some(c.warn_soft), ..clear }, c.warn)
-        .Overdue => (ui.Style { bg: .Some(tint(c.control, c.destructive.with_alpha(0.1))), ..clear }, c.destructive)
-    }
-    let style = v.style(box)
-    let ink = Ink { size: CHIP_FONT.0, color, face: CHIP_FONT.1 }
-    v.stack(label, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, style }) { mut v =>
-        v.row("inside", ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 6.0, pad: ui.Insets.xy(11.0, 0.0) }) { mut v =>
-            if dot_color != "" { dot(mut v, "dot", 8.0, color_from(dot_color)) }
-            if icon_name != "" { icon(mut v, look, "icon", icon_name, 14.0, c.muted_foreground) }
-            words(mut v, "label", label, ink)
-        }
-        if kind == .Unset { dashed_border(mut v, chip_width(mut v, label, icon_name, dot_color), 28.0, c.corner(RADIUS), c.border) }
-    }
-    v.on_click(move msg)
-    v.describe_click_label(label)
-}
-
-fn dashed_border(mut v: ui.View<Msg>, w: f32, h: f32, radius: f32, color: ui.Color) {
-    let style = ui.canvas.StrokeStyle { width: 1.0, ink: color, dash_period: 5.0, dash_duty: 0.6, caps: ui.CAP_DASH }
-    v.canvas_static("border", ui.Size { w, h }) { mut c =>
-        let corners = [ui.canvas.Pt.new(0.5, 0.5), ui.canvas.Pt.new(w - 0.5, 0.5), ui.canvas.Pt.new(w - 0.5, h - 0.5), ui.canvas.Pt.new(0.5, h - 0.5)]
-        for i in 0..4u64 {
-            let (corner, next, after) = (corners[i], corners[(i + 1) % 4], corners[(i + 2) % 4])
-            // How far along each side its round corners reach.
-            let round = (radius - 0.5) / if i % 2 == 0 { w - 1.0 } else { h - 1.0 }
-            let round_after = (radius - 0.5) / if i % 2 == 0 { h - 1.0 } else { w - 1.0 }
-            let end = between(corner, next, 1.0 - round)
-            c.quad_bezier(between(corner, next, round), between(corner, next, 0.5), end, style)
-            c.quad_bezier(end, next, between(next, after, round_after), style)
-        }
-    }
-}
-
-/// Text of one look to write on more than one line.
-fn plain_text(c: Palette, under: ui.Color, text: str, size: f32, line: f32, face: u8) -> richtextview.Field {
-    let editor = richtext.Editor.new([richtext.Paragraph { runs: runs_with_links(part) } for part in text.split("\n")])
-    editor.markdown = false
-    let look = text_look(c, under, richtext.Sizes.of(size, size * line), false)
-    look.faces = richtextview.Faces { text: [face; 8], code: face }
-    look.underlines_links = false
-    let field = richtextview.Field.new(move editor, look, 0.0)
-    field.is_plain = true
-    field
-}
-
-/// A line of plain text, in which web addresses are links.
-fn runs_with_links(text: str) -> Vec<richtext.Run> {
-    let runs: Vec<richtext.Run> = []
-    let at: u64 = 0
-    for found in emailpage.addresses_in(text) {
-        if found.start > at { runs.push(richtext.Run { text: text[at..found.start].clone() }) }
-        let address = text[found.start..found.end].clone()
-        runs.push(richtext.Run { text: address.clone(), marks: richtext.Marks { link: if address.contains("://") { address } else { "https://$address" } } })
-        at = found.end
-    }
-    if at < text.len() { runs.push(richtext.Run { text: text[at..text.len()].clone() }) }
-    runs
-}
-
-/// A text to write in a box that shows where it is while the pointer is over it or it has the keyboard.
-fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: richtextview.Act -> Msg) {
-    let base = row_style(c.control, c.hover, c.corner(6.0))
-    let style = v.style(if text.is_focused { ui.Style { bg: .Some(c.background), hover_bg: .Some(c.background), ..base } } else { base })
-    v.row(key, ui.Box { w: .Hug, pad, style }) { mut v => text.draw(mut v, "text", pane, send) }
-}
-
-/// Under choices beside each other. The tabs of a Blood theme have nothing under them.
-fn track_style(mut v: ui.View<Msg>, c: Palette) -> ui.StyleId { v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: c.corner(RADIUS) }) }
-
-/// A choice that looks pressed while it is chosen.
-fn choice_style(mut v: ui.View<Msg>, c: Palette, under: ui.Color, radius: f32, is_chosen: bool) -> ui.StyleId {
-    let base = row_style(under, c.hover, c.corner(radius))
-    let chosen: Option<ui.Color> = .Some(tint(under, c.selected))
-    v.style(if is_chosen { ui.Style { bg: chosen, hover_bg: chosen, ..base } } else { base })
-}
-
-/// Choices beside each other, of which one is chosen. `each` draws them with `segment`.
-@inline
-fn segments(mut v: ui.View<Msg>, c: Palette, key: str, each: (mut ui.View<Msg>) -> ()) {
-    let style = track_style(mut v, c)
-    v.row(key, ui.Box { gap: if c.is_blood { TAB_GAP } else { 2.0 }, pad: ui.Insets.all(3.0), style }) { mut v => each(mut v) }
-}
-
-fn segment_style(c: Palette, chosen: ui.Color, is_chosen: bool) -> ui.Style {
-    let base = ui.Style { bg: .Some(ui.Color.clear()), radius: c.corner(6.0) }
-    if is_chosen { ui.Style { bg: .Some(chosen), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08, ..base } } else { base }
-}
-
-fn segment(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
-    if c.is_blood { return tab(mut v, c, name, is_chosen, move msg) }
-    let style = v.style(segment_style(c, c.control, is_chosen))
-    v.row(name, ui.Box { h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style }) { mut v =>
-        words(mut v, "name", name, Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: if is_chosen { MEDIUM } else { REGULAR } })
-    }
-    v.on_click(move msg)
-    v.describe_click_label(name)
-}
-
-/// A choice of a Blood theme: its name in capitals over a grey line, which is red and drawn by hand when it is chosen.
-fn tab(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
-    let ink = Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: MEDIUM, hover: .Some(c.foreground) }
-    let label = name.upper()
-    let width = v.measure_text(label, ui.Font.sized(ink.size, ink.face))
-    v.row(name, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 }, align: .Center, style: v.style(ui.Style { bg: .Some(ui.Color.clear()) }) }) { mut v =>
-        if is_chosen { print_line(mut v, 0.0, 25.0, width, c.primary) } else {
-            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, 25.0, width, 1.0), fill: tint(c.background, c.foreground.with_alpha(0.3)) })
-        }
-        words(mut v, "text", label, ink)
-    }
-    v.on_click(move msg)
-    v.describe_click_label(name)
-}
-
-/// Between two tabs.
-const TAB_GAP: f32 = 16.0
-
-/// The square that a tick goes in, without what it means.
-fn tick_box(mut v: ui.View<Msg>, look: Look, size: f32, is_on: bool, fill: ui.Color, border: ui.Color, tick: ui.Color) {
-    let style = v.style(ui.Style { bg: .Some(if is_on { fill } else { ui.Color.clear() }), border: .Some(border), border_w: 1.5, radius: look.colors.corner(4.0) })
-    v.row("box", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style }) { mut v => if is_on { icon(mut v, look, "icon", "done", size - 4.0, tick) } }
-}
-
-/// A box to tick and what it means.
-fn check_line(mut v: ui.View<Msg>, look: Look, label: str, is_on: bool, move msg: Msg) {
-    let c = look.colors
-    v.row("check $label", ui.Box { h: .Fixed { pt: 26.0 }, gap: 10.0, align: .Center }) { mut v =>
-        tick_box(mut v, look, 16.0, is_on, c.foreground, if is_on { c.foreground } else { c.faint }, c.background)
-        words_filling(mut v, "label", label, Ink { size: 13.0, color: c.foreground })
-    }
-    v.on_click(move msg)
-    v.describe_click_label(label)
-}
-
-/// A small switch, for a choice said beside it.
-fn small_switch(mut v: ui.View<Msg>, c: Palette, name: str, is_on: bool, move msg: Msg) {
-    switch(mut v, c, name, is_on, 28.0, 16.0, if is_on { c.primary_foreground } else { WHITE }, move msg)
-}
-
-/// The switch of a setting.
-fn setting_switch(mut v: ui.View<Msg>, c: Palette, name: str, is_on: bool, move msg: Msg) { switch(mut v, c, name, is_on, 36.0, 20.0, WHITE, move msg) }
-
-fn switch(mut v: ui.View<Msg>, c: Palette, name: str, is_on: bool, w: f32, h: f32, knob_color: ui.Color, move msg: Msg) {
-    let style = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else if is_on { c.primary } else { c.border }), radius: h / 2.0 })
-    let knob = h - 4.0
-    v.stack("switch", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style }) { mut v =>
-        if c.is_blood { return printed_switch(mut v, c, is_on, w, h) }
-        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(if is_on { w - knob - 2.0 } else { 2.0 }, 2.0, knob, knob), fill: knob_color, radius: knob / 2.0 })
-    }
-    v.on_click(move msg)
-    v.describe_click_label(name)
-}
-
-/// A stamp with its knob cut out of it when it is on, and a hatched box when it is off.
-fn printed_switch(mut v: ui.View<Msg>, c: Palette, is_on: bool, w: f32, h: f32) {
-    let knob = h - 8.0
-    if is_on { print_stamp(mut v, w, h, c.primary) } else { hatching(mut v, "hatching", w, h, 4.0, c.faint) }
-    let style = v.style(ui.Style { bg: .Some(if is_on { c.primary_foreground } else { c.muted_foreground }) })
-    v.row("knob place", ui.Box { h: .Fill, align: .Center, justify: if is_on { .End } else { .Start }, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => v.rect("knob", ui.Box { w: .Fixed { pt: knob }, h: .Fixed { pt: knob }, style }) }
 }
 
 /// Cards beside each other that fill `room`, each at least `least` points wide.

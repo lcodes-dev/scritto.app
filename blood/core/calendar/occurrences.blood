@@ -1,0 +1,71 @@
+/// Each time that an event happens, repeated ones included. From go/core/calendar.go.
+namespace core
+
+/// One time an event happens.
+struct Occurrence {
+    event_id: str
+    title: str
+    location: str
+    notes: str
+    colour: str
+    span: Span
+    repeats: bool
+    is_from_email: bool
+    alert_minutes_before: Option<i64>
+}
+
+/// When an event is. All-day events have midnight UTC of their first day, and of the day after their last one.
+@derive(Copy, Eq, Show)
+struct Span { starts_at: i64, ends_at: i64, is_all_day: bool }
+
+fn Occurrence.meeting(item: Occurrence) -> Option<Meeting> { find_meeting([item.location.clone(), item.notes.clone()]) }
+
+/// "15:00–15:45" or "All day".
+fn Span.label(span: Span, now: Now) -> str {
+    if span.is_all_day { "All day" } else { "${now.time_label(span.starts_at)}–${now.time_label(span.ends_at)}" }
+}
+
+/// Starts within 15 minutes or is on now, the time Join stands out.
+fn Span.is_starting(span: Span, now: Now) -> bool { !span.is_all_day && now.unix >= span.starts_at - 15 * 60 && now.unix < span.ends_at }
+
+/// Every time an event of a shown calendar happens between two moments.
+fn read_occurrences(db: native.Database, from: i64, until: i64, now: Now) -> Vec<Occurrence> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let rows = db.rows("SELECT events.id, events.title, events.location, events.notes, calendars.colour, events.starts_at, events.ends_at,
+                events.is_all_day, events.from_message_id IS NOT NULL, events.alert_minutes_before, events.time_zone, events.repeat_rule,
+                events.skipped_starts
+         FROM events JOIN calendars ON calendars.id = events.calendar_id
+         WHERE calendars.is_shown AND events.deleted_at IS NULL AND events.starts_at < ?2
+           AND (events.ends_at > ?1 OR events.repeat_rule != '' AND coalesce(events.repeats_until, ?1) >= ?1
+                OR events.starts_at >= ?1)
+         ORDER BY events.starts_at", [.Int(from), .Int(until)])?
+    let found: Vec<Occurrence> = []
+    for row in rows {
+        let event = Occurrence {
+            event_id: row.text(0)
+            title: row.text(1)
+            location: row.text(2)
+            notes: row.text(3)
+            colour: row.text(4)
+            span: Span { starts_at: row.int(5), ends_at: row.int(6), is_all_day: row.bool(7) }
+            repeats: false
+            is_from_email: row.bool(8)
+            alert_minutes_before: row.optional_int(9)
+        }
+        let rule = row.text(11)
+        if rule == "" { found.push(event); continue }
+        let zone_name = row.text(10)
+        let repeating = RepeatingEvent {
+            starts_at: event.span.starts_at
+            is_all_day: event.span.is_all_day
+            zone: if zone_name == "" { now.zone.clone() } else { Zone.find(zone_name) ?? now.zone.clone() }
+            rule
+            skipped_starts: [std.num.parse_i64(word) ?? 0 for word in mailmessage.words(row.text(12))]
+        }
+        let length = event.span.ends_at - event.span.starts_at
+        for start in repeating.starts_between(from - std.num.max(length, 0), until) {
+            found.push(Occurrence { span: Span { starts_at: start, ends_at: start + length, ..event.span }, repeats: true, ..event.clone() })
+        }
+    }
+    found.sort_by { a, b => a.span.starts_at.cmp(b.span.starts_at) }
+    found
+}

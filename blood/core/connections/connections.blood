@@ -84,7 +84,7 @@ pub fn read_connections_screen(db: native.Database, now: Now) -> ConnectionsScre
             name: service.name
             imports: service.imports
             detail: match row.optional_int(2) {
-                .Some(synced_at) => "${counted(row.int(4), "open item", "open items")} · synced ${now.short_time_label(synced_at)}"
+                .Some(synced_at) => "${counted(row.int(4), "open item")} · synced ${now.short_time_label(synced_at)}"
                 .None => "Not synced yet"
             }
             sync_problem

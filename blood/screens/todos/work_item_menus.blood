@@ -21,7 +21,7 @@ fn merge_menu(mut v: ui.View<Msg>, look: Look, open: WorkItemPage, merge: core.M
     let quiet = Ink { size: 12.5, color: c.muted_foreground }
     question_menu(mut v, look, 380.0, merge.question, { mut v =>
         v.row("commits", ui.Box {}) { mut v =>
-            words(mut v, "count", "${counted(merge.commits.to_u64(), "commit")} from ", quiet)
+            words(mut v, "count", "${core.counted(merge.commits, "commit")} from ", quiet)
             words(mut v, "branch", merge.branch, Ink { color: c.foreground, face: MEDIUM, ..quiet })
             words(mut v, "end", ".", quiet)
         }

@@ -1,0 +1,234 @@
+/// The "Up next" queue of Overview: what waits for the person, one row for each thing.
+namespace screens
+
+/// More new senders than this show only as one row, which opens New senders.
+const NEW_SENDERS_IN_UP_NEXT: u64 = 2
+/// The most rows the core gives a section.
+const MOST_ROWS_PER_SECTION: u64 = 20
+fn up_next(mut v: ui.View<Msg>, s: State) {
+    let today = s.today
+    let look = s.look
+    panel(mut v, look, "up next", FrameTitle { title: "Up next", is_main: true }, { mut _v => }) { mut v =>
+        let now = count_for_now(today)
+        let with_a_date: u64 = 0
+        for day in today.coming_days { with_a_date += day.plans.len() }
+        v.col("day", ui.Box {}) { mut v =>
+            if look.colors.is_git && now + with_a_date + today.without_a_date.len() + today.needs_you.len() > 0 { graph_line(mut v, look.colors.primary, FRAME_ROOM) }
+            if now > 0 {
+                graph_group(mut v, look, .Now, 1, now) { mut v =>
+                    group_label(mut v, look, "Now", now, .Now)
+                    for email in today.not_sent { not_sent_item(mut v, look, email) }
+                    for connection in today.signed_out { signed_out_item(mut v, look, connection) }
+                    if today.new_senders.len() > NEW_SENDERS_IN_UP_NEXT { all_new_senders_item(mut v, look, today.new_senders.len()) }
+                    else { for sender in today.new_senders { new_sender_item(mut v, look, sender) } }
+                    for section in today.needs_you { if section.title != "To read" { for row in section.rows { mail_item(mut v, look, row, .Now) } } }
+                    for sent in today.no_reply_yet { no_reply_item(mut v, look, sent) }
+                    for plan in today.todos_and_reminders { plan_item(mut v, look, plan, .Now) }
+                }
+            }
+            if with_a_date > 0 {
+                graph_group(mut v, look, .Dated, today.coming_days.len(), with_a_date) { mut v =>
+                    for day in today.coming_days {
+                        group_label(mut v, look, day.heading, day.plans.len(), .Dated)
+                        for plan in day.plans { plan_item(mut v, look, plan, .Dated) }
+                    }
+                }
+            }
+            if today.without_a_date.len() > 0 {
+                graph_group(mut v, look, .NoDate, 1, today.without_a_date.len()) { mut v =>
+                    group_label(mut v, look, "No date", today.without_a_date.len(), .NoDate)
+                    for plan in today.without_a_date { plan_item(mut v, look, plan, .NoDate) }
+                }
+            }
+            for section in today.needs_you {
+                if section.title != "To read" || section.rows.len() == 0 { continue }
+                graph_group(mut v, look, .Unread, 1, section.rows.len()) { mut v =>
+                    group_label(mut v, look, "Unread", section.rows.len(), .Unread)
+                    for row in section.rows { mail_item(mut v, look, row, .Unread) }
+                    if section.rows.len() == MOST_ROWS_PER_SECTION { open_inbox_row(mut v, look) }
+                }
+            }
+            if look.colors.is_git { gap(mut v, "end of the line", 12.0) }
+        }
+        if today.summary == "Nothing needs you right now" && today.coming_days.len() == 0 && today.without_a_date.len() == 0 {
+            v.row("all done", ui.Box { pad: ui.Insets.all(32.0) }) { mut v =>
+                words_filling(mut v, "text", "All done. Enjoy the quiet.", Ink { size: 14.0, color: look.colors.muted_foreground, align: .Center })
+            }
+        }
+    }
+}
+
+fn open_inbox_row(mut v: ui.View<Msg>, look: Look) {
+    let style = v.style(row_style(look.colors.card, look.colors.hover, 0.0))
+    v.row("open the inbox", ui.Box { pad: ui.Insets { left: if look.colors.is_git { GRAPH_WIDTH + 8.0 } else { 16.0 }, right: 16.0, top: 10.0, bottom: 10.0 }, style }) { mut v =>
+        if look.colors.is_git { graph_dots(mut v, look.colors) }
+        words(mut v, "text", "Open the inbox for the rest", Ink { size: 13.0, color: look.colors.muted_foreground })
+    }
+    v.on_click(.GoTo(.Inbox))
+}
+
+fn group_label(mut v: ui.View<Msg>, look: Look, text: str, count: u64, lane: Lane) {
+    if look.colors.is_git { return graph_label(mut v, look, text, count, lane) }
+    if look.colors.is_cutout { return cut_ribbon(mut v, look, text, count) }
+    v.row("group $text", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 6.0 } }) { mut v =>
+        if look.colors.is_blood && text == "Now" { return stamped_words(mut v, look.colors, "text", "$text $count", 12.0) }
+        words(mut v, "text", look.colors.caps(text), Ink { size: 12.5, color: look.colors.muted_foreground, face: MEDIUM })
+        words(mut v, "count", "$count", Ink { size: 12.5, color: look.colors.faint })
+    }
+    line(mut v, "group line $text", look.colors.border)
+}
+
+@derive(Copy, Eq)
+enum DetailLook { Plain, Problem, Waiting }
+
+struct UpNextRow {
+    key: str
+    title: str
+    title_note: str = ""
+    detail: str = ""
+    detail_look: DetailLook = .Plain
+    /// The service an imported to-do came from. Its logo shows before the detail, unless it leads the row.
+    source: str = ""
+    /// What it is there, as `core.PlanRow.source_kind`, shown as its sign.
+    source_kind: str = ""
+    time_label: str = ""
+    /// Its place on the graph of the Git theme.
+    lane: Lane = .Now
+    is_unread: bool = false
+    /// What the letter E does while the pointer is over the row.
+    done: Option<Action> = .None
+}
+
+/// A row of Up next. Its buttons show while the pointer is over it, in place of its time.
+fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead: (mut ui.View<Msg>) -> (), actions: (mut ui.View<Msg>) -> ()) {
+    let c = look.colors
+    let style = v.style(row_style(c.card, c.hover, 0.0))
+    let beside = if c.is_git { GRAPH_WIDTH } else { 0.0 }
+    let side: f32 = if c.is_git { 8.0 } else { 16.0 }
+    let room = queue_width(mut v, c) - 34.0 - 40.0 - beside - if row.time_label == "" { 0.0 } else { 60.0 }
+    let detail_color = match row.detail_look {
+        .Plain => c.muted_foreground
+        .Problem => c.destructive
+        .Waiting => c.warn
+    }
+    on_graph(mut v, look, row.key, row.lane, row.is_unread) { mut v => v.stack(row.key, ui.Box { style }) { mut v =>
+        if row.done is .Some(done) && v.hover_within(v.scope_id()) { v.key(.Char { ch: 'e' }, ui.Mods {}, .Act(done.clone())) }
+        v.col("content", ui.Box {}) { mut v =>
+            if c.is_git { v.col("line above", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v => line(mut v, "line", c.border) } }
+            v.row("line", ui.Box { h: if c.is_git { .Fixed { pt: GRAPH_ROW - 1.0 } } else { .Hug }, align: .Center, gap: 12.0, pad: ui.Insets.xy(side, if c.is_git { 0.0 } else { 8.0 }) }) { mut v =>
+                v.row("lead", ui.Box { w: .Fixed { pt: 28.0 }, justify: .Center, align: .Center }) { mut v => lead(mut v) }
+                v.col("texts", ui.Box { gap: 2.0 }) { mut v =>
+                    words_pair(mut v, "title", room, row.title, Ink { size: 13.5, color: c.foreground, face: if row.is_unread && (c.is_git || c.is_cutout) { BOLD } else { MEDIUM } }
+                        if row.title_note == "" { "" } else { "  ${row.title_note}" }, Ink { size: 13.5, color: c.muted_foreground })
+                    v.row("detail", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                        if row.source != "" && !opens_on_its_own_page(row.source) { service_badge(mut v, look, "badge", row.source, 16.0) }
+                        kind_sign(mut v, look, row.source, row.source_kind, detail_color)
+                        words_filling(mut v, "words", row.detail, Ink { size: 12.5, color: detail_color })
+                    }
+                }
+                if row.time_label != "" {
+                    words_until_hover(mut v, "time", row.time_label, if c.is_git { Ink { size: 13.0, color: c.foreground, face: LABEL } } else { Ink { size: 12.0, color: c.faint, face: MONO } })
+                }
+            }
+            if !c.is_git { row_line(mut v, c, "line under", 56.0) }
+        }
+        row_actions(mut v, c, 12.0, false) { mut v => actions(mut v) }
+    }
+    v.on_click(open.clone()) }
+}
+
+fn not_sent_item(mut v: ui.View<Msg>, look: Look, email: core.NotSentEmail) {
+    problem_item(mut v, look, "not sent ${email.draft_id}", email.subject, email.send_problem, "Open", .OpenDraft(email.draft_id.clone()))
+}
+
+fn signed_out_item(mut v: ui.View<Msg>, look: Look, connection: core.SignedOutConnection) {
+    problem_item(mut v, look, "signed out ${connection.name}", "${connection.name} is disconnected", connection.problem, "Reconnect", .GoTo(.Connections))
+}
+
+/// Something that went wrong, with the button that leads to where it is put right.
+fn problem_item(mut v: ui.View<Msg>, look: Look, key: str, title: str, problem: str, label: str, move msg: Msg) {
+    let c = look.colors
+    let row = UpNextRow { key: key.clone(), title: title.clone(), detail: problem.clone(), detail_look: .Problem }
+    up_next_item(mut v, look, row, msg.clone(), { mut v =>
+        kind_mark(mut v, look, "mark", "warning", tint(c.card, c.destructive.with_alpha(0.1)), c.destructive)
+    }) { mut v => button(mut v, look, "put right", label, ButtonParts { look: .Primary }, msg.clone()) }
+}
+
+/// Someone writing for the first time, to let in or block.
+fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
+    let row = UpNextRow {
+        key: "sender ${sender.sender_address}", title: sender.sender_name.clone(), title_note: sender.subject.clone()
+        detail: "New sender, waiting to be let in", detail_look: .Waiting, time_label: sender.time_label.clone()
+    }
+    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => avatar(mut v, look.colors, "avatar", sender.sender_name, 28.0) }) { mut v =>
+        button(mut v, look, "block", "Block", ButtonParts { look: look.colors.beside() }, .Act(.BlockSender(sender.sender_address.clone())))
+        button(mut v, look, "allow", "Allow", ButtonParts { look: .Primary }, .Act(.AllowSender(sender.sender_address.clone())))
+    }
+}
+
+fn all_new_senders_item(mut v: ui.View<Msg>, look: Look, count: u64) {
+    let c = look.colors
+    let row = UpNextRow { key: "new senders", title: if count >= core.MOST_NEW_SENDERS.to_u64() { "$count+ new senders" } else { core.counted(count.to_i64(), "new sender") }, detail: "Waiting to be let in" }
+    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => kind_mark(mut v, look, "mark", "people", c.mark(), c.warn) }) { mut v =>
+        button(mut v, look, "review", "Review", ButtonParts { look: .Primary }, .GoTo(.NewSenders))
+    }
+}
+
+fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: core.NoReplyYet) {
+    let c = look.colors
+    let row = UpNextRow {
+        key: "no reply ${sent.message_id}", title: sent.recipients.clone(), title_note: sent.subject.clone()
+        detail: "No reply yet", detail_look: .Waiting, time_label: sent.time_label.clone()
+    }
+    up_next_item(mut v, look, row, .OpenConversation(sent.conversation_id.clone()), { mut v => kind_mark(mut v, look, "mark", "later", c.mark(), c.warn) }) { mut v =>
+        button(mut v, look, "done", "Done", ButtonParts {}, .Act(.StopFollowingUp(sent.message_id.clone())))
+        button(mut v, look, "follow up", "Follow up", ButtonParts { look: .Primary }, .Reply(sent.message_id.clone()))
+    }
+}
+
+/// An email to answer now, or one that is only not read yet.
+fn mail_item(mut v: ui.View<Msg>, look: Look, mail: core.TodayRow, lane: Lane) {
+    let done = Action.ArchiveConversation(mail.conversation_id.clone())
+    let main_action = if lane == .Now { "Reply" } else { "Read" }
+    let row = UpNextRow { key: "mail ${mail.conversation_id}", title: mail.title.clone(), detail: mail.detail.clone(), time_label: mail.time_label.clone(), lane, is_unread: lane == .Unread, done: .Some(done.clone()) }
+    up_next_item(mut v, look, row, .OpenConversation(mail.conversation_id.clone()), { mut v => sender_avatar(mut v, look, "avatar", mail.title, 28.0, mail.sender_logo) }) { mut v =>
+        button(mut v, look, "later", "Later", ButtonParts { look: look.colors.beside(), icon: "later" }, .OpenLaterMenu(mail.conversation_id.clone()))
+        button(mut v, look, "done", "Done", ButtonParts { look: look.colors.beside(), key: "E" }, .Act(done.clone()))
+        button(mut v, look, "main", main_action, ButtonParts { look: .Primary }, .OpenConversation(mail.conversation_id.clone()))
+    }
+}
+
+/// A to-do or a reminder: tick it off or move it on.
+fn plan_item(mut v: ui.View<Msg>, look: Look, plan: core.PlanRow, lane: Lane) {
+    let c = look.colors
+    let row = UpNextRow {
+        key: "plan ${plan.id}", title: plan.title.clone()
+        detail: if plan.is_overdue { "Overdue · ${plan.detail}" } else { plan.detail.clone() }
+        detail_look: if plan.is_overdue { .Problem } else { .Plain }
+        time_label: if plan.is_overdue { "" } else { plan.time_label.clone() }
+        lane, source: plan.source.clone(), source_kind: plan.source_kind.clone()
+    }
+    let (move_label, move_on): (str, Action) = if plan.is_reminder { ("In 1 hour", .RemindInAnHour(plan.id.clone())) } else { ("Tomorrow", .MoveToTomorrow(plan.id.clone())) }
+    if opens_on_its_own_page(plan.source) {
+        // Done in its own app, from its page: the logo says where it lives.
+        up_next_item(mut v, look, row, .OpenWorkItem(plan.id.clone()), { mut v => service_badge(mut v, look, "badge", plan.source, 28.0) }) { mut v =>
+            button(mut v, look, "move", move_label, ButtonParts { look: c.beside() }, .Act(move_on.clone()))
+            button(mut v, look, "open", "Open", ButtonParts { look: .Primary }, .OpenWorkItem(plan.id.clone()))
+        }
+        return
+    }
+    up_next_item(mut v, look, row, .OpenTodo(plan.id.clone()), { mut v =>
+        if plan.is_reminder {
+            kind_mark(mut v, look, "mark", "bell", c.mark(), c.warn)
+        } else {
+            done_check(mut v, look, "check", false, if c.is_git { c.faint } else if c.is_cutout { c.toast } else { color_from("#a59d91") }, if c.is_cutout { 21.0 } else { 18.0 }, "Tick off ${plan.title}", .Act(.MarkTodoDone(plan.id.clone())))
+        }
+    }) { mut v =>
+        button(mut v, look, "delete", "Delete", ButtonParts { look: c.beside(), icon: "trash", hides_label: true, name: "Delete ${plan.title}" }, .Act(.DeleteTodo(plan.id.clone())))
+        button(mut v, look, "move", move_label, ButtonParts { look: c.beside() }, .Act(move_on.clone()))
+        button(mut v, look, "done", "Done", ButtonParts { look: .Primary }, .Act(.MarkTodoDone(plan.id.clone())))
+    }
+}
+
+/// GitHub, Jira and Linear items have a page of their own; a Todoist task opens as a to-do.
+fn opens_on_its_own_page(source: str) -> bool { source == "github" || source == "jira" || source == "linear" }

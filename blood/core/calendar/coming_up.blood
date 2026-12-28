@@ -1,0 +1,65 @@
+/// The coming events of Today, with the invitations found in mail. From go/core/calendar.go.
+namespace core
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct ComingUpEvent {
+    /// Empty for an invitation found in mail.
+    pub event_id: str = ""
+    /// An invitation found in mail, which Add puts in the calendar.
+    pub invitation_id: Option<str> = .None
+    /// "15:00" or "All day".
+    pub time_label: str
+    /// "Today", "Tomorrow", "Saturday 5 December".
+    pub day_heading: str
+    pub title: str
+    pub detail: str
+    pub colour: str
+    /// Joins its online meeting, of `meeting_service`: "Zoom", "Microsoft Teams" and so on.
+    pub join_address: Option<str> = .None
+    pub meeting_service: str = ""
+    pub is_starting: bool = false
+}
+
+/// The next few events from now on, for Today, with the invitations found in mail that no calendar has yet.
+fn read_coming_up(db: native.Database, now: Now, most: u64) -> Vec<ComingUpEvent> needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let from = now.zone.day_start(now.today())
+    let until = now.unix + 14 * DAY
+    let coming: Vec<(i64, ComingUpEvent)> = []
+    for item in read_occurrences(db, from, until, now)? {
+        if item.span.has_ended(now) { continue }
+        let row = item.span.coming_up(item.title, [item.location.clone(), if item.is_from_email { "from an email" } else { "" }], item.colour, now)
+        row.event_id = item.event_id.clone()
+        row.is_starting = item.span.is_starting(now)
+        if item.meeting() is .Some(meeting) {
+            row.join_address = .Some(meeting.address)
+            row.meeting_service = meeting.service
+        }
+        coming.push((item.span.starts_at, row))
+    }
+    for invitation in read_offered_invitations(db, from, until)? {
+        if invitation.span.has_ended(now) { continue }
+        let row = invitation.span.coming_up(invitation.title, [invitation.location.clone(), "Found in an email from ${invitation.sender_name}"], INVITATION_COLOUR, now)
+        row.invitation_id = .Some(invitation.id.clone())
+        coming.push((invitation.span.starts_at, row))
+    }
+    coming.sort_by { a, b => a.0.cmp(b.0) }
+    coming.truncate(most)
+    [row.clone() for (_, row) in coming]
+}
+
+priv fn Span.has_ended(span: Span, now: Now) -> bool {
+    if span.is_all_day { all_day_date(span.ends_at) <= now.today() } else { span.ends_at <= now.unix && span.starts_at < now.unix }
+}
+
+priv fn Span.coming_up(span: Span, title: str, details: [str], colour: str, now: Now) -> ComingUpEvent {
+    let today = now.today()
+    let day = if span.is_all_day { std.num.max(all_day_date(span.starts_at), today) } else { now.day_of(span.starts_at) }
+    ComingUpEvent {
+        time_label: if span.is_all_day { "All day" } else { now.time_label(span.starts_at) }
+        day_heading: day_heading(day, today)
+        title: title.clone()
+        detail: std.text.join([d.clone() for d in details if d != ""], " · ")
+        colour: colour.clone()
+    }
+}

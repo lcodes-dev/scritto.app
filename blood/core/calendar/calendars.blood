@@ -1,0 +1,77 @@
+/// The calendars and calendar accounts there are, and those that could come in too. From go/core/calendar.go.
+namespace core
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarChoice {
+    pub calendar_id: str
+    pub name: str
+    /// The account it comes from, or "On this computer".
+    pub detail: str
+    pub colour: str
+    pub is_shown: bool
+    pub is_read_only: bool
+    pub is_on_this_computer: bool
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarAccountRow { pub calendar_account_id: str, pub user_name: str, pub sync_problem: Option<str> }
+
+/// `provider` is "gmail" or "icloud".
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarOffer { pub account_id: str, pub email_address: str, pub provider: str }
+
+fn read_calendar_choices(db: native.Database) -> Vec<CalendarChoice> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT calendars.id, calendars.name, coalesce(calendar_accounts.user_name, 'On this computer'), calendars.colour,
+                calendars.is_shown, calendars.is_read_only, calendars.calendar_account_id IS NULL
+         FROM calendars LEFT JOIN calendar_accounts ON calendar_accounts.id = calendars.calendar_account_id
+         ORDER BY calendars.is_read_only, calendars.created_at, calendars.name", []) { row =>
+        CalendarChoice {
+            calendar_id: row.text(0)
+            name: row.text(1)
+            detail: row.text(2)
+            colour: row.text(3)
+            is_shown: row.bool(4)
+            is_read_only: row.bool(5)
+            is_on_this_computer: row.bool(6)
+        }
+    }?
+}
+
+/// Gmail and iCloud accounts whose calendar isn't in Scritto, unless the person said no.
+fn read_calendar_offers(db: native.Database) -> Vec<CalendarOffer> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, email_address, provider FROM accounts
+         WHERE archived_at IS NULL AND provider IN ('gmail', 'icloud')
+           AND NOT EXISTS (SELECT 1 FROM settings WHERE settings.name = 'no_calendar_offer_' || accounts.id)
+           AND NOT EXISTS (SELECT 1 FROM calendar_accounts WHERE
+                 (calendar_accounts.provider = 'google' AND accounts.provider = 'gmail' AND calendar_accounts.user_name = accounts.email_address COLLATE NOCASE)
+              OR (calendar_accounts.provider = 'icloud' AND accounts.provider = 'icloud'
+                  AND calendar_accounts.user_name IN (accounts.sign_in_name, accounts.email_address) COLLATE NOCASE))
+         ORDER BY created_at", []) { row => CalendarOffer { account_id: row.text(0), email_address: row.text(1), provider: row.text(2) } }?
+}
+
+fn read_calendar_accounts(db: native.Database) -> Vec<CalendarAccountRow> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, user_name, sync_problem FROM calendar_accounts ORDER BY created_at", []) { row =>
+        CalendarAccountRow { calendar_account_id: row.text(0), user_name: row.text(1), sync_problem: row.optional_text(2) }
+    }?
+}
+
+/// Without a colour it gets the next unused one. Returns the new calendar's id.
+pub fn add_calendar_on_this_computer(db: native.Database, name: str, colour: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = Ids.next()
+    let chosen = if colour == "" { unused_colour(db, "calendars")? } else { colour.clone() }
+    db.run("INSERT INTO calendars (id, name, colour, created_at) VALUES (?1, ?2, ?3, unixepoch())",
+        [.Text(id.clone()), .Text(mailmessage.trimmed(name)), .Text(chosen)])?
+    id
+}
+
+pub fn show_calendar(db: native.Database, calendar_id: str, is_shown: bool) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE calendars SET is_shown = ?2 WHERE id = ?1", [.Text(calendar_id.clone()), native.Value.from_bool(is_shown)])?
+}
+
+/// Only calendars on this computer are removed; the others go with their account.
+pub fn remove_calendar_on_this_computer(db: native.Database, calendar_id: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("DELETE FROM calendars WHERE id = ?1 AND calendar_account_id IS NULL", [.Text(calendar_id.clone())])?
+}

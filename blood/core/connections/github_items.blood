@@ -98,7 +98,7 @@ priv fn add_pull_request(mut item: WorkItem, api: ServiceApi, at: GithubItem, me
     if has_conflicts { item.facts.push(WorkItemFact { icon: "warning", text: "Conflicts with $base" }) }
     let author = github_author(pull, me)
     let wants = if author == "You" { "want" } else { "wants" }
-    item.facts.push(WorkItemFact { icon: "branch", text: "$author $wants to merge ${counted(commits, "commit", "commits")} into $base" })
+    item.facts.push(WorkItemFact { icon: "branch", text: "$author $wants to merge ${counted(commits, "commit")} into $base" })
 
     let waits_for: Vec<str> = []
     if checks is .Some(fact) && fact.tone == "bad" { waits_for.push("the checks pass") }
@@ -156,7 +156,7 @@ priv fn checks_fact(runs: [std.json.Value]) -> Option<WorkItemFact> {
         if json_text(run, "status") != "completed" { is_running = true }
         else if is_word_of("failure|timed_out", json_text(run, "conclusion")) { failures += 1 }
     }
-    if failures > 0 { .Some(WorkItemFact { icon: "failed", text: counted(failures, "check failed", "checks failed"), tone: "bad" }) }
+    if failures > 0 { .Some(WorkItemFact { icon: "failed", text: "${counted(failures, "check")} failed", tone: "bad" }) }
     else if is_running { .Some(WorkItemFact { icon: "later", text: "Checks running", tone: "warn" }) }
     else if runs.len() > 0 { .Some(WorkItemFact { icon: "done", text: "Checks passed" }) }
     else { .None }

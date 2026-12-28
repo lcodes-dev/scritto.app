@@ -1,0 +1,126 @@
+/// Adding and changing to-dos, their steps and their lists. From go/core/todos.go.
+namespace core
+
+@derive(Eq)
+pub struct TodoChanges {
+    pub title: str
+    pub notes: str = ""
+    pub due_on: Option<str> = .None
+    pub remind_at: Option<i64> = .None
+    pub list_id: Option<str> = .None
+}
+
+/// What a typed to-do means, shown while typing: "Call Anna tomorrow #work".
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct TypedTodo {
+    pub title: str
+    pub due_on: Option<str>
+    pub due_label: str
+    pub list_name: str
+    pub list_is_new: bool
+}
+
+pub struct NewTodo {
+    pub typed: str
+    /// The list shown when it was typed, unless the typed words name one.
+    pub list_id: Option<str> = .None
+    pub from_message_id: Option<str> = .None
+    pub due_on: Option<str> = .None
+}
+
+/// Adds the typed to-do; a list the words name that doesn't exist yet is made. Returns the to-do's id.
+pub fn add_todo(db: native.Database, new: NewTodo, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let typed = read_typed_todo(db, new.typed, now)?
+    let list_id = new.list_id.clone()
+    if typed.list_is_new {
+        list_id = .Some(add_todo_list(db, typed.list_name, .None)?)
+    } else if typed.list_name != "" {
+        list_id = .Some(db.text("SELECT id FROM todo_lists WHERE name = ?1", [.Text(typed.list_name.clone())])?)
+    }
+    let due_on = if typed.due_on.is_some() { typed.due_on.clone() } else { new.due_on.clone() }
+    let id = Ids.next()
+    db.run("INSERT INTO todos (id, title, due_on, list_id, from_message_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        [.Text(id.clone()), .Text(typed.title), native.Value.from_text(due_on), native.Value.from_text(list_id), native.Value.from_text(new.from_message_id), .Int(now.unix)])?
+    id
+}
+
+/// Finds a day ("today", "fri", "next week") and a "#list" in the words. A list may be named by its first letters.
+pub fn read_typed_todo(db: native.Database, typed: str, now: Now) -> TypedTodo needs { native.Sqlite } fails { native.SqlError } {
+    let (without_day, due_on) = take_typed_day(typed, now)
+    let words = mailmessage.words(without_day)
+    let list_name = ""
+    let list_is_new = false
+    if words.find_index({ word => word.len() > 1 && word.starts_with("#") }) is .Some(at) {
+        let typed_name = words[at][1..].clone()
+        words.remove(at) ?? ""
+        let known = [list.name.clone() for list in read_todo_lists(db)? if list.name.lower().starts_with(typed_name.lower())]
+        list_is_new = known.is_empty()
+        list_name = if list_is_new { capitalized(typed_name) } else { known[0].clone() }
+    }
+    TypedTodo {
+        title: std.text.join(words, " ")
+        due_on: match due_on { .Some(day) => .Some("$day"), .None => .None }
+        due_label: match due_on { .Some(day) => day_label(day, now.today()), .None => "" }
+        list_name
+        list_is_new
+    }
+}
+
+/// Adds a reminder: a to-do with a time, due on that time's day. Returns its id.
+pub fn add_todo_with_time(db: native.Database, title: str, remind_at: i64, from_message_id: Option<str>, now: Now) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = Ids.next()
+    db.run("INSERT INTO todos (id, title, due_on, remind_at, from_message_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", [
+        .Text(id.clone()), .Text(mailmessage.trimmed(title)), .Text("${now.day_of(remind_at)}"), .Int(remind_at), native.Value.from_text(from_message_id), .Int(now.unix)
+    ])?
+    id
+}
+
+/// Replying ticks off the open to-dos made from the conversation the reply is in. The to-dos of a note's lines stay: the
+/// note's lines say when they are done. So do linked issues: they are done when they are closed in their own app.
+fn tick_off_todos_for_reply(db: native.Database, reply_message_id: str, now: Now) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE todos SET done_at = ?2
+         WHERE done_at IS NULL AND note_id IS NULL AND connection_id IS NULL AND from_message_id IN (
+             SELECT id FROM messages WHERE conversation_id =
+                 (SELECT conversation_id FROM messages WHERE id = ?1))", [.Text(reply_message_id.clone()), .Int(now.unix)])?
+}
+
+/// Ties an imported issue to an email, or unties it. An issue is tied to one email at most.
+pub fn link_issue_to_email(db: native.Database, todo_id: str, message_id: Option<str>) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE todos SET from_message_id = ?2 WHERE id = ?1 AND connection_id IS NOT NULL", [.Text(todo_id.clone()), native.Value.from_text(message_id)])?
+}
+
+pub fn save_todo(db: native.Database, todo_id: str, changes: TodoChanges) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE todos SET title = ?2, notes = ?3, due_on = ?4, remind_at = ?5, list_id = ?6 WHERE id = ?1", [
+        .Text(todo_id.clone()), .Text(mailmessage.trimmed(changes.title)), .Text(changes.notes.clone()), native.Value.from_text(changes.due_on)
+        native.Value.from_time(changes.remind_at), native.Value.from_text(changes.list_id)
+    ])?
+}
+
+pub fn add_step(db: native.Database, todo_id: str, title: str) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    db.run("INSERT INTO todo_steps (id, todo_id, title, position)
+         VALUES (?1, ?2, ?3, (SELECT coalesce(max(position), 0) + 1 FROM todo_steps WHERE todo_id = ?2))",
+        [.Text(Ids.next()), .Text(todo_id.clone()), .Text(mailmessage.trimmed(title))])?
+}
+
+pub fn set_step_done(db: native.Database, step_id: str, is_done: bool) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE todo_steps SET is_done = ?2 WHERE id = ?1", [.Text(step_id.clone()), native.Value.from_bool(is_done)])?
+}
+
+pub fn remove_step(db: native.Database, step_id: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("DELETE FROM todo_steps WHERE id = ?1", [.Text(step_id.clone())])?
+}
+
+/// Without a colour the list gets the next unused one. Returns its id.
+pub fn add_todo_list(db: native.Database, name: str, colour: Option<str>) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = Ids.next()
+    let chosen = match colour { .Some(c) => c.clone(), .None => unused_colour(db, "todo_lists")? }
+    db.run("INSERT INTO todo_lists (id, name, colour, created_at) VALUES (?1, ?2, ?3, unixepoch())",
+        [.Text(id.clone()), .Text(mailmessage.trimmed(name)), .Text(chosen)])?
+    id
+}
+
+/// Its to-dos stay, without a list.
+pub fn remove_todo_list(db: native.Database, list_id: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("DELETE FROM todo_lists WHERE id = ?1", [.Text(list_id.clone())])?
+}

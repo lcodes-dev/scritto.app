@@ -110,7 +110,7 @@ const BESIDE_LINE: ui.Insets = ui.Insets { left: 1.0, right: 0.0, top: 0.0, bott
 fn line_on_left(mut v: ui.View<Msg>, c: Palette) { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 1.0, 24.0 * HOUR_HEIGHT), fill: c.border }) }
 
 fn todos_of_day(mut v: ui.View<Msg>, c: Palette, day: core.CalendarDay) {
-    let label = counted(day.todos.len(), "to-do")
+    let label = core.counted(day.todos.len().to_i64(), "to-do")
     let style = v.style(row_style(c.card, c.hover, c.corner(4.0)))
     let ring = v.style(ui.Style { bg: .Some(ui.Color.clear()), border: .Some(c.faint), border_w: 1.5, radius: 5.0 })
     v.row("to-dos", ui.Box { w: .Hug, gap: 4.0, align: .Center, pad: ui.Insets.xy(4.0, 2.0), style }) { mut v =>
@@ -305,7 +305,7 @@ fn month_day(mut v: ui.View<Msg>, c: Palette, day: core.CalendarDay, is_first: b
             if count + day.todos.len() > EVENTS_IN_MONTH_DAY { words(mut v, "more", "${count + day.todos.len() - EVENTS_IN_MONTH_DAY} more", Ink { size: 10.5, color: c.faint }) }
         }
         v.on_click(.InCalendar(.ShowWeekOf(day.day.clone())))
-        v.describe_click_label("${day.weekday_label} ${day.number_label}, ${counted(count, "event")}")
+        v.describe_click_label("${day.weekday_label} ${day.number_label}, ${core.counted(count.to_i64(), "event")}")
     }
 }
 
