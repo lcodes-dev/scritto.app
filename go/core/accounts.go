@@ -5,15 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 var accountColors = []string{"#2F6BFF", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#12A594"}
 
 const fastmailSessionAddress = "https://api.fastmail.com/jmap/session"
 
-// NewPasswordAccount is what the person types to add an iCloud, Fastmail or other IMAP account.
+// NewPasswordAccount is what the person types to add a Gmail, iCloud, Fastmail or other IMAP account.
 type NewPasswordAccount struct {
-	// Provider is "icloud", "fastmail", "proton" or "imap".
+	// Provider is "gmail", "icloud", "fastmail", "proton" or "imap".
 	Provider     string `json:"provider"`
 	EmailAddress string `json:"emailAddress"`
 	// Password is, for Fastmail, an API token.
@@ -50,6 +51,8 @@ func mailServerForNewAccount(newAccount NewPasswordAccount) (MailServer, error) 
 	}
 	server := MailServer{Provider: newAccount.Provider, EmailAddress: emailAddress, SignInName: emailAddress}
 	switch newAccount.Provider {
+	case "gmail":
+		server.IMAPHost, server.IMAPPort, server.SMTPHost, server.SMTPPort = "imap.gmail.com", 993, "smtp.gmail.com", 465
 	case "icloud":
 		server.IMAPHost, server.IMAPPort, server.SMTPHost, server.SMTPPort = "imap.mail.me.com", 993, "smtp.mail.me.com", 587
 	case "fastmail":
@@ -75,6 +78,32 @@ func mailServerForNewAccount(newAccount NewPasswordAccount) (MailServer, error) 
 	return server, nil
 }
 
+// passwordFor is what was typed as the provider's servers take it. Google shows its app passwords in
+// groups of four letters, and its servers refuse the account's own password.
+func passwordFor(provider string, typed string) (string, error) {
+	if provider != "gmail" {
+		return typed, nil
+	}
+	password := strings.Join(strings.Fields(typed), "")
+	if !isGoogleAppPassword(password) {
+		return "", errors.New("That isn't an app password. Google's app passwords have 16 letters, and your usual password doesn't work here.")
+	}
+	return password, nil
+}
+
+// isGoogleAppPassword tells an app password from the much longer token of an earlier browser sign-in.
+func isGoogleAppPassword(secret string) bool {
+	if len(secret) != 16 {
+		return false
+	}
+	for _, character := range secret {
+		if !unicode.IsLetter(character) && !unicode.IsDigit(character) {
+			return false
+		}
+	}
+	return true
+}
+
 func mailServerSignedInInBrowser(provider *BrowserSignInProvider, emailAddress string) MailServer {
 	return MailServer{
 		Provider:     provider.Provider,
@@ -98,14 +127,13 @@ func findAccount(runner sqlRunner, emailAddress string, provider string) (*strin
 	return &accountID, nil
 }
 
-// signInKind is how the person signs in to the account again: "browser" (Gmail,
-// Outlook), "password" (iCloud, Fastmail, Proton, IMAP), or "" for mail
-// that never syncs (demo, Thunderbird).
+// signInKind is how the person signs in to the account again: "browser" (Outlook),
+// "password" (Gmail, iCloud, Fastmail, Proton, IMAP), or "" for mail that never syncs (demo, Thunderbird).
 func signInKind(provider string) string {
 	switch provider {
-	case "gmail", "outlook":
+	case "outlook":
 		return "browser"
-	case "icloud", "fastmail", "proton", "imap":
+	case "gmail", "icloud", "fastmail", "proton", "imap":
 		return "password"
 	}
 	return ""

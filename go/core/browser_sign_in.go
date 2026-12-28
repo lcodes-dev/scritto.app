@@ -1,6 +1,6 @@
 package core
 
-// Signing in to Gmail, Outlook or Google Calendar in the browser (OAuth with
+// Signing in to Outlook or Google Calendar in the browser (OAuth with
 // PKCE and a loopback address): the provider sends the browser back to a tiny server on
 // this computer with a code, which is exchanged for a token that can read
 // the mail.
@@ -52,20 +52,28 @@ type BrowserSignInProvider struct {
 	neededFor string
 }
 
-var gmailSignIn = BrowserSignInProvider{
-	Provider:     "gmail",
+// googleCalendarSignIn is for Google calendars, over CalDAV. Mail uses an app password instead: letting
+// apps read Gmail with this sign-in needs a paid security assessment by Google every year.
+var googleCalendarSignIn = BrowserSignInProvider{
+	Provider:     "google-calendar",
 	Name:         "Google",
-	IMAPHost:     "imap.gmail.com",
-	SMTPHost:     "smtp.gmail.com",
-	SMTPPort:     465,
 	signInPage:   "https://accounts.google.com/o/oauth2/v2/auth",
 	tokenAddress: "https://oauth2.googleapis.com/token",
-	scopes:       "https://mail.google.com/ openid email",
+	scopes:       "https://www.googleapis.com/auth/calendar openid email",
 	clientID:     &googleClientID,
 	clientSecret: &googleClientSecret,
-	neededScope:  "https://mail.google.com/",
-	neededFor:    "read, compose, send and delete your email",
+	neededScope:  "https://www.googleapis.com/auth/calendar",
+	neededFor:    "see, edit, share and delete your calendars",
 }
+
+// earlierGmailSignIn renews the tokens of Gmail accounts added before app passwords, so their mail
+// keeps coming. Nobody signs in with it anymore.
+var earlierGmailSignIn = func() BrowserSignInProvider {
+	provider := googleCalendarSignIn
+	provider.neededScope = "https://mail.google.com/"
+	provider.neededFor = "read, compose, send and delete your email"
+	return provider
+}()
 
 var outlookSignIn = BrowserSignInProvider{
 	Provider:        "outlook",
@@ -82,27 +90,8 @@ var outlookSignIn = BrowserSignInProvider{
 	neededFor:       "read and write your mail",
 }
 
-// googleCalendarSignIn is for Google calendars only, over CalDAV.
-var googleCalendarSignIn = func() BrowserSignInProvider {
-	provider := gmailSignIn
-	provider.Provider = "google-calendar"
-	provider.scopes = "https://www.googleapis.com/auth/calendar openid email"
-	provider.neededScope = "https://www.googleapis.com/auth/calendar"
-	provider.neededFor = "see, edit, share and delete your calendars"
-	provider.IMAPHost = ""
-	provider.SMTPHost = ""
-	return provider
-}()
-
-// gmailWithCalendarSignIn also asks for the Google calendar, which comes in with the mail.
-var gmailWithCalendarSignIn = func() BrowserSignInProvider {
-	provider := gmailSignIn
-	provider.scopes = gmailSignIn.scopes + " " + googleCalendarSignIn.neededScope
-	return provider
-}()
-
 func browserSignInProviderNamed(provider string) *BrowserSignInProvider {
-	for _, known := range []*BrowserSignInProvider{&gmailSignIn, &outlookSignIn, &googleCalendarSignIn} {
+	for _, known := range []*BrowserSignInProvider{&outlookSignIn, &googleCalendarSignIn} {
 		if known.Provider == provider {
 			return known
 		}
@@ -133,8 +122,6 @@ func (signIn *SignInInProgress) replace() {
 type SignedInAccount struct {
 	EmailAddress string
 	RefreshToken string
-	// GrantedScopes are those the person allowed, separated by spaces.
-	GrantedScopes string
 }
 
 type FreshToken struct {
@@ -329,11 +316,7 @@ func finishSignIn(ctx context.Context, signIn *SignInInProgress) (SignedInAccoun
 	if tokens.RefreshToken == nil {
 		return SignedInAccount{}, errors.New("The sign-in didn't allow Scritto to keep reading the mail.")
 	}
-	granted := signIn.Provider.scopes
-	if tokens.Scope != nil {
-		granted = *tokens.Scope
-	}
-	return SignedInAccount{EmailAddress: *emailAddress, RefreshToken: *tokens.RefreshToken, GrantedScopes: granted}, nil
+	return SignedInAccount{EmailAddress: *emailAddress, RefreshToken: *tokens.RefreshToken}, nil
 }
 
 func freshAccessToken(ctx context.Context, provider *BrowserSignInProvider, refreshToken string) (FreshToken, error) {

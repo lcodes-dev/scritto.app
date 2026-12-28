@@ -40,7 +40,7 @@ func TestRemovingTheDemoMailTakesItsSampleEvents(t *testing.T) {
 
 func TestCalendarIsOfferedForGmailWithoutOne(t *testing.T) {
 	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
-	accountID := must[string](t)(insertAccount(scritto.changes, mailServerSignedInInBrowser(&gmailSignIn, "me@gmail.com")))
+	accountID := must[string](t)(insertAccount(scritto.changes, MailServer{Provider: "gmail", EmailAddress: "me@gmail.com"}))
 	offers := must[[]CalendarOffer](t)(readCalendarOffers(scritto.changes))
 	if len(offers) != 1 || offers[0].EmailAddress != "me@gmail.com" {
 		t.Fatalf("the Gmail calendar should be offered, not %v", offers)

@@ -167,7 +167,7 @@ type provider struct {
 }
 
 var providers = []provider{
-	{"gmail", "Gmail", "Sign in with Google in your browser", "#D2504A"},
+	{"gmail", "Gmail", "Uses an app password", "#D2504A"},
 	{"outlook", "Outlook", "Sign in with Microsoft in your browser", "#3E6EE8"},
 	{"icloud", "iCloud", "Uses an app-specific password", "#8A8C96"},
 	{"fastmail", "Fastmail", "Uses an API token", "#6B4FD8"},
@@ -176,6 +176,7 @@ var providers = []provider{
 }
 
 var passwordHints = map[string]string{
+	"gmail":    "Make an app password for Scritto in your Google account and paste its 16 letters here. Google asks you to turn on 2-Step Verification first. Some work and school accounts don't allow app passwords. Your Google calendar can be added on the Calendar page afterwards.",
 	"icloud":   "Type your iCloud Mail address (…@icloud.com or @me.com). Make an app-specific password at account.apple.com, under Sign-In and Security.",
 	"fastmail": "Make an API token in Fastmail under Settings, Privacy & Security, API tokens. Give it access to mail and to sending email.",
 	"proton":   "Open Proton Mail Bridge, pick your account and copy the password it shows for mail apps. Bridge must keep running for Scritto to get your mail.",
@@ -199,8 +200,8 @@ func addAccountView(isWelcome bool) {
 			switch id {
 			case "":
 				providerList(func(id string) { chosen.Set(id) }, isWelcome)
-			case "gmail", "outlook":
-				browserSignIn(id, func() { chosen.Set("") })
+			case "outlook":
+				outlookSignIn(func() { chosen.Set("") })
 			case "imap":
 				otherAccountForm(func() { chosen.Set("") })
 			default:
@@ -343,7 +344,10 @@ func passwordForm(providerID string, onBack func()) {
 		})
 	}
 	passwordLabel := "Password"
-	if providerID == "fastmail" {
+	switch providerID {
+	case "gmail":
+		passwordLabel = "App password"
+	case "fastmail":
 		passwordLabel = "API token"
 	}
 	ui.Column().Style(s.Gap(12)).Children(func() {
@@ -351,6 +355,9 @@ func passwordForm(providerID string, onBack func()) {
 		field("Email address", emailAddress, "you@example.com", false, nil)
 		field(passwordLabel, password, "", true, addAccount)
 		ui.Text(passwordHints[providerID]).Style(textStyle(12.5, colors.mutedForeground))
+		if providerID == "gmail" {
+			appPasswordButton()
+		}
 		if providerID == "icloud" {
 			calendarTooRow(withCalendar, "Also add the iCloud calendar")
 		}
@@ -365,6 +372,13 @@ func passwordForm(providerID string, onBack func()) {
 				button(label, addAccount, buttonOptions{look: confirm})
 			})
 		})
+	})
+}
+
+// appPasswordButton opens the page where Google makes app passwords.
+func appPasswordButton() {
+	ui.Row().Children(func() {
+		button("Make an app password", func() { ui.Current().OpenURL("https://myaccount.google.com/apppasswords") }, buttonOptions{look: quiet, icon: "arrow"})
 	})
 }
 
@@ -583,11 +597,7 @@ func portOr(typed string, otherwise int) int {
 
 // signInInBrowser opens the provider's sign-in page and waits for the browser to come back.
 func (store *appStore) signInInBrowser(providerID string, done func(problem string)) {
-	store.signInInBrowserWithCalendar(providerID, false, done)
-}
-
-func (store *appStore) signInInBrowserWithCalendar(providerID string, withCalendar bool, done func(problem string)) {
-	address, err := store.scritto.StartBrowserSignInWithCalendar(providerID, withCalendar)
+	address, err := store.scritto.StartBrowserSignIn(providerID)
 	if err != nil {
 		done(err.Error())
 		return
@@ -604,34 +614,24 @@ func (store *appStore) signInInBrowserWithCalendar(providerID string, withCalend
 	})
 }
 
-func browserSignIn(providerID string, onBack func()) {
+func outlookSignIn(onBack func()) {
 	isWaiting := ui.NewSignal(false)
 	problem := ui.NewSignal("")
-	withCalendar := ui.NewSignal(true)
-	company := "Microsoft"
-	name := "Outlook"
-	if providerID == "gmail" {
-		company = "Google"
-		name = "Gmail"
-	}
 	signIn := func() {
 		isWaiting.Set(true)
-		store.signInInBrowserWithCalendar(providerID, withCalendar.Peek(), func(found string) {
+		store.signInInBrowser("outlook", func(found string) {
 			problem.Set(found)
 			isWaiting.Set(false)
 		})
 	}
 	ui.Column().Style(s.Gap(12)).Children(func() {
-		sectionLabel(name, nil, "")
+		sectionLabel(providerNamed("outlook").name, nil, "")
 		ui.Text(func() string {
 			if isWaiting.Get() {
-				return "Waiting for you to sign in to " + company + " in your browser…"
+				return "Waiting for you to sign in to Microsoft in your browser…"
 			}
-			return company + "'s sign-in page opens in your browser. Scritto never sees your password."
+			return "Microsoft's sign-in page opens in your browser. Scritto never sees your password."
 		}).Style(textStyle(13.5, colors.foreground))
-		if providerID == "gmail" {
-			calendarTooRow(withCalendar, "Also add the Google calendar")
-		}
 		problemText(problem, s.Of())
 		ui.Row().Style(s.Gap(8), s.Justify(s.End), s.PaddingTop(8)).Children(func() {
 			button("Back", onBack, buttonOptions{})

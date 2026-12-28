@@ -508,7 +508,7 @@ func passwordSignInAgain(account core.SidebarAccount, onDone func()) {
 		})
 	}
 	field("Password", password, "", true, save)
-	ui.Text("For iCloud, an app-specific password. For Fastmail, an API token. For Proton Mail, the password Bridge shows.").Style(
+	ui.Text("For Gmail and iCloud, an app password. For Fastmail, an API token. For Proton Mail, the password Bridge shows.").Style(
 		textStyle(12.5, colors.mutedForeground))
 	problemText(problem, s.Of())
 	dialogButtons(func() {

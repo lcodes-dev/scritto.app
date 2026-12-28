@@ -382,6 +382,9 @@ func (scritto *Scritto) SignInAgainWithPassword(ctx context.Context, accountID s
 	if err != nil {
 		return err
 	}
+	if password, err = passwordFor(server.Provider, password); err != nil {
+		return err
+	}
 	if err := checkPassword(ctx, server, password); err != nil {
 		return err
 	}
