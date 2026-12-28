@@ -3,58 +3,33 @@
 {{define "head"}}{{head "Download for Mac and Linux"}}<link rel="stylesheet" href="/css/download.css">{{end}}
 
 {{define "content"}}
-<section id="dl-head"><div class="wrap">
-  <div class="eyebrow">{{icon "arrow-down-tray" "micro"}}{{with .Version}}Version {{.}}{{else}}Latest version{{end}}</div>
-  <h1 class="serif">Download Scritto. <em>Free to try.</em></h1>
-  <p class="lede">For Mac and Linux. Try it free for 7 days with your own accounts, then buy a licence to keep it.</p>
-  <div id="dl-cards"><div class="dcard" id="mac-card">
-  <div class="top"><span class="pic">{{icon "computer-desktop" "outline"}}</span><h2>Mac</h2></div>
-  <p class="sub">One universal app for Apple silicon and Intel. Open the .zip and drag Scritto into Applications.</p>
-  <div class="main"><a class="btn lg ink" href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "mini"}}Download for Mac</a>{{with .MacDownload}}{{if .FileName}}<div class="file"><b>{{.FileName}}</b>{{.Size}}</div>{{end}}{{end}}</div>
-  <div class="req"><h3>Requirements</h3><ul>
-    <li>{{icon "check" "mini"}}macOS 14 Sonoma or later</li>
-    <li>{{icon "check" "mini"}}Apple silicon or Intel, the same download</li>
-  </ul></div>
-</div>
-<div class="dcard" id="linux-card">
-  <div class="top"><span class="pic">{{icon "command-line" "outline"}}</span><h2>Linux</h2></div>
-  <p class="sub">One AppImage for any distribution. Runs on Wayland and X11.</p>
-  <div class="pkg"><span class="fmt">.AppImage</span><div class="what"><b>Any distribution</b>Nothing to install{{with .LinuxAppImage}}{{if .FileName}} · {{.Size}}{{end}}{{end}}</div><a class="btn line" href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "mini"}}Download</a></div>
-  <div class="req" style="padding-top:8px"><h3>Requirements</h3><ul>
-    <li>{{icon "check" "mini"}}64-bit x86 (x86_64), Wayland or X11</li>
-  </ul></div>
-</div></div>
-  <p id="dl-note">No Scritto account needed. 49 EUR once when you want to keep it.</p>
-</div></section>
-<section id="pricing" class="th-paper"><div class="wrap">
-  <div class="sec-head">
-    <div class="eyebrow">{{icon "key" "micro"}}Licence</div>
-    <h2 class="serif">Try it first. <em>Buy when you're ready.</em></h2>
-    <p>Scritto is free to try for 7 days with your own accounts. When you want to keep it, buy a licence and paste the code into Scritto. That's all: no account, no subscription.</p>
-    <p style="font-size:15px;line-height:23px;margin-top:14px">One code unlocks Scritto on your Mac and Linux computers.</p>
-  </div>
-  <div id="licence-card">
-    <h3>Scritto licence</h3>
-    <div class="price"><b>49 EUR</b><span>one payment</span></div>
-    <ul class="ticks">
-      <li>{{icon "check" "mini"}}No subscription, ever.</li>
-      <li>{{icon "check" "mini"}}Free updates for the version you buy.</li>
-      <li>{{icon "check" "mini"}}One licence code unlocks the app on Mac and Linux.</li>
-      <li>{{icon "check" "mini"}}Every account and integration, at no extra cost.</li>
-    </ul>
-    <div class="acts"><a class="btn lg ink" href="{{route "buy"}}">Buy licence</a><span class="dl-line">Already bought it? <a href="{{route "login"}}">Sign in</a> for your code.</span></div>
-  </div>
-</div></section>
-<section id="install"><div class="wrap">
-  <div class="sec-head">
-    <div class="eyebrow">{{icon "wrench-screwdriver" "micro"}}Installing</div>
-    <h2 class="serif">A minute, <em>then it's yours.</em></h2>
-    <p style="font-size:16px;line-height:25px">Stuck? Write to <a href="mailto:contact@scritto.app" style="color:#2f49b8;text-decoration:none">contact@scritto.app</a>.</p>
-  </div>
-  <div id="install-list">
-    <div class="qa"><b>Mac</b><p>Open the .zip in your Downloads, drag Scritto into Applications, and open it from there.</p></div>
-    <div class="qa"><b>Linux</b><p>Make the AppImage executable, then run it. Nothing else to install.</p><div class="code"><span class="pr">$</span>chmod +x Scritto*.AppImage && ./Scritto*.AppImage</div></div>
-    <div class="qa"><b>Unlocking it</b><p>When you've bought a licence, paste your licence code into Scritto. It stays unlocked, with free updates for the version.</p></div>
-  </div>
-</div></section>
+<section id="intro" class="wrap"><h1>Download <br>Scritto{{with .Version}} {{.}}{{end}}</h1>
+<p>Ready made for Mac and Linux, or <a class="link" href="#build">build it from source</a>. The ready-made app is free to try for 7 days, with no card and no account. The trial starts the first time you open it.</p></section>
+<section id="ready" class="wrap"><div class="os" id="mac"><h2>Mac</h2>
+<p class="needs">Apple silicon, macOS 15 or later</p>
+<a class="btn" href="{{route "download.started" "platform" "mac"}}">Download for Mac</a>{{with .MacDownload.FileName}}<p class="file">{{.}}, {{$.MacDownload.Size}}</p>{{end}}<div class="cmd"><p>Or with Homebrew</p>
+<div class="line"><code>brew install --cask scritto</code><button class="copy" type="button" data-copy="brew install --cask scritto">{{icon "document-duplicate" "mini"}}<span>Copy</span></button></div></div>
+<div class="shot"><img src="/shots/{{theme.Slug}}/app.webp" width="1240" height="791" alt="Scritto’s overview in the {{theme.Name}} theme"></div></div>
+<div class="os" id="linux"><h2>Linux</h2>
+<p class="needs">64-bit x86, Wayland or X11</p>
+<a class="btn" href="{{route "download.started" "platform" "linux"}}">Download the AppImage</a>{{with .LinuxAppImage.FileName}}<p class="file">{{.}}, {{$.LinuxAppImage.Size}}</p>{{end}}<div class="cmd"><p>Then make it executable</p>
+<div class="line"><code>chmod +x Scritto*.AppImage</code><button class="copy" type="button" data-copy="chmod +x Scritto*.AppImage">{{icon "document-duplicate" "mini"}}<span>Copy</span></button></div></div>
+<div class="shot"><img src="/shots/{{theme.Slug}}/inbox.webp" width="826" height="460" alt="The inbox in Scritto, in the {{theme.Name}} theme"></div></div></section>
+<p id="key" class="wrap">Already bought it? Download it here too, and paste your licence key when Scritto asks. <a class="link" href="{{route "login"}}">Find your key</a></p>
+<section id="build" class="slab"><div class="wrap"><h2>Or build it <br>yourself</h2>
+<div class="cols"><div class="about"><p>Scritto is open source, under the GPLv3. What you build is the whole app, free, with no licence key.</p>
+<p>It doesn’t update itself. When you want a newer version, you build it again.</p>
+<p>Scritto is written in Blood, so you need that first. Get it from <a class="link" href="https://blood-lang.org">blood-lang.org</a>.</p>
+<p><a class="link" href="https://github.com/lcodes-dev/scritto.app">Read the source on GitHub</a></p></div>
+<div class="commands"><div class="head"><span>Four commands</span><button class="copy" type="button" data-copy="git clone https://github.com/lcodes-dev/scritto.app&#10;cd scritto.app/blood&#10;blood pkg fetch&#10;blood build scrittoapp.main -o scritto">{{icon "document-duplicate" "mini"}}<span>Copy all</span></button></div>
+<ol><li><code>git clone https://github.com/lcodes-dev/scritto.app</code><p>Your own copy of the source, as it is on GitHub</p></li><li><code>cd scritto.app/blood</code><p>Into the folder with the app’s code</p></li><li><code>blood pkg fetch</code><p>Gets the packages it needs</p></li><li><code>blood build scrittoapp.main -o scritto</code><p>Builds the app, ready to open</p></li></ol></div></div></div></section>
+<section id="minutes" class="wrap"><h2>The first few minutes</h2>
+<ol class="steps"><li><h3><span>1</span>Open it</h3>
+<div><p>Your 7 days start by themselves, and Scritto asks where your mail is. If you have a licence key, type it under Licence.</p>
+<div class="shot shot-welcome"><img src="/shots/{{theme.Slug}}/welcome.webp" width="550" height="405" alt="Scritto’s welcome page, which asks where your mail is" loading="lazy"></div></div></li><li><h3><span>2</span>Add a mail account</h3>
+<div><p>Gmail, iCloud, Fastmail, Outlook and any IMAP account work. Your mail comes down to your own computer, and stays there.</p>
+<p>Gmail needs an app password: one that Google makes for a single app, in place of your usual one. <a class="link" href="https://support.google.com/accounts/answer/185833">How to get an app password</a></p></div></li><li><h3><span>3</span>Pick a theme</h3>
+<p>There are seven, and they are all included. Change whenever you like.</p></li></ol><div class="sidebars">
+{{range themes}}{{if ne .Slug "blood-paper"}}<figure><img src="/shots/{{.Slug}}/sidebar.webp" width="220" height="741" alt="The sidebar in the {{.Name}} theme" loading="lazy"><figcaption class="face-{{.Slug}}">{{.Name}}</figcaption></figure>
+{{end}}{{end}}</div></section>
 {{end}}

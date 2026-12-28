@@ -1,17 +1,5 @@
-
-#nf{padding:112px 0 120px;}
-#nf .wrap{display:grid;grid-template-columns:1fr 440px;gap:72px;align-items:end;}
-#nf h1.serif{font-size:64px;line-height:64px;color:var(--ink);margin-top:18px;}
-#nf h1 em{color:#8a7a66;}
-#nf .help{font-size:18px;line-height:28px;color:#5d5348;margin-top:22px;max-width:560px;}
-#nf .help a{color:#2f49b8;text-decoration:none;}
-#nf-links{background:#fffdf9;border:1px solid rgb(80 55 25/.10);border-radius:16px;box-shadow:0 1px 1px 0 rgb(70 45 15/.039),0 8px 24px -14px rgb(70 45 15/.22);padding:6px;}
-#nf-links a{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:11px;text-decoration:none;color:#201d19;}
-#nf-links a+a{border-top:1px solid rgb(80 55 25/.07);}
-#nf-links .ic{width:36px;height:36px;border-radius:9px;background:#f3eee6;display:grid;place-items:center;color:#6f685e;flex:none;}
-#nf-links .ic svg{width:17px;height:17px;}
-#nf-links b{display:block;font-weight:600;font-size:15px;line-height:21px;}
-#nf-links small{display:block;font-size:13px;line-height:18px;color:#6f685e;}
-#nf-links .go{margin-left:auto;width:15px;height:15px;color:#a59d91;}
-#nf .code{font-family:"Geist Mono",monospace;font-size:12.5px;color:#a59d91;margin-top:28px;}
-
+#not-found{padding:72px 0 40px}
+#not-found h1{--size:clamp(76px,12.2vw,176px)}
+#not-found p{max-width:620px;margin-top:32px;font-size:18px}
+#not-found .address{margin-top:18px;color:var(--quiet);font-size:16px;overflow-wrap:anywhere}
+#not-found .acts{margin-top:32px}

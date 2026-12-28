@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123a2b">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/account.css">
+{{block "head" .}}{{head}}{{end}}
+</head>
+<body>
+<header id="topbar"><div class="wrap">
+  <a class="logo" href="{{route "home"}}"><img src="/icon.png" alt="" width="36" height="36"><span>Scritto</span></a>
+  <nav class="nav"><a href="{{route "features"}}">Features</a><a href="{{route "home"}}#themes">Themes</a><a href="{{route "pricing"}}">Pricing</a><a href="{{route "download"}}">Download</a><a href="https://github.com/lcodes-dev/scritto.app">GitHub</a></nav>
+  <div class="tb-end">
+  {{- if auth}}
+    <details class="account-menu">
+      <summary class="me"><i class="av">{{user.Initials}}</i><b>{{user.Email}}</b>{{icon "chevron-down" "micro"}}</summary>
+      <div class="account-menu-items">
+        <a href="{{route "licences"}}">Licences</a>
+        <a href="{{route "feature-requests"}}">Feature requests</a>
+        <a href="{{route "support"}}">Support</a>
+        <hr>
+        <form method="POST" action="{{route "sign-out"}}">{{csrfField}}<button>Sign out</button></form>
+      </div>
+    </details>
+  {{- else}}
+    <a class="ghost" href="{{route "login"}}">Sign in</a><a class="btn pri" href="{{route "download"}}">Download</a>
+  {{- end}}
+  </div>
+  <a class="menu-btn" href="#footer" aria-label="Menu">{{icon "bars-3" "outline"}}</a>
+</div></header>
+{{with session "status"}}<p class="flash">{{.}}</p>{{end}}
+{{block "content" .}}{{end}}
+<footer id="footer"><div class="wrap">
+  <div><a class="logo" href="{{route "home"}}"><img src="/icon.png" alt="" width="36" height="36"><span>Scritto</span></a><p class="tagline">Your mail, tasks, notes and calendar in one place. Made for Mac and Linux. Buy once, yours to keep.</p>
+    <div class="ft-sw"><i class="th-paper"></i><i class="th-night"></i><i class="th-sage"></i><i class="th-harbour"></i><i class="th-clay"></i><i class="th-lilac"></i></div></div>
+  <div><h2>Product</h2><ul><li><a href="{{route "features"}}">Features</a></li><li><a href="{{route "home"}}#themes">Themes</a></li><li><a href="{{route "pricing"}}">Pricing</a></li><li><a href="{{route "download"}}">Download</a></li></ul></div>
+  <div><h2>Account</h2><ul>{{if not auth}}<li><a href="{{route "login"}}">Sign in</a></li>{{end}}<li><a href="{{route "licences"}}">Licences</a></li><li><a href="{{route "feature-requests"}}">Feature requests</a></li><li><a href="{{route "support"}}">Support</a></li></ul></div>
+  <div><h2>Contact</h2><ul><li><a href="mailto:contact@scritto.app">contact@scritto.app</a></li></ul><h2 style="margin-top:24px">Legal</h2><ul><li><a href="{{route "terms"}}">Terms of service</a></li><li><a href="{{route "privacy"}}">Privacy policy</a></li></ul></div>
+  <div class="copy">© 2026 Scritto</div>
+</div></footer>
+<script>
+document.addEventListener("click", function (event) {
+  var button = event.target.closest("[data-copy]");
+  if (!button) return;
+  navigator.clipboard.writeText(button.dataset.copy);
+  button.lastChild.textContent = "Copied";
+});
+</script>
+</body>
+</html>

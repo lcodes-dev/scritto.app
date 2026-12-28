@@ -20,18 +20,18 @@ var newestRelease = map[string]any{
 func TestTheMarketingPagesShow(t *testing.T) {
 	client := tests.New(t)
 
-	client.Get("/").AssertOK().AssertSee("all connected.").AssertSee("Download for Mac")
+	client.Get("/").AssertOK().AssertSee("Try it free for 7 days").AssertSee("https://github.com/lcodes-dev/scritto.app").AssertSee("Sign in")
 	client.Get("/features").AssertOK()
-	client.Get("/pricing").AssertOK().AssertSee("49 EUR")
+	client.Get("/pricing").AssertOK().AssertSee("Buy Standard").AssertSee("Buy Lifetime")
 	client.Get("/terms").AssertOK().AssertSee("IT01677710194")
-	client.Get("/privacy").AssertOK().AssertSee("Amazon SES")
+	client.Get("/privacy").AssertOK().AssertSee("Amazon Web Services")
 }
 
 func TestTheDownloadPageShowsTheNewestRelease(t *testing.T) {
 	client := tests.New(t)
 	httpclienttest.New(client).Respond("api.github.com/repos/lcodes-dev/scritto-releases/releases/latest", httpclienttest.JSON(newestRelease))
 
-	client.Get("/download").AssertOK().AssertSee("Version 1.2.0").AssertSee("Scritto-1.2.0-mac.zip").AssertSee("84 MB")
+	client.Get("/download").AssertOK().AssertSee("Scritto 1.2.0").AssertSee("Scritto-1.2.0-mac.zip").AssertSee("84 MB")
 }
 
 func TestStartingADownloadPointsTheBrowserAtTheFile(t *testing.T) {
@@ -53,7 +53,7 @@ func TestWithoutGitHubTheDownloadsPointAtTheReleasesPage(t *testing.T) {
 func TestAnUnknownAddressShowsTheNotFoundPage(t *testing.T) {
 	client := tests.New(t)
 
-	client.Get("/licence/renew").AssertNotFound().AssertSee("This page isn’t here.").AssertSee("scritto.app/licence/renew")
+	client.Get("/licence/renew").AssertNotFound().AssertSee("This page").AssertSee("scritto.app/licence/renew")
 }
 
 func TestGuestsAreAskedToSignInBeforeTheirAccountPages(t *testing.T) {

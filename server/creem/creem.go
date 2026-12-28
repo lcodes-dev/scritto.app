@@ -18,10 +18,17 @@ var (
 	ErrComputerLimitReached = errors.New("creem: the licence key is active on as many computers as it allows")
 )
 
+type Plan string
+
+const (
+	Standard Plan = "standard"
+	Lifetime Plan = "lifetime"
+)
+
 type Client struct {
 	APIAddress    string
 	APIKey        string
-	ProductID     string
+	ProductIDs    map[Plan]string
 	WebhookSecret string
 }
 
@@ -66,11 +73,11 @@ func (client *Client) api() *httpclient.Client {
 	return httpclient.BaseURL(client.APIAddress).Header("x-api-key", client.APIKey).AcceptJSON()
 }
 
-// StartCheckout returns Creem's checkout page for one licence. Creem asks the
+// StartCheckout returns Creem's checkout page for one licence of the plan. Creem asks the
 // buyer's email there, and the licence belongs to that address.
-func (client *Client) StartCheckout(ctx context.Context, returnAddress string) (Checkout, error) {
+func (client *Client) StartCheckout(ctx context.Context, plan Plan, returnAddress string) (Checkout, error) {
 	return client.api().EnsureSuccessful().JSON(map[string]any{
-		"product_id":  client.ProductID,
+		"product_id":  client.ProductIDs[plan],
 		"success_url": returnAddress,
 	}).PostJSON[Checkout](ctx, "/v1/checkouts")
 }

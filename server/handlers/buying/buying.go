@@ -6,17 +6,22 @@ import (
 	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
+	"app/creem"
 	"app/licences"
 	"app/models"
 	"app/services"
 )
 
-func Start(r *web.Request) *web.Response {
+func StartStandard(r *web.Request) *web.Response { return start(r, creem.Standard) }
+
+func StartLifetime(r *web.Request) *web.Response { return start(r, creem.Lifetime) }
+
+func start(r *web.Request, plan creem.Plan) *web.Response {
 	returnAddress, err := urls.Route(r, "buy.thank-you")
 	if err != nil {
 		return web.Fail(err)
 	}
-	checkout, err := services.From(r).Creem.StartCheckout(r, returnAddress)
+	checkout, err := services.From(r).Creem.StartCheckout(r, plan, returnAddress)
 	if err != nil {
 		return web.Fail(err)
 	}

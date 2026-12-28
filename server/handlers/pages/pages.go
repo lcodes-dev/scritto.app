@@ -3,9 +3,11 @@ package pages
 import (
 	"net/http"
 
+	"go.laravel.com/config"
 	"go.laravel.com/head"
 	"go.laravel.com/web"
 
+	"app/handlers/searchengines"
 	"app/releases"
 	"app/services"
 )
@@ -16,8 +18,24 @@ type DownloadPage struct {
 	Download releases.Download
 }
 
+// Home shows a page about the open source app until COMING_SOON is turned off.
 func Home(r *web.Request) *web.Response {
-	return web.View("home", newestRelease(r))
+	site := config.From(r).App.URL
+	if services.From(r).ComingSoon {
+		head.Merge(r, searchengines.HomePageBeforeLaunch(site))
+		return web.View("home-before-launch", nil)
+	}
+	head.Merge(r, searchengines.HomePage(site))
+	return web.View("home", nil)
+}
+
+// HomeUntilLaunch sends visitors home from the pages that need payments, a
+// download or an account, while COMING_SOON is on.
+func HomeUntilLaunch(r *web.Request, next web.Next) *web.Response {
+	if services.From(r).ComingSoon {
+		return web.RedirectRoute("home")
+	}
+	return next(r)
 }
 
 func Download(r *web.Request) *web.Response {

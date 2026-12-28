@@ -1,0 +1,52 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Scritto: open source mail, to-dos, notes and calendar for Mac and Linux"}}<link rel="stylesheet" href="/css/home.css">{{end}}
+
+{{define "content"}}
+<section id="hero" class="wrap">
+{{template "home-look"}}
+<h1>Open source mail, <br><span class="whole">to-dos</span>, notes <br>and calendar</h1>
+<div class="say"><div><p class="lede">Scritto is a desktop app for Mac and Linux. It keeps an email beside the to-dos, notes and meetings that came out of it, on your own computer. The source is public, and you can build and use the whole app for free.</p>
+<div class="acts"><a class="btn" href="https://github.com/lcodes-dev/scritto.app">Source on GitHub</a><a class="btn line" href="#source">See how to build it</a></div>
+<p class="small">macOS 15 or later on Apple silicon, or 64-bit Linux.<br>A ready-made app is coming soon.</p></div></div>
+</section>
+
+{{template "home-picker" .}}
+
+<section id="source" class="slab"><div class="wrap"><h2>Open source, <br>built with Blood</h2>
+<div class="cols"><div><p>All of Scritto is public, under the GPLv3. Read how it handles your mail, change what you don’t like, build it and use it for free.</p>
+<p>One person makes it, in a programming language called <a class="link" href="https://blood-lang.org">Blood</a>. {{if eq theme.Name "Blood"}}This theme is printed the way its website is.{{end}}</p>
+<a class="btn" href="https://github.com/lcodes-dev/scritto.app">Source on GitHub</a></div>
+<div class="term"><h3>The whole app, from source</h3><code>git clone https://github.com/lcodes-dev/scritto.app</code><code>cd scritto.app/blood</code><code class="note"># only on Linux</code><code>./tools/setup-linux.sh</code><code>blood pkg fetch</code><code>blood build scrittoapp.main -o scritto</code></div></div></div></section>
+
+{{template "home-app" .}}
+
+<section id="pricing" class="wrap"><div class="open"><h2>Free from source, <br>ready-made soon</h2>
+<p>Rather not build it? A ready-made app is coming soon: signed for Mac, an AppImage for Linux, with automatic updates. You pay once. There is no subscription.</p></div>
+<div class="prices"><article class="price free"><h3>From source</h3>
+<div class="fig">Free</div>
+<div class="once">The whole app, today</div>
+<p>You build it, and you update it by building it again. No licence key.</p>
+<a class="btn" href="https://github.com/lcodes-dev/scritto.app">Source on GitHub</a></article>
+<article class="price"><h3>Standard</h3>
+<div class="fig">$24</div>
+<div class="once">Once, with a year of updates</div>
+<p>The last version from that year is yours to keep and never stops working. Another year is $24, only if you want it.</p>
+<div class="soon">Coming soon</div></article>
+<article class="price"><h3>Lifetime</h3>
+<div class="fig">$49</div>
+<div class="once">Once, with every update</div>
+<p>Every update there is, for as long as Scritto is maintained. You never think about it again.</p>
+<div class="soon">Coming soon</div></article></div>
+<div class="both"><p>Either licence: one person, up to 3 computers, Mac and Linux.</p>
+<p>You will have 14 days from buying to ask for your money back.</p></div></section>
+
+<section id="questions" class="wrap"><h2>Before you ask</h2>
+{{template "home-questions" .}}
+<div class="qa"><h3>When can I buy the ready-made app?</h3>
+<p>Soon. It will cost $24 for Standard or $49 for Lifetime, paid once. Until then you can build the same app from source and use it for free.</p></div>
+<div class="qa"><h3>What will happen when my year of updates ends?</h3>
+<p>Nothing will stop. You keep the last version from that year and it goes on working. If you want another year of updates, it is $24.</p></div>
+<div class="qa"><h3>Do I have to be online?</h3>
+<p>No. Scritto works offline, search included, and new mail arrives when you are connected again. The ready-made app will go online once on each computer, to check its licence.</p></div></section>
+{{end}}
