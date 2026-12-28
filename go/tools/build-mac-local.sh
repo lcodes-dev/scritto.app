@@ -27,6 +27,10 @@ MYGO_LDFLAGS="-X scritto/core.googleClientID=${SCRITTO_GOOGLE_CLIENT_ID:-}\
 	go run github.com/egoist/mygo/cmd/mygo build -skip-dmg -skip-notarize
 app="build/darwin-$(go env GOARCH)/Scritto.app"
 go build -o "$app/Contents/MacOS/scritto-mcp" ./cmd/scritto-mcp
+licenses="$app/Contents/Resources/Licenses"
+mkdir -p "$licenses"
+cp ../LICENSE ../TRADEMARK.md ../THIRD-PARTY-NOTICES.md "$licenses/"
+./tools/write-notices.sh >"$licenses/third-party-licenses.txt"
 # The same signature on every build lets the keychain's "Always allow" last; see make-local-signing-identity.sh.
 identity="-"
 if security find-identity -p codesigning | grep -q "Scritto Local Signing"; then
