@@ -94,6 +94,7 @@ test "a GitHub issue takes comments and closes" {
         provide { RecordedServer(recorded([("/user", r#"{"login": "me"}"#), (issue.clone(), ISSUE), ("$issue/comments", "[]")])), http.Call.Loopback } {
             let item = read_work_item(db, todo, now)?
             assert item.title == "Payment page stays blank"
+            assert item.kind == "issue"
             assert item.synced_label == "Synced just now"
             assert item.can_close
             comment_on_work_item(db, todo, " On it ", now)?

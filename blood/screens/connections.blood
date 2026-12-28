@@ -23,11 +23,6 @@ fn connections(mut v: ui.View<Msg>, s: State) {
     }
 }
 
-fn service_tile(mut v: ui.View<Msg>, id: str, name: str) {
-    let (_, color) = service(id)
-    disc(mut v, "tile", 36.0, 10.0, ui.Color.from_rgb(color, 1.0)) { mut v => words(mut v, "letter", initials(name), Ink { size: 15.0, color: WHITE, face: BOLD }) }
-}
-
 /// The terminal on the text's color, which is the coding agents' tile.
 fn terminal_tile(mut v: ui.View<Msg>, look: Look) {
     disc(mut v, "tile", 36.0, 10.0, look.colors.foreground) { mut v => icon(mut v, look, "icon", "terminal", 18.0, look.colors.background) }
@@ -65,7 +60,7 @@ fn connected_service(mut v: ui.View<Msg>, s: State, row: core.ConnectionRow, ix:
     let signing_in = s.settings.sign_in_of(id)
     line(mut v, "line above $id", c.border)
     v.row(id, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
-        service_tile(mut v, row.service, row.name)
+        service_badge(mut v, look, "tile", row.service, 36.0)
         v.col("words", ui.Box { gap: 1.0 }) { mut v =>
             connection_words(mut v, c, row.name, row.detail, "${row.imports} → To-do")
             if row.sync_problem != "" { paragraph(mut v, "problem", row.sync_problem, Ink { size: 12.5, color: c.destructive }) }
@@ -102,7 +97,7 @@ fn service_to_connect(mut v: ui.View<Msg>, s: State, to_add: core.ServiceToAdd) 
     let ask: Msg = .InSettings(.AskForToken(to_add.service.clone()))
     card(mut v, look, "card", CARD_RADIUS) { mut v =>
         v.row("service", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
-            service_tile(mut v, to_add.service, to_add.name)
+            service_badge(mut v, look, "tile", to_add.service, 36.0)
             v.col("words", ui.Box { gap: 1.0 }) { mut v =>
                 words_filling(mut v, "name", to_add.name, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
                 paragraph(mut v, "imports", to_add.imports, Ink { size: 12.5, color: c.muted_foreground })

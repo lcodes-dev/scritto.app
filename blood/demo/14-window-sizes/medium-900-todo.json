@@ -169,7 +169,8 @@
        "description": "Todoist task · Personal",
        "label": "Personal",
        "service": "todoist",
-       "serviceName": "Todoist"
+       "serviceName": "Todoist",
+       "kind": "task"
       },
       "isDone": false,
       "isOverdue": false,
@@ -259,7 +260,8 @@
        "description": "Review requested on GitHub · kiko-shop#234",
        "label": "kiko-shop#234",
        "service": "github",
-       "serviceName": "GitHub"
+       "serviceName": "GitHub",
+       "kind": "review requested"
       },
       "isDone": false,
       "isOverdue": false,
@@ -277,7 +279,8 @@
        "description": "GitHub issue · kiko-shop#231",
        "label": "kiko-shop#231",
        "service": "github",
-       "serviceName": "GitHub"
+       "serviceName": "GitHub",
+       "kind": "issue"
       },
       "isDone": false,
       "isOverdue": false,
@@ -295,7 +298,8 @@
        "description": "GitHub issue · kiko-shop#228",
        "label": "kiko-shop#228",
        "service": "github",
-       "serviceName": "GitHub"
+       "serviceName": "GitHub",
+       "kind": "issue"
       },
       "isDone": false,
       "isOverdue": false,
@@ -313,7 +317,8 @@
        "description": "Linear issue · ENG-219",
        "label": "ENG-219",
        "service": "linear",
-       "serviceName": "Linear"
+       "serviceName": "Linear",
+       "kind": "issue"
       },
       "isDone": false,
       "isOverdue": false,

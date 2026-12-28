@@ -53,6 +53,8 @@ pub struct PlanRow {
     pub conversation_id: Option<str>
     /// The service an imported to-do came from, as "github"; empty for Scritto's own.
     pub source: str
+    /// What it is there: "issue", "pull request", "review requested" or "task"; "" when that isn't known.
+    @std.Json(omit_empty: true) pub source_kind: str = ""
 }
 
 /// `heading` is "Tomorrow" or "Monday 14 December".
@@ -135,6 +137,7 @@ priv fn read_plans(db: native.Database, condition: str, values: [native.Value], 
             is_overdue
             conversation_id: row.optional_text(5)
             source
+            source_kind: row.text(7)
         })
     }?
 }

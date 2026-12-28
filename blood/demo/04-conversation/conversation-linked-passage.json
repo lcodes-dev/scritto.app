@@ -116,7 +116,9 @@
      "isDone": false,
      "isDue": false,
      "kind": "issue",
-     "title": "Faster checkout on Safari"
+     "title": "Faster checkout on Safari",
+     "service": "github",
+     "serviceKind": "review requested"
     },
     {
      "detail": "GitHub issue · kiko-shop#231",
@@ -124,7 +126,9 @@
      "isDone": false,
      "isDue": false,
      "kind": "issue",
-     "title": "Safari: payment page stays blank"
+     "title": "Safari: payment page stays blank",
+     "service": "github",
+     "serviceKind": "issue"
     },
     {
      "detail": "GitHub issue · kiko-shop#228",
@@ -132,7 +136,9 @@
      "isDone": false,
      "isDue": false,
      "kind": "issue",
-     "title": "Import B2B price lists from CSV"
+     "title": "Import B2B price lists from CSV",
+     "service": "github",
+     "serviceKind": "issue"
     },
     {
      "detail": "Todoist task · Personal",
@@ -140,7 +146,9 @@
      "isDone": false,
      "isDue": false,
      "kind": "issue",
-     "title": "Pay the gym membership"
+     "title": "Pay the gym membership",
+     "service": "todoist",
+     "serviceKind": "task"
     }
    ],
    "linked": [
@@ -150,7 +158,9 @@
      "isDone": false,
      "isDue": false,
      "kind": "issue",
-     "title": "Launch checklist for January"
+     "title": "Launch checklist for January",
+     "service": "linear",
+     "serviceKind": "issue"
     },
     {
      "detail": "Today · Reminder 11:30",

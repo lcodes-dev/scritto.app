@@ -62,6 +62,7 @@ SCRITTO_REFERENCE=/tmp/reference SCRITTO_BLOOD_DEMO=/tmp/demo SCRITTO_BLOOD_NOW=
 ```
 
 Then copy `/tmp/demo` to `blood/demo`.
+The Go app doesn't say what an imported item is in its service, so add that again: `sourceKind`, `kind` and `serviceKind`, as in the files now.
 
 ## Types
 
@@ -127,6 +128,11 @@ Only the Blood app shows them (`core/item_attachments.blood`):
 - The text shows first, and the pictures come in with an errand (`LoadItemPictures`). They aren't kept with the saved copy.
 
 Tried only with made-up servers.
+
+## Logos of the services
+
+GitHub, Jira, Linear and Todoist items show their service's logo, where the Go app has a letter (`service_marks.blood`). Before the words about a GitHub
+item is the sign of a pull request or an issue; a requested review is a pull request. The logos' rules: `design/service-icons/README.md`.
 
 ## Emails in the Go app's pictures
 

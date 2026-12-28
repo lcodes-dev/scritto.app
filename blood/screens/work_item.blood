@@ -101,6 +101,7 @@ fn work_item_page(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
                     v.col("title", ui.Box { gap: 6.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 7.0, bottom: 0.0 } }) { mut v =>
                         v.row("heading", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                             service_badge(mut v, s.look, "badge", item.service, 20.0)
+                            kind_sign(mut v, s.look, item.service, item.kind, c.muted_foreground)
                             words_filling(mut v, "text", item.heading, Ink { size: 13.0, color: c.muted_foreground })
                         }
                         big_title(mut v, "title", c, item.title, 28.0, width - 2.0 * WORK_ITEM_SIDE)

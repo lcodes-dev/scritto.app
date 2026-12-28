@@ -43,6 +43,19 @@ priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { n
     }
 }
 
+/// The screen without what an imported item is in its service, which the Go app doesn't give.
+priv fn without_kinds(screen: str) -> str {
+    let left = screen.clone()
+    // The mailbox has items of a service that Scritto doesn't know, too.
+    for service in ["github", "jira", "linear", "todoist", "trello"] {
+        for due in ["true", "false"] { left = left.replace("\"isDue\":$due,\"service\":\"$service\"", "\"isDue\":$due") }
+    }
+    for name in ["sourceKind", "serviceKind", "kind"] {
+        for kind in ["issue", "pull request", "review requested", "task"] { left = left.replace(",\"$name\":\"$kind\"", "") }
+    }
+    left
+}
+
 test "screens are those of the Go app" {
     provide { std.sys.Host, native.Sqlite } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
@@ -52,7 +65,7 @@ test "screens are those of the Go app" {
         let report = answers.Report {}
         for c in answers.read("core/screens")? {
             let now = Now { unix: std.num.parse_i64(c.ask[1])?, ..thursday_morning() }
-            report.compare(c, [asked_screen(db, c.ask, now)?])
+            report.compare(c, [without_kinds(asked_screen(db, c.ask, now)?)])
         }
         report.check()?
     }

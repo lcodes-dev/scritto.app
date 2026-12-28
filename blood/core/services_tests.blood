@@ -36,7 +36,7 @@ test "services are asked and read as in the Go app" {
                 let answer = try {
                     if c.ask[1] == "item" {
                         std.json.encode(fetch_work_item(api, ImportedTodo {
-                            todo_id: "", connection, imported_id: "7", address: "https://github.com/studio/kiko-shop/issues/7", label: "KIKO-7"
+                            todo_id: "", connection, imported_id: "7", address: "https://github.com/studio/kiko-shop/issues/7", label: "KIKO-7", kind: ""
                         })?)
                     } else {
                         std.text.join(["${i.imported_id}|${i.title}|${i.address}|${i.label}|${i.kind}|${i.due_on ?? ""}\n" for i in fetch_open_items(api)?], "")

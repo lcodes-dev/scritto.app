@@ -1,0 +1,62 @@
+/// The logos of the connected services, and the signs of a pull request and an issue. Where the logos come from and what
+/// their owners ask is in design/service-icons/README.md: nothing is drawn over a logo, and only its size changes.
+namespace screens
+
+/// A service's logo on the 24-unit grid of its tile, which leaves `side` units free around it. With `is_tile` the path is
+/// the tile itself, with holes for the lines.
+struct ServiceMark { id: str, color: str, side: f32, path: str, is_tile: bool = false }
+
+const SERVICE_MARKS: [ServiceMark; 4] = [
+    ServiceMark { id: "github", color: BLACK_TILE, side: 3.84, path: "M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943" }
+    ServiceMark { id: "jira", color: "#1868DB", side: 0.0, path: "M9.051 15.434H7.734c-1.988 0-3.413-1.218-3.413-3h7.085c.367 0 .605.26.605.63v7.13c-1.772 0-2.96-1.435-2.96-3.434zm3.5-3.543h-1.318c-1.987 0-3.413-1.196-3.413-2.978h7.085c.367 0 .627.239.627.608v7.13c-1.772 0-2.981-1.435-2.981-3.434zm3.52-3.522h-1.317c-1.987 0-3.413-1.217-3.413-3h7.085c.367 0 .605.262.605.61v7.129c-1.771 0-2.96-1.435-2.96-3.434z" }
+    ServiceMark { id: "linear", color: "#5E6AD2", side: 4.56, path: "M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z" }
+    ServiceMark { id: "todoist", color: "#E44332", side: 0.0, is_tile: true, path: "M21 0H3C1.35 0 0 1.35 0 3v3.858s3.854 2.24 4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.608 8.136-4.675.279-.161.58-.107.748-.01.164.097.606.348.84.48.232.134.221.502.013.622l-9.712 5.59c-.346.2-.69.204-1.048.002C3.478 10.907.998 9.463 0 8.882v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.5.013.62-.208.121-9.288 5.346-9.712 5.59-.346.2-.69.205-1.048.002C3.478 14.951.998 13.506 0 12.926v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.009.164.097.606.348.84.48.232.133.221.502.013.622l-9.712 5.59c-.346.199-.69.204-1.048.001C3.478 18.994.998 17.55 0 16.97V21c0 1.65 1.35 3 3 3h18c1.65 0 3-1.35 3-3V3c0-1.65-1.35-3-3-3z" }
+]
+
+const BLACK_TILE: str = "#24292F"
+
+/// The sizes the logos show in, in points. Each has a picture of its own, so they stay sharp.
+const MARK_SIZES: [f32; 4] = [16.0, 20.0, 28.0, 36.0]
+
+/// Where `Look.logos` has a service's logo.
+fn mark_key(id: str, size: f32, c: Palette) -> str { "service $id $size ${c.is_dark} ${c.is_blood}" }
+
+/// The logo on its tile. GitHub's is black and white and turns around in the dark, where a black tile would disappear.
+/// A Blood theme has no other colors, so there all of them do as GitHub's.
+fn ServiceMark.drawing(mark: ServiceMark, c: Palette) -> str {
+    let is_plain = mark.id == "github" || c.is_blood
+    let (tile, logo) = if !is_plain { (mark.color.clone(), "#FFFFFF") } else if c.is_dark { ("#FFFFFF", BLACK_TILE.clone()) } else { (BLACK_TILE.clone(), "#FFFFFF") }
+    let (tile, logo) = if mark.is_tile { (logo, tile) } else { (tile, logo) }
+    // Todoist draws its own corners.
+    let corner: u64 = if mark.is_tile { 3 } else { 6 }
+    let scale = (24.0 - 2.0 * mark.side) / 24.0
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect width=\"24\" height=\"24\" rx=\"$corner\" fill=\"$tile\"/><path fill=\"$logo\" transform=\"translate(${mark.side} ${mark.side}) scale($scale)\" d=\"${mark.path}\"/></svg>"
+}
+
+/// Puts the logos in the window when a theme shows that hasn't had them. Returns whether the window has to be drawn again.
+fn Look.make_service_marks(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let c = look.colors
+    if look.logos.get_view_str(mark_key(SERVICE_MARKS[0].id, MARK_SIZES[0], c)) is .Some(_) { return false }
+    for mark in SERVICE_MARKS {
+        let drawing = mark.drawing(c)
+        for size in MARK_SIZES { look.logos.insert(mark_key(mark.id, size, c), drawn_again(mut sh, ui.ImageId.none(), drawing, ui.Size { w: size, h: size })) }
+    }
+    true
+}
+
+/// A service's logo, in one of MARK_SIZES.
+fn service_badge(mut v: ui.View<Msg>, look: Look, key: str, id: str, size: f32) {
+    let picture = look.logos.get_view_str(mark_key(id, size, look.colors)) ?? ui.ImageId.none()
+    if picture.is_none() { v.spacer(key, .Fixed { pt: size }, .Fixed { pt: size }) } else { v.image(key, ui.Size { w: size, h: size }, picture) }
+}
+
+/// The sign of what an item is on GitHub, before its words: a pull request, also when a review is asked, or an issue.
+/// The other services only have one kind.
+fn kind_sign(mut v: ui.View<Msg>, look: Look, service: str, kind: str, color: ui.Color) {
+    if service != "github" { return }
+    match kind {
+        "pull request" | "review requested" => icon(mut v, look, "kind", "pullRequest", 14.0, color)
+        "issue" => icon(mut v, look, "kind", "issue", 14.0, color)
+        _ => {}
+    }
+}

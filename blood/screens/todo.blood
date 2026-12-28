@@ -166,6 +166,7 @@ fn todo_row(mut v: ui.View<Msg>, look: Look, row: core.TodoRow, group: str, is_l
                     if row.imported is .Some(link) {
                         v.row("imported", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
                             if !has_its_own_page { service_badge(mut v, look, "badge", link.service, 16.0) }
+                            kind_sign(mut v, look, link.service, link.kind, c.muted_foreground)
                             words(mut v, "text", link.description, Ink { size: 12.0, color: c.muted_foreground })
                         }
                     }

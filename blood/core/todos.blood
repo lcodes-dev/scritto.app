@@ -58,6 +58,8 @@ pub struct ImportedLink {
     pub label: str
     /// Where it opens in its own app.
     pub address: str
+    /// As `PlanRow.source_kind`.
+    @std.Json(omit_empty: true) pub kind: str = ""
 }
 
 /// `detail` is "Thu", `day` 2026-12-03.
@@ -231,6 +233,7 @@ priv fn TodoFacts.read(row: native.Row, at: u64, now: Now) -> TodoFacts {
                 description: imported_description(service, row.text(at + 9), row.text(at + 7))
                 label: row.text(at + 7)
                 address: row.text(at + 8)
+                kind: row.text(at + 9)
                 service
             })
             .None => .None

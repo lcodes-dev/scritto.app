@@ -569,7 +569,8 @@
     "isReminder": false,
     "source": "todoist",
     "timeLabel": "",
-    "title": "Pay the gym membership"
+    "title": "Pay the gym membership",
+    "sourceKind": "task"
    },
    {
     "conversationId": "01MATGK7DMG9V475ZYS317S5WF",
@@ -602,7 +603,8 @@
     "isReminder": false,
     "source": "github",
     "timeLabel": "",
-    "title": "Faster checkout on Safari"
+    "title": "Faster checkout on Safari",
+    "sourceKind": "review requested"
    },
    {
     "conversationId": null,
@@ -612,7 +614,8 @@
     "isReminder": false,
     "source": "github",
     "timeLabel": "",
-    "title": "Safari: payment page stays blank"
+    "title": "Safari: payment page stays blank",
+    "sourceKind": "issue"
    },
    {
     "conversationId": null,
@@ -622,7 +625,8 @@
     "isReminder": false,
     "source": "github",
     "timeLabel": "",
-    "title": "Import B2B price lists from CSV"
+    "title": "Import B2B price lists from CSV",
+    "sourceKind": "issue"
    },
    {
     "conversationId": "01MATGK7DMG9V475ZYS317S5WF",
@@ -632,7 +636,8 @@
     "isReminder": false,
     "source": "linear",
     "timeLabel": "",
-    "title": "Launch checklist for January"
+    "title": "Launch checklist for January",
+    "sourceKind": "issue"
    },
    {
     "conversationId": "01MATGK7DMG9V475ZYS317S5WF",

@@ -257,27 +257,6 @@ fn faded_opacity(c: Palette, opacity: f32) -> f32 {
     (tint(c.background, c.foreground.with_alpha(opacity)).g - page) / (c.foreground.g - page)
 }
 
-/// A connected service's name and color.
-fn service(id: str) -> (str, u32) {
-    match id {
-        "github" => ("GitHub", 0x24292F)
-        "jira" => ("Jira", 0x1868DB)
-        "linear" => ("Linear", 0x5E6AD2)
-        "todoist" => ("Todoist", 0xE44332)
-        _ => (id.clone(), 0x888888)
-    }
-}
-
-/// The first letter of a service on its color.
-fn service_badge(mut v: ui.View<Msg>, look: Look, key: str, id: str, size: f32) {
-    let (name, color) = service(id)
-    // GitHub's near-black disappears on the dark theme, and a Blood theme has no other colors.
-    let (background, letter) = if id == "github" || look.colors.is_blood { (look.colors.foreground, look.colors.background) } else { (ui.Color.from_rgb(color, 1.0), WHITE) }
-    let ink = Ink { size: size * 0.62, color: letter, face: BOLD }
-    if look.colors.is_cutout { return cut_piece(mut v, key, TILE, size, background) { mut v => words(mut v, "letter", initials(name), ink) } }
-    disc(mut v, key, size, look.colors.corner(size / 4.0), background) { mut v => words(mut v, "letter", initials(name), ink) }
-}
-
 @derive(Copy, Eq)
 enum ButtonLook { Bordered, Quiet, Soft, Primary, Danger, Confirm }
 

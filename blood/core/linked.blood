@@ -14,6 +14,9 @@ pub struct LinkedItem {
     pub is_done: bool = false
     /// A reminder whose time has come.
     pub is_due: bool = false
+    /// The service an issue is from, as "github", and what it is there, as `PlanRow.source_kind`.
+    @std.Json(omit_empty: true) pub service: str = ""
+    @std.Json(omit_empty: true) pub service_kind: str = ""
 }
 
 const FROM_THIS_CONVERSATION: str = "IN (SELECT id FROM messages WHERE conversation_id = ?1)"
@@ -70,7 +73,7 @@ priv fn read_linked_issues(db: native.Database, condition: str, id: str) -> Vec<
          FROM todos JOIN connections ON connections.id = todos.connection_id
          WHERE todos.deleted_at IS NULL AND $condition
          ORDER BY todos.done_at IS NOT NULL, connections.service, todos.created_at", [.Text(id.clone())]) { row =>
-        LinkedItem { kind: "issue", id: row.text(0), title: row.text(1), detail: imported_description(row.text(2), row.text(3), row.text(4)), is_done: row.bool(5) }
+        LinkedItem { kind: "issue", id: row.text(0), title: row.text(1), detail: imported_description(row.text(2), row.text(3), row.text(4)), is_done: row.bool(5), service: row.text(2), service_kind: row.text(3) }
     }?
 }
 

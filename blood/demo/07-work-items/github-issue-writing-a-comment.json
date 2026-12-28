@@ -503,7 +503,8 @@
     "isReminder": false,
     "source": "todoist",
     "timeLabel": "",
-    "title": "Pay the gym membership"
+    "title": "Pay the gym membership",
+    "sourceKind": "task"
    },
    {
     "conversationId": "01MATF1ASKSTF0WM98YQRXBWVP",
@@ -536,7 +537,8 @@
     "isReminder": false,
     "source": "github",
     "timeLabel": "",
-    "title": "Faster checkout on Safari"
+    "title": "Faster checkout on Safari",
+    "sourceKind": "review requested"
    },
    {
     "conversationId": null,
@@ -546,7 +548,8 @@
     "isReminder": false,
     "source": "github",
     "timeLabel": "",
-    "title": "Safari: payment page stays blank"
+    "title": "Safari: payment page stays blank",
+    "sourceKind": "issue"
    },
    {
     "conversationId": null,
@@ -556,7 +559,8 @@
     "isReminder": false,
     "source": "github",
     "timeLabel": "",
-    "title": "Import B2B price lists from CSV"
+    "title": "Import B2B price lists from CSV",
+    "sourceKind": "issue"
    },
    {
     "conversationId": "01MATF1ASKSTF0WM98YQRXBWVP",
@@ -566,7 +570,8 @@
     "isReminder": false,
     "source": "linear",
     "timeLabel": "",
-    "title": "Launch checklist for January"
+    "title": "Launch checklist for January",
+    "sourceKind": "issue"
    },
    {
     "conversationId": "01MATF1ASKSTF0WM98YQRXBWVP",
@@ -720,7 +725,8 @@
        "description": "Todoist task · Personal",
        "label": "Personal",
        "service": "todoist",
-       "serviceName": "Todoist"
+       "serviceName": "Todoist",
+       "kind": "task"
       },
       "isDone": false,
       "isOverdue": false,
@@ -810,7 +816,8 @@
        "description": "Review requested on GitHub · kiko-shop#234",
        "label": "kiko-shop#234",
        "service": "github",
-       "serviceName": "GitHub"
+       "serviceName": "GitHub",
+       "kind": "review requested"
       },
       "isDone": false,
       "isOverdue": false,
@@ -828,7 +835,8 @@
        "description": "GitHub issue · kiko-shop#231",
        "label": "kiko-shop#231",
        "service": "github",
-       "serviceName": "GitHub"
+       "serviceName": "GitHub",
+       "kind": "issue"
       },
       "isDone": false,
       "isOverdue": false,
@@ -846,7 +854,8 @@
        "description": "GitHub issue · kiko-shop#228",
        "label": "kiko-shop#228",
        "service": "github",
-       "serviceName": "GitHub"
+       "serviceName": "GitHub",
+       "kind": "issue"
       },
       "isDone": false,
       "isOverdue": false,
@@ -864,7 +873,8 @@
        "description": "Linear issue · ENG-219",
        "label": "ENG-219",
        "service": "linear",
-       "serviceName": "Linear"
+       "serviceName": "Linear",
+       "kind": "issue"
       },
       "isDone": false,
       "isOverdue": false,
@@ -990,6 +1000,7 @@
   "serviceName": "GitHub",
   "syncedLabel": "Synced 11:59",
   "title": "Import B2B price lists from CSV",
-  "todoId": "01MATF1BYWWP7VT1WSHTSAF29X"
+  "todoId": "01MATF1BYWWP7VT1WSHTSAF29X",
+  "kind": "issue"
  }
 }

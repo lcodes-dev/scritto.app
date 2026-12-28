@@ -9,6 +9,8 @@ pub struct WorkItem {
     pub connection_id: str = ""
     pub service: str = ""
     pub service_name: str = ""
+    /// As `PlanRow.source_kind`.
+    @std.Json(omit_empty: true) pub kind: str = ""
     /// "kiko-shop#234" or "ENG-219 · Studio team"
     pub heading: str
     /// "kiko-shop#234" or "ENG-219", for "Comment on …".
@@ -112,11 +114,12 @@ struct ImportedTodo {
     imported_id: str
     address: str
     label: str
+    kind: str
 }
 
 fn read_imported_todo(db: native.Database, todo_id: str) -> ImportedTodo needs { native.Sqlite } fails { native.SqlError, Problem } {
     let found = db.first(
-        "SELECT connection_id, coalesce(imported_id, ''), coalesce(imported_address, ''), coalesce(imported_label, '')
+        "SELECT connection_id, coalesce(imported_id, ''), coalesce(imported_address, ''), coalesce(imported_label, ''), imported_kind
          FROM todos WHERE id = ?1 AND connection_id IS NOT NULL"
         [.Text(todo_id.clone())]
     )?
@@ -127,6 +130,7 @@ fn read_imported_todo(db: native.Database, todo_id: str) -> ImportedTodo needs {
         imported_id: row.text(1)
         address: row.text(2)
         label: row.text(3)
+        kind: row.text(4)
     }
 }
 
@@ -173,6 +177,7 @@ priv fn finish_work_item(db: native.Database, move item: WorkItem, imported: Imp
     item.connection_id = imported.connection.id.clone()
     item.service = imported.connection.service.clone()
     item.service_name = service_name(item.service)
+    item.kind = imported.kind.clone()
     item.needs_sign_in = !can_write
     item.entries.append_move(db.all("SELECT body, created_at FROM waiting_comments WHERE todo_id = ?1 ORDER BY created_at", [.Text(imported.todo_id.clone())]) { row =>
         WorkItemEntry { author: "You", verb: "commented", body: row.text(0), at: row.int(1), is_waiting: true }

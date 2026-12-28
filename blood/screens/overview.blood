@@ -163,8 +163,10 @@ struct UpNextRow {
     title_note: str = ""
     detail: str = ""
     detail_look: DetailLook = .Plain
-    /// The service an imported to-do came from, shown as its badge before the detail.
+    /// The service an imported to-do came from. Its logo shows before the detail, unless it leads the row.
     source: str = ""
+    /// What it is there, as `core.PlanRow.source_kind`, shown as its sign.
+    source_kind: str = ""
     time_label: str = ""
     /// Its place on the graph of the Git theme.
     lane: Lane = .Now
@@ -193,7 +195,8 @@ fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead
                     words_pair(mut v, "title", room, row.title, Ink { size: 13.5, color: c.foreground, face: if row.is_unread && (c.is_git || c.is_cutout) { BOLD } else { MEDIUM } }
                         if row.title_note == "" { "" } else { "  ${row.title_note}" }, Ink { size: 13.5, color: c.muted_foreground })
                     v.row("detail", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-                        if row.source != "" { service_badge(mut v, look, "badge", row.source, 16.0) }
+                        if row.source != "" && !opens_on_its_own_page(row.source) { service_badge(mut v, look, "badge", row.source, 16.0) }
+                        kind_sign(mut v, look, row.source, row.source_kind, detail_color)
                         words_filling(mut v, "words", row.detail, Ink { size: 12.5, color: detail_color })
                     }
                 }
@@ -277,18 +280,17 @@ fn plan_item(mut v: ui.View<Msg>, look: Look, plan: core.PlanRow, lane: Lane) {
         detail: if plan.is_overdue { "Overdue · ${plan.detail}" } else { plan.detail.clone() }
         detail_look: if plan.is_overdue { .Problem } else { .Plain }
         time_label: if plan.is_overdue { "" } else { plan.time_label.clone() }
-        lane
+        lane, source: plan.source.clone(), source_kind: plan.source_kind.clone()
     }
     let (move_label, move_on): (str, Action) = if plan.is_reminder { ("In 1 hour", .RemindInAnHour(plan.id.clone())) } else { ("Tomorrow", .MoveToTomorrow(plan.id.clone())) }
     if opens_on_its_own_page(plan.source) {
-        // Done in its own app, from its page: the badge says where it lives.
+        // Done in its own app, from its page: the logo says where it lives.
         up_next_item(mut v, look, row, .OpenWorkItem(plan.id.clone()), { mut v => service_badge(mut v, look, "badge", plan.source, 28.0) }) { mut v =>
             button(mut v, look, "move", move_label, ButtonParts { look: .Quiet }, .Act(move_on.clone()))
             button(mut v, look, "open", "Open", ButtonParts { look: .Primary }, .OpenWorkItem(plan.id.clone()))
         }
         return
     }
-    row.source = plan.source.clone()
     up_next_item(mut v, look, row, .OpenTodo(plan.id.clone()), { mut v =>
         if plan.is_reminder {
             kind_mark(mut v, look, "mark", "bell", c.mark(), c.warn)

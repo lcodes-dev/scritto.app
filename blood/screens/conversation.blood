@@ -127,7 +127,7 @@ fn linked_line(mut v: ui.View<Msg>, look: Look, items: [core.LinkedItem]) {
     let titles: Vec<f32> = []
     let widths: Vec<f32> = []
     for item in items {
-        let others = 38.0 + if detail_of(item) == "" { 0.0 } else { 6.0 + v.measure_text(detail_of(item), ui.Font.sized(12.0, REGULAR)) } + if item.kind == "issue" { 21.0 } else { 0.0 }
+        let others = 38.0 + if detail_of(item) == "" { 0.0 } else { 6.0 + v.measure_text(detail_of(item), ui.Font.sized(12.0, REGULAR)) } + if item.kind == "issue" { 43.0 } else { 0.0 }
         titles.push(std.num.min(std.f32.ceil(v.measure_text(item.title, ui.Font.sized(12.5, REGULAR))) + 1.0, 340.0 - others))
         widths.push(titles[titles.len() - 1] + others)
     }
@@ -146,6 +146,7 @@ fn linked_item(mut v: ui.View<Msg>, look: Look, item: core.LinkedItem, title: f3
     v.row(item.id, ui.Box { w: .Hug, h: .Fixed { pt: 26.0 }, align: .Center, gap: 6.0, pad: ui.Insets { left: 9.0, right: 11.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
         if item.kind == "todo" || is_issue {
             done_check(mut v, look, "done", item.is_done, color_from("#9aa0aa"), 12.0, item.title, .Act(ticked(item.id, item.is_done)))
+            if is_issue { service_badge(mut v, look, "badge", item.service, 16.0) }
         } else { icon(mut v, look, "icon", if item.kind == "event" { "calendar" } else if item.kind == "note" { "note" } else { "link" }, 12.0, c.muted_foreground) }
         v.row("words", ui.Box { w: .Fixed { pt: title } }) { mut v => words_filling(mut v, "title", item.title, ink) }
         if detail != "" { words(mut v, "detail", detail, detail_ink) }

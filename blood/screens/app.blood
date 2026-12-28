@@ -414,7 +414,8 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     // All of them each time: what one leaves for the next turn would be missing from the first frame.
     let has_fonts = s.look.load_fonts(mut sh)
     let has_prints = s.look.make_prints(mut sh) || s.look.make_collage(mut sh)
-    if s.move_blood(scene) || has_fonts || has_prints { scene.invalidate() }
+    let has_marks = s.look.make_service_marks(mut sh)
+    if s.move_blood(scene) || has_fonts || has_prints || has_marks { scene.invalidate() }
     if s.note_opened_place() { scene.invalidate() }
     s.scroll_to_chosen(mut scene)
     let closed = std.mem.take(mut s.closed_emails)
