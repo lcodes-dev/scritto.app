@@ -18,9 +18,10 @@ the demos got a Jira issue and a to-do made from the email's own question.
 | `licences-updates-over.jpg`, `licences-lifetime.jpg`, `licences-none.jpg` | The same page in its other states |
 | `licences-git.jpg`, `licences-cutout.jpg` | The licence page in the other two fun themes |
 | `feature-requests.jpg` | What people asked for, with votes |
+| `terms.jpg`, `privacy.jpg` | The legal pages. Their texts are in [`terms.md`](terms.md) and [`privacy.md`](privacy.md) |
 | `phone-home.jpg`, `phone-licences.jpg` | Two pages on a phone. The home page follows `home.jpg` |
 
-Not drawn, because they follow the same pages: terms, privacy, 404, sign-in link sent and expired, support message
+Not drawn, because they follow the same pages: 404, sign-in link sent and expired, support message
 sent, the form to suggest a feature, and the thank-you page while a payment is pending.
 
 `board.jpg` shows all of them together.
@@ -79,15 +80,30 @@ The tests use a list and a 403, so they pass either way. Try both in Creem's tes
 
 | The site says | What is missing |
 |---|---|
-| Open source, GPLv3 | A licence file. Terms also still forbid decompiling and removing the licence check, which contradicts the GPLv3 |
+| Open source, GPLv3 | A licence file. The site's current terms still forbid decompiling and removing the licence check, which contradicts the GPLv3. `terms.md` replaces them |
 | Building it yourself needs no key | Builds from source still ask for a licence |
 | `git clone`, then `cd scritto.app/blood` | The Blood code has to be on the default branch |
-| $24 and $49, a year of updates | Terms still say 49 EUR per major version. The app has to check the date updates end |
+| $24 and $49, a year of updates | The site's current terms still say 49 EUR per major version, until `terms.md` replaces them. The app has to check the date updates end |
 | Download for Mac and Linux, `brew install --cask scritto`, automatic updates | A signed and notarized Mac build, an AppImage of the Blood app, the cask, the updater and the place where releases live |
 | macOS 15 or later | The current download page says 14 |
 
 [blood-lang.org](https://blood-lang.org/) says that Blood is early pre-alpha, and that its cryptography and TLS are unaudited
 and not for production. A mail app relies on both. Decide what the site says about it before selling.
+
+## Before the legal pages go live
+
+The texts follow what the code did on 28 December 2026. They are not legal advice.
+
+- **True only once it is built:** a refund turns the key off, a cookie remembers the theme, and the app looks for updates on GitHub.
+- **To confirm:** the site is hosted at Hetzner and emails go through Amazon SES in `eu-central-1`, as `server/README.md` and
+  `.env.example` say.
+- **Refunds:** Creem is the seller. Its [buyer terms](https://www.creem.io/buyer-terms) say that digital products have no right of
+  withdrawal, so the 14 days are Scritto's own promise. They have to be in the product's settings on Creem too.
+- **Withdrawal button:** since 19 June 2026, EU law asks online sellers for one wherever consumers have that right
+  ([Hogan Lovells](https://www.hoganlovells.com/en/publications/eu-consumer-protection-law-update-new-mandatory-withdrawal-button-what-online-traders-need-to-know)).
+  Ask Creem, as the seller, whether it covers this.
+- **The EU's dispute platform** closed on [20 July 2025](https://eur-lex.europa.eu/eli/reg/2024/3228/oj/eng). The site's current terms still name it, and `terms.md` doesn't.
+- **The Google sentence** in `privacy.md` is what Google asks of apps that read a Google Calendar.
 
 ## Assumed
 
