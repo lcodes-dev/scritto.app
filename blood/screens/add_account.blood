@@ -5,7 +5,7 @@ namespace screens
 struct MailProvider { id: str, name: str, detail: str, color: u32 = 0 }
 
 const MAIL_PROVIDERS: [MailProvider; 6] = [
-    MailProvider { id: "gmail", name: "Gmail", detail: "Sign in with Google in your browser", color: 0xD2504A }
+    MailProvider { id: "gmail", name: "Gmail", detail: "Uses an app password", color: 0xD2504A }
     MailProvider { id: "outlook", name: "Outlook", detail: "Sign in with Microsoft in your browser", color: 0x3E6EE8 }
     MailProvider { id: "icloud", name: "iCloud", detail: "Uses an app-specific password", color: 0x8A8C96 }
     MailProvider { id: "fastmail", name: "Fastmail", detail: "Uses an API token", color: 0x6B4FD8 }
@@ -68,7 +68,7 @@ fn add_account(mut v: ui.View<Msg>, s: State) { settings_page(mut v, s, "Add an 
 fn account_steps(mut v: ui.View<Msg>, s: State, is_welcome: bool) {
     match s.new_account.provider {
         "" => mail_providers(mut v, s, is_welcome)
-        "gmail" | "outlook" => browser_sign_in(mut v, s)
+        "outlook" => outlook_sign_in(mut v, s)
         "imap" => other_account(mut v, s)
         _ => password_account(mut v, s)
     }
@@ -119,14 +119,11 @@ fn account_answers(mut v: ui.View<Msg>, look: Look, label: str) {
     if label != "" { button(mut v, look, "add", label, ButtonParts { look: .Confirm, is_on_page: true }, .AddAccount(.Add)) }
 }
 
-fn browser_sign_in(mut v: ui.View<Msg>, s: State) {
-    let is_gmail = s.new_account.provider == "gmail"
+fn outlook_sign_in(mut v: ui.View<Msg>, s: State) {
     let is_waiting = s.new_account.working != ""
-    let company = if is_gmail { "Google" } else { "Microsoft" }
     v.col("form", ui.Box { gap: 12.0 }) { mut v =>
-        section_label(mut v, s.look, if is_gmail { "Gmail" } else { "Outlook" })
-        paragraph(mut v, "how", if is_waiting { "Waiting for you to sign in to $company in your browser…" } else { "$company's sign-in page opens in your browser. Scritto never sees your password." }, Ink { size: 13.5, color: s.look.colors.foreground })
-        if is_gmail { calendar_too(mut v, s, "Also add the Google calendar") }
+        section_label(mut v, s.look, "Outlook")
+        paragraph(mut v, "how", if is_waiting { "Waiting for you to sign in to Microsoft in your browser…" } else { "Microsoft's sign-in page opens in your browser. Scritto never sees your password." }, Ink { size: 13.5, color: s.look.colors.foreground })
         form_problem(mut v, s, ui.Insets.zero())
         answers(mut v, 8.0) { mut v => account_answers(mut v, s.look, if is_waiting { "" } else { "Continue in the browser" }) }
     }
@@ -135,6 +132,7 @@ fn browser_sign_in(mut v: ui.View<Msg>, s: State) {
 /// How to get the password that each provider asks for.
 fn password_hint(provider: str) -> str {
     match provider {
+        "gmail" => "Make an app password for Scritto in your Google account and paste its 16 letters here. Google asks you to turn on 2-Step Verification first. Some work and school accounts don't allow app passwords. Your Google calendar can be added on the Calendar page afterwards."
         "icloud" => "Type your iCloud Mail address (…@icloud.com or @me.com). Make an app-specific password at account.apple.com, under Sign-In and Security."
         "fastmail" => "Make an API token in Fastmail under Settings, Privacy & Security, API tokens. Give it access to mail and to sending email."
         _ => "Open Proton Mail Bridge, pick your account and copy the password it shows for mail apps. Bridge must keep running for Scritto to get your mail."
@@ -148,8 +146,11 @@ fn password_account(mut v: ui.View<Msg>, s: State) {
     v.col("form", ui.Box { gap: 12.0 }) { mut v =>
         section_label(mut v, s.look, name)
         form_field(mut v, s, "address", "Email address", "you@example.com", .Some(ADDRESS_FIELD), .None)
-        form_field(mut v, s, "password", if provider == "fastmail" { "API token" } else { "Password" }, "", .None, .Some(.AddAccount(.Add)))
+        form_field(mut v, s, "password", match provider { "gmail" => "App password", "fastmail" => "API token", _ => "Password" }, "", .None, .Some(.AddAccount(.Add)))
         paragraph(mut v, "hint", password_hint(provider), Ink { size: 12.5, color: s.look.colors.muted_foreground })
+        if provider == "gmail" {
+            v.row("make", ui.Box {}) { mut v => button(mut v, s.look, "button", "Make an app password", ButtonParts { look: .Quiet, icon: "arrow" }, .OpenAddress("https://myaccount.google.com/apppasswords")) }
+        }
         if provider == "icloud" { calendar_too(mut v, s, "Also add the iCloud calendar") }
         form_problem(mut v, s, ui.Insets.zero())
         answers(mut v, 8.0) { mut v => account_answers(mut v, s.look, if s.new_account.working == "" { "Add account" } else { "Checking…" }) }

@@ -505,9 +505,9 @@ fn Desk.hear_new_account(mut d: Desk, what: screens.AccountMsg, mut s: screens.S
     if new.working != "" { return }
     let fields = [field.value.trim().clone() for field in s.form.fields]
     match what {
-        .Add if new.provider == "gmail" || new.provider == "outlook" => {
+        .Add if new.provider == "outlook" => {
             s.new_account.working = "Waiting…"
-            d.errands.push(.SignInToMail { provider: new.provider.clone(), email_address: "", adds_calendar: new.provider == "gmail" && new.adds_calendar })
+            d.errands.push(.SignInToOutlook)
         }
         .Add if s.form.problem == "" => {
             let account = core.NewPasswordAccount { provider: new.provider.clone(), email_address: fields[0].clone(), password: s.form.password.text.clone() }

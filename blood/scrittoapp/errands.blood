@@ -8,7 +8,7 @@ const ERRANDS_AT_ONCE: u64 = 4
 enum Errand {
     StartTrial, UseLicenceKey(str)
     AddAccount { account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool }
-    SignInToMail { provider: str, email_address: str, adds_calendar: bool }
+    SignInToOutlook
     SignInToMailAgain(str), SignInWithPassword { account_id: str, password: str }
     ImportFromThunderbird, TryDemoMail, Export(str)
     AddCalendarAccount(core.NewCalendarAccount), AcceptICloudOffer(str), SignInToGoogleCalendar(str)
@@ -92,7 +92,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
     }
     o.answer(match errand {
         .StartTrial | .UseLicenceKey(_) => .LicenceChecked(problem)
-        .AddAccount { .. } | .SignInToMail { .. } | .ImportFromThunderbird | .TryDemoMail => .AccountProblem(problem)
+        .AddAccount { .. } | .SignInToOutlook | .ImportFromThunderbird | .TryDemoMail => .AccountProblem(problem)
         .SignInToMailAgain(_) | .SignInWithPassword { .. } => .SignedInAgain(problem)
         .AddCalendarAccount(_) | .AcceptICloudOffer(_) | .SignInToGoogleCalendar(_) => .CalendarAdded(problem)
         .SignInToService { .. } => .SignInEnded { id: name_of_sign_in(errand), problem }
@@ -119,8 +119,8 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
             o.answer(.LicenceChecked(""))
         }
         .AddAccount { account, looks_up_servers, adds_calendar } => o.add_account(profile, account, looks_up_servers, adds_calendar)?
-        .SignInToMail { provider, email_address, adds_calendar } => {
-            core.sign_in_in_browser(db, provider, email_address, adds_calendar, now)?
+        .SignInToOutlook => {
+            core.sign_in_in_browser(db, "outlook", "", now)?
             o.answer(.AccountAdded)
         }
         .SignInToMailAgain(account) => {
@@ -150,7 +150,7 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
             o.answer(.CalendarAdded(""))
         }
         .SignInToGoogleCalendar(address) => {
-            core.sign_in_in_browser(db, core.GOOGLE_CALENDAR, address, true, now)?
+            core.sign_in_in_browser(db, core.GOOGLE_CALENDAR, address, now)?
             o.answer(.CalendarAdded(""))
         }
         .SignInToService { service, connection_id } => {

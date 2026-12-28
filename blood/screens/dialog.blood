@@ -76,7 +76,7 @@ fn account_dialog(mut v: ui.View<Msg>, s: State) {
         .RemoveAccount(_) => ("Remove ${account.email_address}?", "Scritto deletes its mail, drafts and folders from this computer and forgets its password. The mail on the server stays as it is, and the account can be added again.", "Remove", .RemoveAccount(id.clone()))
         _ => (
             "Sign in to ${account.email_address} again",
-            if is_by_browser { "The sign-in page opens in your browser. Allow every permission Scritto asks for, or it can't read your mail." } else { "For iCloud, an app-specific password. For Fastmail, an API token. For Proton Mail, the password Bridge shows." },
+            if is_by_browser { "The sign-in page opens in your browser. Allow every permission Scritto asks for, or it can't read your mail." } else { "For Gmail and iCloud, an app password. For Fastmail, an API token. For Proton Mail, the password Bridge shows." },
             if is_by_browser { "Continue in the browser" } else { "Sign in" },
             .SignInAgain(id.clone())
         )

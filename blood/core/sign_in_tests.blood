@@ -17,26 +17,25 @@ priv fn come_back(port: u16, request: str) needs { std.sys.Net } fails { std.sys
     std.sys.Net.send(browser, std.bytes.of_str(request))?
 }
 
-priv fn test_provider() -> BrowserProvider { BrowserProvider { client_id: "client", ..google_sign_in("https://mail.google.com/", "read your email") } }
+priv fn test_provider() -> BrowserProvider { BrowserProvider { client_id: "client", ..google_sign_in("https://www.googleapis.com/auth/calendar", "see your calendars") } }
 
 /// "header.{claims}.signature"
 priv fn id_token(claims: str) -> str { "header.${std.enc.base64_str(std.bytes.of_str(claims), .UrlNoPad)}.signature" }
 
-test "a Gmail account signs in in the browser, once and again" {
+test "an Outlook account signs in in the browser, once and again" {
     provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, Ids.Live, Secrets.InMemory, NewTokenEachTime, PersonSignsIn } {
         let db = new_test_database()?
         defer db.close()
-        let tokens = r#"{"access_token": "access", "refresh_token": "refresh", "scope": "openid https://mail.google.com/", "id_token": "TOKEN"}"#
+        let tokens = r#"{"access_token": "access", "refresh_token": "refresh", "scope": "openid https://www.googleapis.com/auth/calendar", "id_token": "TOKEN"}"#
         let answers = recorded([("/token", tokens.replace("TOKEN", id_token(r#"{"email": "anna@example.com"}"#)))])
         for _ in 0..2 {
             provide { RecordedServer(answers), http.Call.Loopback } {
-                let signed_in = test_provider().sign_in("", "calendar")?
-                assert !signed_in.has_calendar
-                keep_signed_in_account(db, "gmail", signed_in)?
+                let signed_in = test_provider().sign_in("")?
+                keep_signed_in_account(db, "outlook", signed_in)?
             }
             let accounts = accounts_to_sync(db)?
             assert accounts.len() == 1
-            assert read_mail_server(db, accounts[0])?.imap_host == "imap.gmail.com"
+            assert read_mail_server(db, accounts[0])?.imap_host == "outlook.office365.com"
             assert Secrets.read(accounts[0])? == "refresh"
             archive_account(db, accounts[0])?
         }
@@ -47,16 +46,16 @@ test "a build without client ids can't sign in in the browser" {
     provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, Ids.Live, Secrets.InMemory, NewTokenEachTime, PersonSignsIn, News.Live, TestCalendars, RecordedServer("{}"), http.Call.Loopback } {
         let db = new_test_database()?
         defer db.close()
-        for (provider, wanted) in [("gmail", "Google sign-in isn't available in this build of Scritto yet."), ("icloud", "icloud doesn't sign in in the browser.")] {
-            let problem = try { sign_in_in_browser(db, provider, "", false, thursday_morning())?; "" } catch { Problem { text } => text, _ => ? }
+        for (provider, wanted) in [(GOOGLE_CALENDAR, "Google sign-in isn't available in this build of Scritto yet."), ("icloud", "icloud doesn't sign in in the browser.")] {
+            let problem = try { sign_in_in_browser(db, provider, "", thursday_morning())?; "" } catch { Problem { text } => text, _ => ? }
             assert problem == wanted
         }
     }
 }
 
-test "a sign-in without the mail permission is refused" {
+test "a sign-in without the calendar permission is refused" {
     assert (try test_provider().check_scope(json_object([("scope", "openid https://www.googleapis.com/auth/userinfo.email")]))) is .Err(_)
-    assert (try test_provider().check_scope(json_object([("scope", "openid https://mail.google.com/")]))) is .Ok(_)
+    assert (try test_provider().check_scope(json_object([("scope", "openid https://www.googleapis.com/auth/calendar")]))) is .Ok(_)
     assert (try test_provider().check_scope(.Null)) is .Ok(_)
 }
 
@@ -99,6 +98,18 @@ test "an access token is used until a minute before it ends" {
         assert AccessTokens.fresh("account", "gmail")? == "token-2"
         assert AccessTokens.fresh("account", "gmail")? == "token-2"
         assert http.ClientStubCtrl.request_count() == 3
+    }
+}
+
+test "Gmail takes an app password, and an account from before keeps its token" {
+    assert password_for("gmail", " abcd efgh\u{a0}ijkl mnop ")? == "abcdefghijklmnop"
+    assert (try password_for("gmail", "my usual password")) is .Err(_)
+    assert password_for("icloud", "abcd-efgh ")? == "abcd-efgh "
+    provide { std.sys.Host, Secrets.InMemory, NewTokenEachTime } {
+        Secrets.save("new", "abcdefghijklmnop")?
+        Secrets.save("earlier", "1//09-the-refresh-token-of-the-browser-sign-in")?
+        assert sign_in_for("new", "gmail")? is .Password { text: "abcdefghijklmnop" }
+        assert sign_in_for("earlier", "gmail")? is .AccessToken { .. }
     }
 }
 

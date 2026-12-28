@@ -85,11 +85,11 @@ export default [
   ],
 },
 {
-  id: 'sign-in', title: 'Signing in to Google and Microsoft', name: 'Sign-in',
+  id: 'sign-in', title: 'Signing in to Microsoft and Google Calendar', name: 'Sign-in',
   lede: 'The password is typed in the person\'s own browser, never in Scritto. The app gets a token that can be taken back.',
   seq: {
     caption: 'OAuth with PKCE. The code that comes back is worth nothing without a secret that never left the app.',
-    actors: [['app', 'Scritto', ''], ['br', 'Browser', '', 'person'], ['prov', 'Google', 'or Microsoft', 'out'], ['sec', 'Secrets', '', 'store']],
+    actors: [['app', 'Scritto', ''], ['br', 'Browser', '', 'person'], ['prov', 'Microsoft', 'or Google', 'out'], ['sec', 'Secrets', '', 'store']],
   },
   steps: [
     { t: 'The app makes up a secret and opens the sign-in page with only its hash.', l: 'open with hash', a: ['app>br'] },
@@ -100,7 +100,7 @@ export default [
   ],
   built: [
     'The tiny server exists only during a sign-in, for ten minutes at most, on a free port. The app also checks a random word, so an answer to another sign-in isn\'t accepted.',
-    'iCloud wants an app password, Fastmail a token and Proton its own bridge. For other providers the servers are looked up from the address.',
+    'Gmail and iCloud want an app password, Fastmail a token and Proton its own bridge. For other providers the servers are looked up from the address.',
   ],
   trade: [
     ['The person\'s own browser', 'a sign-in page inside the app', 'Password managers and passkeys work, and nobody has to trust the app with a password. It means leaving the app for a moment.'],

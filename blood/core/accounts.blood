@@ -3,9 +3,9 @@ namespace core
 
 const ACCOUNT_COLOURS: [str; 6] = ["#2F6BFF", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#12A594"]
 
-/// What the person types to add an iCloud, Fastmail or other account.
+/// What the person types to add a Gmail, iCloud, Fastmail or other account.
 pub struct NewPasswordAccount {
-    /// "icloud", "fastmail", "proton" or "imap".
+    /// "gmail", "icloud", "fastmail", "proton" or "imap".
     pub provider: str
     pub email_address: str
     /// For Fastmail, an API token.
@@ -36,6 +36,7 @@ fn mail_server_for(account: NewPasswordAccount) -> MailServer fails { Problem } 
     if !address.contains("@") { fail Problem { text: "Please type the whole email address." } }
     let server = MailServer { provider: account.provider.clone(), sign_in_name: address.clone(), email_address: address }
     match account.provider {
+        "gmail" => MailServer { imap_host: "imap.gmail.com", imap_port: 993, smtp_host: "smtp.gmail.com", smtp_port: 465, ..server }
         "icloud" => MailServer { imap_host: "imap.mail.me.com", imap_port: 993, smtp_host: "smtp.mail.me.com", smtp_port: 587, ..server }
         "fastmail" => MailServer { jmap_session_address: "https://api.fastmail.com/jmap/session", ..server }
         // Proton Mail Bridge, running on this computer with its usual ports.
@@ -53,6 +54,23 @@ fn mail_server_for(account: NewPasswordAccount) -> MailServer fails { Problem } 
     }
 }
 
+/// What was typed, as the provider's servers take it. Google shows its app passwords in groups of four letters, and its
+/// servers refuse the account's own password.
+fn password_for(provider: str, typed: str) -> str fails { Problem } {
+    if provider != "gmail" { return typed.clone() }
+    let password = std.text.join(mailmessage.words(typed), "")
+    if !is_google_app_password(password) {
+        fail Problem { text: "That isn't an app password. Google's app passwords have 16 letters, and your usual password doesn't work here." }
+    }
+    password
+}
+
+/// Tells an app password from the much longer token of an earlier browser sign-in.
+fn is_google_app_password(secret: str) -> bool {
+    for c in secret.chars() { if !std.text.is_alphanumeric(c) { return false } }
+    secret.len() == 16
+}
+
 /// The account already in Scritto for this address and provider, archived or not.
 pub fn find_account(db: native.Database, email_address: str, provider: str) -> Option<str> needs { native.Sqlite } fails { native.SqlError } {
     let row = db.first("SELECT id FROM accounts WHERE email_address = ?1 COLLATE NOCASE AND provider = ?2", [.Text(email_address.clone()), .Text(provider.clone())])?
@@ -62,8 +80,8 @@ pub fn find_account(db: native.Database, email_address: str, provider: str) -> O
 /// How the person signs in to the account again: "browser", "password", or "" for mail that never syncs (demo, Thunderbird).
 fn sign_in_kind(provider: str) -> str {
     match provider {
-        "gmail" | "outlook" => "browser"
-        "icloud" | "fastmail" | "proton" | "imap" => "password"
+        "outlook" => "browser"
+        "gmail" | "icloud" | "fastmail" | "proton" | "imap" => "password"
         _ => ""
     }
 }

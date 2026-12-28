@@ -216,21 +216,24 @@ pub fn add_password_account(db: native.Database, new_account: NewPasswordAccount
     fails { native.SqlError, Problem, MailServerProblems }
 {
     let server = mail_server_for(new_account)?
-    if server.provider == "imap" { check_both_servers(server, new_account.password)? } else { check_password(server, new_account.password)? }
+    let password = password_for(server.provider, new_account.password)?
+    if server.provider == "imap" { check_both_servers(server, password)? } else { check_password(server, password)? }
     if find_account(db, server.email_address, server.provider)? is .Some(known) {
-        keep_new_password(db, known, new_account.password)?
+        keep_new_password(db, known, password)?
         return known
     }
     let account = insert_account(db, server)?
-    Secrets.save(account, new_account.password)?
+    Secrets.save(account, password)?
     News.announce_by_person()
     account
 }
 
 /// Checks the new password with the server, keeps it and syncs the account again.
 pub fn sign_in_again_with_password(db: native.Database, account: str, password: str) needs { MailServers, native.Sqlite, News, http.Call } fails { native.SqlError, Problem } {
-    check_password(read_mail_server(db, account)?, password)?
-    keep_new_password(db, account, password)?
+    let server = read_mail_server(db, account)?
+    let new_password = password_for(server.provider, password)?
+    check_password(server, new_password)?
+    keep_new_password(db, account, new_password)?
 }
 
 priv fn keep_new_password(db: native.Database, account: str, password: str) needs { native.Sqlite, Secrets, News } fails { native.SqlError, Problem } {

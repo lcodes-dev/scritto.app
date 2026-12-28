@@ -1,4 +1,5 @@
-/// Signing in to Gmail, Outlook and Google Calendar in the browser. From go/core/browser_sign_in.go.
+/// Signing in to Outlook and Google Calendar in the browser. Gmail's mail uses an app password instead: letting apps read it
+/// with this sign-in needs a paid security assessment by Google every year. From go/core/browser_sign_in.go.
 namespace core
 
 pub const GOOGLE_CALENDAR: str = "google-calendar"
@@ -20,7 +21,7 @@ struct BrowserProvider {
     sends_scopes_on_renewal: bool = false
 }
 
-/// "gmail", "outlook" or "google-calendar".
+/// "outlook" or "google-calendar". "gmail" only renews the tokens of accounts added before app passwords.
 priv fn browser_provider(provider: str) -> BrowserProvider fails { Problem } {
     match provider {
         "gmail" => google_sign_in("https://mail.google.com/", "read, compose, send and delete your email")
@@ -55,25 +56,19 @@ priv fn google_sign_in(needed_scope: str, needed_for: str) -> BrowserProvider {
 struct SignedInAccount {
     email_address: str
     refresh_token: str
-    /// The person let Scritto use the Google calendar too.
-    has_calendar: bool
 }
 
 /// Signs in in the browser, then adds the mail account or the Google calendar, or gives one that is already here its new
-/// token. `email_address` is suggested on the page. With `with_calendar`, Gmail's calendar comes in with the mail.
-pub fn sign_in_in_browser(db: native.Database, provider: str, email_address: str, with_calendar: bool, now: Now)
+/// token. `email_address` is suggested on the page.
+pub fn sign_in_in_browser(db: native.Database, provider: str, email_address: str, now: Now)
     needs { BrowserSignIn, native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, News } fails { native.SqlError, Problem }
 {
     let signing_in = browser_provider(provider)?
     if signing_in.client_id == "" { fail Problem { text: "${signing_in.name} sign-in isn't available in this build of Scritto yet." } }
-    let calendar_scope = google_sign_in("https://www.googleapis.com/auth/calendar", "").needed_scope
-    if provider == "gmail" && with_calendar { signing_in.scopes = "${signing_in.scopes} $calendar_scope" }
-    let signed_in = signing_in.sign_in(email_address, calendar_scope)?
-    if provider != GOOGLE_CALENDAR {
-        keep_signed_in_account(db, provider, signed_in)?
-        News.announce_by_person()
-    }
-    if signed_in.has_calendar { add_google_calendar_account(db, signed_in.email_address, signed_in.refresh_token, now)? }
+    let signed_in = signing_in.sign_in(email_address)?
+    if provider == GOOGLE_CALENDAR { return add_google_calendar_account(db, signed_in.email_address, signed_in.refresh_token, now)? }
+    keep_signed_in_account(db, provider, signed_in)?
+    News.announce_by_person()
 }
 
 /// The page suggests the account's own address, and the account gets the new token.
@@ -81,7 +76,7 @@ pub fn sign_in_to_account_again(db: native.Database, account: str, now: Now)
     needs { BrowserSignIn, native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, News } fails { native.SqlError, Problem }
 {
     let server = read_mail_server(db, account)?
-    sign_in_in_browser(db, server.provider, server.email_address, false, now)?
+    sign_in_in_browser(db, server.provider, server.email_address, now)?
 }
 
 priv fn keep_signed_in_account(db: native.Database, provider: str, signed_in: SignedInAccount) needs { native.Sqlite, Ids, Secrets, AccessTokens } fails { native.SqlError, Problem } {
@@ -90,22 +85,19 @@ priv fn keep_signed_in_account(db: native.Database, provider: str, signed_in: Si
             bring_back_account(db, known)?
             known
         }
-        .None => insert_account(db, mail_server_signed_in_in_browser(provider, signed_in.email_address))?
+        .None => {
+            let address = signed_in.email_address
+            insert_account(db, MailServer {
+                provider: provider.clone(), sign_in_name: address.clone(), email_address: address.clone(), imap_host: "outlook.office365.com", imap_port: 993
+                smtp_host: "smtp-mail.outlook.com", smtp_port: 587
+            })?
+        }
     }
     Secrets.save(account, signed_in.refresh_token)?
     AccessTokens.forget(account)
 }
 
-priv fn mail_server_signed_in_in_browser(provider: str, email_address: str) -> MailServer {
-    let server = MailServer { provider: provider.clone(), sign_in_name: email_address.clone(), email_address: email_address.clone(), imap_port: 993 }
-    if provider == "outlook" {
-        MailServer { imap_host: "outlook.office365.com", smtp_host: "smtp-mail.outlook.com", smtp_port: 587, ..server }
-    } else {
-        MailServer { imap_host: "imap.gmail.com", smtp_host: "smtp.gmail.com", smtp_port: 465, ..server }
-    }
-}
-
-fn BrowserProvider.sign_in(p: BrowserProvider, email_address: str, calendar_scope: str) -> SignedInAccount needs { BrowserSignIn } fails { Problem } {
+fn BrowserProvider.sign_in(p: BrowserProvider, email_address: str) -> SignedInAccount needs { BrowserSignIn } fails { Problem } {
     let fields: Vec<(str, str)> = [("scope", p.scopes.clone()), ("access_type", "offline"), ("prompt", "consent")]
     if email_address != "" { fields.push(("login_hint", email_address.clone())) }
     let code = code_from_browser(SignInPage { address: p.sign_in_page.clone(), client_id: p.client_id.clone(), fields, heading: "You're signed in" })?
@@ -116,8 +108,7 @@ fn BrowserProvider.sign_in(p: BrowserProvider, email_address: str, calendar_scop
     if signed_in_as == "" { fail Problem { text: "The sign-in didn't say which email address it was for." } }
     let refresh_token = json_text(tokens, "refresh_token")
     if refresh_token == "" { fail Problem { text: "The sign-in didn't allow Scritto to keep reading the mail." } }
-    let has_calendar = mailmessage.words(json_at(tokens, "scope").as_str() ?? p.scopes.clone()).contains(calendar_scope)
-    SignedInAccount { email_address: signed_in_as, refresh_token, has_calendar }
+    SignedInAccount { email_address: signed_in_as, refresh_token }
 }
 
 priv fn BrowserProvider.request_tokens(p: BrowserProvider, move fields: Vec<(str, str)>) -> std.json.Value needs { http.Call } fails { Problem } {
