@@ -281,14 +281,19 @@ func connectAndSignIn(ctx context.Context, server MailServer, signIn SignIn) (*i
 	return client, nil
 }
 
-// signInFor is the password, or a fresh access token for accounts that signed in in the browser.
+// signInFor is the password, or a fresh access token for accounts that signed in in the browser:
+// Outlook, and Gmail accounts added before app passwords.
 func (scritto *Scritto) signInFor(ctx context.Context, accountID string, provider string) (SignIn, error) {
-	if browserProvider := browserSignInProviderNamed(provider); browserProvider != nil {
-		token, err := scritto.freshAccessToken(ctx, browserProvider, accountID)
-		return SignIn{Secret: token, IsAccessToken: true}, err
+	browserProvider := browserSignInProviderNamed(provider)
+	if browserProvider == nil {
+		password, err := scritto.secrets.Read(accountID)
+		if err != nil || provider != "gmail" || isGoogleAppPassword(password) {
+			return SignIn{Secret: password}, err
+		}
+		browserProvider = &earlierGmailSignIn
 	}
-	password, err := scritto.secrets.Read(accountID)
-	return SignIn{Secret: password}, err
+	token, err := scritto.freshAccessToken(ctx, browserProvider, accountID)
+	return SignIn{Secret: token, IsAccessToken: true}, err
 }
 
 // freshAccessToken is the access token asked for last, until a minute before it expires. A new one

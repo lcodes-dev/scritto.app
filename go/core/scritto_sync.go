@@ -10,8 +10,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -216,10 +214,14 @@ func (scritto *Scritto) AddPasswordAccount(ctx context.Context, newAccount NewPa
 	if err != nil {
 		return err
 	}
+	password, err := passwordFor(newAccount.Provider, newAccount.Password)
+	if err != nil {
+		return err
+	}
 	if newAccount.Provider == "imap" {
-		err = checkMailServers(ctx, server, newAccount.Password)
+		err = checkMailServers(ctx, server, password)
 	} else {
-		err = checkPassword(ctx, server, newAccount.Password)
+		err = checkPassword(ctx, server, password)
 	}
 	if err != nil {
 		return err
@@ -229,19 +231,19 @@ func (scritto *Scritto) AddPasswordAccount(ctx context.Context, newAccount NewPa
 		return err
 	}
 	if known != nil {
-		return scritto.SignInAgainWithPassword(ctx, *known, newAccount.Password)
+		return scritto.SignInAgainWithPassword(ctx, *known, password)
 	}
 	accountID, err := insertAccount(scritto.changes, server)
 	if err != nil {
 		return err
 	}
-	if err := scritto.secrets.Save(accountID, newAccount.Password); err != nil {
+	if err := scritto.secrets.Save(accountID, password); err != nil {
 		return err
 	}
 	scritto.announceChange()
 	scritto.startSyncingAccount(accountID)
 	if newAccount.AddCalendar && newAccount.Provider == "icloud" {
-		go scritto.addCalendarOfMailAccount(ctx, NewCalendarAccount{Provider: "icloud", UserName: server.SignInName, Password: newAccount.Password})
+		go scritto.addCalendarOfMailAccount(ctx, NewCalendarAccount{Provider: "icloud", UserName: server.SignInName, Password: password})
 	}
 	return nil
 }
@@ -276,7 +278,7 @@ func (scritto *Scritto) addGoogleCalendarAccount(ctx context.Context, emailAddre
 	return scritto.SyncCalendarAccountOnce(ctx, accountID)
 }
 
-// StartBrowserSignIn returns the address of the provider's sign-in page ("gmail", "outlook" or
+// StartBrowserSignIn returns the address of the provider's sign-in page ("outlook" or
 // "google-calendar"), to open in the browser.
 func (scritto *Scritto) StartBrowserSignIn(provider string) (string, error) {
 	return scritto.startSignInWith(provider, nil)
@@ -303,15 +305,6 @@ func (scritto *Scritto) AcceptICloudCalendarOffer(ctx context.Context, accountID
 // StartGoogleCalendarSignInFor opens Google's sign-in for the calendar of this Gmail address; FinishBrowserSignIn adds it.
 func (scritto *Scritto) StartGoogleCalendarSignInFor(emailAddress string) (string, error) {
 	return scritto.beginSignIn(&googleCalendarSignIn, &emailAddress)
-}
-
-// StartBrowserSignInWithCalendar is StartBrowserSignIn for a mail account that also brings in its
-// calendar, where the provider has one (Gmail).
-func (scritto *Scritto) StartBrowserSignInWithCalendar(provider string, withCalendar bool) (string, error) {
-	if provider == gmailSignIn.Provider && withCalendar {
-		return scritto.beginSignIn(&gmailWithCalendarSignIn, nil)
-	}
-	return scritto.StartBrowserSignIn(provider)
 }
 
 func (scritto *Scritto) startSignInWith(provider string, emailAddress *string) (string, error) {
@@ -377,13 +370,6 @@ func (scritto *Scritto) FinishBrowserSignIn(ctx context.Context) error {
 	}
 	scritto.announceChangeByPerson()
 	scritto.startSyncingAccount(accountID)
-	if slices.Contains(strings.Fields(account.GrantedScopes), googleCalendarSignIn.neededScope) {
-		go func() {
-			if err := scritto.addGoogleCalendarAccount(ctx, account.EmailAddress, account.RefreshToken); err != nil {
-				log.Printf("the Google calendar of %s didn't come in: %v", account.EmailAddress, err)
-			}
-		}()
-	}
 	return nil
 }
 

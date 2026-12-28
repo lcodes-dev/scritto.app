@@ -19,12 +19,12 @@ func TestTheEmailAddressIsReadFromTheIdentityToken(t *testing.T) {
 	expectEqual(t, *identity.Email, "me@example.com")
 }
 
-func TestASignInWithoutTheMailScopeIsRefused(t *testing.T) {
+func TestASignInWithoutTheCalendarScopeIsRefused(t *testing.T) {
 	onlyEmail := "openid https://www.googleapis.com/auth/userinfo.email"
-	withMail := onlyEmail + " https://mail.google.com/"
-	expectEqual(t, gmailSignIn.checkScope(&onlyEmail) != nil, true)
-	expectEqual(t, gmailSignIn.checkScope(&withMail), nil)
-	expectEqual(t, gmailSignIn.checkScope(nil), nil)
+	withCalendar := onlyEmail + " https://www.googleapis.com/auth/calendar"
+	expectEqual(t, googleCalendarSignIn.checkScope(&onlyEmail) != nil, true)
+	expectEqual(t, googleCalendarSignIn.checkScope(&withCalendar), nil)
+	expectEqual(t, googleCalendarSignIn.checkScope(nil), nil)
 }
 
 func TestARefusalSaysWhyInOneLine(t *testing.T) {
@@ -104,16 +104,37 @@ func TestStartingAnotherSignInEndsTheOneBefore(t *testing.T) {
 	googleClientID = "client"
 	t.Cleanup(func() { googleClientID = "" })
 	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
-	must[string](t)(scritto.StartBrowserSignIn("gmail"))
+	must[string](t)(scritto.StartBrowserSignIn("google-calendar"))
 	first := scritto.browserSignIn
 	finished := make(chan error, 1)
 	go func() {
 		_, err := finishSignIn(context.Background(), first)
 		finished <- err
 	}()
-	must[string](t)(scritto.StartBrowserSignIn("gmail"))
+	must[string](t)(scritto.StartBrowserSignIn("google-calendar"))
 
 	expectEqual(t, <-finished, ErrSignInReplaced)
 	_, err := http.Get(first.redirectAddress)
 	expectEqual(t, err != nil, true)
+}
+
+func TestGmailSignsInWithAnAppPassword(t *testing.T) {
+	password := must[string](t)(passwordFor("gmail", " abcd efgh\u00a0ijkl mnop "))
+	expectEqual(t, password, "abcdefghijklmnop")
+	_, err := passwordFor("gmail", "my usual password")
+	expectEqual(t, err != nil, true)
+	expectEqual(t, must[string](t)(passwordFor("icloud", "abcd-efgh ")), "abcd-efgh ")
+
+	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
+	scritto.KeepPasswordsInMemory()
+	scritto.secrets.Save("account", password)
+	expectEqual(t, must[SignIn](t)(scritto.signInFor(context.Background(), "account", "gmail")), SignIn{Secret: password})
+}
+
+func TestGmailAccountsFromBeforeAppPasswordsKeepTheirToken(t *testing.T) {
+	scritto := must[*Scritto](t)(OpenScritto(t.TempDir()))
+	scritto.KeepPasswordsInMemory()
+	scritto.secrets.Save("account", "1//09-the-refresh-token-of-the-browser-sign-in")
+	scritto.accessTokens["account"] = FreshToken{AccessToken: "token", ExpiresAt: time.Now().Add(time.Hour)}
+	expectEqual(t, must[SignIn](t)(scritto.signInFor(context.Background(), "account", "gmail")), SignIn{Secret: "token", IsAccessToken: true})
 }
