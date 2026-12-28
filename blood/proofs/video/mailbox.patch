@@ -8,7 +8,7 @@ index 0406fa5..3694c50 100644
  /// a profile and a Keychain entry of its own, so it never meets the person's mail.
 -pub const HAS_DEMO_MAIL: bool = false
 +pub const HAS_DEMO_MAIL: bool = true
- /// The keychain's items are kept under it, and the desktop knows the window by it. Not the Go app's: both can be installed.
+ /// The keychain's items are kept under it, and the desktop knows the window by it.
  pub const APP_ID: str = if HAS_DEMO_MAIL { "app.scritto.mail.demo" } else { "app.scritto.mail" }
  
 diff --git a/blood/core/demo_mailbox.blood b/blood/core/demo_mailbox.blood
