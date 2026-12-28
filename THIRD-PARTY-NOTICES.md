@@ -1,7 +1,8 @@
 # Other people's work in Scritto
 
-Scritto's own code is under the [GNU General Public License, version 3](LICENSE). It includes the work below, which keeps
-its own licence. All of these licences allow it to be part of a GPLv3 app.
+Scritto's own code is under the [GNU General Public License, version 3](LICENSE), and is at
+https://github.com/lcodes-dev/scritto.app. It includes the work below, which keeps its own licence. All of these licences
+allow it to be part of a GPLv3 app.
 
 ## The Go app (`go/`)
 
