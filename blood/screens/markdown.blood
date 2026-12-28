@@ -4,12 +4,12 @@ namespace screens
 /// The page's look, in its text's size.
 const MARKDOWN_LOOK: str = "<style>a{text-decoration:none}body{font-size:13.5px;line-height:1.55}p,ul,ol,pre,table,blockquote{margin:0 0 10px}ul,ol{padding-left:22px}h1,h2,h3,h4,h5,h6{font-weight:600;font-size:1em;margin:13px 0 5px}h1{font-size:1.3em}h2{font-size:1.15em}h3{font-size:1.05em}pre{background:rgba(128,128,128,0.14);padding:10px 12px;border-radius:8px}td,th{border:1px solid rgba(128,128,128,0.35);padding:4px 10px}hr{border:0;border-top:1px solid rgba(128,128,128,0.35)}</style>"
 
-/// What `emailview` shows of a text in Markdown. In a GitHub repository, @someone and #12 link to that person and that
-/// issue or pull request.
-fn markdown_page(text: str, repository: Option<str>) -> str {
+/// What `emailview` shows of a text in Markdown, with the pictures that were fetched. In a GitHub repository, @someone and
+/// #12 link to that person and that issue or pull request, and a picture to itself.
+fn markdown_page(text: str, repository: Option<str>, pictures: [core.LoadedPicture]) -> str {
     let page = md.to_html_with(text, md.Options { unsafe_html: true, ..md.Options.gfm() })
     if repository is .Some(address) { page = with_github_links(page, address) }
-    emailpage.make_safe_to_show("$MARKDOWN_LOOK<div style=\"margin-bottom:-18px\">$page</div>")
+    core.put_pictures_in(emailpage.make_safe_to_show("$MARKDOWN_LOOK<div style=\"margin-bottom:-18px\">$page</div>"), pictures)
 }
 
 /// The repository of an address: https://github.com/owner/name/pull/7 is in https://github.com/owner/name.
@@ -38,10 +38,17 @@ fn with_github_links(page: str, repository: str) -> str {
             if tag == "<$name>" || tag.starts_with("<$name ") { inside += 1 }
             if tag == "</$name>" { inside -= 1 }
         }
-        out.push(tag)
+        if inside == 0 && tag.starts_with("<img ") { out.push(linked_picture(tag.clone())) } else { out.push(tag) }
         at = after
     }
     out
+}
+
+/// A picture that opens in the browser when it is pressed.
+fn linked_picture(tag: str) -> str {
+    let after = (std.text.split_once(tag, "src=\"") ?? { return tag.clone() }).after
+    let address = after.split("\"")[0]
+    if address.starts_with("https://") { "<a href=\"$address\">$tag</a>" } else { tag.clone() }
 }
 
 fn text_with_links(text: str, repository: str) -> str {

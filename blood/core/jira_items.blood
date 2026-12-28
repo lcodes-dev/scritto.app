@@ -2,10 +2,11 @@
 namespace core
 
 fn fetch_jira_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
-    let issue = api.get("/rest/api/3/issue/${imported.imported_id}?fields=summary,description,status,duedate,issuetype,project,creator,created,comment,priority")?
+    let issue = api.get("/rest/api/3/issue/${imported.imported_id}?fields=summary,description,status,duedate,issuetype,project,creator,created,comment,priority,attachment")?
     let me = json_text(api.get("/rest/api/3/myself")?, "accountId")
     let fields = json_at(issue, "fields")
     let key = json_text(issue, "key")
+    let files = JiraFiles.of(api, json_list(fields, "attachment"))
     let category = json_text(fields, "status.statusCategory.key")
     let item = WorkItem {
         heading: "$key · ${json_text(fields, "project.name")}"
@@ -15,21 +16,24 @@ fn fetch_jira_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { 
         is_open: category != "done"
         can_complete: category != "done"
         facts: [WorkItemFact { icon: "dot", text: json_text(fields, "status.name"), tone: if category == "indeterminate" { "warn" } else { "" } }]
-        entries: [jira_entry(fields, me, "creator", "created this issue", "description")]
+        entries: [jira_entry(fields, me, "creator", "created this issue", "description", files)]
     }
+    item.entries[0].files = files.files.clone()
     if json_day(fields, "duedate") is .Some(day) { item.facts.push(due_fact(day)) }
     let kind = json_text(fields, "issuetype.name")
     if kind != "" { item.facts.push(WorkItemFact { icon: "todo", text: kind }) }
-    for comment in json_list(fields, "comment.comments") { item.entries.push(jira_entry(comment, me, "author", "commented", "body")) }
+    for comment in json_list(fields, "comment.comments") { item.entries.push(jira_entry(comment, me, "author", "commented", "body", files)) }
     item
 }
 
-priv fn jira_entry(written: std.json.Value, me: str, author: str, verb: str, body: str) -> WorkItemEntry {
+priv fn jira_entry(written: std.json.Value, me: str, author: str, verb: str, body: str, files: JiraFiles) -> WorkItemEntry {
+    let markdown = jira_markdown(json_at(written, body), files)
     WorkItemEntry {
         author: if json_text(written, "$author.accountId") == me { "You" } else { json_text(written, "$author.displayName") }
         verb: verb.clone()
         at: json_moment(written, "created")
-        body: jira_markdown(json_at(written, body))
+        pictures: files.pictures_in(markdown)
+        body: markdown
     }
 }
 

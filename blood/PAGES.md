@@ -100,6 +100,18 @@ opened, and goes back to where that was. No Go picture shows it, so its look com
 Buttons without words have a hint, like the Go app's (`hint.blood`): `button` gives it by itself, and `named` gives it
 to anything else. See one with `--rest X,Y`, which works like `--hover` but without the wait.
 
+## Pictures and files in GitHub and Jira items
+
+Only the Blood app shows them (`core/item_attachments.blood`):
+
+- **Jira** lists an issue's files. They show under the description, and a press saves one in Downloads and opens it. Texts only
+  name their pictures, so they are matched by file name; one whose name was changed in the text only shows in the list.
+- **GitHub** has no list. Its HTML of a text (`body_html`) gives each picture an address that works for a few minutes and
+  needs no token. Files and videos are found there too, and open in the browser: GitHub doesn't give them to apps.
+- The text shows first, and the pictures come in with an errand (`LoadItemPictures`). They aren't kept with the saved copy.
+
+Tried only with made-up servers.
+
 ## Emails in the Go app's pictures
 
 The tester that took the Go app's pictures can't show the web view emails are in. It shows their words without line

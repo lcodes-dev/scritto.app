@@ -10,29 +10,45 @@ const PICTURES_AT_ONCE: u64 = 6
 pub fn put_remote_pictures_in(safe_html: str) -> str needs { PublicWeb, std.tasks.Tasks } {
     let addresses = remote_picture_addresses(safe_html)
     if addresses.is_empty() { return safe_html.clone() }
-    let pictures = std.tasks.for_n_bounded(addresses.len(), PICTURES_AT_ONCE) { i => fetch_picture(addresses[i]) }
+    let found = std.tasks.for_n_bounded(addresses.len(), PICTURES_AT_ONCE) { i => fetch_picture(unescaped_address(addresses[i])) }
+    let pictures: Vec<LoadedPicture> = []
+    for i in 0..addresses.len() { if found[i] is .Some(contents) { pictures.push(LoadedPicture { address: unescaped_address(addresses[i]), contents: contents.clone() }) } }
+    put_pictures_in(safe_html, pictures)
+}
+
+/// Replaces the addresses of these pictures in safe HTML with the pictures.
+pub fn put_pictures_in(safe_html: str, pictures: [LoadedPicture]) -> str {
+    if pictures.is_empty() { return safe_html.clone() }
     let parts = safe_html.split("\"")
-    for i in 0..parts.len() {
-        let which = addresses.index_of(parts[i]) ?? { continue }
-        if pictures[which] is .Some(picture) { parts[i] = picture.clone() }
+    for i in 1..parts.len() {
+        if !is_place_of_picture(parts[i - 1]) { continue }
+        let address = unescaped_address(parts[i])
+        for picture in pictures { if picture.address == address { parts[i] = picture.contents.clone() } }
     }
     std.text.join(parts, "\"")
 }
 
-/// Each address once. The safe HTML has every value in double quotes.
+/// Whether what comes next in safe HTML is the address of a picture. Every value there is in double quotes.
+priv fn is_place_of_picture(before: str) -> bool { before.ends_with("src=") || before.ends_with("background=") }
+
+priv fn unescaped_address(address: str) -> str { address.replace("&amp;", "&") }
+
+/// Each address once.
 fn remote_picture_addresses(safe_html: str) -> Vec<str> {
     let parts = safe_html.split("\"")
     let addresses: Vec<str> = []
     for i in 1..parts.len() {
-        let is_picture = parts[i - 1].ends_with("src=") || parts[i - 1].ends_with("background=")
-        if is_picture && parts[i].starts_with("http") && !addresses.contains(parts[i]) { addresses.push(parts[i].clone()) }
+        if is_place_of_picture(parts[i - 1]) && parts[i].starts_with("http") && !addresses.contains(parts[i]) { addresses.push(parts[i].clone()) }
     }
     addresses.truncate(MOST_PICTURES)
     addresses
 }
 
-priv fn fetch_picture(escaped_address: str) -> Option<str> needs { PublicWeb } {
-    let answer = get_from_web(escaped_address.replace("&amp;", "&"), LARGEST_PICTURE) ?? return .None
+fn fetch_picture(address: str) -> Option<str> needs { PublicWeb } { answered_picture(get_from_web(address, LARGEST_PICTURE) ?? return .None) }
+
+/// The picture that a website answered with, as a data address. None when it answered with something else.
+fn answered_picture(answer: http.ClientResponse) -> Option<str> {
+    if !answer.is_ok() { return .None }
     let written = answer.header("Content-Type") ?? return .None
     let content_type = mailmessage.trimmed(written.split(";")[0]).lower()
     // It goes into the HTML, so it must not end the attribute it is in.

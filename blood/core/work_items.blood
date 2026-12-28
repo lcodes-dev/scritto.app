@@ -58,6 +58,8 @@ pub struct WorkItemEntry {
     pub at: i64
     pub when_label: str = ""
     pub body: str
+    @std.Json(omit_empty: true) pub files: Vec<WorkItemFile> = []
+    @std.Json(omit_empty: true) pub pictures: Vec<WorkItemPicture> = []
     /// A comment of the person's that waits to be sent.
     pub is_waiting: bool = false
 }
@@ -144,10 +146,13 @@ pub fn read_work_item(db: native.Database, todo_id: str, now: Now) -> WorkItem
         let api = connection_api(db, imported.connection, now)?
         let item = fetch_work_item(api, imported)?
         item.saved_at = now.unix
+        // The addresses of pictures only work for a few minutes, and without the service there is nothing to fetch them from.
+        let copy = item.clone()
+        for entry in mut copy.entries { entry.pictures = [] }
         db.run(
             "INSERT INTO work_item_copies (todo_id, item, saved_at) VALUES (?1, ?2, ?3)
              ON CONFLICT (todo_id) DO UPDATE SET item = excluded.item, saved_at = excluded.saved_at"
-            [.Text(todo_id.clone()), .Text(std.json.encode(item)), .Int(now.unix)]
+            [.Text(todo_id.clone()), .Text(std.json.encode(copy)), .Int(now.unix)]
         )?
         finish_work_item(db, item, imported, can_write_with(imported.connection.service, imported.connection.id), now)?
     } catch {

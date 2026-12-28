@@ -43,7 +43,7 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .Act(action) => d.act(action, mut s)?
         .InConversation(what) => if s.conversation is .Some(open) { d.hear_conversation(what, open.data.screen.clone(), mut s)? }
         .InTodo(what) => d.hear_todo(what, mut s)?
-        .InWorkItem(what) => if s.work_item is .Some(open) { d.hear_work_item(what, open.item.clone(), mut s) }
+        .InWorkItem(what) => if s.work_item is .Some(open) { d.hear_work_item(what, open.item.clone(), mut s)? }
         .InCalendar(what) => d.hear_calendar(what, mut s)?
         .InSettings(what) => d.hear_settings(what, mut s)?
         .AddAccount(what) => d.hear_new_account(what, mut s)
@@ -224,9 +224,7 @@ fn Desk.hear_conversation(mut d: Desk, what: screens.ConversationMsg, screen: co
         .Unlink(todo) => core.link_issue_to_email(db, todo, .None)?
         .LinkIssue(todo) => core.link_issue_to_email(db, todo, .Some(message))?
         .OpenAttachment { message_id, ix } => {
-            let file = core.save_attachment(core.read_saved_message(db, d.profile.vault, message_id)?, ix, downloads_folder())?
-            ui.desktop.open_file(file)?
-            d.tell(mut s, "Opened ${std.path.file_name(file) ?? file} from Downloads")
+            d.open_saved(core.save_attachment(core.read_saved_message(db, d.profile.vault, message_id)?, ix, downloads_folder())?, mut s)?
         }
         .DownloadAll(message_id) => {
             let file = core.save_attachments_as_zip(core.read_saved_message(db, d.profile.vault, message_id)?, downloads_folder())?
@@ -346,12 +344,16 @@ fn Desk.hear_todo(mut d: Desk, what: screens.TodoMsg, mut s: screens.State) need
     }
 }
 
-fn Desk.hear_work_item(mut d: Desk, what: screens.WorkItemMsg, item: core.WorkItem, mut s: screens.State) needs { Changing } {
+fn Desk.hear_work_item(mut d: Desk, what: screens.WorkItemMsg, item: core.WorkItem, mut s: screens.State) needs { Changing } fails { ui.desktop.Error } {
     let todo_id = item.todo_id.clone()
     let label = item.label.clone()
     let .Some(open) = s.work_item else { return }
     match what {
         .TryAgain => d.errands.push(.ReadWorkItem(todo_id))
+        .OpenFile(file) => if file.attachment_id == "" { ui.desktop.open_url(file.address)? } else {
+            d.tell(mut s, "Downloading ${file.name}…")
+            d.errands.push(.OpenItemFile { connection_id: item.connection_id.clone(), file: file.clone() })
+        }
         .SignIn => d.errands.push(.SignInToService { service: item.service.clone(), connection_id: item.connection_id.clone() })
         .SendComment => if open.has_comment() {
             d.errands.push(.Comment { todo_id, text: richtext.plain_text(open.comment.editor.paragraphs) })

@@ -53,7 +53,12 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
             s.settings.end_sign_in(id, problem)
             if s.work_item is .Some(open) && open.item.connection_id == id { d.errands.push(.ReadWorkItem(open.item.todo_id.clone())) }
         }
-        .WorkItem(item) => if shows_work_item(s, item.todo_id) { s.show_work_item(item) }
+        .WorkItem(item) => if shows_work_item(s, item.todo_id) {
+            s.show_work_item(item)
+            d.ask_for_item_pictures(item, s)
+        }
+        .ItemPictures { todo_id, pictures } => s.show_item_pictures(todo_id, pictures)
+        .OpenSaved(file) => d.open_saved(file, mut s)?
         .WorkItemChanged { todo_id, done } => if shows_work_item(s, todo_id) {
             if done == "" { d.errands.push(.ReadWorkItem(todo_id.clone())) } else {
                 s.close_open_item()
@@ -68,6 +73,18 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
         .Pictures { message_id, html } => s.show_pictures(message_id, html)
         .Drafting { conversation_id, app_name, problem } => s.drafting = screens.DraftingReply { conversation_id: conversation_id.clone(), app_name: app_name.clone(), problem: problem.clone() }
     }
+}
+
+fn Desk.ask_for_item_pictures(mut d: Desk, item: core.WorkItem, s: screens.State) {
+    let .Some(open) = s.work_item else { return }
+    let loaded: Vec<str> = [picture.address.clone() for picture in open.pictures]
+    if (item.entries.any { entry => entry.pictures.any { picture => !loaded.contains(picture.address) } }) { d.errands.push(.LoadItemPictures { item: item.clone(), loaded }) }
+}
+
+/// Opens a file that was saved in Downloads.
+fn Desk.open_saved(mut d: Desk, file: str, mut s: screens.State) needs { ui.desktop.Host } fails { ui.desktop.Error } {
+    ui.desktop.open_file(file)?
+    d.tell(mut s, "Opened ${std.path.file_name(file) ?? file} from Downloads")
 }
 
 fn shows_work_item(s: screens.State, todo_id: str) -> bool { s.work_item is .Some(open) && open.item.todo_id == todo_id }

@@ -30,17 +30,26 @@ fn file_badge(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32) {
     }
 }
 
+/// What a press on a file does that is kept with the email or in Jira.
+const OPENS_FROM_DOWNLOADS: str = "Open (saves it in Downloads)"
+
 /// An open email's files. A press saves one in Downloads and opens it.
 fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage, room: f32) {
+    let id = message.message_id
+    let all: Option<Msg> = if message.attachment_names.len() > 1 { .Some(.InConversation(.DownloadAll(id.clone()))) } else { .None }
+    file_cards(mut v, look, message.attachment_names, [OPENS_FROM_DOWNLOADS.clone() for _ in message.attachment_names], room, all, { ix => .InConversation(.OpenAttachment { message_id: id.clone(), ix }) })
+}
+
+/// Files by their names, each with what a press on it does. `all` is what "Download all" after them does, if it is there.
+fn file_cards(mut v: ui.View<Msg>, look: Look, names: [str], hints: [str], room: f32, all: Option<Msg>, on_press: |u64| -> Msg) {
     let c = look.colors
-    let names = message.attachment_names
     let ink = Ink { size: 12.5, color: c.foreground, face: MEDIUM }
     let extensions = [extension_of(name).upper() for name in names]
     let ends = [if extension == "" { 0.0 } else { 6.0 + v.measure_text(extension, ui.Font.sized(11.0, REGULAR)) } for extension in extensions]
     let widths: Vec<f32> = [std.num.min(41.0 + ends[i] + v.measure_text(names[i], ui.Font.sized(ink.size, ink.face)), 260.0) for i in 0..names.len()]
-    if names.len() > 1 { widths.push(100.0) }
+    if all is .Some(_) { widths.push(100.0) }
     wrapped(mut v, "files", widths, room, 6.0) { mut v, i =>
-        if i == names.len() { button(mut v, look, "all", "Download all", ButtonParts { look: .Quiet, name: "Download all as a zip file" }, .InConversation(.DownloadAll(message.message_id.clone()))) }
+        if all is .Some(download) && i == names.len() { button(mut v, look, "all", "Download all", ButtonParts { look: .Quiet, name: "Download all as a zip file" }, download.clone()) }
         else {
             let style = v.style(ui.Style { bg: .Some(c.background), hover_bg: .Some(tint(c.card, c.hover)), border: .Some(c.border), hover_border: .Some(c.ring), border_w: 1.0, radius: c.corner(RADIUS) })
             v.row_at("file", i, ui.Box { w: .Hug, gap: 6.0, align: .Center, pad: ui.Insets { left: 5.0, right: 9.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
@@ -48,8 +57,8 @@ fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage,
                 words_up_to(mut v, "name", names[i], ink, 219.0 - ends[i])
                 if extensions[i] != "" { words(mut v, "extension", extensions[i], Ink { size: 11.0, color: c.faint }) }
             }
-            v.on_click(.InConversation(.OpenAttachment { message_id: message.message_id.clone(), ix: i }))
-            named(mut v, "Open ${names[i]}", "Open (saves it in Downloads)")
+            v.on_click(on_press(i))
+            named(mut v, "Open ${names[i]}", hints[i])
         }
     }
 }
@@ -66,7 +75,7 @@ fn attachment_pills(mut v: ui.View<Msg>, look: Look, message: core.ConversationM
                 words_up_to(mut v, "name", names[i], Ink { size: 11.5, color: c.foreground, face: MEDIUM }, 159.0)
             }
             v.on_click(.InConversation(.OpenAttachment { message_id: message.message_id.clone(), ix: i }))
-            named(mut v, "Open ${names[i]}", "Open (saves it in Downloads)")
+            named(mut v, "Open ${names[i]}", OPENS_FROM_DOWNLOADS)
         }
         if names.len() > 3 { words(mut v, "more", "+${names.len() - 3}", Ink { size: 11.5, color: c.muted_foreground, face: MEDIUM }) }
     }

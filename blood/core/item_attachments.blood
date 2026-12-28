@@ -1,0 +1,172 @@
+/// The pictures and files in the texts of GitHub's and Jira's items. The Go app doesn't show them.
+///
+/// Jira lists an issue's files. GitHub doesn't: they are links in its texts. Pictures there have addresses that only work for a
+/// few minutes, which it puts in its HTML of a text, and files only open for a browser that is signed in to GitHub.
+namespace core
+
+/// A file in Jira that is larger than this opens in the browser, which downloads it without keeping it in memory.
+const LARGEST_FILE: i64 = 200_000_000
+
+/// A file of an entry.
+@derive(std.Json, std.Default, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct WorkItemFile {
+    pub name: str
+    /// Where the browser shows it.
+    pub address: str
+    /// Jira's id of it, to save it with. "" when only the browser can open it.
+    pub attachment_id: str = ""
+}
+
+/// A picture in an entry's text.
+@derive(std.Json, std.Default, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct WorkItemPicture {
+    /// As the text has it.
+    pub address: str
+    /// Where GitHub gives it for the next few minutes, or its address in Jira.
+    pub from: str
+}
+
+/// A picture that was fetched, as a data address.
+@derive(Eq)
+pub struct LoadedPicture { pub address: str, pub contents: str }
+
+/// Fetches the pictures of an item that was just read, but for those that the window already has. The ones that can't be
+/// fetched are left out.
+pub fn load_item_pictures(db: native.Database, item: WorkItem, loaded: Vec<str>, now: Now) -> Vec<LoadedPicture>
+    needs { native.Sqlite, ConnectionCalls, http.Client, PublicWeb, std.tasks.Tasks } fails { native.SqlError, Problem, Unreachable }
+{
+    let wanted: Vec<WorkItemPicture> = []
+    for entry in item.entries {
+        for picture in entry.pictures {
+            if !loaded.contains(picture.address) && !std.slice.any(wanted, { one => one.address == picture.address }) { wanted.push(picture.clone()) }
+        }
+    }
+    wanted.truncate(MOST_PICTURES)
+    if wanted.is_empty() { return [] }
+    let found = if item.service == "jira" {
+        let api = connection_api(db, read_connection(db, item.connection_id)?, now)?
+        std.tasks.for_n_bounded(wanted.len(), PICTURES_AT_ONCE) { i => fetch_jira_picture(api, wanted[i].from) }
+    } else { std.tasks.for_n_bounded(wanted.len(), PICTURES_AT_ONCE) { i => fetch_picture(wanted[i].from) } }
+    let pictures: Vec<LoadedPicture> = []
+    for i in 0..wanted.len() { if found[i] is .Some(contents) { pictures.push(LoadedPicture { address: wanted[i].address.clone(), contents: contents.clone() }) } }
+    pictures
+}
+
+/// Saves a file of a Jira issue in the folder, as `save_attachment` does an email's, and returns its path.
+pub fn save_item_file(db: native.Database, connection_id: str, file: WorkItemFile, folder: str, now: Now) -> str
+    needs { native.Sqlite, ConnectionCalls, std.sys.Fs } fails { native.SqlError, std.sys.IoError, Problem, Unreachable }
+{
+    let api = connection_api(db, read_connection(db, connection_id)?, now)?
+    let answer = api.file_at(jira_file_path(file.attachment_id), LARGEST_FILE.to_u64()) ?? fail Unreachable { service_name: service_name(api.service) }
+    if !answer.is_ok() { fail Problem { text: "Jira didn't give ${file.name} (${answer.status})." } }
+    save_in_folder(folder, file.name, answer.bytes().to_vec())?
+}
+
+// Jira.
+
+/// The files of an issue. `pictures` are those that can show in a text.
+struct JiraFiles { files: Vec<WorkItemFile>, pictures: Vec<str> }
+
+fn JiraFiles.of(api: ServiceApi, attachments: [std.json.Value]) -> JiraFiles {
+    let all = JiraFiles { files: [], pictures: [] }
+    for attachment in attachments {
+        let id = json_text(attachment, "id")
+        let size = json_number(attachment, "size")
+        let file = WorkItemFile {
+            name: json_text(attachment, "filename"), address: "${api.server_address}/rest/api/3/attachment/content/$id"
+            attachment_id: if size > LARGEST_FILE { "" } else { id }
+        }
+        if is_word_of("image/png|image/jpeg|image/gif|image/webp", json_text(attachment, "mimeType")) && size <= LARGEST_PICTURE.to_i64() { all.pictures.push(file.address.clone()) }
+        all.files.push(file)
+    }
+    all
+}
+
+/// The pictures that a text shows.
+fn JiraFiles.pictures_in(all: JiraFiles, markdown: str) -> Vec<WorkItemPicture> {
+    [WorkItemPicture { address: address.clone(), from: address.clone() } for address in all.pictures if markdown.contains("]($address)")]
+}
+
+/// What a text shows for a file. Jira's texts only name it, so of two files with one name it is the last.
+fn JiraFiles.markdown_of(all: JiraFiles, media: std.json.Value) -> str {
+    let name = json_text(media, "attrs.alt")
+    let words = escaped_markdown(name)
+    // A picture from another website.
+    if json_text(media, "attrs.type") == "external" { return picture_markdown(words, json_text(media, "attrs.url")) }
+    let address = ""
+    for file in all.files { if file.name == name { address = file.address.clone() } }
+    if address == "" { words } else if all.pictures.contains(address) { picture_markdown(words, address) } else { "[$words]($address)" }
+}
+
+/// A press on the picture opens it in the browser.
+priv fn picture_markdown(words: str, address: str) -> str { "[![$words]($address)]($address)" }
+
+/// Without `redirect=false` Jira sends to another server, which must not get the token.
+priv fn jira_file_path(id: str) -> str { "/rest/api/3/attachment/content/$id?redirect=false" }
+
+priv fn fetch_jira_picture(api: ServiceApi, address: str) -> Option<str> needs { http.Client } {
+    provide { http.Call.FromClient } { answered_picture(api.file_at(jira_file_path(after_last_slash(address)), LARGEST_PICTURE) ?? return .None) }
+}
+
+// GitHub.
+
+priv const GITHUB_ASSETS: str = "https://github.com/user-attachments/assets/"
+
+/// Adds the pictures, videos and files that GitHub's HTML of the entry's text has.
+fn WorkItemEntry.add_github_attachments(mut entry: WorkItemEntry, body_html: str) {
+    if body_html == "" { return }
+    let tree = emailpage.html.parse(body_html, emailpage.html.Options {}) ?? { return }
+    for node in tree.nodes {
+        if node.tag == .Img {
+            let from = node.value_of("src")
+            // GitHub fetches pictures of other websites itself, so that they don't learn who looks.
+            let original = node.value_of("data-canonical-src")
+            let address = if original != "" { original } else { address_in_text(entry.body, from) }
+            if is_githubs(from) { entry.pictures.push(WorkItemPicture { address, from }) }
+        } else if node.data == "video" {
+            let from = node.value_of("src")
+            entry.add_file(WorkItemFile { name: video_name(from), address: address_in_text(entry.body, from) })
+        } else if node.tag == .A && github_file_name(node.value_of("href")) is .Some(name) { entry.add_file(WorkItemFile { name, address: node.value_of("href") }) }
+    }
+}
+
+priv fn WorkItemEntry.add_file(mut entry: WorkItemEntry, file: WorkItemFile) {
+    if !std.slice.any(entry.files, { one => one.address == file.address }) { entry.files.push(file.clone()) }
+}
+
+/// Only these get asked for a picture: GitHub's own servers.
+priv fn is_githubs(address: str) -> bool {
+    let parts = address.split("/")
+    address.starts_with(GITHUB_ASSETS) || parts.len() > 3 && parts[0] == "https:" && parts[2].ends_with(".githubusercontent.com")
+}
+
+/// The address that a text has for a picture or video of its own. In GitHub's HTML it is another one, that ends in the same
+/// 36 letters: ".../7-0b6e5f0a-….png?jwt=…" is "https://github.com/user-attachments/assets/0b6e5f0a-…".
+priv fn address_in_text(text: str, from: str) -> str {
+    let file = after_last_slash(from.split("?")[0]).split(".")[0].clone()
+    if file.len() < 36 { return from.clone() }
+    let at = text.find(file[file.len() - 36..]) ?? return from.clone()
+    let start = std.text.rfind(text[..at], "https://") ?? return from.clone()
+    let end = at
+    let bytes = std.bytes.of_str(text)
+    while end < bytes.len() && bytes[end] > ' ' && !")\"'<>]".contains(text[end..end + 1]) { end += 1 }
+    text[start..end].clone()
+}
+
+/// "Video.mp4" of an address that ends in ".mp4?jwt=…".
+priv fn video_name(from: str) -> str {
+    let file = after_last_slash(from.split("?")[0])
+    "Video${file[std.text.rfind(file, ".") ?? file.len()..]}"
+}
+
+/// "plan.pdf" of https://github.com/user-attachments/files/18401122/plan.pdf, or of the older /owner/name/files/7/plan.pdf.
+priv fn github_file_name(address: str) -> Option<str> {
+    let parts = (std.text.strip_prefix(address, "https://github.com/") ?? return .None).split("/")
+    let is_file = parts.len() == 4 && parts[0] == "user-attachments" && parts[1] == "files" || parts.len() == 5 && parts[2] == "files"
+    if !is_file { return .None }
+    let name = ""
+    std.url.decode_segment(parts[parts.len() - 1], mut name) ?? { name = parts[parts.len() - 1].clone() }
+    .Some(name)
+}

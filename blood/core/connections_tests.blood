@@ -5,7 +5,7 @@ priv const ISSUE: str = r#"{"title": "Payment page stays blank", "state": "open"
 priv const PULL_REQUEST: str = r#"{"title": "Faster checkout", "state": "open", "pull_request": {}, "user": {"login": "marco"}}"#
 
 /// What a server records for each path that answers once, with one JSON text.
-priv fn recorded(paths: [(str, str)]) -> str {
+fn recorded(paths: [(str, str)]) -> str {
     let all = std.Map<str, Vec<answers.RecordedAnswer>>.new()
     for (path, body) in paths { all.put(path.clone(), [answers.RecordedAnswer { status: 200, body: body.clone(), location: "" }]) }
     std.json.encode(all)
@@ -22,7 +22,7 @@ priv fn one_open_item(service: str) -> (str, str) {
 }
 
 /// Connects to a service with one open item, and gives the id of its to-do.
-priv fn connect_to(db: native.Database, service: str) -> str
+fn connect_to(db: native.Database, service: str) -> str
     needs { native.Sqlite, Ids, Secrets, TokenRenewals, std.sys.Fs } fails { native.SqlError, Problem, Unreachable, NotFound }
 {
     let answers = recorded([one_open_item(service), ("/api/v1/projects", "{}")])

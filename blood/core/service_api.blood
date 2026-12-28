@@ -29,6 +29,17 @@ fn ServiceApi.get(api: ServiceApi, path: str) -> std.json.Value needs { http.Cal
     api.ask(http.ClientRequest.get("${api.server_address}$path"))?
 }
 
+/// With each text also as HTML, in "body_html".
+fn ServiceApi.get_with_html(api: ServiceApi, path: str) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
+    api.ask_as(http.ClientRequest.get("${api.server_address}$path"), "application/vnd.github.full+json")?
+}
+
+/// A file, whatever the service answers. None when it can't be reached.
+fn ServiceApi.file_at(api: ServiceApi, path: str, most_bytes: u64) -> Option<http.ClientResponse> needs { http.Call } {
+    let request = http.ClientRequest.get("${api.server_address}$path").with_max_response_bytes(most_bytes).with_timeout(http.ClientTimeout.streaming())
+    web_answer(request, [("Authorization", api.authorization.clone())])
+}
+
 fn ServiceApi.send(api: ServiceApi, method: http.Method, path: str, body: std.json.Value) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
     api.ask(http.ClientRequest.new(method, "${api.server_address}$path").with_json_body(body.encode()))?
 }
@@ -58,9 +69,12 @@ fn ServiceApi.query(api: ServiceApi, query: str, variables: [(str, str)]) -> std
 }
 
 priv fn ServiceApi.ask(api: ServiceApi, move request: http.ClientRequest) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
+    api.ask_as(request, if api.service == "github" { "application/vnd.github+json" } else { "application/json" })?
+}
+
+priv fn ServiceApi.ask_as(api: ServiceApi, move request: http.ClientRequest, accept: str) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
     let name = service_name(api.service)
-    let accept = if api.service == "github" { "application/vnd.github+json" } else { "application/json" }
-    let headers = [("Authorization", api.authorization.clone()), ("Accept", accept)]
+    let headers = [("Authorization", api.authorization.clone()), ("Accept", accept.clone())]
     let response = web_answer(request, headers) ?? fail Unreachable { service_name: name }
     let answer = read_json(response)
     if response.is_ok() { return answer ?? fail Problem { text: "$name's answer can't be read." } }

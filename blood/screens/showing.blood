@@ -143,12 +143,25 @@ pub fn State.show_work_item(mut s: State, item: core.WorkItem) {
     let page = WorkItemPage.new(s.look.colors, item.clone())
     if move std.mem.take(mut s.work_item) is .Some(before) && before.item.todo_id == item.todo_id {
         let is_same = [entry.body.clone() for entry in before.item.entries] == [entry.body.clone() for entry in item.entries]
-        let WorkItemPage { comment, texts, .. } = move before
+        let WorkItemPage { comment, texts, pictures, .. } = move before
+        page.pictures = move pictures
         page.comment = move comment
         page.comment.placeholder = comment_hint(item)
         if is_same { page.texts = move texts } else { s.closed_emails.append_move(move texts.list) }
     }
     s.work_item = .Some(move page)
+}
+
+/// Puts pictures that were fetched in the open item's texts.
+pub fn State.show_item_pictures(mut s: State, todo_id: str, pictures: Vec<core.LoadedPicture>) {
+    if move std.mem.take(mut s.work_item) is .Some(open) {
+        if open.item.todo_id == todo_id && pictures.len() > 0 {
+            open.pictures.append_cloned(pictures)
+            // They are laid out again before the next frame.
+            s.closed_emails.append_move(std.mem.take(mut open.texts.list))
+        }
+        s.work_item = .Some(move open)
+    }
 }
 
 /// Why the open item couldn't be read or changed.

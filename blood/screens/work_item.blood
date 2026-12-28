@@ -7,6 +7,8 @@ pub struct WorkItemPage {
     pub comment: richtextview.Field
     /// The entries' texts, by their place in the item.
     pub texts: OpenEmails = OpenEmails {}
+    /// The pictures in the texts that were fetched.
+    pub pictures: Vec<core.LoadedPicture> = []
     /// How to merge: "merge", "squash" or "rebase".
     pub method: str = ""
     pub deletes_branch: bool = false
@@ -18,7 +20,7 @@ pub struct WorkItemPage {
 
 pub enum WorkItemMsg {
     Close, OnText { ix: u64, pointer: emailview.Pointer }, InComment(richtextview.Act), TryAgain, SignIn, SendComment, CloseItem, Complete, CompleteWithStep, Merge
-    PickMethod(str), ToggleDeleteBranch, PickStep(str), ToggleRememberStep
+    PickMethod(str), ToggleDeleteBranch, PickStep(str), ToggleRememberStep, OpenFile(core.WorkItemFile)
 }
 
 /// How wide the item is, with the room beside it.
@@ -27,6 +29,9 @@ const WORK_ITEM_SIDE: f32 = 32.0
 /// How far an entry's text goes in from its card, and in from the author's picture.
 const ENTRY_SIDE: f32 = 20.0
 const ENTRY_INDENT: f32 = 44.0
+
+/// How wide an entry's text is on a page this wide.
+fn entry_width(page: f32) -> f32 { std.num.min(page, WORK_ITEM_WIDTH) - 2.0 * WORK_ITEM_SIDE - 2.0 * ENTRY_SIDE - ENTRY_INDENT }
 
 fn comment_hint(item: core.WorkItem) -> str { "Comment on ${item.label}…" }
 
@@ -63,12 +68,12 @@ fn WorkItemPage.on(mut p: WorkItemPage, move msg: WorkItemMsg) {
 /// Lays out the entries' texts for the window's width and answers the pointer. Returns whether something looks different.
 fn WorkItemPage.settle(mut p: WorkItemPage, colors: Palette, window_width: f32, mut asks: Vec<Ask>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
     let card = std.num.min(page_width_in(window_width), WORK_ITEM_WIDTH) - 2.0 * WORK_ITEM_SIDE
-    let width = card - 2.0 * ENTRY_SIDE - ENTRY_INDENT
+    let width = entry_width(page_width_in(window_width))
     let changed = false
     if p.texts.list.len() == 0 {
         let repository: Option<str> = if p.item.service == "github" { github_repository(p.item.address) } else { .None }
         for i in 0..p.item.entries.len() {
-            let shown = emailview.Shown.open(markdown_page(p.item.entries[i].body, repository), [], width, false, email_faces(), email_theme(colors), mut sh)
+            let shown = emailview.Shown.open(markdown_page(p.item.entries[i].body, repository, p.pictures), [], width, false, email_faces(), email_theme(colors), mut sh)
             p.texts.list.push(OpenEmail { message_id: "$i", shown: move shown })
         }
         changed = true
@@ -209,7 +214,16 @@ fn work_item_entry(mut v: ui.View<Msg>, s: State, open: WorkItemPage, ix: u64) {
             if entry.body == "" { words(mut v, "none", "No description.", Ink { size: 13.5, color: c.faint }) } else if ix < open.texts.list.len() {
                 email_text(mut v, c, open.texts.list[ix], ix, { ix, pointer => .InWorkItem(.OnText { ix, pointer }) })
             }
+            if entry.files.len() > 0 { entry_files(mut v, look, open.item.service_name, entry.files) }
         }
+    }
+}
+
+/// The files of a description or a comment, under its text.
+fn entry_files(mut v: ui.View<Msg>, look: Look, service_name: str, files: [core.WorkItemFile]) {
+    let hints = [if file.attachment_id == "" { "Open in $service_name" } else { OPENS_FROM_DOWNLOADS.clone() } for file in files]
+    v.col("files", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 12.0, bottom: 0.0 } }) { mut v =>
+        file_cards(mut v, look, [file.name.clone() for file in files], hints, entry_width(page_width(mut v)), .None, { ix => .InWorkItem(.OpenFile(files[ix].clone())) })
     }
 }
 
