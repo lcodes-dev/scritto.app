@@ -62,11 +62,23 @@ fn SearchField.on(mut f: SearchField, move msg: SearchMsg, shows_suggestions: bo
     false
 }
 
+/// Whether something is offered for what is typed in the page's search field.
+fn State.has_suggestions(s: State) -> bool {
+    if s.menu != .Suggestions { return false }
+    if s.conversation is .Some(open) { open.find.suggestions.len() > 0 } else { s.filter.suggestions.len() > 0 }
+}
+
+/// The box of a search field. With suggestions open it lies above the cover that closes them, which would take the keyboard from it.
+fn search_box_style(mut v: ui.View<Msg>, s: State) -> ui.StyleId {
+    let c = s.look.colors
+    v.style(ui.Style { overlay: s.has_suggestions(), bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: c.corner(RADIUS) })
+}
+
 /// The tags, then the field to type in. While something is offered, Up, Down and Enter choose from it.
 fn search_input(mut v: ui.View<Msg>, s: State, f: SearchField, hint: str) {
     for i in 0..f.tags.len() { tag_chip(mut v, s.look, f.tags[i], i) }
     field_input(mut v, s.look, "typed", if f.tags.len() > 0 { "" } else { hint }, f.text, FieldLook { size: 13.0, height: 28.0 }, .Search)
-    if s.menu == .Suggestions && f.suggestions.len() > 0 {
+    if s.has_suggestions() {
         v.on_key(.Down, ui.Mods {}, .Search(.MoveHighlight(1)))
         v.on_key(.Up, ui.Mods {}, .Search(.MoveHighlight(-1)))
         v.on_key(.Enter, ui.Mods {}, .Search(.Choose(f.suggestions[std.num.min(f.highlighted, f.suggestions.len() - 1)].clone())))
@@ -87,7 +99,7 @@ fn clear_button(mut v: ui.View<Msg>, look: Look, label: str) {
 /// What is offered for the typed words, under the field, with a hint below it.
 fn suggestions_menu(mut v: ui.View<Msg>, s: State, f: SearchField, width: f32, down: f32, hint: str) {
     let c = s.look.colors
-    if s.menu != .Suggestions || f.suggestions.len() == 0 { return }
+    if !s.has_suggestions() { return }
     menu(mut v, s.look, "suggestions", MenuPlace { width, down, is_wide_border: true, gap: 1.0 }) { mut v =>
         let group: str = ""
         for i in 0..f.suggestions.len() {

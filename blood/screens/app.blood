@@ -147,7 +147,7 @@ fn shown_logos(s: State) -> Vec<str> {
 pub fn draw(s: State, mut v: ui.View<Msg>) {
     if s.page == .Composer {
         v.stack("window", ui.Box { h: .Fill }) { mut v =>
-            menu_cover(mut v, s.menu)
+            menu_cover(mut v, s)
             composer(mut v, s)
             hint(mut v, s.look.colors, s.hint)
         }
@@ -169,7 +169,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         v.row("beside", ui.Box { h: .Fill }) { mut v =>
             sidebar(mut v, s)
             v.stack("page", ui.Box { h: .Fill }) { mut v =>
-                menu_cover(mut v, s.menu)
+                menu_cover(mut v, s)
                 if s.conversation is .Some(open) { conversation_page(mut v, s, open) } else if s.work_item is .Some(item) { work_item_page(mut v, s, item) } else { match s.page {
                     .Today => overview(mut v, s)
                     .Inbox | .Later | .ArchivedAccount => inbox(mut v, s)
@@ -198,8 +198,8 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
 }
 
 /// A press outside a menu closes it: this lies between the page and the menu.
-fn menu_cover(mut v: ui.View<Msg>, menu: Menu) {
-    if menu == .None { return }
+fn menu_cover(mut v: ui.View<Msg>, s: State) {
+    if s.menu == .None || s.menu == .Suggestions && !s.has_suggestions() { return }
     let cover = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) })
     v.rect("outside the menu", ui.Box { h: .Fill, style: cover })
     v.on_click(.CloseMenu)

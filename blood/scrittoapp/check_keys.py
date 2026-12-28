@@ -24,6 +24,8 @@ CHECKS = [
     ("C starts an email", "--key c", DRAFTS, 1),
     ("but not in the field of the notes", "--key ctrl+5 --click 700,102 --key c", DRAFTS, 0),
     ("nor in the one of the inbox", "--key ctrl+2 --click 600,96 --key c", DRAFTS, 0),
+    ("nor after a letter there that offers filters", "--key ctrl+2 --click 600,96 --key a --key c", DRAFTS, 0),
+    ("nor after one in the field of an open conversation", f"--key ctrl+2 --click {ROW} --click 600,26 --key t --key c", DRAFTS, 0),
     ("E does nothing without a row under the pointer", "--key ctrl+2 --key e", conversations_in("inbox"), 0),
     ("E archives the row under the pointer", f"--key ctrl+2 --hover {ROW} --key e", conversations_in("inbox"), -1),
     ("and then the one that comes there", f"--key ctrl+2 --hover {ROW} --key e --key e", conversations_in("inbox"), -2),

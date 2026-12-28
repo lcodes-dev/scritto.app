@@ -258,7 +258,7 @@ fn find_field(mut v: ui.View<Msg>, s: State, open: Conversation) {
     let look = s.look
     let c = look.colors
     v.stack("find", ui.Box { h: .Fixed { pt: 34.0 }, min_w: 160.0, max_w: 520.0 }) { mut v =>
-        let style = bordered(mut v, c.control, c.input, c.corner(RADIUS))
+        let style = search_box_style(mut v, s)
         v.row("box", ui.Box { h: .Fill, align: .Center, gap: 6.0, pad: ui.Insets { left: 11.0, right: 7.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
             icon(mut v, look, "icon", "search", 14.0, c.muted_foreground)
             search_input(mut v, s, open.find, "Find in this conversation… try has:attachment")
