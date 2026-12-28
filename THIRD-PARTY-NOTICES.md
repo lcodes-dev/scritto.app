@@ -50,7 +50,7 @@ from.
 |---|---|---|
 | [Laravel Go](https://go.laravel.com) and the other modules in `server/go.mod` | MIT, BSD or Apache 2.0 | `LICENSE` in each |
 | [Heroicons](https://heroicons.com) | MIT | `server/icons/svg/LICENSE` |
-| The fonts Fraunces, Geist and Newsreader | SIL Open Font License 1.1 | `server/public/fonts/*-OFL.txt`, `go/screens/fonts/Geist-OFL.txt` |
+| The fonts Anton, Bricolage Grotesque, Figtree, Geist, IBM Plex (changed, as Git Sans and Git Mono), Newsreader and OpenMono | SIL Open Font License 1.1 | `server/public/fonts/*-OFL.txt` |
 
 ## Downloaded by the app
 
