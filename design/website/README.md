@@ -3,28 +3,28 @@
 Design only: nothing in `server/` has changed. The board is in Paraframe,
 [scritto - website](https://paraframe.app/boards/01maym1yfc0j5tt8p4v8jgkypf). The pictures here are its frames.
 
-The app shown in the pages is the real one, drawn from the overview demo in each theme.
+The app shown in the pages is the real one, drawn from the demos in each theme. For the home page, copies of
+the demos got a Jira issue and a to-do made from the email's own question.
 
 ## Pages
 
 | Picture | Page |
 |---|---|
-| `home-three-at-once.jpg` | Home, with the three fun themes side by side on the first screen, then a short calm page. **Recommended**: the themes are the first thing people see, and Features already travels through them one by one |
-| `home-walk.jpg` | Home, travelling through the themes. Blood says "built with Blood", Git says "open source", Cutout shows the seven themes. The longest page |
-| `home-wearing-blood.jpg` | Home, where a picker changes the theme of the whole site. Here with Blood chosen |
+| `home.jpg` | **Home, the chosen one.** It wears Blood, and a picker changes the theme of the whole site. After the app it follows one email to its to-do and its note, then shows GitHub, Linear and Jira |
+| `home-three-at-once.jpg`, `home-walk.jpg` | Home pages that were not picked. Their wording is not up to date |
 | `features.jpg`, `pricing.jpg`, `download.jpg`, `support.jpg`, `sign-in.jpg` | Public pages |
 | `thank-you.jpg` | After paying, with the key |
 | `licences.jpg` | The licence, its computers and its updates |
 | `licences-updates-over.jpg`, `licences-lifetime.jpg`, `licences-none.jpg` | The same page in its other states |
 | `feature-requests.jpg` | What people asked for, with votes |
-| `phone-home.jpg`, `phone-licences.jpg` | Two pages on a phone. The home page is "three at once" |
+| `phone-home.jpg`, `phone-licences.jpg` | Two pages on a phone. The home page follows `home.jpg` |
 
 Not drawn, because they follow the same calm pages: terms, privacy, 404, sign-in link sent and expired, support message
 sent, the form to suggest a feature, and the thank-you page while a payment is pending.
 
 `board.jpg` shows all of them together. The Themes link in the top bar goes to the themes on the home page.
 
-The public pages are in Paper. The three fun themes appear where they have something to say.
+The other public pages are drawn in Paper. The three fun themes appear where they have something to say.
 
 ## Does the site need its own licence page?
 
@@ -84,6 +84,8 @@ The tests use a list and a 403, so they pass either way. Try both in Creem's tes
 and not for production. A mail app relies on both. Decide what the site says about it before selling.
 
 ## Assumed
+
+These were reviewed without objections.
 
 - A 14-day trial with no card, started in the app.
 - Another year extends the same licence, with no new key.
