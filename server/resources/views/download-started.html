@@ -1,4 +1,4 @@
-{{template "layout" .}}
+{{template "account-layout" .}}
 
 {{define "head"}}{{head "Downloading Scritto"}}<link rel="stylesheet" href="/css/download-started.css">
 {{- if .Download.FileName}}<meta http-equiv="refresh" content="1;url={{.Download.Address}}">{{end}}{{end}}
@@ -8,7 +8,7 @@
 <section id="started"><div class="wrap">
   <div>
     <span class="st-badge"><i></i>Downloading Scritto for {{if $mac}}Mac{{else}}Linux{{end}}</span>
-    <h1 class="serif">Your download<br><em>has started.</em></h1>
+    <h1 class="serif">Your download <br><em>has started.</em></h1>
     <p class="lede-s">{{with .Download.FileName}}{{.}}{{else}}Scritto{{end}} is on its way to your Downloads folder. While it finishes, here's how to install it and what to set up first.</p>
     <div class="again"><span>Nothing happening?</span><a class="btn ink" href="{{.Download.Address}}">{{icon "arrow-path" "micro"}}Download again</a>
       {{if $mac}}<a class="lnk" href="{{route "download.started" "platform" "linux"}}">Need the Linux version?</a>{{else}}<a class="lnk" href="{{route "download.started" "platform" "mac"}}">Need the Mac version?</a>{{end}}</div>

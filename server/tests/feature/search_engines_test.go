@@ -12,22 +12,23 @@ func TestTheHomePageDescribesScrittoForSearchEngines(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"APP_URL": "https://scritto.app"}))
 
 	client.Get("/").AssertOK().
-		AssertTitle("Scritto: email, to-dos, notes and calendar for Mac and Linux").
+		AssertTitle("Scritto: open source mail, to-dos, notes and calendar for Mac and Linux").
 		AssertLink("canonical", "https://scritto.app/").
 		AssertMeta("og:image", "https://scritto.app/social-card.png").
 		AssertMeta("twitter:card", "summary_large_image").
 		AssertMetaMissing("robots").
 		AssertSchema("SoftwareApplication").
 		AssertSchema("Organization").
-		AssertSee(`"price":"49.00","priceCurrency":"EUR"`)
+		AssertSee(`"price":"24.00"`).
+		AssertSee(`"price":"49.00"`)
 }
 
 func TestEveryMarketingPageHasItsOwnTitleDescriptionAndAddress(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"APP_URL": "https://scritto.app"}))
 
 	client.Get("/pricing?utm_source=newsletter").AssertOK().
-		AssertTitle("Pricing: 49 EUR once, no subscription · Scritto").
-		AssertMeta("description", "Scritto costs 49 EUR once, with no subscription. One licence for Mac and Linux, every account and integration included. Try it free for 7 days.").
+		AssertTitle("Pricing: pay once, or build it yourself · Scritto").
+		AssertMeta("description", "Scritto costs $24 once with a year of updates, or $49 once with every update. No subscription. Or build it yourself from source, for free.").
 		AssertLink("canonical", "https://scritto.app/pricing").
 		AssertMeta("og:url", "https://scritto.app/pricing").
 		AssertMeta("twitter:image", "https://scritto.app/social-card.png")

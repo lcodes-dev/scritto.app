@@ -1,72 +1,74 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Pricing: 49 EUR once, no subscription"}}<link rel="stylesheet" href="/css/pricing.css">{{end}}
+{{define "head"}}{{head "Pricing: pay once, or build it yourself"}}<link rel="stylesheet" href="/css/pricing.css">{{end}}
 
 {{define "content"}}
-<section id="pricing" class="th-paper"><div class="wrap">
-  <div class="sec-head">
-    <div class="eyebrow">{{icon "key" "micro"}}Pricing</div>
-    <h1 class="serif">One licence. One price. <em>Yours to keep.</em></h1>
-    <p>Pay once and Scritto is yours on Mac and Linux. No subscription, no tiers, no add-ons. With no server to run, there's nothing to keep charging you for.</p>
-    <p style="font-size:15px;line-height:23px;margin-top:14px">Free to try for 7 days: download it, add your accounts, and buy a licence when you're ready to keep it.</p>
-  </div>
-  <div id="licence-card">
-    <h2>Scritto licence</h2>
-    <div class="price"><b>49 EUR</b><span>one payment</span></div>
-    <ul class="ticks">
-      <li>{{icon "check" "mini"}}No subscription, ever.</li>
-      <li>{{icon "check" "mini"}}Free updates for the version you buy.</li>
-      <li>{{icon "check" "mini"}}One licence code for Mac and Linux.</li>
-      <li>{{icon "check" "mini"}}Every account and integration included.</li>
-      <li>{{icon "check" "mini"}}All six themes.</li>
-    </ul>
-    <div class="acts"><a class="btn lg ink" href="{{route "buy"}}">Buy a licence</a><span class="dl-line">Or try it free on <a href="{{route "download.started" "platform" "mac"}}">Mac</a> or <a href="{{route "download.started" "platform" "linux"}}">Linux</a>.</span></div>
-    <p class="checkout">{{icon "lock-closed" "micro"}}Checkout by Creem. Your code comes by email.</p>
-  </div>
-</div></section>
-<section id="included"><div class="wrap">
-  <div class="sec-head">
-    <div class="eyebrow">{{icon "check-circle" "micro"}}What's included</div>
-    <h2 class="serif">Everything, <em>for one price.</em></h2>
-  </div>
-  <div class="inc-grid">
-  <div class="inc"><div class="ic">{{icon "squares-2x2" "outline"}}</div><h3>The whole app</h3><p>Mail, to-dos, notes, calendar and reminders, all in one place and linked together.</p></div>
-  <div class="inc"><div class="ic">{{icon "computer-desktop" "outline"}}</div><h3>Mac and Linux</h3><p>One licence code unlocks Scritto on either. No Windows version.</p><div class="meta"><span class="pill">Mac</span><span class="pill">Linux</span></div></div>
-  <div class="inc"><div class="ic">{{icon "arrow-path" "outline"}}</div><h3>Free updates</h3><p>Every fix and improvement to the version you buy, at no cost.</p></div>
-  <div class="inc"><div class="ic">{{icon "at-symbol" "outline"}}</div><h3>Every account</h3><p>Add as many as you have. They all land in one archive.</p><div class="meta"><span class="pill">Gmail</span><span class="pill">iCloud</span><span class="pill">Fastmail</span><span class="pill">Outlook</span><span class="pill">IMAP</span></div></div>
-  <div class="inc"><div class="ic">{{icon "link" "outline"}}</div><h3>Every integration</h3><p>Bring in the issues assigned to you and link them to threads, to-dos and notes.</p><div class="meta"><span class="pill">GitHub</span><span class="pill">Jira</span><span class="pill">Linear</span></div></div>
-  <div class="inc"><div class="ic">{{icon "swatch" "outline"}}</div><h3>All six themes</h3><p>Switch in Settings, or let Scritto follow your system.</p><div class="sw"><i class="th-paper"></i><i class="th-night"></i><i class="th-sage"></i><i class="th-harbour"></i><i class="th-clay"></i><i class="th-lilac"></i></div></div>
+<section id="intro" class="wrap"><h1>Pay once, <br>or build it yourself</h1>
+<div class="try"><p><b>Try it first, free for 7 days.</b><br>Everything in it. No card, no account.</p>
+<div class="pair"><a class="btn line" href="{{route "download.started" "platform" "mac"}}">Download for Mac</a><a class="btn line" href="{{route "download.started" "platform" "linux"}}">Download for Linux</a></div></div></section>
+<section id="ways" class="wrap"><div class="prices">
+<article class="price" id="standard"><div><h3>Standard</h3>
+<div class="fig">$24</div>
+<div class="once">Once, no subscription</div>
+<a class="btn" href="{{route "buy"}}">Buy Standard</a></div>
+<dl><div><dt>What you get</dt><dd>The whole app, ready to open</dd></div>
+<div><dt>Updates</dt><dd>Automatic, for one year</dd></div>
+<div><dt>After that</dt><dd>Keep the last version from your year, for good. Another year is $24, only if you want it.</dd></div>
+<div><dt>Licence</dt><dd>One person, up to 3 computers</dd></div></dl></article>
+<article class="price" id="lifetime"><div><h3>Lifetime</h3>
+<div class="fig">$49</div>
+<div class="once">Once, no subscription</div>
+<a class="btn" href="{{route "buy.lifetime"}}">Buy Lifetime</a></div>
+<dl><div><dt>What you get</dt><dd>The whole app, ready to open</dd></div>
+<div><dt>Updates</dt><dd>Automatic, for as long as Scritto is maintained</dd></div>
+<div><dt>After that</dt><dd>Nothing more to pay. It costs $1 more than Standard with a second year.</dd></div>
+<div><dt>Licence</dt><dd>One person, up to 3 computers</dd></div></dl></article>
+<article class="price free" id="from-source"><div><h3>From source</h3>
+<div class="fig">Free</div>
+<div class="once">Open source, GPLv3</div>
+<a class="btn line" href="#source">See how to build it</a></div>
+<dl><div><dt>What you get</dt><dd>The whole app, once you build it</dd></div>
+<div><dt>Updates</dt><dd>Not automatic. You build the new version when you want it.</dd></div>
+<div><dt>After that</dt><dd>Still free</dd></div>
+<div><dt>Licence</dt><dd>No licence key</dd></div></dl></article>
 </div>
+<p class="fine">Not for you after all? You have 14 days to ask for your money back, on both.</p></section>
+<section id="year"><header class="wrap open"><h2>The updates last a year. <br>The app doesn’t stop.</h2>
+<p>Each dot is an update. When your year ends, you stay on the last one you got, and it keeps working for good.</p></header>
+<div class="time">
+<div class="marks"><span>You buy</span><span>1 year</span><span>2 years</span></div>
+<div class="lane main"><div><h3>Standard</h3>
+<p>$24 once. You can leave it there and never pay again.</p></div><svg height="164" viewBox="0 0 940 164" role="img" aria-label="Updates for one year, then the app keeps working for good on the last version"><rect class="rest" x="280" y=".5" width="680" height="163"/><rect class="paid" width="300" height="164"/><g class="on-red"><text x="22" y="42">$24</text><text x="22" y="69">Every update for a year</text></g><g class="on-sheet"><text x="326" y="42" font-weight="700">Yours to keep, and it never stops working</text><text x="326" y="69">The last version from your year, with nothing more to pay</text></g><g class="dots"><circle cx="29" cy="120" r="7"/><circle cx="72" cy="120" r="7"/><circle cx="104" cy="120" r="7"/><circle cx="154" cy="120" r="7"/><circle cx="194" cy="120" r="7"/><circle cx="234" cy="120" r="7"/></g><path class="keep" d="M272 120H960"/><circle class="last" cx="272" cy="120" r="10"/></svg></div>
+<p class="later">If you want more updates later</p>
+<div class="lane"><div><h3>Another year</h3>
+<p>$24, whenever you want it, or never</p></div><svg height="64" viewBox="0 0 940 64" role="img" aria-label="A year of updates, a pause on the last version, then another year of updates from the day you buy it"><rect class="rest" x="280" y=".5" width="680" height="63"/><rect class="paid" width="300" height="64"/><rect class="paid" x="450" width="300" height="64"/><g class="on-red"><text x="22" y="38">$24</text><text x="472" y="38">$24</text></g><g class="dots"><circle cx="84" cy="32" r="5.5"/><circle cx="116" cy="32" r="5.5"/><circle cx="162" cy="32" r="5.5"/><circle cx="202" cy="32" r="5.5"/><circle cx="238" cy="32" r="5.5"/><circle cx="534" cy="32" r="5.5"/><circle cx="574" cy="32" r="5.5"/><circle cx="608" cy="32" r="5.5"/><circle cx="652" cy="32" r="5.5"/><circle cx="688" cy="32" r="5.5"/></g><path class="keep" d="M274 32H447M724 32H960"/><g class="last"><circle cx="274" cy="32" r="8"/><circle cx="724" cy="32" r="8"/></g></svg></div>
+<div class="lane"><div><h3>Move to Lifetime</h3>
+<p>$25, the difference in price</p></div><svg height="64" viewBox="0 0 940 64" role="img" aria-label="A year of updates, a pause on the last version, then every update from the day you move to Lifetime"><rect class="rest" x="280" y=".5" width="680" height="63"/><rect class="paid" width="300" height="64"/><rect class="paid" x="450" width="520" height="64"/><g class="on-red"><text x="22" y="38">$24</text><text x="472" y="38">$25</text></g><g class="dots"><circle cx="84" cy="32" r="5.5"/><circle cx="116" cy="32" r="5.5"/><circle cx="162" cy="32" r="5.5"/><circle cx="202" cy="32" r="5.5"/><circle cx="238" cy="32" r="5.5"/><circle cx="534" cy="32" r="5.5"/><circle cx="574" cy="32" r="5.5"/><circle cx="608" cy="32" r="5.5"/><circle cx="652" cy="32" r="5.5"/><circle cx="688" cy="32" r="5.5"/><circle cx="726" cy="32" r="5.5"/><circle cx="776" cy="32" r="5.5"/><circle cx="812" cy="32" r="5.5"/><circle cx="858" cy="32" r="5.5"/><circle cx="894" cy="32" r="5.5"/><circle cx="932" cy="32" r="5.5"/></g><path class="keep" d="M274 32H447"/><circle class="last" cx="274" cy="32" r="8"/></svg></div>
+<p class="later">Or every update from the start</p>
+<div class="lane"><div><h3>Lifetime</h3>
+<p>$49 once, for as long as Scritto is maintained</p></div><svg height="64" viewBox="0 0 940 64" role="img" aria-label="Every update from the day you buy, for as long as Scritto is maintained"><rect class="paid" width="970" height="64"/><g class="on-red"><text x="22" y="38">$49</text></g><g class="dots"><circle cx="84" cy="32" r="5.5"/><circle cx="116" cy="32" r="5.5"/><circle cx="162" cy="32" r="5.5"/><circle cx="202" cy="32" r="5.5"/><circle cx="238" cy="32" r="5.5"/><circle cx="274" cy="32" r="5.5"/><circle cx="326" cy="32" r="5.5"/><circle cx="368" cy="32" r="5.5"/><circle cx="402" cy="32" r="5.5"/><circle cx="448" cy="32" r="5.5"/><circle cx="486" cy="32" r="5.5"/><circle cx="534" cy="32" r="5.5"/><circle cx="574" cy="32" r="5.5"/><circle cx="608" cy="32" r="5.5"/><circle cx="652" cy="32" r="5.5"/><circle cx="688" cy="32" r="5.5"/><circle cx="726" cy="32" r="5.5"/><circle cx="776" cy="32" r="5.5"/><circle cx="812" cy="32" r="5.5"/><circle cx="858" cy="32" r="5.5"/><circle cx="894" cy="32" r="5.5"/><circle cx="932" cy="32" r="5.5"/></g></svg></div>
 </div></section>
-<section id="delivery"><div class="wrap">
-  <div class="sec-head">
-    <div class="eyebrow">{{icon "arrow-down-tray" "micro"}}Try, then buy</div>
-    <h2 class="serif">Free to try. <em>A code when you're ready.</em></h2>
-  </div>
-  <div class="steps">
-  <div class="step"><div class="num">1</div><h3>Download and try it</h3><p>Install Scritto on your Mac or Linux computer and add your accounts. It's free for 7 days.</p></div>
-  <div class="step"><div class="num">2</div><h3>Buy a licence</h3><p>Pay 49 EUR once through Creem's checkout. Your licence code comes by email right after.</p></div>
-  <div class="step"><div class="num">3</div><h3>Type in your code</h3><p>Paste it into Scritto. It's activated online once on each computer, then it's yours.</p><span class="code">SCRT-4F7Q-91KD-XM2P</span></div>
-</div>
-</div></section>
-<section id="faq"><div class="wrap">
-  <div class="sec-head">
-    <div class="eyebrow">{{icon "question-mark-circle" "micro"}}Questions</div>
-    <h2 class="serif">Before you <em>buy.</em></h2>
-    <p style="font-size:16px;line-height:25px">Something else on your mind? Write to <a href="mailto:contact@scritto.app" style="color:#2f49b8;text-decoration:none">contact@scritto.app</a>.</p>
-  </div>
-  <div id="faq-list"><div class="qa"><b>What updates do I get?</b><p>Every update to the version you buy is free. Fixes and improvements arrive in the app, and the version stays yours for as long as you want it.</p></div>
-<div class="qa"><b>Can I get a refund?</b><p>Yes. If Scritto isn&#39;t right for you, write to contact@scritto.app within 14 days of buying and you get your money back.</p></div>
-<div class="qa"><b>How many computers can I use it on?</b><p>One licence is for one person, on up to 3 computers at a time, Mac and Linux alike. Moving to a new computer? Deactivate an old one from the Licences page of your account.</p></div>
-<div class="qa"><b>What works offline?</b><p>Browsing and searching everything in your archive. Sending, replying and syncing need a connection. The code is activated online once on each computer; after that, the licence never needs the internet.</p></div>
-<div class="qa"><b>Can I try it before buying?</b><p>Yes. Download Scritto, add your accounts and use it free for 7 days. Buy a licence when you&#39;re ready to keep it.</p></div>
-<div class="qa"><b>Is there a Windows version, or student and team pricing?</b><p>No Windows version: Scritto is made for Mac and Linux. Student and team pricing isn&#39;t offered yet.</p></div></div>
-</div></section>
-<section id="final-cta"><div class="wrap">
-  <div><h2 class="serif">Your whole day, <em>in one place.</em></h2><p>Free for 7 days. 49 EUR once when you're ready to keep it.</p></div>
-  <div class="ctas">
-      <a class="btn pri lg" href="{{route "download.started" "platform" "mac"}}">{{icon "arrow-down-tray" "mini"}}Download for Mac</a>
-      <a class="btn out lg" href="{{route "download.started" "platform" "linux"}}">{{icon "arrow-down-tray" "mini"}}Download for Linux</a>
-    </div>
-</div></section>
+<section id="source" class="slab"><div class="wrap"><h2>The free one is <br>the same whole app</h2>
+<div class="cols"><div><p>Nothing is held back for people who pay. The money buys you the building done: an app that opens with a double click and updates itself.</p>
+<p>If you’re happy in a terminal, these four commands make your own.</p>
+<div class="term"><code>git clone https://github.com/lcodes-dev/scritto.app</code><code>cd scritto.app/blood</code><code>blood pkg fetch</code><code>blood build scrittoapp.main -o scritto</code></div>
+<p><a class="link" href="https://github.com/lcodes-dev/scritto.app">Read the source on GitHub</a></p></div>
+<div class="shot"><img src="/shots/{{theme.Slug}}/app.webp" width="1240" height="791" alt="Scritto in the {{theme.Name}} theme: the sidebar, and what needs you next" loading="lazy"></div></div></div></section>
+<section id="questions" class="wrap"><div class="open"><h2>Before you pay</h2>
+<p>Something else? Write to <a class="link" href="mailto:contact@scritto.app">contact@scritto.app</a></p></div>
+<div class="qa"><h3>Which computers does it run on, and how many?</h3>
+<p>A Mac with Apple silicon and macOS 15 or later, or 64-bit Linux (x86_64) with Wayland or X11. A Windows version may come at a later date. One licence is for one person, on up to 3 computers, and you can mix Mac and Linux.</p></div>
+<div class="qa"><h3>What if I get a new computer?</h3>
+<p>Install Scritto there and type in the same key. If all 3 places are taken, remove the old computer in your account first. The licence is checked online once on each computer, then works offline.</p></div>
+<div class="qa"><h3>What is in the trial?</h3>
+<p>Everything, for 7 days. You don’t need a card or an account, just the download.</p></div>
+<div class="qa"><h3>Can I get my money back?</h3>
+<p>Yes, within 14 days of buying, for Standard and Lifetime.</p></div>
+<div class="qa"><h3>How do I pay?</h3>
+<p>On Creem’s own checkout page. Tax is included where it applies. Creem then emails you the receipt and your licence key.</p></div>
+<div class="qa"><h3>What happens if Scritto stops being maintained?</h3>
+<p>The app on your computer keeps working. No Scritto server holds your email, so there is nothing to lose there. The source is public, so anyone can go on building it.</p></div></section>
+<section id="choose" class="wrap"><div><h3>Buy it once, or try it first</h3>
+<p>The trial is 7 days, with no card and no account.</p></div>
+<div class="pair"><a class="btn line" href="{{route "download"}}">Download the trial</a><a class="btn" href="{{route "buy"}}">Buy Standard, $24</a><a class="btn" href="{{route "buy.lifetime"}}">Buy Lifetime, $49</a></div></section>
 {{end}}

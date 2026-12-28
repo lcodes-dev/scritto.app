@@ -17,32 +17,36 @@ import (
 	"app/handlers/searchengines"
 	"app/handlers/signins"
 	"app/handlers/support"
+	"app/handlers/themechoices"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	site := cfg.App.URL
-	route.Get("/", pages.Home).Name("home").WithHead(searchengines.HomePage(site,
-		"Scritto is an email client for Mac and Linux that brings mail, to-dos, notes, calendar and GitHub, Jira and Linear issues into one place. Works offline. 49 EUR once."))
+	route.Get("/", pages.Home).Name("home")
 	route.Get("/features", page("features")).Name("features").WithHead(searchengines.PublicPage(site, "/features",
-		"See how Scritto links every email to its to-dos, notes, events and issues, opens on a calm Today page, and keeps your whole mail archive searchable offline."))
-	route.Get("/pricing", page("pricing")).Name("pricing").WithHead(searchengines.PublicPage(site, "/pricing",
-		"Scritto costs 49 EUR once, with no subscription. One licence for Mac and Linux, every account and integration included. Try it free for 7 days."))
-	route.Get("/download", pages.Download).Name("download").WithHead(searchengines.PublicPage(site, "/download",
-		"Download Scritto for Mac or Linux and try it free for 7 days. Add Gmail, iCloud, Fastmail, Outlook or any IMAP account in a minute."))
+		"A day in Scritto: everything that needs you in one list, an inbox with only people in it, a week with your to-dos in it, and search that works offline."))
 	route.Get("/terms", page("terms")).Name("terms").WithHead(searchengines.PublicPage(site, "/terms",
-		"The terms for buying and using Scritto: the licence, the 7-day trial, refunds and your data."))
+		"The terms for Scritto: the open source code, the ready-made app, the 7-day trial and refunds."))
 	route.Get("/privacy", page("privacy")).Name("privacy").WithHead(searchengines.PublicPage(site, "/privacy",
-		"Your mail and work stay on your computer. What scritto.app receives when you buy, sign in or write to us, and who helps us run it."))
-	route.Get("/support", support.Show).Name("support").WithHead(searchengines.PublicPage(site, "/support",
-		"Get help with Scritto: write to us, or find answers on licences, accounts and downloads."))
-	route.Post("/support", support.Send).Middleware(middleware.ThrottlePerHour(10))
+		"Your mail stays on your computer. What scritto.app receives when you buy, sign in or write to me, and who helps me run it."))
+	route.Post("/theme", themechoices.Store).Name("theme")
 	route.Get("/sitemap.xml", searchengines.Sitemap)
 	route.Get("/robots.txt", searchengines.Robots)
 
-	hidden := route.WithHead(head.Head{Robots: "noindex"})
+	launched := route.Middleware(web.MiddlewareFunc(pages.HomeUntilLaunch))
+	launched.Get("/pricing", page("pricing")).Name("pricing").WithHead(searchengines.PublicPage(site, "/pricing",
+		"Scritto costs $24 once with a year of updates, or $49 once with every update. No subscription. Or build it yourself from source, for free."))
+	launched.Get("/download", pages.Download).Name("download").WithHead(searchengines.PublicPage(site, "/download",
+		"Download Scritto for Mac or Linux and try it free for 7 days, or build it from source. Works with Gmail, iCloud, Fastmail, Outlook and any IMAP account."))
+	launched.Get("/support", support.Show).Name("support").WithHead(searchengines.PublicPage(site, "/support",
+		"Get help with Scritto: quick answers about keys, computers and refunds, or write to the person who makes it."))
+	launched.Post("/support", support.Send).Middleware(middleware.ThrottlePerHour(10))
+
+	hidden := launched.WithHead(head.Head{Robots: "noindex"})
 	hidden.Get("/download/{platform}", pages.DownloadStarted).Name("download.started")
 
-	hidden.Get("/buy", buying.Start).Name("buy")
+	hidden.Get("/buy", buying.StartStandard).Name("buy")
+	hidden.Get("/buy/lifetime", buying.StartLifetime).Name("buy.lifetime")
 	hidden.Get("/buy/thank-you", buying.ThankYou).Name("buy.thank-you")
 
 	hidden.Get("/sign-in", signins.Create).Name("login")

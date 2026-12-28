@@ -1,4 +1,4 @@
-{{template "layout" .}}
+{{template "account-layout" .}}
 
 {{define "head"}}{{head "Your licences"}}<link rel="stylesheet" href="/css/licences-empty.css">{{end}}
 
@@ -21,7 +21,7 @@
       <p>We couldn't find a Scritto licence for <b>{{.Email}}</b>. If you bought one, it may be under another address. Otherwise, you can buy one here.</p>
     </div>
     <div class="el-buy">
-      <div class="price"><b>49 EUR</b><span>One payment. No subscription.</span></div>
+      <div class="price"><b>$24</b><span>Once, with a year of updates.</span></div>
       <a class="btn lg ink" href="{{route "buy"}}">Buy licence</a>
       <p class="fine">Works on up to three computers.</p>
     </div>

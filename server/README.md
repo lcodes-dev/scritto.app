@@ -15,6 +15,12 @@ go test ./...
 
 Emails are written to the log while `MAIL_MAILER=log`.
 
+## Before the launch
+
+`COMING_SOON=true` shows a temporary home page: open source first, with the prices marked "Coming soon". Only that page,
+Features, Terms and Privacy open. Every other page goes to the home page, so nobody can buy, sign in or register.
+The app's API and Creem's webhook keep working. Set it to `false` and restart to open the whole site.
+
 ## Deploy on Coolify
 
 The `Dockerfile` builds the site and runs the database migrations each time the container starts.
@@ -37,13 +43,15 @@ The `Dockerfile` builds the site and runs the database migrations each time the 
    | `MAIL_FROM_ADDRESS` | `contact@scritto.app` |
    | `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the SES sending key |
    | `CREEM_API_ADDRESS` | `https://api.creem.io` (or `https://test-api.creem.io` to try it first) |
-   | `CREEM_API_KEY`, `CREEM_PRODUCT_ID`, `CREEM_WEBHOOK_SECRET` | from Creem |
+   | `COMING_SOON` | `true` until payments work, then `false` |
+   | `CREEM_API_KEY`, `CREEM_WEBHOOK_SECRET` | from Creem |
+   | `CREEM_PRODUCT_ID`, `CREEM_LIFETIME_PRODUCT_ID` | the Standard and Lifetime products on Creem |
    | `LICENCE_SIGNING_KEY` | the licence signing key |
    | `RELEASES_REPOSITORY` | `lcodes-dev/scritto-releases` |
 
    `APP_ENV=production`, `APP_DEBUG=false`, the port and the database path are already set in the image.
-6. Under **Advanced**, keep **Gzip compression** and **HTTPS redirection** on. The home page is 150 KB of HTML and
-   15 KB compressed.
+6. Under **Advanced**, keep **Gzip compression** and **HTTPS redirection** on. The home page is 23 KB of HTML and
+   7 KB compressed.
 7. Under **Health Checks**, use path `/up` on port `8000` (the image has `wget`).
 8. Choose **Deploy**. When it's up, check `https://scritto.app/robots.txt` and `https://scritto.app/sitemap.xml`,
    then submit the sitemap in Google Search Console.

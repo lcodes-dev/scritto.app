@@ -51,17 +51,19 @@ func createComputer(t *testing.T, client *laraveltest.Client, licence models.Lic
 }
 
 func TestBuyingStartsACreemCheckoutWithoutAnAccount(t *testing.T) {
-	client := tests.New(t)
-	creem := httpclienttest.New(client).
-		Respond("creem.test/v1/checkouts", httpclienttest.JSON(map[string]string{"checkout_url": "https://checkout.creem.test/ch_1"}))
+	for address, productID := range map[string]string{"/buy": "prod_scritto", "/buy/lifetime": "prod_lifetime"} {
+		client := tests.New(t)
+		creem := httpclienttest.New(client).
+			Respond("creem.test/v1/checkouts", httpclienttest.JSON(map[string]string{"checkout_url": "https://checkout.creem.test/ch_1"}))
 
-	client.WithoutRedirects().Get("/buy").AssertRedirect("https://checkout.creem.test/ch_1")
+		client.WithoutRedirects().Get(address).AssertRedirect("https://checkout.creem.test/ch_1")
 
-	creem.AssertSent(func(request *httpclienttest.Request) bool {
-		return request.HasHeader("x-api-key", "creem-test-key") &&
-			request.Data()["product_id"] == "prod_scritto" &&
-			strings.HasSuffix(request.Data()["success_url"].(string), "/buy/thank-you")
-	})
+		creem.AssertSent(func(request *httpclienttest.Request) bool {
+			return request.HasHeader("x-api-key", "creem-test-key") &&
+				request.Data()["product_id"] == productID &&
+				strings.HasSuffix(request.Data()["success_url"].(string), "/buy/thank-you")
+		})
+	}
 }
 
 func TestComingBackFromCreemShowsTheLicenceCode(t *testing.T) {

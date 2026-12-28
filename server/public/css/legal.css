@@ -1,0 +1,42 @@
+#intro{padding:52px 0 48px}
+#intro h1{--size:clamp(62px,7.8vw,112px)}
+#intro p{margin-top:20px;color:var(--quiet)}
+#short-version{display:grid;grid-template-columns:260px 1fr;gap:28px 72px;padding:44px 47px 48px;background:var(--sheet);border:1px solid var(--line);border-radius:var(--card-radius)}
+#short-version h2{font-size:calc(54px*var(--small))}
+#short-version ul{display:grid;gap:18px;padding-top:4px}
+#short-version li{position:relative;padding-left:32px;font-size:19px;line-height:1.55}
+#short-version li::before{content:"";position:absolute;left:0;top:9px;width:13px;height:13px;background:var(--accent);border-radius:calc(var(--button-radius)/2);clip-path:var(--button-cut)}
+#short-version p{margin-top:28px;color:var(--quiet)}
+#legal-text{display:grid;grid-template-columns:280px minmax(0,1fr);gap:100px;align-items:start;margin-top:88px}
+#section-list{position:sticky;top:40px;border-top:1px solid var(--line)}
+#section-list a{display:grid;grid-template-columns:36px 1fr;padding:10px 0;border-bottom:1px solid var(--line);font-size:16px;line-height:24px}
+#section-list span{color:var(--quiet)}
+#section-list b{font-weight:400}
+#sections section{scroll-margin-top:40px}
+#sections section+section{margin-top:72px}
+#sections h2{font-size:calc(36px*var(--small));line-height:1.1;margin-bottom:20px}
+#sections p,#sections ul{max-width:720px}
+#sections p+p{margin-top:18px}
+#sections ul{display:grid;gap:20px}
+#sections li strong{display:block}
+#sections a{text-decoration:underline;text-decoration-color:var(--mark);text-decoration-thickness:2px;text-underline-offset:5px}
+#sections p+ul,#sections ul+p,#sections table+p,#sections p+table{margin-top:28px}
+#sections table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px;line-height:1.55}
+#sections th{padding:0 24px 12px 0;text-align:left;font-weight:400;color:var(--quiet);border-bottom:1px solid var(--quiet)}
+#sections td{padding:15px 24px 16px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+#sections :is(th,td):last-child{padding-right:0}
+#sections td:first-child{font-weight:700}
+#sections th:first-child{width:32%}
+#talks-to th:nth-child(2){width:30%}
+
+@media (max-width:1000px){
+  #short-version,#legal-text{grid-template-columns:minmax(0,1fr)}
+  #legal-text{gap:64px;margin-top:64px}
+  #section-list{position:static}
+}
+@media (max-width:640px){
+  #short-version{padding:28px 20px}
+  #sections thead{display:none}
+  #sections tr{display:block;padding:14px 0;border-bottom:1px solid var(--line)}
+  #sections td{display:block;padding:2px 0;border:0}
+}
