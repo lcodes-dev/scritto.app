@@ -36,7 +36,7 @@ install | --no-build)
 		app="build/darwin-$(go env GOARCH)/Scritto.app"
 		[ -d "$app" ] || { echo "No build at $app; run without --no-build." >&2; exit 1; }
 	else
-		git fetch -q origin main 2>/dev/null || echo "Couldn't fetch origin/main; building what is checked out." >&2
+		git fetch -q origin go 2>/dev/null || echo "Couldn't fetch origin/go; building what is checked out." >&2
 		app="$(./tools/build-mac-local.sh | tail -n 1)"
 	fi
 	quit_running

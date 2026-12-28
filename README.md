@@ -9,8 +9,8 @@ Scritto is open source, under the [GPLv3](LICENSE). There are two ways to get it
 - **Buy the ready-made app** on [scritto.app](https://scritto.app), once it is out: signed, with automatic updates and
   sign-in to other services already set up. That pays for the work on Scritto.
 
-This branch has the original app, in Go. The version that will be released is its port to
-[Blood](https://blood-lang.org), on the [`blood` branch](https://github.com/lcodes-dev/scritto.app/tree/blood).
+This branch keeps the original app, in Go. The version that will be released is its port to
+[Blood](https://blood-lang.org), on the [`main` branch](https://github.com/lcodes-dev/scritto.app/tree/main).
 
 - `go/` the app (Go module `scritto`, native UI with [MyGo](https://mygo.run), no cgo).
   `go/cmd/scritto` is the app, `go/cmd/scritto-mcp` the bridge Claude Code and Codex start.
