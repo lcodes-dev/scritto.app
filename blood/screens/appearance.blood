@@ -7,14 +7,17 @@ struct ThemeCard { theme: Theme, name: str, detail: str, page: u32, accent: u32,
 fn theme_cards() -> Vec<ThemeCard> {
     [
         ThemeCard { theme: .Paper, name: "Paper", detail: "Warm off-white, like a good notebook", page: 0xFFFDF9, accent: 0x201D19, sidebar: 0xF3EEE6 }
-        ThemeCard { theme: .Night, name: "Night", detail: "Soft charcoal, always dark", page: 0x151412, accent: 0xF0A868, sidebar: 0x191715 }
         ThemeCard { theme: .Sage, name: "Sage", detail: "Green and calm, easy on the eyes", page: 0xF8FAF5, accent: 0x2E6B45, sidebar: 0xE7EEE2 }
         ThemeCard { theme: .Harbour, name: "Harbour", detail: "Crisp blue, for a tidy morning", page: 0xF7F9FD, accent: 0x2F49B8, sidebar: 0xE6ECF6 }
-        ThemeCard { theme: .Clay, name: "Clay", detail: "Terracotta warmth, sunny all day", page: 0xFEF8F3, accent: 0xC4532C, sidebar: 0xF6E6DA }
         ThemeCard { theme: .Lilac, name: "Lilac", detail: "A soft violet with a bit of character", page: 0xFBF8FD, accent: 0x6D45D9, sidebar: 0xEEE6F4 }
         ThemeCard { theme: .Blood, name: "Blood", detail: "Red stamps on paper, or on black when dark", page: 0xF8F7F3, accent: 0xC8172F, sidebar: 0xE2DFD7 }
+        ThemeCard { theme: .Git, name: "Git", detail: "Your day as a graph, one line for now", page: 0xFFFFFF, accent: 0x151116, sidebar: 0xFAF7F9 }
+        ThemeCard { theme: .Cutout, name: "Cutout", detail: "Paper shapes, cut out by hand", page: 0xCDEDEA, accent: 0xFF7A2F, sidebar: 0xA3DDD8 }
     ]
 }
+
+/// How many of them, from the first, differ only in color.
+const COLOR_THEMES: u64 = 4
 
 /// The name the settings keep a theme under.
 pub fn Theme.id(theme: Theme) -> str {
@@ -34,13 +37,19 @@ fn appearance(mut v: ui.View<Msg>, look: Look, screen: core.SettingsScreen) {
     let c = look.colors
     let cards = theme_cards()
     let room = column_width(mut v) - 30.0
-    v.col("themes", ui.Box { pad: ui.Insets.all(14.0) }) { mut v =>
+    v.col("themes", ui.Box { gap: 10.0, pad: ui.Insets.all(14.0) }) { mut v =>
         // Four beside each other, or two: with three, the last row would have wider cards.
-        cards_across(mut v, "cards", cards.len(), room, if room >= 670.0 { 160.0 } else { 220.0 }, 10.0) { mut v, i, width => theme_card(mut v, c, cards[i], width, screen.theme == cards[i].name.lower()) }
+        // The three with a style of their own have a row for themselves.
+        for (key, from, count) in [("colors", 0u64, COLOR_THEMES), ("styles", COLOR_THEMES, cards.len() - COLOR_THEMES)] {
+            cards_across(mut v, key, count, room, if room >= 670.0 { 160.0 } else { 220.0 }, 10.0) { mut v, i, width =>
+                let shown = cards[from + i]
+                theme_card(mut v, c, shown, width, screen.theme == shown.name.lower())
+            }
+        }
     }
     setting_row(mut v, c, "light or dark", false) { mut v =>
         name_and_detail(mut v, c, "Light or dark", "Match system follows your computer")
-        let track = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: RADIUS })
+        let track = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: c.corner(RADIUS) })
         v.row("choices", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
             for (id, name) in [("light", "Light"), ("dark", "Dark"), ("auto", "Match system")] {
                 let is_chosen = screen.appearance == id
@@ -96,14 +105,23 @@ fn theme_card(mut v: ui.View<Msg>, c: Palette, shown: ThemeCard, width: f32, is_
         v.row("picture", ui.Box { h: .Fixed { pt: 58.0 }, pad: ui.Insets.all(1.0), style: picture }) { mut v =>
             v.col("sidebar", ui.Box { w: .Fixed { pt: inside * 0.34 }, h: .Fill, gap: 4.0, pad: ui.Insets.all(6.0), style: side }) { mut v =>
                 let room = inside * 0.34 - 12.0
+                if shown.theme == .Cutout { cut_edge(mut v, .Right, [(0.0, 0.0), (0.6, 3.0), (1.0, 1.0)], sidebar) }
                 if shown.theme == .Blood {
                     printed(mut v, "chosen", room, 8.0, ui.Color.from_rgb(shown.accent, 1.0), 0) { mut _v => }
+                } else if shown.theme == .Cutout {
+                    let paper = ui.Color.from_rgb(shown.accent, 1.0)
+                    let strip = v.style(ui.Style { bg: .Some(paper) })
+                    v.row("chosen", ui.Box { h: .Fixed { pt: 7.0 }, style: strip }) { mut v =>
+                        cut_edge(mut v, .Left, [(0.0, 6.0), (1.0, 6.0)], paper)
+                        cut_edge(mut v, .Right, [(0.0, 5.0), (0.5, 9.0), (1.0, 4.0)], paper)
+                    }
                 } else { bar(mut v, "chosen", room * 0.8, 6.0, ui.Color.from_rgb(shown.accent, 1.0)) }
                 bar(mut v, "second", room * 0.6, 6.0, tint(sidebar, grey))
                 bar(mut v, "third", room * 0.75, 6.0, tint(sidebar, grey))
             }
-            v.col("page", ui.Box { gap: 4.0, pad: ui.Insets.all(8.0) }) { mut v =>
-                let room = inside * 0.66 - 16.0
+            v.col("page", ui.Box { h: .Fill, gap: 4.0, pad: ui.Insets { left: if shown.theme == .Git { 20.0 } else { 8.0 }, right: 8.0, top: 8.0, bottom: 8.0 } }) { mut v =>
+                let room = inside * 0.66 - if shown.theme == .Git { 28.0 } else { 16.0 }
+                if shown.theme == .Git { small_graph(mut v, page) }
                 bar(mut v, "title", room * 0.5, 8.0, tint(page, grey.with_alpha(0.53)))
                 bar(mut v, "first", room * 0.8, 6.0, tint(page, grey))
                 bar(mut v, "second", room * 0.66, 6.0, tint(page, grey))

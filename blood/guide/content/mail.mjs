@@ -190,7 +190,7 @@ export default [
     'A coloured box under 120 points high, such as a button, keeps its colour and the text in it.',
   ],
   trade: [
-    ['Changing the colours of every email', 'showing it as designed on a white sheet', 'It is calm and readable in all six themes. A design that lives from its background loses it.'],
+    ['Changing the colours of every email', 'showing it as designed on a white sheet', 'It is calm and readable in every theme. A design that lives from its background loses it.'],
     ['One size limit for boxes', 'guessing what is a button', 'It is simple and nearly always right. A tall coloured banner turns plain.'],
   ],
   code: [

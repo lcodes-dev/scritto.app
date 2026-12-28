@@ -226,8 +226,8 @@ fn found_meeting(mut v: ui.View<Msg>, look: Look, meeting: core.FoundMeeting, wi
     v.stack("meeting", ui.Box { h: .Fixed { pt: height }, style }) { mut v =>
         v.col("words", ui.Box { h: .Fill, gap: 2.0, pad: ui.Insets.xy(7.0, 5.0) }) { mut v =>
             v.row("from", ui.Box { gap: 4.0, align: .Center }) { mut v =>
-                icon(mut v, look, "icon", "mail", 10.0, c.primary)
-                words_filling(mut v, "text", "From ${meeting.sender_name}", Ink { size: 10.5, color: c.primary })
+                icon(mut v, look, "icon", "mail", 10.0, c.strong())
+                words_filling(mut v, "text", "From ${meeting.sender_name}", Ink { size: 10.5, color: c.strong() })
             }
             words_filling(mut v, "title", meeting.title, Ink { size: 11.5, color: c.foreground, face: SEMIBOLD })
             words_filling(mut v, "detail", joined(meeting.time_label, meeting.location), Ink { size: 10.5, color: c.muted_foreground })

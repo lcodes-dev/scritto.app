@@ -30,8 +30,10 @@ fn emails_id() -> ui.Id { id_of(["window", "beside", "page", "conversation", "em
 /// `pane` is what scrolls the emails and the box.
 fn quick_reply(mut v: ui.View<Msg>, s: State, open: Conversation, pane: ui.Id) {
     // Not a `card`, which cuts off the menus that open from it.
-    let style = bordered(mut v, s.look.colors.card, s.look.colors.border, s.look.colors.corner(CARD_RADIUS))
+    let c = s.look.colors
+    let style = v.style(ui.Style { clip_children: false, ..sheet_style(c, CARD_RADIUS) })
     v.col("reply", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
+        if c.is_cutout { cut_sheet(mut v, c.card, 4.0, 2) }
         let text = v.scope_id().child("text row").child("text")
         if s.is_replying { open_reply(mut v, s, open.data.screen, pane, text) } else { closed_reply(mut v, s, open.data.screen) }
     }

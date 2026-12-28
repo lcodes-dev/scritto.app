@@ -77,7 +77,7 @@ fn calendar_page(mut v: ui.View<Msg>, s: State) {
 
 /// Week or Month.
 fn view_toggle(mut v: ui.View<Msg>, c: Palette, is_month: bool) {
-    let style = if c.is_blood { ui.StyleId.none() } else { bordered(mut v, c.card, c.border, RADIUS) }
+    let style = if c.is_blood { ui.StyleId.none() } else { bordered(mut v, c.card, c.border, c.corner(RADIUS)) }
     v.row("view", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(3.0), style }) { mut v =>
         for (name, is_chosen) in [("Week", !is_month), ("Month", is_month)] {
             if c.is_blood {

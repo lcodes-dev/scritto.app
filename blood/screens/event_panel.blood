@@ -212,7 +212,7 @@ fn meeting_row(mut v: ui.View<Msg>, look: Look, event: core.EventDetail) {
     let c = look.colors
     let style = bordered(mut v, tint(c.card, c.primary.with_alpha(0.07)), tint(c.card, c.primary.with_alpha(0.14 + 0.07)), c.corner(10.0))
     v.row("meeting", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets { left: 13.0, right: 9.0, top: 9.0, bottom: 9.0 }, style }) { mut v =>
-        icon(mut v, look, "icon", "join", 15.0, c.primary)
+        icon(mut v, look, "icon", "join", 15.0, c.strong())
         v.col("words", ui.Box { gap: 1.0 }) { mut v =>
             words_filling(mut v, "service", "${event.meeting_service} meeting", Ink { size: 13.0, color: c.foreground, face: MEDIUM })
             words_filling(mut v, "address", core.short_address(address), Ink { size: 11.5, color: c.muted_foreground })

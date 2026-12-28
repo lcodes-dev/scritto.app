@@ -49,13 +49,13 @@ fn counted_title(mut v: ui.View<Msg>, c: Palette, title: str, count: u64, color:
 fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_quiet: bool, row: |mut ui.View<Msg>, u64| -> ()) {
     if from >= to { return }
     let style = v.style(ui.Style {
-        bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(LIST_RADIUS), clip_children: true
-        opacity: if is_quiet { faded_opacity(c, 0.6) } else { 1.0 }, group_opacity: is_quiet
+        opacity: if is_quiet { faded_opacity(c, 0.6) } else { 1.0 }, group_opacity: is_quiet, ..sheet_style(c, LIST_RADIUS)
     })
     beside_open_card(mut v, key) { mut v =>
         v.col("card", ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
+            if c.is_cutout { cut_sheet(mut v, c.card, 5.0, key.len()) }
             for i in from..to {
-                if i > from { line(mut v, "line $i", c.border) }
+                if i > from { row_line(mut v, c, "line $i") }
                 row(mut v, i)
             }
         }
@@ -65,6 +65,10 @@ fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_q
 /// The card of the open item.
 @inline
 fn open_card(mut v: ui.View<Msg>, c: Palette, key: str, pad: ui.Insets, gap: f32, inside: |mut ui.View<Msg>| -> ()) {
-    let style = v.style(ui.Style { bg: .Some(c.control), border: .Some(c.input), border_w: 1.0, radius: c.corner(CARD_RADIUS), shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 })
-    v.col(key, ui.Box { gap, pad, style }) { mut v => inside(mut v) }
+    let shadow = ui.Style { bg: .Some(c.control), radius: c.corner(CARD_RADIUS), shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 }
+    let style = v.style(if c.is_cutout { shadow } else { ui.Style { border: .Some(c.input), border_w: 1.0, ..shadow } })
+    v.col(key, ui.Box { gap, pad, style }) { mut v =>
+        if c.is_cutout { cut_sheet(mut v, c.control, 5.0, 4) }
+        inside(mut v)
+    }
 }

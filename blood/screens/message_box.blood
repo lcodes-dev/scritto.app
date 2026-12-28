@@ -53,7 +53,7 @@ fn message_names(mut v: ui.View<Msg>, look: Look, message: core.ConversationMess
         }
         v.row("rest", ui.Box { align: .Center, justify: .End, gap: 6.0, pad: ui.Insets { left: 12.0, right: 20.0, top: 0.0, bottom: 0.0 } }) { mut v =>
             if read is .Some(shown) && shown.sender_is_verified {
-                icon(mut v, look, "verified", "verified", 14.0, c.primary)
+                icon(mut v, look, "verified", "verified", 14.0, c.strong())
             }
             if message.attachment_names.len() > 0 { icon(mut v, look, "attachment", "attachment", 13.0, c.faint) }
             words(mut v, "time", if read is .Some(_) { message.date_label } else { message.time_label }, Ink { size: 12.0, color: c.faint })
@@ -158,7 +158,7 @@ fn meeting_card(mut v: ui.View<Msg>, look: Look, meeting: core.MeetingInEmail) {
     let quiet = ButtonParts { look: .Quiet, is_on_page: true }
     let show_event = Msg.OpenEvent(meeting.event_id.clone())
     v.row("meeting", ui.Box { w: .Hug, gap: 12.0, align: .Center, pad: ui.Insets { left: 13.0, right: 9.0, top: 9.0, bottom: 9.0 }, style }) { mut v =>
-        icon(mut v, look, "icon", "calendar", 15.0, c.primary)
+        icon(mut v, look, "icon", "calendar", 15.0, c.strong())
         v.col("words", ui.Box { w: .Hug, gap: 1.0 }) { mut v =>
             words(mut v, "title", meeting.title, Ink { size: 13.0, color: c.foreground, face: MEDIUM })
             words(mut v, "detail", if meeting.location == "" { meeting.when_label } else { "${meeting.when_label} · ${meeting.location}" }, Ink { size: 12.0, color: c.muted_foreground })

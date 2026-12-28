@@ -3,8 +3,9 @@
 (https://github.com/anomalyco/blood/issues/330). Geist has no italic, so its slanted files are made by leaning the
 upright letters by 14 degrees, which is what the Go app does while drawing.
 
-The two Blood themes have their own letters: OpenMono, and Anton with rough edges for titles, both under the Open Font
-License. They get the heights of Geist and Newsreader, so that a theme changes no layout.
+Three themes have their own letters, all under the Open Font License: Blood has OpenMono, and Anton with rough edges for
+titles; Git has Geist Mono beside Geist, with Geist in bold for titles; Cutout has Figtree, with Bricolage Grotesque for
+titles. They get the heights of Geist and Newsreader, so that a theme changes no layout.
 
     pip install fonttools && blood/fonts/make_fonts.py
 """
@@ -65,7 +66,9 @@ for family in ("Geist", "Newsreader"):
 
 
 OPEN_MONO = "https://raw.githubusercontent.com/anomalyco/openmono/6a91729ee0fcdd22894bac658db77145cf128401/"
-ANTON = "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/anton/"
+GOOGLE = "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/"
+# How far a line of Geist, of Newsreader and of the system's Mono reaches above and below its baseline.
+TEXT, TITLE, MONO = (1.005, 0.295), (0.735, 0.265), (0.928, 0.236)
 CONDENSED = {"Regular": "", "Medium": "Medium", "SemiBold": "SemiBold", "Bold": "Bold"}
 
 
@@ -91,6 +94,22 @@ def set_heights(font, up, down):
     font["hhea"].ascent, font["hhea"].descent, font["hhea"].lineGap = up, -down, 0
     font["OS/2"].sTypoAscender, font["OS/2"].sTypoDescender, font["OS/2"].sTypoLineGap = up, -down, 0
     font["OS/2"].usWinAscent, font["OS/2"].usWinDescent = up, down
+
+
+def tighten(font, part):
+    """Puts the letters closer together, by a part of the size they are drawn at."""
+    less = round(part * font["head"].unitsPerEm)
+    for name, (width, left) in font["hmtx"].metrics.items():
+        if width > 0 and name != "space":
+            font["hmtx"][name] = (width - less, left)
+
+
+def save_cut(name, other, data, places, heights, tighter=0.0):
+    """One cut of the variable font in `data`, with the letters of `other`."""
+    font = instantiateVariableFont(with_letters_of(other, data), places)
+    set_heights(font, *heights)
+    tighten(font, tighter)
+    font.save(HERE / f"{name}.ttf")
 
 
 def worn(place):
@@ -155,14 +174,27 @@ for style, weight in CONDENSED.items():
         name = (style + slant).replace("RegularItalic", "Italic")
         source = f"{OPEN_MONO}fonts/OpenMonoKinky/ttf/OpenMonoKinky-Condensed{weight}{slant}.ttf"
         font = with_letters_of("Geist-Regular", fetched(source))
-        set_heights(font, 1.005, 0.295)
+        set_heights(font, *TEXT)
         font.save(HERE / f"OpenMono-{name}.ttf")
 (HERE / "OpenMono-OFL.txt").write_bytes(fetched(OPEN_MONO + "OFL.txt"))
 
-anton = with_letters_of("Newsreader-SemiBold", fetched(ANTON + "Anton-Regular.ttf"))
+anton = with_letters_of("Newsreader-SemiBold", fetched(GOOGLE + "anton/Anton-Regular.ttf"))
 roughen(anton, 24, 230)
 # Its capitals are as high as the em, and are made lower than that.
 anton["head"].unitsPerEm = 2360
-set_heights(anton, 0.735, 0.265)
+set_heights(anton, *TITLE)
 anton.save(HERE / "Anton-Stamped.ttf")
-(HERE / "Anton-OFL.txt").write_bytes(fetched(ANTON + "OFL.txt"))
+(HERE / "Anton-OFL.txt").write_bytes(fetched(GOOGLE + "anton/OFL.txt"))
+
+save_cut("Geist-Title", "Newsreader-SemiBold", (SOURCE / "Geist.ttf").read_bytes(), {"wght": 700}, TITLE, 0.03)
+save_cut("GeistMono-Regular", "Geist-Regular", fetched(GOOGLE + "geistmono/GeistMono%5Bwght%5D.ttf"), {"wght": 400}, MONO)
+(HERE / "GeistMono-OFL.txt").write_bytes(fetched(GOOGLE + "geistmono/OFL.txt"))
+
+for slant, file in {"": "Figtree", "Italic": "Figtree-Italic"}.items():
+    figtree = fetched(f"{GOOGLE}figtree/{file}%5Bwght%5D.ttf")
+    for style, weight in WEIGHTS.items():
+        save_cut("Figtree-" + (style + slant).replace("RegularItalic", "Italic"), "Geist-Regular", figtree, {"wght": weight}, TEXT)
+(HERE / "Figtree-OFL.txt").write_bytes(fetched(GOOGLE + "figtree/OFL.txt"))
+bricolage = fetched(GOOGLE + "bricolagegrotesque/BricolageGrotesque%5Bopsz,wdth,wght%5D.ttf")
+save_cut("BricolageGrotesque-Title", "Newsreader-SemiBold", bricolage, {"wght": 800, "opsz": 24, "wdth": 100}, TITLE, 0.03)
+(HERE / "BricolageGrotesque-OFL.txt").write_bytes(fetched(GOOGLE + "bricolagegrotesque/OFL.txt"))

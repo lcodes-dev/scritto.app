@@ -22,6 +22,12 @@ test "settings start as the app comes and keep what the person chose" {
             let old = read_settings_screen(db)?
             assert old.theme == "blood" && old.appearance == look
         }
+        for (gone, appearance) in [("night", "dark"), ("clay", "light")] {
+            save_setting(db, "theme", gone)?
+            save_setting(db, "appearance", "light")?
+            let old = read_settings_screen(db)?
+            assert old.theme == "paper" && old.appearance == appearance
+        }
         assert unused_colour(db, "todo_lists")? == COLOURS[0]
     }
 }

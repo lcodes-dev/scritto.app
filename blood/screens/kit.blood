@@ -27,16 +27,19 @@ const LIST_RADIUS: f32 = 14.0
 
 /// Puts the theme's letters in the window when it has others. Returns whether the window has to be drawn again.
 fn Look.load_fonts(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
-    if look.fonts_shown == .Some(look.colors.is_blood) { return false }
-    look.fonts_shown = .Some(look.colors.is_blood)
-    let (family, heading): (str, str) = if look.colors.is_blood { ("OpenMono", "Anton-Stamped") } else { ("Geist", "Newsreader-SemiBold") }
+    let (family, heading, mono): (str, str, str) = match look.theme {
+        .Blood => ("OpenMono", "Anton-Stamped", "OpenMono-Regular")
+        .Git => ("Geist", "Geist-Title", "GeistMono-Regular")
+        .Cutout => ("Figtree", "BricolageGrotesque-Title", "Figtree-Medium")
+        _ => ("Geist", "Newsreader-SemiBold", "DejaVuSansMono")
+    }
+    if look.fonts_shown == heading { return false }
+    look.fonts_shown = heading.clone()
     for (face, file) in [
         (REGULAR, "$family-Regular"), (MEDIUM, "$family-Medium"), (SEMIBOLD, "$family-SemiBold"), (BOLD, "$family-Bold"), (HEADING, heading)
         (ITALIC, "$family-Italic"), (MEDIUM_ITALIC, "$family-MediumItalic"), (SEMIBOLD_ITALIC, "$family-SemiBoldItalic"), (BOLD_ITALIC, "$family-BoldItalic")
     ] { let _ = sh.font(face, "${look.fonts}/$file.ttf", 0) }
-    if !(look.colors.is_blood && sh.font(MONO, "${look.fonts}/OpenMono-Regular.ttf", 0)) && !sh.font(MONO, "${look.fonts}/DejaVuSansMono.ttf", 0) {
-        let _ = sh.font(MONO, if std.os.macos() { MAC_MONO } else { LINUX_MONO }, 0)
-    }
+    if !sh.font(MONO, "${look.fonts}/$mono.ttf", 0) { let _ = sh.font(MONO, if std.os.macos() { MAC_MONO } else { LINUX_MONO }, 0) }
     let _ = sh.font(EMOJI, "${look.fonts}/NotoColorEmoji.ttf", 0)
     true
 }
@@ -49,9 +52,10 @@ pub struct Look {
     /// The senders' logos that are in the window, by their data address.
     pub logos: Map<str, ui.ImageId> = Map.new()
     pub prints: Prints = Prints {}
-    /// The folder with the font files, and whether the letters in the window are those of the Blood theme.
+    pub collage: Collage = Collage {}
+    /// The folder with the font files, and the font of the titles in the window, which no two sets of letters share.
     pub fonts: str = "fonts"
-    pub fonts_shown: Option<bool> = .None
+    pub fonts_shown: str = ""
 }
 
 /// A text's size, color and font.
@@ -180,7 +184,11 @@ fn disc(mut v: ui.View<Msg>, key: str, size: f32, radius: f32, color: ui.Color, 
 
 /// The round colored mark in front of a reminder, or of an email that wasn't sent.
 fn kind_mark(mut v: ui.View<Msg>, look: Look, key: str, name: str, background: ui.Color, color: ui.Color) {
-    disc(mut v, key, 28.0, look.colors.corner(14.0), background) { mut v => icon(mut v, look, "icon", name, 15.0, color) }
+    let c = look.colors
+    // Git and Cutout have ink on their tiles, unless something is wrong.
+    let ink = if (c.is_git || c.is_cutout) && color == c.warn { c.foreground } else { color }
+    if c.is_cutout { return cut_piece(mut v, key, ARCH, 28.0, background) { mut v => icon(mut v, look, "icon", name, 15.0, ink) } }
+    disc(mut v, key, 28.0, c.corner(14.0), background) { mut v => icon(mut v, look, "icon", name, 15.0, ink) }
 }
 
 const WHITE: ui.Color = ui.Color.srgb(255, 255, 255, 1.0)
@@ -199,7 +207,8 @@ fn initials(name: str) -> str {
     letters
 }
 
-/// A sender's initials on a color picked from their name. A Blood theme prints them on red, wine, bone or grey.
+/// A sender's initials on a color picked from their name. A Blood theme prints them on red, wine, bone or grey,
+/// Cutout cuts their paper in shapes, and Git has them in ink on a pale tile.
 fn avatar(mut v: ui.View<Msg>, c: Palette, key: str, name: str, size: f32) {
     let sum: u64 = 0
     for c in name.chars() { sum += c.to_u64() }
@@ -208,6 +217,8 @@ fn avatar(mut v: ui.View<Msg>, c: Palette, key: str, name: str, size: f32) {
         printed(mut v, key, size, size, block, sum % 97) { mut v => words(mut v, "initials", initials(name), Ink { size: size * 0.46, color: ink, face: BOLD }) }
         return
     }
+    if c.is_cutout { return cut_avatar(mut v, c, key, name, size, (scattered(sum) * 2.99).to_u64()) }
+    if c.is_git { return disc(mut v, key, size, c.corner(size / 2.0), c.primary_soft) { mut v => words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: c.foreground, face: SEMIBOLD }) } }
     disc(mut v, key, size, size / 2.0, ui.Color.from_rgb(AVATAR_COLORS[sum % 8], 1.0)) { mut v =>
         words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: WHITE, face: SEMIBOLD })
     }
@@ -262,7 +273,9 @@ fn service_badge(mut v: ui.View<Msg>, look: Look, key: str, id: str, size: f32) 
     let (name, color) = service(id)
     // GitHub's near-black disappears on the dark theme, and a Blood theme has no other colors.
     let (background, letter) = if id == "github" || look.colors.is_blood { (look.colors.foreground, look.colors.background) } else { (ui.Color.from_rgb(color, 1.0), WHITE) }
-    disc(mut v, key, size, look.colors.corner(size / 4.0), background) { mut v => words(mut v, "letter", initials(name), Ink { size: size * 0.62, color: letter, face: BOLD }) }
+    let ink = Ink { size: size * 0.62, color: letter, face: BOLD }
+    if look.colors.is_cutout { return cut_piece(mut v, key, TILE, size, background) { mut v => words(mut v, "letter", initials(name), ink) } }
+    disc(mut v, key, size, look.colors.corner(size / 4.0), background) { mut v => words(mut v, "letter", initials(name), ink) }
 }
 
 @derive(Copy, Eq)
@@ -295,6 +308,8 @@ fn button_box(c: Palette, look: ButtonLook, under: ui.Color) -> ui.Style {
         // The stamp is under it.
         .Primary | .Confirm if c.is_blood => ui.Style { bg: .Some(ui.Color.clear()), hover_opacity: .Some(0.85), pressed_opacity: .Some(0.7), ..base }
         .Primary | .Confirm => ui.Style { bg: .Some(c.primary), hover_opacity: .Some(0.9), pressed_opacity: .Some(0.8), ..base }
+        // A scrap of paper is under it.
+        .Bordered if c.is_cutout => ui.Style { bg: .Some(c.primary_soft), hover_opacity: .Some(0.85), pressed_opacity: .Some(0.7), ..base }
         .Bordered => ui.Style { bg: .Some(c.control), hover_bg: .Some(c.muted), pressed_bg: .Some(tint(c.control, c.selected)), border_w: 1.0, border: .Some(c.input), ..base }
     }
 }
@@ -322,6 +337,10 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
             let icon_width: f32 = if parts.icon == "" { 0.0 } else if parts.hides_label { 16.0 } else { 22.0 }
             print_stamp(mut v, 20.0 + icon_width + if parts.hides_label { 0.0 } else { v.measure_text(shown, ui.Font.sized(13.0, face)) }, 28.0, c.primary)
         }
+        if c.is_cutout && parts.look != .Quiet && parts.look != .Danger {
+            let is_main = parts.look == .Primary || parts.look == .Confirm
+            cut_scrap(mut v, if is_main { c.primary } else { c.primary_soft }, is_main, label.len())
+        }
         if parts.icon != "" { icon(mut v, look, "icon", parts.icon, 16.0, if parts.look == .Bordered { c.muted_foreground } else { color }) }
         if !parts.hides_label {
             words(mut v, "label", shown, Ink { size: 13.0, color, face, hover: if parts.look == .Quiet { .Some(c.foreground) } else { .None } })
@@ -335,23 +354,44 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
 /// A card with round corners, whose border takes one point of its size on every side.
 @inline
 fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, inside: |mut ui.View<Msg>| -> ()) {
-    let style = v.style(ui.Style {
-        bg: .Some(look.colors.card), border: .Some(look.colors.border), border_w: 1.0, radius: look.colors.corner(radius), clip_children: true
-    })
-    v.col(key, ui.Box { pad: ui.Insets.all(1.0), style }) { mut v => inside(mut v) }
+    let c = look.colors
+    let style = v.style(sheet_style(c, radius))
+    v.col(key, ui.Box { pad: ui.Insets.all(1.0), style }) { mut v =>
+        if c.is_cutout { cut_sheet(mut v, c.card, 5.0, key.len()) }
+        inside(mut v)
+    }
+}
+
+/// How a card is filled. A sheet of the Cutout theme has no border, and its edges reach out of it.
+fn sheet_style(c: Palette, radius: f32) -> ui.Style {
+    if c.is_cutout { return ui.Style { bg: .Some(c.card) } }
+    ui.Style { bg: .Some(c.card), border: .Some(c.border), border_w: 1.0, radius: c.corner(radius), clip_children: true }
 }
 
 /// The top bar of a card: its title, and what the card puts on the right.
 @inline
 fn card_title(mut v: ui.View<Msg>, look: Look, title: str, right: |mut ui.View<Msg>| -> ()) {
-    v.row("title", ui.Box { h: .Fixed { pt: 47.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 0.0, bottom: 0.0 } }) { mut v =>
-        let c = look.colors
-        let ink = Ink { size: 14.5, color: c.foreground, face: SEMIBOLD }
+    let c = look.colors
+    let has_own_title = c.is_git || c.is_cutout
+    v.row("title", ui.Box { h: .Fixed { pt: 47.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: if c.is_git { 0.0 } else { 16.0 }, right: if c.is_git { 0.0 } else { 12.0 }, top: 0.0, bottom: 0.0 } }) { mut v =>
+        let ink = if has_own_title { Ink { size: 19.0, color: c.foreground, face: HEADING } } else { Ink { size: 14.5, color: c.foreground, face: SEMIBOLD } }
         if c.is_blood { print_line(mut v, 16.0, 46.0, v.measure_text(c.caps(title), ui.Font.sized(ink.size, ink.face)), c.primary) }
         words_filling(mut v, "words", c.caps(title), ink)
         right(mut v)
     }
-    line(mut v, "title line", look.colors.border)
+    if c.is_cutout { return cut_line(mut v, "title line", 16.0, 16.0, 3.0, 3.4, 1.6, c.toast) }
+    if c.is_git {
+        let rule = v.style(ui.Style { bg: .Some(c.foreground) })
+        return v.rect("title line", ui.Box { h: .Fixed { pt: 2.0 }, style: rule })
+    }
+    line(mut v, "title line", c.border)
+}
+
+/// The line between two rows of a list. In the Cutout theme it is an uneven strip that starts after `left` points.
+fn row_line(mut v: ui.View<Msg>, c: Palette, key: str, left: f32 = 16.0) {
+    if !c.is_cutout { return line(mut v, key, c.border) }
+    let is_thinner = key.len() % 2 == 0
+    cut_line(mut v, key, left, 16.0, 1.0, if is_thinner { 2.4 } else { 1.0 }, if is_thinner { 1.0 } else { 2.2 }, c.border)
 }
 
 /// The bar at the top of a page: its title and what is said next to it.
@@ -361,6 +401,10 @@ fn page_header(mut v: ui.View<Msg>, s: State, title: str, subtitle: str, right: 
         back_arrow(mut v, s)
         let ink = Ink { size: 28.0, color: s.look.colors.foreground, face: HEADING }
         let title = s.look.colors.caps(title)
+        if s.look.colors.is_cutout {
+            let left: f32 = if s.previous_place() is .Some(_) { 76.0 } else { 32.0 }
+            cut_strip(mut v, ui.Rect.new(left, 54.0, v.measure_text(title, ui.Font.sized(ink.size, ink.face)) + 3.0, 0.0), 0.0, 2.4, 4.6, s.look.colors.primary)
+        }
         if subtitle == "" { words_filling(mut v, "title", title, ink) } else { words(mut v, "title", title, ink) }
         v.describe_heading()
         if subtitle != "" { words_filling(mut v, "subtitle", subtitle, Ink { size: 13.0, color: s.look.colors.muted_foreground }) }
@@ -430,11 +474,13 @@ fn icon_words(mut v: ui.View<Msg>, look: Look, key: str, name: str, icon_color: 
 fn joined(first: str, second: str) -> str { if first == "" { second.clone() } else if second == "" { first.clone() } else { "$first · $second" } }
 
 /// The round box that ticks off a to-do, a step or a reminder, in its list's color. In a Blood theme it is a ball in a ring
-/// of dots.
+/// of dots, and in Cutout a hole.
 fn done_check(mut v: ui.View<Msg>, look: Look, key: str, is_done: bool, color: ui.Color, size: f32, name: str, move msg: Msg) {
-    let style = v.style(ui.Style { bg: .Some(if is_done { color } else { ui.Color.clear() }), border: .Some(color), border_w: 1.6, radius: size / 2.0 })
-    v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: if look.colors.is_blood { ui.StyleId.none() } else { style } }) { mut v =>
-        if look.colors.is_blood {
+    let c = look.colors
+    let radius = if c.is_git { 5.0 } else { size / 2.0 }
+    let style = v.style(ui.Style { bg: .Some(if is_done { color } else { ui.Color.clear() }), border: .Some(color), border_w: 1.6, radius })
+    v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: if c.is_blood || c.is_cutout { ui.StyleId.none() } else { style } }) { mut v =>
+        if c.is_cutout { cut_hole(mut v, look, is_done, color, size) } else if c.is_blood {
             print_ring(mut v, size, color)
             v.image("ball", ui.Size { w: size - 5.0, h: size - 5.0 }, if is_done { look.prints.ball } else { look.prints.ghost })
         } else if is_done { icon(mut v, look, "icon", "done", size - 6.0, look.colors.primary_foreground) }

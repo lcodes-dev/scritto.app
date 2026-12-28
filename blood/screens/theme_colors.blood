@@ -1,9 +1,9 @@
-/// The colors of the themes. The first six are as go/screens/theme_colors.go has them; Blood is only here.
+/// The colors of the themes. The first four are as go/screens/theme_colors.go has them; the others are only here.
 namespace screens
 
-/// The themes Scritto comes in. Night is always dark.
+/// The themes Scritto comes in: four that differ in color, and three with a style of their own.
 @derive(Copy, Eq, Show)
-pub enum Theme { Paper, Night, Sage, Harbour, Clay, Lilac, Blood }
+pub enum Theme { Paper, Sage, Harbour, Lilac, Blood, Git, Cutout }
 
 /// A theme's colors in one appearance.
 @derive(Copy)
@@ -49,7 +49,14 @@ pub struct Palette {
     pub link: ui.Color
     /// Whether things are printed as `blood_print.blood` does: with stamps, square corners and capitals.
     pub is_blood: bool = false
+    /// Whether the day is drawn as `git_graph.blood` does, on ruled lines and without cards.
+    pub is_git: bool = false
+    /// Whether things are cut out of paper, as `paper_cuts.blood` does.
+    pub is_cutout: bool = false
 }
+
+/// The main color where it is a text's. Cutout's is too light for that.
+fn Palette.strong(c: Palette) -> ui.Color { if c.is_cutout { c.foreground } else { c.primary } }
 
 /// A color written as RRGGBBAA.
 fn rgba(hex: u32) -> ui.Color {
@@ -84,32 +91,6 @@ pub fn palette_of(theme: Theme, dark: bool) -> Palette {
             sidebar: rgba(0x191715FFu32), sidebar_foreground: rgba(0xF1ECE5FFu32), sidebar_muted: rgba(0xA69E93FFu32), sidebar_faint: rgba(0x6F685FFFu32)
             sidebar_border: rgba(0x2B2825FFu32), sidebar_hover: rgba(0xFFF0DC0Du32), sidebar_selected: rgba(0x1F1D1AFFu32), sidebar_selected_foreground: rgba(0xF1ECE5FFu32)
             sidebar_control: rgba(0x1F1D1AFFu32), link: rgba(0xE2A64DFFu32)
-        }
-        (.Night, false) => Palette {
-            is_dark: true
-            background: rgba(0x0F0E0DFFu32), foreground: rgba(0xF1ECE5FFu32), card: rgba(0x1F1D1AFFu32), muted: rgba(0x24221FFFu32)
-            muted_foreground: rgba(0xA69E93FFu32), faint: rgba(0x6F685FFFu32), border: rgba(0x302D29FFu32), input: rgba(0x302D29FFu32)
-            ring: rgba(0xF0A868FFu32), hover: rgba(0xFFF0DC0Du32), selected: rgba(0xFFF0DC17u32), primary: rgba(0xF0A868FFu32)
-            primary_foreground: rgba(0x1F1206FFu32), primary_soft: rgba(0x3C3025FFu32), primary_soft_foreground: rgba(0xF0A868FFu32), ok: rgba(0x62B386FFu32)
-            ok_soft: rgba(0x16271DFFu32), warn: rgba(0xE2A64DFFu32), warn_soft: rgba(0x2D2314FFu32), destructive: rgba(0xEF7A6FFFu32)
-            toast: rgba(0xF1ECE5FFu32), toast_foreground: rgba(0x1F1D1AFFu32), confirm: rgba(0x2F6BFFFFu32), confirm_text: rgba(0xFFFFFFFFu32)
-            popover: rgba(0x1F1D1AFFu32), popover_foreground: rgba(0xF1ECE5FFu32), control: rgba(0x1F1D1AFFu32), selection: rgba(0xF0A8685Cu32)
-            sidebar: rgba(0x191715FFu32), sidebar_foreground: rgba(0xF1ECE5FFu32), sidebar_muted: rgba(0xA69E93FFu32), sidebar_faint: rgba(0x6F685FFFu32)
-            sidebar_border: rgba(0x2B2825FFu32), sidebar_hover: rgba(0xFFF0DC0Du32), sidebar_selected: rgba(0x1F1D1AFFu32), sidebar_selected_foreground: rgba(0xF1ECE5FFu32)
-            sidebar_control: rgba(0x1F1D1AFFu32), link: rgba(0xF0A868FFu32)
-        }
-        (.Night, true) => Palette {
-            is_dark: true
-            background: rgba(0x0F0E0DFFu32), foreground: rgba(0xF1ECE5FFu32), card: rgba(0x1F1D1AFFu32), muted: rgba(0x24221FFFu32)
-            muted_foreground: rgba(0xA69E93FFu32), faint: rgba(0x6F685FFFu32), border: rgba(0x302D29FFu32), input: rgba(0x302D29FFu32)
-            ring: rgba(0xF0A868FFu32), hover: rgba(0xFFF0DC0Du32), selected: rgba(0xFFF0DC17u32), primary: rgba(0xF0A868FFu32)
-            primary_foreground: rgba(0x1F1206FFu32), primary_soft: rgba(0x3C3025FFu32), primary_soft_foreground: rgba(0xF0A868FFu32), ok: rgba(0x62B386FFu32)
-            ok_soft: rgba(0x16271DFFu32), warn: rgba(0xE2A64DFFu32), warn_soft: rgba(0x2D2314FFu32), destructive: rgba(0xEF7A6FFFu32)
-            toast: rgba(0xF1ECE5FFu32), toast_foreground: rgba(0x1F1D1AFFu32), confirm: rgba(0x2F6BFFFFu32), confirm_text: rgba(0xFFFFFFFFu32)
-            popover: rgba(0x1F1D1AFFu32), popover_foreground: rgba(0xF1ECE5FFu32), control: rgba(0x1F1D1AFFu32), selection: rgba(0xF0A8685Cu32)
-            sidebar: rgba(0x191715FFu32), sidebar_foreground: rgba(0xF1ECE5FFu32), sidebar_muted: rgba(0xA69E93FFu32), sidebar_faint: rgba(0x6F685FFFu32)
-            sidebar_border: rgba(0x2B2825FFu32), sidebar_hover: rgba(0xFFF0DC0Du32), sidebar_selected: rgba(0x1F1D1AFFu32), sidebar_selected_foreground: rgba(0xF1ECE5FFu32)
-            sidebar_control: rgba(0x1F1D1AFFu32), link: rgba(0xF0A868FFu32)
         }
         (.Sage, false) => Palette {
             is_dark: false
@@ -162,32 +143,6 @@ pub fn palette_of(theme: Theme, dark: bool) -> Palette {
             sidebar: rgba(0x151924FFu32), sidebar_foreground: rgba(0xE9EDF7FFu32), sidebar_muted: rgba(0x9AA3B8FFu32), sidebar_faint: rgba(0x616A80FFu32)
             sidebar_border: rgba(0x252936FFu32), sidebar_hover: rgba(0xDCE6FF0Du32), sidebar_selected: rgba(0x1A1F2BFFu32), sidebar_selected_foreground: rgba(0xE9EDF7FFu32)
             sidebar_control: rgba(0x1A1F2BFFu32), link: rgba(0x8197F2FFu32)
-        }
-        (.Clay, false) => Palette {
-            is_dark: false
-            background: rgba(0xECDAD2FFu32), foreground: rgba(0x2B1710FFu32), card: rgba(0xF7F0EDFFu32), muted: rgba(0xF2E6E1FFu32)
-            muted_foreground: rgba(0x7A5A4CFFu32), faint: rgba(0xB39486FFu32), border: rgba(0xE9DDD8FFu32), input: rgba(0xDECCC4FFu32)
-            ring: rgba(0xC4532CFFu32), hover: rgba(0x7832140Du32), selected: rgba(0x78321417u32), primary: rgba(0xC4532CFFu32)
-            primary_foreground: rgba(0xFFF5EEFFu32), primary_soft: rgba(0xF2E6E1FFu32), primary_soft_foreground: rgba(0xC4532CFFu32), ok: rgba(0x3A865AFFu32)
-            ok_soft: rgba(0xE5F1E9FFu32), warn: rgba(0xBB7514FFu32), warn_soft: rgba(0xFAEFDCFFu32), destructive: rgba(0xCF4A40FFu32)
-            toast: rgba(0x2B1710FFu32), toast_foreground: rgba(0xFAF6F4FFu32), confirm: rgba(0x2F6BFFFFu32), confirm_text: rgba(0xFFFFFFFFu32)
-            popover: rgba(0xFAF6F4FFu32), popover_foreground: rgba(0x2B1710FFu32), control: rgba(0xFAF6F4FFu32), selection: rgba(0xC4532C38u32)
-            sidebar: rgba(0xE5C8BBFFu32), sidebar_foreground: rgba(0x2B1710FFu32), sidebar_muted: rgba(0x7A5A4CFFu32), sidebar_faint: rgba(0xB39486FFu32)
-            sidebar_border: rgba(0xDECCC4FFu32), sidebar_hover: rgba(0x7832140Du32), sidebar_selected: rgba(0xFAF6F4FFu32), sidebar_selected_foreground: rgba(0x2B1710FFu32)
-            sidebar_control: rgba(0xFAF6F4FFu32), link: rgba(0xC4532CFFu32)
-        }
-        (.Clay, true) => Palette {
-            is_dark: true
-            background: rgba(0x110D0BFFu32), foreground: rgba(0xF6E9E2FFu32), card: rgba(0x241B17FFu32), muted: rgba(0x271F1CFFu32)
-            muted_foreground: rgba(0xB49A8FFFu32), faint: rgba(0x7B645BFFu32), border: rgba(0x362B26FFu32), input: rgba(0x362B26FFu32)
-            ring: rgba(0xEC8A63FFu32), hover: rgba(0xFFE1CD0Du32), selected: rgba(0xFFE1CD17u32), primary: rgba(0xEC8A63FFu32)
-            primary_foreground: rgba(0x2A1007FFu32), primary_soft: rgba(0x422C22FFu32), primary_soft_foreground: rgba(0xEC8A63FFu32), ok: rgba(0x62B386FFu32)
-            ok_soft: rgba(0x16271DFFu32), warn: rgba(0xE2A64DFFu32), warn_soft: rgba(0x2D2314FFu32), destructive: rgba(0xEF7A6FFFu32)
-            toast: rgba(0xF6E9E2FFu32), toast_foreground: rgba(0x241B17FFu32), confirm: rgba(0x2F6BFFFFu32), confirm_text: rgba(0xFFFFFFFFu32)
-            popover: rgba(0x241B17FFu32), popover_foreground: rgba(0xF6E9E2FFu32), control: rgba(0x241B17FFu32), selection: rgba(0xEC8A635Cu32)
-            sidebar: rgba(0x1D1512FFu32), sidebar_foreground: rgba(0xF6E9E2FFu32), sidebar_muted: rgba(0xB49A8FFFu32), sidebar_faint: rgba(0x7B645BFFu32)
-            sidebar_border: rgba(0x2F2521FFu32), sidebar_hover: rgba(0xFFE1CD0Du32), sidebar_selected: rgba(0x241B17FFu32), sidebar_selected_foreground: rgba(0xF6E9E2FFu32)
-            sidebar_control: rgba(0x241B17FFu32), link: rgba(0xEC8A63FFu32)
         }
         (.Lilac, false) => Palette {
             is_dark: false
@@ -242,6 +197,62 @@ pub fn palette_of(theme: Theme, dark: bool) -> Palette {
             sidebar: rgba(0x0C0C0CFFu32), sidebar_foreground: rgba(0xEFEEE9FFu32), sidebar_muted: rgba(0x9A958CFFu32), sidebar_faint: rgba(0x6B665DFFu32)
             sidebar_border: rgba(0x23211EFFu32), sidebar_hover: rgba(0xFFDCDC0Du32), sidebar_selected: rgba(0xE0243FFFu32), sidebar_selected_foreground: rgba(0x0A0A0AFFu32)
             sidebar_control: rgba(0x191816FFu32), link: rgba(0xF9596FFFu32)
+        }
+        (.Git, false) => Palette {
+            is_git: true
+            is_dark: false
+            background: rgba(0xFFFFFFFFu32), foreground: rgba(0x151116FFu32), card: rgba(0xFFFFFFFFu32), muted: rgba(0xF7F1F5FFu32)
+            muted_foreground: rgba(0x5E5560FFu32), faint: rgba(0x776B74FFu32), border: rgba(0xEAE3E8FFu32), input: rgba(0xCDC1CAFFu32)
+            ring: rgba(0xC4006AFFu32), hover: rgba(0xC4006A0Bu32), selected: rgba(0xC4006A1Cu32), primary: rgba(0xC4006AFFu32)
+            primary_foreground: rgba(0xFFFFFFFFu32), primary_soft: rgba(0xF5EBF1FFu32), primary_soft_foreground: rgba(0x9C0055FFu32), ok: rgba(0x1A7F37FFu32)
+            ok_soft: rgba(0xE4F3E8FFu32), warn: rgba(0x8A5300FFu32), warn_soft: rgba(0xF5EBF1FFu32), destructive: rgba(0xB3141DFFu32)
+            toast: rgba(0x151116FFu32), toast_foreground: rgba(0xFFFFFFFFu32), confirm: rgba(0xC4006AFFu32), confirm_text: rgba(0xFFFFFFFFu32)
+            popover: rgba(0xFFFFFFFFu32), popover_foreground: rgba(0x151116FFu32), control: rgba(0xFFFFFFFFu32), selection: rgba(0xC4006A38u32)
+            sidebar: rgba(0xFAF7F9FFu32), sidebar_foreground: rgba(0x151116FFu32), sidebar_muted: rgba(0x5E5560FFu32), sidebar_faint: rgba(0x776B74FFu32)
+            sidebar_border: rgba(0xEAE3E8FFu32), sidebar_hover: rgba(0xC4006A0Fu32), sidebar_selected: rgba(0x151116FFu32), sidebar_selected_foreground: rgba(0xFFFFFFFFu32)
+            sidebar_control: rgba(0xFFFFFFFFu32), link: rgba(0xC4006AFFu32)
+        }
+        (.Git, true) => Palette {
+            is_git: true
+            is_dark: true
+            background: rgba(0x0A0809FFu32), foreground: rgba(0xF7F1F4FFu32), card: rgba(0x0A0809FFu32), muted: rgba(0x1B1418FFu32)
+            muted_foreground: rgba(0xC2B5BCFFu32), faint: rgba(0xA6979FFFu32), border: rgba(0x33272DFFu32), input: rgba(0x6E5C66FFu32)
+            ring: rgba(0xFF3D9AFFu32), hover: rgba(0xFF3D9A1Au32), selected: rgba(0xFF3D9A2Eu32), primary: rgba(0xFF3D9AFFu32)
+            primary_foreground: rgba(0x0A0809FFu32), primary_soft: rgba(0x3A1C2CFFu32), primary_soft_foreground: rgba(0xFF8FC4FFu32), ok: rgba(0x46CF69FFu32)
+            ok_soft: rgba(0x12291AFFu32), warn: rgba(0xE5B567FFu32), warn_soft: rgba(0x3A1C2CFFu32), destructive: rgba(0xFF9088FFu32)
+            toast: rgba(0xF7F1F4FFu32), toast_foreground: rgba(0x0A0809FFu32), confirm: rgba(0xFF3D9AFFu32), confirm_text: rgba(0x0A0809FFu32)
+            popover: rgba(0x130E11FFu32), popover_foreground: rgba(0xF7F1F4FFu32), control: rgba(0x130E11FFu32), selection: rgba(0xFF3D9A5Cu32)
+            sidebar: rgba(0x130E11FFu32), sidebar_foreground: rgba(0xF7F1F4FFu32), sidebar_muted: rgba(0xC2B5BCFFu32), sidebar_faint: rgba(0xA6979FFFu32)
+            sidebar_border: rgba(0x33272DFFu32), sidebar_hover: rgba(0xFF3D9A1Au32), sidebar_selected: rgba(0xE3D8DDFFu32), sidebar_selected_foreground: rgba(0x0A0809FFu32)
+            sidebar_control: rgba(0x0A0809FFu32), link: rgba(0xFF6DB3FFu32)
+        }
+        (.Cutout, false) => Palette {
+            is_cutout: true
+            is_dark: false
+            background: rgba(0xCDEDEAFFu32), foreground: rgba(0x2B1230FFu32), card: rgba(0xFAFDFBFFu32), muted: rgba(0xE6F5F3FFu32)
+            muted_foreground: rgba(0x5C4462FFu32), faint: rgba(0x75607BFFu32), border: rgba(0xB4E0DCFFu32), input: rgba(0x8FCFC9FFu32)
+            ring: rgba(0x2B1230FFu32), hover: rgba(0x12988E1Fu32), selected: rgba(0x12988E38u32), primary: rgba(0xFF7A2FFFu32)
+            primary_foreground: rgba(0x2B1230FFu32), primary_soft: rgba(0xB4E3DFFFu32), primary_soft_foreground: rgba(0x2B1230FFu32), ok: rgba(0x1F8A4CFFu32)
+            ok_soft: rgba(0xD3EEDBFFu32), warn: rgba(0x8F4300FFu32), warn_soft: rgba(0xA3DDD8FFu32), destructive: rgba(0xB51B4BFFu32)
+            toast: rgba(0x2B1230FFu32), toast_foreground: rgba(0xFAFDFBFFu32), confirm: rgba(0xFF7A2FFFu32), confirm_text: rgba(0x2B1230FFu32)
+            popover: rgba(0xFAFDFBFFu32), popover_foreground: rgba(0x2B1230FFu32), control: rgba(0xFAFDFBFFu32), selection: rgba(0xFF7A2F59u32)
+            sidebar: rgba(0xA3DDD8FFu32), sidebar_foreground: rgba(0x2B1230FFu32), sidebar_muted: rgba(0x4A3352FFu32), sidebar_faint: rgba(0x5C4462FFu32)
+            sidebar_border: rgba(0x8FCFC9FFu32), sidebar_hover: rgba(0x2B123014u32), sidebar_selected: rgba(0xFF7A2FFFu32), sidebar_selected_foreground: rgba(0x2B1230FFu32)
+            sidebar_control: rgba(0xFAFDFBFFu32), link: rgba(0xA63F00FFu32)
+        }
+        (.Cutout, true) => Palette {
+            is_cutout: true
+            is_dark: true
+            background: rgba(0x052A2DFFu32), foreground: rgba(0xF3FBF8FFu32), card: rgba(0x04474AFFu32), muted: rgba(0x0A3A3DFFu32)
+            muted_foreground: rgba(0xC2E4DFFFu32), faint: rgba(0x93BDB8FFu32), border: rgba(0x21696AFFu32), input: rgba(0x2C7F7EFFu32)
+            ring: rgba(0xCDEDEAFFu32), hover: rgba(0x7CEBDF1Cu32), selected: rgba(0x7CEBDF33u32), primary: rgba(0xFF7A2FFFu32)
+            primary_foreground: rgba(0x2B1230FFu32), primary_soft: rgba(0x1A7874FFu32), primary_soft_foreground: rgba(0xF3FBF8FFu32), ok: rgba(0x5CCB7FFFu32)
+            ok_soft: rgba(0x12502FFFu32), warn: rgba(0xFFC08AFFu32), warn_soft: rgba(0x6FC0BAFFu32), destructive: rgba(0xFF9DB5FFu32)
+            toast: rgba(0xCDEDEAFFu32), toast_foreground: rgba(0x2B1230FFu32), confirm: rgba(0xFF7A2FFFu32), confirm_text: rgba(0x2B1230FFu32)
+            popover: rgba(0x04474AFFu32), popover_foreground: rgba(0xF3FBF8FFu32), control: rgba(0x0A3A3DFFu32), selection: rgba(0xFF7A2F66u32)
+            sidebar: rgba(0x12625EFFu32), sidebar_foreground: rgba(0xF3FBF8FFu32), sidebar_muted: rgba(0xC2E4DFFFu32), sidebar_faint: rgba(0xA9D3CDFFu32)
+            sidebar_border: rgba(0x2C7F7EFFu32), sidebar_hover: rgba(0xF3FBF81Au32), sidebar_selected: rgba(0xFF7A2FFFu32), sidebar_selected_foreground: rgba(0x2B1230FFu32)
+            sidebar_control: rgba(0x04474AFFu32), link: rgba(0xFFB080FFu32)
         }
     }
 }

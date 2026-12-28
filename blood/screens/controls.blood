@@ -64,9 +64,10 @@ fn framed_icon(mut v: ui.View<Msg>, look: Look, name: str, radius: f32, backgrou
 /// A round with an icon, which sits where a list has nothing in it, and why.
 fn empty_state(mut v: ui.View<Msg>, look: Look, name: str, title: str, detail: str) {
     let c = look.colors
-    let circle = v.style(ui.Style { border: .Some(c.input), border_w: 1.0, radius: 20.0 })
+    let circle = v.style(ui.Style { border: .Some(c.input), border_w: 1.0, radius: c.corner(20.0) })
     v.col("empty", ui.Box { align: .Center, gap: 6.0, pad: ui.Insets.xy(24.0, 72.0) }) { mut v =>
-        if c.is_blood { v.image("drop", ui.Size { w: DROP, h: DROP }, look.prints.drop) } else { v.row("circle", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: circle }) { mut v =>
+        if c.is_cutout { cut_piece(mut v, "leaf", LEAF, 64.0, CORAL) { mut v => icon(mut v, look, "icon", name, 22.0, c.primary_foreground) } }
+        else if c.is_blood { v.image("drop", ui.Size { w: DROP, h: DROP }, look.prints.drop) } else { v.row("circle", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: circle }) { mut v =>
             icon(mut v, look, "icon", name, 18.0, c.muted_foreground)
         } }
         gap(mut v, "under", 0.0)
@@ -94,7 +95,10 @@ fn menu(mut v: ui.View<Msg>, look: Look, key: str, place: MenuPlace, inside: |mu
         if !place.is_to_left { v.spacer("across", .Fixed { pt: place.across }, .Fixed { pt: 0.0 }) }
         v.col("down", ui.Box { w: .Fixed { pt: place.width }, h: if place.is_above { .Fixed { pt: 0.0 } } else { .Hug }, justify: if place.is_above { .End } else { .Start } }) { mut v =>
             if !place.is_above { v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: place.down }) }
-            v.col("panel", ui.Box { w: .Fixed { pt: place.width }, gap: place.gap, pad: ui.Insets.all(7.0), style: panel }) { mut v => inside(mut v) }
+            v.col("panel", ui.Box { w: .Fixed { pt: place.width }, gap: place.gap, pad: ui.Insets.all(7.0), style: panel }) { mut v =>
+                if c.is_cutout { cut_sheet(mut v, if place.is_wide_border { c.popover } else { c.card }, 3.0, key.len()) }
+                inside(mut v)
+            }
             if place.is_above { v.spacer("space", .Fixed { pt: 0.0 }, .Fixed { pt: place.down }) }
         }
     }

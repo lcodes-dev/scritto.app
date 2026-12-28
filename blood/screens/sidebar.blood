@@ -9,6 +9,8 @@ fn sidebar_row(mut v: ui.View<Msg>, look: Look, is_chosen: bool) -> ui.StyleId {
     let c = look.colors
     v.style(if is_chosen && c.is_blood {
         ui.Style { bg: .Some(ui.Color.clear()) }
+    } else if is_chosen && (c.is_git || c.is_cutout) {
+        ui.Style { bg: .Some(c.sidebar_selected), radius: c.corner(RADIUS) }
     } else if is_chosen {
         ui.Style { bg: .Some(c.sidebar_selected), hover_bg: .Some(c.sidebar_selected), pressed_bg: .Some(c.sidebar_selected), border_w: 1.0, border: .Some(c.sidebar_border), radius: c.corner(RADIUS) }
     } else {
@@ -18,11 +20,21 @@ fn sidebar_row(mut v: ui.View<Msg>, look: Look, is_chosen: bool) -> ui.StyleId {
 
 fn sidebar_count(mut v: ui.View<Msg>, c: Palette, count: i64, is_strong: bool, is_chosen: bool) {
     if count == 0 { return }
-    words(mut v, "count", "$count", if is_chosen && c.sidebar_selected == c.primary { sidebar_ink(c, 13.0, true) } else if is_strong { Ink { size: 13.0, color: c.primary, face: SEMIBOLD } } else { Ink { size: 13.0, color: c.sidebar_muted } })
+    words(mut v, "count", "$count", if is_chosen && (c.sidebar_selected == c.primary || c.is_git) { sidebar_ink(c, 13.0, true) } else if is_strong { Ink { size: 13.0, color: c.strong(), face: SEMIBOLD } } else { Ink { size: 13.0, color: c.sidebar_muted } })
 }
 
-/// Prints the chosen row's stamp in a Blood theme.
-fn stamp(mut v: ui.View<Msg>, c: Palette) { if c.is_blood { print_stamp(mut v, v.width() - page_width(mut v) - 21.0, 32.0, c.primary) } }
+/// Prints the chosen row's stamp in a Blood theme, and makes it an arrow of paper in Cutout.
+fn stamp(mut v: ui.View<Msg>, c: Palette) {
+    if c.is_blood { print_stamp(mut v, v.width() - page_width(mut v) - 21.0, 32.0, c.primary) }
+    if c.is_cutout { cut_arrow(mut v, c.primary) }
+}
+
+/// Git says HEAD on the page that is open, where its name leaves room.
+fn head_mark(mut v: ui.View<Msg>, c: Palette, label: str) {
+    if !c.is_git || v.measure_text(label, ui.Font.sized(13.5, SEMIBOLD)) > 80.0 { return }
+    dot(mut v, "head dot", 6.0, if c.is_dark { ui.Color.from_rgb(0xC4006A, 1.0) } else { ui.Color.from_rgb(0xFF6DB3, 1.0) })
+    words(mut v, "head", "HEAD", Ink { size: 10.5, color: tint(c.sidebar_selected, c.sidebar_selected_foreground.with_alpha(0.8)), face: MONO })
+}
 
 struct SidebarItem { label: str, icon: str, is_chosen: bool, count: i64 = 0, is_strong: bool = false }
 
@@ -34,6 +46,7 @@ fn sidebar_item(mut v: ui.View<Msg>, look: Look, item: SidebarItem, move msg: Ms
         icon(mut v, look, "icon", item.icon, 16.0, if item.is_chosen { c.sidebar_selected_foreground } else { c.sidebar_muted })
         if is_narrow(v.width()) { return }
         words_filling(mut v, "label", item.label, sidebar_ink(c, 13.5, item.is_chosen))
+        if item.is_chosen { head_mark(mut v, c, item.label) }
         sidebar_count(mut v, c, item.count, item.is_strong, item.is_chosen)
     }
     v.on_click(move msg)
@@ -94,7 +107,7 @@ fn sync_status(mut v: ui.View<Msg>, s: State) {
     }
     let is_syncing = s.sidebar.accounts.any { a => a.is_syncing }
     v.row("sync", box) { mut v =>
-        if is_syncing { icon(mut v, s.look, "syncing", "sync", 12.0, c.sidebar_muted) } else { dot(mut v, "dot", 7.0, c.ok) }
+        if is_syncing { icon(mut v, s.look, "syncing", "sync", 12.0, c.sidebar_muted) } else if c.is_cutout { cut_shape(mut v, "dot", LEAF, 9.0, c.ok) } else { dot(mut v, "dot", 7.0, c.ok) }
         if is_narrow(v.width()) { return }
         words_filling(mut v, "text", if is_syncing { "Checking for new mail…" } else if c.is_blood { "Works offline" } else { "On this computer · works offline" }, Ink { size: 11.5, color: c.sidebar_muted })
     }
@@ -121,11 +134,12 @@ fn sidebar_buttons(mut v: ui.View<Msg>, look: Look) {
 /// ⌘K and a new message.
 fn capture_and_write(mut v: ui.View<Msg>, look: Look) {
     let c = look.colors
-    let control = ui.Style { bg: .Some(c.sidebar_control), border: .Some(c.sidebar_border), border_w: 1.0, radius: c.corner(RADIUS) }
+    let control = if c.is_cutout { ui.Style { bg: .Some(c.sidebar_control) } } else { ui.Style { bg: .Some(c.sidebar_control), border: .Some(if c.is_git { c.input } else { c.sidebar_border }), border_w: 1.0, radius: c.corner(RADIUS) } }
     let capture = v.style(ui.Style { hover_bg: .Some(c.muted), pressed_bg: .Some(c.muted), ..control })
-    let write = v.style(ui.Style { hover_bg: .Some(tint(c.sidebar, c.sidebar_hover)), pressed_bg: .Some(tint(c.sidebar, c.sidebar_hover)), ..control })
+    let write = v.style(if c.is_cutout { ui.Style { bg: .Some(c.toast), hover_opacity: .Some(0.85) } } else { ui.Style { hover_bg: .Some(tint(c.sidebar, c.sidebar_hover)), pressed_bg: .Some(tint(c.sidebar, c.sidebar_hover)), ..control } })
     let tag = v.style(ui.Style { bg: .Some(c.muted), radius: c.corner(5.0) })
     v.row("capture", ui.Box { h: .Fixed { pt: 34.0 }, align: .Center, gap: 5.0, pad: ui.Insets { left: 9.0, right: 5.0, top: 0.0, bottom: 0.0 }, style: capture }) { mut v =>
+        if c.is_cutout { cut_sheet(mut v, c.sidebar_control, 2.0, 1) }
         icon(mut v, look, "icon", "command", 13.0, c.sidebar_foreground)
         if is_narrow(v.width()) { return }
         words_filling(mut v, "label", if c.is_blood { "Capture…" } else { "Capture or go to…" }, Ink { size: 12.0, color: c.sidebar_muted, face: MEDIUM })
@@ -136,7 +150,8 @@ fn capture_and_write(mut v: ui.View<Msg>, look: Look) {
     v.on_click(.OpenPalette)
     named(mut v, "Capture or go to…", "Capture or go to… (${shortcut_text("K")})")
     v.row("write", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 34.0 }, align: .Center, justify: .Center, style: write }) { mut v =>
-        icon(mut v, look, "icon", "write", 16.0, c.sidebar_foreground)
+        if c.is_cutout { cut_sheet(mut v, c.toast, 2.6, 2) }
+        icon(mut v, look, "icon", "write", 16.0, if c.is_cutout { c.toast_foreground } else { c.sidebar_foreground })
     }
     v.on_click(.WriteEmail)
     named(mut v, "New message", "New message (C)")
@@ -166,6 +181,7 @@ fn sidebar(mut v: ui.View<Msg>, s: State) {
     let edge = v.style(ui.Style { bg: .Some(c.sidebar_border) })
     let inside = ui.Insets { left: 10.0, right: 10.0, top: 0.0, bottom: 0.0 }
     v.row("sidebar", ui.Box { w: .Fixed { pt: v.width() - page_width(mut v) }, h: .Fill, style }) { mut v =>
+        if c.is_cutout { cut_edge(mut v, .Right, [(0.0, 0.0), (0.17, 4.0), (0.41, 0.0), (0.66, 3.5), (0.84, 0.0), (1.0, 5.0)], c.sidebar) }
         v.col("rows", ui.Box { h: .Fill }) { mut v =>
             v.col("top", ui.Box { gap: 2.0, pad: inside }) { mut v =>
                 if c.is_blood && !is_narrow(v.width()) { printed_name(mut v, s.look) } else { gap(mut v, "title bar", 52.0) }
@@ -180,8 +196,9 @@ fn sidebar(mut v: ui.View<Msg>, s: State) {
                 }
                 for account in s.sidebar.accounts { account_item(mut v, s, account) }
             }
-            push_apart(mut v, "middle")
-            line(mut v, "line", c.sidebar_border)
+            // What is above it and below it, with the rows that aren't always there.
+            sidebar_collage(mut v, s.look, v.height() - 422.0 - 34.0 * (s.sidebar.accounts.len() + s.set_aside.len()).to_f32() - if s.licence.trial_days_left.is_some() { 34.0 } else { 0.0 })
+            if c.is_cutout { cut_line(mut v, "line", 14.0, 16.0, 1.0, 3.4, 1.8, c.toast) } else { line(mut v, "line", c.sidebar_border) }
             v.col("bottom", ui.Box { gap: 2.0, pad: ui.Insets { left: 10.0, right: 10.0, top: 10.0, bottom: 12.0 } }) { mut v =>
                 for email in s.set_aside { sidebar_item(mut v, s.look, SidebarItem { label: "Keep writing: ${email.subject}", icon: "write", is_chosen: false }, .OpenDraft(email.draft_id.clone())) }
                 trial_status(mut v, s)
@@ -189,6 +206,6 @@ fn sidebar(mut v: ui.View<Msg>, s: State) {
                 sync_status(mut v, s)
             }
         }
-        v.rect("edge", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: edge })
+        if !c.is_cutout { v.rect("edge", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: edge }) }
     }
 }

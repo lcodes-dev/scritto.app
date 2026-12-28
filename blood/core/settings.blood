@@ -22,7 +22,7 @@ const SETTINGS: [SettingInfo; 8] = [
 ]
 
 /// The looks the app comes in; it starts with the first.
-pub const THEMES: [str; 7] = ["paper", "night", "sage", "harbour", "clay", "lilac", "blood"]
+pub const THEMES: [str; 7] = ["paper", "sage", "harbour", "lilac", "blood", "git", "cutout"]
 /// The app's icons in the Dock or app list. It starts with the first: the theme's own, light or dark.
 pub const APP_ICONS: [str; 4] = ["theme", "paper", "plum", "green"]
 /// "auto" follows the system.
@@ -59,13 +59,17 @@ pub fn read_settings_screen(db: native.Database) -> SettingsScreen needs { nativ
     }
 }
 
-/// The theme and the appearance. Blood was two themes once, "blood light" and "blood dark".
+/// The theme and the appearance. Blood was two themes once, "blood light" and "blood dark". Night, which was always dark,
+/// and Clay are gone: Paper is the nearest to both.
 fn chosen_look(db: native.Database) -> (str, str) needs { native.Sqlite } fails { native.SqlError } {
     let theme = read_setting(db, "theme")? ?? ""
+    let appearance = read_setting(db, "appearance")? ?? APPEARANCES[0].clone()
     match theme {
         "blood light" => ("blood", "light")
         "blood dark" => ("blood", "dark")
-        _ => (theme, read_setting(db, "appearance")? ?? APPEARANCES[0].clone())
+        "night" => ("paper", "dark")
+        "clay" => ("paper", appearance)
+        _ => (theme, appearance)
     }
 }
 

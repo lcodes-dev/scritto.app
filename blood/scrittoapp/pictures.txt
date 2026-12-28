@@ -173,18 +173,12 @@
 13-themes/sage-overview --theme sage
 13-themes/sage-inbox --theme sage
 13-themes/sage-conversation --theme sage
-13-themes/clay-overview --theme clay
-13-themes/clay-inbox --theme clay
-13-themes/clay-conversation --theme clay
 13-themes/harbour-overview --theme harbour
 13-themes/harbour-inbox --theme harbour
 13-themes/harbour-conversation --theme harbour
 13-themes/lilac-overview --theme lilac
 13-themes/lilac-inbox --theme lilac
 13-themes/lilac-conversation --theme lilac
-13-themes/night-overview --theme night --demo demo/13-themes/paper-overview.json
-13-themes/night-inbox --theme night --demo demo/13-themes/paper-inbox.json
-13-themes/night-conversation --theme night --demo demo/13-themes/paper-conversation.json
 14-window-sizes/wide-1680-overview
 14-window-sizes/wide-1680-inbox
 14-window-sizes/wide-1680-todo

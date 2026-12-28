@@ -1,0 +1,114 @@
+/// The Git theme's drawing of the day, as a history: what is for now is on the main line, and what comes later on one
+/// branch beside it.
+namespace screens
+
+/// Where a row of Up next hangs on the graph.
+@derive(Copy, Eq)
+enum Lane { Now, Later }
+
+/// How wide the graph is, and where its two lines are.
+const GRAPH_WIDTH: f32 = 46.0
+const NOW_AT: f32 = 12.0
+const LATER_AT: f32 = 30.0
+const GRAPH_LINE: f32 = 2.0
+/// The queue from which its rows have room for a code, and what that takes.
+const LEAST_FOR_CODES: f32 = 560.0
+const CODE_WIDTH: f32 = 64.0
+
+fn Palette.later(c: Palette) -> ui.Color { tint(c.background, c.muted_foreground.with_alpha(0.85)) }
+
+/// A line down the open box, from top to bottom.
+fn graph_line(mut v: ui.View<Msg>, x: f32, ink: ui.Color) {
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - GRAPH_LINE / 2.0, 0.0, GRAPH_LINE, 0.01), share: ui.Rect.new(0.0, 0.0, 0.0, 1.0), fill: ink })
+}
+
+/// A round on a line: full, or a ring with the ground in it. `y` is from the top of the open box; without one it is in the middle.
+fn graph_node(mut v: ui.View<Msg>, c: Palette, x: f32, y: Option<f32>, ink: ui.Color, is_full: bool) {
+    let size: f32 = if is_full { 11.0 } else { 10.0 }
+    let (top, pin_y): (f32, ui.Pin) = match y { .Some(from_top) => (from_top - size / 2.0, .Start), .None => (0.0, .Center) }
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - size / 2.0, top, size, size), pin_y, radius: size / 2.0, fill: if is_full { ink } else { c.background }, border_w: GRAPH_LINE, border_color: ink })
+}
+
+/// The lines beside a row: the main one goes on beside the branch.
+fn graph_lanes(mut v: ui.View<Msg>, c: Palette, lane: Lane) {
+    graph_line(mut v, NOW_AT, c.primary)
+    if lane == .Later { graph_line(mut v, LATER_AT, c.later()) }
+}
+
+/// A row of Up next: beside the graph in the Git theme, and as it is in the others. Mail not read yet is a full round.
+@inline
+fn on_graph(mut v: ui.View<Msg>, look: Look, key: str, lane: Lane, is_unread: bool, row: |mut ui.View<Msg>| -> ()) {
+    let c = look.colors
+    v.row("graph $key", ui.Box { pad: ui.Insets { left: if c.is_git { GRAPH_WIDTH } else { 0.0 }, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
+        if c.is_git {
+            graph_lanes(mut v, c, lane)
+            let (x, ink) = if lane == .Now { (NOW_AT, c.primary) } else { (LATER_AT, c.later()) }
+            graph_node(mut v, c, x, .None, if is_unread { c.primary } else { ink }, is_unread)
+        }
+        v.col("row", ui.Box {}) { mut v => row(mut v) }
+    }
+}
+
+/// The label of a group on the graph. The first that isn't for now leaves the main line, which `starts` says.
+fn graph_label(mut v: ui.View<Msg>, look: Look, text: str, count: u64, lane: Lane, starts: bool) {
+    let c = look.colors
+    let height: f32 = 38.0
+    v.stack("graph group $text", ui.Box { h: .Fixed { pt: height } }) { mut v =>
+        graph_lanes(mut v, c, if starts { .Now } else { lane })
+        if starts { graph_branch(mut v, "branch", height, c.later()) }
+        v.row("label", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: GRAPH_WIDTH + 2.0, right: 0.0, top: 6.0, bottom: 0.0 } }) { mut v =>
+            words(mut v, "text", text, Ink { size: 13.0, color: if lane == .Now { c.primary } else { c.muted_foreground }, face: SEMIBOLD })
+            words(mut v, "count", "$count", Ink { size: 12.5, color: c.faint, face: MONO })
+        }
+    }
+}
+
+/// The curve from the main line to the branch, `height` points high.
+fn graph_branch(mut v: ui.View<Msg>, key: str, height: f32, ink: ui.Color) {
+    v.canvas_static(key, ui.Size { w: GRAPH_WIDTH, h: height }) { mut c =>
+        c.cubic_bezier(ui.canvas.Pt.new(NOW_AT, 0.0), ui.canvas.Pt.new(NOW_AT, height * 0.6), ui.canvas.Pt.new(LATER_AT, height * 0.4), ui.canvas.Pt.new(LATER_AT, height), ui.canvas.StrokeStyle { width: GRAPH_LINE, ink })
+    }
+}
+
+/// Where the lines go on after the last row shown.
+fn graph_tail(mut v: ui.View<Msg>, c: Palette, lane: Lane) {
+    v.col("graph tail", ui.Box { h: .Fixed { pt: 26.0 } }) { mut v =>
+        let (x, ink) = if lane == .Now { (NOW_AT, c.primary) } else { (LATER_AT, c.later()) }
+        if lane == .Later { graph_line(mut v, NOW_AT, c.primary) }
+        for i in 0..4u64 { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(x - GRAPH_LINE / 2.0, i.to_f32() * 6.0 + 3.0, GRAPH_LINE, 3.0), fill: ink }) }
+    }
+}
+
+/// How far down an event's row its round is.
+const EVENT_AT: f32 = 15.0
+
+/// The dashed branch to an event that isn't in the calendar yet. It is drawn from the start of what is beside the line,
+/// `left` points from the row's own and `top` below it.
+fn graph_dashes(mut v: ui.View<Msg>, color: ui.Color, left: f32, top: f32) {
+    let (from, to, y) = (NOW_AT - left, LATER_AT - left, EVENT_AT - top)
+    v.canvas_static("branch", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        let dashes = ui.canvas.StrokeStyle { width: GRAPH_LINE, ink: color, dash_period: 4.7, dash_duty: 0.6, caps: ui.CAP_DASH }
+        c.cubic_bezier(ui.canvas.Pt.new(from, y - 34.0), ui.canvas.Pt.new(from, y - 18.0), ui.canvas.Pt.new(to, y - 22.0), ui.canvas.Pt.new(to, y - 5.0), dashes)
+        c.arc(ui.canvas.Pt.new(to, y), 4.5, 0.0, 6.2832, dashes)
+    }
+}
+
+/// The graph in the small picture of the theme.
+fn small_graph(mut v: ui.View<Msg>, page: ui.Color) {
+    let ink = ui.Color.from_rgb(0xC4006A, 1.0)
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(9.0, 0.0, 1.5, 0.01), share: ui.Rect.new(0.0, 0.0, 0.0, 1.0), fill: ink })
+    for y in [12.0f32, 23.0, 33.0] { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(6.75, y - 3.0, 6.0, 6.0), radius: 3.0, fill: page, border_w: 1.5, border_color: ink }) }
+}
+
+/// Seven letters and digits made from what an item is called inside, as a commit has. They are the same each time.
+fn short_code(key: str) -> str {
+    let mixed: u64 = 0xCBF2_9CE4_8422_2325
+    for b in std.bytes.of_str(key) { mixed = (mixed ^ b.to_u64()).wrapping_mul(0x100_0000_01B3) }
+    mixed = (mixed ^ (mixed >> 32)).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    std.text.fmt_hex_u64(mixed >> 36, 7).lower()
+}
+
+test "an item keeps its code, and another has another" {
+    let code = short_code("plan 1")
+    assert code == short_code("plan 1") && code != short_code("plan 2") && code.char_count() == 7
+}

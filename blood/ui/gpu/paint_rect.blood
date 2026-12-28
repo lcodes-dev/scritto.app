@@ -7,6 +7,7 @@ pub enum Pin { Start, Center, End }
 
 /// `at` is in local points. For Center and End, its position is an offset
 /// from the centered or trailing position within the presented group.
+/// `share` adds parts of the group's size to `at`: `share.w` of 1.0 makes the mark as much wider as the group is.
 /// `material` selects a registered custom fragment pipeline slot (`1..=ui.engine.MAX_MATERIALS`,
 /// encoded as `QUAD_MATERIAL_BASE + material` and emitted even when `fill` is transparent); `0`
 /// emits a plain `QUAD_RECT`, and values above `MAX_MATERIALS` are rejected. Unregistered
@@ -22,6 +23,7 @@ pub struct PaintRect {
     border_w: f32 = 0.0
     border_color: Color = Color.clear()
     material: u32 = 0u32
+    share: Rect = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
 }
 
 @budget(max_heap_allocs: 0)
@@ -61,7 +63,7 @@ fn PaintRect.emits(p: PaintRect, border_w: f32) -> bool {
 @budget(max_heap_allocs: 0)
 fn PaintRect.valid(p: PaintRect) -> bool {
     p.material <= ui.engine.MAX_MATERIALS && p.radius >= 0.0 && p.radius <= PAINT_HALF_MAX
-        && paint_bounds_ok(p.at) && paint_color_ok(p.fill, 1.0) && paint_color_ok(p.border_color, 1.0)
+        && paint_bounds_ok(p.at) && paint_bounds_ok(p.share) && paint_color_ok(p.fill, 1.0) && paint_color_ok(p.border_color, 1.0)
 }
 
 namespace ui.engine
@@ -116,7 +118,8 @@ namespace ui
 /// Scales `p.at` by `(sx, sy)` and pins it inside `box`, shared by GPU emission and contrast lint.
 @inline
 priv fn resolve_paint_rect(p: ui.PaintRect, box: ui.Rect, sx: f32, sy: f32) -> ui.Rect {
-    let local = p.at.scaled_xy(sx, sy)
+    let at = p.at.scaled_xy(sx, sy)
+    let local = ui.Rect.new(at.x + p.share.x * box.w, at.y + p.share.y * box.h, at.w + p.share.w * box.w, at.h + p.share.h * box.h)
     local.offset(box.x + p.pin_x.offset(box.w - local.w), box.y + p.pin_y.offset(box.h - local.h))
 }
 

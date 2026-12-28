@@ -25,19 +25,21 @@ fn count_for_now(today: core.TodayScreen) -> u64 {
 
 fn overview(mut v: ui.View<Msg>, s: State) {
     let today = s.today
+    page_plants(mut v, s.look)
     v.col("overview", ui.Box { h: .Fill }) { mut v =>
         page_header(mut v, s, today.date_title, "${today.greeting} · ${today.summary}") { mut _v => }
-        let room = page_width(mut v) - 40.0
+        let room = overview_room(mut v, s.look.colors)
+        let (side, between): (f32, f32) = if s.look.colors.is_git { (32.0, 28.0) } else { (20.0, 16.0) }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
             // Side by side when both fit, else the agenda goes under the queue.
             if room >= LEAST_FOR_TWO_COLUMNS {
                 let (left, right) = overview_columns(room)
-                v.row("columns", ui.Box { gap: 16.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 20.0, bottom: 40.0 } }) { mut v =>
+                v.row("columns", ui.Box { gap: between, pad: ui.Insets { left: side, right: 20.0, top: 20.0, bottom: 40.0 } }) { mut v =>
                     v.col("queue", ui.Box { w: .Fixed { pt: left } }) { mut v => up_next(mut v, s) }
                     v.col("side", ui.Box { w: .Fixed { pt: right }, gap: 16.0 }) { mut v => overview_side(mut v, s) }
                 }
             } else {
-                v.col("columns", ui.Box { gap: 16.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 20.0, bottom: 40.0 } }) { mut v =>
+                v.col("columns", ui.Box { gap: between, pad: ui.Insets { left: side, right: 20.0, top: 20.0, bottom: 40.0 } }) { mut v =>
                     v.col("queue", ui.Box { max_w: 680.0 }) { mut v => up_next(mut v, s) }
                     v.col("side", ui.Box { max_w: 680.0, gap: 16.0 }) { mut v => overview_side(mut v, s) }
                 }
@@ -45,6 +47,10 @@ fn overview(mut v: ui.View<Msg>, s: State) {
         }
     }
 }
+
+/// The room for both columns. Git has no cards, so its text starts under the page's title and its columns are further
+/// apart.
+fn overview_room(mut v: ui.View<Msg>, c: Palette) -> f32 { page_width(mut v) - if c.is_git { 64.0 } else { 40.0 } }
 
 /// How wide the queue and the side column are: they share what is left beyond 460 and 280 points, up to 680 and to
 /// 320 on a wide page.
@@ -64,51 +70,62 @@ fn overview_columns(room: f32) -> (f32, f32) {
     (left, right)
 }
 
-fn queue_width(mut v: ui.View<Msg>) -> f32 {
-    let room = page_width(mut v) - 40.0
+fn queue_width(mut v: ui.View<Msg>, c: Palette) -> f32 {
+    let room = overview_room(mut v, c)
     if room >= LEAST_FOR_TWO_COLUMNS { overview_columns(room).0 } else { std.num.min(room, 680.0) }
 }
 
 fn overview_side(mut v: ui.View<Msg>, s: State) {
     agenda(mut v, s)
     if s.today.bundles.len() > 0 {
-        card(mut v, s.look, "bundles", CARD_RADIUS) { mut v =>
+        panel(mut v, s.look, "bundles") { mut v =>
             card_title(mut v, s.look, "Bundles") { mut _v => }
             for bundle in s.today.bundles { bundle_item(mut v, s.look, bundle) }
         }
     }
 }
 
+/// A card of this page, which in the Git theme is only a title on a line and what hangs from it.
+fn panel(mut v: ui.View<Msg>, look: Look, key: str, inside: |mut ui.View<Msg>| -> ()) {
+    if look.colors.is_git { v.col(key, ui.Box {}) { mut v => inside(mut v) } } else { card(mut v, look, key, CARD_RADIUS) { mut v => inside(mut v) } }
+}
+
 fn up_next(mut v: ui.View<Msg>, s: State) {
     let today = s.today
     let look = s.look
-    card(mut v, look, "up next", CARD_RADIUS) { mut v =>
+    panel(mut v, look, "up next") { mut v =>
         card_title(mut v, look, "Up next") { mut _v => }
         let now = count_for_now(today)
         if now > 0 {
-            group_label(mut v, look, "Now", now)
+            group_label(mut v, look, "Now", now, .Now, false)
             for email in today.not_sent { not_sent_item(mut v, look, email) }
             for connection in today.signed_out { signed_out_item(mut v, look, connection) }
             for i in 0..std.num.min(today.new_senders.len(), NEW_SENDERS_IN_UP_NEXT) { new_sender_item(mut v, look, today.new_senders[i]) }
             if today.new_senders.len() > NEW_SENDERS_IN_UP_NEXT { more_new_senders_item(mut v, look, today.new_senders.len() - NEW_SENDERS_IN_UP_NEXT) }
-            for section in today.needs_you { if section.title != "To read" { for row in section.rows { mail_item(mut v, look, row, "Reply") } } }
+            for section in today.needs_you { if section.title != "To read" { for row in section.rows { mail_item(mut v, look, row, .Now) } } }
             for sent in today.no_reply_yet { no_reply_item(mut v, look, sent) }
-            for plan in today.todos_and_reminders { plan_item(mut v, look, plan) }
+            for plan in today.todos_and_reminders { plan_item(mut v, look, plan, .Now) }
         }
+        // The first group that isn't for now starts the branch of the Git theme.
+        let has_later = false
         for day in today.coming_days {
-            group_label(mut v, look, day.heading, day.plans.len())
-            for plan in day.plans { plan_item(mut v, look, plan) }
+            group_label(mut v, look, day.heading, day.plans.len(), .Later, !has_later)
+            has_later = true
+            for plan in day.plans { plan_item(mut v, look, plan, .Later) }
         }
         if today.without_a_date.len() > 0 {
-            group_label(mut v, look, "No date", today.without_a_date.len())
-            for plan in today.without_a_date { plan_item(mut v, look, plan) }
+            group_label(mut v, look, "No date", today.without_a_date.len(), .Later, !has_later)
+            has_later = true
+            for plan in today.without_a_date { plan_item(mut v, look, plan, .Later) }
         }
         for section in today.needs_you {
             if section.title != "To read" || section.rows.len() == 0 { continue }
-            group_label(mut v, look, "Unread", section.rows.len())
-            for row in section.rows { mail_item(mut v, look, row, "Read") }
+            group_label(mut v, look, "Unread", section.rows.len(), .Later, !has_later)
+            has_later = true
+            for row in section.rows { mail_item(mut v, look, row, .Later) }
             if section.rows.len() == MOST_ROWS_PER_SECTION { open_inbox_row(mut v, look) }
         }
+        if look.colors.is_git && (now > 0 || has_later) { graph_tail(mut v, look.colors, if has_later { .Later } else { .Now }) }
         if today.summary == "Nothing needs you right now" && today.coming_days.len() == 0 && today.without_a_date.len() == 0 {
             v.row("all done", ui.Box { pad: ui.Insets.all(32.0) }) { mut v =>
                 words_filling(mut v, "text", "All done. Enjoy the quiet.", Ink { size: 14.0, color: look.colors.muted_foreground, align: .Center })
@@ -119,13 +136,16 @@ fn up_next(mut v: ui.View<Msg>, s: State) {
 
 fn open_inbox_row(mut v: ui.View<Msg>, look: Look) {
     let style = v.style(row_style(look.colors.card, look.colors.hover, 0.0))
-    v.row("open the inbox", ui.Box { pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
+    v.row("open the inbox", ui.Box { pad: ui.Insets { left: if look.colors.is_git { GRAPH_WIDTH + 2.0 } else { 16.0 }, right: 16.0, top: 10.0, bottom: 10.0 }, style }) { mut v =>
+        if look.colors.is_git { graph_lanes(mut v, look.colors, .Later) }
         words(mut v, "text", "Open the inbox for the rest", Ink { size: 13.0, color: look.colors.muted_foreground })
     }
     v.on_click(.GoTo(.Inbox))
 }
 
-fn group_label(mut v: ui.View<Msg>, look: Look, text: str, count: u64) {
+fn group_label(mut v: ui.View<Msg>, look: Look, text: str, count: u64, lane: Lane, starts_later: bool) {
+    if look.colors.is_git { return graph_label(mut v, look, text, count, lane, starts_later) }
+    if look.colors.is_cutout { return cut_ribbon(mut v, look, text, count) }
     v.row("group $text", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 6.0 } }) { mut v =>
         if look.colors.is_blood && text == "Now" { return stamped_words(mut v, look.colors, "text", "$text $count", 12.0) }
         words(mut v, "text", look.colors.caps(text), Ink { size: 12.5, color: look.colors.muted_foreground, face: MEDIUM })
@@ -146,25 +166,31 @@ struct UpNextRow {
     /// The service an imported to-do came from, shown as its badge before the detail.
     source: str = ""
     time_label: str = ""
+    /// Its place on the graph of the Git theme.
+    lane: Lane = .Now
+    is_unread: bool = false
 }
 
 /// A row of Up next. Its buttons show while the pointer is over it, in place of its time.
 @inline
-fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, move open: Msg, lead: |mut ui.View<Msg>| -> (), actions: |mut ui.View<Msg>| -> ()) {
+fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead: |mut ui.View<Msg>| -> (), actions: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
     let style = v.style(row_style(c.card, c.hover, 0.0))
-    let room = queue_width(mut v) - 34.0 - 40.0 - if row.time_label == "" { 0.0 } else { 60.0 }
+    let has_code = c.is_git && queue_width(mut v, c) >= LEAST_FOR_CODES
+    let beside = if c.is_git { GRAPH_WIDTH - 8.0 } else { 0.0 } + if has_code { CODE_WIDTH } else { 0.0 }
+    let side: f32 = if c.is_git { 8.0 } else { 16.0 }
+    let room = queue_width(mut v, c) - 34.0 - 40.0 - beside - if row.time_label == "" { 0.0 } else { 60.0 }
     let detail_color = match row.detail_look {
         .Plain => c.muted_foreground
         .Problem => c.destructive
         .Waiting => c.warn
     }
-    v.stack(row.key, ui.Box { style }) { mut v =>
+    on_graph(mut v, look, row.key, row.lane, row.is_unread) { mut v => v.stack(row.key, ui.Box { style }) { mut v =>
         v.col("content", ui.Box {}) { mut v =>
-            v.row("line", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
+            v.row("line", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(side, 8.0) }) { mut v =>
                 v.row("lead", ui.Box { w: .Fixed { pt: 28.0 }, justify: .Center, align: .Center }) { mut v => lead(mut v) }
                 v.col("texts", ui.Box { gap: 2.0 }) { mut v =>
-                    words_pair(mut v, "title", room, row.title, Ink { size: 13.5, color: c.foreground, face: MEDIUM }
+                    words_pair(mut v, "title", room, row.title, Ink { size: 13.5, color: c.foreground, face: if row.is_unread && (c.is_git || c.is_cutout) { BOLD } else { MEDIUM } }
                         if row.title_note == "" { "" } else { "  ${row.title_note}" }, Ink { size: 13.5, color: c.muted_foreground })
                     v.row("detail", ui.Box { gap: 6.0, align: .Center }) { mut v =>
                         if row.source != "" { service_badge(mut v, look, "badge", row.source, 16.0) }
@@ -174,12 +200,13 @@ fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, move open: Msg,
                 if row.time_label != "" {
                     words_until_hover(mut v, "time", row.time_label, Ink { size: 12.0, color: c.faint, face: MONO })
                 }
+                if has_code { v.row("code", ui.Box { w: .Fixed { pt: CODE_WIDTH - 12.0 }, justify: .End }) { mut v => words(mut v, "text", short_code(row.key), Ink { size: 11.5, color: c.faint, face: MONO }) } }
             }
-            line(mut v, "line under", c.border)
+            row_line(mut v, c, "line under", 56.0)
         }
-        row_actions(mut v, c, 12.0, false) { mut v => actions(mut v) }
+        row_actions(mut v, c, if has_code { CODE_WIDTH + 4.0 } else { 12.0 }, false) { mut v => actions(mut v) }
     }
-    v.on_click(move open)
+    v.on_click(open.clone()) }
 }
 
 fn not_sent_item(mut v: ui.View<Msg>, look: Look, email: core.NotSentEmail) {
@@ -231,8 +258,10 @@ fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: core.NoReplyYet) {
     }
 }
 
-fn mail_item(mut v: ui.View<Msg>, look: Look, mail: core.TodayRow, main_action: str) {
-    let row = UpNextRow { key: "mail ${mail.conversation_id}", title: mail.title.clone(), detail: mail.detail.clone(), time_label: mail.time_label.clone() }
+/// An email to answer now, or one that is only not read yet.
+fn mail_item(mut v: ui.View<Msg>, look: Look, mail: core.TodayRow, lane: Lane) {
+    let main_action = if lane == .Now { "Reply" } else { "Read" }
+    let row = UpNextRow { key: "mail ${mail.conversation_id}", title: mail.title.clone(), detail: mail.detail.clone(), time_label: mail.time_label.clone(), lane, is_unread: lane == .Later }
     up_next_item(mut v, look, row, .OpenConversation(mail.conversation_id.clone()), { mut v => sender_avatar(mut v, look, "avatar", mail.title, 28.0, mail.sender_logo) }) { mut v =>
         button(mut v, look, "later", "Later", ButtonParts { look: .Quiet, icon: "later" }, .OpenLaterMenu(mail.conversation_id.clone()))
         button(mut v, look, "done", "Done", ButtonParts { look: .Quiet }, .Act(.ArchiveConversation(mail.conversation_id.clone())))
@@ -241,13 +270,14 @@ fn mail_item(mut v: ui.View<Msg>, look: Look, mail: core.TodayRow, main_action: 
 }
 
 /// A to-do or a reminder: tick it off or move it on.
-fn plan_item(mut v: ui.View<Msg>, look: Look, plan: core.PlanRow) {
+fn plan_item(mut v: ui.View<Msg>, look: Look, plan: core.PlanRow, lane: Lane) {
     let c = look.colors
     let row = UpNextRow {
         key: "plan ${plan.id}", title: plan.title.clone()
         detail: if plan.is_overdue { "Overdue · ${plan.detail}" } else { plan.detail.clone() }
         detail_look: if plan.is_overdue { .Problem } else { .Plain }
         time_label: if plan.is_overdue { "" } else { plan.time_label.clone() }
+        lane
     }
     let (move_label, move_on): (str, Action) = if plan.is_reminder { ("In 1 hour", .RemindInAnHour(plan.id.clone())) } else { ("Tomorrow", .MoveToTomorrow(plan.id.clone())) }
     if opens_on_its_own_page(plan.source) {
@@ -263,7 +293,7 @@ fn plan_item(mut v: ui.View<Msg>, look: Look, plan: core.PlanRow) {
         if plan.is_reminder {
             kind_mark(mut v, look, "mark", "bell", c.warn_soft, c.warn)
         } else {
-            done_check(mut v, look, "check", false, color_from("#a59d91"), 18.0, "Tick off ${plan.title}", .Act(.MarkTodoDone(plan.id.clone())))
+            done_check(mut v, look, "check", false, if c.is_git { c.faint } else if c.is_cutout { c.toast } else { color_from("#a59d91") }, if c.is_cutout { 21.0 } else { 18.0 }, "Tick off ${plan.title}", .Act(.MarkTodoDone(plan.id.clone())))
         }
     }) { mut v =>
         button(mut v, look, "delete", "Delete", ButtonParts { look: .Quiet, icon: "trash", hides_label: true, name: "Delete ${plan.title}" }, .Act(.DeleteTodo(plan.id.clone())))
@@ -278,18 +308,19 @@ fn opens_on_its_own_page(source: str) -> bool { source == "github" || source == 
 fn agenda(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
-    card(mut v, look, "agenda", CARD_RADIUS) { mut v =>
+    panel(mut v, look, "agenda") { mut v =>
         card_title(mut v, look, "Agenda") { mut v =>
             button(mut v, look, "week", "Week", ButtonParts { look: .Quiet, name: "Open the calendar" }, .GoTo(.Calendar))
         }
         v.col("events", ui.Box { pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
+            if c.is_git { graph_line(mut v, NOW_AT, c.primary) }
             let events = s.today.coming_up
             let heading: str = "Today"
             for i in 0..std.num.min(events.len(), AGENDA_LENGTH) {
                 if events[i].day_heading != heading {
                     heading = events[i].day_heading.clone()
-                    v.row("day $heading", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 4.0 } }) { mut v =>
-                        words(mut v, "text", c.caps(heading), Ink { size: 12.0, color: c.muted_foreground })
+                    v.row("day $heading", ui.Box { pad: ui.Insets { left: event_side(c), right: 16.0, top: 12.0, bottom: 4.0 } }) { mut v =>
+                        words(mut v, "text", c.caps(heading), Ink { size: 12.0, color: c.muted_foreground, face: if c.is_cutout { BOLD } else { REGULAR } })
                     }
                 }
                 agenda_item(mut v, look, events[i], i)
@@ -303,6 +334,9 @@ fn agenda(mut v: ui.View<Msg>, s: State) {
     }
 }
 
+/// Where the agenda's rows start: after the line of the Git theme.
+fn event_side(c: Palette) -> f32 { if c.is_git { GRAPH_WIDTH - 4.0 } else { 16.0 } }
+
 /// An event, or one found in an email that Add puts in the calendar.
 fn agenda_item(mut v: ui.View<Msg>, look: Look, event: core.ComingUpEvent, ix: u64) {
     let c = look.colors
@@ -310,9 +344,11 @@ fn agenda_item(mut v: ui.View<Msg>, look: Look, event: core.ComingUpEvent, ix: u
     let detail = if event.meeting_service != "" && !event.detail.contains(event.meeting_service) {
         if event.detail == "" { event.meeting_service.clone() } else { "${event.detail} · ${event.meeting_service}" }
     } else { event.detail.clone() }
-    v.row_ix(ix, ui.Box { gap: 12.0, pad: ui.Insets.xy(16.0, 6.0) }) { mut v =>
+    v.row_ix(ix, ui.Box { gap: 12.0, pad: ui.Insets { left: event_side(c), right: if c.is_git { 0.0 } else { 16.0 }, top: 6.0, bottom: 6.0 } }) { mut v =>
+        if c.is_git && event.invitation_id is .None { graph_node(mut v, c, NOW_AT, .Some(EVENT_AT), color, false) }
         v.row("event", ui.Box { gap: 12.0 }) { mut v =>
             v.col("time", ui.Box { w: .Fixed { pt: 44.0 }, pad: ui.Insets { left: 0.0, right: 0.0, top: 1.0, bottom: 0.0 } }) { mut v =>
+                if c.is_git && event.invitation_id is .Some(_) { graph_dashes(mut v, color, event_side(c), 7.0) }
                 let ink = Ink { size: 12.0, color: c.muted_foreground, face: MONO, align: .Right }
                 // "All day" is wider than a time, and takes two lines.
                 let part: u64 = 0
@@ -321,7 +357,7 @@ fn agenda_item(mut v: ui.View<Msg>, look: Look, event: core.ComingUpEvent, ix: u
                     part += 1
                 }
             }
-            if event.invitation_id is .Some(_) { dashes(mut v, "color", color) } else {
+            if c.is_git {} else if c.is_cutout { cut_event(mut v, color, event.invitation_id is .None) } else if event.invitation_id is .Some(_) { dashes(mut v, "color", color) } else {
                 let bar = v.style(ui.Style { bg: .Some(color), radius: c.corner(2.0) })
                 v.rect("color", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fill, style: bar })
             }
@@ -356,8 +392,9 @@ fn bundle_item(mut v: ui.View<Msg>, look: Look, bundle: core.BundleCard) {
     let style = v.style(row_style(c.card, c.hover, 0.0))
     let shows = v.style(ON_HOVER)
     v.col("bundle ${bundle.bundle}", ui.Box { style }) { mut v =>
-        v.row("content", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
-            icon(mut v, look, "icon", bundle_icon(bundle.bundle), 15.0, c.muted_foreground)
+        v.row("content", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(if c.is_git { 0.0 } else { 16.0 }, 10.0) }) { mut v =>
+            if c.is_git || c.is_cutout { kind_mark(mut v, look, "mark", bundle_icon(bundle.bundle), if c.is_git { c.primary_soft } else { c.warn_soft }, c.foreground) }
+            else { icon(mut v, look, "icon", bundle_icon(bundle.bundle), 15.0, c.muted_foreground) }
             v.col("texts", ui.Box { gap: 1.0 }) { mut v =>
                 words_filling(mut v, "count", "${bundle.conversation_count} ${bundle.name.lower()}", Ink { size: 13.5, color: c.foreground, face: MEDIUM })
                 words_filling(mut v, "senders", bundle.senders, Ink { size: 12.0, color: c.muted_foreground })
@@ -366,7 +403,7 @@ fn bundle_item(mut v: ui.View<Msg>, look: Look, bundle: core.BundleCard) {
                 button(mut v, look, "clear", "Clear", ButtonParts { look: .Quiet }, .Act(.ArchiveBundle(bundle.bundle.clone())))
             }
         }
-        line(mut v, "line under", c.border)
+        row_line(mut v, c, "line under", 56.0)
     }
     v.on_click(.OpenBundle(bundle.bundle.clone()))
 }

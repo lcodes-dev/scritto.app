@@ -33,7 +33,7 @@ fn drop_strip(mut v: ui.View<Msg>, s: State, around: ui.Insets) {
     if s.drag == .None { return }
     let c = s.look.colors
     let is_on = s.drag == .OnStrip
-    let ink = if is_on { c.primary } else { c.muted_foreground }
+    let ink = if is_on { c.strong() } else { c.muted_foreground }
     v.row("strip place", ui.Box { pad: around }) { mut v =>
         let style = bordered(mut v, if is_on { c.primary_soft } else { c.background }, if is_on { c.primary } else { c.border }, c.corner(8.0))
         v.row("strip", ui.Box { h: .Fixed { pt: 56.0 }, gap: 8.0, align: .Center, justify: .Center, style }) { mut v =>

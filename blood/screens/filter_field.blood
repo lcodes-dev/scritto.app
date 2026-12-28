@@ -53,7 +53,7 @@ fn filter_toggle(mut v: ui.View<Msg>, look: Look, label: str, name: str, hint: s
     let c = look.colors
     let style = toggle_style(mut v, c, is_on, if is_on { tint(c.primary_soft, c.primary.with_alpha(0.55)) } else { c.input })
     v.row(label, ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(12.0, 0.0), style }) { mut v =>
-        icon(mut v, look, "icon", name, 15.0, if is_on { c.primary } else { c.muted_foreground })
+        icon(mut v, look, "icon", name, 15.0, if is_on { c.strong() } else { c.muted_foreground })
         words(mut v, "label", label, Ink { size: 13.5, color: if is_on { c.foreground } else { c.muted_foreground }, face: if is_on { SEMIBOLD } else { MEDIUM } })
     }
     v.on_click(move msg)

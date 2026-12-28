@@ -83,7 +83,7 @@ A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 | Settings, Connections, Claude Code and Codex, rules, blocked senders, addresses, adding an account | Match in light and dark: 0.4 to 2.3% differ. No Go picture shows a sign-in in the browser with GitHub's code (`browser_sign_in.blood`), so it follows the Go code: see it with `--demo demo/11-settings/connections-signing-in.json` |
 | First start, licence | Match in light and dark: 1.1 to 2.2% differ |
 | Command palette | Matches in light and dark: 1.7 to 2.8% differ. In an open conversation it lists what can be done with it first; the Go app's picture was taken before those rows came |
-| Themes | Overview, inbox and a conversation match in the Go app's six: 1.7 to 3.0% differ. "Blood" is only here |
+| Themes | Overview, inbox and a conversation match in the four of the Go app that are here too, Paper, Sage, Harbour and Lilac: 1.7 to 3.0% differ. Night and Clay are gone: `chosen_look` in `core/settings.blood` gives Paper to who had them. Blood, Git and Cutout are only here |
 | Window sizes | Match at 1680 and 900 points: 0.6 to 3.7% differ. Under 720 points ours is better on purpose: the Go app cuts its bars off there, ours shows the sidebar and the bars as icons (`is_narrow`) |
 
 The Blood theme looks like blood-lang.org, on paper or on black, and only there `Palette.is_blood` is true. `blood_print.blood` has what they
@@ -93,6 +93,19 @@ grey choices. `Look.load_fonts` puts OpenMono and Anton in the window instead of
 gives them the same heights, so no layout changes. `blood_ink.blood` has the ring where the person presses and the drops
 that fly off when something is done. They rest within a second, and the window is then not drawn again.
 `--theme blood --dark` shows it on black. Until 28 December 2026 it was two themes, which `chosen_look` in `core/settings.blood` still reads.
+
+The Git theme follows `design/theme-git/8-git-b-*.png`, and only there `Palette.is_git` is true. On Overview the day is a graph
+(`git_graph.blood`): what is for now hangs on the main line, what comes later on one branch, and a full round is mail not read
+yet. The seven letters and digits at the end of a row are only decoration, made from the item's id. Overview has no cards there
+(`panel`), and the open page says HEAD in the sidebar. Its letters are Geist, with Geist Mono for times and codes.
+
+The Cutout theme follows `design/theme-cutout/2-cutout-*.png`, and only there `Palette.is_cutout` is true. `paper_cuts.blood` has what
+it is made of. `cut_edge` lays paper past a side of the open box in steps too small to see, and sheets, buttons, ribbons and the
+arrow in the sidebar are made with it. Avatars, reminders and holes are shapes of curves (`cut_shape`), and the plants are SVG
+pictures made when the theme first shows. Its main color is too light for text: use `Palette.strong` there. Its letters
+are Figtree and Bricolage Grotesque.
+
+Both size their marks to a box with `PaintRect.share`, which we added to `ui`.
 
 "Match system" asks the computer in each turn of the window (`State.follow_computer`), on a Mac only: `is_dark` in `ui/desktop` has
 no answer on Linux yet, where it stays light. What is open and being written takes the new colors and stays open.

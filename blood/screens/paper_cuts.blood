@@ -1,0 +1,270 @@
+/// What the Cutout theme is made of: sheets and scraps of colored paper with edges cut by hand, and a collage of plants.
+namespace screens
+
+@derive(Copy, Eq)
+enum Side { Top, Right, Bottom, Left }
+
+/// A corner that can't be seen, but without one `ui` moves a rectangle's sides to whole pixels, and slopes get stairs.
+const SOFT: f32 = 0.05
+
+/// Paper past one side of the open box. `edge` is how far it reaches, at each part of the side from 0 to 1. The slope
+/// is made of steps too small to see.
+fn cut_edge(mut v: ui.View<Msg>, side: Side, edge: [(f32, f32)], ink: ui.Color) {
+    for i in 1..edge.len() {
+        let ((from, out), (to, next)) = (edge[i - 1], edge[i])
+        let steps = std.num.max(std.f32.ceil(std.f32.abs(next - out) / 0.3), 1.0)
+        for step in 0..steps.to_u64() {
+            let reach = out + (next - out) * (step.to_f32() + 0.5) / steps
+            if reach < 0.05 { continue }
+            let part = (to - from) / steps
+            let start = from + part * step.to_f32()
+            // Each step lies one point over the box and the step after it, so nothing shows between them.
+            let over: f32 = if start + part > 0.999 { 0.01 } else { 1.0 }
+            let (at, share) = match side {
+                .Top => (ui.Rect.new(0.0, -reach, over, reach + 1.0), ui.Rect.new(start, 0.0, part, 0.0))
+                .Bottom => (ui.Rect.new(0.0, -1.0, over, reach + 1.0), ui.Rect.new(start, 1.0, part, 0.0))
+                .Left => (ui.Rect.new(-reach, 0.0, reach + 1.0, over), ui.Rect.new(0.0, start, 0.0, part))
+                .Right => (ui.Rect.new(-1.0, 0.0, reach + 1.0, over), ui.Rect.new(1.0, start, 0.0, part))
+            }
+            let _ = v.paint_rect(ui.PaintRect { at, share, radius: SOFT, fill: ink })
+        }
+    }
+}
+
+/// Makes the open box, which is filled with `ink`, a sheet that reaches up to `reach` points past it. Sheets with
+/// another `seed` are cut in another way. At each corner only one of the two sides reaches out, so the corner is whole.
+fn cut_sheet(mut v: ui.View<Msg>, ink: ui.Color, reach: f32, seed: u64) {
+    for (i, side, from, to) in [(0u64, Side.Top, reach, 0.0f32), (1, .Right, reach * 0.8, 0.0), (2, .Bottom, 0.0, reach), (3, .Left, 0.0, reach * 0.8)] {
+        let bend = (0.3 + 0.4 * scattered(seed * 8 + i * 2), reach * (0.15 + 0.7 * scattered(seed * 8 + i * 2 + 1)))
+        cut_edge(mut v, side, [(0.0, from), bend, (1.0, to)], ink)
+    }
+}
+
+/// The scrap under a button. The main one points to the right.
+fn cut_scrap(mut v: ui.View<Msg>, ink: ui.Color, is_main: bool, seed: u64) {
+    if !is_main { return cut_sheet(mut v, ink, 2.6, seed) }
+    cut_edge(mut v, .Top, [(0.0, 0.0), (0.48, 2.5), (1.0, 0.6)], ink)
+    cut_edge(mut v, .Right, [(0.0, 0.0), (0.47, 6.0), (1.0, 0.0)], ink)
+    cut_edge(mut v, .Bottom, [(0.0, 1.8), (0.4, 0.4), (1.0, 2.2)], ink)
+    cut_edge(mut v, .Left, [(0.0, 1.8), (1.0, 0.0)], ink)
+}
+
+/// The arrow behind the chosen page, from the window's edge to past the sidebar's.
+fn cut_arrow(mut v: ui.View<Msg>, ink: ui.Color) {
+    cut_edge(mut v, .Left, [(0.0, 10.0), (1.0, 10.0)], ink)
+    cut_edge(mut v, .Right, [(0.0, 9.0), (0.52, 17.0), (1.0, 7.0)], ink)
+    cut_edge(mut v, .Top, [(0.0, 0.4), (0.31, 3.0), (0.68, 0.2), (1.0, 0.0)], ink)
+    cut_edge(mut v, .Bottom, [(0.0, 0.6), (0.24, 3.0), (0.57, 1.0), (1.0, 0.0)], ink)
+}
+
+/// A group's label on a ribbon that is glued over the card's left edge: a flag for now, an arrow for later.
+fn cut_ribbon(mut v: ui.View<Msg>, look: Look, text: str, count: u64) {
+    let c = look.colors
+    let is_now = text == "Now"
+    let (paper, ink) = if is_now { (c.toast, c.toast_foreground) } else { (c.primary_soft, c.primary_soft_foreground) }
+    let style = v.style(ui.Style { bg: .Some(paper) })
+    v.row("group $text", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 12.0, bottom: 6.0 } }) { mut v =>
+        v.row("ribbon", ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, gap: 7.0, align: .Center, pad: ui.Insets { left: 16.0, right: 10.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+            cut_edge(mut v, .Left, [(0.0, 9.0), (1.0, 7.0)], paper)
+            cut_edge(mut v, .Right, if is_now { [(0.0, 9.0), (0.48, 0.0), (1.0, 8.0)] } else { [(0.0, 1.0), (0.54, 9.0), (1.0, 0.0)] }, paper)
+            words(mut v, "text", text, Ink { size: 13.0, color: ink, face: BOLD })
+            words(mut v, "count", "$count", Ink { size: 13.0, color: ink, face: BOLD })
+        }
+    }
+}
+
+/// A thin strip that gets thicker or thinner along its way, from `at`, which `share` widens by a part of the open box.
+fn cut_strip(mut v: ui.View<Msg>, at: ui.Rect, share: f32, from: f32, to: f32, ink: ui.Color) {
+    let steps: u64 = 12
+    for i in 0..steps {
+        let part = i.to_f32() / steps.to_f32()
+        let thick = from + (to - from) * part
+        let over: f32 = if i + 1 == steps { 0.01 } else { 1.0 }
+        let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(at.x + at.w * part, at.y - thick / 2.0, at.w / steps.to_f32() + over, thick), share: ui.Rect.new(share * part, 0.0, share / steps.to_f32(), 0.0), radius: SOFT, fill: ink })
+    }
+}
+
+/// A strip across the open column, `left` and `right` points from its sides, in a line `height` points high.
+fn cut_line(mut v: ui.View<Msg>, key: str, left: f32, right: f32, height: f32, from: f32, to: f32, ink: ui.Color) {
+    v.row(key, ui.Box { h: .Fixed { pt: height }, pad: ui.Insets { left, right, top: 0.0, bottom: 0.0 } }) { mut v =>
+        v.row("strip", ui.Box { h: .Fill }) { mut v => cut_strip(mut v, ui.Rect.new(0.0, height / 2.0, 0.0, 0.0), 1.0, from, to, ink) }
+    }
+}
+
+// The small shapes, on a square of 34 points: each curve by its two handles and its end. They start where they end.
+const PETAL: [[f32; 6]; 6] = [[0.0, 9.0, 8.0, 1.0, 20.0, 1.0], [27.0, 0.0, 32.0, 2.0, 34.0, 1.0], [33.0, 6.0, 35.0, 14.0, 33.0, 21.0], [31.0, 30.0, 24.0, 34.0, 16.0, 33.0], [7.0, 33.0, 2.0, 28.0, 1.0, 20.0], [1.0, 20.0, 1.0, 20.0, 1.0, 20.0]]
+const PEBBLE: [[f32; 6]; 5] = [[-1.0, 11.0, 5.0, 5.0, 14.0, 4.0], [23.0, 1.0, 33.0, 2.0, 34.0, 13.0], [35.0, 23.0, 29.0, 26.0, 24.0, 30.0], [15.0, 36.0, 1.0, 33.0, 0.0, 21.0], [0.0, 21.0, 0.0, 21.0, 0.0, 21.0]]
+const LEAF: [[f32; 6]; 2] = [[-2.0, 14.0, 9.0, 0.0, 33.0, 1.0], [36.0, 21.0, 23.0, 36.0, 1.0, 33.0]]
+const ARCH: [[f32; 6]; 3] = [[0.0, 13.0, 6.0, 1.0, 17.0, 1.0], [29.0, 2.0, 35.0, 15.0, 32.0, 33.0], [22.0, 31.0, 12.0, 34.0, 1.0, 32.0]]
+const TILE: [[f32; 6]; 4] = [[32.0, 1.0, 32.0, 1.0, 32.0, 1.0], [33.0, 31.0, 33.0, 31.0, 33.0, 31.0], [1.0, 33.0, 1.0, 33.0, 1.0, 33.0], [2.0, 3.0, 2.0, 3.0, 2.0, 3.0]]
+const HOLE: [[f32; 6]; 4] = [[-0.8, 7.7, 7.0, 0.0, 17.0, 0.5], [27.8, 0.0, 34.5, 7.4, 34.0, 17.0], [34.0, 27.5, 27.0, 34.0, 17.0, 33.7], [7.0, 34.0, 0.5, 27.0, 0.0, 17.8]]
+
+/// Where a curve from `a` to `d` with the handles `b` and `c` is, `t` of the way.
+fn along_curve(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
+    let back = 1.0 - t
+    back * back * back * a + 3.0 * back * back * t * b + 3.0 * back * t * t * c + t * t * t * d
+}
+
+/// The outline of one of the shapes above, `size` points large.
+fn outline(shape: [[f32; 6]], size: f32) -> Vec<ui.canvas.Pt> {
+    let scale = size / 34.0
+    let steps: u64 = 6
+    let points: Vec<ui.canvas.Pt> = []
+    let last = shape[shape.len() - 1]
+    let (x, y) = (last[4], last[5])
+    for curve in shape {
+        for i in 1..steps + 1 {
+            let t = i.to_f32() / steps.to_f32()
+            points.push(ui.canvas.Pt.new(along_curve(t, x, curve[0], curve[2], curve[4]) * scale, along_curve(t, y, curve[1], curve[3], curve[5]) * scale))
+        }
+        x = curve[4]
+        y = curve[5]
+    }
+    points
+}
+
+/// One of the shapes above in `ink`, over the open stack.
+fn cut_shape(mut v: ui.View<Msg>, key: str, shape: [[f32; 6]], size: f32, ink: ui.Color) {
+    let points = outline(shape, size)
+    let count = points.len()
+    let middle = ui.canvas.Pt.new(size / 2.0, size / 2.0)
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c =>
+        // The triangles have hard edges, which a thin line over them makes smooth.
+        let edge = ui.canvas.StrokeStyle { width: 1.2, ink, caps: ui.CAP_ROUND }
+        for i in 0..count {
+            let next = points[(i + 1) % count]
+            c.tri_solid(middle, points[i], next, ink, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA)
+            c.line(points[i], next, edge)
+        }
+    }
+}
+
+/// A shape and what is in its middle.
+@inline
+fn cut_piece(mut v: ui.View<Msg>, key: str, shape: [[f32; 6]], size: f32, ink: ui.Color, inside: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size } }) { mut v =>
+        cut_shape(mut v, "shape", shape, size, ink)
+        v.row("inside", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => inside(mut v) }
+    }
+}
+
+/// Somebody's initials on a petal, a pebble or a leaf: 0, 1 or 2.
+fn cut_avatar(mut v: ui.View<Msg>, c: Palette, key: str, name: str, size: f32, pick: u64) {
+    let (shape, paper, ink): ([[f32; 6]], ui.Color, ui.Color) = match pick {
+        0 => (PETAL, CORAL, c.primary_foreground)
+        1 => (PEBBLE, c.primary, c.primary_foreground)
+        _ => (LEAF, c.ok, if c.is_dark { c.primary_foreground } else { WHITE })
+    }
+    cut_piece(mut v, key, shape, size, paper) { mut v => words(mut v, "initials", initials(name), Ink { size: size * 0.4, color: ink, face: BOLD }) }
+}
+
+const CORAL: ui.Color = ui.Color.srgb(242, 85, 127, 1.0)
+
+/// The hole that ticks something off. The edge of the paper shows, more at its upper left. Done, it is filled.
+fn cut_hole(mut v: ui.View<Msg>, look: Look, is_done: bool, color: ui.Color, size: f32) {
+    let c = look.colors
+    cut_piece(mut v, "hole", HOLE, size, if is_done { color } else if c.is_dark { c.background } else { c.input }) { mut v =>
+        if is_done { return icon(mut v, look, "icon", "done", size - 6.0, c.card) }
+        let points = outline(HOLE, size)
+        v.canvas_static("edge", ui.Size { w: size, h: size }) { mut c =>
+            for i in 0..points.len() {
+                let (from, to) = (points[i], points[(i + 1) % points.len()])
+                let lit = std.num.clamp<f32>((size - from.x - from.y) / size, 0.0, 1.0)
+                c.line(from, to, ui.canvas.StrokeStyle { width: 1.3 + 1.5 * lit, ink: color, caps: ui.CAP_ROUND })
+            }
+        }
+    }
+}
+
+/// A strand of weed beside an event, 36 points high, or loose leaves for one that isn't in the calendar yet.
+fn cut_event(mut v: ui.View<Msg>, color: ui.Color, is_added: bool) {
+    v.col("color", ui.Box { w: .Fixed { pt: 9.0 }, h: if is_added { .Fixed { pt: 36.0 } } else { .Hug }, gap: 6.0 }) { mut v =>
+        if is_added {
+            for y in 0..36u64 {
+                let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(2.4 + std.f32.sin(y.to_f32() * 0.35) * 2.0, y.to_f32(), 4.2, 1.0), radius: SOFT, fill: color })
+            }
+        } else { for i in 0..4u64 { cut_shape(mut v, "leaf$i", LEAF, 10.0, color) } }
+    }
+}
+
+// The collage.
+
+/// The pictures of the Cutout theme, which are made when it is first shown.
+@derive(Copy)
+pub struct Collage {
+    /// The colors they are made for.
+    pub is_dark: bool = false
+    pub sidebar: ui.ImageId = ui.ImageId.none()
+    /// The plants at the bottom of Overview: on the left, in the middle and on the right.
+    pub plants: [ui.ImageId; 3] = [ui.ImageId.none(), ui.ImageId.none(), ui.ImageId.none()]
+}
+
+const COLLAGE: ui.Size = ui.Size { w: 190.0, h: 248.0 }
+const PLANTS: [ui.Size; 3] = [ui.Size { w: 310.0, h: 112.0 }, ui.Size { w: 330.0, h: 112.0 }, ui.Size { w: 340.0, h: 112.0 }]
+
+/// A drawing `size` large of what `inside` places. It can use the plants `frond` and `leaf`.
+fn collage_drawing(size: ui.Size, inside: str) -> str {
+    let fingers = std.text.join(["<path d=\"M-2 8C18 6 34 -4 40 -26C43 -38 30 -42 26 -32C21 -20 12 -12 -2 -9Z\" transform=\"$place\"/>" for place in [
+        "translate(0 -24)", "translate(0 -68) scale(1.02 .94)", "translate(0 -110) scale(.9)", "translate(0 -148) scale(.7 .8)"
+        "translate(0 -44) scale(-1.03 1)", "translate(0 -89) scale(-.95 .97)", "translate(0 -130) scale(-.82 .85)"
+    ]], "")
+    let frond = "<path d=\"M-7 0C-3 -50 -8 -110 -4 -188C-3 -203 7 -203 7 -188C4 -110 10 -50 7 0Z\"/>$fingers"
+    let leaf = "<path d=\"M2 60C-6 28 14 2 58 0C64 38 44 66 14 62L30 34L6 58Z\"/>"
+    let drawing = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${size.w} ${size.h}\">$inside</svg>"
+    drawing.replace("[frond]", frond).replace("[leaf]", leaf)
+}
+
+/// Makes the pictures when the Cutout theme shows and they aren't there. Returns whether the window has to be drawn again.
+fn Look.make_collage(mut look: Look, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let c = look.colors
+    let old = look.collage
+    if !c.is_cutout || (!old.sidebar.is_none() && old.is_dark == c.is_dark) { return false }
+    let (white, aqua, shore, drift) = if c.is_dark { ("#CDEDEA", "#6FC0BA", "#12625E", "#2A8C86") } else { ("#FAFDFB", "#A3DDD8", "#A3DDD8", "#FAFDFB") }
+    let (green, coral, plum) = ("#1F8A4C", "#F2557F", "#2B1230")
+    let sidebar = collage_drawing(COLLAGE, "<path fill=\"$green\" d=\"M0 5L92 0L96 243L4 248Z\"/><g fill=\"$white\" transform=\"translate(48 232) scale(.96 1.06)\">[frond]</g>
+        <path fill=\"$coral\" d=\"M102 3L189 0L186 92L105 95Z\"/><g fill=\"$plum\" transform=\"translate(116 16)\">[leaf]</g>
+        <path fill=\"$plum\" d=\"M105 104L188 101L190 247L101 243Z\"/><g fill=\"$aqua\" transform=\"translate(146 234) scale(.78 .6)\">[frond]</g>")
+    let plants = [
+        "<g fill=\"$shore\" transform=\"translate(-60 106) rotate(84) scale(1.5 1.9)\">[frond]</g>"
+        "<g fill=\"$drift\" transform=\"translate(372 120) rotate(-85) scale(1.5 1.9)\">[frond]</g>"
+        "<g fill=\"$coral\" transform=\"translate(2 38) rotate(8 30 30)\">[leaf]</g><g fill=\"$green\" transform=\"translate(372 92) rotate(-86) scale(1.45 1.45)\">[frond]</g>"
+    ]
+    look.collage = Collage {
+        is_dark: c.is_dark
+        sidebar: drawn_again(mut sh, old.sidebar, sidebar, COLLAGE)
+        plants: [
+            drawn_again(mut sh, old.plants[0], collage_drawing(PLANTS[0], plants[0]), PLANTS[0])
+            drawn_again(mut sh, old.plants[1], collage_drawing(PLANTS[1], plants[1]), PLANTS[1])
+            drawn_again(mut sh, old.plants[2], collage_drawing(PLANTS[2], plants[2]), PLANTS[2])
+        ]
+    }
+    true
+}
+
+/// Puts `drawing` in the window in the place of `old`.
+fn drawn_again(mut sh: ui.Window, old: ui.ImageId, drawing: str, size: ui.Size) -> ui.ImageId needs { ui.WindowHost } {
+    try {
+        let shown = svg.render(std.bytes.of_str(drawing), (size.w * PRINT_SCALE).to_u64(), 0)?
+        sh.replace_image(old, shown.pixels, shown.width, shown.height)
+    } catch { _ => old }
+}
+
+/// The collage above the foot of the sidebar, when it is at least `room` points high.
+fn sidebar_collage(mut v: ui.View<Msg>, look: Look, room: f32) {
+    if !look.colors.is_cutout || room < COLLAGE.h + 36.0 || is_narrow(v.width()) { return push_apart(mut v, "middle") }
+    v.col("middle", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { left: 14.0, right: 0.0, top: 0.0, bottom: 16.0 } }) { mut v => v.image("collage", COLLAGE, look.collage.sidebar) }
+    v.decorative()
+}
+
+/// The plants at the bottom of a page, behind what is on it.
+fn page_plants(mut v: ui.View<Msg>, look: Look) {
+    if !look.colors.is_cutout { return }
+    let room = page_width(mut v)
+    let shown: Vec<u64> = if room > 1080.0 { [0, 1, 2] } else if room > 660.0 { [0, 2] } else { [2] }
+    v.col("plants", ui.Box { h: .Fill, justify: .End }) { mut v =>
+        v.row("row", ui.Box { h: .Fixed { pt: PLANTS[0].h }, justify: if shown.len() == 1 { .End } else { .SpaceBetween } }) { mut v =>
+            for i in shown { v.image("plant$i", PLANTS[i], look.collage.plants[i]) }
+        }
+    }
+    v.decorative()
+}

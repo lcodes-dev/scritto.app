@@ -154,7 +154,7 @@ fn link_line(mut v: ui.View<Msg>, look: Look, name: str, kind: str, title: str, 
         icon(mut v, look, "icon", name, 13.0, c.faint)
         words(mut v, "kind", kind, Ink { size: 12.5, color: c.muted_foreground })
         v.row("open", ui.Box { gap: 6.0 }) { mut v =>
-            words(mut v, "title", title, Ink { size: 12.5, color: c.primary })
+            words(mut v, "title", title, Ink { size: 12.5, color: c.strong() })
             if detail != "" { words_filling(mut v, "detail", "· $detail", Ink { size: 12.5, color: c.muted_foreground }) }
         }
         v.on_click(move open)
