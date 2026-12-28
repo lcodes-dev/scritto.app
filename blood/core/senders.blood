@@ -3,7 +3,8 @@
 namespace core
 
 const NEW_FOR_DAYS: i64 = 14
-const MOST_NEW_SENDERS: i64 = 20
+/// More of them wait until some are decided about.
+pub const MOST_NEW_SENDERS: i64 = 20
 
 @derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")

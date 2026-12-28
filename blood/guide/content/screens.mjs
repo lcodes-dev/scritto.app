@@ -18,7 +18,7 @@ export const SIDEBAR = [
 const ACCOUNTS = [['sync', 11, 292, 197, 90], ['database', 11, 820, 197, 26]]
 
 export const SCREENS = [
-  { id: 'overview', name: 'Overview', sidebar: true, spots: [['overview', 241, 85, 678, 80], ['new-senders', 249, 170, 662, 212], ['typed-dates', 249, 440, 662, 104], ['connections', 249, 548, 662, 50], ['agenda', 937, 85, 318, 643], ['bundles', 937, 747, 318, 112], ...ACCOUNTS] },
+  { id: 'overview', name: 'Overview', sidebar: true, spots: [['overview', 241, 85, 678, 80], ['new-senders', 249, 166, 662, 52], ['typed-dates', 249, 276, 662, 104], ['connections', 249, 384, 662, 50], ['agenda', 937, 85, 318, 676], ['bundles', 937, 781, 318, 78], ...ACCOUNTS] },
   { id: 'inbox', name: 'Inbox', sidebar: true, spots: [['search', 351, 79, 558, 35], ['bundles', 351, 153, 798, 122], ['new-senders', 351, 293, 798, 46], ['inbox-list', 351, 391, 798, 398], ['undo', 681, 802, 139, 38], ...ACCOUNTS] },
   { id: 'email', name: 'An email', sidebar: true, spots: [['remote-pictures', 468, 298, 154, 19], ['email-renderer', 468, 434, 542, 104], ['email-colours', 468, 540, 138, 40], ['bundles', 900, 160, 238, 28], ['undo', 1012, 16, 146, 24]] },
   { id: 'reply', name: 'Reply', sidebar: true, spots: [['linked-items', 351, 145, 797, 24], ['email-renderer', 363, 252, 420, 130], ['editor', 351, 513, 798, 88], ['draft-reply', 351, 412, 280, 30], ['sending', 960, 657, 178, 30]] },

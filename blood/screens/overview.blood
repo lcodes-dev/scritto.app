@@ -9,7 +9,7 @@ fn own_name(today: core.TodayScreen) -> str {
 
 /// How many events the agenda shows.
 const AGENDA_LENGTH: u64 = 8
-/// More new senders than this show as one row that opens New senders.
+/// More new senders than this show only as one row, which opens New senders.
 const NEW_SENDERS_IN_UP_NEXT: u64 = 2
 /// The most rows the core gives a section.
 const MOST_ROWS_PER_SECTION: u64 = 20
@@ -18,7 +18,7 @@ const LEAST_FOR_TWO_COLUMNS: f32 = 756.0
 
 fn count_for_now(today: core.TodayScreen) -> u64 {
     let count = today.not_sent.len() + today.signed_out.len() + today.no_reply_yet.len() + today.todos_and_reminders.len()
-        + std.num.min(today.new_senders.len(), NEW_SENDERS_IN_UP_NEXT + 1)
+        + if today.new_senders.len() > NEW_SENDERS_IN_UP_NEXT { 1 } else { today.new_senders.len() }
     for section in today.needs_you { if section.title != "To read" { count += section.rows.len() } }
     count
 }
@@ -106,8 +106,8 @@ fn up_next(mut v: ui.View<Msg>, s: State) {
                     group_label(mut v, look, "Now", now, .Now)
                     for email in today.not_sent { not_sent_item(mut v, look, email) }
                     for connection in today.signed_out { signed_out_item(mut v, look, connection) }
-                    for i in 0..std.num.min(today.new_senders.len(), NEW_SENDERS_IN_UP_NEXT) { new_sender_item(mut v, look, today.new_senders[i]) }
-                    if today.new_senders.len() > NEW_SENDERS_IN_UP_NEXT { more_new_senders_item(mut v, look, today.new_senders.len() - NEW_SENDERS_IN_UP_NEXT) }
+                    if today.new_senders.len() > NEW_SENDERS_IN_UP_NEXT { all_new_senders_item(mut v, look, today.new_senders.len()) }
+                    else { for sender in today.new_senders { new_sender_item(mut v, look, sender) } }
                     for section in today.needs_you { if section.title != "To read" { for row in section.rows { mail_item(mut v, look, row, .Now) } } }
                     for sent in today.no_reply_yet { no_reply_item(mut v, look, sent) }
                     for plan in today.todos_and_reminders { plan_item(mut v, look, plan, .Now) }
@@ -254,9 +254,9 @@ fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
     }
 }
 
-fn more_new_senders_item(mut v: ui.View<Msg>, look: Look, count: u64) {
+fn all_new_senders_item(mut v: ui.View<Msg>, look: Look, count: u64) {
     let c = look.colors
-    let row = UpNextRow { key: "more senders", title: counted(count, "more new sender"), detail: "Waiting to be let in" }
+    let row = UpNextRow { key: "new senders", title: if count >= core.MOST_NEW_SENDERS.to_u64() { "$count+ new senders" } else { counted(count, "new sender") }, detail: "Waiting to be let in" }
     up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => kind_mark(mut v, look, "mark", "people", c.mark(), c.warn) }) { mut v =>
         button(mut v, look, "review", "Review", ButtonParts { look: .Primary }, .GoTo(.NewSenders))
     }

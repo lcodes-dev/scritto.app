@@ -104,8 +104,8 @@ of their own. The branches are measured, not laid out, so rows and labels there 
 status line at the bottom. Its letters are IBM Plex Sans and Mono. Our copies are changed, and the licence keeps the name "Plex"
 for the originals, so they are called Git Sans and Git Mono.
 
-In every theme, E on Overview archives the email under the pointer, as it does in the inbox. Up next shows two new senders and then
-one row for the rest, where the Go app shows three.
+In every theme, E on Overview archives the email under the pointer, as it does in the inbox. Up next shows one or two new senders,
+but only one row with their number when there are more. The Go app shows three and then a row for the rest.
 
 The Cutout theme follows `design/theme-cutout/2-cutout-*.png`, and only there `Palette.is_cutout` is true. `paper_cuts.blood` has what
 it is made of. `cut_edge` lays paper past a side of the open box in steps too small to see, and sheets, buttons, ribbons and the

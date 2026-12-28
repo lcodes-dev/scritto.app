@@ -4,7 +4,6 @@
 02-overview/overview-row-actions --hover 700,682
 02-overview/overview-row-actions-todoist --hover 700,573
 02-overview/overview-row-actions-email --hover 700,411
-02-overview/overview-row-actions-new-sender --hover 700,195
 02-overview/overview-deleted-undo
 02-overview/overview-during-trial-staged
 02-overview/overview-problems-staged
