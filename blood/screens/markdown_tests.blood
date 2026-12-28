@@ -11,3 +11,11 @@ test "links people, issues and other repositories' issues" {
 test "leaves code, links, email addresses and letters written as numbers alone" {
     for page in ["<code>#1 @a</code>", "<a href=\"x\">#1</a>", "anna@example.com", "it&#39;s", "C#7", "#7th", "a # b @ c"] { assert with_github_links(page, SHOP) == page }
 }
+
+test "a picture on GitHub opens itself, and shows once it is fetched" {
+    let address = "https://github.com/user-attachments/assets/1-2"
+    let picture = core.LoadedPicture { address: address.clone(), contents: "data:image/png;base64,UE5H" }
+    let page = markdown_page("![Before]($address) [![Logo](https://a.example/logo.png)](https://a.example/)", .Some("https://github.com/studio/kiko-shop"), [picture])
+    assert page.contains("<a href=\"$address\" rel=\"noopener noreferrer\"><img src=\"data:image/png;base64,UE5H\" alt=\"Before\"")
+    assert page.contains("<a href=\"https://a.example/\" rel=\"noopener noreferrer\"><img src=\"https://a.example/logo.png\" alt=\"Logo\"")
+}

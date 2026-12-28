@@ -1,0 +1,110 @@
+/// Pictures and files in the texts of GitHub's and Jira's items, from made-up services.
+namespace core
+
+priv const ASSET: str = "0b6e5f0a-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
+priv const VIDEO: str = "9f8e7d6c-5b4a-4938-8271-605f4e3d2c1b"
+priv const SIGNED: str = "https://private-user-images.githubusercontent.com/7/401"
+
+/// An entry with this text, for which GitHub gives this HTML.
+priv fn github_text(body: str, html: str) -> WorkItemEntry {
+    let entry = WorkItemEntry { author: "", verb: "", at: 0, body: body.clone() }
+    entry.add_github_attachments(html)
+    entry
+}
+
+test "GitHub's HTML says where the pictures of a text are" {
+    let address = "https://github.com/user-attachments/assets/$ASSET"
+    let signed = "$SIGNED-$ASSET.png?jwt=a.b&v=1"
+    let html = "<p><a href=\"$SIGNED-$ASSET.png?jwt=a.b&amp;v=1\"><img src=\"$SIGNED-$ASSET.png?jwt=a.b&amp;v=1\" alt=\"Image\"></a></p>"
+    for body in ["![Image]($address)", "<img width=\"795\" alt=\"Image\" src=\"$address\" />", "See $address\nabove"] {
+        assert github_text(body, html).pictures == [WorkItemPicture { address: address.clone(), from: signed.clone() }]
+    }
+    // As they were before, in the repository's own folder and with an ending.
+    let older = "https://github.com/studio/kiko-shop/assets/7/$ASSET"
+    assert github_text("![Image]($older)", html).pictures[0].address == older
+    let oldest = "https://user-images.githubusercontent.com/7/401-$ASSET.png"
+    assert github_text("![Image]($oldest)", html).pictures[0].address == oldest
+    // From another website, by way of GitHub.
+    let other = github_text("![Logo](https://a.example/logo.png)", "<img src=\"https://camo.githubusercontent.com/12ab/34cd\" data-canonical-src=\"https://a.example/logo.png\">")
+    assert other.pictures == [WorkItemPicture { address: "https://a.example/logo.png", from: "https://camo.githubusercontent.com/12ab/34cd" }]
+    // Nobody else is asked.
+    for from in ["https://a.example/x.png", "http://camo.githubusercontent.com/x", "https://githubusercontent.com.a.example/x.png", "https://a.example/.githubusercontent.com/x.png", "/studio/x.png"] {
+        assert github_text("", "<img src=\"$from\">").pictures == []
+    }
+}
+
+test "GitHub's files and videos are links in the text" {
+    let plan = "https://github.com/user-attachments/files/18401122/Plan%20B.pdf"
+    let log = "https://github.com/studio/kiko-shop/files/7/log.txt"
+    let video = "https://github.com/user-attachments/assets/$VIDEO"
+    let html = "<a href=\"$plan\">Plan B.pdf</a> <a href=\"$plan\">again</a> <a href=\"$log\">log</a> <video src=\"$SIGNED-$VIDEO.mp4?jwt=x\" controls></video>
+        <a href=\"https://github.com/studio/kiko-shop/pull/7/files\">changes</a> <a href=\"https://github.com/studio/kiko-shop/blob/main/files\">x</a> <a href=\"https://a.example/user-attachments/files/1/x.pdf\">x</a>"
+    let entry = github_text("[Plan B.pdf]($plan) [log]($log)\n\n$video", html)
+    assert entry.files == [WorkItemFile { name: "Plan B.pdf", address: plan }, WorkItemFile { name: "log.txt", address: log }, WorkItemFile { name: "Video.mp4", address: video }]
+    assert entry.pictures == []
+}
+
+priv const JIRA_FILES: str = r#"[
+    {"id": "10", "filename": "before.png", "mimeType": "image/png", "size": 5},
+    {"id": "11", "filename": "prices [v3].xlsx", "mimeType": "application/vnd.ms-excel", "size": 70000},
+    {"id": "12", "filename": "before.png", "mimeType": "image/png", "size": 5},
+    {"id": "13", "filename": "film.mov", "mimeType": "video/quicktime", "size": 900000000},
+    {"id": "14", "filename": "photo.heic", "mimeType": "image/heic", "size": 5}]"#
+
+priv fn jira_files() -> JiraFiles fails { std.json.Bad } {
+    JiraFiles.of(ServiceApi.new("jira", "https://studio.test", "me", "token"), json_items(std.json.Value.parse_bytes(std.bytes.of_str(JIRA_FILES))?))
+}
+
+test "a Jira text shows its pictures and links to its files" {
+    let files = jira_files()?
+    let content = "https://studio.test/rest/api/3/attachment/content"
+    assert [file.attachment_id.clone() for file in files.files] == ["10", "11", "12", "", "14"]
+    let document = std.json.Value.parse_bytes(std.bytes.of_str(r#"{"type": "doc", "content": [
+        {"type": "mediaSingle", "content": [{"type": "media", "attrs": {"type": "file", "id": "a-b", "alt": "before.png"}}, {"type": "caption", "content": [{"type": "text", "text": "Now"}]}]},
+        {"type": "paragraph", "content": [{"type": "text", "text": "See "}, {"type": "mediaInline", "attrs": {"type": "file", "alt": "prices [v3].xlsx"}}]},
+        {"type": "mediaGroup", "content": [{"type": "media", "attrs": {"type": "file", "alt": "photo.heic"}}, {"type": "media", "attrs": {"type": "file", "alt": "gone.png"}}, {"type": "media", "attrs": {"type": "file"}}]},
+        {"type": "mediaSingle", "content": [{"type": "media", "attrs": {"type": "external", "url": "https://a.example/x.png"}}]}]}"#))?
+    let markdown = jira_markdown(document, files)
+    assert markdown == "[![before.png]($content/12)]($content/12)\n\nNow\n\nSee [prices \\[v3\\].xlsx]($content/11)\n\n[photo.heic]($content/14)\n\ngone.png\n\n[![](https://a.example/x.png)](https://a.example/x.png)"
+    assert files.pictures_in(markdown) == [WorkItemPicture { address: "$content/12", from: "$content/12" }]
+}
+
+test "a Jira issue's pictures are fetched and its files saved with the token" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "jira")?
+        let issue = "{\"key\": \"KIKO-7\", \"fields\": {\"summary\": \"Prices\", \"attachment\": $JIRA_FILES, \"description\": {\"content\": [{\"type\": \"media\", \"attrs\": {\"alt\": \"before.png\"}}]}, \"comment\": {\"comments\": [{\"body\": {\"content\": []}}]}}}"
+        let item = provide { RecordedServer(recorded([("/rest/api/3/issue/7", issue), ("/rest/api/3/myself", "{}")])), http.Call.Loopback } { read_work_item(db, todo, now)? }
+        assert [file.name.clone() for file in item.entries[0].files] == ["before.png", "prices [v3].xlsx", "before.png", "film.mov", "photo.heic"]
+        assert item.entries[1].files == []
+        let from = item.entries[0].pictures[0].from
+        assert from == "https://service.test/rest/api/3/attachment/content/12"
+        // The copy for when Jira can't be reached has the files, and no pictures to fetch.
+        let copy = read_work_item_copy(db, todo)?.get()?
+        assert copy.entries[0].files == item.entries[0].files && copy.entries[0].pictures == []
+
+        let headers = http.ClientHeaders.new()
+        headers.append("Content-Type", "image/png")?
+        let picture = http.StubRoute.ok(.Get, .Any, 200, move headers, std.bytes.of_str("PNG"))
+        provide { http.Client.Stub(http.ClientStubConfig.empty().with_route(move picture)), http.Call.FromClient, PublicWeb.Live } {
+            assert load_item_pictures(db, item, [], now)? == [LoadedPicture { address: from.clone(), contents: "data:image/png;base64,UE5H" }]
+            assert load_item_pictures(db, item, [from.clone()], now)? == []
+        }
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close() ?? ()
+        provide { RecordedServer(recorded([("/rest/api/3/attachment/content/11", "xlsx")])), http.Call.Loopback } {
+            let path = save_item_file(db, item.connection_id, item.entries[0].files[1], folder.path(), now)?
+            assert path.ends_with("/prices [v3].xlsx")
+            assert std.sys.Fs.read(path)? == std.bytes.of_str("xlsx")
+            assert RequestLog.requests() == "GET /rest/api/3/attachment/content/11?redirect=false Basic bWVAc3R1ZGlvLmV4YW1wbGU6dG9rZW4= "
+            // One that was removed since.
+            let gone = try { save_item_file(db, item.connection_id, item.entries[0].files[0], folder.path(), now)? } catch {
+                Problem { text } => text
+                _ => "another problem"
+            }
+            assert gone == "Jira didn't give before.png (404)."
+        }
+    }
+}

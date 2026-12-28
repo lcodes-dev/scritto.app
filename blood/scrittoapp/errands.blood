@@ -13,7 +13,8 @@ enum Errand {
     ImportFromThunderbird, TryDemoMail, Export(str)
     AddCalendarAccount(core.NewCalendarAccount), AcceptICloudOffer(str), SignInToGoogleCalendar(str)
     SignInToService { service: str, connection_id: str }, AddConnection(core.NewConnection), ReconnectWithToken { connection_id: str, token: str }, SyncConnection(str)
-    ReadWorkItem(str), Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
+    ReadWorkItem(str), LoadItemPictures { item: core.WorkItem, loaded: Vec<str> }, OpenItemFile { connection_id: str, file: core.WorkItemFile }
+    Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
     Complete { todo_id: str, label: str, step_id: str, remembers_step: bool }
     LoadPictures { message_id: str, html: str }, Unsubscribe(str), DraftReply(str)
 }
@@ -28,7 +29,9 @@ enum Answer {
     CalendarAdded(str)
     ConnectionAdded(str)
     ShowSignIn { id: str, address: str, user_code: str }, SignInEnded { id: str, problem: str }
-    WorkItem(core.WorkItem)
+    WorkItem(core.WorkItem), ItemPictures { todo_id: str, pictures: Vec<core.LoadedPicture> }
+    /// A file that is now in Downloads.
+    OpenSaved(str)
     /// The item changed. `done` is for one that is finished, as "Merged kiko-shop#234".
     WorkItemChanged { todo_id: str, done: str }, WorkItemProblem { todo_id: str, problem: str }, StepChoice { todo_id: str, choice: core.JiraStepChoice }
     Pictures { message_id: str, html: str }
@@ -100,7 +103,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
         .ReadWorkItem(id) => .WorkItemProblem { todo_id: id.clone(), problem }
         .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
         .DraftReply(conversation) => .Drafting { conversation_id: conversation.clone(), app_name: "", problem }
-        .Export(_) | .SyncConnection(_) | .LoadPictures { .. } | .Unsubscribe(_) => .Say(problem)
+        .Export(_) | .SyncConnection(_) | .LoadPictures { .. } | .LoadItemPictures { .. } | .OpenItemFile { .. } | .Unsubscribe(_) => .Say(problem)
     })
 }
 
@@ -175,6 +178,8 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
         }
         .DraftReply(conversation) => o.draft_reply(db, conversation)?
         .ReadWorkItem(id) => o.answer(.WorkItem(core.read_work_item(db, id, now)?))
+        .LoadItemPictures { item, loaded } => o.answer(.ItemPictures { todo_id: item.todo_id.clone(), pictures: core.load_item_pictures(db, item, loaded, now)? })
+        .OpenItemFile { connection_id, file } => o.answer(.OpenSaved(core.save_item_file(db, connection_id, file, downloads_folder(), now)?))
         .Comment { todo_id, text } => {
             core.comment_on_work_item(db, todo_id, text, now)?
             o.answer(.WorkItemChanged { todo_id: todo_id.clone(), done: "" })

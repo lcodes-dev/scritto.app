@@ -30,8 +30,8 @@ priv const PAGE: str = "?per_page=100"
 fn fetch_github_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
     let at = GithubItem.at(imported.address)?
     let me = json_text(api.get("/user")?, "login")
-    let issue = api.get(at.issue_path())?
-    let comments = api.get("${at.issue_path()}/comments$PAGE")?
+    let issue = api.get_with_html(at.issue_path())?
+    let comments = api.get_with_html("${at.issue_path()}/comments$PAGE")?
     let is_pull_request = !json_at(issue, "pull_request").is_null()
     let is_open = json_text(issue, "state") == "open"
     let item = WorkItem {
@@ -55,7 +55,9 @@ fn fetch_github_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs 
 }
 
 priv fn github_entry(written: std.json.Value, me: str, verb: str, moment: str) -> WorkItemEntry {
-    WorkItemEntry { author: github_author(written, me), verb: verb.clone(), at: json_moment(written, moment), body: mailmessage.trimmed(json_text(written, "body")) }
+    let entry = WorkItemEntry { author: github_author(written, me), verb: verb.clone(), at: json_moment(written, moment), body: mailmessage.trimmed(json_text(written, "body")) }
+    entry.add_github_attachments(json_text(written, "body_html"))
+    entry
 }
 
 priv fn github_author(written: std.json.Value, me: str) -> str {
@@ -75,7 +77,7 @@ priv fn github_state_fact(is_open: bool, is_merged: bool, is_draft: bool) -> Wor
 /// Adds a pull request's reviews, checks, changes and, when it can be merged now, the choice of how.
 priv fn add_pull_request(mut item: WorkItem, api: ServiceApi, at: GithubItem, me: str) needs { http.Call } fails { Problem, Unreachable } {
     let pull = api.get(at.pull_path())?
-    let approved_by = add_reviews(mut item.entries, json_items(api.get("${at.pull_path()}/reviews$PAGE")?), me)
+    let approved_by = add_reviews(mut item.entries, json_items(api.get_with_html("${at.pull_path()}/reviews$PAGE")?), me)
     let is_draft = json_is_true(pull, "draft")
     item.facts.push(github_state_fact(item.is_open, json_is_true(pull, "merged"), is_draft))
     if has_login(json_list(pull, "requested_reviewers"), me) { item.facts.push(WorkItemFact { icon: "eye", text: "Review requested from you" }) }

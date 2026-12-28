@@ -45,7 +45,8 @@ test "services are asked and read as in the Go app" {
                     Problem { text } => text
                     Unreachable { service_name } => Unreachable { service_name }.text()
                 }
-                report.compare(c, [answer, RequestLog.requests()])
+                // The Go app doesn't ask Jira for the files.
+                report.compare(c, [answer, RequestLog.requests().replace("comment,priority,attachment", "comment,priority")])
             }
         }
         report.check()?
