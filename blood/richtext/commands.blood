@@ -60,7 +60,7 @@ pub fn Editor.toggle(mut e: Editor, format: Format) {
 }
 
 /// Changes the marks of what is selected, as one step.
-priv fn Editor.change_marks(mut e: Editor, f: |mut Marks| -> ()) {
+priv fn Editor.change_marks(mut e: Editor, f: (mut Marks) -> ()) {
     let (a, z) = e.selection()
     e.mark_between(a, z, f)
     let anchor = e.anchor
@@ -68,7 +68,7 @@ priv fn Editor.change_marks(mut e: Editor, f: |mut Marks| -> ()) {
     e.place(anchor, caret)
 }
 
-priv fn Editor.mark_between(mut e: Editor, a: Spot, z: Spot, f: |mut Marks| -> ()) {
+priv fn Editor.mark_between(mut e: Editor, a: Spot, z: Spot, f: (mut Marks) -> ()) {
     let fresh: Vec<Paragraph> = []
     let differs = false
     for i in a.paragraph..z.paragraph + 1 {
@@ -93,53 +93,6 @@ priv fn Editor.mark_between(mut e: Editor, a: Spot, z: Spot, f: |mut Marks| -> (
     if differs { e.change(a.paragraph, z.paragraph - a.paragraph + 1, move fresh, false) }
 }
 
-/// The address that all of the selection links to, or that the caret is in. "" when there is none.
-pub fn Editor.link(e: Editor) -> str {
-    let (a, z) = e.selection()
-    let p = e.paragraphs[a.paragraph]
-    if a == z {
-        let after = p.marks_at(a.at)
-        if after.link.len() > 0 || a.at == 0 { return move after.link }
-        return p.marks_at(a.at - 1).link.clone()
-    }
-    let first = p.marks_at(a.at)
-    for run in e.selected()[0].runs { if run.marks.link != first.link { return "" } }
-    first.link.clone()
-}
-
-/// Links the selection to an address, or takes its links away for "". At a caret in a link it changes that link, and
-/// elsewhere it writes the address.
-pub fn Editor.set_link(mut e: Editor, address: str) {
-    e.finish_composing()
-    let link = safe_address(address)
-    if e.has_selection() {
-        e.change_marks { mut m => m.link = link.clone() }
-        return
-    }
-    let at = e.caret
-    let here = e.link()
-    if here.len() > 0 {
-        let from = at.at
-        let to = at.at
-        let start: u64 = 0
-        for run in e.paragraphs[at.paragraph].runs {
-            let end = start + run.text.len()
-            if run.marks.link == here && end >= from && start <= to {
-                from = std.num.min(from, start)
-                to = end
-            }
-            start = end
-        }
-        e.mark_between(Spot { paragraph: at.paragraph, at: from }, Spot { paragraph: at.paragraph, at: to }) { mut m => m.link = link.clone() }
-        e.place(at, at)
-        return
-    }
-    if link.len() == 0 { return }
-    let marks = e.typing_marks()
-    marks.link = link.clone()
-    e.insert([Paragraph { runs: [Run { text: address.clone(), marks: move marks }] }])
-}
-
 // Paragraphs.
 
 /// The style of the paragraph with the start of the selection.
@@ -149,7 +102,7 @@ pub fn Editor.style(e: Editor) -> Style {
 }
 
 /// Changes the style of the selected paragraphs, as one step.
-priv fn Editor.change_styles(mut e: Editor, f: |mut Style| -> ()) {
+priv fn Editor.change_styles(mut e: Editor, f: (mut Style) -> ()) {
     e.finish_composing()
     let (a, z) = e.selection()
     let anchor = e.anchor
@@ -164,7 +117,7 @@ priv fn Editor.change_styles(mut e: Editor, f: |mut Style| -> ()) {
     e.typing = move typing
 }
 
-priv fn Editor.all_styles(e: Editor, f: |Style| -> bool) -> bool {
+priv fn Editor.all_styles(e: Editor, f: Style -> bool) -> bool {
     let (a, z) = e.selection()
     for i in a.paragraph..z.paragraph + 1 { if !f(e.paragraphs[i].style) { return false } }
     true

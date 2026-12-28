@@ -117,10 +117,7 @@ pub fn State.picked_day_and_time(s: State) -> Option<(str, str)> {
 
 /// What the typed words mean as a time, in the menus that ask for one.
 pub fn State.show_typed_time(mut s: State, choice: Option<core.LaterChoice>) {
-    if move std.mem.take(mut s.conversation) is .Some(open) {
-        open.data.typed_later_choices = if choice is .Some(one) { [one.clone()] } else { [] }
-        s.conversation = .Some(move open)
-    }
+    change_open(mut s.conversation) { mut open => open.data.typed_later_choices = if choice is .Some(one) { [one.clone()] } else { [] } }
 }
 
 /// Who sent the newest email of a conversation, or "".
@@ -154,13 +151,12 @@ pub fn State.show_work_item(mut s: State, item: core.WorkItem) {
 
 /// Puts pictures that were fetched in the open item's texts.
 pub fn State.show_item_pictures(mut s: State, todo_id: str, pictures: Vec<core.LoadedPicture>) {
-    if move std.mem.take(mut s.work_item) is .Some(open) {
-        if open.item.todo_id == todo_id && pictures.len() > 0 {
-            open.pictures.append_cloned(pictures)
-            // They are laid out again before the next frame.
-            s.closed_emails.append_move(std.mem.take(mut open.texts.list))
-        }
-        s.work_item = .Some(move open)
+    if pictures.is_empty() { return }
+    change_open(mut s.work_item) { mut open =>
+        if open.item.todo_id != todo_id { return }
+        open.pictures.append_cloned(pictures)
+        // They are laid out again before the next frame.
+        s.closed_emails.append_move(std.mem.take(mut open.texts.list))
     }
 }
 
@@ -174,30 +170,28 @@ pub fn State.show_work_item_problem(mut s: State, problem: str) {
 
 /// The comment was sent.
 pub fn State.clear_comment(mut s: State) {
-    if move std.mem.take(mut s.work_item) is .Some(open) {
+    change_open(mut s.work_item) { mut open =>
         open.comment.editor.set_all([])
         open.comment.touch()
-        s.work_item = .Some(move open)
     }
 }
 
 /// Asks which step of Jira's workflow finishes the item.
 pub fn State.choose_step(mut s: State, choice: core.JiraStepChoice) {
-    if move std.mem.take(mut s.work_item) is .Some(open) {
+    if s.work_item is .None { return }
+    s.menu = .JiraStep
+    change_open(mut s.work_item) { mut open =>
         open.step_choice = .Some(choice.clone())
-        open.step_id = if choice.steps.len() > 0 { choice.steps[0].id.clone() } else { "" }
-        s.menu = .JiraStep
-        s.work_item = .Some(move open)
+        open.step_id = if choice.steps.is_empty() { "" } else { choice.steps[0].id.clone() }
     }
 }
 
 /// The text of the new step, and empties its field.
 pub fn State.take_typed_step(mut s: State) -> Option<str> {
     let typed = ""
-    if move std.mem.take(mut s.todo.open) is .Some(open) {
+    change_open(mut s.todo.open) { mut open =>
         typed = open.step.value.trim().clone()
         open.step.set("")
-        s.todo.open = .Some(move open)
     }
     if typed == "" { .None } else { .Some(typed) }
 }

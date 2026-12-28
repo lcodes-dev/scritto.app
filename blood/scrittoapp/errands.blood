@@ -95,15 +95,15 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
     }
     o.answer(match errand {
         .UseLicenceKey(_) => .LicenceChecked(problem)
-        .AddAccount { .. } | .SignInToOutlook | .ImportFromThunderbird => .AccountProblem(problem)
-        .SignInToMailAgain(_) | .SignInWithPassword { .. } => .SignedInAgain(problem)
+        .AddAccount | .SignInToOutlook | .ImportFromThunderbird => .AccountProblem(problem)
+        .SignInToMailAgain(_) | .SignInWithPassword => .SignedInAgain(problem)
         .AddCalendarAccount(_) | .AcceptICloudOffer(_) | .SignInToGoogleCalendar(_) => .CalendarAdded(problem)
-        .SignInToService { .. } => .SignInEnded { id: name_of_sign_in(errand), problem }
-        .AddConnection(_) | .ReconnectWithToken { .. } => .ConnectionAdded(problem)
+        .SignInToService => .SignInEnded { id: name_of_sign_in(errand), problem }
+        .AddConnection(_) | .ReconnectWithToken => .ConnectionAdded(problem)
         .ReadWorkItem(id) => .WorkItemProblem { todo_id: id.clone(), problem }
         .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
         .DraftReply(conversation) => .Drafting { conversation_id: conversation.clone(), app_name: "", problem }
-        .Export(_) | .SyncConnection(_) | .LoadPictures { .. } | .LoadItemPictures { .. } | .OpenItemFile { .. } | .Unsubscribe(_) => .Say(problem)
+        .Export(_) | .SyncConnection(_) | .LoadPictures | .LoadItemPictures | .OpenItemFile | .Unsubscribe(_) => .Say(problem)
     })
 }
 

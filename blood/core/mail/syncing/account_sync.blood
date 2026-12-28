@@ -119,7 +119,7 @@ fn sign_in_to_imap(server: MailServer, account: str) -> imap.Client needs { Mail
             e => fail e
         }
         client.close()
-        if secret is .Password { .. } { break }
+        if secret is .Password { break }
         AccessTokens.forget(account)
     }
     fail Problem { text: "The server didn't accept the sign-in: $refusal" }

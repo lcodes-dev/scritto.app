@@ -1,0 +1,116 @@
+/// What a press in Settings or while an account is added does.
+namespace scrittoapp
+
+fn Desk.hear_settings(mut d: Desk, what: screens.SettingsMsg, mut s: screens.State) needs { Changing } fails { native.SqlError, std.os.Errno, core.Problem } {
+    let db = d.profile.db
+    match what {
+        .Switch { setting, is_on } => {
+            core.switch_setting(db, setting, is_on)?
+            if setting == "mcp" { core.News.announce_by_person() }
+        }
+        .ChooseTheme(_) | .ChooseAppearance(_) => core.choose_look(db, s.settings.screen.theme, s.settings.screen.appearance)?
+        .ChooseAppIcon(name) => core.choose_app_icon(db, name)?
+        .TestNotifications => s.settings.notification_test = try {
+            ui.desktop.notify(ui.desktop.Notification { title: "Scritto", body: "Notifications work." })?
+            "Sent"
+        } catch { _ => "Your desktop didn't take it. Look in its settings for notifications." }
+        .PauseSyncing { account_id, is_paused } => {
+            core.pause_syncing(db, account_id, is_paused)?
+            d.tell(mut s, if is_paused { "Syncing paused" } else { "Syncing again" })
+        }
+        .SetNotifications { account_id, is_on } => {
+            core.set_account_notifications(db, account_id, is_on)?
+            d.tell(mut s, if is_on { "Notifications on" } else { "Notifications off" })
+        }
+        .OpenArchivedMail(account) => {
+            s.go_to(.ArchivedAccount)
+            s.archived_account = .Some(account.clone())
+        }
+        .ExportMbox(account) => d.export(account, mut s)
+        .ArchiveAccount(account) => {
+            core.archive_account(db, account)?
+            s.dialog = .None
+            d.tell(mut s, "Account archived")
+        }
+        .RemoveAccount(account) => {
+            core.remove_account(d.profile, account)?
+            s.dialog = .None
+            d.tell(mut s, "Account removed")
+        }
+        .SignInAgain(account) => {
+            s.form.problem = ""
+            let is_by_browser = s.sidebar.accounts.any { known => known.account_id == account && known.sign_in == "browser" }
+            d.errands.push(if is_by_browser { .SignInToMailAgain(account.clone()) } else { .SignInWithPassword { account_id: account.clone(), password: s.form.password.text.clone() } })
+        }
+        .Unblock(address) => { let _ = d.perform(.UnblockSender(address.clone()), mut s)? }
+        .AddRule => try {
+            let changed = core.add_rule(db, core.Rule { field: core.RULE_FIELDS[s.settings.rule_field].id.clone(), contains: s.form.fields[0].value.clone(), action: core.RULE_ACTIONS[s.settings.rule_action].id.clone() })?
+            s.form = screens.Form {}
+            d.tell(mut s, match changed { 0 => "Rule added", 1 => "Rule added, it changed 1 email", _ => "Rule added, it changed $changed emails" })
+        } catch {
+            core.Problem { text } => s.form.problem = text
+            _ => ?
+        }
+        .RemoveRule(rule) => core.remove_rule(db, rule)?
+        .SaveAddress(ix) => core.save_sender_address(db, s.settings.addresses[ix.to_u64()].written())?
+        .RemoveAddress(address) => core.remove_sender_address(db, address)?
+        .AddAddress(account) => for i in 0..s.settings.sender_accounts.len() {
+            if s.settings.sender_accounts[i].account_id == account { let _ = core.add_sender_address(db, account, s.settings.new_addresses[i].value)? }
+        }
+        .SyncConnection(connection) => d.errands.push(.SyncConnection(connection.clone()))
+        .ForgetJiraSteps => core.forget_jira_steps(db)?
+        .Disconnect(connection) => core.remove_connection(db, connection)?
+        .SignInToService(service) => d.errands.push(.SignInToService { service: service.clone(), connection_id: "" })
+        .Reconnect(connection) => for row in s.settings.connections.connected {
+            if row.connection_id == connection { d.errands.push(.SignInToService { service: row.service.clone(), connection_id: connection.clone() }) }
+        }
+        .Connect(id) => {
+            s.form.problem = ""
+            let token = s.form.password.text.clone()
+            let is_known = s.settings.connections.connected.any { row => row.connection_id == id }
+            d.errands.push(if is_known { .ReconnectWithToken { connection_id: id.clone(), token } } else {
+                .AddConnection(core.NewConnection { service: id.clone(), token, server_address: s.form.fields[0].value.clone(), user_name: s.form.fields[1].value.clone() })
+            })
+        }
+        .AddToApp(app) => {
+            if app == "Codex" { core.add_to_codex()? } else { core.add_to_claude_app()? }
+            d.tell(mut s, "Added. Reopen ${if app == "Codex" { "Codex" } else { "the Claude app" }} to use it.")
+        }
+        .SameForEveryAccount(is_on) => core.set_same_ai_permissions_for_every_account(db, is_on)?
+        .Allow { account_id, permission, is_allowed } => core.set_ai_permission(db, account_id, match permission { "read" => .Read, "draft" => .Draft, _ => .Plan }, is_allowed)?
+        .UndoActivity(activity) => core.undo_ai_activity(db, activity, d.now())?
+        .DisconnectAiApps => {
+            core.disconnect_ai_apps(db)?
+            core.News.announce_by_person()
+        }
+        _ => {}
+    }
+}
+
+fn Desk.hear_new_account(mut d: Desk, what: screens.AccountMsg, mut s: screens.State) {
+    let new = s.new_account.clone()
+    if new.working != "" { return }
+    let fields = [field.value.trim().clone() for field in s.form.fields]
+    match what {
+        .Add if new.provider == "outlook" => {
+            s.new_account.working = "Waiting…"
+            d.errands.push(.SignInToOutlook)
+        }
+        .Add if s.form.problem == "" => {
+            let account = core.NewPasswordAccount { provider: new.provider.clone(), email_address: fields[0].clone(), password: s.form.password.text.clone() }
+            let is_other = new.provider == "imap"
+            if is_other {
+                account = core.NewPasswordAccount { imap_host: fields[2].clone(), imap_port: std.num.parse_i64(fields[3]) ?? 0, smtp_host: fields[4].clone(), smtp_port: std.num.parse_i64(fields[5]) ?? 0, sign_in_name: fields[1].clone(), ..account }
+            }
+            let looks_up_servers = is_other && fields[2] == ""
+            s.new_account.has_checked = false
+            s.new_account.working = if looks_up_servers { "Looking up the settings for ${fields[0].split("@").get_cloned(1) ?? ""}…" } else { "Signing in to ${fields[2]} and ${fields[4]}…" }
+            d.errands.push(.AddAccount { account, looks_up_servers, adds_calendar: new.provider == "icloud" && new.adds_calendar })
+        }
+        .ImportFromThunderbird => {
+            s.new_account.working = "Bringing in its mail…"
+            d.errands.push(.ImportFromThunderbird)
+        }
+        _ => {}
+    }
+}

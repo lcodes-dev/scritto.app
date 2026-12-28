@@ -1,0 +1,94 @@
+/// What a press in the open conversation does.
+namespace scrittoapp
+
+fn Desk.hear_conversation(mut d: Desk, what: screens.ConversationMsg, screen: core.ConversationScreen, mut s: screens.State) needs { Changing }
+    fails { native.SqlError, std.sys.IoError, core.Problem, ui.desktop.Error }
+{
+    let db = d.profile.db
+    let now = d.now()
+    let id = screen.conversation_id
+    let shown = screen.shown_message
+    // What is made from the conversation is made from the email with the selected text, or else from the newest.
+    let (picked_message, picked) = s.picked_passage()
+    let message = if picked == "" { shown.message_id.clone() } else { picked_message }
+    let typed = s.menu_text.value.clone()
+    match what {
+        .OpenLinked { kind, id } => match kind {
+            "event" => d.open_event(id, mut s)?
+            "note" => d.open_note(id, mut s)?
+            "issue" => d.open_work_item(id, mut s)?
+            _ => d.open_todo(id, mut s)?
+        }
+        .Unlink(todo) => core.link_issue_to_email(db, todo, .None)?
+        .LinkIssue(todo) => core.link_issue_to_email(db, todo, .Some(message))?
+        .OpenAttachment { message_id, ix } => {
+            d.open_saved(core.save_attachment(core.read_saved_message(db, d.profile.vault, message_id)?, ix, downloads_folder())?, mut s)?
+        }
+        .DownloadAll(message_id) => {
+            let file = core.save_attachments_as_zip(core.read_saved_message(db, d.profile.vault, message_id)?, downloads_folder())?
+            d.tell(mut s, "Saved in Downloads: ${std.path.file_name(file) ?? file}")
+        }
+        .LoadImages(message_id) => if core.read_message(db, d.profile.vault, message_id, now)? is .Some(email) { d.ask_for_pictures(email) }
+        .AlwaysLoadImages(message_id) => if core.read_message(db, d.profile.vault, message_id, now)? is .Some(email) {
+            let _ = d.perform(.AlwaysLoadImagesFrom(email.sender_address.clone()), mut s)?
+            d.ask_for_pictures(email)
+        }
+        .Answer { invitation_id, answer } => {
+            if core.InvitationAnswer.named(answer) is .Some(given) { d.tell(mut s, core.answer_invitation(db, invitation_id, given, now)?) }
+        }
+        .IgnoreInvitation(invitation) => core.ignore_invitation(db, invitation)?
+        .DeleteEvent(event) => { let _ = d.perform(.DeleteEvent(event.clone()), mut s)? }
+        .Reply { message_id, to_everyone } => d.write(.Reply { message: message_id.clone(), to_everyone }, mut s)?
+        .Forward(message_id) => d.write(.Forward(message_id.clone()), mut s)?
+        .TryAgain(draft) => { let _ = d.perform(.SendDraft(draft.clone()), mut s)? }
+        .EditDraft(draft) => d.open_draft(draft, mut s)?
+        .PutInBundle(bundle) => { let _ = d.perform(.PutSenderInBundle { sender_address: shown.sender_address.clone(), bundle: bundle.clone() }, mut s)? }
+        .KeepInInbox => { let _ = d.perform(.AllowSender(shown.sender_address.clone()), mut s)? }
+        .Unsubscribe => d.errands.push(.Unsubscribe(id.clone()))
+        .PutOff(choice) => d.put_off(id, choice, mut s)?
+        .PutOffTyped => if now.typed_later_time(typed) is .Some(choice) { d.put_off(id, choice, mut s)? }
+        .BringBack => d.perform_and_close(.BringConversationBack(id.clone()), mut s)?
+        .MarkUnread => d.perform_and_close(.MarkConversationUnread(id.clone()), mut s)?
+        .AddTodo(day) => {
+            let todo = core.add_todo(db, core.NewTodo { typed, from_message_id: .Some(message.clone()), due_on: if day == "" { .None } else { .Some(day.clone()) } }, now)?
+            d.link_passage(message, picked, "todo", todo)?
+        }
+        .AddReminder(choice) => d.add_reminder(message, picked, screen.subject, choice)?
+        .AddReminderTyped => if now.typed_later_time(typed) is .Some(choice) { d.add_reminder(message, picked, screen.subject, choice)? }
+        .AddEvent => if s.picked_day_and_time() is .Some((day, starts)) {
+            let event = core.add_event(db, core.NewEvent { title: typed, day, starts, from_message_id: .Some(message.clone()) }, now)?
+            d.link_passage(message, picked, "event", event)?
+        }
+        .AddNote => {
+            let note = core.start_note(db, .Some(message.clone()), picked, now)?
+            d.link_passage(message, picked, "note", note)?
+            d.open_note(note, mut s)?
+        }
+        _ => {}
+    }
+    if closes_the_menu(what) { s.menu = .None }
+}
+
+/// The choices of the open conversation's menus.
+fn closes_the_menu(what: screens.ConversationMsg) -> bool {
+    what is .LinkIssue(_) | .PutInBundle(_) | .KeepInInbox | .PutOff(_) | .PutOffTyped | .AddTodo(_) | .AddReminder(_) | .AddReminderTyped | .AddEvent | .AddNote
+}
+
+fn Desk.perform_and_close(mut d: Desk, action: core.UserAction, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    let _ = d.perform(action, mut s)?
+    s.close_open_item()
+}
+
+fn Desk.put_off(mut d: Desk, conversation: str, until: core.LaterChoice, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    d.perform_and_close(.PutConversationOff { conversation: conversation.clone(), until: until.until, time_label: until.time_label.clone() }, mut s)?
+}
+
+fn Desk.add_reminder(d: Desk, message: str, picked: str, subject: str, choice: core.LaterChoice) needs { Changing } fails { native.SqlError } {
+    let todo = core.add_todo_with_time(d.profile.db, subject, choice.until, .Some(message.clone()), d.now())?
+    d.link_passage(message, picked, "todo", todo)?
+}
+
+/// Keeps the picked text marked in the email, linked to what was made from it.
+fn Desk.link_passage(d: Desk, message: str, picked: str, kind: str, item: str) needs { Changing } fails { native.SqlError } {
+    if picked != "" { core.link_passage(d.profile.db, message, core.LinkedPassage { passage: picked.clone(), kind: kind.clone(), item_id: item.clone(), title: "" }, d.now())? }
+}

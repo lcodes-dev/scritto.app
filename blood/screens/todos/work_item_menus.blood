@@ -3,7 +3,7 @@ namespace screens
 
 /// A menu with a question and what is `about` it, under the button on its left.
 @inline
-fn question_menu(mut v: ui.View<Msg>, look: Look, width: f32, question: str, about: |mut ui.View<Msg>| -> (), inside: |mut ui.View<Msg>| -> ()) {
+fn question_menu(mut v: ui.View<Msg>, look: Look, width: f32, question: str, about: (mut ui.View<Msg>) -> (), inside: (mut ui.View<Msg>) -> ()) {
     menu(mut v, look, "menu", MenuPlace { width, down: 34.0, is_to_left: true }) { mut v =>
         // On top of the room that every menu has.
         v.col("inside", ui.Box { gap: 12.0, pad: ui.Insets.all(10.0) }) { mut v =>

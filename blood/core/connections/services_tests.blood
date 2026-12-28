@@ -14,7 +14,7 @@ layer RecordedServer(recorded: str): http.App, RequestLog {
     fn handle(mut req: http.Request) -> http.Response {
         let path = std.text.from_utf8_lossy(req.path())
         let query = std.text.from_utf8_lossy(req.query())
-        let body = std.json.Value.parse_bytes(req.body_bytes()) ?? std.json.Value.Null
+        let body = std.json.Value.parse_bytes(req.body_bytes()) ?? .Null
         let request = std.text.join([
             req.method().name()
             if query == "" { path.clone() } else { "$path?$query" }

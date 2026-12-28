@@ -42,7 +42,7 @@ fn graph_node(mut v: ui.View<Msg>, c: Palette, x: f32, y: Option<f32>, ink: ui.C
 
 /// A group of Up next. In the Git theme its branch leaves the main line above the group's first label and ends at its
 /// last row, `labels` labels and `rows` rows further down.
-fn graph_group(mut v: ui.View<Msg>, look: Look, lane: Lane, labels: u64, rows: u64, inside: |mut ui.View<Msg>| -> ()) {
+fn graph_group(mut v: ui.View<Msg>, look: Look, lane: Lane, labels: u64, rows: u64, inside: (mut ui.View<Msg>) -> ()) {
     if !look.colors.is_git { return inside(mut v) }
     let ink = look.colors.lane(lane)
     let end = labels.to_f32() * GRAPH_LABEL + (rows.to_f32() - 0.5) * GRAPH_ROW
@@ -72,7 +72,7 @@ fn graph_branch(mut v: ui.View<Msg>, ink: ui.Color, is_dashed: bool) {
 
 /// A row of Up next: beside the graph in the Git theme, and as it is in the others. Mail not read yet is a full round.
 @inline
-fn on_graph(mut v: ui.View<Msg>, look: Look, key: str, lane: Lane, is_unread: bool, row: |mut ui.View<Msg>| -> ()) {
+fn on_graph(mut v: ui.View<Msg>, look: Look, key: str, lane: Lane, is_unread: bool, row: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     v.row("graph $key", ui.Box { h: if c.is_git { .Fixed { pt: GRAPH_ROW } } else { .Hug }, pad: ui.Insets { left: if c.is_git { GRAPH_WIDTH } else { 0.0 }, right: if c.is_git { 6.0 } else { 0.0 }, top: 0.0, bottom: 0.0 } }) { mut v =>
         if c.is_git { graph_node(mut v, c, if lane == .Now { NOW_AT } else { BRANCH_AT }, .None, c.lane(lane), is_unread) }

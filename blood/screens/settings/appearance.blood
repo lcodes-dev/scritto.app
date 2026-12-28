@@ -49,7 +49,7 @@ fn appearance(mut v: ui.View<Msg>, look: Look, screen: core.SettingsScreen) {
     }
     setting_row(mut v, c, "light or dark", false) { mut v =>
         name_and_detail(mut v, c, "Light or dark", "Match system follows your computer")
-        let track = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: c.corner(RADIUS) })
+        let track = track_style(mut v, c)
         v.row("choices", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
             for (id, name) in [("light", "Light"), ("dark", "Dark"), ("auto", "Match system")] {
                 let is_chosen = screen.appearance == id

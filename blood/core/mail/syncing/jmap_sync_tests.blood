@@ -127,8 +127,7 @@ fn FastmailSoFar.answer(mut m: FastmailSoFar, method: str, asked: std.json.Value
             let since = std.num.parse_u64(json_text(asked, "sinceState")) ?? 0
             let kinds: Vec<(str, std.json.Value)> = [("newState", .Str { value: "${m.changes.len()}" })]
             for kind in ["created", "updated", "destroyed"] {
-                let ids: Vec<str> = []
-                for (its_kind, id) in m.changes[since..] { if its_kind == kind { ids.push(id.clone()) } }
+                let ids = [id.clone() for (its_kind, id) in m.changes[since..] if its_kind == kind]
                 kinds.push((kind.clone(), json_of_texts(ids)))
             }
             json_fields(kinds)
@@ -164,7 +163,7 @@ fn FastmailSoFar.answer(mut m: FastmailSoFar, method: str, asked: std.json.Value
 fn FastmailEmail.as_json(email: FastmailEmail) -> std.json.Value {
     let keywords = if email.is_read { json_fields([("$$seen", json_true())]) } else { json_fields([]) }
     json_fields([
-        ("id", std.json.Value.Str { value: email.id.clone() }), ("blobId", .Str { value: "blob-${email.id}" }), ("keywords", keywords)
+        ("id", .Str { value: email.id.clone() }), ("blobId", .Str { value: "blob-${email.id}" }), ("keywords", keywords)
         ("mailboxIds", json_fields([(email.mailboxes[0].clone(), json_true())])), ("messageId", json_of_texts([email.message_id.clone()]))
     ])
 }

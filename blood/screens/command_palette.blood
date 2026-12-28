@@ -285,7 +285,7 @@ fn capture_card(mut v: ui.View<Msg>, look: Look, p: CommandPalette) {
 
 fn capture_kinds(mut v: ui.View<Msg>, look: Look, chosen: u64) {
     let c = look.colors
-    let style = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: c.corner(RADIUS) })
+    let style = track_style(mut v, c)
     v.row("kinds", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style }) { mut v =>
         for i in 0..CAPTURE_KINDS.len() {
             let (_, name, icon_name) = CAPTURE_KINDS[i]

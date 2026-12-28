@@ -67,7 +67,7 @@ pub fn State.find_edits(mut s: State, at: u64) {
             s.edits.waiting.retain { one => one.id() != id }
             s.edits.waiting.push(now.clone())
             s.edits.changed_at = at
-            if now is .Draft { .. } { s.writing.is_untouched = false }
+            if now is .Draft { s.writing.is_untouched = false }
         }
     }
     let open = [one.id() for one in written]

@@ -81,7 +81,7 @@ priv fn Client.authenticate(mut client: Client, user_name: str, secret: Secret) 
         .AccessToken { text } => {
             let (code, explanation) = client.ask_any("AUTH XOAUTH2 ${base64("user=$user_name\u{1}auth=Bearer $text\u{1}\u{1}")}")?
             // The server explains a refused token. An empty answer ends the exchange.
-            if code == 334 { let _ = client.ask("", 235)? } else if code != 235 { fail Error.Refused { code, text: explanation } }
+            if code == 334 { let _ = client.ask("", 235)? } else if code != 235 { fail .Refused { code, text: explanation } }
         }
         .Password { text } => {
             let offered = (client.extension("AUTH") ?? "").split_whitespace()
@@ -114,7 +114,7 @@ pub fn Client.send(mut client: Client, from: str, recipients: [str], email: [u8]
 
 priv fn check_address(address: str) fails { Error } {
     let bytes: [u8] = address
-    for b in bytes { if b < ' ' || b == '<' || b == '>' { fail Error.BadAddress { address: address.clone() } } }
+    for b in bytes { if b < ' ' || b == '<' || b == '>' { fail .BadAddress { address: address.clone() } } }
 }
 
 /// The email as DATA takes it: each line ends in CR LF, a line that starts with a dot gets another one, and a line with
@@ -162,7 +162,7 @@ priv fn Client.ask_any(mut client: Client, line: str) -> (u64, str) needs { conn
 priv fn Client.answer(mut client: Client, expected: u64) -> str needs { connection.Traffic } fails { connection.Error, Error } {
     let (code, text) = client.any_answer()?
     // 251: the server passes it on to another address.
-    if code != expected && !(expected == 250 && code == 251) { fail Error.Refused { code, text } }
+    if code != expected && !(expected == 250 && code == 251) { fail .Refused { code, text } }
     text
 }
 

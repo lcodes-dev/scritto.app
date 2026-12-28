@@ -47,7 +47,7 @@ priv fn json_answer(answer: http.ClientResponse) -> std.json.Value fails { Serve
 fn JmapClient.call(client: JmapClient, method: str, arguments: Vec<(str, std.json.Value)>) -> std.json.Value needs { http.Call } fails { Problem, ServerTrouble } {
     let all = arguments.clone()
     all.push(("accountId", .Str { value: client.account.clone() }))
-    let call = json_of_list([std.json.Value.Str { value: method.clone() }, json_fields(all), .Str { value: "0" }])
+    let call = json_of_list([.Str { value: method.clone() }, json_fields(all), .Str { value: "0" }])
     let body = json_fields([
         ("using", json_of_texts(["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission"]))
         ("methodCalls", json_of_list([call]))

@@ -26,7 +26,7 @@ export default [
   ],
   code: [
     ['scrittoapp/windows.blood', 'fn turn_window(', 'One turn of a window. Every frame passes through these lines.'],
-    ['screens/window/app.blood', 'struct State', 'Everything the window can show.'],
+    ['screens/window/state.blood', 'struct State', 'Everything the window can show.'],
     ['screens/window/app.blood', 'fn draw(', 'Picks the page, then the things above it: menus, the palette, the text at the bottom.'],
   ],
   limits: ['Seen on Linux with a software graphics driver. How it feels on a Mac, with a trackpad and a fast screen, has not been tried. Nor have several windows in one program.'],
@@ -57,7 +57,7 @@ export default [
   code: [
     ['scrittoapp/desk.blood', 'fn Desk.turn(', 'All the timing is here: pauses, resting, reading.'],
     ['scrittoapp/reading.blood', 'fn Desk.read(', 'What each page needs from the database.'],
-    ['scrittoapp/presses.blood', 'fn Desk.hear(', 'What each click does. Start here when a button does the wrong thing.'],
+    ['scrittoapp/presses/presses.blood', 'fn Desk.hear(', 'What each click does. Start here when a button does the wrong thing.'],
   ],
 },
 {

@@ -181,7 +181,7 @@ fn dot(mut v: ui.View<Msg>, key: str, size: f32, color: ui.Color) { disc(mut v, 
 
 /// A colored square with round corners, or a round, and what is in its middle.
 @inline
-fn disc(mut v: ui.View<Msg>, key: str, size: f32, radius: f32, color: ui.Color, inside: |mut ui.View<Msg>| -> ()) {
+fn disc(mut v: ui.View<Msg>, key: str, size: f32, radius: f32, color: ui.Color, inside: (mut ui.View<Msg>) -> ()) {
     let style = v.style(ui.Style { bg: .Some(color), radius })
     v.row(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style }) { mut v => inside(mut v) }
 }
@@ -230,7 +230,7 @@ fn avatar(mut v: ui.View<Msg>, c: Palette, key: str, name: str, size: f32) {
 
 /// A stamp of `w` by `h` points, and what is in its middle.
 @inline
-fn printed(mut v: ui.View<Msg>, key: str, w: f32, h: f32, ink: ui.Color, seed: u64, inside: |mut ui.View<Msg>| -> ()) {
+fn printed(mut v: ui.View<Msg>, key: str, w: f32, h: f32, ink: ui.Color, seed: u64, inside: (mut ui.View<Msg>) -> ()) {
     v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center }) { mut v =>
         print_stamp(mut v, w, h, ink, seed)
         inside(mut v)
@@ -343,7 +343,7 @@ fn button(mut v: ui.View<Msg>, look: Look, key: str, label: str, parts: ButtonPa
 /// A card with round corners, whose border takes one point of its size on every side. `has_open_menu` lets a menu in it reach
 /// out of it, as cards cut off what does.
 @inline
-fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, has_open_menu: bool = false, inside: |mut ui.View<Msg>| -> ()) {
+fn card(mut v: ui.View<Msg>, look: Look, key: str, radius: f32, has_open_menu: bool = false, inside: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     let sheet = sheet_style(c, radius)
     let style = v.style(if has_open_menu { ui.Style { clip_children: false, ..sheet } } else { sheet })
@@ -361,7 +361,7 @@ fn sheet_style(c: Palette, radius: f32) -> ui.Style {
 
 /// The top bar of a card: its title, and what the card puts on the right.
 @inline
-fn card_title(mut v: ui.View<Msg>, look: Look, title: str, right: |mut ui.View<Msg>| -> ()) {
+fn card_title(mut v: ui.View<Msg>, look: Look, title: str, right: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     v.row("title", ui.Box { h: .Fixed { pt: 47.0 }, align: .Center, gap: 8.0, pad: ui.Insets { left: 16.0, right: 12.0, top: 0.0, bottom: 0.0 } }) { mut v =>
         let ink = if c.is_cutout { Ink { size: 19.0, color: c.foreground, face: HEADING } } else { Ink { size: 14.5, color: c.foreground, face: SEMIBOLD } }
@@ -382,7 +382,7 @@ fn row_line(mut v: ui.View<Msg>, c: Palette, key: str, left: f32 = 16.0) {
 
 /// The bar at the top of a page: its title and what is said next to it.
 @inline
-fn page_header(mut v: ui.View<Msg>, s: State, title: str, subtitle: str, right: |mut ui.View<Msg>| -> ()) {
+fn page_header(mut v: ui.View<Msg>, s: State, title: str, subtitle: str, right: (mut ui.View<Msg>) -> ()) {
     v.row("header", ui.Box { h: .Fixed { pt: 64.0 }, align: .Center, gap: 12.0, pad: ui.Insets { left: 32.0, right: 24.0, top: 0.0, bottom: 0.0 } }) { mut v =>
         back_arrow(mut v, s)
         let ink = Ink { size: 28.0, color: s.look.colors.foreground, face: HEADING }
@@ -399,7 +399,7 @@ fn page_header(mut v: ui.View<Msg>, s: State, title: str, subtitle: str, right: 
 }
 
 /// The bar of a page with many controls, which are below the title in a narrow window.
-fn page_header_with_tools(mut v: ui.View<Msg>, s: State, title: str, subtitle: str, tools: |mut ui.View<Msg>| -> ()) {
+fn page_header_with_tools(mut v: ui.View<Msg>, s: State, title: str, subtitle: str, tools: (mut ui.View<Msg>) -> ()) {
     if !is_narrow(v.width()) { return page_header(mut v, s, title, subtitle) { mut v => tools(mut v) } }
     page_header(mut v, s, title, subtitle) { mut _v => }
     v.row("tools", ui.Box { h: .Fixed { pt: 40.0 }, gap: 6.0, pad: ui.Insets.xy(24.0, 0.0) }) { mut v => tools(mut v) }

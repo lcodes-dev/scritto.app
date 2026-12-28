@@ -41,9 +41,9 @@ test "text breaks between words, and inside one that is too long" {
         let email = opened("<p>one two three four</p><p>abcdefghijklmnopqrstuvwxyz</p>")
         let page = Page.new(mut email, LETTER * 10.0, false)
         assert lines_on(page, email) == ["one two", "three four", "abcdefghij", "klmnopqrst", "uvwxyz"]
-        page = page.resize(mut email, LETTER * 18.0)
+        page = Page.new(mut email, LETTER * 18.0, false)
         assert lines_on(page, email) == ["one two three four", "abcdefghijklmnopqr", "stuvwxyz"]
-        page = page.resize(mut email, LETTER * 17.0)
+        page = Page.new(mut email, LETTER * 17.0, false)
         assert lines_on(page, email) == ["one two three", "four", "abcdefghijklmnopq", "rstuvwxyz"]
     }
 }
@@ -64,7 +64,7 @@ test "a table that asks for more than the page gets the page's width" {
         let email = opened("<table width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px\"><tr><td align=\"right\">end</td></tr></table>")
         let page = Page.new(mut email, 700.0, false)
         assert(near(page.draw(email, paper(false)).texts[0].x, 600.0 - 3.0 * LETTER))
-        page = page.resize(mut email, 300.0)
+        page = Page.new(mut email, 300.0, false)
         assert(near(page.draw(email, paper(false)).texts[0].x, 300.0 - 3.0 * LETTER))
     }
 }
@@ -74,9 +74,9 @@ test "rules for narrow windows apply when the page gets narrow" {
         let email = opened("<style>@media (max-width:500px){.wide{display:none}}</style><p>always</p><p class=\"wide\">only wide</p>")
         let page = Page.new(mut email, 600.0, false)
         assert lines_on(page, email) == ["always", "only wide"]
-        page = page.resize(mut email, 400.0)
+        page = Page.new(mut email, 400.0, false)
         assert lines_on(page, email) == ["always"]
-        page = page.resize(mut email, 600.0)
+        page = Page.new(mut email, 600.0, false)
         assert lines_on(page, email) == ["always", "only wide"]
     }
 }

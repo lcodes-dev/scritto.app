@@ -164,10 +164,8 @@ priv fn Component.moment(c: Component, name: str, here: Zone) -> Option<i64> nee
 
 /// The events in a calendar object. A repeating event changed on its own days comes with those days as separate events.
 fn Component.events(calendar: Component, here: Zone) -> Vec<EventFromServer> needs { std.sys.Fs } {
-    let changed_starts: Vec<i64> = []
-    for c in calendar.components { if c.name == "VEVENT" && c.moment("RECURRENCE-ID", here) is .Some(start) { changed_starts.push(start) } }
-    let events: Vec<EventFromServer> = []
-    for c in calendar.components { if c.name == "VEVENT" && c.event(changed_starts, here) is .Some(event) { events.push(event.clone()) } }
+    let changed_starts = [start for c in calendar.components if c.name == "VEVENT" && c.moment("RECURRENCE-ID", here) is .Some(start)]
+    let events = [event.clone() for c in calendar.components if c.name == "VEVENT" && c.event(changed_starts, here) is .Some(event)]
     events
 }
 

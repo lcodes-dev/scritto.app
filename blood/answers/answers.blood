@@ -53,8 +53,7 @@ pub fn base64(bytes: [u8]) -> str { std.enc.base64_str(bytes, .Standard) }
 
 /// The numbers of a list that Go wrote as `[1 2.5 3]`.
 pub fn numbers(list: str) -> Vec<f64> fails { std.Malformed } {
-    let found: Vec<f64> = []
-    for number in list[1..list.len() - 1].clone().split(" ") { found.push(std.num.parse_f64(number)?) }
+    let found = [std.num.parse_f64(number)? for number in list[1..list.len() - 1].clone().split(" ")]
     found
 }
 

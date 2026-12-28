@@ -175,7 +175,6 @@ export default [
   code: [
     ['emailpage/page.blood', 'fn laid_out(', 'The stages after cleaning, in one function.'],
     ['emailpage/clean.blood', 'fn clean(', 'What is taken out.'],
-    ['emailpage/page.blood', 'fn Page.resize(', 'Why a wider window is cheap.'],
     ['emailpage/package.blood', '^', 'The package that can do nothing.'],
   ],
   limits: ['A newsletter takes about 3 ms to lay out. It hasn\'t been compared with Apple Mail\'s WebKit, or with emails from a real mailbox.'],

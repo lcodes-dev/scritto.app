@@ -69,9 +69,7 @@ priv fn phrase_at(words: [str], at: u64, phrases: str) -> u64 {
     for phrase in phrases.split("|") {
         let parts = phrase.split(" ")
         if at + parts.len() > words.len() || parts.len() <= longest { continue }
-        let matches = true
-        for i in 0..parts.len() { if words[at + i] != parts[i] { matches = false; break } }
-        if matches { longest = parts.len() }
+        if words[at..at + parts.len()] == parts[..] { longest = parts.len() }
     }
     longest
 }

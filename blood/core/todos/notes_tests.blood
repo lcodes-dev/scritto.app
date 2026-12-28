@@ -12,7 +12,7 @@ fn sorted_document(node: std.json.Value) -> std.json.Value {
     let names: Vec<str> = [keys.get(i).clone() for i in 0..keys.len()]
     names.sort()
     let sorted = std.json.object()
-    for name in names { sorted.push(name, sorted_document(node.get(name) ?? std.json.Value.Null)) }
+    for name in names { sorted.push(name, sorted_document(node.get(name) ?? .Null)) }
     sorted.finish()
 }
 

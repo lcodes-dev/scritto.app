@@ -60,7 +60,7 @@ fn Written.edited(w: Written, edit: Edit) -> Msg { if w.is_note { .InNote(.Edit(
 
 /// A small button without a border. `hint` is also its name for screen readers.
 @inline
-fn small_button(mut v: ui.View<Msg>, look: Look, hint: str, width: f32, under: ui.Color, is_on: bool, move msg: Msg, inside: |mut ui.View<Msg>| -> ()) {
+fn small_button(mut v: ui.View<Msg>, look: Look, hint: str, width: f32, under: ui.Color, is_on: bool, move msg: Msg, inside: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     let base = row_style(under, c.hover, c.corner(6.0))
     let style = v.style(if is_on { ui.Style { bg: .Some(tint(under, c.selected)), hover_bg: .None, ..base } } else { base })

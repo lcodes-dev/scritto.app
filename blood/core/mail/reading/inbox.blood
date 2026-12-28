@@ -234,35 +234,11 @@ priv fn sender_names_of(db: native.Database, conversation: str) -> str needs { n
          WHERE conversation_id = ?1 AND mailbox != 'trash'
          GROUP BY name ORDER BY min(received_at)", [.Text(conversation.clone())])?
     if names.len() == 1 { return names[0].clone() }
-    let first_names: Vec<str> = []
-    for name in names { if mailmessage.words(name).get_cloned(0) is .Some(word) { first_names.push(word) } }
+    let first_names = [word for name in names if mailmessage.words(name).get_cloned(0) is .Some(word)]
     std.text.join(first_names, ", ")
 }
 
-/// The years and people the filter chips offer; the accounts are the sidebar's.
-@derive(std.Json)
-pub struct FilterChoices {
-    /// Newest first.
-    pub years: Vec<i64>
-    /// Those who match the typed name or address, with most mail first.
-    pub people: Vec<FilterPerson>
-}
-
-@derive(std.Json)
-@std.Json(rename_all: "camelCase")
-pub struct FilterPerson { pub name: str, pub email_address: str }
-
-const MOST_PEOPLE_TO_CHOOSE_FROM: i64 = 8
-
-fn read_filter_choices(db: native.Database, typed_person: str, now: Now) -> FilterChoices needs { native.Sqlite } fails { native.SqlError } {
-    let utc_offset = now.zone.rules.offset_at(now.unix).offset_secs.to_i64()
-    FilterChoices {
-        // Only years that have mail; a message without a usable date (1970) doesn't count.
-        years: db.all("SELECT DISTINCT CAST(strftime('%Y', received_at + ?1, 'unixepoch') AS INTEGER) AS year
-             FROM messages WHERE received_at > 0 AND mailbox NOT IN ('trash', 'spam') ORDER BY year DESC", [.Int(utc_offset)], { row => row.int(0) })?
-        people: find_people(db, typed_person, MOST_PEOPLE_TO_CHOOSE_FROM)?
-    }
-}
+struct FilterPerson { name: str, email_address: str }
 
 /// Senders whose name or address has the typed text, those with most mail first.
 fn find_people(db: native.Database, typed: str, most: i64) -> Vec<FilterPerson> needs { native.Sqlite } fails { native.SqlError } {
@@ -273,7 +249,6 @@ fn find_people(db: native.Database, typed: str, most: i64) -> Vec<FilterPerson> 
 
 /// Every typed word must appear, as a word or the start of one: "ann quot" finds "Anna" and "quote".
 fn full_text_search(typed: str) -> Option<str> {
-    let words: Vec<str> = []
-    for word in mailmessage.words(typed.replace("\"", "")) { words.push("\"$word\"*") }
+    let words = ["\"$word\"*" for word in mailmessage.words(typed.replace("\"", ""))]
     if words.is_empty() { .None } else { .Some(std.text.join(words, " ")) }
 }

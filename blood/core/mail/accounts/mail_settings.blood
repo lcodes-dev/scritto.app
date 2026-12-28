@@ -96,7 +96,7 @@ priv fn settings_from_srv(domain: str) -> Option<MailSettings> needs { DomainRec
 }
 
 /// The preferred server of a service, when Scritto can connect securely to its port.
-priv fn service_at(name: str, is_secure_on: |u16| -> bool) -> Option<DomainRecord> needs { DomainRecords } {
+priv fn service_at(name: str, is_secure_on: u16 -> bool) -> Option<DomainRecord> needs { DomainRecords } {
     for record in DomainRecords.look_up(name, .Srv) {
         if record.value != "" && record.port != 0 { return if is_secure_on(record.port) { .Some(record.clone()) } else { .None } }
     }
@@ -200,7 +200,7 @@ priv fn settings_of_servers(incoming: [AutoconfigServer], outgoing: [AutoconfigS
     MailSettings { imap_host: imap.host, imap_port: imap.port, smtp_host: smtp.host, smtp_port: smtp.port, sign_in_name }.when_complete()
 }
 
-priv fn first_server(servers: [AutoconfigServer], fits: |AutoconfigServer| -> bool) -> Option<AutoconfigServer> {
+priv fn first_server(servers: [AutoconfigServer], fits: AutoconfigServer -> bool) -> Option<AutoconfigServer> {
     for server in servers { if server.host != "" && fits(server) { return .Some(server.clone()) } }
     .None
 }

@@ -1,0 +1,74 @@
+/// What a press in the to-dos, or in an item of GitHub, Jira or Linear, does.
+namespace scrittoapp
+
+/// Changes the open to-do's day, reminder or list, with the text that is there now.
+fn Desk.change_todo(d: Desk, mut s: screens.State, change: (mut core.TodoChanges) -> ()) needs { Changing } fails { native.SqlError } {
+    let .Some(open) = s.todo.open else { return }
+    let changes = open.changes()
+    change(mut changes)
+    core.save_todo(d.profile.db, open.detail.todo_id, changes)?
+    s.show_todo(core.read_todo_detail(d.profile.db, open.detail.todo_id, d.now())?)
+    s.menu = .None
+}
+
+fn Desk.hear_todo(mut d: Desk, what: screens.TodoMsg, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    let db = d.profile.db
+    let now = d.now()
+    let open_id = if s.todo.open is .Some(open) { open.detail.todo_id.clone() } else { "" }
+    match what {
+        .Add => if s.todo.typed.value.trim() != "" {
+            let _ = core.add_todo(db, core.NewTodo { typed: s.todo.typed.value.clone(), list_id: s.todo.list_id.clone() }, now)?
+            s.todo.typed.set("")
+            s.todo.meaning = core.TypedTodo.default()
+        }
+        .AddList => if s.menu_text.value.trim() != "" {
+            let list = core.add_todo_list(db, s.menu_text.value, .None)?
+            s.menu_text.set("")
+            if open_id != "" { d.change_todo(mut s) { mut todo => todo.list_id = .Some(list.clone()) }? }
+        }
+        .RemoveList(list) => {
+            core.remove_todo_list(db, list)?
+            if s.todo.list_id == .Some(list.clone()) { s.todo.list_id = .None }
+        }
+        .SetDay(day) => d.change_todo(mut s) { mut todo => todo.due_on = .Some(day.clone()) }?
+        .SetReminder(at) => d.change_todo(mut s) { mut todo => todo.remind_at = .Some(at) }?
+        .SetPickedReminder => if s.todo.open is .Some(open) && open.reminder.day is .Some(day) {
+            let at = now.zone.moment(day, open.reminder.minutes * 60)
+            d.change_todo(mut s) { mut todo => todo.remind_at = .Some(at) }?
+        }
+        .ClearDates => d.change_todo(mut s) { mut todo =>
+            todo.due_on = .None
+            todo.remind_at = .None
+        }?
+        .SetList(list) => d.change_todo(mut s) { mut todo => todo.list_id = list.clone() }?
+        .BlockTime => { let _ = core.block_time_for_todo(db, open_id, now)? }
+        .SetStepDone { step_id, is_done } => core.set_step_done(db, step_id, is_done)?
+        .RemoveStep(step) => core.remove_step(db, step)?
+        .AddStep => if s.take_typed_step() is .Some(title) { core.add_step(db, open_id, title)? }
+        .UnlinkEmail => core.link_issue_to_email(db, open_id, .None)?
+        _ => {}
+    }
+}
+
+fn Desk.hear_work_item(mut d: Desk, what: screens.WorkItemMsg, item: core.WorkItem, mut s: screens.State) needs { Changing } fails { ui.desktop.Error } {
+    let todo_id = item.todo_id.clone()
+    let label = item.label.clone()
+    let .Some(open) = s.work_item else { return }
+    match what {
+        .TryAgain => d.errands.push(.ReadWorkItem(todo_id))
+        .OpenFile(file) => if file.attachment_id == "" { ui.desktop.open_url(file.address)? } else {
+            d.tell(mut s, "Downloading ${file.name}…")
+            d.errands.push(.OpenItemFile { connection_id: item.connection_id.clone(), file: file.clone() })
+        }
+        .SignIn => d.errands.push(.SignInToService { service: item.service.clone(), connection_id: item.connection_id.clone() })
+        .SendComment => if open.has_comment() {
+            d.errands.push(.Comment { todo_id, text: richtext.plain_text(open.comment.editor.paragraphs) })
+            s.clear_comment()
+        }
+        .CloseItem => d.errands.push(.CloseItem { todo_id, label })
+        .Merge => d.errands.push(.Merge { todo_id, label, method: open.method.clone(), deletes_branch: open.deletes_branch })
+        .Complete => d.errands.push(.Complete { todo_id, label, step_id: "", remembers_step: false })
+        .CompleteWithStep => d.errands.push(.Complete { todo_id, label, step_id: open.step_id.clone(), remembers_step: open.remembers_step })
+        _ => {}
+    }
+}

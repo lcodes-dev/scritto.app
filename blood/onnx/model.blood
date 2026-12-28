@@ -148,8 +148,7 @@ fn Model.note_last_uses(mut m: Model) {
     let i = m.steps.len()
     while i > 0 {
         i -= 1
-        let done: Vec<u64> = []
-        for input in m.steps[i].inputs { if m.values[input].len() == 0 && seen.insert(input) { done.push(input) } }
+        let done = [input for input in m.steps[i].inputs if m.values[input].len() == 0 && seen.insert(input)]
         for output in m.steps[i].outputs { if seen.insert(output) { done.push(output) } }
         m.steps[i].done_with = move done
     }

@@ -27,14 +27,8 @@ fn TodoPage.on(mut p: TodoPage, move msg: TodoMsg) {
         .ChooseList(id) => p.list_id = id.clone()
         .ToggleDone => p.shows_done = !p.shows_done
         .Close => p.open = .None
-        .InTitle(act) => if move std.mem.take(mut p.open) is .Some(open) {
-            open.title.hear(act.clone())
-            p.open = .Some(move open)
-        }
-        .InNotes(act) => if move std.mem.take(mut p.open) is .Some(open) {
-            open.notes.hear(act.clone())
-            p.open = .Some(move open)
-        }
+        .InTitle(act) => change_open(mut p.open) { mut open => open.title.hear(act) }
+        .InNotes(act) => change_open(mut p.open) { mut open => open.notes.hear(act) }
         _ => {}
     }
 }
@@ -77,9 +71,7 @@ fn ticked(todo_id: str, is_done: bool) -> Action { if is_done { .MarkTodoNotDone
 fn list_chip(mut v: ui.View<Msg>, look: Look, name: str, count: u64, is_chosen: bool, colour: str, move msg: Msg) {
     let c = look.colors
     if c.is_blood { return tab(mut v, c, "$name $count", is_chosen, move msg) }
-    let base = row_style(c.background, c.hover, c.corner(14.0))
-    let chosen = tint(c.background, c.selected)
-    let style = v.style(if is_chosen { ui.Style { bg: .Some(chosen), hover_bg: .Some(chosen), ..base } } else { base })
+    let style = choice_style(mut v, c, c.background, 14.0, is_chosen)
     v.row("list $name", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 6.0, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
         if colour != "" { dot(mut v, "dot", 8.0, color_from(colour)) }
         words(mut v, "name", name, Ink { size: 12.5, color: c.foreground, face: if is_chosen { SEMIBOLD } else { REGULAR } })

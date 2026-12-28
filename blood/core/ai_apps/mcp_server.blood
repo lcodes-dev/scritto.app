@@ -99,7 +99,7 @@ priv fn answer_ai_app(move socket: std.os.Fd, profile: Profile) needs { McpServi
     let body = c.read_exactly((digits(request.header("content-length")) ?? 0).to_u64())?
     let message = std.json.Value.parse_bytes(body) ?? .Null
     let answer = answer_mcp_message(profile, message, request.header("mcp-session-id"), profile.now()) ?? {
-        write_local_answer(mut c, if message is .Object { .. } { "202 Accepted" } else { "400 Bad Request" }, [], "")?
+        write_local_answer(mut c, if message is .Object { "202 Accepted" } else { "400 Bad Request" }, [], "")?
         return ()
     }
     let headers: Vec<(str, str)> = [("Content-Type", "application/json")]

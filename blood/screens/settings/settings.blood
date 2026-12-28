@@ -94,32 +94,26 @@ fn State.show_colors(mut s: State, c: Palette) {
     s.look.colors = c
     recolor(mut s.writing.text, c, c.card)
     recolor(mut s.open_note.text, c, c.control, true)
-    if move std.mem.take(mut s.todo.open) is .Some(todo) {
+    change_open(mut s.todo.open) { mut todo =>
         recolor(mut todo.title, c, c.control)
         recolor(mut todo.notes, c, c.control)
-        s.todo.open = .Some(move todo)
     }
-    if move std.mem.take(mut s.calendar.open) is .Some(event) {
+    change_open(mut s.calendar.open) { mut event =>
         recolor(mut event.title, c, c.card)
         recolor(mut event.notes, c, c.card)
-        s.calendar.open = .Some(move event)
     }
     for form in mut s.settings.addresses { recolor(mut form.signature, c, c.background) }
     // Emails are laid out again before the next frame.
-    if move std.mem.take(mut s.conversation) is .Some(open) {
-        s.closed_emails.append_move(std.mem.take(mut open.emails.list))
-        s.conversation = .Some(move open)
-    }
-    if move std.mem.take(mut s.work_item) is .Some(item) {
+    change_open(mut s.conversation) { mut open => s.closed_emails.append_move(std.mem.take(mut open.emails.list)) }
+    change_open(mut s.work_item) { mut item =>
         recolor(mut item.comment, c, c.card)
         s.closed_emails.append_move(std.mem.take(mut item.texts.list))
-        s.work_item = .Some(move item)
     }
 }
 
 /// A page behind Settings: its title, and what it holds in the middle.
 @inline
-fn settings_page(mut v: ui.View<Msg>, s: State, title: str, inside: |mut ui.View<Msg>| -> ()) {
+fn settings_page(mut v: ui.View<Msg>, s: State, title: str, inside: (mut ui.View<Msg>) -> ()) {
     v.col("settings", ui.Box { h: .Fill }) { mut v =>
         page_header(mut v, s, title, "") { mut _v => }
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v => column(mut v, "middle", 24.0, 40.0) { mut v => inside(mut v) } }
@@ -136,7 +130,7 @@ fn page_intro(mut v: ui.View<Msg>, c: Palette, text: str) {
 
 /// A row of a card in Settings. A line goes above all but the first.
 @inline
-fn setting_row(mut v: ui.View<Msg>, c: Palette, key: str, is_first: bool, inside: |mut ui.View<Msg>| -> ()) {
+fn setting_row(mut v: ui.View<Msg>, c: Palette, key: str, is_first: bool, inside: (mut ui.View<Msg>) -> ()) {
     if !is_first { line(mut v, "line above $key", c.border) }
     v.row(key, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v => inside(mut v) }
 }
@@ -157,7 +151,7 @@ fn switch_row(mut v: ui.View<Msg>, c: Palette, choice: core.SettingSwitch, is_fi
 
 /// A row that a press opens something with. `badge` is in front of its name and `summary` at its end.
 @inline
-fn choice_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, summary: str, is_first: bool, move msg: Msg, badge: |mut ui.View<Msg>| -> ()) {
+fn choice_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, summary: str, is_first: bool, move msg: Msg, badge: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     if !is_first { line(mut v, "line above $name", c.border) }
     let style = v.style(row_style(c.card, c.hover, 0.0))

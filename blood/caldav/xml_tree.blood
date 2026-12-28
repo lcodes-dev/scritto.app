@@ -24,7 +24,7 @@ fn Element.read(text: str) -> Element fails { Error } {
     scanner.finish()
     let open: Vec<Element> = [Element { namespace_: "", name: "" }]
     loop {
-        let step = scanner.next() ?? fail Error.Unreadable
+        let step = scanner.next() ?? fail .Unreadable
         let token = match step {
             .Token { token } => token
             .NeedMore | .Eof => break
@@ -32,7 +32,7 @@ fn Element.read(text: str) -> Element fails { Error } {
         let buffer = scanner.buffer()
         match token.kind {
             .StartTag => {
-                if open.len() > DEEPEST { fail Error.Unreadable }
+                if open.len() > DEEPEST { fail .Unreadable }
                 open.push(Element.of_tag(token, buffer, open[open.len() - 1].prefixes))
             }
             .EmptyTag => {
@@ -40,8 +40,8 @@ fn Element.read(text: str) -> Element fails { Error } {
                 open[open.len() - 1].children.push(element)
             }
             .EndTag => {
-                let element = open.pop() ?? fail Error.Unreadable
-                if open.len() == 0 || element.tag != std.text.from_utf8_lossy(token.qualified(buffer)) { fail Error.Unreadable }
+                let element = open.pop() ?? fail .Unreadable
+                if open.len() == 0 || element.tag != std.text.from_utf8_lossy(token.qualified(buffer)) { fail .Unreadable }
                 open[open.len() - 1].children.push(element)
             }
             .Text => add_text(mut open[open.len() - 1], xml.decode(token.content(buffer)))
@@ -49,8 +49,8 @@ fn Element.read(text: str) -> Element fails { Error } {
             .Comment | .Pi | .Declaration => ()
         }
     }
-    if open.len() != 1 { fail Error.Unreadable }
-    open.remove(0) ?? fail Error.Unreadable
+    if open.len() != 1 { fail .Unreadable }
+    open.remove(0) ?? fail .Unreadable
 }
 
 priv fn add_text(mut element: Element, text: str) {

@@ -60,11 +60,11 @@ priv const MOST_REDIRECTS: u64 = 5
 pub fn find_calendar_home(start: str, sign_in: SignIn) -> str needs { WebDav } fails { Error } {
     let _ = web_address(start)?
     let principal = try { find_address(start, sign_in, DAV, "current-user-principal")? } catch {
-        Error.SignInRefused => fail Error.SignInRefused
+        Error.SignInRefused => fail .SignInRefused
         // Google answers at its start address without naming a principal: that address is the principal.
         _ => find_address(resolved(start, "/.well-known/caldav")?, sign_in, DAV, "current-user-principal") ?? start.clone()
     }
-    find_address(principal, sign_in, CALDAV, "calendar-home-set") ?? fail Error.NoCalendars
+    find_address(principal, sign_in, CALDAV, "calendar-home-set") ?? fail .NoCalendars
 }
 
 /// Asks for one property holding an address, such as the principal, and gives that address.
@@ -77,7 +77,7 @@ priv fn find_address(address: str, sign_in: SignIn, namespace_: str, property: s
         let found = properties.child(namespace_, property) ?? { continue }
         if found.child_text(DAV, "href") is .Some(href) { return resolved(answered_at, href)? }
     }
-    fail Error.NoCalendars
+    fail .NoCalendars
 }
 
 /// The calendars of events kept at the calendar home.
@@ -183,8 +183,8 @@ priv fn send_change(method: str, address: str, sign_in: SignIn, move headers: Ve
 }
 
 priv fn Answer.check_accepted(answer: Answer) fails { Error } {
-    if answer.status == 401 { fail Error.SignInRefused }
-    if answer.status >= 400 { fail Error.Refused { status: "${answer.status_text}${reason_in(answer.body)}" } }
+    if answer.status == 401 { fail .SignInRefused }
+    if answer.status >= 400 { fail .Refused { status: "${answer.status_text}${reason_in(answer.body)}" } }
 }
 
 /// Google's message in an error, as ": message", or "".
@@ -202,7 +202,7 @@ pub fn new_event_address(calendar: str, uid: str) -> str fails { Error } {
         if c >= 0x80 && c < 0xC0 { continue }
         file.push(if std.text.is_ascii_digit(c) || std.text.is_ascii_alpha(c) || c == '-' || c == '_' || c == '.' { std.text.from_utf8_lossy([c]) } else { "-" })
     }
-    let folder = std.url.parse(calendar) ?? fail Error.NotAnAddress { address: calendar.clone() }
+    let folder = std.url.parse(calendar) ?? fail .NotAnAddress { address: calendar.clone() }
     resolved(calendar, "${folder.path}${if folder.path.ends_with("/") { "" } else { "/" }}$file.ics")?
 }
 
@@ -223,7 +223,7 @@ priv fn ask(method: str, address: str, sign_in: SignIn, body: str, depth: str) -
         answer.check_accepted()?
         return (at, Element.read(answer.body)?)
     }
-    fail Error.TooManyRedirects { address: at }
+    fail .TooManyRedirects { address: at }
 }
 
 priv fn SignIn.authorization(sign_in: SignIn) -> str {
@@ -234,7 +234,7 @@ priv fn SignIn.authorization(sign_in: SignIn) -> str {
 }
 
 priv fn resolved(base: str, reference: str) -> str fails { Error } {
-    let url = std.url.resolve(base, std.text.trim(reference)) ?? fail Error.NotAnAddress { address: reference.clone() }
+    let url = std.url.resolve(base, std.text.trim(reference)) ?? fail .NotAnAddress { address: reference.clone() }
     url.href()
 }
 

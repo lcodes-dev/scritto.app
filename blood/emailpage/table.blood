@@ -311,8 +311,7 @@ fn Content.want_grid(mut c: Content, t: html.Tree, number: u32) -> (f32, f32) ne
     let between = spacing(s).0
     if widest_span > 1 {
         // Cells over several columns, the narrow ones first.
-        let order: Vec<u32> = []
-        for i in 0..g.cells.len() { if g.cells[i].columns > 1 { order.push(i.to_u32()) } }
+        let order = [i.to_u32() for i in 0..g.cells.len() if g.cells[i].columns > 1]
         order.sort_by { a, b => g.cells[a.to_u64()].columns.cmp(g.cells[b.to_u64()].columns) }
         for i in order {
             let cell = i.to_u64()
@@ -352,7 +351,7 @@ fn Content.want_grid(mut c: Content, t: html.Tree, number: u32) -> (f32, f32) ne
     let narrowest = around
     for column in columns { narrowest += column.least }
     // The page's own limit lets a table with a stated width get narrower when there is no room for it.
-    if s.width is .Px { .. } && s.max_width is .Percent { .. } { least = narrowest }
+    if s.width is .Px && s.max_width is .Percent { least = narrowest }
     if s.max_width is .Px { v } {
         least = std.num.max(std.num.min(least, v + extra), narrowest)
         most = std.num.max(std.num.min(most, v + extra), narrowest)
@@ -511,7 +510,7 @@ fn Content.table_width(mut c: Content, t: html.Tree, number: u32, whole: f32, ma
     if !(s.max_width is .Auto) { width = std.num.min(width, points(s.max_width, whole) + extra) }
     if s.min_width is .Px { v } { width = std.num.max(width, v + extra) }
     // The Go app cuts off tables wider than the page. Here they get as narrow as what is in them lets them.
-    if s.width is .Px { .. } { width = std.num.min(width, room) }
+    if s.width is .Px { width = std.num.min(width, room) }
     std.num.max(width, want.0)
 }
 

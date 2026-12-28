@@ -1,0 +1,161 @@
+/// The state of the window, and what can happen in it.
+namespace screens
+
+@derive(Copy, Eq, Show)
+pub enum Page {
+    Today, NewSenders, Inbox, Later, Todo, Calendar, Notes, Connections, ClaudeCodeAndCodex, AddAccount, SenderAddresses, Rules
+    BlockedSenders, Settings, Licence, ArchivedAccount
+    /// A window of its own, in which an email is written.
+    Composer
+}
+
+/// A change to the person's mail, to-dos or calendar, which the core makes.
+@derive(Eq)
+pub enum Action {
+    BlockSender(str), BlockDomain(str), AllowSender(str), MoveToInbox(str), MoveToSpam(str), NotSpam(str), MoveToTrash(str), MarkBundleAsRead(str)
+    StopFollowingUp(str), ArchiveConversation(str), ArchiveBundle(str), MarkTodoDone(str), DeleteTodo(str)
+    MoveToTomorrow(str), RemindInAnHour(str), AddInvitation(str), DeleteNote(str), MarkTodoNotDone(str), DeleteEvent(str)
+    AlwaysArchive(str), FindMoreMail, AddTyped { typed: str, kind: CaptureKind, opens: bool }, AddEventInTheNextHour
+}
+
+/// What the program does outside of the window. `give_files` takes the files it finds.
+@derive(Eq)
+pub enum Ask { OpenLink(str), Pick(FilePlace), Take { paths: Vec<str>, place: FilePlace }, Attach { name: str, data: Vec<u8> } }
+
+/// Where files go in the email being written: pictures in its text and others attached to it, or all attached.
+@derive(Copy, Eq, Show)
+pub enum FilePlace { Text, Attachments }
+
+/// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
+@derive(Copy, Eq)
+pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject, Place, Form(u8), Password, AddressName(u8), NewAddress(u8), Palette }
+
+/// The menus, of which one can be open.
+@derive(Copy, Eq)
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, Account(u64), Connection(u64), RuleField, RuleAction }
+
+pub enum Msg {
+    GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
+    OpenLaterMenu(str), OpenPalette, InPalette(PaletteMsg), WriteEmail, Reply(str), Join(str), CheckForNewMail, CheckForNewMailHere, GoBack, GoToPreviousPlace, FindInConversation, Act(Action), Undo, DismissToast
+    Typed(FieldName, ui.FieldChange), OpenMenu(Menu), CloseMenu, Export(str)
+    ToggleUnread, ToggleDone, ToggleSpam
+    /// For the search field that shows: the open conversation's, or else the page's.
+    Search(SearchMsg)
+    InConversation(ConversationMsg)
+    InTodo(TodoMsg)
+    InWorkItem(WorkItemMsg)
+    InCalendar(CalendarMsg), OpenDialog(Dialog)
+    InSettings(SettingsMsg), AddAccount(AccountMsg), UseLicenceKey
+    /// A day or a time in a calendar.
+    Pick(Picker, PickMsg)
+    OpenAddress(str)
+    StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
+    InEmail(TextMsg), Write(WriteMsg)
+    /// The email of a composer goes on in the reply box of its conversation.
+    BackToReply { draft_id: str, conversation_id: str }
+    /// Opens the reply box, and gives its text the keyboard.
+    OpenReply, CloseReply
+}
+
+pub struct State {
+    pub look: Look
+    pub page: Page = .Today
+    places: Vec<PlaceChange> = []
+    pub menu: Menu = .None
+    pub licence: core.LicenceScreen
+    pub sidebar: core.SidebarScreen
+    pub today: core.TodayScreen
+    pub senders_decided: u64 = 0
+    pub inbox: core.InboxScreen
+    pub filters: core.InboxFilters
+    pub archived_account: Option<str> = .None
+    pub filter: SearchField
+    pub hint: Hint = Hint {}
+    blood: BloodInk = BloodInk {}
+    pub toast: Option<core.ActionResult> = .None
+    /// Until when it shows. 0 when it is new.
+    pub toast_until: u64 = 0
+    pub palette: CommandPalette
+    pub today_date: std.time.Date
+    /// The text of the open menu's field.
+    pub menu_text: ui.TextField = ui.TextField {}
+    /// The conversation that shows over the page.
+    pub conversation: Option<Conversation> = .None
+    pub todo: TodoPage
+    /// The GitHub, Jira or Linear item that shows over the page.
+    pub work_item: Option<WorkItemPage> = .None
+    pub calendar: CalendarPage
+    pub settings: SettingsPages
+    pub new_account: NewAccount = NewAccount {}
+    pub is_checking_licence: bool = false
+    /// Whether the computer has its dark look on, which "Match system" follows.
+    pub is_dark_outside: bool = false
+    pub dialog: Dialog = .None
+    pub form: Form = Form {}
+    pub notes: core.NotesScreen
+    pub note_filter: ui.TextField = ui.TextField {}
+    pub open_note: OpenNote
+    /// The email in the composer, or the reply under the open conversation.
+    pub writing: Writing
+    /// Whether files are dragged over the email being written.
+    pub drag: DraggedFiles = .None
+    /// Whether the reply box is open.
+    pub is_replying: bool = false
+    pub drafting: DraftingReply = DraftingReply {}
+    pub asks: Vec<Ask> = []
+    /// What is written in the things that are open, against what was saved of it.
+    pub edits: Edits = Edits {}
+    /// What the person did since the last turn, for the core. The window has already answered it.
+    pub heard: Vec<Msg> = []
+    /// Whether the text of something open changed since the last turn.
+    pub has_new_text: bool = false
+    /// The emails being written that the person threw away since the last turn.
+    pub discarded: Vec<str> = []
+    /// Emails whose window was closed before they were sent, which the sidebar keeps.
+    pub set_aside: Vec<SetAside> = []
+    /// Emails to open in windows of their own.
+    pub to_open: Vec<EmailToOpen> = []
+    /// Whether the composer or the reply box has just opened, and gets the keyboard once it is drawn.
+    pub keyboard: Keyboard = .IsGiven
+    /// Why this window, a composer, has to close.
+    pub closing: Closing = .No
+    /// What a composer leaves to the main window.
+    pub for_main_window: Vec<Msg> = []
+    /// Whether another app or a notification asked for something in the window, which should come forward.
+    pub comes_forward: bool = false
+    /// Whether the end of the list of mail shows, while there is more to read.
+    pub wants_more_rows: bool = false
+    /// Emails that don't show any more, whose pictures are to be released.
+    closed_emails: Vec<OpenEmail> = []
+}
+
+/// Whether the trial has ended or the first account is still missing: one of the first screens then takes the whole window.
+fn State.is_first_screen(s: State) -> bool { !s.licence.is_licensed || s.sidebar.accounts.is_empty() }
+
+fn State.close_note(mut s: State) { s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default()) }
+
+/// Goes back to the list that the conversation or the work item was opened from. A menu that was open in it closes too.
+pub fn State.close_open_item(mut s: State) {
+    if move std.mem.take(mut s.conversation) is .Some(open) {
+        let Conversation { emails, .. } = move open
+        s.closed_emails.append_move(move emails.list)
+    }
+    if move std.mem.take(mut s.work_item) is .Some(open) {
+        let WorkItemPage { texts, .. } = move open
+        s.closed_emails.append_move(move texts.list)
+    }
+    s.is_replying = false
+    s.menu = .None
+}
+
+/// Shows a page from its start.
+pub fn State.go_to(mut s: State, page: Page) {
+    s.page = page
+    s.filters.account_id = .None
+    s.filters.bundle = .None
+    s.form = Form {}
+    s.new_account = NewAccount {}
+    s.settings.token_for = ""
+    if page == .SenderAddresses { s.settings.open_addresses(s.look.colors) }
+    s.close_open_item()
+}

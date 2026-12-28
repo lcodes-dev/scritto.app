@@ -7,7 +7,7 @@ when each picture in `reference/go-app/` was taken; without it the app opens a p
 
 A page draws `State` and changes it, and never touches the database. Between two frames `scrittoapp` does the rest:
 
-- `State.heard` holds what the person did. `Desk.hear` in `presses.blood` saves it with `core`.
+- `State.heard` holds what the person did. `Desk.hear` in `scrittoapp/presses` saves it with `core`.
 - What is typed in something open is saved after a pause of 0.6 seconds, or at once when it closes: `State.edited` says what is
   open, and `Desk.save_edits` saves what changed.
 - After a change, by the person or the background loops, `Desk.read` in `reading.blood` reads the page again.
@@ -15,7 +15,7 @@ A page draws `State` and changes it, and never touches the database. Between two
 - What takes long (signing in, services, remote pictures) is an `Errand`, done by one of four tasks. Its `Answer` comes back to
   `answers.blood`.
 
-To add something: a message in `screens`, an arm in `presses.blood` and, when it takes long, an errand.
+To add something: a message in `screens`, an arm in `scrittoapp/presses` and, when it takes long, an errand.
 
 ## Try it on a made-up mailbox
 

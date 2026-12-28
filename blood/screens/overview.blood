@@ -84,7 +84,7 @@ fn overview_side(mut v: ui.View<Msg>, s: State) {
 }
 
 /// A section of this page: a card with its title in it, or a frame in the Git theme.
-fn panel(mut v: ui.View<Msg>, look: Look, key: str, top: FrameTitle, right: |mut ui.View<Msg>| -> (), inside: |mut ui.View<Msg>| -> ()) {
+fn panel(mut v: ui.View<Msg>, look: Look, key: str, top: FrameTitle, right: (mut ui.View<Msg>) -> (), inside: (mut ui.View<Msg>) -> ()) {
     if look.colors.is_git { return framed(mut v, look, key, top, { mut v => right(mut v) }) { mut v => inside(mut v) } }
     card(mut v, look, key, CARD_RADIUS) { mut v =>
         card_title(mut v, look, top.title) { mut v => right(mut v) }
@@ -187,7 +187,7 @@ struct UpNextRow {
 }
 
 /// A row of Up next. Its buttons show while the pointer is over it, in place of its time.
-fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead: |mut ui.View<Msg>| -> (), actions: |mut ui.View<Msg>| -> ()) {
+fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead: (mut ui.View<Msg>) -> (), actions: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     let style = v.style(row_style(c.card, c.hover, 0.0))
     let beside = if c.is_git { GRAPH_WIDTH } else { 0.0 }

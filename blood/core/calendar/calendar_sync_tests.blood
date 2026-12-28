@@ -128,7 +128,7 @@ bundle CalendarComputer = { std.sys.Host, native.Sqlite, native.Iconv, openssl.L
 
 /// Runs a check on a database whose calendar account has a call and a gym event today.
 @inline
-priv fn with_calendars(check: |Calendars| -> () from { check } fails E)
+priv fn with_calendars(check: Calendars -> () from { check } fails E)
     needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, CalendarServer, std.sys.Fs } fails { E, native.SqlError, Problem, NotFound }
 {
     let db = new_test_database()?

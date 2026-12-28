@@ -6,13 +6,13 @@ const OPEN_CARD_REACH: f32 = 8.0
 
 /// What is as wide as the list, and not as wide as the open item.
 @inline
-fn beside_open_card(mut v: ui.View<Msg>, key: str, inside: |mut ui.View<Msg>| -> ()) {
+fn beside_open_card(mut v: ui.View<Msg>, key: str, inside: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { pad: ui.Insets.xy(OPEN_CARD_REACH, 0.0) }) { mut v => inside(mut v) }
 }
 
 /// The scrolling column of a page with one list, in which an item opens in place. `inside` also gets the pane's id.
 @inline
-fn list_column(mut v: ui.View<Msg>, inside: |mut ui.View<Msg>, ui.Id| -> ()) {
+fn list_column(mut v: ui.View<Msg>, inside: (mut ui.View<Msg>, ui.Id) -> ()) {
     v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
         let pane = v.scope_id()
         let width = column_width(mut v) + 2.0 * OPEN_CARD_REACH
@@ -22,7 +22,7 @@ fn list_column(mut v: ui.View<Msg>, inside: |mut ui.View<Msg>, ui.Id| -> ()) {
 
 /// The wide field above a list, with what `after` puts on its right.
 @inline
-fn wide_field(mut v: ui.View<Msg>, look: Look, icon_name: str, icon_size: f32, hint: str, typed: ui.TextField, name: FieldName, move enter: Msg, after: |mut ui.View<Msg>| -> ()) {
+fn wide_field(mut v: ui.View<Msg>, look: Look, icon_name: str, icon_size: f32, hint: str, typed: ui.TextField, name: FieldName, move enter: Msg, after: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     let style = bordered(mut v, c.muted, c.border, c.corner(CARD_RADIUS))
     v.row("field", ui.Box { h: .Fixed { pt: 44.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(17.0, 0.0), style }) { mut v =>
@@ -46,7 +46,7 @@ fn counted_title(mut v: ui.View<Msg>, c: Palette, title: str, count: u64, color:
 
 /// Rows `from` to `to` of a group on one card. `is_quiet` makes them step back while an item is open.
 @inline
-fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_quiet: bool, row: |mut ui.View<Msg>, u64| -> ()) {
+fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_quiet: bool, row: (mut ui.View<Msg>, u64) -> ()) {
     if from >= to { return }
     let style = v.style(ui.Style {
         opacity: if is_quiet { faded_opacity(c, 0.6) } else { 1.0 }, group_opacity: is_quiet, ..sheet_style(c, LIST_RADIUS)
@@ -64,7 +64,7 @@ fn rows_card(mut v: ui.View<Msg>, c: Palette, key: str, from: u64, to: u64, is_q
 
 /// The card of the open item.
 @inline
-fn open_card(mut v: ui.View<Msg>, c: Palette, key: str, pad: ui.Insets, gap: f32, inside: |mut ui.View<Msg>| -> ()) {
+fn open_card(mut v: ui.View<Msg>, c: Palette, key: str, pad: ui.Insets, gap: f32, inside: (mut ui.View<Msg>) -> ()) {
     let shadow = ui.Style { bg: .Some(c.control), radius: c.corner(CARD_RADIUS), shadow_blur: 10.0, shadow_dy: 2.0, shadow_alpha: 0.05 }
     let style = v.style(if c.is_cutout { shadow } else { ui.Style { border: .Some(c.input), border_w: 1.0, ..shadow } })
     v.col(key, ui.Box { gap, pad, style }) { mut v =>

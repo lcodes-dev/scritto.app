@@ -54,7 +54,7 @@ fn dialog_title(mut v: ui.View<Msg>, c: Palette, title: str) {
 
 /// The buttons at the bottom of a dialog or a form.
 @inline
-fn answers(mut v: ui.View<Msg>, top: f32, buttons: |mut ui.View<Msg>| -> ()) {
+fn answers(mut v: ui.View<Msg>, top: f32, buttons: (mut ui.View<Msg>) -> ()) {
     v.row("answers", ui.Box { gap: 8.0, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, right: 0.0, top, bottom: 0.0 } }) { mut v => buttons(mut v) }
 }
 

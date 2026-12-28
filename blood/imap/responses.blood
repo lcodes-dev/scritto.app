@@ -121,8 +121,8 @@ priv fn read_value(mut c: connection.Connection, depth: u64) -> Value needs { co
         '{' => {
             let line = read_rest(mut c)?
             // "{12}", or "{12+}".
-            let end = line.find("}") ?? { fail Error.Unreadable }
-            let size = std.num.parse_u64(std.text.trim_matches(line[1..end].clone(), "+")) ?? { fail Error.Unreadable }
+            let end = line.find("}") ?? { fail .Unreadable }
+            let size = std.num.parse_u64(std.text.trim_matches(line[1..end].clone(), "+")) ?? { fail .Unreadable }
             if size > LONGEST_LITERAL { fail .Unreadable }
             .Text { bytes: c.read_exactly(size)? }
         }

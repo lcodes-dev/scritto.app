@@ -115,7 +115,7 @@ priv fn Client.wait_to_continue(mut client: Client, tag: str) needs { connection
     while true {
         let r = read_response(mut client.c)?
         if r.tag == "+" { return }
-        if r.tag == tag { fail Error.Refused { status: r.kind, text: r.text } }
+        if r.tag == tag { fail .Refused { status: r.kind, text: r.text } }
     }
 }
 
@@ -126,7 +126,7 @@ priv fn Client.read_until(mut client: Client, tag: str) -> Vec<Response> needs {
         let r = read_response(mut client.c)?
         if r.tag == tag {
             if r.kind == "OK" { break }
-            fail Error.Refused { status: r.kind, text: r.text }
+            fail .Refused { status: r.kind, text: r.text }
         }
         if r.tag == "*" && r.kind == "CAPABILITY" { client.capabilities = .None }
         untagged.push(r)
@@ -160,7 +160,7 @@ pub fn Client.sign_in_with_access_token(mut client: Client, email_address: str, 
         while r.tag == "*" { r = read_response(mut client.c)? }
         if r.tag != "+" {
             if r.kind == "OK" { return }
-            fail Error.Refused { status: r.kind, text: r.text }
+            fail .Refused { status: r.kind, text: r.text }
         }
         // A second challenge explains a refusal. An empty answer ends the exchange.
         answer = ""

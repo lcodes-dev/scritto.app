@@ -6,7 +6,7 @@ priv enum Kept { Nothing, Open { c: connection.Connection }, Failed { why: conne
 /// The TLS that `http.HttpStream` asks for, for one stream.
 priv layer TlsOverOpenSsl(authorities: openssl.Trust): http.Tls needs { connection.Traffic } {
     let cap: http.TlsMintCap = http.TlsIssuer.next()
-    let kept: std.sync.Mutex<Kept> = std.sync.Mutex.new(Kept.Nothing)
+    let kept: std.sync.Mutex<Kept> = std.sync.Mutex.new(.Nothing)
     defer end(move kept)
 
     fn connect_start(fd_raw_or_token: u64, config: http.TlsConnectConfig) -> http.TlsStream fails { http.ClientError } {
@@ -19,7 +19,7 @@ priv layer TlsOverOpenSsl(authorities: openssl.Trust): http.Tls needs { connecti
         http.TlsStream.mint(cap, 0, 0)
     }
     fn handshake_within(_s: http.TlsStream, timeout_ns: Option<u64>) -> Option<http.TlsAlpn> fails { http.ClientError } {
-        kept.with { mut k => within(mut k, timeout_ns) { mut c => try { c.shake_hands()?; http.TlsAlpn.Http11 } }? }
+        kept.with { mut k => within(mut k, timeout_ns) { mut c => try { c.shake_hands()?; .Http11 } }? }
     }
     fn read_within(_s: http.TlsStream, max_bytes: u64, timeout_ns: Option<u64>) -> Option<Vec<u8>> fails { http.ClientError } {
         kept.with { mut k => within(mut k, timeout_ns) { mut c => try c.read_some(max_bytes) }? }
@@ -29,7 +29,7 @@ priv layer TlsOverOpenSsl(authorities: openssl.Trust): http.Tls needs { connecti
     }
     fn close(move s: http.TlsStream) {
         let _ = http.TlsStream.unpack(cap, move s)
-        close_connection(kept.with { mut k => std.mem.replace(mut k, Kept.Nothing) })
+        close_connection(kept.with { mut k => std.mem.replace(mut k, .Nothing) })
     }
     // `HttpStream.open` doesn't ask for these.
     fn connect(_fd_raw_or_token: u64, _config: http.TlsConnectConfig) -> http.TlsOpened fails { http.ClientError } { fail failure(.Disabled, "use connect_start") }
@@ -47,7 +47,7 @@ priv fn started(move socket: std.os.Fd, host: str, authorities: openssl.Trust) -
 }
 
 /// What `work` gives, or None when the time is over; the connection then still works.
-priv fn within<T>(mut kept: Kept, time_limit: Option<u64>, work: |mut connection.Connection| -> Result<T, connection.Error>) -> Option<T>
+priv fn within<T>(mut kept: Kept, time_limit: Option<u64>, work: (mut connection.Connection) -> Result<T, connection.Error>) -> Option<T>
     needs { std.sys.Clock } fails { http.ClientError }
 {
     match move kept {

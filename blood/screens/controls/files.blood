@@ -41,7 +41,7 @@ fn attachment_cards(mut v: ui.View<Msg>, look: Look, message: core.ShownMessage,
 }
 
 /// Files by their names, each with what a press on it does. `all` is what "Download all" after them does, if it is there.
-fn file_cards(mut v: ui.View<Msg>, look: Look, names: [str], hints: [str], room: f32, all: Option<Msg>, on_press: |u64| -> Msg) {
+fn file_cards(mut v: ui.View<Msg>, look: Look, names: [str], hints: [str], room: f32, all: Option<Msg>, on_press: u64 -> Msg) {
     let c = look.colors
     let ink = Ink { size: 12.5, color: c.foreground, face: MEDIUM }
     let extensions = [extension_of(name).upper() for name in names]

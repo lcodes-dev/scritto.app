@@ -3,7 +3,7 @@ namespace core
 
 /// Runs a check with an account that synced once, and its two servers.
 @inline
-fn with_servers(password: str, check: |TestMail, fakeservers.MailServer, fakeservers.SmtpServer| -> () from { check } fails E) needs { AccountLoop, std.sys.Env } fails { E, native.SqlError, Problem, std.sys.IoError } {
+fn with_servers(password: str, check: (TestMail, fakeservers.MailServer, fakeservers.SmtpServer) -> () from { check } fails E) needs { AccountLoop, std.sys.Env } fails { E, native.SqlError, Problem, std.sys.IoError } {
     let mail_server = fakeservers.MailServer.start(false)?
     defer mail_server.close()
     let smtp_server = fakeservers.SmtpServer.start()?

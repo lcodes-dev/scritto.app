@@ -86,8 +86,7 @@ priv fn hex_digit(c: u8) -> Option<u32> {
 /// The colour of the digits after a "#".
 fn hex_color(digits: str) -> Option<Color> {
     let bytes: [u8] = digits
-    let values: Vec<u32> = []
-    for c in bytes { values.push(hex_digit(c)?) }
+    let values = [hex_digit(c)? for c in bytes]
     let n = values.len()
     if n == 3 || n == 4 {
         let a: u32 = if n == 4 { values[3] * 17 } else { 255 }

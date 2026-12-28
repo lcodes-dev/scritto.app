@@ -1,0 +1,54 @@
+/// What a press in the calendar does.
+namespace scrittoapp
+
+/// Joining a call opens a note for it without asking.
+const NOTES_ON_JOIN: str = "meeting_notes_on_join"
+
+fn Desk.hear_calendar(mut d: Desk, what: screens.CalendarMsg, mut s: screens.State) needs { Changing } fails { native.SqlError, std.os.Errno, core.Problem, ui.desktop.Error } {
+    let db = d.profile.db
+    let form = s.form.fields
+    match what {
+        .ShowDay(day) => s.calendar.day = day.clone()
+        .ShowWeekOf(day) => {
+            s.calendar.day = day.clone()
+            s.calendar.is_month = false
+        }
+        .ShowMonth(is_month) => s.calendar.is_month = is_month
+        .ShowCalendar { calendar_id, is_shown } => core.show_calendar(db, calendar_id, is_shown)?
+        .SetShowsTodos(is_on) => core.switch_setting(db, "calendar_todos", is_on)?
+        .SetShowsReminders(is_on) => core.switch_setting(db, "calendar_reminders", is_on)?
+        .NewEvent { day, starts } => d.add_event(day, starts, mut s)?
+        .AddFound(invitation) => d.add_invitation(invitation, mut s)?
+        .IgnoreFound(invitation) => core.ignore_invitation(db, invitation)?
+        .Join(event) => {
+            if event.join_address is .Some(address) { ui.desktop.open_url(address)? }
+            if core.is_setting_on(db, NOTES_ON_JOIN)? {
+                s.calendar.joined = .None
+                d.open_note(core.start_meeting_note(db, event.event_id, d.now())?, mut s)?
+            }
+        }
+        .StartNote(event) => {
+            if s.calendar.always_takes_notes { core.switch_setting(db, NOTES_ON_JOIN, true)? }
+            d.open_note(core.start_meeting_note(db, event, d.now())?, mut s)?
+        }
+        .AcceptOffer(account) => for offer in s.calendar.screen.calendar_offers {
+            if offer.account_id == account { d.errands.push(if offer.provider == "icloud" { .AcceptICloudOffer(account.clone()) } else { .SignInToGoogleCalendar(offer.email_address.clone()) }) }
+        }
+        .DeclineOffer(account) => core.decline_calendar_offer(db, account)?
+        .RemoveAccount(account) => core.remove_calendar_account(db, account)?
+        .RemoveCalendar(calendar) => core.remove_calendar_on_this_computer(db, calendar)?
+        .SignInToGoogle => d.errands.push(.SignInToGoogleCalendar(""))
+        .AddCalendarAccount(provider) => {
+            let is_caldav = provider == "caldav"
+            s.form.problem = ""
+            d.errands.push(.AddCalendarAccount(core.NewCalendarAccount {
+                provider: provider.clone(), user_name: form[if is_caldav { 1u64 } else { 0 }].value.clone(), password: s.form.password.text.clone(), server_address: if is_caldav { form[0].value.clone() } else { "" }
+            }))
+        }
+        .AddCalendarHere => {
+            let _ = core.add_calendar_on_this_computer(db, form[0].value, "")?
+            s.dialog = .None
+        }
+        _ => {}
+    }
+}

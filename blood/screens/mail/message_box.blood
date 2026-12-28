@@ -19,7 +19,7 @@ fn messages_frame(mut v: ui.View<Msg>, look: Look, open: Conversation) {
 }
 
 /// What an email is on: a card, or its place on the line of the Git theme.
-fn message_place(mut v: ui.View<Msg>, look: Look, is_unread: bool, is_first: bool, inside: |mut ui.View<Msg>| -> ()) {
+fn message_place(mut v: ui.View<Msg>, look: Look, is_unread: bool, is_first: bool, inside: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     if !c.is_git { return card(mut v, look, "card", CARD_RADIUS) { mut v => inside(mut v) } }
     v.col("on the line", ui.Box { pad: ui.Insets { left: MESSAGE_SIDE, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
@@ -104,7 +104,7 @@ fn message_recipients(mut v: ui.View<Msg>, look: Look, message: core.Conversatio
 
 /// The names in an email's top. Their hover color reaches 4 points further on both sides.
 @inline
-fn toggle_addresses(mut v: ui.View<Msg>, c: Palette, key: str, message_id: str, shows_addresses: bool, gap: f32, names: |mut ui.View<Msg>| -> ()) {
+fn toggle_addresses(mut v: ui.View<Msg>, c: Palette, key: str, message_id: str, shows_addresses: bool, gap: f32, names: (mut ui.View<Msg>) -> ()) {
     let style = v.style(row_style(c.card, c.hover, c.corner(6.0)))
     v.col(key, ui.Box { w: .Hug, gap, style }) { mut v => names(mut v) }
     v.on_click(.InConversation(.ToggleAddresses(message_id.clone())))
@@ -144,7 +144,7 @@ fn email_text(mut v: ui.View<Msg>, c: Palette, email: OpenEmail, ix: u64, send: 
     let is_selecting = email.shown.is_selecting()
     v.on_input { move e =>
         match emailview.pointer_of(e) {
-            .Some(pointer) => if is_selecting || !(pointer is .Drag { .. }) { .Send(send(ix, pointer)) } else { .Pass }
+            .Some(pointer) => if is_selecting || !(pointer is .Drag) { .Send(send(ix, pointer)) } else { .Pass }
             .None => .Pass
         }
     }

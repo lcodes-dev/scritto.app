@@ -93,8 +93,7 @@ priv fn decode_named(contents: [u8], name: str) -> Option<str> needs { native.Ic
 
 /// Text in an encoding with one byte for each character.
 priv fn decode_single(contents: [u8], upper_half: str) -> str {
-    let characters: Vec<u32> = []
-    for c: u32 in upper_half.chars() { characters.push(c) }
+    let characters = [c for c: u32 in upper_half.chars()]
     let out = std.bytes.Bytes.with_capacity(contents.len() * 2)
     for b in contents { emailpage.html.push_character(mut out, if b < 0x80 { b.to_u32() } else { characters[b.to_u64() - 0x80] }) }
     std.text.from_utf8_lossy(out)

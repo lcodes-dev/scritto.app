@@ -991,7 +991,7 @@ priv fn Parser.end_tag_in_body(mut p: Parser) -> bool {
         }
         .Li => { let _ = p.close(.ListItem, .Li) }
         .Dd | .Dt => { let _ = p.close(.Default, tag) }
-        .H1 | .H2 | .H3 | .H4 | .H5 | .H6 => { let _ = p.close_any(.Default, [Tag.H1, Tag.H2, Tag.H3, Tag.H4, Tag.H5, Tag.H6]) }
+        .H1 | .H2 | .H3 | .H4 | .H5 | .H6 => { let _ = p.close_any(.Default, [.H1, .H2, .H3, .H4, .H5, .H6]) }
         .A | .B | .Big | .Code | .Em | .Font | .I | .Nobr | .S | .Small | .Strike | .Strong | .Tt | .U => {
             let name = p.token.data.clone()
             p.end_formatting(tag, name)
@@ -1019,7 +1019,7 @@ priv fn Parser.end_form(mut p: Parser) {
     }
     let node = p.form
     p.form = NONE
-    if p.in_scope_any(.Default, [Tag.Form]) is .Some(at) {
+    if p.in_scope_any(.Default, [.Form]) is .Some(at) {
         if node == NONE || p.open[at] != node { return }
         p.imply_end_tags(.Other)
         remove_from(mut p.open, node)
@@ -1326,7 +1326,7 @@ priv fn Parser.in_table_body(mut p: Parser) -> bool {
 }
 
 priv fn Parser.leave_table_body(mut p: Parser) -> bool {
-    if !p.close_any(.Table, [Tag.Tbody, Tag.Thead, Tag.Tfoot]) { return false }
+    if !p.close_any(.Table, [.Tbody, .Thead, .Tfoot]) { return false }
     p.mode = .InTable
     true
 }
@@ -1374,7 +1374,7 @@ priv fn Parser.in_cell(mut p: Parser) -> bool {
     match p.token.kind {
         .StartTag => match p.token.tag {
             .Caption | .Col | .Colgroup | .Tbody | .Td | .Tfoot | .Th | .Thead | .Tr => {
-                if !p.close_any(.Table, [Tag.Td, Tag.Th]) { return true }
+                if !p.close_any(.Table, [.Td, .Th]) { return true }
                 p.clear_formatting()
                 p.mode = .InRow
                 return false
@@ -1391,7 +1391,7 @@ priv fn Parser.in_cell(mut p: Parser) -> bool {
             .Body | .Caption | .Col | .Colgroup | .Html => return true
             .Table | .Tbody | .Tfoot | .Thead | .Tr => {
                 if !p.in_scope(.Table, p.token.tag) { return true }
-                if p.close_any(.Table, [Tag.Td, Tag.Th]) { p.clear_formatting() }
+                if p.close_any(.Table, [.Td, .Th]) { p.clear_formatting() }
                 p.mode = .InRow
                 return false
             }

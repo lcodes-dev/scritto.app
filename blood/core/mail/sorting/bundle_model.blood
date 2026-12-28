@@ -68,8 +68,7 @@ fn BundleModel.read(network: [u8], tokenizer: [u8]) -> BundleModel fails { onnx.
 }
 
 priv fn BundleModel.learn(mut m: BundleModel, bundle: str, examples: [str]) fails { onnx.Unsupported } {
-    let meanings: Vec<Vec<f32>> = []
-    for example in examples { meanings.push(m.meaning_of(example)?) }
+    let meanings = [m.meaning_of(example)? for example in examples]
     m.kinds.push(KindOfMail { bundle: bundle.clone(), meaning: normalized_sum(meanings) })
 }
 

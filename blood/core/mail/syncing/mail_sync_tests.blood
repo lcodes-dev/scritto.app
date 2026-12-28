@@ -55,7 +55,7 @@ fn TestMail.do_it(mail: TestMail, action: UserAction) -> ActionResult needs { na
 
 /// Runs a check with mail that isn't synced yet, and the server its account is on.
 @inline
-fn with_mail_server(acts_like_gmail: bool, check: |TestMail, fakeservers.MailServer| -> () from { check } fails E) needs { AccountLoop, std.sys.Env } fails { E, native.SqlError, Problem, std.sys.IoError } {
+fn with_mail_server(acts_like_gmail: bool, check: (TestMail, fakeservers.MailServer) -> () from { check } fails E) needs { AccountLoop, std.sys.Env } fails { E, native.SqlError, Problem, std.sys.IoError } {
     let server = fakeservers.MailServer.start(acts_like_gmail)?
     defer server.close()
     scope {
@@ -250,7 +250,7 @@ test "a refused password is reported, and a refused access token is asked for ag
 }
 
 @inline
-fn wait_until(is_so: || -> bool from { is_so }) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+fn wait_until(is_so: () -> bool from { is_so }) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
     let end = std.sys.Clock.now() + 10 * connection.SECOND
     while !is_so() {
         if std.sys.Clock.now() > end { return false }

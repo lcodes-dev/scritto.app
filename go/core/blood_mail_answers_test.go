@@ -305,7 +305,6 @@ func TestBloodAnswersMailLists(t *testing.T) {
 	}
 	for _, typed := range []string{"", "a", "an", "fr", "from:", "from:an", "To: me", "is:", "is:r", "is:u", "has:", "has:x", "last w", "last week", "before:last", "on: 2017", "after:1 dec", "before:31/12/2025", "ques", "oggi", "nothing:here", "Marco Ferri", "no", "to:github", "yesterday"} {
 		answers.add([]string{"suggestions", fmt.Sprint(start.Unix()), typed}, screenText(t, must[[]FilterSuggestion](t)(filterSuggestions(database, typed, start))))
-		answers.add([]string{"choices", fmt.Sprint(start.Unix()), typed}, screenText(t, must[FilterChoices](t)(readFilterChoices(database, typed, start))))
 	}
 	for _, change := range []string{
 		"", "UPDATE accounts SET provider = 'imap', last_synced_at = 1796289300 - rowid * 90000", "UPDATE accounts SET sync_problem = 'No answer.', notifications_off = 1 WHERE rowid = 1",

@@ -47,7 +47,7 @@ fn bundle_actions(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let .Some(shown) = s.filters.bundle else { return }
-    let track = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: c.corner(RADIUS) })
+    let track = track_style(mut v, c)
     v.row("bundles", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
         for (id, name) in [("newsletters", "Newsletters"), ("notifications", "Notifications")] {
             let is_chosen = shown == id

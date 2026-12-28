@@ -207,7 +207,7 @@ fn Editor.put(mut e: Editor, a: Spot, z: Spot, move piece: Vec<Paragraph>, origi
 }
 
 /// Changes the paragraphs between two places, which keep their length.
-fn Editor.restyle(mut e: Editor, first: u64, last: u64, f: |mut Paragraph| -> ()) {
+fn Editor.restyle(mut e: Editor, first: u64, last: u64, f: (mut Paragraph) -> ()) {
     let fresh: Vec<Paragraph> = []
     let differs = false
     for i in first..last + 1 {
@@ -233,9 +233,6 @@ pub fn Editor.set_all(mut e: Editor, move paragraphs: Vec<Paragraph>) {
     e.typing = .None
     e.place(Spot {}, Spot {})
 }
-
-pub fn Editor.can_undo(e: Editor) -> bool { e.undo_steps.len() > 0 }
-pub fn Editor.can_redo(e: Editor) -> bool { e.redo_steps.len() > 0 }
 
 pub fn Editor.undo(mut e: Editor) {
     e.finish_composing()

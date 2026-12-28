@@ -46,7 +46,7 @@ fn OpenEmails.settle(mut e: OpenEmails, mut asks: Vec<Ask>, mut sh: ui.Window) -
     let changed = false
     for (ix, pointer) in move std.mem.take(mut e.waiting) {
         if ix >= e.list.len() { continue }
-        if pointer is .Press { .. } { for i in 0..e.list.len() { if i != ix { e.list[i].shown.unselect() } } }
+        if pointer is .Press { for i in 0..e.list.len() { if i != ix { e.list[i].shown.unselect() } } }
         if e.list[ix].shown.answer(pointer, mut sh) is .OpenLink(address) { asks.push(.OpenLink(address.clone())) }
         changed = true
     }

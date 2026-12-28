@@ -34,14 +34,6 @@ pub const FILTER_KEYS: [FilterSuggestion; 7] = [
     FilterSuggestion { group: "Filters", key: "on", title: "on:", detail: "on a day, or during a week, month or year" }
 ]
 
-/// The line under date suggestions.
-pub const FILTER_DATE_HINT: str = "Try: last week · last month · 2017 · 1 dicembre · before:2026"
-
-/// The filter that picking the suggestion applies.
-pub fn FilterSuggestion.tag(s: FilterSuggestion) -> FilterTag {
-    FilterTag { key: s.key.clone(), value: s.value.clone(), shown: if s.shown == "" { s.value.clone() } else { s.shown.clone() } }
-}
-
 priv fn FilterTag.is_date(tag: FilterTag) -> bool { tag.key is "before" | "after" | "on" }
 
 /// A person or a date looks through all mail, not only what is still in the inbox.

@@ -19,7 +19,7 @@ fn column_width_in(window_width: f32) -> f32 { std.num.min(page_width_in(window_
 
 /// The calm centered column pages show their content in.
 @inline
-fn column(mut v: ui.View<Msg>, key: str, top: f32, bottom: f32, inside: |mut ui.View<Msg>| -> ()) {
+fn column(mut v: ui.View<Msg>, key: str, top: f32, bottom: f32, inside: (mut ui.View<Msg>) -> ()) {
     let width = column_width(mut v)
     v.row(key, ui.Box { justify: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top, bottom } }) { mut v =>
         v.col("column", ui.Box { w: .Fixed { pt: width } }) { mut v => inside(mut v) }
@@ -39,7 +39,7 @@ fn section_label(mut v: ui.View<Msg>, look: Look, text: str, count: str = "", no
 }
 
 /// A card with a label above it, or in the top line of its frame in the Git theme.
-fn labelled_card(mut v: ui.View<Msg>, look: Look, top: FrameTitle, key: str, radius: f32, has_open_menu: bool = false, inside: |mut ui.View<Msg>| -> ()) {
+fn labelled_card(mut v: ui.View<Msg>, look: Look, top: FrameTitle, key: str, radius: f32, has_open_menu: bool = false, inside: (mut ui.View<Msg>) -> ()) {
     if look.colors.is_git {
         gap(mut v, "above $key", 20.0)
         return framed(mut v, look, key, top, { mut _v => }) { mut v => inside(mut v) }
@@ -97,7 +97,7 @@ struct MenuPlace { width: f32, down: f32, across: f32 = 0.0, is_wide_border: boo
 
 /// A panel over the page. It goes right after what it belongs to, in a stack.
 @inline
-fn menu(mut v: ui.View<Msg>, look: Look, key: str, place: MenuPlace, inside: |mut ui.View<Msg>| -> ()) {
+fn menu(mut v: ui.View<Msg>, look: Look, key: str, place: MenuPlace, inside: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     let shadow = ui.Style { overlay: true, radius: c.corner(12.0), border_w: 1.0, bg: .Some(c.card), border: .Some(c.border), shadow_blur: 15.0, shadow_dy: 8.0, shadow_alpha: 0.1 }
     let panel = v.style(if place.is_wide_border { ui.Style { bg: .Some(c.popover), border: .Some(c.input), shadow_blur: 24.0, shadow_alpha: 0.08, ..shadow } } else { shadow })
@@ -158,13 +158,13 @@ fn menu_field(mut v: ui.View<Msg>, s: State, hint: str, enter: Msg) {
 
 /// The field for `menu_text`, in a box. `keys` says what its keys do.
 @inline
-fn boxed_field(mut v: ui.View<Msg>, s: State, key: str, hint: str, border: ui.Color, pad: ui.Insets, keys: |mut ui.View<Msg>| -> ()) {
+fn boxed_field(mut v: ui.View<Msg>, s: State, key: str, hint: str, border: ui.Color, pad: ui.Insets, keys: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { pad }) { mut v => field_box(mut v, s.look, "field", hint, s.menu_text, 13.0, .Fill, border, .Menu) { mut v => keys(mut v) } }
 }
 
 /// A line to write on, in a box of the page's color.
 @inline
-fn field_box(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, size: f32, w: ui.Sizing, border: ui.Color, name: FieldName, keys: |mut ui.View<Msg>| -> ()) {
+fn field_box(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, size: f32, w: ui.Sizing, border: ui.Color, name: FieldName, keys: (mut ui.View<Msg>) -> ()) {
     let style = bordered(mut v, look.colors.background, border, look.colors.corner(RADIUS))
     v.row(key, ui.Box { w, h: .Fixed { pt: 32.0 }, align: .Center, pad: ui.Insets.xy(9.0, 0.0), style }) { mut v =>
         field_input(mut v, look, "typed", hint, field, FieldLook { size, height: 28.0 }, name)
@@ -181,7 +181,7 @@ fn toolbar_divider(mut v: ui.View<Msg>, look: Look, key: str) {
 
 /// Things beside each other, on as many rows as they need in `room` points.
 @inline
-fn wrapped(mut v: ui.View<Msg>, key: str, widths: [f32], room: f32, gap: f32, one: |mut ui.View<Msg>, u64| -> ()) {
+fn wrapped(mut v: ui.View<Msg>, key: str, widths: [f32], room: f32, gap: f32, one: (mut ui.View<Msg>, u64) -> ()) {
     v.col(key, ui.Box { gap }) { mut v =>
         let first: u64 = 0
         while first < widths.len() {
@@ -212,7 +212,7 @@ const ON_HOVER: ui.Style = ui.Style { opacity: 0.0, inherit_hover: true, hover_o
 
 /// A row's buttons, `right` points from its right edge, which show while the pointer is over it.
 @inline
-fn row_actions(mut v: ui.View<Msg>, c: Palette, right: f32, has_border: bool, actions: |mut ui.View<Msg>| -> ()) {
+fn row_actions(mut v: ui.View<Msg>, c: Palette, right: f32, has_border: bool, actions: (mut ui.View<Msg>) -> ()) {
     let place = v.style(ON_HOVER)
     let panel = if has_border { bordered(mut v, c.card, c.border, c.corner(10.0)) } else { v.style(ui.Style { bg: .Some(c.card), radius: c.corner(10.0) }) }
     v.row("actions", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, right, top: 0.0, bottom: 0.0 }, style: place }) { mut v =>
@@ -331,16 +331,26 @@ fn runs_with_links(text: str) -> Vec<richtext.Run> {
 }
 
 /// A text to write in a box that shows where it is while the pointer is over it or it has the keyboard.
-fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: |richtextview.Act| -> Msg) {
+fn text_box(mut v: ui.View<Msg>, c: Palette, key: str, text: richtextview.Field, pad: ui.Insets, pane: ui.Id, send: richtextview.Act -> Msg) {
     let base = row_style(c.control, c.hover, c.corner(6.0))
     let style = v.style(if text.is_focused { ui.Style { bg: .Some(c.background), hover_bg: .Some(c.background), ..base } } else { base })
     v.row(key, ui.Box { w: .Hug, pad, style }) { mut v => text.draw(mut v, "text", pane, send) }
 }
 
+/// Under choices beside each other. The tabs of a Blood theme have nothing under them.
+fn track_style(mut v: ui.View<Msg>, c: Palette) -> ui.StyleId { v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: c.corner(RADIUS) }) }
+
+/// A choice that looks pressed while it is chosen.
+fn choice_style(mut v: ui.View<Msg>, c: Palette, under: ui.Color, radius: f32, is_chosen: bool) -> ui.StyleId {
+    let base = row_style(under, c.hover, c.corner(radius))
+    let chosen: Option<ui.Color> = .Some(tint(under, c.selected))
+    v.style(if is_chosen { ui.Style { bg: chosen, hover_bg: chosen, ..base } } else { base })
+}
+
 /// Choices beside each other, of which one is chosen. `each` draws them with `segment`.
 @inline
-fn segments(mut v: ui.View<Msg>, c: Palette, key: str, each: |mut ui.View<Msg>| -> ()) {
-    let style = v.style(ui.Style { bg: .Some(if c.is_blood { ui.Color.clear() } else { c.muted }), radius: c.corner(RADIUS) })
+fn segments(mut v: ui.View<Msg>, c: Palette, key: str, each: (mut ui.View<Msg>) -> ()) {
+    let style = track_style(mut v, c)
     v.row(key, ui.Box { gap: if c.is_blood { TAB_GAP } else { 2.0 }, pad: ui.Insets.all(3.0), style }) { mut v => each(mut v) }
 }
 
@@ -423,7 +433,7 @@ fn printed_switch(mut v: ui.View<Msg>, c: Palette, is_on: bool, w: f32, h: f32) 
 
 /// Cards beside each other that fill `room`, each at least `least` points wide.
 @inline
-fn cards_across(mut v: ui.View<Msg>, key: str, count: u64, room: f32, least: f32, gap: f32, one: |mut ui.View<Msg>, u64, f32| -> ()) {
+fn cards_across(mut v: ui.View<Msg>, key: str, count: u64, room: f32, least: f32, gap: f32, one: (mut ui.View<Msg>, u64, f32) -> ()) {
     let across = std.num.max(((room + gap) / (least + gap)).floor(), 1.0).to_u64()
     v.col(key, ui.Box { gap }) { mut v =>
         for row in 0..(count + across - 1) / across {

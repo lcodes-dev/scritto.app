@@ -108,7 +108,7 @@ test "Gmail takes an app password, and an account from before keeps its token" {
         Secrets.save("new", "abcdefghijklmnop")?
         Secrets.save("earlier", "1//09-the-refresh-token-of-the-browser-sign-in")?
         assert sign_in_for("new", "gmail")? is .Password { text: "abcdefghijklmnop" }
-        assert sign_in_for("earlier", "gmail")? is .AccessToken { .. }
+        assert sign_in_for("earlier", "gmail")? is .AccessToken
     }
 }
 

@@ -38,7 +38,7 @@ fn State.remember_place(mut s: State, msg: Msg) {
     let place = s.place()
     let in_conversation = place.conversation_id != ""
     let is_linked = match msg {
-        .InConversation(.OpenLinked { .. }) => true
+        .InConversation(.OpenLinked) => true
         .OpenEvent(_) => in_conversation || (place.item_id != "" && s.page != .Calendar)
         .OpenNote(_) => in_conversation || (place.item_id != "" && s.page != .Notes)
         .OpenConversation(_) => !in_conversation && place.item_id != ""

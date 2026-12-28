@@ -96,7 +96,7 @@ fn failed(why: str) -> u8 needs { std.sys.Stdio } {
 }
 
 /// A window, or only its picture when that is asked for.
-fn open_window(set: Settings, title: str, width: f32, height: f32, least_width: f32, least_height: f32, is_dark: bool) -> ui.Window needs { ui.WindowHost, std.sys.Stdio } {
+fn open_window(set: Settings, title: str, width: f32, height: f32, least_width: f32, least_height: f32, is_dark: bool) -> ui.Window needs { ui.WindowHost } {
     let mode: ui.SurfaceMode = if set.picture != "" { .Headless {} } else { .Standard { min_w_pt: least_width, min_h_pt: least_height } }
     let sh = ui.Window.open(width, height, core.APP_ID, if is_dark { .Dark } else { .Light }, mode)
     if sh.is_open() { let _ = sh.set_title(title) }

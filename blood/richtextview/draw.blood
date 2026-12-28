@@ -3,7 +3,7 @@ namespace richtextview
 
 /// Draws the editor as one item with the key `key`. `pane` is what the page scrolls it in, or none. `send` makes the
 /// page's own message.
-pub fn Field.draw<Msg>(f: Field, mut v: ui.View<Msg>, key: str, pane: ui.Id, send: |Act| -> Msg) {
+pub fn Field.draw<Msg>(f: Field, mut v: ui.View<Msg>, key: str, pane: ui.Id, send: Act -> Msg) {
     let id = v.scope_id().child(key)
     let height = f.shown_height()
     let style = v.style(ui.Style { clip_children: f.view_height > 0.0 })
@@ -15,14 +15,14 @@ pub fn Field.draw<Msg>(f: Field, mut v: ui.View<Msg>, key: str, pane: ui.Id, sen
     v.on_input { move e => f.reply(move e, id, pane, send) }
 }
 
-priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, id: ui.Id, pane: ui.Id, send: |Act| -> Msg) -> ui.Reply<Msg> {
+priv fn Field.reply<Msg>(f: Field, move e: ui.InputEvent, id: ui.Id, pane: ui.Id, send: Act -> Msg) -> ui.Reply<Msg> {
     let x = e.x
     let y = e.y
     let mods = e.mods
     match move e.kind {
         .Down { button, clicks } => if button == .Left { .Send(send(.Press { x, y, clicks, extend: mods.shift })) } else { .Pass }
         .Move => if f.grain is .Some(_) { .Send(send(.Drag { x, y })) } else { .Pass }
-        .Up { .. } | .Cancel => .Send(send(.Release))
+        .Up | .Cancel => .Send(send(.Release))
         .Wheel { dy, .. } => {
             let most = f.text_height() - f.shown_height()
             if most <= 0.0 || dy < 0.0 && f.scroll <= 0.0 || dy > 0.0 && f.scroll >= most { .Pass } else { .Send(send(.Wheel { dy })) }

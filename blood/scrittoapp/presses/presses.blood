@@ -1,0 +1,197 @@
+/// What each press does to the person's mail, to-dos, calendar and notes. The window has already shown what it could by
+/// itself.
+namespace scrittoapp
+
+/// Everything that can go wrong with a press.
+fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, std.os.Errno, core.Problem, ui.desktop.Error } {
+    let db = d.profile.db
+    match msg {
+        .GoTo(page) => {
+            s.senders_decided = 0
+            if page != .NewSenders { d.first_sender = "" }
+            if page == .Inbox || page == .Today { s.filters.shows_done = (core.read_setting(db, SHOWS_DONE)? ?? "") == "on" }
+        }
+        .ToggleDone => core.save_setting(db, SHOWS_DONE, if s.filters.shows_done { "on" } else { "off" })?
+        .OpenConversation(id) => d.open_conversation(id, mut s)?
+        .OpenTodo(id) => d.open_todo(id, mut s)?
+        .OpenWorkItem(id) => d.open_work_item(id, mut s)?
+        .OpenEvent(id) => d.open_event(id, mut s)?
+        .OpenNote(id) => d.open_note(id, mut s)?
+        .StartNote => d.open_note(core.start_note(db, .None, "", d.now())?, mut s)?
+        .OpenLaterMenu(id) => {
+            d.open_conversation(id, mut s)?
+            s.menu = .Later
+        }
+        .OpenDraft(id) => d.open_draft(id, mut s)?
+        .WriteEmail => d.write(.Blank, mut s)?
+        .BackToReply { draft_id, conversation_id } => d.go_back_to_reply(draft_id, conversation_id, mut s)?
+        .Reply(id) => d.write(.Reply { message: id.clone(), to_everyone: false }, mut s)?
+        .Join(address) => ui.desktop.open_url(address)?
+        .CheckForNewMail => d.check_for_new_mail(.None, mut s)
+        .CheckForNewMailHere => {
+            let account: Option<str> = if s.conversation is .Some(open) { .Some(open.data.screen.account_id.clone()) } else if s.page == .Inbox { s.filters.account_id.clone() } else { .None }
+            d.check_for_new_mail(account, mut s)
+        }
+        .Undo => {
+            let result = d.perform(.UndoLastAction, mut s)?
+            if result.draft_to_reopen != "" { d.open_draft(result.draft_to_reopen, mut s)? }
+        }
+        .Export(account) => d.export(account, mut s)
+        .Act(action) => d.act(action, mut s)?
+        .InConversation(what) => if s.conversation is .Some(open) { d.hear_conversation(what, open.data.screen.clone(), mut s)? }
+        .InTodo(what) => d.hear_todo(what, mut s)?
+        .InWorkItem(what) => if s.work_item is .Some(open) { d.hear_work_item(what, open.item.clone(), mut s)? }
+        .InCalendar(what) => d.hear_calendar(what, mut s)?
+        .InSettings(what) => d.hear_settings(what, mut s)?
+        .AddAccount(what) => d.hear_new_account(what, mut s)
+        .UseLicenceKey => if !s.is_checking_licence {
+            s.is_checking_licence = true
+            d.errands.push(.UseLicenceKey(s.form.fields[0].value.clone()))
+        }
+        .Typed(.NewTodo, _) => s.todo.meaning = core.read_typed_todo(d.reader, s.todo.typed.value, d.now())?
+        .Typed(.Menu, _) => s.show_typed_time(d.now().typed_later_time(s.menu_text.value))
+        .Typed(.Palette, _) | .InPalette(.Typed(_)) => d.look_up_at = .Some(std.perf.now_ns() + LOOK_UP_AFTER)
+        .Pick(.TodoDay, .Day(day)) => d.change_todo(mut s) { mut todo => todo.due_on = .Some("$day") }?
+        .Write(what) => d.hear_writing(what, mut s)?
+        .DraftReply(conversation) => {
+            if s.conversation is .None { d.open_conversation(conversation, mut s)? }
+            d.errands.push(.DraftReply(conversation.clone()))
+        }
+        _ => {}
+    }
+}
+
+/// Changes something, and shows what was done. Undo can take it back.
+fn Desk.perform(mut d: Desk, action: core.UserAction, mut s: screens.State) -> core.ActionResult needs { native.Sqlite, native.Iconv, core.Ids, std.sys.Clock } fails { native.SqlError, core.Problem } {
+    let result = core.perform(d.profile.db, action)?
+    if result.confirmation != "" { s.show_toast(result) }
+    result
+}
+
+fn Desk.check_for_new_mail(mut d: Desk, account: Option<str>, mut s: screens.State) needs { core.News } {
+    core.News.ask_for_new_mail(account)
+    let name = ""
+    for known in s.sidebar.accounts { if account == .Some(known.account_id.clone()) { name = "${known.email_address} " } }
+    d.tell(mut s, "Checking ${name}for new mail…")
+}
+
+fn Desk.export(mut d: Desk, account: str, mut s: screens.State) {
+    d.tell(mut s, "Exporting…")
+    d.errands.push(.Export(account.clone()))
+}
+
+fn Desk.act(mut d: Desk, action: screens.Action, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    let db = d.profile.db
+    let now = d.now()
+    let does: core.UserAction = match action {
+        .ArchiveConversation(id) => .ArchiveConversation(id.clone())
+        .MoveToInbox(id) => .MoveConversationToInbox(id.clone())
+        .MoveToSpam(id) => .MoveConversationToSpam(id.clone())
+        .MoveToTrash(id) => .MoveConversationToTrash(id.clone())
+        .NotSpam(id) => .MarkConversationNotSpam { conversation: id.clone(), sender_address: s.sender_of(id) }
+        .ArchiveBundle(id) => .ArchiveBundle(id.clone())
+        .MarkBundleAsRead(id) => .MarkBundleRead(id.clone())
+        .BlockSender(address) => .BlockSender(address.clone())
+        .BlockDomain(address) => .BlockSendersDomain(address.clone())
+        .AllowSender(address) => .AllowSender(address.clone())
+        .StopFollowingUp(id) => .StopFollowingUp(id.clone())
+        .MarkTodoDone(id) => .MarkTodoDone(id.clone())
+        .MarkTodoNotDone(id) => .MarkTodoNotDone(id.clone())
+        .DeleteTodo(id) => .DeleteTodo(id.clone())
+        .DeleteNote(id) => .DeleteNote(id.clone())
+        .DeleteEvent(id) => .DeleteEvent(id.clone())
+        .MoveToTomorrow(id) => .MoveTodoToDay { todo: id.clone(), day: std.time.add_days(now.today(), 1), day_label: "Tomorrow" }
+        .RemindInAnHour(id) => .RemindAgainAt { todo: id.clone(), at: now.unix + 3600, time_label: s.today.in_an_hour_label.clone() }
+        .AddInvitation(id) => return d.add_invitation(id, mut s)?
+        .AlwaysArchive(address) => {
+            let _ = core.add_rule(db, core.Rule { field: "sender", contains: address.clone(), action: "archive" })?
+            return d.tell(mut s, "Rule added")
+        }
+        .FindMoreMail => {
+            let shown = (s.palette.found.mail.len() + s.palette.more_mail.len()).to_i64()
+            s.palette.more_mail.append_move(core.read_more_found_mail(d.reader, s.palette.typed.value, shown, now)?)
+            return
+        }
+        .AddTyped { typed, kind, opens } => return d.add_typed(typed, kind, opens, mut s)?
+        .AddEventInTheNextHour => return d.add_event("${now.today()}", core.ClockTime { hour: std.num.min(now.clock_of(now.unix).hour + 1, 23), minute: 0 }.text(), mut s)?
+    }
+    let _ = d.perform(does, mut s)?
+    match action {
+        .ArchiveConversation(id) | .MoveToInbox(id) | .MoveToSpam(id) | .MoveToTrash(id) | .NotSpam(id) => if s.conversation is .Some(open) && open.data.screen.conversation_id == id { s.close_open_item() }
+        .BlockSender(_) | .BlockDomain(_) | .AllowSender(_) => if s.page == .NewSenders && s.conversation is .None { s.senders_decided += 1 } else if !(action is .AllowSender(_)) { s.close_open_item() }
+        _ => {}
+    }
+}
+
+/// Puts a meeting that an email invites to in the calendar.
+fn Desk.add_invitation(mut d: Desk, invitation: str, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    let event = core.add_invitation_to_calendar(d.profile.db, invitation)?
+    if core.read_event_detail(d.profile.db, event, d.now())? is .Some(added) { d.tell(mut s, "Added to ${added.calendar_name}") }
+}
+
+/// Makes a to-do, an event or a note of what was typed in ⌘K.
+fn Desk.add_typed(mut d: Desk, typed: str, kind: screens.CaptureKind, opens: bool, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    let db = d.profile.db
+    let now = d.now()
+    let meaning = core.read_quick_capture(db, typed, now)?
+    if meaning.title == "" { return }
+    match kind {
+        .Event => {
+            let event = core.add_event(db, core.NewEvent { title: meaning.title.clone(), day: meaning.day ?? "${now.today()}", starts: meaning.time ?? "" }, now)?
+            if opens { d.open_event(event, mut s)? }
+        }
+        .Note => {
+            let note = core.start_titled_note(db, meaning.title, now)?
+            if opens { d.open_note(note, mut s)? }
+        }
+        .Todo => {
+            let todo = match meaning.starts_at {
+                .Some(at) => core.add_todo_with_time(db, meaning.title, at, .None, now)?
+                .None => core.add_todo(db, core.NewTodo { typed: typed.clone() }, now)?
+            }
+            if opens { d.open_todo(todo, mut s)? }
+        }
+    }
+}
+
+/// Opens it with its newest email and the unread ones open, which are then read.
+fn Desk.open_conversation(mut d: Desk, id: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    s.close_open_item()
+    d.read_conversation(mut s, id)?
+    let _ = d.perform(.OpenConversation(id.clone()), mut s)?
+}
+
+/// Shows a page, unless it shows already with nothing over it.
+fn go_to(mut s: screens.State, page: screens.Page) {
+    if s.page != page || s.conversation is .Some(_) || s.work_item is .Some(_) { s.go_to(page) }
+}
+
+fn Desk.open_todo(d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError } {
+    go_to(mut s, .Todo)
+    s.show_todo(core.read_todo_detail(d.profile.db, id, d.now())?)
+}
+
+fn Desk.open_event(d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError } {
+    let detail = core.read_event_detail(d.profile.db, id, d.now())?
+    go_to(mut s, .Calendar)
+    if detail is .Some(event) { s.calendar.day = event.day.clone() }
+    s.show_event(detail)
+}
+
+fn Desk.open_note(d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError, core.Problem } {
+    go_to(mut s, .Notes)
+    s.show_note(core.read_note_detail(d.profile.db, id, d.now())?)
+}
+
+/// The item shows as Scritto knows it until its service answers.
+fn Desk.open_work_item(mut d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError } {
+    let .Some(todo) = core.read_todo_detail(d.profile.db, id, d.now())? else { return }
+    let .Some(link) = todo.imported else { return }
+    s.close_open_item()
+    s.show_work_item(core.WorkItem { todo_id: id.clone(), service: link.service.clone(), kind: link.kind.clone(), title: todo.title.clone(), problem: "Reading it…", is_open: !todo.is_done, ..core.WorkItem.default() })
+    d.errands.push(.ReadWorkItem(id.clone()))
+}
+
+fn Desk.add_event(d: Desk, day: str, starts: str, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    d.open_event(core.add_event(d.profile.db, core.NewEvent { title: "New event", day: day.clone(), starts: starts.clone() }, d.now())?, mut s)?
+}

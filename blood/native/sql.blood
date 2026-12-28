@@ -70,13 +70,6 @@ pub fn Row.int(r: Row, at: u64) -> i64 {
         .Blob(_) | .Null => 0
     }
 }
-pub fn Row.real(r: Row, at: u64) -> f64 {
-    match r.cells[at] {
-        .Real(f) => f
-        .Int(n) => n.to_f64()
-        .Text(_) | .Blob(_) | .Null => 0.0
-    }
-}
 pub fn Row.bool(r: Row, at: u64) -> bool { r.int(at) != 0 }
 pub fn Row.blob(r: Row, at: u64) -> Vec<u8> {
     match r.cells[at] {
@@ -89,7 +82,6 @@ pub fn Row.is_null(r: Row, at: u64) -> bool { r.cells[at] is .Null }
 pub fn Row.optional_int(r: Row, at: u64) -> Option<i64> { if r.is_null(at) { .None } else { .Some(r.int(at)) } }
 pub fn Row.optional_text(r: Row, at: u64) -> Option<str> { if r.is_null(at) { .None } else { .Some(r.text(at)) } }
 pub fn Row.value(r: Row, at: u64) -> Value { r.cells[at].clone() }
-pub fn Row.len(r: Row) -> u64 { r.cells.len() }
 
 /// An open database. Copies are the same connection, and tasks may share it: each call has it alone, and a
 /// transaction has it alone from start to end.

@@ -85,7 +85,7 @@ fn new_rule(mut v: ui.View<Msg>, s: State) {
 }
 
 @inline
-fn rule_choice(mut v: ui.View<Msg>, s: State, label: str, chosen: u64, opens: Menu, choices: [core.Choice], choose: |u64| -> SettingsMsg) {
+fn rule_choice(mut v: ui.View<Msg>, s: State, label: str, chosen: u64, opens: Menu, choices: [core.Choice], choose: u64 -> SettingsMsg) {
     let look = s.look
     let c = look.colors
     let style = v.style(ui.Style { bg: .Some(c.background), border: .Some(c.border), border_w: 1.0, hover_bg: .Some(tint(c.background, c.hover)), radius: c.corner(RADIUS) })

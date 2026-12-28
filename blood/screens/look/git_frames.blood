@@ -13,7 +13,7 @@ struct FrameTitle { title: str, count: str = "", note: str = "", is_main: bool =
 
 /// A section in a thin frame, with what `right` puts at the end of its top line. The frame has no ground, so that a line
 /// of the graph can go on from one to the next.
-fn framed(mut v: ui.View<Msg>, look: Look, key: str, top: FrameTitle, right: |mut ui.View<Msg>| -> (), inside: |mut ui.View<Msg>| -> ()) {
+fn framed(mut v: ui.View<Msg>, look: Look, key: str, top: FrameTitle, right: (mut ui.View<Msg>) -> (), inside: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
     let frame = v.style(ui.Style { border: .Some(if !top.is_main { c.input } else if c.is_dark { c.faint } else { c.foreground }), border_w: 1.0, radius: c.corner(RADIUS) })
     let ground = v.style(ui.Style { bg: .Some(c.background) })

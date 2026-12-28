@@ -67,7 +67,7 @@ fn send_warning(mut v: ui.View<Msg>, look: Look, problem: str) {
 }
 
 @inline
-fn composer_row(mut v: ui.View<Msg>, look: Look, label: str, inside: |mut ui.View<Msg>| -> ()) {
+fn composer_row(mut v: ui.View<Msg>, look: Look, label: str, inside: (mut ui.View<Msg>) -> ()) {
     v.row(label, ui.Box { h: .Fixed { pt: 39.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(COMPOSER_SIDE, 0.0) }) { mut v =>
         v.row("label", ui.Box { w: .Fixed { pt: 56.0 } }) { mut v => words(mut v, "text", label, Ink { size: 13.0, color: look.colors.faint }) }
         inside(mut v)

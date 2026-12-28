@@ -30,9 +30,6 @@ priv fn as_plain_text(safe_html: str, words: [str]) -> Email {
 pub struct Page {
     pub width: f32
     pub height: f32
-    /// The widths at which the email's own styles change it, so that another width between the same two only needs a
-    /// new layout.
-    priv limits: Vec<f32>
     priv layout: Layout
     /// The element whose line goes under each node's text, and the one whose line goes through it.
     priv under: Vec<u32>
@@ -55,46 +52,23 @@ pub fn Page.new(mut email: Email, width: f32, quote_open: bool) -> Page needs { 
 }
 
 priv fn empty_page(width: f32) -> Page {
-    Page { width, height: 8.0, limits: [], layout: Layout { c: Content { styles: [] } }, under: [], through: [], block: [] }
+    Page { width, height: 8.0, layout: Layout { c: Content { styles: [] } }, under: [], through: [], block: [] }
 }
 
 /// A page has some height, whatever margins an email has.
 priv fn shown_height(height: f32) -> f32 { std.num.clamp(height, 8.0, 1_000_000.0) }
 
 priv fn laid_out(t: html.Tree, width: f32, quote_open: bool) -> Page needs { Measure } fails { TooMuch } {
-    let (styles, limits) = styles_of(t, width)?
+    let styles = styles_of(t, width)?
     let content = Content.new(t, move styles, quote_open)?
     let layout = Layout { c: move content }
     let height = shown_height(layout.run(t, width)?)
     let (under, through) = lines_of(t, layout.c.styles)
     let block = blocks_of(t, layout.c.styles)
-    Page { width, height, limits: move limits, layout: move layout, under: move under, through: move through, block: move block }
+    Page { width, height, layout: move layout, under: move under, through: move through, block: move block }
 }
 
 pub fn Page.is_quote_open(page: Page) -> bool { page.layout.c.quote_open }
-
-/// Lays out the same email for another width. Measured text is used again.
-pub fn Page.resize(move page: Page, mut email: Email, width: f32) -> Page needs { Measure } {
-    let room = std.num.clamp(width, 40.0, 10000.0)
-    let open = page.layout.c.quote_open
-    for limit in page.limits { if (limit <= page.width) != (limit <= room) || limit == room || limit == page.width { return Page.new(mut email, width, open) } }
-    page.layout.out = Places {}
-    page.layout.rects = []
-    page.layout.mark = .None
-    page.layout.last_item = html.NONE
-    page.layout.c.work = 0
-    let is_done = true
-    let height = try { page.layout.run(email.tree, room)? } catch {
-        _ => {
-            is_done = false
-            0.0
-        }
-    }
-    if !is_done { return Page.new(mut email, width, open) }
-    page.width = room
-    page.height = shown_height(height)
-    page
-}
 
 priv fn blocks_of(t: html.Tree, styles: [Style]) -> Vec<u32> {
     let block: Vec<u32> = Vec.filled<u32>(t.nodes.len(), 0)

@@ -7,9 +7,8 @@ namespace proofs.mail
 /// Trusts and refuses only these certificates, in the way a Mac's keychain tells it.
 layer OnlyThese(authority: str, refused: Vec<str>): std.sys.TlsRoots needs { std.sys.Fs } {
     fn system_roots() -> std.sys.RootSource fails { std.sys.IoError } {
-        let denied: Vec<Vec<u8>> = []
-        for file in refused { denied.push(std.sys.Fs.read(file)?) }
-        std.sys.RootSource.Der { certs: [std.sys.Fs.read(authority)?], ca_only: true, denied }
+        let denied = [std.sys.Fs.read(file)? for file in refused]
+        .Der { certs: [std.sys.Fs.read(authority)?], ca_only: true, denied }
     }
 }
 

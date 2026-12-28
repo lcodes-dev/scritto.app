@@ -144,7 +144,7 @@ priv fn MailServer.converse(server: MailServer, mut c: connection.Connection) ne
             }
             "CREATE" => server.mail.with { mut m => m.folders.push(Folder { name: unquoted(words[2]) }) }
             "APPEND" => {
-                let size = std.num.parse_u64(std.text.trim_matches(words[words.len() - 1], "{}+")) ?? { fail connection.Error.Closed }
+                let size = std.num.parse_u64(std.text.trim_matches(words[words.len() - 1], "{}+")) ?? { fail .Closed }
                 c.write("+ go ahead\r\n")?
                 let raw = c.read_exactly(size)?
                 let _ = c.read_line(100)?
@@ -190,8 +190,7 @@ priv fn Mailbox.selected(m: Mailbox, folder: str) -> str {
 
 /// The places in `members` of a folder's messages, by UID.
 priv fn Mailbox.members_of(m: Mailbox, folder: str) -> Vec<u64> {
-    let found: Vec<u64> = []
-    for i in 0..m.members.len() { if m.members[i].folder == folder { found.push(i) } }
+    let found = [i for i in 0..m.members.len() if m.members[i].folder == folder]
     found.sort_by_key { i => m.members[i].uid }
     found
 }

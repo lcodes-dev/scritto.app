@@ -29,7 +29,7 @@ fn json_list(value: std.json.Value, path: str) -> Vec<std.json.Value> { json_ite
 
 fn json_items(list: std.json.Value) -> Vec<std.json.Value> {
     if !list.is_array() { return [] }
-    [list.at(i) ?? std.json.Value.Null for i in 0..list.len()]
+    [list.at(i) ?? .Null for i in 0..list.len()]
 }
 
 /// The day of a date or a date and time: "2026-12-24".
@@ -58,7 +58,7 @@ fn json_object(fields: [(str, str)]) -> std.json.Value {
 /// An object of anything, such as {"ids": null}.
 fn json_fields(fields: [(str, std.json.Value)]) -> std.json.Value {
     let object = std.json.object()
-    for (name, value) in fields { object.push(name, value.clone()) }
+    for (name, value) in fields { object.push(name, value) }
     object.finish()
 }
 
@@ -72,7 +72,7 @@ fn with_field(object: std.json.Value, name: str, value: std.json.Value) -> std.j
     changed.finish()
 }
 
-fn json_of_texts(texts: [str]) -> std.json.Value { json_of_list([std.json.Value.Str { value: text.clone() } for text in texts]) }
+fn json_of_texts(texts: [str]) -> std.json.Value { json_of_list([.Str { value: text.clone() } for text in texts]) }
 
 fn json_of_list(items: [std.json.Value]) -> std.json.Value {
     let list = std.buf.new<std.json.Value>()

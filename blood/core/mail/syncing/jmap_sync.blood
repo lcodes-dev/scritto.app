@@ -40,7 +40,7 @@ fn sync_jmap_account(profile: Profile, account: str, client: JmapClient) needs {
 
 /// The server's mailboxes that Scritto shows. It gets an Archive if it has none.
 fn find_jmap_mailboxes(client: JmapClient) -> Vec<ServerFolder> needs { http.Call } fails { Problem, ServerTrouble } {
-    let listed = json_list(client.call("Mailbox/get", [("ids", std.json.Value.Null)])?, "list")
+    let listed = json_list(client.call("Mailbox/get", [("ids", .Null)])?, "list")
     let mailboxes: Vec<ServerFolder> = []
     for mailbox in MAILBOXES {
         let role = if mailbox == "spam" { "junk" } else { mailbox }
@@ -105,7 +105,7 @@ priv fn changes_since(client: JmapClient, saved_state: str) -> Option<JmapChange
     if saved_state == "" { return .None }
     let changes = JmapChanges { changed: [], destroyed: [], state: saved_state.clone() }
     while true {
-        let answer = try { client.call("Email/changes", [("sinceState", std.json.Value.Str { value: changes.state.clone() })])? } catch { Problem { .. } => return .None, e => fail e }
+        let answer = try { client.call("Email/changes", [("sinceState", .Str { value: changes.state.clone() })])? } catch { Problem { .. } => return .None, e => fail e }
         changes.changed.append_move(json_texts(answer, "created"))
         changes.changed.append_move(json_texts(answer, "updated"))
         changes.destroyed.append_move(json_texts(answer, "destroyed"))
@@ -120,11 +120,11 @@ priv fn json_texts(value: std.json.Value, path: str) -> Vec<str> { [text.as_str(
 /// The ids of all emails in the mailboxes Scritto shows, the newest first.
 priv fn JmapSync.every_email(sync: JmapSync) -> Vec<str> needs { http.Call } fails { Problem, ServerTrouble } {
     let conditions = json_of_list([json_object([("inMailbox", mailbox.name.clone())]) for mailbox in sync.mailboxes])
-    let newest_first = json_fields([("property", std.json.Value.Str { value: "receivedAt" }), ("isAscending", .Bool { value: false })])
+    let newest_first = json_fields([("property", .Str { value: "receivedAt" }), ("isAscending", .Bool { value: false })])
     let emails: Vec<str> = []
     while true {
         let page = json_texts(sync.client.call("Email/query", [
-            ("filter", json_fields([("operator", std.json.Value.Str { value: "OR" }), ("conditions", conditions.clone())]))
+            ("filter", json_fields([("operator", .Str { value: "OR" }), ("conditions", conditions.clone())]))
             ("sort", json_of_list([newest_first.clone()]))
             ("position", std.json.Value.from_i64(emails.len().to_i64()))
             ("limit", std.json.Value.from_i64(EMAILS_PER_QUERY.to_i64()))
@@ -186,14 +186,14 @@ priv fn mailbox_of(mailboxes: [ServerFolder], email: std.json.Value) -> Option<s
 /// Sent is taken away again.
 fn send_over_jmap(client: JmapClient, sent: EmailToSend, raw: [u8]) needs { http.Call } fails { Problem, ServerTrouble } {
     let sender = sent.email.from.address.clone()
-    let identities = json_list(client.call("Identity/get", [("ids", std.json.Value.Null)])?, "list")
+    let identities = json_list(client.call("Identity/get", [("ids", .Null)])?, "list")
     if identities.is_empty() { fail Problem { text: "The server has no address to send from." } }
     let own = identities.filter { one => json_text(one, "email").lower() == sender.lower() }
     let identity = json_text(if own.is_empty() { identities[0] } else { own[0] }, "id")
     let mailbox = id_of(find_jmap_mailboxes(client)?, "sent") ?? fail Problem { text: "The server has no Sent mailbox." }
 
     let email = json_fields([
-        ("blobId", std.json.Value.Str { value: client.upload_message(raw)? }), ("mailboxIds", json_fields([(mailbox, json_true())]))
+        ("blobId", .Str { value: client.upload_message(raw)? }), ("mailboxIds", json_fields([(mailbox, json_true())]))
         ("keywords", json_fields([("$$seen", json_true())]))
     ])
     let id = json_text(client.call("Email/import", [("emails", json_fields([("sent", email)]))])?, "created.sent.id")
@@ -203,7 +203,7 @@ fn send_over_jmap(client: JmapClient, sent: EmailToSend, raw: [u8]) needs { http
         ("mailFrom", json_object([("email", sender)]))
         ("rcptTo", json_of_list([json_object([("email", recipient.clone())]) for recipient in sent.email.envelope_recipients()]))
     ])
-    let submission = json_fields([("identityId", std.json.Value.Str { value: identity }), ("emailId", .Str { value: id.clone() }), ("envelope", envelope)])
+    let submission = json_fields([("identityId", .Str { value: identity }), ("emailId", .Str { value: id.clone() }), ("envelope", envelope)])
     let refusal = json_at(client.call("EmailSubmission/set", [("create", json_fields([("send", submission)]))])?, "notCreated.send")
     if refusal.is_null() { return }
     let _ = client.call("Email/set", [("destroy", json_of_texts([id]))])?

@@ -48,7 +48,7 @@ fn look_of(dark: bool, note: bool) -> richtextview.Look {
 fn wrapped(act: richtextview.Act) -> Msg { .Act(act.clone()) }
 
 fn draw(s: State, mut v: ui.View<Msg>) {
-    v.key(ui.KeyIn.Escape, ui.Mods {}, .Quit)
+    v.key(.Escape, ui.Mods {}, .Quit)
     v.stack("page", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(s.card), pad: ui.Insets.all(SIDE) }) }) { mut v =>
         s.field.draw(mut v, "text", ui.Id.none(), { act => wrapped(act) })
     }

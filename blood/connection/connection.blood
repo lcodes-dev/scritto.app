@@ -63,10 +63,10 @@ pub fn Error.explained(e: Error, host: str, port: u16) -> str {
             .NotYetValid => "The certificate of $host isn't valid yet. Check this computer's date, too."
             .Broken => "The certificate of $host isn't valid, so Scritto didn't connect."
         }
-        .Tls { .. } => "Couldn't open a secure connection to $host on port $port."
+        .Tls => "Couldn't open a secure connection to $host on port $port."
         .TooLong => "$host sent an answer Scritto can't read."
         .Woken | .Cancelled => "Stopped."
-        .Io { .. } => "The connection to $host was lost."
+        .Io => "The connection to $host was lost."
     }
 }
 
@@ -93,7 +93,7 @@ fn io_error(e: std.sys.IoError) -> Error { if e.kind == .TimedOut { .TimedOut } 
 /// Connects to the first address of `host` that answers.
 pub fn open(host: str, port: u16, time_limit: u64) -> Connection needs { Internet } fails { Error } {
     let deadline = std.sys.Clock.now() + time_limit
-    let addresses = try { std.sys.SocketAddr.from_dns(std.sys.Dns.resolve(host)?, port)? } catch { _ => fail Error.Unreachable }
+    let addresses = try { std.sys.SocketAddr.from_dns(std.sys.Dns.resolve(host)?, port)? } catch { _ => fail .Unreachable }
     let did_time_out = false
     for address in addresses {
         let now = std.sys.Clock.now()
@@ -135,8 +135,6 @@ pub fn Connection.set_time_limit(mut c: Connection, limit: Option<u64>) needs { 
 pub fn Connection.waker(mut c: Connection) -> std.sys.Waker fails { Error } {
     try { c.poll.waker(std.sys.WAKE_TOKEN)? } catch { e => fail io_error(e) }
 }
-
-pub fn Connection.is_secure(c: Connection) -> bool { c.transport is .Secure { .. } }
 
 pub fn Connection.close(move c: Connection) needs { std.sys.Net, std.sys.Poll, openssl.Library } {
     let Connection { transport, poll, .. } = move c
@@ -321,11 +319,11 @@ pub fn Connection.start_tls(mut c: Connection, host: str, authorities: openssl.T
     c.arrived.clear()
     c.at = 0
     let session = match c.transport {
-        .Plain { fd } => authorities.open(fd.borrow(), host.lower(), protocol) ?? fail Error.Tls { what: "$host isn't a server's name" }
-        .Secure { .. } => fail Error.Tls { what: "secure already" }
+        .Plain { fd } => authorities.open(fd.borrow(), host.lower(), protocol) ?? fail .Tls { what: "$host isn't a server's name" }
+        .Secure => fail .Tls { what: "secure already" }
     }
     let before = move c.transport
-    c.transport = match move before { .Plain { fd } | .Secure { fd, .. } => Transport.Secure { fd, session } }
+    c.transport = match move before { .Plain { fd } | .Secure { fd, .. } => .Secure { fd, session } }
 }
 
 /// The second half. After `TimedOut` it can go on.

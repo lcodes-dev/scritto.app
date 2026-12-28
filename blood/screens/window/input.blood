@@ -1,0 +1,160 @@
+/// What each press and each typed letter changes in the window. The rest waits for the core.
+namespace screens
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    s.hint.dismiss()
+    s.heard.push(msg.clone())
+    if msg is .Act(_) { s.blood.spatters = true }
+    s.remember_place(msg)
+    match move msg {
+        .GoTo(page) => s.go_to(page)
+        .OpenAccount(id) => {
+            s.page = .Inbox
+            s.filters.account_id = .Some(id.clone())
+            s.filters.bundle = .None
+            s.close_open_item()
+        }
+        .OpenBundle(id) => {
+            s.page = .Inbox
+            s.filters.bundle = .Some(id.clone())
+        }
+        .DismissToast | .Undo => s.toast = .None
+        .OpenMenu(menu) => {
+            s.menu = if s.menu == menu { .None } else { menu }
+            if s.conversation is .Some(open) && open.first_text(s.menu) is .Some(text) {
+                s.menu_text.set(text)
+                cmds.focus(menu_field_id(if s.menu == .Later { "later" } else { "add" }))
+            }
+        }
+        .CloseMenu => s.menu = .None
+        .OpenPalette => s.open_palette(mut cmds)
+        .InPalette(what) => if s.in_palette(move what) is .Some(does) { return on(mut s, does.clone(), move cmds) }
+        .Typed(.Search, change) => return on(mut s, .Search(.Typed(change)), move cmds)
+        .Search(what) => {
+            let shows = s.menu == .Suggestions
+            shows = match move std.mem.take(mut s.conversation) {
+                .Some(open) => {
+                    let still = open.find.on(what.clone(), shows)
+                    s.conversation = .Some(move open)
+                    still
+                }
+                .None => s.filter.on(what.clone(), shows)
+            }
+            s.menu = if shows { .Suggestions } else { .None }
+        }
+        .InConversation(.Close) | .InWorkItem(.Close) => s.close_open_item()
+        .InConversation(what) => change_open(mut s.conversation) { mut open => open.on(what) }
+        .InTodo(what) => {
+            s.todo.on(move what)
+            s.menu = .None
+        }
+        .InWorkItem(.SignIn) => if s.work_item is .Some(open) { s.settings.start_sign_in(open.item.connection_id) }
+        .InWorkItem(what) => change_open(mut s.work_item) { mut item => item.on(what) }
+        .InCalendar(what) => {
+            s.calendar.on(move what)
+            s.menu = .None
+        }
+        .InSettings(.ChooseTheme(theme)) => s.choose_look(theme, s.settings.screen.appearance.clone())
+        .InSettings(.ChooseAppearance(appearance)) => {
+            let theme = s.look.theme
+            s.choose_look(theme, appearance)
+        }
+        .InSettings(what) => {
+            if what is .AskForToken(_) { s.form = Form {} }
+            s.settings.on(move what)
+            s.menu = .None
+        }
+        .AddAccount(what) => s.new_account.on(move what, mut s.form)
+        .OpenDialog(dialog) => {
+            s.dialog = dialog
+            s.menu = .None
+            s.form = Form { focused: if dialog == .None { .None } else if dialog is .SignInAgain(_) { .Some(.Password) } else { .Some(.Form(0)) } }
+            cmds.focus(first_field_id())
+        }
+        .OpenAddress(address) => s.asks.push(.OpenLink(address.clone()))
+        .Typed(field, change) => s.type_in(field, move change)
+        .Pick(picker, what) => s.pick(picker, what)
+        .InNote(change) => change_text(mut s.open_note.text, change, mut cmds)
+        .InEmail(change) => change_text(mut s.writing.text, change, mut cmds)
+        .Write(what) => s.in_email(what)
+        .OpenReply => {
+            if s.conversation is .Some(open) && s.writing.draft.replying_to_conversation_id != open.data.screen.conversation_id { s.writing = open.new_reply(s.look.colors) }
+            s.is_replying = true
+            s.keyboard = .IsWanted
+        }
+        .CloseReply => s.is_replying = false
+        .CloseNote => s.close_note()
+        .GoBack => s.go_back()
+        .GoToPreviousPlace => for step in s.take_previous_place() { cmds = on(mut s, step.clone(), move cmds) }
+        .FindInConversation => cmds.focus(find_field_id())
+        .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
+        .ToggleDone => {
+            s.filters.shows_done = !s.filters.shows_done
+            s.filters.shows_spam = false
+        }
+        .ToggleSpam => s.filters.shows_spam = !s.filters.shows_spam
+        .ToggleUnread => {
+            if s.filter.has("is", "unread") { s.filter.tags.retain { tag => tag.key != "is" || tag.value != "unread" } } else { s.filter.add("is", "unread", "") }
+        }
+        _ => {}
+    }
+    move cmds
+}
+
+/// What was typed in a field, but for the search field, which also has a menu.
+fn State.type_in(mut s: State, field: FieldName, move change: ui.FieldChange) {
+    match field {
+        .Palette => { let _ = s.in_palette(.Typed(move change)) }
+        .Menu => { let _ = s.menu_text.apply_change(change) }
+        .AddressName(ix) => { let _ = s.settings.addresses[ix.to_u64()].name.apply_change(change) }
+        .NewAddress(ix) => { let _ = s.settings.new_addresses[ix.to_u64()].apply_change(change) }
+        .Form(_) | .Password => s.form.type_in(field, change)
+        .Place => change_open(mut s.calendar.open) { mut open => let _ = open.place.apply_change(change) }
+        .NewTodo => { let _ = s.todo.typed.apply_change(change) }
+        .NewStep => change_open(mut s.todo.open) { mut open => let _ = open.step.apply_change(change) }
+        .Notes => { let _ = s.note_filter.apply_change(change) }
+        _ => type_in_writing(mut s.writing, field, change)
+    }
+}
+
+/// A day or a time that was picked, or another month of a calendar that shows.
+fn State.pick(mut s: State, picker: Picker, what: PickMsg) {
+    match picker {
+        .EventDay => change_open(mut s.calendar.open) { mut open => open.day.on(what) }
+        .EventStarts => change_open(mut s.calendar.open) { mut open => open.starts.on(what) }
+        .EventEnds => change_open(mut s.calendar.open) { mut open => open.ends.on(what) }
+        .NewEvent => change_open(mut s.conversation) { mut open => open.picked.on(what) }
+        .TodoDay => change_open(mut s.todo.open) { mut open => open.day.on(what) }
+        _ => change_open(mut s.todo.open) { mut open => open.reminder.on(what) }
+    }
+}
+
+/// What a button of the composer or the reply box does.
+fn State.in_email(mut s: State, what: WriteMsg) {
+    match what {
+        .Pick(place) => s.asks.push(.Pick(place))
+        .Discard if s.page == .Composer => {
+            s.discarded.push(s.writing.draft.draft_id.clone())
+            s.finish_writing()
+        }
+        .Close => s.closing = .Unfinished
+        .BackToQuickReply => {
+            let draft = s.writing.draft
+            s.for_main_window.push(.BackToReply { draft_id: draft.draft_id.clone(), conversation_id: draft.replying_to_conversation_id.clone() })
+            s.closing = .Finished
+        }
+        change => {
+            change_writing(mut s.writing, change)
+            s.menu = .None
+        }
+    }
+}
+
+/// Changes what is open, if anything is.
+@inline
+fn change_open<T: std.Storable>(mut place: Option<T>, change: (mut T) -> ()) {
+    if move std.mem.take(mut place) is .Some(open) {
+        change(mut open)
+        place = .Some(move open)
+    }
+}

@@ -1,7 +1,7 @@
 /// What Scritto's window shows: the themes, the shared controls and every page. The folders only sort the files: it is
 /// all one namespace.
 ///
-/// - `window`: the state of the window (`app.blood`), the places it goes to, the shortcuts and what the core answers.
+/// - `window`: what it shows (`app.blood`) from its state, what each press changes, the places it goes to and the shortcuts.
 /// - `look`: the themes, letters, icons and drawings.
 /// - `controls`: what several pages use, as buttons, fields and menus.
 /// - `mail`, `calendar`, `todos` and `settings`: the pages and panels of each.

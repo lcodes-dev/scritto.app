@@ -140,7 +140,7 @@ fn cut_shape(mut v: ui.View<Msg>, key: str, shape: [[f32; 6]], size: f32, ink: u
 
 /// A shape and what is in its middle.
 @inline
-fn cut_piece(mut v: ui.View<Msg>, key: str, shape: [[f32; 6]], size: f32, ink: ui.Color, inside: |mut ui.View<Msg>| -> ()) {
+fn cut_piece(mut v: ui.View<Msg>, key: str, shape: [[f32; 6]], size: f32, ink: ui.Color, inside: (mut ui.View<Msg>) -> ()) {
     v.stack(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size } }) { mut v =>
         cut_shape(mut v, "shape", shape, size, ink)
         v.row("inside", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => inside(mut v) }

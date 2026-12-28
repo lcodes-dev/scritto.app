@@ -102,8 +102,6 @@ struct Sheet {
     rules: Vec<Rule> = []
     blocks: Vec<Declarations> = []
     classes: Map<str, u32> = Map.new()
-    /// The page widths at which `@media` rules start or stop to count.
-    limits: Vec<f32> = []
     page_width: f32
     /// Whether there were more rules than the limit.
     too_many: bool = false
@@ -249,14 +247,8 @@ priv fn Sheet.feature_counts(mut s: Sheet, feature: str) -> bool {
         _ => return false
     }
     match html.text_of(bytes[1..colon]).trim() {
-        "max-width" => {
-            s.limits.push(width)
-            s.page_width <= width
-        }
-        "min-width" => {
-            s.limits.push(width)
-            s.page_width >= width
-        }
+        "max-width" => s.page_width <= width
+        "min-width" => s.page_width >= width
         // The screen is a computer's, however narrow the window is.
         "min-device-width" => width <= 1024.0
         "max-device-width" => width > 1024.0
@@ -362,8 +354,7 @@ priv fn Sheet.selector(mut s: Sheet, text: str, block: u32) -> Option<Rule> {
     // The last part first.
     let n = parts.len()
     if n > 32 { return .None }
-    let ordered: Vec<Part> = []
-    for i in 0..n { ordered.push(parts[n - 1 - i].clone()) }
+    let ordered = [parts[n - 1 - i].clone() for i in 0..n]
     ordered[0].relation = .Last
     .Some(Rule { parts: move ordered, specificity, block })
 }
@@ -758,8 +749,7 @@ priv fn add_declaration(mut out: Vec<Change>, name: str, value: str) {
             add_border(mut out, parts, side_named(name), side_named(name))
         }
         "border-width" => {
-            let widths: Vec<Length> = []
-            for part in parts { if border_width(part) is .Some(v) { widths.push(v) } }
+            let widths = [v for part in parts if border_width(part) is .Some(v)]
             if widths.len() == parts.len() { add_sides(mut out, widths, { side, v => .BorderWidth { side, v } }) }
         }
         "border-top-width" | "border-right-width" | "border-bottom-width" | "border-left-width" => {

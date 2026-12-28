@@ -41,13 +41,13 @@ priv fn send_over_internet(request: Request) -> Answer needs { connection.Intern
         if url.scheme == "https" { c.secure(url.host)? }
         c.write(std.bytes.of_str(request.written(url)))?
         read_answer(mut c)?
-    } catch { e => fail Error.Unreachable { why: e.explained(url.host, port) } }
+    } catch { e => fail .Unreachable { why: e.explained(url.host, port) } }
 }
 
 /// Only http and https addresses with a host.
 fn web_address(address: str) -> std.url.Url fails { Error } {
-    let url = std.url.parse(address) ?? fail Error.NotAnAddress { address: address.clone() }
-    if (url.scheme != "http" && url.scheme != "https") || url.host == "" { fail Error.NotAnAddress { address: address.clone() } }
+    let url = std.url.parse(address) ?? fail .NotAnAddress { address: address.clone() }
+    if (url.scheme != "http" && url.scheme != "https") || url.host == "" { fail .NotAnAddress { address: address.clone() } }
     url
 }
 

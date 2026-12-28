@@ -12,7 +12,7 @@ pub fn listen() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoErro
 }
 
 /// Has `converse` answer one connection after the other until the task is cancelled.
-pub fn serve_each(listener: std.os.Fd, converse: |mut connection.Connection| -> Result<(), connection.Error> from {}) needs { Serving } {
+pub fn serve_each(listener: std.os.Fd, converse: (mut connection.Connection) -> Result<(), connection.Error> from {}) needs { Serving } {
     while !std.tasks.scope_cancelled() {
         let c = connection.from_fd(std.sys.Net.accept(listener) ?? { break }, std.u64.MAX) ?? { continue }
         // The other side may leave whenever it wants.

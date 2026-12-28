@@ -33,10 +33,7 @@ fn CalendarPage.on(mut p: CalendarPage, move msg: CalendarMsg) {
         .NotNow | .StartNote(_) => p.joined = .None
         .ToggleAlwaysTakesNotes => p.always_takes_notes = !p.always_takes_notes
         .Join(event) => p.joined = .Some(event.clone())
-        what => if move std.mem.take(mut p.open) is .Some(open) {
-            open.on(what)
-            p.open = .Some(move open)
-        }
+        what => change_open(mut p.open) { mut open => open.on(what) }
     }
 }
 
@@ -84,10 +81,7 @@ fn view_toggle(mut v: ui.View<Msg>, c: Palette, is_month: bool) {
                 tab(mut v, c, name, is_chosen, .InCalendar(.ShowMonth(name == "Month")))
                 continue
             }
-            let base = row_style(c.card, c.hover, c.corner(6.0))
-            let chosen = tint(c.card, c.selected)
-            let choice = v.style(if is_chosen { ui.Style { bg: .Some(chosen), hover_bg: .Some(chosen), ..base } } else { base })
-            v.row(name, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: choice }) { mut v =>
+            v.row(name, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: choice_style(mut v, c, c.card, 6.0, is_chosen) }) { mut v =>
                 words(mut v, "text", name, Ink { size: 12.5, color: c.foreground, face: if is_chosen { SEMIBOLD } else { REGULAR } })
             }
             v.on_click(.InCalendar(.ShowMonth(name == "Month")))

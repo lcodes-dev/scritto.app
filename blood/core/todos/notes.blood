@@ -234,7 +234,7 @@ priv fn ticked_as_todos(node: std.json.Value, ticks: [LineTick], mut lines: Vec<
         let title = mailmessage.trimmed(text_of_node(children[0]))
         if title != "" {
             let attributes = node.get("attrs") ?? std.json.object().finish()
-            let checked = attributes.get("checked") ?? std.json.Value.Null
+            let checked = attributes.get("checked") ?? .Null
             for tick in ticks { if tick.line == lines.len() { changed = with_field(node, "attrs", with_field(attributes, "checked", .Bool { value: tick.is_done })) } }
             lines.push(TodoLine { title, is_ticked: .Some(checked.as_bool() ?? false) })
         }

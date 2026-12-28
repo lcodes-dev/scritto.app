@@ -6,7 +6,7 @@ namespace screens
 const WELCOME_WIDTH: f32 = 500.0
 
 @inline
-fn first_screen(mut v: ui.View<Msg>, width: f32, inside: |mut ui.View<Msg>| -> ()) {
+fn first_screen(mut v: ui.View<Msg>, width: f32, inside: (mut ui.View<Msg>) -> ()) {
     v.col("first screen", ui.Box { h: .Fill }) { mut v =>
         gap(mut v, "title bar", TITLE_BAR)
         v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>

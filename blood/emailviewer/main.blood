@@ -50,8 +50,8 @@ struct State {
 }
 
 fn draw(s: State, mut v: ui.View<Msg>) {
-    v.key(ui.KeyIn.Char { ch: 99u32 }, ui.Mods { cmd: true }, .Copy)
-    v.key(ui.KeyIn.Escape, ui.Mods {}, .Quit)
+    v.key(.Char { ch: 99u32 }, ui.Mods { cmd: true }, .Copy)
+    v.key(.Escape, ui.Mods {}, .Quit)
     v.scroll("scroll", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(s.card), pad: ui.Insets.all(s.side) }) }) { mut v =>
         emailview.draw(mut v, "email", s.shown, s.colors) { mut _v => }
         v.on_input { move e => match emailview.pointer_of(e) { .Some(pointer) => .Send(.Pointer(pointer)), .None => .Pass } }
@@ -104,8 +104,7 @@ fn places(s: State) -> str {
         let words = s.shown.page.text(t.start, t.end)
         texts.push("{\"text\":${quoted(words)},${place(t.x, t.y, t.width, t.height)},\"color\":\"${rgb(t.color)}\",\"weight\":\"${t.font.weight}\",\"italic\":${t.font.italic},\"size\":${t.font.size},\"mark\":${t.is_mark}}")
     }
-    let pictures: Vec<str> = []
-    for p in s.shown.drawing.pictures { pictures.push("{\"alt\":${quoted(p.alt)},${place(p.x, p.y, p.width, p.height)}}") }
+    let pictures = ["{\"alt\":${quoted(p.alt)},${place(p.x, p.y, p.width, p.height)}}" for p in s.shown.drawing.pictures]
     let boxes: Vec<str> = []
     for b in s.shown.drawing.boxes {
         boxes.push("{${place(b.x, b.y, b.width, b.height)},\"background\":\"${rgb(b.fill)}\",\"border\":${b.border},\"borderColor\":\"${rgb(b.border_color)}\",\"radius\":${b.radius}}")

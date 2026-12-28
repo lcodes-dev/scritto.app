@@ -103,7 +103,7 @@ priv fn Style.change(mut s: Style, change: Change, parent: Style) {
     match change {
         .Display { v } => s.display = v
         .Ink { v } => {
-            s.has_color = v is .Own { .. }
+            s.has_color = v is .Own
             s.color = match v { .Own { v } => v, _ => parent.color }
         }
         .Fill { v } => s.background = match v { .Own { v } => v, .Current => s.color, .Inherit => parent.background }
@@ -147,7 +147,7 @@ priv fn Style.change(mut s: Style, change: Change, parent: Style) {
         .BorderWidth { side, v } => s.border_width[side.to_u64()] = whole_border(v.points(size))
         .BorderShown { side, v } => s.border_shown[side.to_u64()] = v
         .BorderInk { side, v } => {
-            s.border_has_color[side.to_u64()] = v is .Own { .. }
+            s.border_has_color[side.to_u64()] = v is .Own
             if v is .Own { v } { s.border_color[side.to_u64()] = v }
         }
         .Radius { v } => s.radius = std.num.max(v.points(size), 0.0)
@@ -475,8 +475,6 @@ const MOST_MATCHING: u64 = 1_500_000
 
 struct Styler {
     priv page_width: f32
-    /// The widths in points that elements ask for, which a narrower page can't give.
-    priv asked: Map<u32, bool> = Map.new()
     priv sheet: Sheet
     priv finder: Finder = Finder {}
     /// For each node, the numbers of its classes that the sheet knows.
@@ -490,8 +488,8 @@ const PAGE: u32 = 4294967289
 /// The element of pageForEmailBody around the email.
 const EMAIL_ID: str = "scritto-email"
 
-/// The styles of all nodes for a page of this width, and the widths at which they change.
-fn styles_of(t: html.Tree, page_width: f32) -> (Vec<Style>, Vec<f32>) fails { TooMuch } {
+/// The styles of all nodes for a page of this width.
+fn styles_of(t: html.Tree, page_width: f32) -> Vec<Style> fails { TooMuch } {
     let sheet = Sheet.new(page_width)
     let node = t.nodes[0].first
     while node != html.NONE {
@@ -521,15 +519,14 @@ fn styles_of(t: html.Tree, page_width: f32) -> (Vec<Style>, Vec<f32>) fails { To
         }
         node = t.after(0, node)
     }
-    let limits = std.mem.take(mut st.sheet.limits)
-    (move styles, move limits)
+    styles
 }
 
 priv fn hints_of(attributes: [html.Attribute]) -> TableHints {
     let hints = TableHints {}
     for a in attributes {
         if a.key == "cellpadding" { if attribute_length(a.value) is .Some(.Px { v }) { hints.padding = v } }
-        if a.key == "border" { hints.bordered = !(attribute_length(a.value) ?? Length.Auto).is_zero() }
+        if a.key == "border" { hints.bordered = !(attribute_length(a.value) ?? .Auto).is_zero() }
     }
     hints
 }
@@ -645,12 +642,6 @@ priv fn Styler.root_style(mut st: Styler, t: html.Tree) -> Style fails { TooMuch
 
 fn is_over(l: Length, most: f32) -> bool { match l { .Px { v } => v.ceil() > most, _ => false } }
 
-/// The widest that a stated width or least width is, when that may be more than a page has.
-priv fn Style.asks_for(s: Style) -> Option<f32> {
-    let width = std.num.max(match s.width { .Px { v } => v, _ => 0.0 }, match s.min_width { .Px { v } => v, _ => 0.0 }).ceil()
-    if width >= 100.0 { .Some(std.num.min(width, 100000.0)) } else { .None }
-}
-
 /// The Go app cuts off what a sender made wider than the page. Here it gets as wide as its place.
 priv fn Style.keep_on_page(mut s: Style, tag: html.Tag, most: f32) {
     if is_over(s.width, most) {
@@ -693,13 +684,7 @@ priv fn Styler.style_of(mut st: Styler, t: html.Tree, node: u32, parent: Style, 
         s.margin = [.Px { v: 0.0 }, .Px { v: -2.0 }, .Px { v: 0.0 }, .Px { v: -2.0 }]
     }
     if s.weight < 100 { s.weight = 100 }
-    if s.asks_for() is .Some(width) {
-        if st.asked.lookup(width.to_u32()) is .None {
-            st.asked.insert(width.to_u32(), true)
-            st.sheet.limits.push(width)
-        }
-        s.keep_on_page(tag, st.page_width)
-    }
+    s.keep_on_page(tag, st.page_width)
     // Only these can have cells or lines in them.
     if tag == .Img && s.display != .None && s.display != .Block { s.display = .Inline }
     if tag == .Br || tag == .Wbr { s.display = if s.display == .None { .None } else { .Inline } }

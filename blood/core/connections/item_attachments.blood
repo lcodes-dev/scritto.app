@@ -45,8 +45,7 @@ pub fn load_item_pictures(db: native.Database, item: WorkItem, loaded: Vec<str>,
         let api = connection_api(db, read_connection(db, item.connection_id)?, now)?
         std.tasks.for_n_bounded(wanted.len(), PICTURES_AT_ONCE) { i => fetch_jira_picture(api, wanted[i].from) }
     } else { std.tasks.for_n_bounded(wanted.len(), PICTURES_AT_ONCE) { i => fetch_picture(wanted[i].from) } }
-    let pictures: Vec<LoadedPicture> = []
-    for i in 0..wanted.len() { if found[i] is .Some(contents) { pictures.push(LoadedPicture { address: wanted[i].address.clone(), contents: contents.clone() }) } }
+    let pictures = [LoadedPicture { address: wanted[i].address.clone(), contents: contents.clone() } for i in 0..wanted.len() if found[i] is .Some(contents)]
     pictures
 }
 

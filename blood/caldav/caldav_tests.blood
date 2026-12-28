@@ -50,10 +50,9 @@ test "calendars are found and read as in the Go app" {
 
 /// Reads `lines` lines of one connection, which it gives, and answers with `answer`.
 priv fn serve_once(listener: std.os.Fd, answer: str, lines: u64) -> str needs { connection.Traffic } fails { connection.Error } {
-    let c = connection.from_fd(std.sys.Net.accept(listener) ?? fail connection.Error.Closed, std.u64.MAX)?
+    let c = connection.from_fd(std.sys.Net.accept(listener) ?? fail .Closed, std.u64.MAX)?
     defer c.close()
-    let asked: Vec<str> = []
-    for _ in 0..lines { asked.push(std.text.from_utf8_lossy(c.read_line(1000)?)) }
+    let asked = [std.text.from_utf8_lossy(c.read_line(1000)?) for _ in 0..lines]
     c.write(std.bytes.of_str(answer))?
     std.text.join(asked, "\n")
 }

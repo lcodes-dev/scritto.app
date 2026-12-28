@@ -34,7 +34,7 @@ pub shareable service News {
 
 /// Waits at most `longest` nanoseconds until the person changed something that left work for a loop, and gives whether it
 /// did. `has_work` is only asked after a change, so one that a server keeps refusing can't make the loop spin.
-fn News.wait_for_work(since: u64, longest: u64, has_work: || -> bool from { has_work }) -> bool needs { News, std.sys.Clock } {
+fn News.wait_for_work(since: u64, longest: u64, has_work: () -> bool from { has_work }) -> bool needs { News, std.sys.Clock } {
     let seen = since
     let end = std.sys.Clock.now() + longest
     while true {

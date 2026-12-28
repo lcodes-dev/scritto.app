@@ -66,7 +66,7 @@ fn repeated_strides(shape: [u64]) -> Vec<u64> {
     strides
 }
 
-fn Rows.combine<T: std.Copy>(r: Rows, a: [T], b: [T], f: |T, T| -> T from {}) -> Vec<T> {
+fn Rows.combine<T: std.Copy>(r: Rows, a: [T], b: [T], f: (T, T) -> T from {}) -> Vec<T> {
     let made: Vec<T> = Vec.with_capacity(r.first.len() * r.length)
     for row in 0..r.first.len() {
         let x = a[r.first[row]..r.first[row] + (r.length - 1) * r.first_step + 1]
@@ -85,7 +85,7 @@ fn Rows.combine<T: std.Copy>(r: Rows, a: [T], b: [T], f: |T, T| -> T from {}) ->
     made
 }
 
-fn each_float(tensor: Tensor, f: |f32| -> f32 from {}) -> Tensor fails { Unsupported } {
+fn each_float(tensor: Tensor, f: f32 -> f32 from {}) -> Tensor fails { Unsupported } {
     Tensor { shape: tensor.shape.clone(), elements: .Floats([f(value) for value in tensor.floats()?]) }
 }
 

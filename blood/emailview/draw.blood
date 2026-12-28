@@ -16,7 +16,7 @@ priv fn srgb_part(light: f32) -> u8 {
 /// The email, as wide and as high as its page. `under` draws what goes behind its text. For the pointer, call `on_input`
 /// right after it, with `pointer_of`.
 @inline
-pub fn draw<Msg>(mut v: ui.View<Msg>, key: str, s: Shown, colors: Colors, under: |mut ui.View<Msg>| -> ()) {
+pub fn draw<Msg>(mut v: ui.View<Msg>, key: str, s: Shown, colors: Colors, under: (mut ui.View<Msg>) -> ()) {
     v.stack(key, ui.Box { w: .Fixed { pt: s.page.width }, h: .Fixed { pt: s.page.height } }) { mut v =>
         for box in s.drawing.boxes {
             let _ = v.paint_rect(ui.PaintRect {

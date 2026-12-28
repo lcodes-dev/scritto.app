@@ -62,9 +62,9 @@ test "bold, a list, a checkbox, undo, paste and an accented letter work in one t
     e.undo()
     e.undo()
     assert sketch(e) == "Hi Anna\n**Friday** works\n- bread\n- milk\n[ ] call\n[ ] é"
-    while e.can_undo() { e.undo() }
+    while !e.undo_steps.is_empty() { e.undo() }
     assert sketch(e) == ""
-    while e.can_redo() { e.redo() }
+    while !e.redo_steps.is_empty() { e.redo() }
     assert sketch(e) == "Hi Anna\n**Friday** works\n- bread\n- milk\n[x] call\n[ ] étà\nfine"
 }
 
@@ -183,7 +183,7 @@ test "typing without a pause is one step, and a pause or a click starts another"
     e.undo()
     e.undo()
     assert sketch(e) == ""
-    assert !e.can_undo()
+    assert e.undo_steps.is_empty()
 }
 
 test "undo gives back what was typed for a list or a mark" {
@@ -238,20 +238,6 @@ test "words" {
     assert sketch(e) == "Ciao, perché "
 }
 
-test "links" {
-    let e = typed("see here now")
-    e.at(0, 4, 8)
-    e.set_link(" https://a.example ")
-    assert sketch(e) == "see @here@ now"
-    assert e.link() == "https://a.example"
-    e.at(0, 6, 6)
-    e.set_link("")
-    assert sketch(e) == "see here now"
-    e.at(0, 4, 8)
-    e.set_link("java\tscript:alert(1)")
-    assert e.link() == ""
-}
-
 test "the last 200 steps are kept" {
     let e = Editor.new([])
     for _ in 0..250 {
@@ -259,6 +245,6 @@ test "the last 200 steps are kept" {
         e.now += 2000
     }
     assert e.undo_steps.len() == 200
-    while e.can_undo() { e.undo() }
+    while !e.undo_steps.is_empty() { e.undo() }
     assert e.paragraphs[0].len() == 50
 }

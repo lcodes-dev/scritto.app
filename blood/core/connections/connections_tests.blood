@@ -2,7 +2,6 @@
 namespace core
 
 priv const ISSUE: str = r#"{"title": "Payment page stays blank", "state": "open", "body": "Safari only.", "user": {"login": "me"}}"#
-priv const PULL_REQUEST: str = r#"{"title": "Faster checkout", "state": "open", "pull_request": {}, "user": {"login": "marco"}}"#
 
 /// What a server records for each path that answers once, with one JSON text.
 fn recorded(paths: [(str, str)]) -> str {

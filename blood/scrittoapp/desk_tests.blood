@@ -220,7 +220,7 @@ fn notification_about(words: str) -> str needs { ui.desktop.MemoryDesktopCtrl } 
 
 /// Turns until it is so.
 @inline
-fn TestWindow.wait_for(mut w: TestWindow, office: Office, is_so: |TestWindow| -> bool from { is_so }) -> bool needs { Changing, std.tasks.Tasks } {
+fn TestWindow.wait_for(mut w: TestWindow, office: Office, is_so: TestWindow -> bool from { is_so }) -> bool needs { Changing, std.tasks.Tasks } {
     let until = core.unix_now() + PATIENCE
     while core.unix_now() < until {
         let _ = between_frames(mut w.desk, mut w.s, office, [], true)

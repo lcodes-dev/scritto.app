@@ -1,0 +1,120 @@
+/// What needs the window itself, after each round of input: letters, pictures, the texts being written.
+namespace screens
+
+/// The app icons that show now.
+fn shown_app_icons(s: State) -> Vec<str> { if s.is_first_screen() { ["paper"] } else if s.page == .Settings { ["theme", "paper", "plum", "green"] } else { [] } }
+
+/// The logos of the senders that are listed or open.
+fn shown_logos(s: State) -> Vec<str> {
+    let logos = [logo.clone() for row in s.inbox.rows if row.sender_logo is .Some(logo)]
+    for section in s.today.needs_you { for row in section.rows { if row.sender_logo is .Some(logo) { logos.push(logo.clone()) } } }
+    if s.conversation is .Some(open) { for message in open.data.read { if message.brand_logo is .Some(logo) { logos.push(logo.clone()) } } }
+    logos
+}
+
+/// Does what needs the window, after each round of input: changes the texts being written, measures them and scrolls to
+/// the caret.
+pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs { ui.WindowHost } {
+    let width = scene.vp().w
+    let over = scene.hovered()
+    if s.hint.follow(over, scene.hint_of(over), scene.rect_of(over) ?? ui.Rect.zero(), std.perf.now_ns() / 1_000_000) { scene.invalidate() }
+    // All of them each time: what one leaves for the next turn would be missing from the first frame.
+    let has_fonts = s.look.load_fonts(mut sh)
+    let has_prints = s.look.make_prints(mut sh) || s.look.make_collage(mut sh)
+    let has_marks = s.look.make_service_marks(mut sh)
+    if s.move_blood(scene) || has_fonts || has_prints || has_marks { scene.invalidate() }
+    if s.note_opened_place() { scene.invalidate() }
+    s.scroll_to_chosen(mut scene)
+    let closed = std.mem.take(mut s.closed_emails)
+    for email in mut closed { email.shown.close(mut sh) }
+    if s.inbox.rows.len().to_i64() < s.inbox.conversation_count && scene.rect_of(end_of_mail_id()) is .Some(end) && end.y < scene.vp().h + READ_AHEAD { s.wants_more_rows = true }
+    if s.load_pictures(mut sh) { scene.invalidate() }
+    if move std.mem.take(mut s.conversation) is .Some(open) {
+        if open.settle(s.look.colors, email_width(s.look.colors, page_width_in(width)), mut s.asks, mut sh) { scene.invalidate() }
+        s.conversation = .Some(move open)
+    }
+    if move std.mem.take(mut s.work_item) is .Some(item) {
+        let wheel = item.comment.follow_caret(scene, mut sh)
+        if item.settle(s.look.colors, width, mut s.asks, mut sh) { scene.invalidate() }
+        s.heed(item.comment.answer(mut sh), mut scene)
+        s.work_item = .Some(move item)
+        if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) }
+        return
+    }
+    if s.page == .Composer || s.is_replying {
+        if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
+        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(page_width_in(width)) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
+        let answer = s.writing.text.answer(mut sh)
+        if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }
+        if !answer.pasted_files.is_empty() { s.asks.push(.Take { paths: answer.pasted_files.clone(), place: .Text }) }
+        s.follow_drag(mut scene, sh)
+        s.give_keyboard(mut scene)
+        s.heed(answer, mut scene)
+    } else if s.page == .Todo && move std.mem.take(mut s.todo.open) is .Some(open) {
+        let title_wheel = open.title.follow_caret(scene, mut sh)
+        let notes_wheel = open.notes.follow_caret(scene, mut sh)
+        open.set_width(column_width_in(width))
+        for answer in [open.title.answer(mut sh), open.notes.answer(mut sh)] { s.heed(answer, mut scene) }
+        s.todo.open = .Some(move open)
+        for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
+    } else if s.page == .Calendar {
+        s.settle_calendar(mut scene, mut sh)
+    } else if s.page == .ClaudeCodeAndCodex || s.page == .Connections {
+        if s.settings.copy_command(mut sh) { scene.invalidate() }
+    } else if s.page == .SenderAddresses {
+        let forms = std.mem.take(mut s.settings.addresses)
+        for form in mut forms {
+            form.signature.set_size(column_width_in(width) - 52.0, 0.0)
+            let answer = form.signature.answer(mut sh)
+            s.heed(answer, mut scene)
+        }
+        s.settings.addresses = move forms
+    } else if s.page == .Notes && s.open_note.detail.note_id != "" {
+        if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
+        s.open_note.text.set_size(column_width_in(width) - NOTE_TEXT_INSET, 0.0)
+        let answer = s.open_note.text.answer(mut sh)
+        s.heed(answer, mut scene)
+    }
+}
+
+/// Puts the logos and app icons that show now in the window. Gives whether there are new ones.
+fn State.load_pictures(mut s: State, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let is_new = false
+    for logo in shown_logos(s) {
+        if s.look.logos.get_view_str(logo) is .Some(_) { continue }
+        s.look.logos.insert(logo.clone(), emailview.uploaded(logo, mut sh).id)
+        is_new = true
+    }
+    for name in shown_app_icons(s) {
+        let key = app_icon_key(name, s.look)
+        if s.look.logos.get_view_str(key) is .Some(_) { continue }
+        s.look.logos.insert(move key, emailview.uploaded_drawing(std.bytes.of_str(app_icon(name, s.look)), mut sh).id)
+        is_new = true
+    }
+    is_new
+}
+
+fn State.settle_calendar(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs { ui.WindowHost } {
+    if !s.calendar.is_at_morning && !s.calendar.is_month && scene.rect_of(hours_id()) is .Some(at) {
+        s.calendar.is_at_morning = true
+        scene.input_with(mut s, .Wheel { x: at.x + 1.0, y: at.y + 1.0, dy: MORNING * HOUR_HEIGHT }, draw, on)
+    }
+    if move std.mem.take(mut s.calendar.open) is .Some(open) {
+        for answer in [open.title.answer(mut sh), open.notes.answer(mut sh)] { s.heed(answer, mut scene) }
+        s.calendar.open = .Some(move open)
+    }
+}
+
+fn State.heed(mut s: State, answer: richtextview.Answer, mut scene: ui.Scene<Msg>) {
+    if answer.redraw { scene.invalidate() }
+    if answer.changed { s.has_new_text = true }
+    if answer.open != "" { s.asks.push(.OpenLink(answer.open.clone())) }
+}
+
+/// Files for the email being written.
+pub fn give_files(mut s: State, place: FilePlace, files: Vec<(str, Vec<u8>)>) {
+    for (name, data) in files {
+        if place == .Text && richtextview.picture_of(name, data) is .Some(picture) { s.writing.text.insert_picture(picture.clone()) }
+        else { s.asks.push(.Attach { name: name.clone(), data: data.clone() }) }
+    }
+}

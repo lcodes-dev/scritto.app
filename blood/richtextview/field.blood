@@ -122,7 +122,7 @@ pub fn Field.answer(mut f: Field, mut sh: ui.Window) -> Answer needs { ui.Window
     if had && f.is_stale { f.lay_out(mut sh) }
     let moves = false
     for act in move std.mem.take(mut f.waiting) {
-        if act is .Press { .. } | .Drag { .. } | .Key { .. } | .Text { .. } | .Compose { .. } { moves = true }
+        if act is .Press | .Drag | .Key | .Text | .Compose { moves = true }
         f.do(move act, mut sh, mut out)
         // The next act may need the places of this one's text.
         f.lay_out(mut sh)

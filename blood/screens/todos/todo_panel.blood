@@ -61,7 +61,7 @@ fn open_todo(mut v: ui.View<Msg>, s: State, open: OpenTodo, pane: ui.Id) {
 }
 
 @inline
-fn under_title(mut v: ui.View<Msg>, key: str, inside: |mut ui.View<Msg>| -> ()) {
+fn under_title(mut v: ui.View<Msg>, key: str, inside: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { pad: ui.Insets { left: UNDER_TITLE, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v => inside(mut v) }
 }
 

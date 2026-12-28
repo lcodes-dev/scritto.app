@@ -15,8 +15,7 @@ pub fn put_remote_pictures_in(safe_html: str) -> str needs { PublicWeb, std.task
     let addresses = remote_picture_addresses(safe_html)
     if addresses.is_empty() { return safe_html.clone() }
     let found = std.tasks.for_n_bounded(addresses.len(), PICTURES_AT_ONCE) { i => fetch_picture(unescaped_address(addresses[i])) }
-    let pictures: Vec<LoadedPicture> = []
-    for i in 0..addresses.len() { if found[i] is .Some(contents) { pictures.push(LoadedPicture { address: unescaped_address(addresses[i]), contents: contents.clone() }) } }
+    let pictures = [LoadedPicture { address: unescaped_address(addresses[i]), contents: contents.clone() } for i in 0..addresses.len() if found[i] is .Some(contents)]
     put_pictures_in(safe_html, pictures)
 }
 

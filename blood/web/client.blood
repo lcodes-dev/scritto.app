@@ -26,8 +26,7 @@ pub layer Client(config: http.StreamConfig): http.Client needs { http.HostLookup
         let _ = bodies.with { mut all => all.remove(key) }
     }
     fn execute_all(reqs: [http.ClientRequest], _max_in_flight: u64) -> Vec<Result<http.ClientResponse, http.ClientError>> {
-        let answers: Vec<Result<http.ClientResponse, http.ClientError>> = []
-        for req in reqs { answers.push(try answer_to(req, config, authorities)) }
+        let answers = [try answer_to(req, config, authorities) for req in reqs]
         answers
     }
 }

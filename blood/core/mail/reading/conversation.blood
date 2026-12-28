@@ -154,8 +154,7 @@ pub fn read_conversation_screen(db: native.Database, vault: str, conversation: s
     let shown = stored.len() - 1
     if shown_message is .Some(id) { for i in 0..stored.len() { if stored[i].id == id { shown = i } } }
     let account = db.rows("SELECT accounts.id, display_name, color FROM accounts JOIN messages ON messages.account_id = accounts.id WHERE messages.id = ?1", [.Text(stored[0].id.clone())])?
-    let messages: Vec<ConversationMessage> = []
-    for i in 0..stored.len() { messages.push(stored[i].folded(vault, i == shown, now)) }
+    let messages = [stored[i].folded(vault, i == shown, now) for i in 0..stored.len()]
     .Some(ConversationScreen {
         conversation_id: conversation.clone()
         subject: stored[0].subject.clone()
