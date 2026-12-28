@@ -17,9 +17,6 @@ const GRAPH_LABEL: f32 = 36.0
 /// How far above its label a branch leaves the main line, and how far below the label's top it is straight.
 const LEAVES_AT: f32 = -18.0
 const STRAIGHT_AT: f32 = 44.0
-/// The queue from which its rows have room for a code, and what that takes.
-const LEAST_FOR_CODES: f32 = 560.0
-const CODE_WIDTH: f32 = 70.0
 
 fn Palette.lane(c: Palette, lane: Lane) -> ui.Color {
     let (light, dark): (u32, u32) = match lane {
@@ -115,17 +112,4 @@ fn small_graph(mut v: ui.View<Msg>, page: ui.Color) {
     let ink = ui.Color.from_rgb(0xD14210, 1.0)
     let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(9.0, 0.0, 1.5, 0.01), share: ui.Rect.new(0.0, 0.0, 0.0, 1.0), fill: ink })
     for y in [12.0f32, 23.0, 33.0] { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(6.75, y - 3.0, 6.0, 6.0), radius: 3.0, fill: page, border_w: 1.5, border_color: ink }) }
-}
-
-/// Seven letters and digits made from what an item is called inside, as a commit has. They are the same each time.
-fn short_code(key: str) -> str {
-    let mixed: u64 = 0xCBF2_9CE4_8422_2325
-    for b in std.bytes.of_str(key) { mixed = (mixed ^ b.to_u64()).wrapping_mul(0x100_0000_01B3) }
-    mixed = (mixed ^ (mixed >> 32)).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-    std.text.fmt_hex_u64(mixed >> 36, 7).lower()
-}
-
-test "an item keeps its code, and another has another" {
-    let code = short_code("plan 1")
-    assert code == short_code("plan 1") && code != short_code("plan 2") && code.char_count() == 7
 }

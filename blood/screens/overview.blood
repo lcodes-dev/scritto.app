@@ -10,7 +10,7 @@ fn own_name(today: core.TodayScreen) -> str {
 /// How many events the agenda shows.
 const AGENDA_LENGTH: u64 = 8
 /// More new senders than this show as one row that opens New senders.
-const NEW_SENDERS_IN_UP_NEXT: u64 = 3
+const NEW_SENDERS_IN_UP_NEXT: u64 = 2
 /// The most rows the core gives a section.
 const MOST_ROWS_PER_SECTION: u64 = 20
 /// The queue, 460 points at least, the space, and the side column, 280 at least.
@@ -191,8 +191,7 @@ struct UpNextRow {
 fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead: |mut ui.View<Msg>| -> (), actions: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
     let style = v.style(row_style(c.card, c.hover, 0.0))
-    let has_code = c.is_git && queue_width(mut v, c) >= LEAST_FOR_CODES
-    let beside = if c.is_git { GRAPH_WIDTH } else { 0.0 } + if has_code { CODE_WIDTH } else { 0.0 }
+    let beside = if c.is_git { GRAPH_WIDTH } else { 0.0 }
     let side: f32 = if c.is_git { 8.0 } else { 16.0 }
     let room = queue_width(mut v, c) - 34.0 - 40.0 - beside - if row.time_label == "" { 0.0 } else { 60.0 }
     let detail_color = match row.detail_look {
@@ -218,11 +217,10 @@ fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead
                 if row.time_label != "" {
                     words_until_hover(mut v, "time", row.time_label, if c.is_git { Ink { size: 13.0, color: c.foreground, face: LABEL } } else { Ink { size: 12.0, color: c.faint, face: MONO } })
                 }
-                if has_code { v.row("code", ui.Box { w: .Fixed { pt: CODE_WIDTH - 12.0 }, justify: .End }) { mut v => words(mut v, "text", short_code(row.key), Ink { size: 11.5, color: c.faint, face: MONO }) } }
             }
             if !c.is_git { row_line(mut v, c, "line under", 56.0) }
         }
-        row_actions(mut v, c, if has_code { CODE_WIDTH + 4.0 } else { 12.0 }, false) { mut v => actions(mut v) }
+        row_actions(mut v, c, 12.0, false) { mut v => actions(mut v) }
     }
     v.on_click(open.clone()) }
 }
@@ -258,7 +256,7 @@ fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
 
 fn more_new_senders_item(mut v: ui.View<Msg>, look: Look, count: u64) {
     let c = look.colors
-    let row = UpNextRow { key: "more senders", title: "$count more new senders", detail: "Waiting to be let in" }
+    let row = UpNextRow { key: "more senders", title: counted(count, "more new sender"), detail: "Waiting to be let in" }
     up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => kind_mark(mut v, look, "mark", "people", c.mark(), c.warn) }) { mut v =>
         button(mut v, look, "review", "Review", ButtonParts { look: .Primary }, .GoTo(.NewSenders))
     }

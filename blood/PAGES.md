@@ -99,13 +99,13 @@ that fly off when something is done. They rest within a second, and the window i
 The Git theme looks like a terminal in orange. It follows `design/theme-git/11-git-f2-*.png`, and `13-git-a2b-*.png` for the
 accounts in the sidebar; only there `Palette.is_git` is true. On Overview the day is a graph (`git_graph.blood`): what is for now
 hangs on the main line, and what has a later date, what has none (dashed) and what isn't read yet (full rounds) each have a branch
-of their own. The branches are measured, not laid out, so rows and labels there have fixed heights (`GRAPH_ROW`, `GRAPH_LABEL`). The
-seven letters and digits at the end of a row are only decoration, made from the item's id. `git_frames.blood` has the frames with
-their title in the top line (`framed`, used by `panel` and `labelled_card`), the menu's columns, the accounts as a tree and the
+of their own. The branches are measured, not laid out, so rows and labels there have fixed heights (`GRAPH_ROW`, `GRAPH_LABEL`).
+`git_frames.blood` has the frames with their title in the top line (`framed`, used by `panel` and `labelled_card`), the menu's columns, the accounts as a tree and the
 status line at the bottom. Its letters are IBM Plex Sans and Mono. Our copies are changed, and the licence keeps the name "Plex"
 for the originals, so they are called Git Sans and Git Mono.
 
-In every theme, E on Overview archives the email under the pointer, as it does in the inbox.
+In every theme, E on Overview archives the email under the pointer, as it does in the inbox. Up next shows two new senders and then
+one row for the rest, where the Go app shows three.
 
 The Cutout theme follows `design/theme-cutout/2-cutout-*.png`, and only there `Palette.is_cutout` is true. `paper_cuts.blood` has what
 it is made of. `cut_edge` lays paper past a side of the open box in steps too small to see, and sheets, buttons, ribbons and the
