@@ -6,7 +6,8 @@
 #   blood/tools/setup-linux.sh --check   only run the checks
 #
 # Every download is pinned to a version and a SHA-256. To move to a newer
-# Blood, change the BLOOD_* and INSTALLER_* values, smoke/workspace.blood and mise.toml together.
+# Blood, change the BLOOD_* and INSTALLER_* values, smoke/workspace.blood and mise.toml together. After a change of
+# WGPU_VERSION, run make_wgpu_notices.py.
 set -euo pipefail
 
 BLOOD_VERSION=0.0.24

@@ -16,7 +16,8 @@ LEFT_OUT = shutil.ignore_patterns("*_tests.*", "*test*", "smoke*", "AGENTS.md", 
 def main():
     source, to = Path(sys.argv[1]), Path(sys.argv[2])
     shutil.copytree(source / "pkg/ui", to, ignore=LEFT_OUT)
-    shutil.copy(source / "LICENSE", to)
+    for name in ("LICENSE", "THIRD-PARTY-NOTICES.md", "UNICODE-LICENSE.txt"):
+        shutil.copy(source / name, to)
     for path in to.rglob("package.blood"):
         text = path.read_text()
         # Its own parts are members of our workspace. The others are fetched.

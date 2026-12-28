@@ -9,16 +9,41 @@ Scritto is open source, under the [GPLv3](LICENSE). There are two ways to get it
 - **Buy the ready-made app** on [scritto.app](https://scritto.app), once it is out: signed, with automatic updates and
   sign-in to other services already set up. That pays for the work on Scritto.
 
-This branch has the original app, in Go. The version that will be released is its port to
-[Blood](https://blood-lang.org), on the [`blood` branch](https://github.com/lcodes-dev/scritto.app/tree/blood).
-
-- `go/` the app (Go module `scritto`, native UI with [MyGo](https://mygo.run), no cgo).
+- `blood/` the app, in [Blood](https://blood-lang.org). More in [blood/PLAN.md](blood/PLAN.md).
+- `go/` the first version of the app, which the one in Blood follows (Go module `scritto`,
+  native UI with [MyGo](https://mygo.run), no cgo).
   `go/cmd/scritto` is the app, `go/cmd/scritto-mcp` the bridge Claude Code and Codex start.
   More in [go/PORT.md](go/PORT.md).
 - `server/` the website and licence server (one Go binary with SQLite). More in
   [server/README.md](server/README.md).
 
-## What you need
+## Build it
+
+You get the whole app. Mail works with an app password from your provider. Signing in to Google Calendar, Microsoft,
+GitHub, Linear or Todoist in the browser needs client ids of your own, in `.env.local`.
+
+On a Mac with Apple Silicon, macOS 15 or newer, Xcode's command line tools and [mise](https://mise.jdx.dev):
+
+```sh
+mise install
+(cd blood && blood pkg fetch)
+blood/packaging/mac/build-local.sh build
+open build/Scritto.app
+```
+
+On Ubuntu or Debian (x86-64). The first script installs Blood and what it needs:
+
+```sh
+blood/tools/setup-linux.sh
+(cd blood && blood pkg fetch)
+blood/packaging/linux/package.sh build
+```
+
+That makes an archive in `build/`. Unpack it and run its `install.sh`.
+
+The rest of this page is about the Go app and the website.
+
+## What you need for the Go app
 
 - Go 1.27.4 or newer (`go version`). Everything else comes through `go mod download`.
 - macOS for the Mac build (it signs the app with `codesign`).

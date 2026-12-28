@@ -27,7 +27,7 @@ compiles, tests and renders a small window. It is safe to run again. `--check` o
 blood/packaging/mac/build-local.sh build
 ```
 
-That makes `build/Scritto.app`, which needs `.env.local`. To try things without touching the person's own profile, start its
+That makes `build/Scritto.app`. The sign-in ids come from `.env.local`; without it, only sign-in in the browser is missing. To try things without touching the person's own profile, start its
 `Contents/MacOS/Scritto` with `--profile FOLDER --key-file FILE`. Run one `blood` build at a time: a second one stops the first.
 
 ## Work with Blood
@@ -45,6 +45,8 @@ That makes `build/Scritto.app`, which needs `.env.local`. To try things without 
 - A clickable guide explains each part of the app, with diagrams and tradeoffs: `blood/guide/README.md` says how to build it again after changes.
 - When you port a Go function, compare its answers with Go's: see `blood/answers/package.blood`, and `blood/mailmessage` as the example.
 - After each task, check your code for duplicates (also of the other packages' helpers), needless complexity and dead code.
+- Scritto is under the GPLv3. When you add code, a font or a library of someone else, check that its licence allows that,
+  add it to `THIRD-PARTY-NOTICES.md`, and put its text in the packages with `blood/packaging/copy-licenses.sh`.
 - The Mac app, signing, the Keychain and the look on macOS can only be checked on a Mac.
 
 ## Check the code after each task
