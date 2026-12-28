@@ -10,6 +10,7 @@ import (
 
 	"app/handlers/buying"
 	"app/handlers/computers"
+	"app/handlers/extending"
 	"app/handlers/featurerequests"
 	"app/handlers/featurerequestvotes"
 	"app/handlers/licencespage"
@@ -45,23 +46,28 @@ func Web(route *routing.Router, cfg *config.Config) {
 	hidden := launched.WithHead(head.Head{Robots: "noindex"})
 	hidden.Get("/download/{platform}", pages.DownloadStarted).Name("download.started")
 
-	hidden.Get("/buy", buying.StartStandard).Name("buy")
-	hidden.Get("/buy/lifetime", buying.StartLifetime).Name("buy.lifetime")
-	hidden.Get("/buy/thank-you", buying.ThankYou).Name("buy.thank-you")
+	buyingLimit := middleware.ThrottlePerMinute(10).WithBucket("buy")
+	hidden.Get("/buy", buying.StartStandard).Name("buy").Middleware(buyingLimit)
+	hidden.Get("/buy/lifetime", buying.StartLifetime).Name("buy.lifetime").Middleware(buyingLimit)
+	hidden.Get("/buy/thank-you", buying.ThankYou).Name("buy.thank-you").Middleware(middleware.ThrottlePerMinute(30).WithBucket("thank-you"))
 
 	hidden.Get("/sign-in", signins.Create).Name("login")
-	hidden.Post("/sign-in", signins.Store).Middleware(middleware.ThrottlePerMinute(10))
+	hidden.Post("/sign-in", signins.Store).Middleware(middleware.ThrottlePerMinute(10).WithBucket("sign-in"))
 	hidden.Get("/sign-in/check-your-email", signins.CheckYourEmail).Name("sign-in.sent")
-	hidden.Get("/sign-in/link", signins.Accept).Name("sign-in.link")
+	hidden.Get("/sign-in/link", signins.Open).Name("sign-in.link")
+	hidden.Post("/sign-in/link", signins.Accept)
 
 	hidden.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Get("/licences", licencespage.Show).Name("licences")
-		route.Get("/licences/{licence}/receipt", licencespage.Receipt).Name("licences.receipt")
+		route.Get("/licences/extended", extending.Finish).Name("licences.extended")
+		route.Post("/licences/{licence}/renew", extending.StartRenewal).Name("licences.renew").Middleware(buyingLimit)
+		route.Post("/licences/{licence}/upgrade", extending.StartUpgrade).Name("licences.upgrade").Middleware(buyingLimit)
+		route.Get("/purchases/{purchase}/receipt", licencespage.Receipt).Name("receipt")
 		route.Delete("/computers/{computer}", computers.Destroy).Name("computers.destroy")
 		route.Get("/feature-requests", featurerequests.Index).Name("feature-requests")
 		route.Get("/feature-requests/new", featurerequests.New).Name("feature-requests.new")
 		route.Get("/feature-requests/similar", featurerequests.Similar).Name("feature-requests.similar")
-		route.Post("/feature-requests", featurerequests.Store)
+		route.Post("/feature-requests", featurerequests.Store).Middleware(middleware.ThrottlePerHour(20).WithBucket("feature-requests"))
 		route.Post("/feature-requests/{featureRequest}/vote", featurerequestvotes.Store).Name("feature-requests.vote")
 		route.Delete("/feature-requests/{featureRequest}/vote", featurerequestvotes.Destroy)
 		route.Post("/sign-out", signins.Destroy).Name("sign-out")

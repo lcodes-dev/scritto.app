@@ -1,7 +1,6 @@
 package featurerequests
 
 import (
-	"html/template"
 	"slices"
 	"strings"
 
@@ -20,7 +19,6 @@ type FeatureRequestRow struct {
 
 type StatusFilter struct {
 	Status   string
-	Class    string
 	Count    int
 	Selected bool
 }
@@ -32,19 +30,13 @@ type FeatureRequestsPage struct {
 	MyVotesCount   int
 	ShowingMyVotes bool
 	ShowingAll     bool
-	SortedByNewest bool
-	SelectedStatus string
 }
 
-// Index lists every request, filtered by ?status= or ?mine=1 and sorted by
-// votes, or by date with ?sort=newest.
+// Index lists every request, filtered by ?status= or ?mine=1, with the most
+// voted first.
 func Index(r *web.Request) *web.Response {
 	query := r.URL.Query()
-	requestsQuery := model.Query[models.FeatureRequest]().WithCount("votes")
-	if query.Get("sort") != "newest" {
-		requestsQuery = requestsQuery.OrderByCountDesc("votes")
-	}
-	requests, err := requestsQuery.Latest("created_at").Get(r)
+	requests, err := model.Query[models.FeatureRequest]().WithCount("votes").OrderByCountDesc("votes").Latest("created_at").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -55,20 +47,20 @@ func Index(r *web.Request) *web.Response {
 	page := FeatureRequestsPage{
 		TotalCount:     len(requests),
 		MyVotesCount:   len(myVotes),
-		SelectedStatus: query.Get("status"),
 		ShowingMyVotes: query.Get("mine") == "1",
 		ShowingAll:     query.Get("mine") != "1" && query.Get("status") == "",
-		SortedByNewest: query.Get("sort") == "newest",
 	}
 
 	for _, status := range models.FeatureRequestStatuses {
-		filter := StatusFilter{Status: status, Class: models.StatusClassOf(status), Selected: query.Get("status") == status}
+		filter := StatusFilter{Status: status, Selected: query.Get("status") == status}
 		for _, request := range requests {
 			if request.Status == status {
 				filter.Count++
 			}
 		}
-		page.StatusFilters = append(page.StatusFilters, filter)
+		if filter.Count > 0 || status != "Not planned" {
+			page.StatusFilters = append(page.StatusFilters, filter)
+		}
 	}
 	for _, request := range requests {
 		votedByMe := slices.Contains(myVotes, request.ID)
@@ -81,13 +73,12 @@ func Index(r *web.Request) *web.Response {
 }
 
 type NewRequestPage struct {
-	Areas     []string
-	AreaIcons map[string]string
-	Similar   SimilarRequests
+	Areas   []string
+	Similar SimilarRequests
 }
 
 func New(r *web.Request) *web.Response {
-	return web.View("feature-requests-new", NewRequestPage{Areas: models.FeatureRequestAreas, AreaIcons: models.FeatureRequestAreaIcons})
+	return web.View("feature-requests-new", NewRequestPage{Areas: models.FeatureRequestAreas})
 }
 
 type FeatureRequestForm struct {
@@ -121,21 +112,14 @@ func Store(r *web.Request) *web.Response {
 
 type SimilarRequests struct {
 	Title string
-	Rows  []SimilarRequest
+	Rows  []FeatureRequestRow
 }
 
-type SimilarRequest struct {
-	FeatureRequestRow
-	HighlightedTitle template.HTML
-	MatchingWords    int
-	VeryClose        bool
-}
-
-// Similar finds up to three requests that share words with ?title=, so
-// people vote for an existing one instead of asking again.
+// Similar finds up to three requests that share the most words with ?title=,
+// so people vote for an existing one instead of asking again.
 func Similar(r *web.Request) *web.Response {
-	title := r.URL.Query().Get("title")
-	words := wordsOf(title)
+	similar := SimilarRequests{Title: r.URL.Query().Get("title")}
+	words := wordsOf(similar.Title)
 	requests, err := model.Query[models.FeatureRequest]().WithCount("votes").OrderByCountDesc("votes").Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -144,23 +128,19 @@ func Similar(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	similar := SimilarRequests{Title: title}
-	for _, request := range requests {
-		highlighted, matches := highlightWords(request.Title, words)
-		if matches == 0 {
-			continue
+	sharedWords := func(request models.FeatureRequest) (shared int) {
+		for _, word := range wordsOf(request.Title) {
+			if slices.Contains(words, word) {
+				shared++
+			}
 		}
-		similar.Rows = append(similar.Rows, SimilarRequest{
-			FeatureRequestRow: FeatureRequestRow{FeatureRequest: request, VotedByMe: slices.Contains(myVotes, request.ID)},
-			HighlightedTitle:  highlighted,
-			MatchingWords:     matches,
-			VeryClose:         matches == len(words),
-		})
+		return shared
 	}
-	slices.SortStableFunc(similar.Rows, func(a, b SimilarRequest) int {
-		return b.MatchingWords - a.MatchingWords
-	})
-	similar.Rows = similar.Rows[:min(3, len(similar.Rows))]
+	requests = slices.DeleteFunc(requests, func(request models.FeatureRequest) bool { return sharedWords(request) == 0 })
+	slices.SortStableFunc(requests, func(a, b models.FeatureRequest) int { return sharedWords(b) - sharedWords(a) })
+	for _, request := range requests[:min(3, len(requests))] {
+		similar.Rows = append(similar.Rows, FeatureRequestRow{FeatureRequest: request, VotedByMe: slices.Contains(myVotes, request.ID)})
+	}
 	return web.View("feature-requests-new", similar).Fragment("similar")
 }
 
@@ -177,26 +157,6 @@ func wordsOf(text string) []string {
 		}
 	}
 	return words
-}
-
-// highlightWords marks the words of the title that are in words, and counts
-// how many of words it found.
-func highlightWords(title string, words []string) (template.HTML, int) {
-	var highlighted strings.Builder
-	found := map[string]bool{}
-	for index, word := range strings.Fields(title) {
-		if index > 0 {
-			highlighted.WriteString(" ")
-		}
-		key := strings.Trim(strings.ToLower(word), ".,:;!?’'\"()")
-		if slices.Contains(words, key) {
-			found[key] = true
-			highlighted.WriteString("<mark>" + template.HTMLEscapeString(word) + "</mark>")
-		} else {
-			highlighted.WriteString(template.HTMLEscapeString(word))
-		}
-	}
-	return template.HTML(highlighted.String()), len(found)
 }
 
 func isNotLetterOrDigit(character rune) bool {

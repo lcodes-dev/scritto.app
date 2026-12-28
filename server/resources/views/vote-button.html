@@ -1,3 +1,0 @@
-<form method="POST" action="{{route "feature-requests.vote" "featureRequest" .ID}}">{{csrfField}}{{if .VotedByMe}}{{methodField "DELETE"}}{{end}}
-  <button class="vote{{if .VotedByMe}} voted{{end}}" title="{{if .VotedByMe}}Remove your vote{{else}}Vote{{end}}">{{icon "chevron-up" "micro"}}{{.VotesCount}}</button>
-</form>

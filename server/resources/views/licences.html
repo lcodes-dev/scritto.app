@@ -1,56 +1,57 @@
 {{template "account-layout" .}}
 
-{{define "head"}}{{head "Your licences"}}<link rel="stylesheet" href="/css/licences.css">{{end}}
+{{define "head"}}{{head "Your licences"}}<link rel="stylesheet" href="/css/account.css">{{end}}
 
-{{define "content"}}
-<main class="col">
-  <section id="acct-head">
-    <nav class="acct-nav">
-      <a class="on" href="{{route "licences"}}">{{icon "key" "micro"}}Licences</a>
-      <a href="{{route "feature-requests"}}">{{icon "light-bulb" "micro"}}Feature requests</a>
-      <a href="{{route "support"}}">{{icon "lifebuoy" "micro"}}Support</a>
-    </nav>
-    <h1 class="serif">Your licences. <em>Yours to keep.</em></h1>
-    <p>Signed in as {{.Email}}. Each licence works on up to three computers.</p>
-  </section>
-  {{range $licence := .Licences}}
-  <section class="lcard licence"><div class="lic-top">
-  <div>
-    <h2>Scritto licence <span class="tag good">Active</span></h2>
-    <p class="sub">Bought on {{.CreatedAt.Format "Monday 2 January 2006"}}<i>·</i>{{.AmountPaid}}, one payment<i>·</i><a href="{{route "licences.receipt" "licence" .ID}}">Receipt</a></p>
-  </div>
-  <span class="dl-line">Download for <a href="{{route "download.started" "platform" "mac"}}">Mac</a> or <a href="{{route "download.started" "platform" "linux"}}">Linux</a></span>
-</div>
-<div class="code">
-  <span class="lbl">Code</span>
-  <code>{{.LicenceKey}}</code>
-  <button class="btn ink" data-copy="{{.LicenceKey}}">{{icon "document-duplicate" "micro"}}<span>Copy code</span></button>
-</div>
-<p class="code-note">Paste it in Scritto where it asks for your licence key. Free updates for the version you bought.</p>
-<div class="comp-head">
-  <h3>Computers</h3>
-  {{with .Seats}}<div class="seats"><span>{{range .}}<i{{if not .}} class="free"{{end}}></i>{{end}}</span>{{len $licence.ActivatedComputers}} of {{len .}} in use</div>{{end}}
-</div>
-{{range .ActivatedComputers}}
-<div class="comp">
-  <div class="ic">{{icon "computer-desktop" "outline"}}</div>
-  <div><b>{{.ComputerName}}</b><span>Activated {{.CreatedAt.Format "2 Jan 2006, 15:04"}}</span></div>
-  <form method="POST" action="{{route "computers.destroy" "computer" .ID}}">{{csrfField}}{{methodField "DELETE"}}<button class="btn out">Deactivate</button></form>
-</div>
+{{define "title"}}Licences{{end}}
+
+{{define "nav"}}{{template "account-nav" "licences"}}{{end}}
+
+{{define "account"}}
+{{range .Cards}}{{$card := .}}
+<article class="panel licence">
+<section class="part"><header><h2>Scritto {{.Plan}}</h2>
+{{- if .RefundedAt}}<p>Refunded {{date "2 January 2006" .RefundedAt}}</p>
+{{- else if gt (len .Purchases) 1}}<p>Since {{date "2 January 2006" .Since}}</p>
+{{- else}}{{with index .Purchases 0}}<p>Bought {{date "2 January 2006" .BoughtAt}} for {{.AmountPaid}}</p><a class="link receipt" href="{{route "receipt" "purchase" .ID}}">Receipt and invoice on Creem</a>{{end}}{{end}}</header>
+{{if .RefundedAt}}<p class="note refunded">This licence was refunded, so its key no longer works, and its computers are removed. If you change your mind, you can <a class="link" href="{{route "pricing"}}">buy Scritto again</a> any time.</p>
+{{else}}<div class="key"><code>{{template "licence-key" .KeyParts}}</code><button class="btn small{{if .UpdatesAreOver}} line{{end}}" type="button" data-copy="{{.LicenceKey}}">{{icon "document-duplicate" "outline"}}<span>Copy key</span></button></div>
+<p class="note">Your licence key. Scritto asks for it once on each computer, then works offline.</p>{{end}}</section>
+<div class="halves">
+{{if not .RefundedAt}}<section class="part computers"><header><h2>Computers</h2><p>{{if .FreePlaces}}{{len .ActivatedComputers}} of {{.Places}} in use{{else}}All {{.Places}} in use{{end}}</p></header>
+<ul class="rows">
+{{range .ActivatedComputers}}<li>{{if .IsLaptop}}{{icon "laptop" "outline"}}{{else}}{{icon "computer-desktop" "outline"}}{{end}}<div><h3>{{.ComputerName}}</h3><p>Since {{date "2 January 2006" .CreatedAt}}</p></div>
+<form method="POST" action="{{route "computers.destroy" "computer" .ID}}">{{csrfField}}{{methodField "DELETE"}}<button class="btn small line" aria-label="Remove {{.ComputerName}}">Remove</button></form></li>
 {{end}}
-{{if gt .FreeComputers 0}}
-<div class="comp empty">
-  <div class="ic">{{icon "plus" "outline"}}</div>
-  <div><b>{{if eq .FreeComputers 1}}One computer{{else}}{{.FreeComputers}} computers{{end}} free</b><span>Enter the code in Scritto on another Mac or Linux computer. Deactivate one here to move the licence.</span></div>
-</div>
-{{end}}
-  </section>
-  {{end}}
-  <section id="gift" class="lcard"><div class="ic">{{icon "gift" "outline"}}</div>
+{{- if .FreePlaces}}<li class="free"><i></i><div><h3>{{if eq .FreePlaces 1}}One place{{else}}{{.FreePlaces}} places{{end}} free</h3>
+<p>To use {{if eq .FreePlaces 1}}it{{else}}one{{end}}, open Scritto on {{if .ActivatedComputers}}the other{{else}}your{{end}} computer and type your key there.</p>{{if .ActivatedComputers}}<p>Removing a computer frees its place for another.</p>{{end}}</div></li>
+{{else}}<li><p>To use Scritto on another computer, remove one of these first. Then type your key there.</p></li>{{end}}
+</ul></section>{{end}}
 <div>
-  <h3>Buy a licence for someone else</h3>
-  <p>$24 once, with a year of updates. You get a second code to pass on, separate from yours.</p>
+{{if not .RefundedAt}}<section class="part updates"><header><h2>Updates</h2></header>
+<ul class="rows">
+{{if .IsLifetime}}<li><div><h3 class="lead">Every update included</h3><p>For as long as Scritto is maintained. There is no end date and nothing to renew.</p></div></li>
+{{else}}
+{{- if .UpdatesAreOver}}<li><div><h3 class="lead">{{with .LastRelease.Version}}Scritto {{.}} is yours for good{{else}}Your version is yours for good{{end}}</h3><p>It’s the last version from your year, which ended on {{date "2 January 2006" .UpdatesUntil}}. It keeps working on all your computers.</p></div></li>
+{{with .NewestRelease.Version}}{{if ne . $card.LastRelease.Version}}<li><div><h3 class="lead">Scritto {{.}} is out</h3><p>If you’d like it, and the versions after it, there are two ways.</p></div></li>
+{{end}}{{end}}
+{{- else}}<li><div><h3 class="lead">Included until {{date "2 January 2006" .UpdatesUntil}}</h3><p>After that you keep the last version from your year, for good. Scritto never stops working.</p></div></li>
+{{end}}<li class="offer year"><div><h3>Another year, $24</h3><p>{{if .UpdatesAreOver}}Runs from today until{{else}}Starts when this one ends, and runs until{{end}} <span class="whole">{{date "2 January 2006" .AnotherYearEnds}}.</span></p></div>
+<form method="POST" action="{{route "licences.renew" "licence" .ID}}">{{csrfField}}<button class="btn small{{if not .UpdatesAreOver}} line{{end}}">Add a year</button></form></li>
+<li class="offer lifetime"><div><h3>Lifetime, $25</h3><p>The difference from Standard. Every update, for as long as Scritto is maintained.</p></div>
+<form method="POST" action="{{route "licences.upgrade" "licence" .ID}}">{{csrfField}}<button class="btn small line">Move to Lifetime</button></form></li>
+<li><p>Your key and computers stay the same. Scritto picks up the new date by itself.</p></li>{{end}}
+</ul></section>{{end}}
+{{if or .RefundedAt (gt (len .Purchases) 1)}}<section class="part payments"><header><h2>Payments</h2></header>
+<ul class="rows">
+{{range reverse .Purchases}}<li><div><h3>{{.Product.Name}}, {{.AmountPaid}}</h3><p>{{date "2 January 2006" .BoughtAt}}{{with .RefundedAt}}, refunded {{date "2 January 2006" .}}{{end}}</p></div><a class="link receipt" href="{{route "receipt" "purchase" .ID}}">Receipt on Creem</a></li>
+{{end}}</ul></section>{{end}}
 </div>
-<a class="btn out" href="{{route "buy"}}">Buy as a gift</a></section>
-</main>
+</div>
+</article>
+{{end}}
+<div class="more">
+{{with .OldRelease}}{{template "download-buttons" (dict "Heading" (print "Download Scritto " .Version) "Mac" .MacDownload.Address "Linux" .LinuxAppImage.Address "ForLicence" true)}}
+{{else}}{{template "download-buttons" (dict "Heading" "Download Scritto" "ForLicence" true)}}{{end}}
+<section><h2>For someone else</h2><p>A licence is for one person. Theirs comes with its own key.</p><div class="acts"><a class="btn small line" href="{{route "pricing"}}">Buy another licence</a></div></section>
+</div>
 {{end}}

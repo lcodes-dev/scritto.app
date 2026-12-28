@@ -7,7 +7,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"app/licencecodes"
 	"app/models"
 	"app/tests"
 )
@@ -21,8 +20,10 @@ func TestAComputerGetsASevenDayTrialCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectedCode, _ := licencecodes.Make(testSigningKey, licencecodes.Grant{For: "trial", Computer: "computer-1", Until: trial.CreatedAt.Add(7 * 24 * time.Hour).Unix()})
-	response.AssertJSONPath("code", expectedCode)
+	grant := grantIn(t, response)
+	if grant["for"] != "trial" || grant["computer"] != "computer-1" || grant["until"] != float64(trial.CreatedAt.Add(7*24*time.Hour).Unix()) || grant["updates_until"] != nil {
+		t.Errorf("signed %v", grant)
+	}
 }
 
 func TestAskingAgainGivesTheSameTrialNotANewOne(t *testing.T) {
@@ -31,9 +32,10 @@ func TestAskingAgainGivesTheSameTrialNotANewOne(t *testing.T) {
 	if err := model.Create(client.Context(), &started); err != nil {
 		t.Fatal(err)
 	}
-	expectedCode, _ := licencecodes.Make(testSigningKey, licencecodes.Grant{For: "trial", Computer: "computer-1", Until: started.EndsAt().Unix()})
 
-	client.PostJSON("/api/start-trial", map[string]string{"computer": "computer-1"}).AssertOK().AssertJSONPath("code", expectedCode)
+	if grant := grantIn(t, client.PostJSON("/api/start-trial", map[string]string{"computer": "computer-1"})); grant["until"] != float64(started.EndsAt().Unix()) {
+		t.Errorf("signed %v", grant)
+	}
 	client.AssertDatabaseCount("trials", 1)
 }
 

@@ -1,36 +1,22 @@
 {{template "account-layout" .}}
 
-{{define "head"}}{{head "Feature requests"}}<link rel="stylesheet" href="/css/feature-requests.css">{{end}}
+{{define "head"}}{{head "Feature requests"}}<link rel="stylesheet" href="/css/account.css">{{end}}
 
-{{define "content"}}
-<main>
-<section id="acct-head" class="col">
-  <nav class="anav"><a href="{{route "licences"}}">{{icon "key" "micro"}}Licences</a><a class="on" href="{{route "feature-requests"}}">{{icon "light-bulb" "micro"}}Feature requests</a><a href="{{route "support"}}">{{icon "lifebuoy" "micro"}}Support</a></nav>
-  <div class="ph">
-    <div><h1 class="serif">Feature <em>requests.</em></h1><p>What should Scritto bring into your day next? Vote for what you’d use, or ask for something new. We read every one.</p></div>
-    <a class="btn ink" href="{{route "feature-requests.new"}}">{{icon "plus" "micro"}}New request</a>
-  </div>
-</section>
-<section id="toolbar" class="col">
-  <a class="sf{{if .ShowingAll}} on{{end}}" href="?{{if .SortedByNewest}}sort=newest{{end}}">All <span class="c">{{.TotalCount}}</span></a>
-  {{range .StatusFilters}}
-  <a class="sf{{if .Selected}} on{{end}}" href="?status={{.Status}}{{if $.SortedByNewest}}&sort=newest{{end}}"><span class="dot {{.Class}}"></span>{{.Status}} <span class="c">{{.Count}}</span></a>
-  {{end}}
-  <span class="div"></span><a class="sf{{if .ShowingMyVotes}} on{{end}}" href="?mine=1{{if .SortedByNewest}}&sort=newest{{end}}">My votes <span class="c">{{.MyVotesCount}}</span></a>
-  <div class="seg"><a {{if not .SortedByNewest}}class="on" {{end}}href="?{{if .ShowingMyVotes}}mine=1{{else if .SelectedStatus}}status={{.SelectedStatus}}{{end}}">Most votes</a><a {{if .SortedByNewest}}class="on" {{end}}href="?{{if .ShowingMyVotes}}mine=1&{{else if .SelectedStatus}}status={{.SelectedStatus}}&{{end}}sort=newest">Newest</a></div>
-</section>
-<section id="request-list" class="col panel">
-  {{range .Rows}}
-  <div class="req">
-    {{template "vote-button" .}}
-    <div class="body"><h3>{{.Title}}</h3>{{with .Details}}<p>{{.}}</p>{{end}}
-      <div class="meta"><span class="st {{.StatusClass}}">{{.Status}}</span><span>{{.Area}} · Suggested {{.CreatedAt.Format "2 Jan"}}</span>{{if .VotedByMe}}<span class="youv" style="display:inline-flex">{{icon "check" "micro"}}You voted</span>{{end}}</div>
-    </div>
-  </div>
-  {{else}}
-  <p class="empty-list">Nothing here yet. <a href="{{route "feature-requests.new"}}">Suggest the first one.</a></p>
-  {{end}}
-</section>
-</main>
+{{define "title"}}Feature requests{{end}}
+
+{{define "action"}}<a class="btn small" href="{{route "feature-requests.new"}}">{{icon "plus" "micro"}}Suggest something</a>{{end}}
+
+{{define "nav"}}{{template "account-nav" "feature-requests"}}{{end}}
+
+{{define "account"}}
+<div class="panel requests">
+<section class="part filters"><p>Press a number to vote, and press it again to take your vote back. Requests are not signed.</p>
+<nav aria-label="Filter"><a href="?"{{if .ShowingAll}} aria-current="true"{{end}}>All <span>{{.TotalCount}}</span></a>
+{{range .StatusFilters}}<a href="?status={{.Status}}"{{if .Selected}} aria-current="true"{{end}}>{{.Status}} <span>{{.Count}}</span></a>
+{{end}}<a class="mine" href="{{if .ShowingMyVotes}}?{{else}}?mine=1{{end}}"{{if .ShowingMyVotes}} aria-current="true"{{end}}><i>{{if .ShowingMyVotes}}{{icon "check" "micro"}}{{end}}</i>My votes <span>{{.MyVotesCount}}</span></a></nav></section>
+<ul class="rows">
+{{range .Rows}}<li>{{template "feature-request" .}}</li>
+{{else}}<li><p>Nothing here yet. <a class="link" href="{{route "feature-requests.new"}}">Suggest something</a></p></li>
+{{end}}</ul>
+</div>
 {{end}}
-

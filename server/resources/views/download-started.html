@@ -1,55 +1,25 @@
-{{template "account-layout" .}}
+{{template "layout" .}}
 
 {{define "head"}}{{head "Downloading Scritto"}}<link rel="stylesheet" href="/css/download-started.css">
 {{- if .Download.FileName}}<meta http-equiv="refresh" content="1;url={{.Download.Address}}">{{end}}{{end}}
 
 {{define "content"}}
 {{$mac := eq .Platform "mac"}}
-<section id="started"><div class="wrap">
-  <div>
-    <span class="st-badge"><i></i>Downloading Scritto for {{if $mac}}Mac{{else}}Linux{{end}}</span>
-    <h1 class="serif">Your download <br><em>has started.</em></h1>
-    <p class="lede-s">{{with .Download.FileName}}{{.}}{{else}}Scritto{{end}} is on its way to your Downloads folder. While it finishes, here's how to install it and what to set up first.</p>
-    <div class="again"><span>Nothing happening?</span><a class="btn ink" href="{{.Download.Address}}">{{icon "arrow-path" "micro"}}Download again</a>
-      {{if $mac}}<a class="lnk" href="{{route "download.started" "platform" "linux"}}">Need the Linux version?</a>{{else}}<a class="lnk" href="{{route "download.started" "platform" "mac"}}">Need the Mac version?</a>{{end}}</div>
-  </div>
-  <div id="file-card">
-    <div class="fc-row"><img src="/icon.png" alt=""><div><b>{{with .Download.FileName}}{{.}}{{else}}Scritto{{end}}</b><span>{{if $mac}}Zip archive{{else}}AppImage{{end}}{{with .Release.Version}} · Version {{.}}{{end}}</span></div>{{if .Download.FileName}}<span class="pct">{{.Download.Size}}</span>{{end}}</div>
-    <div class="fc-foot">{{icon "information-circle" "micro"}}<span>{{if $mac}}One download works on both Apple silicon and Intel Macs, macOS 14 or later.{{else}}Runs on any 64-bit x86 distribution, on Wayland or X11.{{end}}</span></div>
-  </div>
-</div></section>
-<section id="install"><div class="wrap">
-  <div class="sec-head"><div><div class="eyebrow">{{icon "arrow-down-tray" "micro"}}Install</div><h2 class="serif">Three steps, <em>about a minute.</em></h2></div>
-    <p>No installer to click through and nothing to sign up for. Scritto runs on your computer, and your mail stays there.</p></div>
-  <div class="steps3">
-  {{if $mac}}
-    <div class="stp"><div class="vis"><figure><span class="dmg">{{icon "arrow-down-tray" "outline"}}</span>Scritto.zip</figure></div>
-      <div class="txt"><div class="num">01</div><h3>Open the .zip</h3><p>Find it in your Downloads and double-click it. Scritto appears next to it.</p></div></div>
-    <div class="stp"><div class="vis"><figure><img src="/icon.png" alt="">Scritto</figure>{{icon "arrow-long-right" "outline" "arr"}}<figure><span class="folder">{{icon "folder" "outline"}}</span>Applications</figure></div>
-      <div class="txt"><div class="num">02</div><h3>Drag it to Applications</h3><p>Drop the Scritto icon onto the Applications folder in Finder.</p></div></div>
-    <div class="stp"><div class="vis"><div class="mini"><div class="t">Add your first account</div><div class="f">giulia@studiorossi.it</div><div class="b">Continue</div></div></div>
-      <div class="txt"><div class="num">03</div><h3>Open it, add your mail</h3><p>Open Scritto from Applications or with <kbd>⌘ Space</kbd>, then add your first mail account.</p></div></div>
-  {{else}}
-    <div class="stp"><div class="vis"><figure><span class="dmg">{{icon "arrow-down-tray" "outline"}}</span>Scritto.AppImage</figure></div>
-      <div class="txt"><div class="num">01</div><h3>Make it executable</h3><p>In a terminal, run <kbd>chmod +x Scritto*.AppImage</kbd> in your Downloads.</p></div></div>
-    <div class="stp"><div class="vis"><figure><img src="/icon.png" alt="">Scritto</figure></div>
-      <div class="txt"><div class="num">02</div><h3>Run it</h3><p>Double-click it, or run <kbd>./Scritto*.AppImage</kbd>. Nothing else to install.</p></div></div>
-    <div class="stp"><div class="vis"><div class="mini"><div class="t">Add your first account</div><div class="f">giulia@studiorossi.it</div><div class="b">Continue</div></div></div>
-      <div class="txt"><div class="num">03</div><h3>Add your mail</h3><p>Add your first mail account. The rest can wait.</p></div></div>
-  {{end}}
-  </div>
-</div></section>
-<section id="connect"><div class="wrap">
-  <div class="sec-head"><div class="eyebrow">{{icon "link" "micro"}}Once it's open</div><h2 class="serif">What to <em>connect next.</em></h2>
-    <p>Start with your mail, then bring in the places your work lives. Everything connects straight from your computer, with no Scritto server in between.</p>
-    <p class="cx-help">Stuck on a step? <a href="{{route "support"}}">Read the support topics</a> or write to <a href="mailto:contact@scritto.app">contact@scritto.app</a>.</p></div>
-  <div class="cx-list">
-    <div class="cx"><span class="n">{{icon "inbox" "outline"}}</span><div><h3>Your mail accounts <span class="tag">First</span></h3><p>Add every inbox you use, work and personal. Scritto keeps a copy on your computer, so it opens fast and works offline.</p>
-      <div class="chips"><span><i style="background:#e5484d"></i>Gmail</span><span><i style="background:#2f6bff"></i>Outlook</span><span><i style="background:#8b8d98"></i>iCloud</span><span><i style="background:#7048e8"></i>Fastmail</span><span><i style="background:#2b8a3e"></i>Any IMAP</span></div></div></div>
-    <div class="cx"><span class="n">{{icon "link" "outline"}}</span><div><h3>GitHub, Jira or Linear</h3><p>Link the tools your team works in. A thread about an issue shows that issue beside it, and you can turn an email into a to-do in one step.</p>
-      <div class="chips"><span>GitHub</span><span>Jira</span><span>Linear</span></div></div></div>
-    <div class="cx"><span class="n">{{icon "calendar" "outline"}}</span><div><h3>Your calendar</h3><p>See today's meetings next to your mail, and open the email a meeting came from with one click.</p>
-      <div class="chips"><span>Google Calendar</span><span>iCloud</span><span>Any CalDAV</span></div></div></div>
-  </div>
-</div></section>
+<main>
+<section id="intro" class="wrap"><h1>{{if .Download.FileName}}Your download <br>has started{{else}}Scritto for {{if $mac}}Mac{{else}}Linux{{end}}{{end}}</h1>
+{{if .Download.FileName}}<p>Downloading Scritto for {{if $mac}}Mac{{else}}Linux{{end}}: {{.Download.FileName}}, {{.Download.Size}}.</p>
+<div class="acts"><a class="btn" href="{{.Download.Address}}">Download again</a>
+{{else}}<p>The download is on GitHub, on the page of the newest version.</p>
+<div class="acts"><a class="btn" href="{{.Download.Address}}">Open the releases on GitHub</a>
+{{end}}{{if $mac}}<a class="btn line" href="{{route "download.started" "platform" "linux"}}">I need the Linux version</a>{{else}}<a class="btn line" href="{{route "download.started" "platform" "mac"}}">I need the Mac version</a>{{end}}</div></section>
+<section id="install" class="wrap"><h2>Three steps, <br>about a minute</h2>
+<ol>{{if $mac}}<li><h3>Open the .zip</h3><p>Find it in your Downloads and double-click it. Scritto appears next to it.</p></li>
+<li><h3>Drag it to Applications</h3><p>Drop the Scritto icon onto the Applications folder in Finder.</p></li>
+<li><h3>Open it, add your mail</h3><p>Open Scritto from Applications. Your 7 free days start by themselves, or you type your licence key.</p></li>
+{{else}}<li><h3>Make it executable</h3><p>In a terminal, in your Downloads, run <code>chmod +x Scritto*.AppImage</code></p></li>
+<li><h3>Run it</h3><p>Double-click it, or run <code>./Scritto*.AppImage</code>. There is nothing else to install.</p></li>
+<li><h3>Add your mail</h3><p>Your 7 free days start by themselves, or you type your licence key.</p></li>
+{{end}}</ol>
+<p>{{if $mac}}Scritto needs macOS 15 or later on Apple silicon.{{else}}Scritto runs on 64-bit x86 Linux, with Wayland or X11.{{end}} Stuck on a step? <a class="link" href="{{route "support"}}">Get help</a></p></section>
+</main>
 {{end}}

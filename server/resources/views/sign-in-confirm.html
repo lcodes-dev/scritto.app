@@ -1,0 +1,12 @@
+{{template "layout" .}}
+
+{{define "head"}}{{head "Sign in"}}<link rel="stylesheet" href="/css/sign-in.css">{{end}}
+
+{{define "content"}}
+<main class="wrap">
+<h1>One more click</h1>
+<p class="intro">This isn’t the browser you asked for the link in, so press the button to sign in here as <b>{{.}}</b>.</p>
+<section class="panel"><form method="POST">{{csrfField}}<button class="btn">Sign in on this computer</button></form>
+<p class="note">Didn’t ask for a link? Then close this page, and nothing happens.</p></section>
+</main>
+{{end}}

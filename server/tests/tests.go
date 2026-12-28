@@ -11,6 +11,7 @@ import (
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	with = append([]laraveltest.Option{
 		laraveltest.Env(map[string]string{
+			"APP_NAME":                  "Scritto",
 			"APP_ENV":                   "testing",
 			"APP_DEBUG":                 "true",
 			"DATABASE_URL":              "sqlite:storage/scritto.sqlite",
@@ -23,6 +24,8 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"CREEM_API_KEY":             "creem-test-key",
 			"CREEM_PRODUCT_ID":          "prod_scritto",
 			"CREEM_LIFETIME_PRODUCT_ID": "prod_lifetime",
+			"CREEM_RENEWAL_PRODUCT_ID":  "prod_renewal",
+			"CREEM_UPGRADE_PRODUCT_ID":  "prod_upgrade",
 			"CREEM_WEBHOOK_SECRET":      "webhook-secret",
 			"LICENCE_SIGNING_KEY":       "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
 		}),

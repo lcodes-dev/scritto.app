@@ -23,15 +23,15 @@
     {{- else}}
     <a class="pricing" href="{{route "pricing"}}">Pricing</a>
     <a href="https://github.com/lcodes-dev/scritto.app">GitHub</a>
-    {{if auth}}<a href="{{route "licences"}}">Licences</a>{{else}}<a href="{{route "login"}}">Sign in</a>{{end}}
-    <a class="btn" href="{{route "download"}}">Download</a>
+    {{block "nav-end" .}}{{if auth}}<a href="{{route "licences"}}">Licences</a>{{else}}<a href="{{route "login"}}">Sign in</a>{{end}}
+    <a class="btn" href="{{route "download"}}">Download</a>{{end}}
     {{- end}}
   </nav>
 </header>
 {{block "content" .}}{{end}}
 <footer id="footer" class="wrap">
   <div class="edge"></div>
-  <div class="row">
+  {{block "footer-links" .}}<div class="row">
     <div><a class="logo" href="{{route "home"}}"><img src="/icon.png" alt="" width="32" height="32">Scritto</a>
       <p>You read this one in {{theme.Name}}{{with theme.Ground}}, {{lower .}}{{end}}.<br><a class="link" href="#topbar">Change the theme</a></p></div>
     <nav><a href="{{route "features"}}">Features</a><a href="{{route "home"}}#themes">Themes</a>
@@ -39,7 +39,7 @@
     <nav><a href="https://github.com/lcodes-dev/scritto.app">Source on GitHub</a><a href="https://blood-lang.org">Built with Blood</a>
       {{- if not comingSoon}}<a href="{{route "support"}}">Support</a>{{end}}</nav>
     <nav><a href="{{route "terms"}}">Terms</a><a href="{{route "privacy"}}">Privacy</a><a href="mailto:contact@scritto.app">contact@scritto.app</a></nav>
-  </div>
+  </div>{{end}}
 </footer>
 <script>
 document.addEventListener("click", function (event) {

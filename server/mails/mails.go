@@ -1,12 +1,16 @@
 package mails
 
-import "go.laravel.com/mail"
+import (
+	"context"
+
+	"go.laravel.com/mail"
+)
 
 type SignInLink struct {
 	Link string
 }
 
-func (m SignInLink) Build() mail.Message {
+func (m SignInLink) Build(context.Context) mail.Message {
 	return mail.Message{Subject: "Your link to sign in to Scritto", View: "mails.sign-in-link", Data: m}
 }
 
@@ -18,7 +22,7 @@ type SupportMessage struct {
 	Message        string
 }
 
-func (m SupportMessage) Build() mail.Message {
+func (m SupportMessage) Build(context.Context) mail.Message {
 	return mail.Message{
 		ReplyTo: []mail.Address{mail.Addr(m.From)},
 		Subject: m.Subject,

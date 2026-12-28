@@ -1,30 +1,36 @@
+main{padding-top:52px}
+main h1{--size:clamp(62px,7.8vw,112px)}
+.intro{max-width:760px;margin:24px 0 44px;font-size:18px;overflow-wrap:anywhere}
+.panel{padding:44px 48px 28px}
+.panel h2,#no-account h2,#not-bought h2{font-size:calc(46px*var(--small))}
+.panel h2+p{margin-top:14px}
+.panel form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px}
+.panel .field{flex:1 1 400px;gap:12px}
+.panel .field>label{font-size:17px}
+.panel .field>input{height:64px;padding:0 20px;font-size:20px}
+.panel .field+.btn{min-height:64px;padding:0 29px;font-size:18px}
+.panel .wrong{margin-top:14px}
+.panel .acts{margin-top:28px}
+.note{margin-top:14px;color:var(--quiet);font-size:16px}
+.note .link{color:var(--ink)}
+.panel .facts{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}
+.message{max-height:360px;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+.after{align-items:center;margin-top:32px}
+.after .btn{flex:none}
+#menu a[aria-current]{text-decoration:underline;text-decoration-color:var(--mark);text-decoration-thickness:3px;text-underline-offset:5px}
+#no-account{display:grid;grid-template-columns:480px 620px;justify-content:space-between;align-items:center;gap:32px 60px;padding:88px 0 64px}
+#no-account p{margin-top:22px}
+/* Only the middle of the app's licence page, where the key goes. */
+#no-account .shot img{aspect-ratio:620/244;object-fit:cover;object-position:0 38%}
+#not-bought{display:grid;grid-template-columns:480px 1fr auto;align-items:center;gap:24px 60px;padding-top:40px;border-top:1px solid var(--line)}
+#not-bought p{max-width:430px}
 
-body{background:var(--cream);}
-#topbar .ghost.on{color:var(--cream);background:rgb(245 236 221/.1);}
-#signin-page{background:var(--cream);padding:104px 0 128px;}
-#signin-page .inner{width:560px;margin:0 auto;}
-#signin-page .eyebrow{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#2e573d;}
-#signin-page h1.serif{font-size:54px;line-height:58px;white-space:nowrap;color:var(--ink);margin-top:14px;}
-#signin-page h1 em{color:#2e573d;}
-#signin-page .lede{font-size:17px;line-height:27px;color:#5c544a;margin-top:18px;}
-#signin{margin-top:36px;background:#fffdf9;border:1px solid rgb(80 55 25/.12);border-radius:18px;box-shadow:0 1px 1px 0 rgb(70 45 15/.05),0 18px 40px -24px rgb(70 45 15/.3);padding:32px;}
-#signin label{display:block;font-size:13px;line-height:18px;font-weight:500;color:#5c544a;}
-.field{margin-top:8px;display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;background:#fffdf9;border:1px solid rgb(80 55 25/.18);border-radius:11px;font-size:15px;}
-.field:focus-within{outline:2px solid #3d5bd6;outline-offset:2px;}
-.field svg{width:17px;height:17px;color:#a59d91;}
-.field span{color:var(--ink);}
-.field .caret{width:1px;height:19px;background:var(--ink);margin-left:-9px;}
-#signin .btn.pri.ink{margin-top:14px;width:100%;justify-content:center;height:48px;font-size:15px;background:var(--ink);color:var(--cream);border-radius:11px;}
-#signin .how{margin-top:22px;padding-top:20px;border-top:1px solid rgb(80 55 25/.1);display:grid;gap:10px;}
-#signin .how div{display:flex;gap:10px;color:#6f685e;font-size:13px;line-height:19px;}
-#signin .how svg{width:15px;height:15px;flex:none;margin-top:2px;color:#a59d91;}
-.note{margin-top:16px;display:flex;gap:14px;padding:20px 22px;border-radius:16px;background:#ede3d2;}
-.note + .note{margin-top:10px;}
-.note > svg{width:20px;height:20px;flex:none;color:#2e573d;margin-top:1px;}
-.note h2{font-size:14.5px;line-height:21px;font-weight:600;color:var(--ink);}
-.note p{font-size:13.5px;line-height:21px;color:#5c544a;margin-top:4px;}
-.note a{color:#2e573d;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;}
-#footer .copy{display:flex;align-items:center;gap:20px;}
-#footer .copy .legal{margin-left:auto;display:flex;gap:20px;}
-#footer .copy .legal a{color:rgb(245 236 221/.6);}
-
+@media (max-width:1180px){#no-account,#not-bought{grid-template-columns:minmax(0,1fr)}#not-bought .btn{justify-self:start}}
+@media (max-width:640px){
+  main{padding-top:32px}
+  .panel{padding:28px 20px}
+  .panel .field{flex-basis:100%}
+  .panel .btn,.panel .acts form{width:100%}
+  .facts{flex-direction:column}
+  #no-account{padding:64px 0}
+}

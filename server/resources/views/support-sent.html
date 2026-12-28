@@ -1,35 +1,14 @@
-{{template "account-layout" .}}
+{{template "layout" .}}
 
-{{define "head"}}{{head "Message sent"}}<link rel="stylesheet" href="/css/support-sent.css">{{end}}
+{{define "head"}}{{head "Message sent"}}<link rel="stylesheet" href="/css/sign-in.css">{{end}}
 
 {{define "content"}}
-<main class="sent-col">
-  <section id="sent-head"><a class="crumb" href="{{route "support"}}">{{icon "arrow-left" "micro"}}Support</a>
-<div class="ok-mark">{{icon "check" "solid"}}</div>
-<h1 class="serif">Thanks, <em>we've got it.</em></h1>
-<p>Your message is with us. We'll reply to <b>{{.Form.Email}}</b> within two working days, and it'll be a real person writing back, not a bot.</p></section>
-  <section id="sent-summary" class="s-block"><div class="s-label">{{icon "paper-airplane" "micro"}}What you sent</div>
-<div class="s-card">
-  <div class="sum-top"><h3>{{.Form.Subject}}</h3><span class="sum-tag">Sent</span><span class="when">{{.SentAt.Format "Mon 2 Jan, 15:04"}}</span></div>
-  <dl class="sum-rows">
-    <dt>From</dt><dd>{{.Form.Email}}</dd>
-    <dt>Computer</dt><dd>{{.Form.Computer}}</dd>
-    {{with .Form.ScrittoVersion}}<dt>Scritto version</dt><dd>{{.}}</dd>{{end}}
-  </dl>
-  <div class="sum-msg"><p style="white-space:pre-line">{{.Form.Message}}</p></div>
-</div></section>
-  <section id="sent-next" class="s-block"><div class="s-label">{{icon "clock" "micro"}}What happens next</div>
-<div class="s-card next">
-  <div class="next-item"><span class="next-ic">L</span><div><b>Lorenzo reads it</b><span>He makes Scritto and answers every message himself. No ticket queue.</span></div></div>
-  <div class="next-item"><span class="next-ic soft">{{icon "envelope" "mini"}}</span><div><b>A reply within two working days</b><span>By {{.AnswerByAt.Format "Monday 2 January"}}, sent to {{.Form.Email}}.</span></div></div>
-</div></section>
-  <section id="sent-topics" class="s-block"><div class="s-label">{{icon "lifebuoy" "micro"}}Support topics</div>
-<div class="topics">
-<a class="topic" href="{{route "support"}}#tp-licence"><span class="t-ic">{{icon "key" "micro"}}</span>Licence codes{{icon "arrow-right" "micro"}}</a>
-<a class="topic" href="{{route "support"}}#tp-move"><span class="t-ic">{{icon "computer-desktop" "micro"}}</span>Moving to a new computer{{icon "arrow-right" "micro"}}</a>
-<a class="topic" href="{{route "support"}}#tp-tools"><span class="t-ic">{{icon "link" "micro"}}</span>Connecting GitHub, Jira and Linear{{icon "arrow-right" "micro"}}</a>
-<a class="topic" href="{{route "support"}}#tp-offline"><span class="t-ic">{{icon "server-stack" "micro"}}</span>What works offline{{icon "arrow-right" "micro"}}</a>
-</div>
-<div class="back-row"><a class="btn ink" href="{{route "support"}}">{{icon "arrow-left" "micro"}}Back to Support</a><span class="note">Forgot something? Write to <a href="mailto:contact@scritto.app">contact@scritto.app</a> with the same subject.</span></div></section>
+<main class="wrap">
+<h1>I’ve got it, <br>thanks</h1>
+<p class="intro">I’ll answer by {{date "Monday 2 January" .AnswerByAt}}, at <b>{{.Form.Email}}</b>.</p>
+<section class="panel"><h2>{{.Form.Subject}}</h2>
+<p class="message">{{.Form.Message}}</p>
+<dl class="facts"><div><dt>From</dt><dd>{{.Form.Email}}</dd></div><div><dt>Computer</dt><dd>{{.Form.Computer}}</dd></div>{{with .Form.ScrittoVersion}}<div><dt>Scritto version</dt><dd>{{.}}</dd></div>{{end}}<div><dt>Sent</dt><dd>{{date "2 January 2006" .SentAt}}</dd></div></dl></section>
+<div class="acts after"><a class="btn line" href="{{route "support"}}">Back to Support</a><p>Forgot something? Write to <a class="link" href="mailto:contact@scritto.app">contact@scritto.app</a>.</p></div>
 </main>
 {{end}}

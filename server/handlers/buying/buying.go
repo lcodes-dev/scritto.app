@@ -3,6 +3,10 @@
 package buying
 
 import (
+	"errors"
+	"time"
+
+	"go.laravel.com/date"
 	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
@@ -12,16 +16,23 @@ import (
 	"app/services"
 )
 
-func StartStandard(r *web.Request) *web.Response { return start(r, creem.Standard) }
+// The page is for people who just paid. An older address of it, from a browser's history, asks to sign in for the key.
+const keyShownFor = 24 * time.Hour
 
-func StartLifetime(r *web.Request) *web.Response { return start(r, creem.Lifetime) }
+func StartStandard(r *web.Request) *web.Response { return start(r, models.Standard) }
 
-func start(r *web.Request, plan creem.Plan) *web.Response {
+func StartLifetime(r *web.Request) *web.Response { return start(r, models.Lifetime) }
+
+func start(r *web.Request, product models.Product) *web.Response {
 	returnAddress, err := urls.Route(r, "buy.thank-you")
 	if err != nil {
 		return web.Fail(err)
 	}
-	checkout, err := services.From(r).Creem.StartCheckout(r, plan, returnAddress)
+	request := creem.CheckoutRequest{ProductID: services.From(r).ProductIDs[product], ReturnAddress: returnAddress}
+	if user := models.CurrentUser(r); user != nil {
+		request.BuyerEmail = user.Email
+	}
+	checkout, err := services.From(r).Creem.StartCheckout(r, request)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -29,20 +40,30 @@ func start(r *web.Request, plan creem.Plan) *web.Response {
 }
 
 type ThankYouPage struct {
-	BuyerEmail string
-	Licences   []models.Licence
+	// Purchase is nil until Creem has confirmed the payment.
+	Purchase *models.Purchase
+	Terms    models.Terms
+	ShowsKey bool
 }
 
-// Creem adds checkout_id to the return address. The webhook may not have
-// arrived yet, so the checkout is read here too.
+// ThankYou reads the checkout that Creem adds to the return address, since the webhook may not have arrived yet.
 func ThankYou(r *web.Request) *web.Response {
-	checkout, err := services.From(r).Creem.FindCheckout(r, r.URL.Query().Get("checkout_id"))
-	if err != nil {
+	purchase, err := licences.FromCheckout(r, r.URL.Query().Get("checkout_id"))
+	var page ThankYouPage
+	switch {
+	case errors.Is(err, licences.ErrNotFinished):
+	case err != nil:
 		return web.Fail(err)
+	case purchase.Product.ExtendsLicence():
+		return web.RedirectRoute("licences")
+	default:
+		page = ThankYouPage{
+			Purchase: &purchase,
+			Terms:    purchase.Licence.Terms(),
+			ShowsKey: purchase.RefundedAt == nil && date.Now(r).Sub(purchase.BoughtAt) < keyShownFor,
+		}
 	}
-	saved, err := licences.SaveFromPaidCheckout(r, checkout)
-	if err != nil {
-		return web.Fail(err)
-	}
-	return web.View("thank-you", ThankYouPage{BuyerEmail: checkout.Customer.Email, Licences: saved})
+	return web.View("thank-you", page).
+		WithHeader("Cache-Control", "no-store").
+		WithHeader("Referrer-Policy", "no-referrer")
 }

@@ -30,7 +30,7 @@ func TestAskingForAFeatureListsItWithTheAskersVote(t *testing.T) {
 		AssertRedirect("/feature-requests").
 		AssertSee("Your request is on the list").
 		AssertSee("Unread count in the Dock").
-		AssertSee("You voted")
+		AssertSee("Take your vote back")
 	client.AssertDatabaseHas("feature_requests", db.Values{"title": "Unread count in the Dock", "area": "Mail", "status": "Under review"})
 	client.AssertDatabaseCount("feature_request_votes", 1)
 }
@@ -64,8 +64,8 @@ func TestSimilarRequestsAreFoundByTheirWords(t *testing.T) {
 	createFeatureRequest(t, client, anna, "Undo send", "Shipped")
 
 	client.ActingAs(&anna).Get("/feature-requests/similar?title=Sync+gitlab+issues").AssertOK().
-		AssertSee("<mark>GitLab</mark> <mark>issues</mark>").
-		AssertSee("1 match for").
+		AssertSee("GitLab issues").
+		AssertSee("1 like").
 		AssertDontSee("Undo send")
 }
 

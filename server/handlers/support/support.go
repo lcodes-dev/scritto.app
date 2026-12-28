@@ -3,6 +3,7 @@ package support
 import (
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/mail"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -68,7 +69,7 @@ func Send(r *web.Request) *web.Response {
 	if err := mail.To(mail.Addr(Address)).Send(r, message); err != nil {
 		return web.Fail(err)
 	}
-	now := time.Now()
+	now := date.Now(r)
 	return web.View("support-sent", SentPage{Form: form, SentAt: now, AnswerByAt: twoWorkingDaysAfter(now)})
 }
 

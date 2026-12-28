@@ -1,37 +1,25 @@
-{{template "account-layout" .}}
+{{template "layout" .}}
 
-{{define "head"}}{{head "Check your email"}}<link rel="stylesheet" href="/css/sign-in-sent.css">{{end}}
+{{define "head"}}{{head "Check your email"}}<link rel="stylesheet" href="/css/sign-in.css">{{end}}
 
 {{define "content"}}
-{{$email := old "email" (session "email")}}
-<main id="check-page">
-  <section id="check">
-  <div class="mark">{{icon "envelope-open" "outline"}}</div>
-  <h1>Check your email</h1>
-  <p class="sub">We sent a sign-in link to this address. Open it to sign in. No password needed.</p>
-  <div class="addr">{{icon "envelope" "mini"}}{{$email}}</div>
-  {{with error "email"}}<p class="field-error">{{.}}</p>{{end}}
-  <div class="how">
-    <div>{{icon "clock" "micro"}}The link works once and expires after 15 minutes.</div>
-    <div>{{icon "lock-closed" "micro"}}Open it in this browser to sign in here.</div>
-    <div>{{icon "inbox" "micro"}}Nothing yet? It can take a minute. Check your spam folder too.</div>
-  </div>
-  <div class="acts">
-    <form method="POST" action="{{route "login"}}">{{csrfField}}<input type="hidden" name="email" value="{{$email}}"><button class="btn resend" id="resend" disabled>Resend link <span class="t">in <span id="resend-seconds">30</span> s</span></button></form>
-    <a class="alt" href="{{route "login"}}">Use a different email</a>
-  </div>
-</section>
+<main class="wrap">
+<h1>Check your email</h1>
+<p class="intro">There’s a sign-in link on its way to <b>{{.}}</b>. Open it to sign in.</p>
+<section class="panel"><h2>Nothing yet?</h2>
+<p>It can take a minute. Look in your spam folder too, and check that the address is the one you bought with.</p>
+{{with error "email"}}<p class="wrong">{{.}}</p>{{end}}
+<div class="acts"><form method="POST" action="{{route "login"}}">{{csrfField}}<input type="hidden" name="email" value="{{.}}"><button class="btn" id="resend">Send it again</button></form><a class="btn line" href="{{route "login"}}">Use another address</a></div>
+{{template "sign-in-facts"}}</section>
 </main>
 <script>
-var resendSeconds = 30;
-var resendTimer = setInterval(function () {
-  resendSeconds--;
-  document.getElementById("resend-seconds").textContent = resendSeconds;
-  if (resendSeconds > 0) return;
-  clearInterval(resendTimer);
-  var button = document.getElementById("resend");
-  button.disabled = false;
-  button.textContent = "Resend link";
-}, 1000);
+var resend = document.getElementById("resend");
+var seconds = 30;
+resend.disabled = true;
+(function wait() {
+  resend.disabled = seconds > 0;
+  resend.textContent = "Send it again" + (seconds > 0 ? " in " + seconds + " s" : "");
+  if (seconds-- > 0) setTimeout(wait, 1000);
+})();
 </script>
 {{end}}

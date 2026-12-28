@@ -3,14 +3,12 @@
 package trials
 
 import (
-	"net/http"
-	"strings"
-
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/licencecodes"
+	"app/licences"
 	"app/models"
 	"app/services"
 )
@@ -23,16 +21,15 @@ type TrialRequest struct {
 // the seven days count from the first start.
 func Store(r *web.Request) *web.Response {
 	input, err := r.Bind[TrialRequest]()
-	computer := strings.TrimSpace(input.Computer)
-	if err != nil || computer == "" || len(computer) > 100 {
-		return web.JSON(map[string]string{"message": "Scritto couldn't tell which computer this is."}).WithStatus(http.StatusBadRequest)
+	if err != nil || !licences.IsComputer(input.Computer) {
+		return web.Fail(licences.NoComputer)
 	}
-	trial, _, err := model.FirstOrCreate[models.Trial](r, db.Values{"computer": computer}, nil)
+	trial, _, err := model.FirstOrCreate[models.Trial](r, db.Values{"computer": input.Computer}, nil)
 	if err != nil {
 		return web.Fail(err)
 	}
-	code, err := licencecodes.Make(services.From(r).LicenceSigningKey, licencecodes.Grant{
-		For: "trial", Computer: computer, Until: trial.EndsAt().Unix(),
+	code, err := services.From(r).LicenceSigningKey.Sign(licencecodes.Grant{
+		For: "trial", Computer: input.Computer, Until: trial.EndsAt().Unix(),
 	})
 	if err != nil {
 		return web.Fail(err)

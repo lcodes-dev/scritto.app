@@ -20,7 +20,7 @@ func TestTheSupportFormEmailsContactWithAReplyAddress(t *testing.T) {
 	client.Post("/support", url.Values{
 		"email": {"anna@example.com"}, "subject": {"Gmail won't sync"}, "computer": {"Linux"},
 		"scritto_version": {"1.2.0"}, "message": {"Since this morning."},
-	}).AssertOK().AssertSee("we've got it.").AssertSee("Gmail won&#39;t sync")
+	}).AssertOK().AssertSee("I’ll answer by").AssertSee("Gmail won&#39;t sync")
 
 	emails.AssertSent(func(m mails.SupportMessage, email *mail.Email) bool {
 		return email.HasTo("contact@scritto.app") && email.ReplyTo[0].Email == "anna@example.com" &&

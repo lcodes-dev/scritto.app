@@ -1,27 +1,15 @@
-{{template "account-layout" .}}
+{{template "layout" .}}
 
-{{define "head"}}{{head "This link has run out"}}<link rel="stylesheet" href="/css/sign-in-expired.css">{{end}}
+{{define "head"}}{{head "This link has run out"}}<link rel="stylesheet" href="/css/sign-in.css">{{end}}
 
 {{define "content"}}
-<main id="signin-page">
-  <section id="signin">
-  <div class="ic">{{icon "envelope-open" "outline"}}</div>
-  <h1 class="serif">This link has run out</h1>
-  <p class="msg">{{icon "exclamation-circle" "mini"}}The sign-in link expired or was already used.</p>
-  <p class="sub">Links work once and only for 15 minutes. We'll send a fresh one to the same address.</p>
-  <form method="POST" action="{{route "login"}}">{{csrfField}}
-    <label for="email">Email</label>
-    <div class="field">{{icon "envelope" "mini"}}<input id="email" name="email" type="email" value="{{.}}" required><a class="chg" href="{{route "login"}}">Change</a></div>
-    <button class="btn ink">Send a new link</button>
-  </form>
-  <div class="how">
-    <div>{{icon "clock" "micro"}}The new link arrives in a minute or so. Check spam if it doesn't.</div>
-    <div>{{icon "lock-closed" "micro"}}Open it in this browser to sign in here.</div>
-  </div>
-</section>
-  <section id="help">
-  <h2>Still can't get in?</h2>
-  <p>Write to us from the email on your licence and we'll sort it out. <a href="mailto:contact@scritto.app">contact@scritto.app</a></p>
-</section>
+<main class="wrap">
+<h1>This link has <br>run out</h1>
+<p class="intro">A sign-in link works once, for 15 minutes. Here you can get a new one.</p>
+<section class="panel"><form method="POST" action="{{route "login"}}">{{csrfField}}
+<div class="field"><label for="email">The email you bought with</label><input id="email" name="email" type="email" value="{{.}}" autocomplete="email" required></div>
+<button class="btn">Send a new link</button></form>
+<p class="note">Still can’t get in? Write to <a class="link" href="mailto:contact@scritto.app">contact@scritto.app</a> from the address you bought with.</p>
+{{template "sign-in-facts"}}</section>
 </main>
 {{end}}

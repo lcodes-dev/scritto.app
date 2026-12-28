@@ -1,0 +1,7 @@
+<nav class="account-nav" aria-label="Your account">
+<p class="email">{{user.Email}}</p>
+<a href="{{route "licences"}}"{{if eq . "licences"}} aria-current="page"{{end}}>Licences</a>
+<a href="{{route "feature-requests"}}"{{if eq . "feature-requests"}} aria-current="page"{{end}}>Feature requests</a>
+<a href="{{route "support"}}">Support</a>
+<form method="POST" action="{{route "sign-out"}}">{{csrfField}}<button>Sign out</button></form>
+</nav>

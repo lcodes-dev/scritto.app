@@ -1,60 +1,34 @@
 {{template "account-layout" .}}
 
-{{define "head"}}{{head "Suggest a feature"}}<link rel="stylesheet" href="/css/feature-requests-new.css">{{end}}
+{{define "head"}}{{head "Suggest something"}}<link rel="stylesheet" href="/css/account.css">{{end}}
 
-{{define "content"}}
-<main>
-<section id="acct-head" class="col">
-  <nav class="anav"><a href="{{route "licences"}}">{{icon "key" "micro"}}Licences</a><a class="on" href="{{route "feature-requests"}}">{{icon "light-bulb" "micro"}}Feature requests</a><a href="{{route "support"}}">{{icon "lifebuoy" "micro"}}Support</a></nav>
-  <a class="back" href="{{route "feature-requests"}}">{{icon "arrow-left" "micro"}}All requests</a>
-  <h1 class="serif">Suggest a <em>feature.</em></h1>
-  <p class="lede">One idea per request. Say what you’d like to do and why. If someone has asked already, your vote counts for more.</p>
-</section>
-<section id="request-form" class="col nr-card"><form method="POST" action="{{route "feature-requests"}}">{{csrfField}}
-  <div class="fld"><label for="title">Title</label><input class="inp" id="title" name="title" value="{{old "title"}}" maxlength="120" required autofocus autocomplete="off">{{with error "title"}}<p class="field-error">{{.}}</p>{{end}}</div>
-  <div class="fld"><label>Area</label>
-    <div class="areas">
-      {{range .Areas}}<label class="area"><input type="radio" name="area" value="{{.}}"{{if checked "area" . ""}} checked{{end}} required>{{icon (index $.AreaIcons .) "micro"}}{{.}}</label>
-      {{end}}
-    </div>{{with error "area"}}<p class="field-error">{{.}}</p>{{end}}
-  </div>
-  <div class="fld"><label for="description">Description <span>What would it let you do? When would you use it?</span></label>
-    <textarea class="inp ta" id="description" name="description" maxlength="2000">{{old "description"}}</textarea>
-    <div class="count"><span id="description-length">0</span> / 2000</div>{{with error "description"}}<p class="field-error">{{.}}</p>{{end}}
-  </div>
-  <div class="fa"><button class="btn ink">Send request</button><a class="cancel" href="{{route "feature-requests"}}">Cancel</a><span class="hint">Your email isn’t shown.</span></div>
+{{define "title"}}Suggest something{{end}}
+
+{{define "nav"}}{{template "account-nav" "feature-requests"}}{{end}}
+
+{{define "account"}}
+<div class="panel requests">
+<section class="part"><p class="said">One idea for each request. Say what you’d like to do, and when you’d use it. If somebody asked for it already, vote for theirs: one request with many votes moves faster than three with a few.</p>
+<form class="suggest" method="POST" action="{{route "feature-requests"}}">{{csrfField}}
+<div class="field"><label for="title">Title</label><input id="title" name="title" value="{{old "title"}}" maxlength="120" required autofocus autocomplete="off">{{with error "title"}}<p class="wrong">{{.}}</p>{{end}}</div>
+<fieldset class="field"><legend>Area</legend><div class="choice">{{range .Areas}}<label><input type="radio" name="area" value="{{.}}"{{if checked "area" . ""}} checked{{end}} required>{{.}}</label>{{end}}</div>{{with error "area"}}<p class="wrong">{{.}}</p>{{end}}</fieldset>
+<div class="field"><label for="description">What would it let you do?</label><textarea id="description" name="description" maxlength="2000">{{old "description"}}</textarea>{{with error "description"}}<p class="wrong">{{.}}</p>{{end}}</div>
+<div class="acts"><button class="btn small">Send the request</button><a class="btn small line" href="{{route "feature-requests"}}">Cancel</a><p>Requests are not signed.</p></div>
 </form></section>
-<section id="similar" class="col">{{block "similar" .Similar}}{{if .Rows}}<div class="sim-head">
-  <div><h2>Asked <em>already?</em></h2><p>These look close to yours. If one says what you need, vote for it instead: one request with many votes moves faster than three with a few.</p></div>
-  <span class="q">{{icon "magnifying-glass" "micro"}}{{len .Rows}} {{if eq (len .Rows) 1}}match{{else}}matches{{end}} for <b>{{.Title}}</b></span>
+<div id="similar" aria-live="polite">{{block "similar" .Similar}}{{if .Rows}}<section class="part"><header><h2>Asked already?</h2><p>{{len .Rows}} like “{{.Title}}”</p></header></section>
+<ul class="rows">{{range .Rows}}<li>{{template "feature-request" .}}</li>
+{{end}}</ul>{{end}}{{end}}</div>
 </div>
-<div class="nr-card">
-  {{range .Rows}}
-  <div class="req">
-    {{template "vote-button" .FeatureRequestRow}}
-    <div class="body"><h3>{{.HighlightedTitle}}</h3>{{with .Details}}<p>{{.}}</p>{{end}}
-      <div class="meta"><span class="tg {{.StatusClass}}">{{.Status}}</span><span class="tg ar">{{.Area}}</span><span>Suggested {{.CreatedAt.Format "2 Jan"}}{{if .VotedByMe}} · You voted{{end}}</span></div></div>
-    {{if .VeryClose}}<span class="match">Very close</span>{{end}}
-  </div>
-  {{end}}
-</div>
-<p class="sim-foot">{{icon "information-circle" "micro"}}None of these? Send yours anyway. We merge close ones by hand and keep every vote.</p>{{end}}{{end}}</section>
-</main>
 <script>
 var titleInput = document.getElementById("title");
-var description = document.getElementById("description");
 var similarTimer;
 titleInput.addEventListener("input", function () {
   clearTimeout(similarTimer);
   similarTimer = setTimeout(function () {
     fetch("{{route "feature-requests.similar"}}?title=" + encodeURIComponent(titleInput.value))
-      .then(function (response) { return response.text(); })
+      .then(function (response) { return response.ok ? response.text() : ""; })
       .then(function (html) { document.getElementById("similar").innerHTML = html; });
   }, 300);
 });
-function showDescriptionLength() { document.getElementById("description-length").textContent = description.value.length; }
-description.addEventListener("input", showDescriptionLength);
-showDescriptionLength();
 </script>
 {{end}}
-
