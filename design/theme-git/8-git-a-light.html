@@ -1,0 +1,228 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap');
+:root{
+  /* surfaces */
+  --ground:#FFFFFF;--ground-side:#F8F4F7;--plate:#FFFFFF;--tile:#F2EBF0;--row-hover:#F8F4F7;
+  /* text */
+  --text:#151116;--text-muted:#5E5560;--text-quiet:#6F6570;
+  /* lines: heading rules, control edges, dividers */
+  --rule:#151116;--control:#93899A;--divider:#E4DDE2;
+  /* main line and primary action */
+  --main:#C4006A;--on-main:#FFFFFF;
+  /* mail accounts: sidebar dot, branch, dot beside the time */
+  --account-lorenzo:#7B35E0;--account-studio:#007F86;
+  /* calendars */
+  --calendar-green:#2A8220;--calendar-blue:#2463DB;
+  /* states */
+  --ok:#2A8220;--overdue:#B3141D;
+  /* services */
+  --github:#151116;--jira:#1560D4;--todoist:#C4372B;--on-service:#FFFFFF;
+  /* one radius, two line weights, one gutter */
+  --radius:5px;--thin:1px;--thick:2px;--gutter:44px;
+  --mono:'Geist Mono',ui-monospace,monospace
+}
+body{font-family:Geist,system-ui,sans-serif;font-size:14px;color:var(--text);background:var(--ground);-webkit-font-smoothing:antialiased}
+
+/* shell */
+#app{display:flex;height:100vh;overflow:hidden}
+#sidebar{width:220px;flex:none;background:var(--ground-side);border-right:var(--thin) solid var(--divider);display:flex;flex-direction:column;padding:52px 12px 14px}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#page-header{height:64px;flex:none;display:flex;align-items:baseline;gap:14px;padding:24px 32px 0}
+#page-header h1{font-weight:700;font-size:30px;letter-spacing:-.03em;line-height:1}
+#page-header .sub{color:var(--text-muted);font-size:14px}
+#content{flex:1;overflow:hidden;display:flex;gap:32px;padding:16px 32px 0;align-items:flex-start}
+
+/* sidebar */
+.sb-top{display:flex;gap:8px;margin-bottom:16px}
+.cmd,.sq{height:32px;background:var(--plate);border:var(--thin) solid var(--control);border-radius:var(--radius)}
+.cmd{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:0 7px 0 8px;font-size:12px;letter-spacing:-.01em;color:var(--text-muted);white-space:nowrap}
+.cmd svg{width:13px;height:13px;flex:none;color:var(--text)}
+.kbd{flex:none;margin-left:auto;font:500 11px var(--mono);letter-spacing:-.04em;color:var(--text-quiet)}
+.sq{width:32px;flex:none;display:grid;place-items:center}
+.sq svg{width:14px;height:14px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{height:32px;display:flex;align-items:center;gap:10px;padding:0 8px;border:var(--thin) solid transparent;border-radius:var(--radius);font-size:14px;font-weight:500;color:var(--text)}
+.nav a svg{width:16px;height:16px;flex:none;color:var(--text-muted)}
+.nav a.active{background:var(--plate);border-color:var(--divider);font-weight:600}
+.nav a.active svg{color:var(--main)}
+.head-ref{margin-left:auto;font:500 11px var(--mono);color:var(--main)}
+.nm{flex:1;min-width:0;font-size:12.5px;font-weight:400;letter-spacing:-.01em;white-space:nowrap}
+.cnt{flex:none;margin-left:auto;font:400 12.5px var(--mono);color:var(--text-muted)}
+.cnt.acc{margin-left:0;font-weight:600;color:var(--text)}
+.sb-label{margin:24px 0 6px;padding:0 9px;font-size:13px;font-weight:600}
+.dot,.acct{width:8px;height:8px;flex:none;border-radius:50%;background:currentColor}
+.nav .dot{margin:0 4px}
+.acct-lorenzo{color:var(--account-lorenzo)}
+.acct-studio{color:var(--account-studio)}
+.sb-bottom{margin-top:auto;border-top:var(--thin) solid var(--divider);padding-top:8px}
+.status{display:flex;align-items:center;gap:7px;padding:8px 0 0 9px;font-size:11.5px;white-space:nowrap;color:var(--text-muted)}
+.status .dot{color:var(--ok)}
+
+/* section headings: a sign's rule, which the graph hangs from */
+.card,.rail-card{position:relative}
+.card-head,.rc-head{height:44px;display:flex;align-items:center;gap:8px;border-bottom:var(--thick) solid var(--rule)}
+.card-head h2{font-size:20px;font-weight:700;letter-spacing:-.025em}
+.rc-head h3{font-size:16px;font-weight:600;letter-spacing:-.015em}
+.rc-head .right{margin-left:auto}
+.rc-head .n,.group .n,.bun .n{font:400 13px var(--mono);color:var(--text-muted)}
+.link{font-size:13px;font-weight:500;color:var(--text-muted)}
+
+/* graph: drawn in the px of the rows beside it */
+.graph{position:absolute;left:0;top:44px;display:block;fill:none;stroke-width:var(--thick)}
+.graph .main{stroke:var(--main)}
+.graph .lorenzo{stroke:var(--account-lorenzo)}
+.graph .studio{stroke:var(--account-studio)}
+.graph .blue{stroke:var(--calendar-blue)}
+.graph .tail,.graph .pending{stroke-dasharray:3 3}
+.graph circle{fill:var(--ground)}
+.graph circle.solid{stroke:none}
+.graph .solid.lorenzo{fill:var(--account-lorenzo)}
+.graph .solid.studio{fill:var(--account-studio)}
+.graph .solid.green{fill:var(--calendar-green)}
+.graph .solid.blue{fill:var(--calendar-blue)}
+.graph circle.pending{stroke-dasharray:3.2 2.036}
+
+/* up next */
+#up-next{flex:1;min-width:0}
+.group{height:36px;display:flex;align-items:center;gap:7px;padding-left:var(--gutter)}
+.group b{font-size:14px;font-weight:600}
+.row,.more{position:relative;display:flex;align-items:center;gap:12px;padding:0 8px 0 var(--gutter)}
+.row{height:56px;z-index:0}
+.row::after,.more::after{content:"";position:absolute;left:var(--gutter);right:0;top:0;height:var(--thin);background:var(--divider)}
+.row.hover::before{content:"";position:absolute;z-index:-1;inset:0 0 0 36px;border-radius:var(--radius);background:var(--row-hover)}
+.row.hover::after,.row.hover + .row::after{display:none}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.t1{font-size:14.5px;font-weight:500;line-height:20px;white-space:nowrap}
+.t2{font-size:13px;line-height:18px;color:var(--text-muted);white-space:nowrap}
+.unread .t1{font-weight:700}
+.kind{color:var(--text);font-weight:500}
+.over{color:var(--overdue);font-weight:500}
+.meta{display:flex;align-items:center;gap:8px;flex:none;font:500 13px var(--mono)}
+.hash{width:64px;flex:none;text-align:right;font:400 12.5px var(--mono);color:var(--text-quiet)}
+.more{height:44px;font-size:13.5px;font-weight:500}
+
+/* people, tick boxes, services */
+.lead,.svc,.bun .ic{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:var(--radius)}
+.lead,.bun .ic{background:var(--tile)}
+.lead{font:600 11.5px var(--mono)}
+.lead svg,.bun .ic svg{width:15px;height:15px;color:var(--text-muted)}
+.lead.todo{width:18px;height:18px;margin:0 5px;background:var(--plate);border:var(--thin) solid var(--control)}
+.svc{font-size:14px;font-weight:600;color:var(--on-service)}
+.svc.gh{background:var(--github)}
+.svc.ji{background:var(--jira)}
+.tbadge{display:inline-grid;place-items:center;width:16px;height:16px;margin-right:6px;border-radius:var(--radius);font-size:10.5px;font-weight:600;line-height:1;vertical-align:0;background:var(--todoist);color:var(--on-service)}
+
+/* buttons */
+.acts{display:flex;gap:8px}
+.btn{height:28px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;background:var(--plate);border:var(--thin) solid var(--control);border-radius:var(--radius);font-size:13px;font-weight:500;color:var(--text);white-space:nowrap}
+.btn svg{width:14px;height:14px;color:var(--text-muted)}
+.btn.done svg{color:var(--ok)}
+.btn.primary{background:var(--main);border-color:var(--main);color:var(--on-main)}
+.btn.primary svg{color:var(--on-main)}
+
+/* rail */
+#rail{width:300px;flex:none;display:flex;flex-direction:column;gap:20px}
+.day{height:32px;padding:11px 0 0 var(--gutter);font-size:13px;line-height:18px;color:var(--text-muted)}
+.ev{display:flex;gap:12px;padding:5px 0 5px var(--gutter)}
+.ev:last-child{padding-bottom:14px}
+.ev .tm{width:40px;flex:none;font:500 13px/20px var(--mono)}
+.ev .bd{flex:1;min-width:0}
+.ev .et{font-size:14px;font-weight:500;line-height:20px}
+.ev .es{font-size:12.5px;line-height:18px;color:var(--text-muted);white-space:nowrap}
+.ev .btn{margin-top:8px;vertical-align:top}
+.bun{height:56px;display:flex;align-items:center;gap:12px}
+.bun + .bun{border-top:var(--thin) solid var(--divider)}
+.bun .bt{font-size:14px;font-weight:500;line-height:19px}
+.bun .bt .n{margin-left:7px}
+.bun .bs{font-size:12.5px;line-height:17px;color:var(--text-muted);white-space:nowrap}
+</style>
+<div id="app">
+  <aside id="sidebar">
+  <div class="sb-top"><div class="cmd" id="command-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" data-icon="lucide:command" aria-hidden="true" class="lucide lucide-command"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg><span class="lb">Capture or go to…</span><span class="kbd">⌘K</span></div><div class="sq"><icon name="pencil" variant="mini"></icon></div></div>
+  <nav class="nav">
+    <a class="active"><icon name="home"></icon>Overview<span class="head-ref" aria-hidden="true">HEAD</span><span class="cnt acc">25</span></a>
+    <a><icon name="inbox"></icon>Inbox<span class="cnt">37</span></a>
+    <a><icon name="check-circle"></icon>To-do<span class="cnt">5</span></a>
+    <a><icon name="calendar"></icon>Calendar</a>
+    <a><icon name="document-text"></icon>Notes</a>
+  </nav>
+  <div class="sb-label">Accounts</div>
+  <nav class="nav">
+    <a><span class="dot acct-lorenzo"></span><span class="nm">lorenzo@example.com</span><span class="cnt">19</span></a>
+    <a><span class="dot acct-studio"></span><span class="nm">hello@studio.example</span><span class="cnt">18</span></a>
+  </nav>
+  <div class="sb-bottom">
+    <nav class="nav"><a><icon name="cog-6-tooth"></icon>Settings</a></nav>
+    <div class="status"><span class="dot"></span>On this computer · works offline</div>
+  </div>
+</aside>
+  <main id="main">
+    <header id="page-header"><h1>Monday 14 December</h1><span class="sub">Good afternoon, Lorenzo · 25 things need you</span></header>
+    <div id="content">
+      <section id="up-next" class="card">
+  <div class="card-head"><h2>Up next</h2></div>
+  <svg class="graph" id="commit-graph" width="32" height="676" viewBox="0 0 32 676" aria-hidden="true">
+    <path class="studio" d="M8 36C8 47 24 50 24 64C24 78 8 81 8 92"/>
+    <path class="lorenzo" d="M8 520C8 531 24 534 24 548C24 562 8 565 8 576"/>
+    <path class="studio" d="M8 576C8 587 24 590 24 604C24 618 8 621 8 632"/>
+    <path class="main" d="M8 0V640"/>
+    <path class="main tail" d="M8 643V676"/>
+    <circle class="studio solid" cx="24" cy="64" r="5.5"/>
+    <circle class="main" cx="8" cy="120" r="4"/>
+    <circle class="main" cx="8" cy="176" r="4"/>
+    <circle class="main" cx="8" cy="232" r="4"/>
+    <circle class="main" cx="8" cy="288" r="4"/>
+    <circle class="main" cx="8" cy="344" r="4"/>
+    <circle class="main" cx="8" cy="400" r="4"/>
+    <circle class="main" cx="8" cy="456" r="4"/>
+    <circle class="lorenzo solid" cx="24" cy="548" r="5.5"/>
+    <circle class="studio solid" cx="24" cy="604" r="5.5"/>
+  </svg>
+  <div class="group" id="group-now"><b>Now</b><span class="n">8</span></div>
+  <div class="row unread hover"><div class="lead">AF</div><div class="txt"><div class="t1">Anna Ferri</div><div class="t2"><span class="kind">Reply</span> · Re: Website quote, phase 2</div></div><div class="acts"><span class="btn done"><icon name="check" variant="micro"></icon>Done</span><span class="btn"><icon name="clock" variant="micro"></icon>Later</span></div><span class="hash" aria-hidden="true">c81e4f7</span></div>
+  <div class="row"><div class="lead todo"></div><div class="txt"><div class="t1">Send the Q3 report</div><div class="t2"><span class="kind">To-do</span> · <span class="over">Overdue since Wednesday</span></div></div><span class="hash" aria-hidden="true">3fa09b2</span></div>
+  <div class="row" id="row-github"><div class="svc gh">G</div><div class="txt"><div class="t1">Faster checkout on Safari</div><div class="t2"><span class="kind">Review requested</span> · kiko-shop#234 · from Marco Bassi</div></div><span class="hash" aria-hidden="true">9d27c60</span></div>
+  <div class="row" id="row-jira"><div class="svc ji">J</div><div class="txt"><div class="t1">Update the VAT rules for resellers</div><div class="t2"><span class="kind">Jira</span> · SHOP-88 · Due today</div></div><span class="hash" aria-hidden="true">e540a1d</span></div>
+  <div class="row" id="row-todoist"><div class="lead todo"></div><div class="txt"><div class="t1">Pay the gym membership</div><div class="t2"><span class="tbadge">T</span><span class="kind">Todoist</span> · Personal · Due today</div></div><span class="hash" aria-hidden="true">17b8f3e</span></div>
+  <div class="row"><div class="lead todo"></div><div class="txt"><div class="t1">Renew the domain</div><div class="t2"><span class="kind">To-do</span> · Due today</div></div><span class="hash" aria-hidden="true">a62d905</span></div>
+  <div class="row"><div class="lead rem"><icon name="bell" variant="mini"></icon></div><div class="txt"><div class="t1">Answer Anna about the launch date</div><div class="t2"><span class="kind">Reminder</span> · from Sara Monti</div></div><div class="meta">11:30</div><span class="hash" aria-hidden="true">5c3e7d8</span></div>
+  <div class="row"><div class="lead rem"><icon name="bell" variant="mini"></icon></div><div class="txt"><div class="t1">Call mum</div><div class="t2"><span class="kind">Reminder</span></div></div><div class="meta">18:00</div><span class="hash" aria-hidden="true">08f1b4a</span></div>
+  <div class="group" id="group-later"><b>Later</b><span class="n">17</span></div>
+  <div class="row unread"><div class="lead">SM</div><div class="txt"><div class="t1">Sara Monti</div><div class="t2"><span class="kind">Reply</span> · Quick question about the B2B area</div></div><div class="meta"><span class="acct acct-lorenzo"></span>15:59</div><span class="hash" aria-hidden="true">d94c2e6</span></div>
+  <div class="row unread"><div class="lead">AF</div><div class="txt"><div class="t1">Anna Ferri</div><div class="t2"><span class="kind">Reply</span> · Plans for January</div></div><div class="meta"><span class="acct acct-studio"></span>14:24</div><span class="hash" aria-hidden="true">72ab50f</span></div>
+  <div class="more">Show 15 more</div>
+</section>
+      <aside id="rail">
+  <section id="agenda" class="rail-card">
+    <div class="rc-head"><h3>Agenda</h3><span class="right link">Week</span></div>
+    <svg class="graph" id="agenda-graph" width="32" height="329" viewBox="0 0 32 329" aria-hidden="true">
+      <path class="blue pending" d="M8 76C8 87 24 90 24 104"/>
+      <path class="main" d="M8 0V299"/>
+      <path class="main tail" d="M8 302V329"/>
+      <circle class="green solid" cx="8" cy="47" r="5.5"/>
+      <circle class="blue pending" cx="24" cy="109" r="5"/>
+      <circle class="blue solid" cx="8" cy="225" r="5.5"/>
+      <circle class="green solid" cx="8" cy="287" r="5.5"/>
+    </svg>
+    <div class="day">Today</div>
+    <div class="ev"><span class="tm">19:00</span><div class="bd"><div class="et">Gym</div></div></div>
+    <div class="day">Tomorrow</div>
+    <div class="ev"><span class="tm">20:00</span><div class="bd"><div class="et">Dinner in Isola</div><div class="es">Via Borsieri · from Sara's email</div><span class="btn primary"><icon name="plus" variant="micro"></icon>Add</span></div></div>
+    <div class="day">Wednesday 16 December</div>
+    <div class="ev"><span class="tm">14:00</span><div class="bd"><div class="et">Focus: B2B area</div></div></div>
+    <div class="day">Thursday 17 December</div>
+    <div class="ev"><span class="tm">12:30</span><div class="bd"><div class="et">Lunch with parents</div><div class="es">Monza</div></div></div>
+  </section>
+  <section id="bundles" class="rail-card">
+    <div class="rc-head"><h3>Bundles</h3></div>
+    <div class="bun"><span class="ic"><icon name="newspaper" variant="mini"></icon></span><div class="txt"><div class="bt">Newsletters<span class="n">12</span></div><div class="bs">Substack, The Verge, Figma</div></div><span class="btn sm">Clear</span></div>
+    <div class="bun"><span class="ic"><icon name="bell" variant="mini"></icon></span><div class="txt"><div class="bt">Notifications<span class="n">8</span></div><div class="bs">GitHub, Linear</div></div><span class="btn sm">Clear</span></div>
+  </section>
+  <section id="new-senders" class="rail-card">
+    <div class="rc-head"><h3>New senders</h3><span class="n">1</span><span class="right btn sm">Review</span></div>
+    <div class="bun"><span class="lead">P</span><div class="txt"><div class="bt">PayPal</div><div class="bs">service@paypal-accounts.example</div></div></div>
+  </section>
+</aside>
+    </div>
+  </main>
+</div>
