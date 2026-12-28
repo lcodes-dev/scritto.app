@@ -241,7 +241,7 @@ fn new_sender_item(mut v: ui.View<Msg>, look: Look, sender: core.NewSender) {
 fn more_new_senders_item(mut v: ui.View<Msg>, look: Look, count: u64) {
     let c = look.colors
     let row = UpNextRow { key: "more senders", title: "$count more new senders", detail: "Waiting to be let in" }
-    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => kind_mark(mut v, look, "mark", "people", c.warn_soft, c.warn) }) { mut v =>
+    up_next_item(mut v, look, row, .GoTo(.NewSenders), { mut v => kind_mark(mut v, look, "mark", "people", c.mark(), c.warn) }) { mut v =>
         button(mut v, look, "review", "Review", ButtonParts { look: .Primary }, .GoTo(.NewSenders))
     }
 }
@@ -252,7 +252,7 @@ fn no_reply_item(mut v: ui.View<Msg>, look: Look, sent: core.NoReplyYet) {
         key: "no reply ${sent.message_id}", title: sent.recipients.clone(), title_note: sent.subject.clone()
         detail: "No reply yet", detail_look: .Waiting, time_label: sent.time_label.clone()
     }
-    up_next_item(mut v, look, row, .OpenConversation(sent.conversation_id.clone()), { mut v => kind_mark(mut v, look, "mark", "later", c.warn_soft, c.warn) }) { mut v =>
+    up_next_item(mut v, look, row, .OpenConversation(sent.conversation_id.clone()), { mut v => kind_mark(mut v, look, "mark", "later", c.mark(), c.warn) }) { mut v =>
         button(mut v, look, "done", "Done", ButtonParts {}, .Act(.StopFollowingUp(sent.message_id.clone())))
         button(mut v, look, "follow up", "Follow up", ButtonParts { look: .Primary }, .Reply(sent.message_id.clone()))
     }
@@ -291,7 +291,7 @@ fn plan_item(mut v: ui.View<Msg>, look: Look, plan: core.PlanRow, lane: Lane) {
     row.source = plan.source.clone()
     up_next_item(mut v, look, row, .OpenTodo(plan.id.clone()), { mut v =>
         if plan.is_reminder {
-            kind_mark(mut v, look, "mark", "bell", c.warn_soft, c.warn)
+            kind_mark(mut v, look, "mark", "bell", c.mark(), c.warn)
         } else {
             done_check(mut v, look, "check", false, if c.is_git { c.faint } else if c.is_cutout { c.toast } else { color_from("#a59d91") }, if c.is_cutout { 21.0 } else { 18.0 }, "Tick off ${plan.title}", .Act(.MarkTodoDone(plan.id.clone())))
         }
@@ -393,7 +393,7 @@ fn bundle_item(mut v: ui.View<Msg>, look: Look, bundle: core.BundleCard) {
     let shows = v.style(ON_HOVER)
     v.col("bundle ${bundle.bundle}", ui.Box { style }) { mut v =>
         v.row("content", ui.Box { align: .Center, gap: 12.0, pad: ui.Insets.xy(if c.is_git { 0.0 } else { 16.0 }, 10.0) }) { mut v =>
-            if c.is_git || c.is_cutout { kind_mark(mut v, look, "mark", bundle_icon(bundle.bundle), if c.is_git { c.primary_soft } else { c.warn_soft }, c.foreground) }
+            if c.is_git || c.is_cutout { kind_mark(mut v, look, "mark", bundle_icon(bundle.bundle), if c.is_git { c.primary_soft } else { c.mark() }, c.foreground) }
             else { icon(mut v, look, "icon", bundle_icon(bundle.bundle), 15.0, c.muted_foreground) }
             v.col("texts", ui.Box { gap: 1.0 }) { mut v =>
                 words_filling(mut v, "count", "${bundle.conversation_count} ${bundle.name.lower()}", Ink { size: 13.5, color: c.foreground, face: MEDIUM })

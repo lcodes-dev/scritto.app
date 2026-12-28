@@ -58,6 +58,9 @@ pub struct Palette {
 /// The main color where it is a text's. Cutout's is too light for that.
 fn Palette.strong(c: Palette) -> ui.Color { if c.is_cutout { c.foreground } else { c.primary } }
 
+/// Under the icons of the rows on Overview.
+fn Palette.mark(c: Palette) -> ui.Color { if !c.is_cutout { c.warn_soft } else if c.is_dark { rgba(0x6FC0BAFFu32) } else { c.sidebar } }
+
 /// A color written as RRGGBBAA.
 fn rgba(hex: u32) -> ui.Color {
     ui.Color.from_rgb(hex >> 8, (hex & 0xFFu32).to_f32() / 255.0)
@@ -233,7 +236,7 @@ pub fn palette_of(theme: Theme, dark: bool) -> Palette {
             muted_foreground: rgba(0x5C4462FFu32), faint: rgba(0x75607BFFu32), border: rgba(0xB4E0DCFFu32), input: rgba(0x8FCFC9FFu32)
             ring: rgba(0x2B1230FFu32), hover: rgba(0x12988E1Fu32), selected: rgba(0x12988E38u32), primary: rgba(0xFF7A2FFFu32)
             primary_foreground: rgba(0x2B1230FFu32), primary_soft: rgba(0xB4E3DFFFu32), primary_soft_foreground: rgba(0x2B1230FFu32), ok: rgba(0x1F8A4CFFu32)
-            ok_soft: rgba(0xD3EEDBFFu32), warn: rgba(0x8F4300FFu32), warn_soft: rgba(0xA3DDD8FFu32), destructive: rgba(0xB51B4BFFu32)
+            ok_soft: rgba(0xD3EEDBFFu32), warn: rgba(0x8F4300FFu32), warn_soft: rgba(0xFFE3CCFFu32), destructive: rgba(0xB51B4BFFu32)
             toast: rgba(0x2B1230FFu32), toast_foreground: rgba(0xFAFDFBFFu32), confirm: rgba(0xFF7A2FFFu32), confirm_text: rgba(0x2B1230FFu32)
             popover: rgba(0xFAFDFBFFu32), popover_foreground: rgba(0x2B1230FFu32), control: rgba(0xFAFDFBFFu32), selection: rgba(0xFF7A2F59u32)
             sidebar: rgba(0xA3DDD8FFu32), sidebar_foreground: rgba(0x2B1230FFu32), sidebar_muted: rgba(0x4A3352FFu32), sidebar_faint: rgba(0x5C4462FFu32)
@@ -247,7 +250,7 @@ pub fn palette_of(theme: Theme, dark: bool) -> Palette {
             muted_foreground: rgba(0xC2E4DFFFu32), faint: rgba(0x93BDB8FFu32), border: rgba(0x21696AFFu32), input: rgba(0x2C7F7EFFu32)
             ring: rgba(0xCDEDEAFFu32), hover: rgba(0x7CEBDF1Cu32), selected: rgba(0x7CEBDF33u32), primary: rgba(0xFF7A2FFFu32)
             primary_foreground: rgba(0x2B1230FFu32), primary_soft: rgba(0x1A7874FFu32), primary_soft_foreground: rgba(0xF3FBF8FFu32), ok: rgba(0x5CCB7FFFu32)
-            ok_soft: rgba(0x12502FFFu32), warn: rgba(0xFFC08AFFu32), warn_soft: rgba(0x6FC0BAFFu32), destructive: rgba(0xFF9DB5FFu32)
+            ok_soft: rgba(0x12502FFFu32), warn: rgba(0xFFC08AFFu32), warn_soft: rgba(0x553A24FFu32), destructive: rgba(0xFF9DB5FFu32)
             toast: rgba(0xCDEDEAFFu32), toast_foreground: rgba(0x2B1230FFu32), confirm: rgba(0xFF7A2FFFu32), confirm_text: rgba(0x2B1230FFu32)
             popover: rgba(0x04474AFFu32), popover_foreground: rgba(0xF3FBF8FFu32), control: rgba(0x0A3A3DFFu32), selection: rgba(0xFF7A2F66u32)
             sidebar: rgba(0x12625EFFu32), sidebar_foreground: rgba(0xF3FBF8FFu32), sidebar_muted: rgba(0xC2E4DFFFu32), sidebar_faint: rgba(0xA9D3CDFFu32)
