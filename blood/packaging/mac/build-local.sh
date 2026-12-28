@@ -13,9 +13,14 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$top/blood/tools/build-openssl.sh"
 cp -R "$top/blood" "$work/blood"
-set -a
-. "${SCRITTO_ENV:-$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)/../.env.local}"
-set +a
+ids=${SCRITTO_ENV:-$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)/../.env.local}
+if [ -f "$ids" ]; then
+  set -a
+  . "$ids"
+  set +a
+else
+  echo "No .env.local, so signing in to Google, Microsoft and other services won't work in this build." >&2
+fi
 settings=$work/blood/core/build_settings.blood
 put() { # name in build_settings.blood with its type, value
   grep -q "const $1 = " "$settings" || { echo "build_settings.blood has no $1" >&2; exit 1; }
@@ -39,7 +44,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 (cd "$work/blood" && blood build scrittoapp.main --release -o "$app/Contents/MacOS/Scritto" && blood build scrittomcp.main --release -o "$app/Contents/MacOS/scritto-mcp")
 cp -R "$top/blood/fonts" "$app/Contents/Resources/fonts"
 rm "$app/Contents/Resources/fonts/make_fonts.py"
-cp "$top/blood/openssl/built/LICENSE.txt" "$app/Contents/Resources/OpenSSL-license.txt"
+"$top/blood/packaging/copy-licenses.sh" "$app/Contents/Resources/Licenses"
 version=$(sed -n 's/.*"version": *"\(.*\)".*/\1/p' "$top/go/mygo.json")
 sed "s/VERSION/$version/; s/IDENTIFIER/$id/; s/>NAME</>$name</" "$here/Info.plist" >"$app/Contents/Info.plist"
 icons=$work/Scritto.iconset

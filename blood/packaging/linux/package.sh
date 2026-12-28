@@ -14,7 +14,8 @@ folder=$work/$name
 mkdir -p "$folder/lib"
 tools/build-openssl.sh
 blood build scrittoapp.main --release -o "$folder/Scritto"
-cp openssl/built/LICENSE.txt "$folder/OpenSSL-license.txt"
+packaging/copy-licenses.sh "$folder/licenses"
+cp packaging/linux/wgpu-licenses.txt "$folder/licenses/wgpu-native.txt"
 cp -L /usr/local/lib/libwgpu_native.so "$folder/lib/"
 patchelf --set-rpath '$ORIGIN/lib' "$folder/Scritto"
 strip "$folder/Scritto" "$folder/lib/libwgpu_native.so"

@@ -7,7 +7,7 @@ pkgrel=1
 pkgdesc="A calm mail app that keeps your mail on your computer"
 arch=('x86_64')
 url="https://scritto.app"
-license=('LicenseRef-Scritto')
+license=('GPL-3.0-only')
 depends=('gtk4' 'webkitgtk-6.0')
 optdepends=('gnome-keyring: keeps account passwords in the Secret Service'
             'kwallet: keeps account passwords in the Secret Service')
