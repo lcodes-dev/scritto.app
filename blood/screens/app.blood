@@ -45,7 +45,7 @@ pub enum Msg {
     InTodo(TodoMsg)
     InWorkItem(WorkItemMsg)
     InCalendar(CalendarMsg), OpenDialog(Dialog)
-    InSettings(SettingsMsg), AddAccount(AccountMsg), StartTrial, UseLicenceKey
+    InSettings(SettingsMsg), AddAccount(AccountMsg), UseLicenceKey
     /// A day or a time in a calendar.
     Pick(Picker, PickMsg)
     OpenAddress(str)
@@ -129,7 +129,7 @@ pub struct State {
     closed_emails: Vec<OpenEmail> = []
 }
 
-/// Whether the licence or the first account is still missing: one of the first screens then takes the whole window.
+/// Whether the trial has ended or the first account is still missing: one of the first screens then takes the whole window.
 fn State.is_first_screen(s: State) -> bool { !s.licence.is_licensed || s.sidebar.accounts.is_empty() }
 
 /// The app icons that show now.
@@ -161,7 +161,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             v.decorative()
         }
         if s.is_first_screen() {
-            if s.licence.is_licensed { welcome(mut v, s) } else { licence_first(mut v, s) }
+            if !s.licence.is_licensed { trial_ended(mut v, s) } else if s.page == .Licence { licence_before_mail(mut v, s) } else { welcome(mut v, s) }
             toast(mut v, s)
             return
         }

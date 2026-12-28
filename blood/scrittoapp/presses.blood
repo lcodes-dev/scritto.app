@@ -47,10 +47,6 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .InCalendar(what) => d.hear_calendar(what, mut s)?
         .InSettings(what) => d.hear_settings(what, mut s)?
         .AddAccount(what) => d.hear_new_account(what, mut s)
-        .StartTrial => if !s.is_checking_licence {
-            s.is_checking_licence = true
-            d.errands.push(.StartTrial)
-        }
         .UseLicenceKey => if !s.is_checking_licence {
             s.is_checking_licence = true
             d.errands.push(.UseLicenceKey(s.form.fields[0].value.clone()))

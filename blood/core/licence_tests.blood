@@ -14,11 +14,10 @@ fn licence_code(text: str) -> str {
 
 priv fn at(moment: str) -> i64 fails { std.Malformed } { std.time.parse_rfc3339(moment)?.ns.div_floor(1_000_000_000) }
 
-/// A licence server with a code for the key Creem sold and a trial, both for computer-1.
+/// A licence server with a code for the key Creem sold, for computer-1.
 priv fn licence_server_answers() -> str {
     recorded([
         ("/api/activate-licence", "{\"code\": \"${licence_code("{\"for\": \"$SOLD_KEY\", \"computer\": \"computer-1\"}")}\"}")
-        ("/api/start-trial", "{\"code\": \"${licence_code("{\"for\": \"trial\", \"computer\": \"computer-1\", \"until\": ${at(TRIAL_ENDS) ?? 0}}")}\"}")
     ])
 }
 
@@ -46,19 +45,18 @@ test "a licence key is activated once and then checked offline" {
             assert problem == "This licence key doesn't exist."
         }
         let now = at("2026-12-03T10:00:00Z")?
-        assert !read_licence_screen(db, now, "computer-1")?.is_licensed
+        assert read_licence_screen(db, now, "computer-1")?.trial_days_left is .Some(_)
         provide { RecordedServer(licence_server_answers()), http.Call.Loopback } { enter_licence(db, "  $SOLD_KEY\n", "computer-1")? }
         let screen = read_licence_screen(db, now, "computer-1")?
         assert screen.is_licensed && screen.licensed_to == SOLD_KEY && screen.trial_days_left is .None
-        assert !read_licence_screen(db, now, "computer-2")?.is_licensed
+        assert read_licence_screen(db, now, "computer-2")?.trial_days_left is .Some(_)
     }
 }
 
-test "the trial lasts seven days, also when the clock is turned back" {
+test "the trial starts by itself and lasts seven days, also when the clock is turned back" {
     provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, RecordedServer(licence_server_answers()), http.Call.Loopback } {
         let db = new_test_database()?
         defer db.close()
-        start_trial(db, "computer-1")?
         for (moment, days_left) in [("2026-12-03T10:00:00Z", 7i64), ("2026-12-09T12:00:00Z", 1)] {
             let screen = read_licence_screen(db, at(moment)?, "computer-1")?
             assert screen.is_licensed && screen.trial_days_left == .Some(days_left) && screen.licensed_to == ""
@@ -69,6 +67,24 @@ test "the trial lasts seven days, also when the clock is turned back" {
         }
         enter_licence(db, SOLD_KEY, "computer-1")?
         assert read_licence_screen(db, at(TRIAL_ENDS)?, "computer-1")?.is_licensed
+    }
+}
+
+test "a computer that had a trial before gets the days that were left of it" {
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, openssl.Library, Ids.Live, http.Client.Stub(.empty()) } {
+        let db = new_test_database()?
+        defer db.close()
+        let computer = this_computer(db)?
+        let first_start = at("2026-12-08T10:00:00Z")?
+        assert read_licence_screen(db, first_start, computer)?.trial_days_left == .Some(7)
+        let code = licence_code("{\"for\": \"trial\", \"computer\": \"$computer\", \"until\": ${at(TRIAL_ENDS)?}}")
+        http.ClientStubCtrl.on_post("/api/start-trial", 200, "{\"code\": \"$code\"}")
+        keep_asking_for_trial(db)
+        assert read_licence_screen(db, first_start, computer)?.trial_days_left == .Some(2)
+        assert read_licence_screen(db, at(TRIAL_ENDS)?, computer)?.has_trial_ended
+        // It is known now, so the server isn't asked again.
+        keep_asking_for_trial(db)
+        assert http.ClientStubCtrl.request_count() == 1
     }
 }
 

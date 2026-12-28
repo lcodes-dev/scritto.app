@@ -9,6 +9,10 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
             s.is_checking_licence = false
             s.form.problem = problem.clone()
             d.read_licence_at = 0
+            if problem == "" {
+                if s.page == .Licence { s.go_to(.Today) }
+                d.tell(mut s, "Scritto is licensed. Thank you!")
+            }
         }
         .FoundServers(found) => match found {
             .Some(servers) => {

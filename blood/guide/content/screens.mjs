@@ -32,6 +32,6 @@ export const SCREENS = [
   { id: 'senders', name: 'New senders', sidebar: true, spots: [['new-senders', 351, 109, 798, 205], ['undo', 351, 367, 798, 270]] },
   { id: 'agents', name: 'Claude Code', sidebar: true, spots: [['mcp', 351, 111, 798, 232], ['ai-tools', 351, 396, 798, 266]] },
   { id: 'themes', name: 'Settings', sidebar: true, spots: [['desktop', 351, 94, 798, 56], ['new-senders', 351, 299, 798, 94], ['themes', 351, 446, 798, 412]] },
-  { id: 'start', name: 'First start', spots: [['licence', 382, 274, 515, 228]] },
-  { id: 'add-mail', name: 'Add your mail', spots: [['sign-in', 391, 334, 498, 112], ['secrets', 391, 450, 498, 108], ['tls', 391, 620, 498, 54], ['checks', 391, 748, 498, 60]] },
+  { id: 'add-mail', name: 'First start', spots: [['licence', 709, 66, 182, 32], ['sign-in', 391, 334, 498, 112], ['secrets', 391, 450, 498, 108], ['tls', 391, 620, 498, 54], ['checks', 391, 748, 498, 60]] },
+  { id: 'start', name: 'Trial over', spots: [['licence', 236, 210, 808, 100]] },
 ]

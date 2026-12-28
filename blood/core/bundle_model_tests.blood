@@ -65,6 +65,8 @@ test "once licensed, the model is downloaded and reads the mail that the headers
         let model = made_up_model()?
         let expected = model.guess(mail.db.text("SELECT subject || '. ' || preview FROM messages WHERE id = ?1", [.Text(by_person.clone())])?)?
         let profile = mail.profile()
+        // The trial ended long ago.
+        save_setting(mail.db, "trial_started_at", "1")?
         scope {
             let bundling = fork { keep_bundling_with_the_model(profile, made_up_source() ?? BUNDLE_MODEL) }
             defer bundling.cancel()

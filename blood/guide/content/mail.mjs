@@ -105,7 +105,7 @@ export default [
   built: [
     'The model turns a text into 384 numbers that stand for its meaning. The app holds 25 example emails: 8 newsletters, 9 notifications, 8 from people. A new email goes with the group whose average is closest. There is nothing to train.',
     'Running the model needed two new packages: <code>unigram</code>, which cuts text into tokens, and <code>onnx</code>, which does the calculations. On 43 texts in 12 languages they give the same answers as the Go app.',
-    'The model is about 135 MB. It is downloaded once, after the trial starts, and its checksum is compared before use.',
+    'The model is about 135 MB. It is downloaded once, on the first start, and its checksum is compared before use.',
   ],
   trade: [
     ['A model on this computer', 'a model at a provider', 'Mail never leaves the computer and nothing is paid per email. It costs 135 MB of disk and a less clever model.'],

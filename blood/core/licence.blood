@@ -1,14 +1,18 @@
-/// Scritto opens for 7 days of trial, then needs a licence. Licences are sold on Creem, which gives the buyer a licence key.
-/// Scritto's licence server, which holds the Creem key that can't ship in the app, turns that key, or a request for the
-/// trial, into a licence code for this computer, which is then checked here without any server.
+/// Scritto opens for 7 days of trial, then needs a licence. The trial starts by itself on the first start, without a
+/// server. Licences are sold on Creem, which gives the buyer a licence key. Scritto's licence server, which holds the
+/// Creem key that can't ship in the app, turns that key into a licence code for this computer, which is then checked here
+/// without any server. It also remembers each computer's trial, so a reinstall doesn't start another.
 ///
 /// A code is what it allows and an Ed25519 signature of it: "<text in base64url>.<signature in base64url>". The text is
 /// JSON {"for", "computer"?, "until"?}; plain text (codes made by hand) is for any computer, for ever.
-/// From go/core/licence.go.
+/// From go/core/licence.go, where the trial starts with a button and needs the server.
 namespace core
 
 /// The public half of the key in licence_tests.blood.
 priv const TEST_PUBLIC_KEY: str = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
+
+priv const TRIAL_LASTS: i64 = 7 * DAY
+priv const ASK_FOR_TRIAL_EVERY: i64 = 3600
 
 const WRONG_CODE: str = "This licence key isn't right. Please copy it again from your email."
 
@@ -39,18 +43,36 @@ pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> Lice
     let latest = std.num.max(digits(read_setting(db, "latest_time_seen")? ?? "") ?? 0, now)
     save_setting(db, "latest_time_seen", "$latest")?
     let screen = LicenceScreen { is_licensed: false, licensed_to: "", trial_days_left: .None, has_trial_ended: false, buy_address: BUY_ADDRESS.clone() }
-    let code = read_setting(db, "licence_code")? ?? return screen
-    let grant = grant_of(code, computer) ?? return screen
-    if grant.until == 0 {
-        screen.licensed_to = grant.for_whom
-    } else if latest >= grant.until {
-        screen.has_trial_ended = true
-        return screen
-    } else {
-        screen.trial_days_left = .Some((grant.until - latest + DAY - 1) / DAY)
+    let ends = if kept_grant(db, "licence_code", computer)? is .Some(grant) {
+        if grant.until == 0 {
+            screen.is_licensed = true
+            screen.licensed_to = grant.for_whom
+            return screen
+        }
+        grant.until
+    } else { trial_end(db, latest, computer)? }
+    if latest >= ends { screen.has_trial_ended = true } else {
+        screen.is_licensed = true
+        screen.trial_days_left = .Some((ends - latest + DAY - 1) / DAY)
     }
-    screen.is_licensed = true
     screen
+}
+
+/// 7 days after the first start, which is now when there was none, or earlier when the server knows of an older trial.
+priv fn trial_end(db: native.Database, now: i64, computer: str) -> i64 needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
+    let started = digits(read_setting(db, "trial_started_at")? ?? "") ?? 0
+    if started == 0 {
+        started = now
+        save_setting(db, "trial_started_at", "$now")?
+    }
+    let ends = started + TRIAL_LASTS
+    if kept_grant(db, "trial_code", computer)? is .Some(grant) { std.num.min(ends, grant.until) } else { ends }
+}
+
+/// What a code in the settings allows, unless there is none or it isn't right.
+priv fn kept_grant(db: native.Database, setting: str, computer: str) -> Option<Grant> needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
+    let code = read_setting(db, setting)? ?? return .None
+    try { .Some(grant_of(code, computer)?) } catch { _ => .None }
 }
 
 /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
@@ -62,17 +84,35 @@ pub fn enter_licence(db: native.Database, typed: str, computer: str)
     let code = if typed.contains(".") { typed } else {
         ask_licence_server("activate-licence", [("key", typed), ("instance_name", computer_name()), ("computer", computer.clone())])?
     }
-    keep_licence_code(db, code, computer)?
+    keep_code(db, "licence_code", code, computer)?
 }
 
-/// Starts the 7-day trial. The server gives each computer one, so after a reinstall the same days come back.
-pub fn start_trial(db: native.Database, computer: str) needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem } {
-    keep_licence_code(db, ask_licence_server("start-trial", [("computer", computer.clone())])?, computer)?
+/// Asks the licence server for this computer's trial, until it answers. Nobody waits for it: without the server, the
+/// trial counts from the first start.
+fn keep_asking_for_trial(db: native.Database)
+    needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks }
+{
+    while !std.tasks.scope_cancelled() {
+        let is_known = try {
+            let computer = this_computer(db)?
+            if kept_grant(db, "licence_code", computer)? is .None && kept_grant(db, "trial_code", computer)? is .None {
+                provide { http.Call.FromClient } { ask_for_trial(db, computer)? }
+            }
+            true
+        } catch { _ => false }
+        if is_known { return }
+        std.tasks.sleep(std.time.seconds(ASK_FOR_TRIAL_EVERY)) ?? ()
+    }
 }
 
-priv fn keep_licence_code(db: native.Database, code: str, computer: str) needs { native.Sqlite, openssl.Library } fails { native.SqlError, Problem } {
-    grant_of(code, computer)?
-    save_setting(db, "licence_code", code)?
+/// The server gives each computer one trial, so after a reinstall the same days come back.
+priv fn ask_for_trial(db: native.Database, computer: str) needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem } {
+    keep_code(db, "trial_code", ask_licence_server("start-trial", [("computer", computer.clone())])?, computer)?
+}
+
+priv fn keep_code(db: native.Database, setting: str, code: str, computer: str) needs { native.Sqlite, openssl.Library } fails { native.SqlError, Problem } {
+    let _ = grant_of(code, computer)?
+    save_setting(db, setting, code)?
 }
 
 /// Gives a licence code.

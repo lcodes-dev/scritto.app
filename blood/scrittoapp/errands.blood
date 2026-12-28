@@ -6,7 +6,7 @@ namespace scrittoapp
 const ERRANDS_AT_ONCE: u64 = 4
 
 enum Errand {
-    StartTrial, UseLicenceKey(str)
+    UseLicenceKey(str)
     AddAccount { account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool }
     SignInToOutlook
     SignInToMailAgain(str), SignInWithPassword { account_id: str, password: str }
@@ -94,7 +94,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
         core.MailServerProblems { imap, smtp } => return o.answer(.ServerProblems(core.MailServerProblems { imap, smtp }))
     }
     o.answer(match errand {
-        .StartTrial | .UseLicenceKey(_) => .LicenceChecked(problem)
+        .UseLicenceKey(_) => .LicenceChecked(problem)
         .AddAccount { .. } | .SignInToOutlook | .ImportFromThunderbird | .TryDemoMail => .AccountProblem(problem)
         .SignInToMailAgain(_) | .SignInWithPassword { .. } => .SignedInAgain(problem)
         .AddCalendarAccount(_) | .AcceptICloudOffer(_) | .SignInToGoogleCalendar(_) => .CalendarAdded(problem)
@@ -113,10 +113,6 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
     let db = profile.db
     let now = profile.now()
     match errand {
-        .StartTrial => {
-            core.start_trial(db, computer)?
-            o.answer(.LicenceChecked(""))
-        }
         .UseLicenceKey(key) => {
             core.enter_licence(db, key, computer)?
             o.answer(.LicenceChecked(""))
