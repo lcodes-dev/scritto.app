@@ -65,7 +65,7 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     v.stack("field", ui.Box { h: .Fixed { pt: 36.0 } }) { mut v =>
-        let style = bordered(mut v, c.control, c.input, c.corner(RADIUS))
+        let style = search_box_style(mut v, s)
         v.row("box", ui.Box { h: .Fixed { pt: 36.0 }, align: .Center, gap: 6.0, pad: ui.Insets { left: 5.0, right: 9.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
             let keys = v.style(if s.menu == .FilterKeys { ui.Style { bg: .Some(c.muted), radius: c.corner(6.0) } } else { row_style(c.control, c.muted, c.corner(6.0)) })
             v.row("keys", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, gap: 1.0, pad: ui.Insets { left: 6.0, right: 4.0, top: 0.0, bottom: 0.0 }, style: keys }) { mut v =>
