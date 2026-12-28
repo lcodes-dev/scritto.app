@@ -189,6 +189,11 @@ pub fn Window.set_title(sh: ui.Window, title: str) -> bool needs { ui.WindowHost
     ui.WindowHost.set_title(sh.core.host_handle(), bytes.view_of()) == 1u64
 }
 
+/// Asks the desktop to show the window above the others; false when closed or not possible.
+pub fn Window.bring_forward(sh: ui.Window) -> bool needs { ui.WindowHost } {
+    sh.core.host_handle() != 0u64 && ui.WindowHost.bring_forward(sh.core.host_handle()) == 1u64
+}
+
 /// Updates the window's theme and syncs native chrome appearance; returns `true` when the native host applied it.
 @budget(max_heap_allocs: 0)
 pub fn Window.set_theme(mut sh: ui.Window, theme: ui.tokens.Theme) -> bool needs { ui.WindowHost } {

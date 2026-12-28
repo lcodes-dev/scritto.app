@@ -424,6 +424,8 @@ pub extern service WindowHost {
     fn adopt(host: u64) -> u64 = "blood_ui_adopt"
     fn set_visible(host: u64, visible: u64) -> u64 = "blood_ui_set_visible"
     fn set_title(host: u64, title: [u8]) -> u64 = "blood_ui_set_title"
+    /// Asks the desktop to show the window above the others and give it the keyboard; `1` when it was asked.
+    fn bring_forward(host: u64) -> u64 = "blood_ui_bring_forward"
     /// Updates native window chrome theme (`0` = dark, `1` = light); returns `1` on success, `0` when rejected or unsupported.
     fn set_theme(host: u64, light: u64) -> u64 = "blood_ui_set_theme"
     fn set_window_level(host: u64, level: u64) -> u64 = "blood_ui_set_window_level"
@@ -471,6 +473,14 @@ pub extern service WindowHost {
     fn field_offsets(host: u64, text: [u8], size_pt: f32, face: u64, bytes: [u64], mut out: [f32]) -> u64 = "blood_ui_field_offsets"
     fn clipboard_read(host: u64, mut out: [u8]) -> u64 = "blood_ui_clipboard_read"
     fn clipboard_write(host: u64, text: [u8]) -> u64 = "blood_ui_clipboard_write"
+    /// Keeps `data` for the next `clipboard_write`, which offers it with the text, as the MIME type `kind`.
+    fn clipboard_add(host: u64, kind: [u8], data: [u8]) -> u64 = "blood_ui_clipboard_add"
+    /// With an empty `out`, the length of what is there; the next call gives it.
+    fn clipboard_read_as(host: u64, kind: [u8], mut out: [u8]) -> u64 = "blood_ui_clipboard_read_as"
+    /// 1 while files are dragged over the window, and 2 once they are dropped. `at` is where, in points.
+    fn drag(host: u64, mut at: [f32]) -> u64 = "blood_ui_drag"
+    /// With an empty `out`, the length of the list of files; the next call gives it.
+    fn dropped_files(host: u64, mut out: [u8]) -> u64 = "blood_ui_dropped_files"
     fn measure_text(host: u64, text: [u8], size_pt: f32, weight: u64, family: [u8]) -> f32 = "blood_ui_measure_text"
     /// Fills `out` with `ui.FONT_METRICS_LEN` points (ascent, descent, leading, cap height) of
     /// slot `face` at `size_pt`; returns how many it wrote, zero when the host has no metrics.

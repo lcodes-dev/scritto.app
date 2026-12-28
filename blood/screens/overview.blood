@@ -187,7 +187,6 @@ struct UpNextRow {
 }
 
 /// A row of Up next. Its buttons show while the pointer is over it, in place of its time.
-@inline
 fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead: |mut ui.View<Msg>| -> (), actions: |mut ui.View<Msg>| -> ()) {
     let c = look.colors
     let style = v.style(row_style(c.card, c.hover, 0.0))

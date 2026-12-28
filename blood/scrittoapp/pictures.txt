@@ -36,7 +36,7 @@
 10-new-senders/new-senders-blocked-undo
 10-new-senders/new-senders-allowed-undo
 10-new-senders/new-senders-none-left
-03-inbox/inbox-scrolled --scroll 700,600,900
+03-inbox/inbox-scrolled --hover 700,500 --scroll 700,600,900
 04-conversation/conversation
 04-conversation/conversation-more-menu --click 1246,27 --hover 1246,27
 04-conversation/conversation-later-menu --click 1120,27 --hover 1120,27

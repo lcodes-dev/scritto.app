@@ -8,7 +8,7 @@ test "a drag marks out quarters of an hour, in either direction and inside the d
 }
 
 fn change(operation: ui.FieldOperation, text: str, anchor: u64, caret: u64) -> ui.FieldChange {
-    ui.FieldChange { operation, text: text.clone(), selection: ui.FieldSelection { anchor: anchor * DOT.len(), caret: caret * DOT.len() } }
+    ui.FieldChange { operation, text: text.clone(), selection: ui.doc.Selection { anchor: anchor * DOT.len(), caret: caret * DOT.len() } }
 }
 
 test "a password shows dots, and changes where they are selected" {

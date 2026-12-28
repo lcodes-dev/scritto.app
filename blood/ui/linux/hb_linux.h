@@ -10,10 +10,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Clears 'buf', adds 'len' UTF-8 bytes from 's' with monotone-character clusters, guesses segment
+// Clears 'buf', adds bytes [from, to) of the 'len' UTF-8 bytes of 's' with monotone-character clusters, guesses segment
 // properties, and shapes with 'hb'.
 static inline void ui_hb_shape_utf8(
-    hb_font_t *hb, FT_Face ft, hb_buffer_t *buf, const uint8_t *s, uint32_t len
+    hb_font_t *hb, FT_Face ft, hb_buffer_t *buf, const uint8_t *s, uint32_t len, uint32_t from, uint32_t to
 ) {
     // Fixed-width fonts such as Nimbus Mono PS fold "fi" into a single-cell glyph under liga/clig.
     // Disable both for fixed-width faces while keeping rlig, calt, and proportional faces intact.
@@ -27,10 +27,24 @@ static inline void ui_hb_shape_utf8(
     hb_buffer_set_cluster_level(buf, HB_BUFFER_CLUSTER_LEVEL_MONOTONE_CHARACTERS);
     // HarfBuzz's UTF-8 entry points take int lengths; a run longer than int can hold is cut there.
     int hb_len = len > 0x7FFFFFFFu ? 0x7FFFFFFF : (int)len;
-    hb_buffer_add_utf8(buf, (const char *)s, hb_len, 0, hb_len);
+    if (to > (uint32_t)hb_len) to = (uint32_t)hb_len;
+    if (from > to) from = to;
+    hb_buffer_add_utf8(buf, (const char *)s, hb_len, from, (int)(to - from));
     hb_buffer_guess_segment_properties(buf);
     bool fixed = ft != NULL && FT_IS_FIXED_WIDTH(ft);
     hb_shape(hb, buf, fixed ? k_fixed_width_features : NULL, fixed ? 2u : 0u);
+}
+
+// Tabs, CR and LF draw nothing; a tab is as wide as a space.
+static inline bool ui_hb_is_blank(const uint8_t *s, uint32_t len, uint32_t cluster) {
+    uint8_t ch = cluster < len ? s[cluster] : 0u;
+    return ch == '\t' || ch == '\r' || ch == '\n';
+}
+
+static inline float ui_hb_blank_advance(hb_font_t *hb, uint8_t ch) {
+    hb_codepoint_t space = 0;
+    if (ch != '\t' || !hb_font_get_nominal_glyph(hb, ' ', &space)) return 0.0f;
+    return (float)hb_font_get_glyph_h_advance(hb, space) / 64.0f;
 }
 
 #endif

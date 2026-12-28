@@ -4,3 +4,4 @@ build/
 .env
 .blood/
 blood/openssl/built/
+__pycache__/

@@ -29,7 +29,7 @@ passed: showing emails with our own renderer.
 Confirmed:
 
 - The public repository dates from 12 December 2026. The first release was 0.0.19, on 22 December,
-  and 0.0.24 came out four days later. The port uses 0.0.24.
+  and 0.0.24 came out four days later. The port uses 0.0.26, of 28 December.
 - 207 open issues are labelled as compiler bugs, and 82 open issues concern the UI.
 - Its security page says the ownership checker "still accepts some unsafe programs".
 - Some open bugs give wrong results without an error:
@@ -201,7 +201,7 @@ it has to be built and tested on a Mac. Proof 2 [passes](EMAIL-RENDERER.md): 99.
 A Linux cloud session can do all of `core`, and can draw pages to PNG without a screen by using a
 software graphics driver.
 
-`blood/tools/setup-linux.sh` prepares a session: it installs Blood 0.0.24, Clang 19, `wgpu-native` and a
+`blood/tools/setup-linux.sh` prepares a session: it installs Blood 0.0.26, Clang 19, `wgpu-native` and a
 software graphics driver, then checks them with the small app in `blood/tools/smoke/`. `CLAUDE.md` says
 how a new session starts.
 

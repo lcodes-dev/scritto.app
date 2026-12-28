@@ -491,6 +491,20 @@ pub fn Scene.rect_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> Option<ui.Rect> {
     .Some(w.slab.shown.presented[u])
 }
 
+/// Returns what `View.describe_hint` said about the live node `id`, or an empty text.
+pub fn Scene.hint_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> str {
+    if id.is_none() { return "" }
+    let d = w.slab.v.decl
+    let .Some(node) = d.find(id) else { return "" }
+    for mark in d.marks {
+        if mark.node == node && mark.extra == ui.engine.MARK_HINT {
+            let at = mark.value_at.to_u64()
+            return std.text.from_utf8_lossy(d.bytes[at..at + mark.value_len.to_u64()])
+        }
+    }
+    ""
+}
+
 /// Returns the target vertical scroll offset (in logical points) for `id`, or `0.0` if never scrolled.
 @budget(max_heap_allocs: 0)
 pub fn Scene.scroll_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> f32 {
@@ -601,6 +615,12 @@ pub fn Scene.focused<Msg>(w: ui.Scene<Msg>) -> ui.Id {
 @budget(max_heap_allocs: 0)
 pub fn Scene.pressed<Msg>(w: ui.Scene<Msg>) -> ui.Id {
     w.eph.press
+}
+
+/// Returns where the pointer was last, in points; negative before it first came over the window.
+@budget(max_heap_allocs: 0)
+pub fn Scene.pointer_at<Msg>(w: ui.Scene<Msg>) -> (f32, f32) {
+    (w.eph.pointer_x, w.eph.pointer_y)
 }
 
 /// Whether pending route or focus changes require stepping `w` before the next
@@ -1573,9 +1593,9 @@ priv fn Scene.step_finish_ops<Msg, S: ui.engine.Backend, T: ui.engine.TextSystem
             ui.engine.refresh_field_chrome_with(w.slab.v.decl, w.slab.v.fields, w.slab.v.field_stops.view_of(), w.slab.laid, text, mut w.slab.shown, w.eph)
             let scrolled = w.scroll_moved || w.slab.shown.scrolling || w.slab.prev.scrolling
             w.scroll_moved = false
-            // Whatever moved on its own may have left a hovering pointer, or come under it.
+            // Whatever moved on its own, or was drawn anew, may have left a hovering pointer, or come under it.
             // Call `show()` unconditionally so `SpringBook.moved` resets even while not hovering.
-            let slid = w.slab.v.springs.show()
+            let slid = w.slab.v.springs.show() || build
             let repick = (scrolled || slid) && w.eph.pointer is .Hovers
                 && w.eph.pointer_x >= 0.0 && w.eph.pointer_y >= 0.0
             ui.engine.project(w.slab.v.decl, w.slab.shown, projects_paint, mut w.slab.out)

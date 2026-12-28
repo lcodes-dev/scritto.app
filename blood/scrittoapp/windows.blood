@@ -167,7 +167,7 @@ fn take_picture(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: scre
         close_composers(mut composers, mut s)
         draw_unseen(mut sh, mut scene, mut s, between)
         open_composers(mut composers, mut s, set)
-        for c in mut composers { draw_unseen(mut c.sh, mut c.scene, mut c.s, between) }
+        for i in 0..composers.len() { draw_unseen(mut composers[i].sh, mut composers[i].scene, mut composers[i].s, between) }
         if turn == set.steps.len() { break }
         let (kind, what) = set.steps[turn]
         if kind == "--wait" {

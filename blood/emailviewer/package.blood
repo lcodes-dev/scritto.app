@@ -8,5 +8,6 @@ Package {
         Dep { name: "emailview", allow_ffi: true }
         Dep { name: "ui.desktop", allow_ffi: true }
         Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.tokens" }
     ]
 }
