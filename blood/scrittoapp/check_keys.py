@@ -51,7 +51,7 @@ CHECKS = [
      "SELECT notes FROM todos WHERE title = 'Send the Q3 report'", "Ask about the card"),
     ("a to-do from selected text gets a short title", f"{ADD_SELECTED} --click 1120,130 --click 1015,222", made_from_selected("todos"), f"{SHORT_TITLE} = {SELECTED}"),
     ("so does a reminder", f"{ADD_SELECTED} --click 1120,196 --click 1015,133", made_from_selected("todos"), f"{SHORT_TITLE} = {SELECTED}"),
-    ("and an event", f"{ADD_SELECTED} --click 1120,162 --click 1062,215 --key enter", made_from_selected("events"), f"{SHORT_TITLE} = {SELECTED}"),
+    ("and an event", f"{ADD_SELECTED} --click 1120,162 --click 1062,215 --click 1224,340", made_from_selected("events"), f"{SHORT_TITLE} = {SELECTED}"),
 ]
 
 
