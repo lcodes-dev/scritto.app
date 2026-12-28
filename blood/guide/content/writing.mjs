@@ -23,8 +23,8 @@ export default [
     ['Undo only the last five minutes', 'a full history', 'No one takes back something they have forgotten. Older mistakes are fixed by hand.'],
   ],
   code: [
-    ['core/changes.blood', 'fn change(', 'Every action goes through these few lines.'],
-    ['core/changes.blood', 'fn undo_last_action(', 'Going back, before or after the server knew.'],
+    ['core/storage/changes.blood', 'fn change(', 'Every action goes through these few lines.'],
+    ['core/storage/changes.blood', 'fn undo_last_action(', 'Going back, before or after the server knew.'],
     ['core/user_actions.blood', '^', 'All the actions there are.', 50],
   ],
 },
@@ -83,7 +83,7 @@ export default [
     ['Comparing values', 'marking fields as changed', 'A field can\'t be forgotten, and typing something and deleting it again saves nothing. The open text is compared after each key.'],
   ],
   code: [
-    ['screens/edited.blood', 'fn State.find_edits(', 'What differs from the saved one.'],
+    ['screens/window/edited.blood', 'fn State.find_edits(', 'What differs from the saved one.'],
     ['scrittoapp/desk.blood', 'fn Desk.save_edits(', 'The one place where open things are saved.'],
   ],
   limits: ['A crash loses at most the last pause, a little over half a second of typing.'],
@@ -102,9 +102,9 @@ export default [
     ['Waiting on this computer', 'asking the provider to send later', 'It works the same with every provider. An email in the outbox goes out only while the app is open.'],
   ],
   code: [
-    ['core/outbox.blood', 'fn claim_draft_to_send(', 'The step that decides between Undo and sending.'],
-    ['core/sending.blood', 'fn send_email(', 'The order in which everything happens.'],
-    ['core/outbox.blood', 'fn build_email(', 'From a draft to an email.', 40],
+    ['core/mail/writing/outbox.blood', 'fn claim_draft_to_send(', 'The step that decides between Undo and sending.'],
+    ['core/mail/writing/sending.blood', 'fn send_email(', 'The order in which everything happens.'],
+    ['core/mail/writing/outbox.blood', 'fn build_email(', 'From a draft to an email.', 40],
   ],
   limits: ['Tried with servers made up for the tests, which can also stop in the middle on purpose. No email has gone through a real provider yet.'],
 },
@@ -132,8 +132,8 @@ export default [
     ['Starting it for each draft', 'keeping a session open', 'Nothing runs when it isn\'t needed. Each draft takes some seconds to begin.'],
   ],
   code: [
-    ['core/ai_drafting.blood', 'fn draft_reply_with_ai_app(', 'The task, word for word.'],
-    ['core/ai_drafting.blood', 'fn ai_app_to_draft_reply(', 'When the button shows.'],
+    ['core/ai_apps/ai_drafting.blood', 'fn draft_reply_with_ai_app(', 'The task, word for word.'],
+    ['core/ai_apps/ai_drafting.blood', 'fn ai_app_to_draft_reply(', 'When the button shows.'],
   ],
   limits: ['The email\'s text goes to the program\'s own provider, as always when it is used. The button isn\'t in the pictures, because neither program was set up on the demo machine.'],
 },

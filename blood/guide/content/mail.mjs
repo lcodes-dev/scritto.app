@@ -27,9 +27,9 @@ export default [
     ['Waiting longer after each failure', 'trying again at once', 'From 30 seconds up to 15 minutes, so a broken server isn\'t hammered. Any action by the person ends the wait.'],
   ],
   code: [
-    ['core/account_sync.blood', 'fn keep_account_in_sync(', 'The life of an account: connect, sync, wait, try again.'],
-    ['core/mail_sync.blood', 'fn AccountSync.run(', 'One pass, in order.'],
-    ['core/jmap_sync.blood', 'fn sync_jmap_account(', 'The same for Fastmail.', 40],
+    ['core/mail/syncing/account_sync.blood', 'fn keep_account_in_sync(', 'The life of an account: connect, sync, wait, try again.'],
+    ['core/mail/syncing/mail_sync.blood', 'fn AccountSync.run(', 'One pass, in order.'],
+    ['core/mail/syncing/jmap_sync.blood', 'fn sync_jmap_account(', 'The same for Fastmail.', 40],
   ],
   limits: ['Tried only with mail servers made up for the tests. No real provider has been reached yet.'],
 },
@@ -56,9 +56,9 @@ export default [
     ['Joining only by message ids', 'also joining by subject', 'Two people who both write "Invoice" stay apart. A program that leaves the ids out starts a new conversation.'],
   ],
   code: [
-    ['core/mail_store.blood', 'fn join_conversation(', 'How emails find each other.'],
-    ['core/inbox.blood', 'fn read_inbox_screen(', 'One query for the rows.'],
-    ['core/inbox.blood', 'fn InboxQuery.for_filters(', 'How the view and the filters become SQL.', 44],
+    ['core/mail/syncing/mail_store.blood', 'fn join_conversation(', 'How emails find each other.'],
+    ['core/mail/reading/inbox.blood', 'fn read_inbox_screen(', 'One query for the rows.'],
+    ['core/mail/reading/inbox.blood', 'fn InboxQuery.for_filters(', 'How the view and the filters become SQL.', 44],
   ],
 },
 {
@@ -83,9 +83,9 @@ export default [
     ['An index on this computer', 'asking the mail server', 'It is quick and works offline. Mail that hasn\'t been downloaded yet can\'t be found.'],
   ],
   code: [
-    ['core/inbox.blood', 'fn full_text_search(', 'Typed words as a question to the index.'],
-    ['core/filter_tags.blood', '^', 'The tags and what each means.', 40],
-    ['core/filter_dates.blood', '^', 'Days and periods in seven languages.', 34],
+    ['core/mail/reading/inbox.blood', 'fn full_text_search(', 'Typed words as a question to the index.'],
+    ['core/mail/reading/filter_tags.blood', '^', 'The tags and what each means.', 40],
+    ['core/mail/reading/filter_dates.blood', '^', 'Days and periods in seven languages.', 34],
   ],
 },
 {
@@ -112,9 +112,9 @@ export default [
     ['Our own code to run it', 'the usual ONNX library', 'There is no large library to ship. It knows only the operations this model uses. A 17-token text takes 35 ms, where the Go app took 210 ms on the same machine.'],
   ],
   code: [
-    ['core/mail_sorting.blood', 'fn guessed_bundle(', 'The headers, in eight lines.'],
-    ['core/bundle_model.blood', 'fn BundleModel.guess(', 'Which group is closest.'],
-    ['core/bundle_model.blood', 'fn BundleModel.meaning_of(', 'From text to numbers.'],
+    ['core/mail/sorting/mail_sorting.blood', 'fn guessed_bundle(', 'The headers, in eight lines.'],
+    ['core/mail/sorting/bundle_model.blood', 'fn BundleModel.guess(', 'Which group is closest.'],
+    ['core/mail/sorting/bundle_model.blood', 'fn BundleModel.meaning_of(', 'From text to numbers.'],
   ],
   limits: ['On the machine where the pictures were taken the app\'s own download didn\'t get through, so what they show comes from headers and the demo mail. The model was tested separately with the real file.'],
 },
@@ -141,9 +141,9 @@ export default [
     ['Waiting at most 14 days', 'waiting for ever', 'The queue stays short. An old sender that was never answered ends up treated like any other.'],
   ],
   code: [
-    ['core/phishing_hints.blood', 'fn phishing_hints(', 'All the rules.'],
-    ['core/senders.blood', 'fn read_new_senders(', 'Who waits.'],
-    ['core/senders.blood', 'fn decide_about_sender(', 'What Allow and Block write down.'],
+    ['core/mail/reading/phishing_hints.blood', 'fn phishing_hints(', 'All the rules.'],
+    ['core/mail/sorting/senders.blood', 'fn read_new_senders(', 'Who waits.'],
+    ['core/mail/sorting/senders.blood', 'fn decide_about_sender(', 'What Allow and Block write down.'],
   ],
 },
 {
@@ -219,8 +219,8 @@ export default [
     ['Asking first', 'loading everything, or through our own server', 'Opening an email tells nobody. Newsletters look bare at first, and there is no server of ours that would see what people read.'],
   ],
   code: [
-    ['core/remote_pictures.blood', 'fn put_remote_pictures_in(', 'The whole feature.'],
-    ['core/public_web.blood', 'const PUBLIC_INTERNET', 'The rule that keeps emails out of the home network.'],
+    ['core/mail/reading/remote_pictures.blood', 'fn put_remote_pictures_in(', 'The whole feature.'],
+    ['core/web/public_web.blood', 'const PUBLIC_INTERNET', 'The rule that keeps emails out of the home network.'],
   ],
 },
 {
@@ -243,9 +243,9 @@ export default [
     ['Links kept only on this computer', 'writing them into the mail server', 'Every provider works the same and nobody else can see them. They don\'t appear in another mail app.'],
   ],
   code: [
-    ['core/linked.blood', 'fn read_linked_to_conversation(', 'What shows above a conversation.'],
-    ['core/linked_passages.blood', 'fn title_from_passage(', 'How selected words become a title.'],
-    ['screens/places.blood', 'fn State.remember_place(', 'The back arrow.'],
+    ['core/todos/linked.blood', 'fn read_linked_to_conversation(', 'What shows above a conversation.'],
+    ['core/todos/linked_passages.blood', 'fn title_from_passage(', 'How selected words become a title.'],
+    ['screens/window/places.blood', 'fn State.remember_place(', 'The back arrow.'],
   ],
 },
 ]

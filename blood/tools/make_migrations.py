@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes core/migrations.blood from go/core/migrations, since Blood can't include a file. Run it in blood/."""
+"""Writes core/storage/migrations.blood from go/core/migrations, since Blood can't include a file. Run it in blood/."""
 from pathlib import Path
 
 files = sorted(Path("../go/core/migrations").glob("*.sql"))
@@ -15,4 +15,4 @@ for file in files:
         hashes += "#"
     parts.append(f'    // {file.name}\n    r{hashes}"{text}"{hashes}\n')
 parts.append("]\n")
-Path("core/migrations.blood").write_text("".join(parts))
+Path("core/storage/migrations.blood").write_text("".join(parts))

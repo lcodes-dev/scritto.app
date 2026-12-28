@@ -1,41 +1,6 @@
 /// Today: what needs the person now, and the coming days. From go/core/today.go.
 namespace core
 
-/// A sent email nobody replied to.
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct NoReplyYet {
-    pub message_id: str
-    pub conversation_id: str
-    /// Who it was sent to.
-    pub recipients: str
-    pub subject: str
-    /// When it was sent.
-    pub time_label: str
-}
-
-/// An SQL condition on a sent email called sent: there is no later message in its conversation from someone else.
-const NOBODY_REPLIED: str = "NOT EXISTS (
-    SELECT 1 FROM messages AS reply
-    WHERE reply.conversation_id = sent.conversation_id AND reply.received_at > sent.received_at
-      AND reply.sender_address NOT IN (SELECT lower(email_address) FROM sender_addresses))"
-
-/// Sent emails nobody replied to, that asked for a reminder due before this.
-fn read_no_reply_yet(db: native.Database, due_before: i64, now: Now) -> Vec<NoReplyYet> needs { native.Sqlite } fails { native.SqlError } {
-    db.all("SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, sent.received_at
-         FROM follow_ups JOIN messages AS sent ON sent.id = follow_ups.message_id
-         WHERE follow_ups.due_at <= ?1 AND $NOBODY_REPLIED
-         ORDER BY follow_ups.due_at", [.Int(due_before)]) { row =>
-        NoReplyYet {
-            message_id: row.text(0)
-            conversation_id: row.text(1)
-            recipients: row.text(2)
-            subject: shown_subject(row.text(3))
-            time_label: now.short_time_label(row.int(4))
-        }
-    }?
-}
-
 /// A to-do or reminder on Today.
 @derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")

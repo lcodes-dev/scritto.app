@@ -22,9 +22,9 @@ export default [
     ['Matching the Go app exactly', 'a fresh design for Blood', 'Differences show up as numbers, so mistakes were found early. The Blood app also inherits what one might do differently today.'],
   ],
   code: [
-    ['screens/theme_colors.blood', 'struct Palette', 'The names of all colours.'],
-    ['screens/kit.blood', 'fn button_box(', 'How a button gets its look in each state.'],
-    ['screens/kit.blood', 'fn tint(', 'The one line that fixed the dark themes.'],
+    ['screens/look/theme_colors.blood', 'struct Palette', 'The names of all colours.'],
+    ['screens/controls/kit.blood', 'fn button_box(', 'How a button gets its look in each state.'],
+    ['screens/controls/kit.blood', 'fn tint(', 'The one line that fixed the dark themes.'],
   ],
   limits: ['Some words in Settings still speak of macOS on Linux, as in the Go app.'],
 },
@@ -52,8 +52,8 @@ export default [
     ['Not adding itself to Claude Code and Codex', 'adding itself, as the Go app does', 'It would have replaced the Go app\'s entry on the same computer. For now the person adds it with a click or a command.'],
   ],
   code: [
-    ['core/mcp_server.blood', 'fn refusal_of(', 'Who is turned away.'],
-    ['core/mcp_server.blood', 'fn answer_mcp_message(', 'The protocol, as far as it is needed.'],
+    ['core/ai_apps/mcp_server.blood', 'fn refusal_of(', 'Who is turned away.'],
+    ['core/ai_apps/mcp_server.blood', 'fn answer_mcp_message(', 'The protocol, as far as it is needed.'],
     ['scrittomcp/main.blood', 'fn main(', 'All of the helper program.'],
   ],
   limits: ['Tested with messages as these programs send them, not yet with the installed programs.'],
@@ -80,8 +80,8 @@ export default [
     ['Few tools with clear names', 'a tool for every function', 'Easier for a model to use well and easier for a person to allow.'],
   ],
   code: [
-    ['core/ai_tools.blood', 'fn call_tool(', 'From a tool\'s name to what it does.'],
-    ['core/ai_tools.blood', 'const AI_TOOLS', 'What the programs are told about each tool.', 26],
+    ['core/ai_apps/ai_tools.blood', 'fn call_tool(', 'From a tool\'s name to what it does.'],
+    ['core/ai_apps/ai_tools.blood', 'const AI_TOOLS', 'What the programs are told about each tool.', 26],
   ],
 },
 {
@@ -106,9 +106,9 @@ export default [
     ['The person\'s own browser', 'a sign-in page inside the app', 'Password managers and passkeys work, and nobody has to trust the app with a password. It means leaving the app for a moment.'],
   ],
   code: [
-    ['core/browser_redirect.blood', 'fn code_from_browser(', 'The whole dance.'],
-    ['core/browser_sign_in.blood', 'fn browser_provider(', 'What differs between providers.'],
-    ['core/mail_settings.blood', 'fn known_mail_settings(', 'Servers that needn\'t be looked up.'],
+    ['core/web/browser_redirect.blood', 'fn code_from_browser(', 'The whole dance.'],
+    ['core/web/browser_sign_in.blood', 'fn browser_provider(', 'What differs between providers.'],
+    ['core/mail/accounts/mail_settings.blood', 'fn known_mail_settings(', 'Servers that needn\'t be looked up.'],
   ],
   limits: ['No sign-in to a real provider has been done from the Blood app. The app\'s keys for Google and the others are on the Mac.'],
 },
@@ -133,8 +133,8 @@ export default [
     ['One file with one key', 'a keychain item for each account', 'Fewer questions from the system. If the keychain item is lost, every account has to sign in again.'],
   ],
   code: [
-    ['core/secrets.blood', 'layer Secrets.Sealed', 'Saving, reading and removing.'],
-    ['core/secrets.blood', 'fn OpenedSecrets.write(', 'How the file is sealed.'],
+    ['core/storage/secrets.blood', 'layer Secrets.Sealed', 'Saving, reading and removing.'],
+    ['core/storage/secrets.blood', 'fn OpenedSecrets.write(', 'How the file is sealed.'],
   ],
   limits: ['The Mac keychain part is written but was never built or tried.'],
 },

@@ -11,7 +11,7 @@ A page draws `State` and changes it, and never touches the database. Between two
 - What is typed in something open is saved after a pause of 0.6 seconds, or at once when it closes: `State.edited` says what is
   open, and `Desk.save_edits` saves what changed.
 - After a change, by the person or the background loops, `Desk.read` in `reading.blood` reads the page again.
-  `screens/showing.blood` puts it in the window and keeps what the person is typing, the find field and the selection.
+  `screens/window/showing.blood` puts it in the window and keeps what the person is typing, the find field and the selection.
 - What takes long (signing in, services, remote pictures) is an `Errand`, done by one of four tasks. Its `Answer` comes back to
   `answers.blood`.
 
@@ -85,7 +85,7 @@ A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 | Settings, Connections, Claude Code and Codex, rules, blocked senders, addresses, adding an account | Match in light and dark: 0.4 to 2.3% differ. No Go picture shows a sign-in in the browser with GitHub's code (`browser_sign_in.blood`), so it follows the Go code: see it with `--demo demo/11-settings/connections-signing-in.json` |
 | First start, licence | Match in light and dark, but for the start of the trial. Lorenzo chose that ours opens at once: the trial starts by itself, a button with the days left opens the licence page, and only the end of the trial blocks the window. The Go app first asks to start the trial, so its pictures `licence-first-start` and `licence-wrong-key` aren't compared. Ours has no "Try with demo mail" either |
 | Command palette | Matches in light and dark: 1.7 to 2.8% differ. In an open conversation it lists what can be done with it first; the Go app's picture was taken before those rows came |
-| Themes | Overview, inbox and a conversation match in the four of the Go app that are here too, Paper, Sage, Harbour and Lilac: 1.7 to 3.0% differ. Night and Clay are gone: `chosen_look` in `core/settings.blood` gives Paper to who had them. Blood, Git and Cutout are only here |
+| Themes | Overview, inbox and a conversation match in the four of the Go app that are here too, Paper, Sage, Harbour and Lilac: 1.7 to 3.0% differ. Night and Clay are gone: `chosen_look` in `core/storage/settings.blood` gives Paper to who had them. Blood, Git and Cutout are only here |
 | Window sizes | Match at 1680 and 900 points: 0.6 to 3.7% differ. Under 720 points ours is better on purpose: the Go app cuts its bars off there, ours shows the sidebar and the bars as icons (`is_narrow`) |
 
 The Blood theme looks like blood-lang.org, on paper or on black, and only there `Palette.is_blood` is true. `blood_print.blood` has what they
@@ -94,7 +94,7 @@ off, the drop). `Palette.corner` and `Palette.caps` make corners square and titl
 grey choices. `Look.load_fonts` puts OpenMono and Anton in the window instead of Geist and Newsreader: `fonts/make_fonts.py`
 gives them the same heights, so no layout changes. `blood_ink.blood` has the ring where the person presses and the drops
 that fly off when something is done. They rest within a second, and the window is then not drawn again.
-`--theme blood --dark` shows it on black. Until 28 December 2026 it was two themes, which `chosen_look` in `core/settings.blood` still reads.
+`--theme blood --dark` shows it on black. Until 28 December 2026 it was two themes, which `chosen_look` in `core/storage/settings.blood` still reads.
 
 The Git theme looks like a terminal in orange. It follows `design/theme-git/11-git-f2-*.png`, and `13-git-a2b-*.png` for the
 accounts in the sidebar; only there `Palette.is_git` is true. On Overview the day is a graph (`git_graph.blood`): what is for now
@@ -126,7 +126,7 @@ to anything else. See one with `--rest X,Y`, which works like `--hover` but with
 
 ## Pictures and files in GitHub and Jira items
 
-Only the Blood app shows them (`core/item_attachments.blood`):
+Only the Blood app shows them (`core/connections/item_attachments.blood`):
 
 - **Jira** lists an issue's files. They show under the description, and a press saves one in Downloads and opens it. Texts only
   name their pictures, so they are matched by file name; one whose name was changed in the text only shows in the list.

@@ -46,8 +46,8 @@ export default [
     ['Answering by email', 'answering through each calendar service', 'It works with any organizer and any provider. A few services show such an answer only as an email.'],
   ],
   code: [
-    ['core/invitations.blood', 'const NOT_IN_A_CALENDAR_YET', 'When an invitation stops showing.'],
-    ['core/invitations.blood', 'fn answer_invitation(', 'Accept, Maybe and Decline.'],
+    ['core/calendar/invitations.blood', 'const NOT_IN_A_CALENDAR_YET', 'When an invitation stops showing.'],
+    ['core/calendar/invitations.blood', 'fn answer_invitation(', 'Accept, Maybe and Decline.'],
   ],
   limits: ['No answer has been sent to a real calendar service from the Blood app.'],
 },
@@ -74,9 +74,9 @@ export default [
     ['Lists of words', 'a language model', 'The result is instant, the same every time and easy to test. Unusual ways to say a date aren\'t understood and stay in the title.'],
   ],
   code: [
-    ['core/typed_dates.blood', 'fn read_typed_when(', 'Day first, then time.'],
-    ['core/typed_dates.blood', 'const TODAY_WORDS', 'The words in all languages follow from here.', 12],
-    ['core/todos.blood', 'fn read_typed_todo(', 'Adds the list.'],
+    ['core/text/typed_dates.blood', 'fn read_typed_when(', 'Day first, then time.'],
+    ['core/text/typed_dates.blood', 'const TODAY_WORDS', 'The words in all languages follow from here.', 12],
+    ['core/todos/todos.blood', 'fn read_typed_todo(', 'Adds the list.'],
   ],
 },
 {
@@ -101,9 +101,9 @@ export default [
     ['Only open items assigned to you', 'whole projects', 'It stays a to-do list. For everything else there is a button that opens the service.'],
   ],
   code: [
-    ['core/connections.blood', 'fn sync_connection(', 'One pass for one service.'],
-    ['core/connections.blood', 'fn keep_imported_todos(', 'Making the two lists match.'],
-    ['core/github_items.blood', '^', 'One service from close by.', 40],
+    ['core/connections/connections.blood', 'fn sync_connection(', 'One pass for one service.'],
+    ['core/connections/connections.blood', 'fn keep_imported_todos(', 'Making the two lists match.'],
+    ['core/connections/github_items.blood', '^', 'One service from close by.', 40],
   ],
   limits: ['Tried with made-up answers of the services. Signing in to the real ones needs the app\'s keys, which are on the Mac.'],
 },
@@ -129,9 +129,9 @@ export default [
     ['Showing the talk, not the code', 'a full review page', 'The page stays small. "See the changes on GitHub" leads to the rest.'],
   ],
   code: [
-    ['core/work_items.blood', 'fn read_work_item(', 'Live, or the saved copy.'],
-    ['core/work_items.blood', 'fn comment_on_work_item(', 'A comment that may have to wait.'],
-    ['screens/markdown.blood', 'fn markdown_page(', 'Markdown drawn as an email.'],
+    ['core/connections/work_items.blood', 'fn read_work_item(', 'Live, or the saved copy.'],
+    ['core/connections/work_items.blood', 'fn comment_on_work_item(', 'A comment that may have to wait.'],
+    ['screens/controls/markdown.blood', 'fn markdown_page(', 'Markdown drawn as an email.'],
   ],
 },
 {
@@ -158,10 +158,10 @@ export default [
     ['Common repeat rules only', 'all of the standard', 'Daily to yearly with weekdays, counts and ends work. An event with a rarer rule shows only its first time.'],
   ],
   code: [
-    ['core/calendar_sync.blood', 'fn sync_calendar_account(', 'One pass.'],
+    ['core/calendar/calendar_sync.blood', 'fn sync_calendar_account(', 'One pass.'],
     ['caldav/calendars.blood', 'fn save_event(', 'The condition that prevents overwriting.'],
-    ['core/repeats.blood', 'fn RepeatingEvent.starts_between(', 'The days of a repeating event.'],
-    ['screens/calendar_grid.blood', 'fn week_grid(', 'Drawing the week.'],
+    ['core/calendar/repeats.blood', 'fn RepeatingEvent.starts_between(', 'The days of a repeating event.'],
+    ['screens/calendar/calendar_grid.blood', 'fn week_grid(', 'Drawing the week.'],
   ],
   limits: ['Tried with a calendar server made up for the tests. iCloud, Fastmail and Google have not been reached yet.'],
 },
@@ -187,8 +187,8 @@ export default [
     ['Matching by title and order', 'a hidden id in every line', 'Text can be cut, pasted and rewritten freely. If two lines are changed and swapped in one save, their to-dos can be mixed up.'],
   ],
   code: [
-    ['core/notes.blood', 'fn make_todos_match_lines(', 'The matching, in three passes.'],
-    ['core/notes.blood', 'fn save_note(', 'What a save does.'],
+    ['core/todos/notes.blood', 'fn make_todos_match_lines(', 'The matching, in three passes.'],
+    ['core/todos/notes.blood', 'fn save_note(', 'What a save does.'],
   ],
 },
 {
@@ -213,7 +213,7 @@ export default [
     ['One field for finding and adding', 'two fields', 'There is one key to remember. A search that looks like a date also offers to add something, which most people ignore.'],
   ],
   code: [
-    ['core/quick_capture.blood', 'fn read_quick_capture(', 'Everything the field finds out.'],
+    ['core/todos/quick_capture.blood', 'fn read_quick_capture(', 'Everything the field finds out.'],
     ['screens/command_palette.blood', 'fn palette_rows(', 'How the rows are put together.'],
   ],
 },

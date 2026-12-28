@@ -28,10 +28,6 @@ pub struct WorkItemPicture {
     pub from: str
 }
 
-/// A picture that was fetched, as a data address.
-@derive(Eq)
-pub struct LoadedPicture { pub address: str, pub contents: str }
-
 /// Fetches the pictures of an item that was just read, but for those that the window already has. The ones that can't be
 /// fetched are left out.
 pub fn load_item_pictures(db: native.Database, item: WorkItem, loaded: Vec<str>, now: Now) -> Vec<LoadedPicture>

@@ -12,6 +12,6 @@ What the Blood app shows for GitHub, Jira and Linear, and for the kinds of GitHu
 
 So a pull request or an issue is never drawn on a logo: its sign stands before the words beside it.
 
-In the app: `blood/screens/service_marks.blood`. GitHub's tile is white in the dark. The others keep their
+In the app: `blood/screens/look/service_marks.blood`. GitHub's tile is white in the dark. The others keep their
 colors in every theme, also in Blood, which has no other colors. The two signs are drawn with the app's own lines
 (`pullRequest` and `issue` in `icon_paths.blood`), after the ones here.

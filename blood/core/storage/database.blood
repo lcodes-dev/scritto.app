@@ -13,19 +13,6 @@ pub fn open_database(file: str) -> native.Database needs { native.Sqlite } fails
     db
 }
 
-/// Opens the profile in `folder`, or makes it. The window reads its screens through another connection to the same file, so it
-/// doesn't wait for the loops.
-pub fn open_profile(folder: str, here: Zone) -> Profile needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError, std.sys.IoError, Problem } {
-    std.sys.Fs.make_dir_all(folder)?
-    let db = open_database(profile_database(folder))?
-    errdefer db.close()
-    bring_schema_up_to_date(db)?
-    mark_drafts_still_being_sent(db)?
-    Profile { db, vault: "$folder/messages", here: here.clone() }
-}
-
-pub fn profile_database(folder: str) -> str { "$folder/scritto.sqlite" }
-
 /// Mail saved before these versions is looked through once more.
 const CONVERSATIONS_MERGE_FROM: u64 = 14
 const PREVIEWS_WITHOUT_QUOTES_FROM: u64 = 26

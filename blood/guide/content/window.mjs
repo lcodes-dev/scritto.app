@@ -26,8 +26,8 @@ export default [
   ],
   code: [
     ['scrittoapp/windows.blood', 'fn turn_window(', 'One turn of a window. Every frame passes through these lines.'],
-    ['screens/app.blood', 'struct State', 'Everything the window can show.'],
-    ['screens/app.blood', 'fn draw(', 'Picks the page, then the things above it: menus, the palette, the text at the bottom.'],
+    ['screens/window/app.blood', 'struct State', 'Everything the window can show.'],
+    ['screens/window/app.blood', 'fn draw(', 'Picks the page, then the things above it: menus, the palette, the text at the bottom.'],
   ],
   limits: ['Seen on Linux with a software graphics driver. How it feels on a Mac, with a trackpad and a fast screen, has not been tried. Nor have several windows in one program.'],
 },
@@ -83,7 +83,7 @@ export default [
   ],
   code: [
     ['core/background.blood', 'fn work_in_background(', 'The list of loops, in one screen of code.'],
-    ['core/news.blood', 'service News', 'The counters and how to wait on them.'],
+    ['core/storage/news.blood', 'service News', 'The counters and how to wait on them.'],
   ],
 },
 {
@@ -137,9 +137,9 @@ export default [
     ['Copying every text that comes out', 'lending SQLite\'s memory', 'A compiler bug in Blood made lending unsafe. Copying costs a little time and memory and can go when the bug is fixed.'],
   ],
   code: [
-    ['core/database.blood', 'fn bring_schema_up_to_date(', 'How an older profile is brought up to date.'],
+    ['core/storage/database.blood', 'fn bring_schema_up_to_date(', 'How an older profile is brought up to date.'],
     ['native/sql.blood', 'fn Database.open(', 'Where Blood meets C. The other side is <code>native/sql.c</code>.'],
-    ['core/migrations.blood', 'const MIGRATIONS', 'The tables. The first step is the best map of the data.', 46],
+    ['core/storage/migrations.blood', 'const MIGRATIONS', 'The tables. The first step is the best map of the data.', 46],
   ],
   limits: ['The database file itself is not encrypted. It is as safe as the computer\'s own disk encryption makes it.'],
 },

@@ -4,6 +4,9 @@
 /// From go/core/user_actions.go.
 namespace core
 
+/// A sent email and a deleted event leave this computer only after this long, so that Undo can still stop them.
+const SECONDS_TO_UNDO_SEND: i64 = 10
+
 /// What a change is made to: its kind says what the target is and what its values mean.
 @derive(Copy, Eq)
 pub enum ChangeKind {

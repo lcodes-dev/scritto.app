@@ -1,8 +1,6 @@
 /// What the person does to emails, to-dos, notes and events, with Undo. From go/core/user_actions.go.
 namespace core
 
-const SECONDS_TO_UNDO_SEND: i64 = 10
-
 pub enum UserAction {
     /// The conversation is now on the screen. Reading it isn't something to undo.
     OpenConversation(str)

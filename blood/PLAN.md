@@ -299,7 +299,7 @@ Different from the Go app on purpose:
 `work_in_background` keeps calendars and connections in step and serves Claude Code and Codex. `scritto-mcp` is the package
 `scrittomcp`; build it with `blood build scrittomcp.main -o scritto-mcp` and install it next to the app.
 
-The bundle model is `core/bundle_model.blood`, with the packages `unigram` (splits text into tokens) and `onnx` (runs the
+The bundle model is `core/mail/sorting/bundle_model.blood`, with the packages `unigram` (splits text into tokens) and `onnx` (runs the
 model). The model isn't in the repository: `blood/tools/make_bundle_model.py` makes a small one of the same form with random
 weights, which is in `answers/data/bundle_model`, and Blood gives Go's answers with it. With the real model, on 43 texts in 12
 languages, the tokens, meanings and bundles are Go's too, and a message of 17 tokens takes 35 ms on the cloud machine, where

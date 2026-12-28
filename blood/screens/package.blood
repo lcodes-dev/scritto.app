@@ -1,4 +1,12 @@
-/// What Scritto's window shows: the themes, the shared controls and every page.
+/// What Scritto's window shows: the themes, the shared controls and every page. The folders only sort the files: it is
+/// all one namespace.
+///
+/// - `window`: the state of the window (`app.blood`), the places it goes to, the shortcuts and what the core answers.
+/// - `look`: the themes, letters, icons and drawings.
+/// - `controls`: what several pages use, as buttons, fields and menus.
+/// - `mail`, `calendar`, `todos` and `settings`: the pages and panels of each.
+///
+/// Next to this file are the pages about everything: Today, the sidebar, the command palette and the first one.
 Package {
     name: "screens"
     ffi: Ffi { symbols: [] }

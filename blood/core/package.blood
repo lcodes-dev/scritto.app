@@ -1,4 +1,13 @@
-/// Everything Scritto does behind its window, from go/core.
+/// Everything Scritto does behind its window, from go/core. The folders only sort the files: it is all one namespace.
+///
+/// - `storage`: the profile's database, its migrations, the changes to undo or send, settings and passwords.
+/// - `text`: dates and times, read and shown, and small helpers for texts and JSON.
+/// - `web`: fetching from websites and services, and signing in with the browser.
+/// - `mail`: `accounts`, `syncing` with the servers, `sorting` what arrives, `reading` it and `writing`.
+/// - `calendar`, `todos` (with notes), `connections` (GitHub, Jira, Linear, Todoist) and `ai_apps`.
+///
+/// Next to this file is what puts these together: the work in the background, the actions with Undo, notifications, Today,
+/// the sidebar and the licence.
 Package {
     name: "core"
     caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler]

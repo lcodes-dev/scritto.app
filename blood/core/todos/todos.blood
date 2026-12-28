@@ -102,18 +102,6 @@ pub struct TimeChoice { pub name: str, pub detail: str, pub at: i64 }
 @std.Json(rename_all: "camelCase")
 pub struct TodoStep { pub step_id: str, pub title: str, pub is_done: bool }
 
-/// The email a to-do, event or note was made from.
-@derive(std.Json, std.Default)
-@std.Json(rename_all: "camelCase")
-pub struct SourceEmail {
-    pub conversation_id: str
-    pub message_id: str
-    pub sender_name: str
-    pub subject: str
-    pub time_label: str
-    pub preview: str
-}
-
 /// `label` is "Fri 10:00".
 @derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
@@ -325,20 +313,6 @@ priv fn Now.remind_choices(now: Now, day: std.time.Date) -> Vec<TimeChoice> {
         choices.push(TimeChoice { name: name.clone(), detail: clock.text(), at: now.at(day, clock) })
     }
     choices
-}
-
-/// None when the email is gone.
-fn read_source_email(db: native.Database, message_id: str, now: Now) -> Option<SourceEmail> needs { native.Sqlite } fails { native.SqlError } {
-    let .Some(row) = db.first("SELECT conversation_id, sender_name, subject, received_at, preview FROM messages WHERE id = ?1",
-        [.Text(message_id.clone())])? else { return .None }
-    .Some(SourceEmail {
-        conversation_id: row.text(0)
-        message_id: message_id.clone()
-        sender_name: row.text(1)
-        subject: shown_subject(row.text(2))
-        time_label: now.short_time_label(row.int(3))
-        preview: row.text(4)
-    })
 }
 
 /// Adds the typed to-do; a list the words name that doesn't exist yet is made. Returns the to-do's id.

@@ -1,0 +1,25 @@
+/// A profile: the folder with the person's database and messages. From go/core/database.go.
+namespace core
+
+/// What the loops work on.
+pub struct Profile {
+    pub db: native.Database
+    /// The folder of the messages as they came.
+    pub vault: str
+    pub here: Zone
+}
+
+pub fn Profile.now(profile: Profile) -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: profile.here.clone() } }
+
+/// Opens the profile in `folder`, or makes it. The window reads its screens through another connection to the same file, so it
+/// doesn't wait for the loops.
+pub fn open_profile(folder: str, here: Zone) -> Profile needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError, std.sys.IoError, Problem } {
+    std.sys.Fs.make_dir_all(folder)?
+    let db = open_database(profile_database(folder))?
+    errdefer db.close()
+    bring_schema_up_to_date(db)?
+    mark_drafts_still_being_sent(db)?
+    Profile { db, vault: "$folder/messages", here: here.clone() }
+}
+
+pub fn profile_database(folder: str) -> str { "$folder/scritto.sqlite" }
