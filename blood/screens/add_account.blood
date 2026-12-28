@@ -127,7 +127,7 @@ fn password_account(mut v: ui.View<Msg>, s: State) {
     v.col("form", ui.Box { gap: 12.0 }) { mut v =>
         section_label(mut v, s.look, name)
         form_field(mut v, s, "address", "Email address", "you@example.com", .Some(ADDRESS_FIELD), .None)
-        form_field(mut v, s, "password", match provider { "gmail" => "App password", "fastmail" => "API token", _ => "Password" }, "", .None, .Some(.AddAccount(.Add)))
+        form_field(mut v, s, "password", match provider { "gmail" => "App password", "icloud" => "App-specific password", "fastmail" => "API token", _ => "Password" }, "", .None, .Some(.AddAccount(.Add)))
         paragraph(mut v, "hint", password_hint(provider), Ink { size: 12.5, color: s.look.colors.muted_foreground })
         if provider == "gmail" {
             v.row("make", ui.Box {}) { mut v => button(mut v, s.look, "button", "Make an app password", ButtonParts { look: .Quiet, icon: "arrow" }, .OpenAddress("https://myaccount.google.com/apppasswords")) }

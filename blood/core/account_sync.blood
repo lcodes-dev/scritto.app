@@ -110,7 +110,7 @@ fn sign_in_to_imap(server: MailServer, account: str) -> imap.Client needs { Mail
         errdefer client.close()
         refusal = try {
             match secret {
-                .Password { text } => client.login(server.sign_in_name, text)?
+                .Password { text } => client.login(server.imap_name(), text)?
                 .AccessToken { text } => client.sign_in_with_access_token(server.sign_in_name, text)?
             }
             return client

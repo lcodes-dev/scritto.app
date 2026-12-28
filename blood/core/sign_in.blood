@@ -12,7 +12,7 @@ pub shareable service AccessTokens {
 fn sign_in_for(account: str, provider: str) -> smtp.Secret needs { Secrets, AccessTokens } fails { Problem } {
     if sign_in_kind(provider) != "browser" {
         let password = Secrets.read(account)?
-        if provider != "gmail" || is_google_app_password(password) { return .Password { text: password } }
+        if provider != "gmail" || is_app_password(password) { return .Password { text: password } }
     }
     .AccessToken { text: AccessTokens.fresh(account, provider)? }
 }

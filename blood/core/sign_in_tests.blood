@@ -104,13 +104,23 @@ test "an access token is used until a minute before it ends" {
 test "Gmail takes an app password, and an account from before keeps its token" {
     assert password_for("gmail", " abcd efgh\u{a0}ijkl mnop ")? == "abcdefghijklmnop"
     assert (try password_for("gmail", "my usual password")) is .Err(_)
-    assert password_for("icloud", "abcd-efgh ")? == "abcd-efgh "
     provide { std.sys.Host, Secrets.InMemory, NewTokenEachTime } {
         Secrets.save("new", "abcdefghijklmnop")?
         Secrets.save("earlier", "1//09-the-refresh-token-of-the-browser-sign-in")?
         assert sign_in_for("new", "gmail")? is .Password { text: "abcdefghijklmnop" }
         assert sign_in_for("earlier", "gmail")? is .AccessToken { .. }
     }
+}
+
+test "iCloud takes a pasted app-specific password, and each of its servers its own name" {
+    for typed in ["abcd-efgh-ijkl-mnop", " abcd-efgh-ijkl-mnop\r\n", "abcdefghijklmnop", "abcd efgh ijkl mnop\u{a0}"] { assert password_for("icloud", typed)? == "abcd-efgh-ijkl-mnop" }
+    for wrong in ["my usual password", "abcd-efgh-ijkl-mnopq"] { assert (try password_for("icloud", wrong)) is .Err(_) }
+    for (address, name) in [("anna@icloud.com", "anna"), ("anna@me.com", "anna"), ("anna@ferri.example", "anna@ferri.example")] {
+        let server = mail_server_for(NewPasswordAccount { provider: "icloud", email_address: address.clone(), password: "" })?
+        assert server.imap_name() == name && server.sign_in_name == address
+    }
+    let gmail = mail_server_for(NewPasswordAccount { provider: "gmail", email_address: "anna@gmail.com", password: "" })?
+    assert gmail.imap_name() == "anna@gmail.com"
 }
 
 test "Linear signs in in the browser, and its tokens are kept" {

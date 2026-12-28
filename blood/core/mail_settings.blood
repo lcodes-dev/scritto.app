@@ -22,7 +22,7 @@ priv fn known_mail_settings(domain: str) -> Option<MailSettings> {
     let (imap_host, smtp_host, smtp_port): (str, str, i64) = match domain {
         "gmail.com" | "google.com" | "googlemail.com" => ("imap.gmail.com", "smtp.gmail.com", 465)
         "outlook.com" | "hotmail.com" | "live.com" => ("outlook.office365.com", "smtp-mail.outlook.com", 587)
-        "icloud.com" | "me.com" | "mac.com" => ("imap.mail.me.com", "smtp.mail.me.com", 587)
+        "icloud.com" | "me.com" | "mac.com" => (ICLOUD_IMAP.clone(), "smtp.mail.me.com", 587)
         "yahoo.com" => ("imap.mail.yahoo.com", "smtp.mail.yahoo.com", 465)
         "aol.com" => ("imap.aol.com", "smtp.aol.com", 465)
         "fastmail.com" => ("imap.fastmail.com", "smtp.fastmail.com", 465)
@@ -266,7 +266,7 @@ priv fn imap_problem_with(server: MailServer, password: str) -> str needs { Mail
     try {
         let client = imap.connect(host, port)?
         errdefer client.close()
-        client.login(server.sign_in_name, password)?
+        client.login(server.imap_name(), password)?
         client.logout()
         ""
     } catch {

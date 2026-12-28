@@ -49,10 +49,11 @@ pub fn add_calendar_account(db: native.Database, new: NewCalendarAccount, now: N
     needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let address = calendar_start_address(new.provider, new.user_name, new.server_address)
-    let sign_in = caldav.SignIn.Password { user_name: new.user_name.clone(), password: new.password.clone() }
+    let password = password_for(new.provider, new.password)?
+    let sign_in = caldav.SignIn.Password { user_name: new.user_name.clone(), password: password.clone() }
     try { let _ = caldav.read_calendars(caldav.find_calendar_home(address, sign_in)?, sign_in)? } catch { e => fail Problem { text: e.explained() } }
     let account = insert_calendar_account(db, new.provider, address, new.user_name)?
-    Secrets.save(account, new.password)?
+    Secrets.save(account, password)?
     sync_calendar_account(db, account, now)?
 }
 

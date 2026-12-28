@@ -31,13 +31,15 @@ pub struct MailServer {
     pub jmap_session_address: str = ""
 }
 
+const ICLOUD_IMAP: str = "imap.mail.me.com"
+
 fn mail_server_for(account: NewPasswordAccount) -> MailServer fails { Problem } {
     let address = mailmessage.trimmed(account.email_address)
     if !address.contains("@") { fail Problem { text: "Please type the whole email address." } }
     let server = MailServer { provider: account.provider.clone(), sign_in_name: address.clone(), email_address: address }
     match account.provider {
         "gmail" => MailServer { imap_host: "imap.gmail.com", imap_port: 993, smtp_host: "smtp.gmail.com", smtp_port: 465, ..server }
-        "icloud" => MailServer { imap_host: "imap.mail.me.com", imap_port: 993, smtp_host: "smtp.mail.me.com", smtp_port: 587, ..server }
+        "icloud" => MailServer { imap_host: ICLOUD_IMAP.clone(), imap_port: 993, smtp_host: "smtp.mail.me.com", smtp_port: 587, ..server }
         "fastmail" => MailServer { jmap_session_address: "https://api.fastmail.com/jmap/session", ..server }
         // Proton Mail Bridge, running on this computer with its usual ports.
         "proton" => MailServer { imap_host: "127.0.0.1", imap_port: 1143, smtp_host: "127.0.0.1", smtp_port: 1025, ..server }
@@ -54,19 +56,39 @@ fn mail_server_for(account: NewPasswordAccount) -> MailServer fails { Problem } 
     }
 }
 
-/// What was typed, as the provider's servers take it. Google shows its app passwords in groups of four letters, and its
-/// servers refuse the account's own password.
-fn password_for(provider: str, typed: str) -> str fails { Problem } {
-    if provider != "gmail" { return typed.clone() }
-    let password = std.text.join(mailmessage.words(typed), "")
-    if !is_google_app_password(password) {
-        fail Problem { text: "That isn't an app password. Google's app passwords have 16 letters, and your usual password doesn't work here." }
-    }
-    password
+/// The name to get mail with. iCloud's mail server wants only what is before its own "@", but its other servers want the
+/// whole address: https://support.apple.com/en-us/102525.
+fn MailServer.imap_name(server: MailServer) -> str {
+    if server.imap_host != ICLOUD_IMAP { return server.sign_in_name.clone() }
+    let parts = server.sign_in_name.split("@")
+    match parts.get_cloned(1) ?? "" { "icloud.com" | "me.com" | "mac.com" => parts[0].clone(), _ => server.sign_in_name.clone() }
 }
 
-/// Tells an app password from the much longer token of an earlier browser sign-in.
-fn is_google_app_password(secret: str) -> bool {
+/// What was typed or pasted, as the provider's servers take it. Google and Apple show their app passwords in groups of four
+/// letters, and their servers refuse the account's own password.
+fn password_for(provider: str, typed: str) -> str fails { Problem } {
+    match provider {
+        "gmail" => {
+            let password = std.text.join(mailmessage.words(typed), "")
+            if !is_app_password(password) {
+                fail Problem { text: "That isn't an app password. Google's app passwords have 16 letters, and your usual password doesn't work here." }
+            }
+            password
+        }
+        "icloud" => {
+            let letters = std.text.join(mailmessage.words(typed.replace("-", " ")), "")
+            if !is_app_password(letters) {
+                fail Problem { text: "That isn't an app-specific password. Apple's look like abcd-efgh-ijkl-mnop, and your usual password doesn't work here." }
+            }
+            "${letters[0..4]}-${letters[4..8]}-${letters[8..12]}-${letters[12..16]}"
+        }
+        "fastmail" | "proton" => mailmessage.trimmed(typed)
+        _ => typed.clone()
+    }
+}
+
+/// 16 letters, without what is between them. Also tells Google's from the much longer token of an earlier browser sign-in.
+fn is_app_password(secret: str) -> bool {
     for c in secret.chars() { if !std.text.is_alphanumeric(c) { return false } }
     secret.len() == 16
 }

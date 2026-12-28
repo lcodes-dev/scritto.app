@@ -319,7 +319,8 @@ What the window has to provide:
 Only on the Mac: `core/build_settings.blood` needs the ids from `.env.local` and the licence key, and signing in to Google,
 Microsoft, Todoist, GitHub, Linear and iCloud has only been tried on test servers.
 
-Different from the Go app on purpose: the trial starts by itself on the first start, and the licence server is only asked in
+Different from the Go app on purpose: an iCloud password is taken however it was pasted, and iCloud's IMAP server gets the name
+before the "@" that Apple asks for; the trial starts by itself on the first start, and the licence server is only asked in
 the background whether this computer had one before (`core/licence.blood`); iCalendar and XML can't nest without end, and huge durations and endless repeat rules
 stop; the page a sign-in comes back to answers one connection at a time; a sign-in that a calendar server refuses has one text.
 
