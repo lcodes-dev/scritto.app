@@ -53,8 +53,8 @@ fn Desk.hear_conversation(mut d: Desk, what: screens.ConversationMsg, screen: co
             let todo = core.add_todo(db, core.NewTodo { typed, from_message_id: .Some(message.clone()), due_on: if day == "" { .None } else { .Some(day.clone()) } }, now)?
             d.link_passage(message, picked, "todo", todo)?
         }
-        .AddReminder(choice) => d.add_reminder(message, picked, screen.subject, choice)?
-        .AddReminderTyped => if now.typed_later_time(typed) is .Some(choice) { d.add_reminder(message, picked, screen.subject, choice)? }
+        .AddReminder(choice) => d.add_reminder(message, picked, core.title_to_add(picked, screen.subject), choice)?
+        .AddReminderTyped => if now.typed_later_time(typed) is .Some(choice) { d.add_reminder(message, picked, core.title_to_add(picked, screen.subject), choice)? }
         .AddEvent => if s.picked_day_and_time() is .Some((day, starts)) {
             let event = core.add_event(db, core.NewEvent { title: typed, day, starts, from_message_id: .Some(message.clone()) }, now)?
             d.link_passage(message, picked, "event", event)?
@@ -83,8 +83,8 @@ fn Desk.put_off(mut d: Desk, conversation: str, until: core.LaterChoice, mut s: 
     d.perform_and_close(.PutConversationOff { conversation: conversation.clone(), until: until.until, time_label: until.time_label.clone() }, mut s)?
 }
 
-fn Desk.add_reminder(d: Desk, message: str, picked: str, subject: str, choice: core.LaterChoice) needs { Changing } fails { native.SqlError } {
-    let todo = core.add_todo_with_time(d.profile.db, subject, choice.until, .Some(message.clone()), d.now())?
+fn Desk.add_reminder(d: Desk, message: str, picked: str, title: str, choice: core.LaterChoice) needs { Changing } fails { native.SqlError } {
+    let todo = core.add_todo_with_time(d.profile.db, title, choice.until, .Some(message.clone()), d.now())?
     d.link_passage(message, picked, "todo", todo)?
 }
 

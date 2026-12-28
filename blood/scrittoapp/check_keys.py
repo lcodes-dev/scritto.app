@@ -19,6 +19,16 @@ def conversations_in(mailbox):
     return f"SELECT count(DISTINCT conversation_id) FROM messages WHERE mailbox = '{mailbox}'"
 
 
+# Selects most of the text of an email and opens Add. What is made of it gets a short title, and keeps all of the text.
+ADD_SELECTED = f"--key ctrl+2 --click {ROW} --drag 372,231,455,318 --click 1194,28"
+SHORT_TITLE = "Hi Lorenzo, Could you have a look at the draft before…"
+SELECTED = "Hi Lorenzo, Could you have a look at the draft before Monday? Nothing urgent. See you soon"
+
+
+def made_from_selected(table):
+    return f"SELECT max(title || ' = ' || replace(replace(passage, char(10), ' '), '  ', ' ')) FROM {table} JOIN linked_passages ON item_id = {table}.id WHERE title LIKE 'Hi Lorenzo%'"
+
+
 # What is checked, the steps, what is asked of the database, and the answer: a number is how much more than before.
 CHECKS = [
     ("C starts an email", "--key c", DRAFTS, 1),
@@ -39,6 +49,9 @@ CHECKS = [
      "SELECT title FROM notes ORDER BY created_at DESC, id DESC LIMIT 1", "Plans for Monday and Tuesday"),
     ("and so does a to-do", ["--key", "ctrl+3", "--click", "700,195", "--click", "436,296", "--type", "Ask about", "--wait", "1", "--type", " the card", "--wait", "1"],
      "SELECT notes FROM todos WHERE title = 'Send the Q3 report'", "Ask about the card"),
+    ("a to-do from selected text gets a short title", f"{ADD_SELECTED} --click 1120,130 --click 1015,222", made_from_selected("todos"), f"{SHORT_TITLE} = {SELECTED}"),
+    ("so does a reminder", f"{ADD_SELECTED} --click 1120,196 --click 1015,133", made_from_selected("todos"), f"{SHORT_TITLE} = {SELECTED}"),
+    ("and an event", f"{ADD_SELECTED} --click 1120,162 --click 1062,215 --key enter", made_from_selected("events"), f"{SHORT_TITLE} = {SELECTED}"),
 ]
 
 

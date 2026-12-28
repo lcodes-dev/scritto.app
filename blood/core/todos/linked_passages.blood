@@ -30,13 +30,16 @@ fn read_linked_passages(db: native.Database, message: str) -> Vec<LinkedPassage>
 
 /// A short title for what is made from a passage: its words without web addresses, and the site that an address goes to:
 /// "Prenota qui · prenota.zerocoda.it".
-pub fn title_from_passage(passage: str) -> str {
+fn title_from_passage(passage: str) -> str {
     let (text, site) = title_and_site(passage)
     if text != "" && site != "" { "$text · $site" } else { "$text$site" }
 }
 
+/// The title of what is made from an email: from the passage that is selected in it, or else its subject.
+pub fn title_to_add(passage: str, subject: str) -> str { if passage == "" { subject.clone() } else { title_from_passage(passage) } }
+
 /// A passage's words without web addresses, shortened, and the site its first address goes to.
-pub fn title_and_site(passage: str) -> (str, str) {
+fn title_and_site(passage: str) -> (str, str) {
     let words: Vec<str> = []
     let site = ""
     for word in mailmessage.words(passage) {

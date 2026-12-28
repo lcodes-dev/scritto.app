@@ -7,10 +7,7 @@ fn is_adding(menu: Menu) -> bool { menu == .Add || menu == .AddTodo || menu == .
 /// What the menu's field starts with, for a menu that has one.
 fn Conversation.first_text(c: Conversation, menu: Menu) -> Option<str> {
     match menu {
-        .AddTodo | .AddEvent => {
-            let selected = c.emails.selected().1
-            .Some(if selected == "" { c.data.screen.subject.clone() } else { selected })
-        }
+        .AddTodo | .AddEvent => .Some(core.title_to_add(c.emails.selected().1, c.data.screen.subject))
         .Later | .AddReminder | .LinkIssue => .Some("")
         _ => .None
     }
