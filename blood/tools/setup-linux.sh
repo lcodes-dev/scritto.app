@@ -119,5 +119,6 @@ if [ "${1:-}" != --check ]; then
   download_wgpu & wgpu=$!
   wait "$blood"; wait "$source"; wait "$wgpu"; wait "$packages"
   install_wrappers
+  "$HERE/build-openssl.sh"
 fi
 check

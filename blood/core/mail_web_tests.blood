@@ -117,7 +117,7 @@ test "only addresses on the public internet are allowed" {
     }
     // Nor through the client that fetches them.
     let html = "<img src=\"http://127.0.0.1:9/tracker.png\"><img src=\"http://localhost:9/a.png\">"
-    provide { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.ClientFetch(PUBLIC_INTERNET), PublicWeb.Live } { assert put_remote_pictures_in(html) == html }
+    provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, http.DnsLookup, web.Client(PUBLIC_INTERNET), PublicWeb.Live } { assert put_remote_pictures_in(html) == html }
 }
 
 fn way_of(headers: str) -> Option<UnsubscribeWay> needs { native.Iconv } {
@@ -204,12 +204,12 @@ test "settings come from known providers, the domain's file, its records or its 
         ("_submission._tcp.records.invalid", DomainRecord { value: "smtp.records.invalid", port: 587 })
         ("hosted.invalid", DomainRecord { value: "mailserver.purelymail.com", preference: 10 })
     ]
-    provide { std.sys.Host, std.tasks.PoolTasks, MadeUpDomains(records.clone()), http.Client.Stub(web) } {
+    provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, MadeUpDomains(records.clone()), http.Client.Stub(web) } {
         assert found("someone@gmail.com") == "imap.gmail.com:993 smtp.gmail.com:465"
         assert found(" Anna@shop.invalid ") == "in.shop.invalid:993 out.shop.invalid:465"
         assert found("not an address") == "nothing"
     }
-    provide { std.sys.Host, std.tasks.PoolTasks, MadeUpDomains(records), http.Client.Stub(.empty()) } {
+    provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, MadeUpDomains(records), http.Client.Stub(.empty()) } {
         assert found("anna@records.invalid") == "imap.records.invalid:993 smtp.records.invalid:587"
         assert found("anna@hosted.invalid") == "imap.purelymail.com:993 smtp.purelymail.com:465"
         assert found("anna@nowhere.invalid") == "nothing"

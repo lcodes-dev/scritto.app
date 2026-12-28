@@ -31,7 +31,7 @@ struct AccountSync {
     can_report_changes: bool
 }
 
-bundle MailSync = { native.Sqlite, native.Iconv, Ids, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, News }
+bundle MailSync = { native.Sqlite, native.Iconv, Ids, std.sys.Fs, connection.Traffic, News }
 
 /// What a folder was like, to see whether anything changed in it since.
 @derive(Copy, Eq)

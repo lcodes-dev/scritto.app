@@ -2,8 +2,13 @@
 Package {
     name: "proofs"
     entry: "proofs.mail.main"
+    // It provides layers that need the C code of `openssl`, and has none of its own.
+    ffi: Ffi { symbols: [] }
     deps: [
-        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "connection", allow_ffi: true, caps: [.Fs, .Net, .Clock] }
+        Dep { name: "openssl", allow_ffi: true }
+        Dep { name: "web", allow_ffi: true, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "native", allow_ffi: true }
     ]
 }

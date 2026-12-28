@@ -4,8 +4,8 @@ Written 23 December 2026, against Scritto at `2fec050`, Blood 0.0.19 and Blood's
 same day. What it says about Blood comes from reading its site, docs, source and issue tracker, except
 that a small test window has been built and run on Linux (see "Working from the cloud").
 
-Updated 27 December 2026: our own email renderer is settled, and what can run in parallel. Decided on 26 December:
-Blood's own encryption instead of OpenSSL.
+Updated 27 December 2026: our own email renderer is settled, and what can run in parallel. Since 28 December
+connections use OpenSSL, by Lorenzo's decision, instead of Blood's own encryption.
 
 ## Summary
 
@@ -16,8 +16,8 @@ passed: showing emails with our own renderer.
 
 - **Keep shipping the Go app.** Blood calls itself "early pre-alpha", promises no compatibility before
   1.0. Scritto holds people's mail and mail passwords.
-- **Use Blood's own encryption and TLS as if they were ready for production.** Lorenzo decided this on 26
-  December. Blood itself still says not to.
+- **Connections use OpenSSL,** which is compiled into the app. The password file and the licence check still use Blood's own
+  encryption, which nobody independent has checked.
 - **SQLite stays the C library.** The HTML parser is ported from the Go package Scritto uses.
 - **No gap still decides the port.** Showing HTML email is solved by our own renderer, the rich text editor by our own
   `richtext`, and desktop integration on Linux in our copy of `ui`. The last two still have to be tried on a Mac.
@@ -77,27 +77,28 @@ These exist in Blood; we still have to test them with Scritto's data.
 | PNG, JPEG, GIF, WebP, SVG | `image`, `svg` |
 | XML for CalDAV | `xml`, which is a scanner, so we build the tree |
 | Local HTTP server for MCP and sign-in | `http` |
-| TLS for HTTPS, IMAP and SMTP | `tls`, `tls.io` and `http`; see below |
+| HTTP | `http`, over our own TLS; see below |
 | Licence check (Ed25519) and password file (AES-GCM) | `std.crypto` |
 | Starting Claude Code and Codex | `std.sys` processes |
 | Background work and cancelling | `std.tasks`, with `ui.inbox` to reach the window |
 | Several windows, menus, dialogs, popovers | `ui.app`, `ui.kit` |
 | Mac Keychain, notifications, file dialogs | `ui.desktop` |
 
-**TLS.** We use it as it is, by decision. What follows from that:
+**TLS.** Blood's own is unaudited and its tests list 21 bad certificate chains it accepts, so Scritto uses OpenSSL 3.5, which gets
+fixes until April 2030. Every OpenSSL security fix needs a new Scritto.
 
-- It speaks TLS 1.3 only ([#177](https://github.com/anomalyco/blood/issues/177)). On 26 December I tried the
-  receiving and sending servers of about 30 mail providers. Gmail, Outlook, iCloud, Yahoo, AOL, Fastmail, GMX,
-  Web.de, Zoho, Libero, Virgilio, Aruba, IONOS and most others accept 1.3. **These accept only 1.2, so they
-  wouldn't work: Mail.ru, Rackspace Email, and sending through OVH** (`ssl0.ovh.net`, port 465). QQ Mail
-  accepted 1.3 only some of the time. TIM, and sending through Tiscali and Comcast, couldn't be checked.
-- A company's own mail server that stops at 1.2 can't be added either, and Scritto has to say so in plain
-  words. The calendar and work services I tried all accept 1.3. `https://scritto.app` answered neither
-  version, so I couldn't check it.
-- Blood Browser has a TLS client of its own for 1.2 and 1.3 (`pkg/tls12`, MIT, unaudited). It could close this gap
-  later; I haven't tried it.
-- For a mail server on the same computer, such as Proton Mail Bridge, the Go app accepts any certificate. I
-  found no such switch in Blood, but it can trust one given certificate, so we would trust the Bridge's own.
+- `tools/build-openssl.sh` builds it from its source, with a checked SHA-256, into `openssl/built`, for the computer it runs on.
+  `openssl` is our small layer in C and Blood, `connection` uses it for mail and calendars, and `web` for everything over
+  HTTPS: it gives Blood's `http` another TLS. Blood has an OpenSSL package on its `dev` branch, but only for Linux and TLS 1.3.
+- OpenSSL checks the certificates. The computer's own list says whom to trust, and on the Mac also whom to refuse.
+- TLS 1.2 works as well as 1.3, but only with forward secrecy. On 26 December about 30 mail providers were tried: all accept
+  1.3 except Mail.ru, Rackspace Email and sending through OVH (`ssl0.ovh.net`, port 465), which stop at 1.2. They should
+  work now, but this wasn't tried with them.
+- A mail server on the same computer, such as Proton Mail Bridge, is reached without TLS.
+- `scritto-mcp` only talks to the Scritto on the same computer, over plain HTTP, so it has no OpenSSL.
+- `proofs/mail/run.sh` tries it with good and bad servers. Still to try on the Mac: the build, the Keychain's list, and real providers.
+- **The password file and licence check** use AES-GCM, SHA-256 and Ed25519 from Blood's `std.crypto`. These are standard formats, so
+  OpenSSL could take over without anyone's saved passwords becoming unreadable. Not decided.
 
 ### Exists, but use something else
 
@@ -225,7 +226,7 @@ Each is a small throwaway program under `blood/proofs/`, with a short note of wh
 
 | # | Proof | Passes when | Where |
 |---|---|---|---|
-| 1 | SQLite, and Blood's TLS | All 36 migrations and a search run; an IMAP greeting arrives over TLS 1.3, directly and after STARTTLS; a bad certificate and a server with only 1.2 are refused with a clear error | Cloud |
+| 1 | SQLite, and TLS (Blood's then, OpenSSL's since 28 December) | All 36 migrations and a search run; an IMAP greeting arrives over TLS, directly and after STARTTLS; a bad certificate and a server with only an old TLS are refused with a clear error | Cloud |
 | 2 | Emails on the Mac | Our renderer shows the samples in a window on the Mac, and they look right beside the Go app's page in WebKit, which also settles the comparison missing from proof 3. If not, `WKWebView` in Blood's window | **Mac** |
 | 3 | HTML email on Linux: first version of our own renderer | What [EMAIL-RENDERER.md](EMAIL-RENDERER.md) lists under "It passes when" | Cloud |
 | 4 | Rich text editor | Bold, a list, a checkbox, undo, paste and an accented letter work in one text. **Cloud half passed** (`proofs/editor/README.md`) | Cloud, then **Mac** |
@@ -276,7 +277,7 @@ Not done or not checked:
 
 - Proton Mail Bridge can only be tried from the Mac.
 - Name servers are read from `/etc/resolv.conf`; check on the Mac that brand logos arrive.
-- The window has to provide two web clients: `http.ClientFetch(PUBLIC_INTERNET)` with `PublicWeb.Live` for what emails and
+- The window has to provide two web clients: `web.Client(PUBLIC_INTERNET)` with `PublicWeb.Live` for what emails and
   their senders name, and inside it another one for the person's own servers. The last test in
   `core/background_tests.blood` has all layers of the real app.
 
@@ -360,8 +361,8 @@ stop; the page a sign-in comes back to answers one connection at a time; a sign-
 1. **Blood changes under us.** Each upgrade may break code, and we may have to update our copy of `ui`.
 2. **A compiler bug corrupts data without an error.** The comparison tool and test accounts reduce this
    risk but don't remove it.
-3. **Blood's encryption is unaudited.** Its own tests list 21 certificate chains it accepts and should
-   reject. We go ahead by decision; look again before anyone's real mail goes through it.
+3. **Unaudited encryption.** Connections use OpenSSL, but our layer around it is new, and the password file and licence check still
+   use Blood's own.
 4. **The rich text editor grows.** It is the largest piece we would build from nothing.
 5. **Linux ends up behind the Mac,** because dialogs, notifications, passwords, emoji and Asian text are all ours
    to build there.

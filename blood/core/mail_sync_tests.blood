@@ -1,7 +1,7 @@
 /// The tests of go/core/mail_sync_integration_test.go, against the fake mail server.
 namespace core
 
-bundle ServersComputer = { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, Secrets.InMemory, NewTokenEachTime, KeptEmails.InMemory, mailmessage.Boundaries.Random }
+bundle ServersComputer = { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, openssl.Library, Ids.Live, News.Live, Secrets.InMemory, NewTokenEachTime, KeptEmails.InMemory, mailmessage.Boundaries.Random }
 
 /// The first token is one the server no longer takes.
 layer NewTokenEachTime: AccessTokens {

@@ -22,7 +22,7 @@ layer KeychainOfDesktop(file: str): core.Keychain needs { ui.desktop.CredentialH
     }
 }
 
-fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Host, std.tasks.Tasks, native.Sqlite, native.Iconv }
+fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Host, std.tasks.Tasks, native.Sqlite, native.Iconv, openssl.Library }
     fails { native.SqlError, std.sys.IoError, core.Problem }
 {
     let is_own = set.profile == ""
@@ -30,11 +30,11 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
     if folder == "" { fail core.Problem { text: "Scritto needs a home folder to keep mail in." } }
     provide {
         core.Ids.Live, core.News.Live, KeychainOfDesktop(set.key_file), core.Secrets.Sealed("$folder/secrets.sealed"), core.KeptEmails.InMemory
-        mailmessage.Boundaries.Random, http.DnsLookup, http.ClientFetch(core.PUBLIC_INTERNET), core.PublicWeb.Live, core.DomainRecords.Live, core.AiAppServer.Live
+        mailmessage.Boundaries.Random, http.DnsLookup, web.Client(core.PUBLIC_INTERNET), core.PublicWeb.Live, core.DomainRecords.Live, core.AiAppServer.Live
         core.InstalledPrograms.Live(std.sys.Env.vars())
     } {
         // The person's own servers can be in their own network. They are only asked over secure connections.
-        provide { http.ClientFetch(http.ClientFetchConfig { allow_private_ips: true }), core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live } {
+        provide { web.Client(http.StreamConfig { allow_private_ips: true }), core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live } {
             let profile = core.open_profile(folder, core.Zone.of_this_computer())?
             defer profile.db.close()
             let reader = core.open_database(core.profile_database(folder))?

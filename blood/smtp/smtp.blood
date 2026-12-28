@@ -47,13 +47,13 @@ pub fn sign_in(host: str, port: u16, user_name: str, secret: Secret) -> Client n
     errdefer client.close()
     let is_here = connection.is_on_this_computer(host)
     let starts_later = port != 465 && !is_here
-    if !starts_later && !is_here { client.c.secure(host, connection.Trust {})? }
+    if !starts_later && !is_here { client.c.secure(host)? }
     let _ = client.answer(220)?
     client.greet()?
     if starts_later {
         if client.extension("STARTTLS") is .None { fail .NoStartTls }
         let _ = client.ask("STARTTLS", 220)?
-        client.c.secure(host, connection.Trust {})?
+        client.c.secure(host)?
         // What the server offered before it was secure doesn't count.
         client.greet()?
     }

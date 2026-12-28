@@ -167,31 +167,34 @@ export default [
 },
 {
   id: 'tls', title: 'Secure connections', name: 'TLS',
-  lede: 'Every connection to a mail server is encrypted with Blood\'s own TLS. This is the part to be most careful about.',
+  lede: 'Mail, calendars and every web service are reached through OpenSSL, which is compiled into the app.',
   flow: {
     caption: 'What happens before the first command is sent.',
-    nodes: { sync: [0, 0, 'Sync or sending', ''], conn: [1, 0, 'connection', 'one deadline'], tls: [2, 0, 'Blood\'s tls', 'version 1.3 only'], srv: [3, 0, 'Mail server', '', 'out'], cert: [2, 1, 'Certificate', 'name, issuer, dates'], err: [1, 1, 'Error', 'in plain words'] },
+    nodes: { sync: [0, 0, 'Sync or sending', ''], conn: [1, 0, 'connection', 'one deadline'], tls: [2, 0, 'OpenSSL', 'TLS 1.2 and 1.3'], srv: [3, 0, 'Server', 'mail or web', 'out'], cert: [2, 1, 'Certificate', 'name, issuer, dates'], err: [1, 1, 'Error', 'in plain words'] },
   },
   steps: [
     { t: 'A loop opens a connection with a time limit for every wait.', a: ['sync>conn'] },
     { t: 'TLS starts at once, or after STARTTLS.', a: ['conn>tls', 'tls>srv'] },
-    { t: 'The server\'s certificate is checked against those the computer trusts.', a: ['tls>cert'] },
+    { t: 'OpenSSL checks the server\'s certificate against those the computer trusts.', a: ['tls>cert'] },
     { t: 'Anything wrong ends the connection with a sentence a person can act on.', a: ['cert>err'] },
   ],
   built: [
-    'The package was written early, as a proof: greeting a mail server over TLS 1.3, and refusing a bad certificate and an old version. Only then was the sync built on it.',
+    'The first version used Blood\'s own TLS. It was replaced on 28 December, when selling Scritto came closer.',
+    'The layer to OpenSSL is about 270 lines of C and 120 of Blood. It copies everything that crosses, so neither side keeps an address of the other\'s memory.',
     'A server on this computer, such as Proton\'s bridge, is reached without TLS, because the traffic never leaves the machine.',
   ],
   trade: [
-    ['Blood\'s own TLS', 'a well-known C library', 'It keeps the app in one language. Blood\'s makers call it unaudited, and their own tests list 21 bad certificate chains that it accepts. Lorenzo decided on 26 December to use it as if it were ready.'],
-    ['TLS 1.3 only', 'also the older 1.2', 'Blood has nothing else. Mail.ru and Rackspace can\'t be used, and neither can sending through OVH.'],
+    ['OpenSSL inside the app', 'Blood\'s own TLS', 'OpenSSL has been examined for decades. Blood\'s makers call theirs unaudited, and its tests list 21 bad certificate chains that it accepts. The price: each OpenSSL security fix means a new Scritto.'],
+    ['Also TLS 1.2', 'only 1.3', 'Mail.ru, Rackspace and sending through OVH stop at 1.2. Only its ciphers with forward secrecy are allowed.'],
   ],
   code: [
     ['connection/connection.blood', 'enum Error', 'Everything that can go wrong.'],
     ['connection/connection.blood', 'fn Error.explained(', 'And how it is told.'],
     ['connection/connection.blood', 'fn open(', 'Trying each address within one deadline.'],
+    ['openssl/tls.blood', 'fn Trust.open(', 'Where Blood hands over to OpenSSL.'],
+    ['web/client.blood', 'layer Client(', 'The same connections, for websites and services.'],
   ],
-  limits: ['No independent check of this encryption exists. For mail that matters, that is a real risk until there is one.', 'Tried against test servers on the same machine, not against a real provider.'],
+  limits: ['Tried on Linux against test servers on the same machine. The Mac, and real providers, are still to try.', 'The layer between Blood and OpenSSL is new, and nobody independent has checked it.'],
 },
 {
   id: 'desktop', title: 'Fitting into the desktop', name: 'Desktop',

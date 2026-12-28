@@ -1,7 +1,7 @@
 /// From go/imap/client_test.go, and against the fake server.
 namespace imap
 
-bundle Computer = { std.sys.Host, std.tasks.PoolTasks }
+bundle Computer = { std.sys.Host, std.tasks.PoolTasks, openssl.Library }
 
 /// Sends the greeting, and then answers each command with what `answer` gives for it, with TAG for the tag.
 fn follow_script(mut c: connection.Connection, greeting: str, answer: fn(str) -> str) needs { connection.Traffic } fails { connection.Error } {

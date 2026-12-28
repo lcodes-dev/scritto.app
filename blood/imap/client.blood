@@ -40,13 +40,13 @@ pub fn connect(host: str, port: u16) -> Client needs { connection.Internet } fai
     errdefer client.close()
     let is_here = connection.is_on_this_computer(host)
     let starts_later = port == 143 && !is_here
-    if !starts_later && !is_here { client.c.secure(host, connection.Trust {})? }
+    if !starts_later && !is_here { client.c.secure(host)? }
     let greeting = read_response(mut client.c)?
     if starts_later {
         if !offers_start_tls(greeting) && !client.has("STARTTLS")? { fail .NoStartTls }
         let _ = client.run("STARTTLS", [])?
         client.c.set_time_limit(.Some(CONNECT_LIMIT))
-        client.c.secure(host, connection.Trust {})?
+        client.c.secure(host)?
         // What the server said before it was secure doesn't count.
         client.capabilities = .None
     }

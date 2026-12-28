@@ -1,0 +1,90 @@
+namespace web
+
+/// The one connection of a `TlsOverOpenSsl`.
+priv enum Kept { Nothing, Open { c: connection.Connection }, Failed { why: connection.Error } }
+
+/// The TLS that `http.HttpStream` asks for, for one stream.
+priv layer TlsOverOpenSsl(authorities: openssl.Trust): http.Tls needs { connection.Traffic } {
+    let cap: http.TlsMintCap = http.TlsIssuer.next()
+    let kept: std.sync.Mutex<Kept> = std.sync.Mutex.new(Kept.Nothing)
+    defer end(move kept)
+
+    fn connect_start(fd_raw_or_token: u64, config: http.TlsConnectConfig) -> http.TlsStream fails { http.ClientError } {
+        // The caller closes the socket when this fails and we do when it doesn't, so `handshake_within` tells what went wrong.
+        let next = match move try started(std.os.from_raw(fd_raw_or_token.to_i32()), config.server_name, authorities) {
+            .Ok(c) => Kept.Open { c }
+            .Err(why) => Kept.Failed { why }
+        }
+        close_connection(kept.with { mut k => std.mem.replace(mut k, move next) })
+        http.TlsStream.mint(cap, 0, 0)
+    }
+    fn handshake_within(_s: http.TlsStream, timeout_ns: Option<u64>) -> Option<http.TlsAlpn> fails { http.ClientError } {
+        kept.with { mut k => within(mut k, timeout_ns) { mut c => try { c.shake_hands()?; http.TlsAlpn.Http11 } }? }
+    }
+    fn read_within(_s: http.TlsStream, max_bytes: u64, timeout_ns: Option<u64>) -> Option<Vec<u8>> fails { http.ClientError } {
+        kept.with { mut k => within(mut k, timeout_ns) { mut c => try c.read_some(max_bytes) }? }
+    }
+    fn write_some_within(_s: http.TlsStream, data: [u8], timeout_ns: Option<u64>) -> Option<u64> fails { http.ClientError } {
+        kept.with { mut k => within(mut k, timeout_ns) { mut c => try c.write_some(data) }? }
+    }
+    fn close(move s: http.TlsStream) {
+        let _ = http.TlsStream.unpack(cap, move s)
+        close_connection(kept.with { mut k => std.mem.replace(mut k, Kept.Nothing) })
+    }
+    // `HttpStream.open` doesn't ask for these.
+    fn connect(_fd_raw_or_token: u64, _config: http.TlsConnectConfig) -> http.TlsOpened fails { http.ClientError } { fail failure(.Disabled, "use connect_start") }
+    fn peer_info(_s: http.TlsStream) -> http.TlsPeerInfo fails { http.ClientError } { fail failure(.Disabled, "not kept") }
+}
+
+/// A connection that has yet to shake hands. When it fails, the socket is closed.
+priv fn started(move socket: std.os.Fd, host: str, authorities: openssl.Trust) -> connection.Connection
+    needs { connection.Traffic } fails { connection.Error }
+{
+    let c = connection.from_fd(move socket, std.u64.MAX)?
+    errdefer c.close()
+    c.start_tls(host, authorities, "http/1.1")?
+    c
+}
+
+/// What `work` gives, or None when the time is over; the connection then still works.
+priv fn within<T>(mut kept: Kept, time_limit: Option<u64>, work: |mut connection.Connection| -> Result<T, connection.Error>) -> Option<T>
+    needs { std.sys.Clock } fails { http.ClientError }
+{
+    match move kept {
+        .Open { c } => {
+            c.set_time_limit(time_limit)
+            let got = work(mut c)
+            kept = .Open { c }
+            match move got {
+                .Ok(value) => .Some(value)
+                .Err(why) => if why is .TimedOut { .None } else { fail told(why) }
+            }
+        }
+        .Failed { why } => { kept = .Nothing; fail told(why) }
+        .Nothing => { kept = .Nothing; fail failure(.Closed, "no connection") }
+    }
+}
+
+priv fn end(move kept: std.sync.Mutex<Kept>) needs { connection.Traffic } { close_connection(kept.into_inner()) }
+priv fn close_connection(move kept: Kept) needs { connection.Traffic } { if move kept is .Open { c } { c.close() } }
+
+/// `HttpStream` adds the method and address of its request.
+priv fn failure(kind: http.TlsErrorKind, detail: str) -> http.ClientError {
+    .Request { method: .Get, url: "", kind: .Tls { kind, detail: detail.clone() } }
+}
+
+priv fn told(why: connection.Error) -> http.ClientError {
+    let kind: http.TlsErrorKind = match why {
+        .Cancelled => return .Request { method: .Get, url: "", kind: .Cancelled }
+        .BadCertificate { reason } => match reason {
+            .UnknownIssuer => .UnknownCa
+            .WrongName => .HostnameMismatch
+            .Expired | .NotYetValid => .Expired
+            .Broken => .BadCert
+        }
+        .Closed => .Closed
+        .OldTls => .Handshake
+        _ => .Protocol
+    }
+    failure(kind, "$why")
+}

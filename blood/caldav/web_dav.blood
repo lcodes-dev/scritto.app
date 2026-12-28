@@ -38,7 +38,7 @@ priv fn send_over_internet(request: Request) -> Answer needs { connection.Intern
     try {
         let c = connection.open(url.host, port, TIME_LIMIT)?
         defer c.close()
-        if url.scheme == "https" { c.secure(url.host, connection.Trust {})? }
+        if url.scheme == "https" { c.secure(url.host)? }
         c.write(std.bytes.of_str(request.written(url)))?
         read_answer(mut c)?
     } catch { e => fail Error.Unreachable { why: e.explained(url.host, port) } }

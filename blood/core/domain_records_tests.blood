@@ -70,7 +70,7 @@ test "broken answers are harmless" {
 }
 
 test "an answer too long for UDP comes over TCP" {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
+    provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library } {
         let (listener, port) = fakeservers.listen()?
         defer std.sys.Net.close_quiet(move listener)
         let address = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.LOCALHOST, port)

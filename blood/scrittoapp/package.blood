@@ -5,8 +5,10 @@ Package {
     ffi: Ffi { symbols: [] }
     deps: [
         Dep { name: "native", allow_ffi: true }
-        Dep { name: "caldav", caps: [.Fs, .Net, .Clock, .Random] }
-        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "caldav", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "connection", allow_ffi: true, caps: [.Fs, .Net, .Clock] }
+        Dep { name: "openssl", allow_ffi: true }
+        Dep { name: "web", allow_ffi: true, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "mailmessage", allow_ffi: true, caps: [.Random] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "richtext" }
@@ -16,5 +18,5 @@ Package {
         Dep { name: "ui.desktop", allow_ffi: true }
         Dep { name: "ui", allow_ffi: true }
     ]
-    test_deps: [Dep { name: "fakeservers", caps: [.Fs, .Net, .Clock, .Random] }]
+    test_deps: [Dep { name: "fakeservers", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }]
 }

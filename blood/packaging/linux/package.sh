@@ -12,7 +12,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 folder=$work/$name
 mkdir -p "$folder/lib"
+tools/build-openssl.sh
 blood build scrittoapp.main --release -o "$folder/Scritto"
+cp openssl/built/LICENSE.txt "$folder/OpenSSL-license.txt"
 cp -L /usr/local/lib/libwgpu_native.so "$folder/lib/"
 patchelf --set-rpath '$ORIGIN/lib' "$folder/Scritto"
 strip "$folder/Scritto" "$folder/lib/libwgpu_native.so"

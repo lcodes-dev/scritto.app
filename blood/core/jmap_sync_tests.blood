@@ -169,7 +169,7 @@ fn FastmailEmail.as_json(email: FastmailEmail) -> std.json.Value {
     ])
 }
 
-bundle FastmailComputer = { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, News.Live, Secrets.InMemory, NewTokenEachTime, KeptEmails.InMemory, mailmessage.Boundaries.Random }
+bundle FastmailComputer = { std.sys.Host, native.Sqlite, native.Iconv, openssl.Library, Ids.Live, News.Live, Secrets.InMemory, NewTokenEachTime, KeptEmails.InMemory, mailmessage.Boundaries.Random }
 
 fn new_mail_on_fastmail() -> TestMail needs { MailStore, std.sys.Env, std.sys.Clock, Secrets } fails { native.SqlError, Problem, std.sys.IoError } {
     let mail = new_mail_on(0, 0, FASTMAIL_TOKEN)?

@@ -15,7 +15,7 @@ blood/tools/setup-linux.sh
 Do the checkout only in a fresh clone: it replaces a local `blood` branch.
 Push with `git push origin blood`, and pull first, since several sessions may work on the branch.
 
-The script installs the pinned Blood version, Clang 19, wgpu-native and a software Vulkan driver, then
+The script installs the pinned Blood version, Clang 19, wgpu-native and a software Vulkan driver, builds OpenSSL, then
 compiles, tests and renders a small window. It is safe to run again. `--check` only runs the checks.
 
 ## Start on a Mac
@@ -37,6 +37,8 @@ That makes `build/Scritto Blood.app`, which needs `.env.local`. To try things wi
 - See a page without a screen: `./app --headless-render page.png --frames 2`.
 - We use our own copy of Blood's `ui`, in `blood/ui`: its `README.md` says what we changed. The other packages of Blood
   are fetched: run `blood pkg fetch` in `blood/` first.
+- Connections use OpenSSL, compiled into the app: `blood/tools/build-openssl.sh` builds it, once for each version, and every
+  build or test that connects needs it. After changes to `openssl`, `connection` or `web`, run `blood/proofs/mail/run.sh`.
 - Dialogs, notifications, passwords, the clipboard and dropped files: `blood/proofs/desktop/README.md`.
 - The email renderer is `blood/emailpage`. `blood/EMAIL-RENDERER.md` says how to compare it with the Go page.
 - The pages are in `blood/screens`. `blood/PAGES.md` says how to compare them with the Go app and which ones are done.

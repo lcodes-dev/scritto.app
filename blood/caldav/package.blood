@@ -4,12 +4,15 @@ Package {
     name: "caldav"
     caps: [.Fs, .Net, .Clock, .Random]
     test_caps: [.Stdio, .Env, .Scheduler]
+    // It provides a layer that needs the C code of `openssl`, and has none of its own.
+    ffi: Ffi { symbols: [] }
     deps: [
-        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "connection", allow_ffi: true, caps: [.Fs, .Net, .Clock] }
         Dep { name: "xml", source: .Blood }
     ]
     test_deps: [
+        Dep { name: "openssl", allow_ffi: true }
         Dep { name: "answers", caps: [.Fs, .Stdio] }
-        Dep { name: "fakeservers", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "fakeservers", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }
     ]
 }

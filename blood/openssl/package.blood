@@ -1,0 +1,16 @@
+/// TLS 1.2 and 1.3 by OpenSSL, for the package `connection`. OpenSSL is compiled into the app: `tools/build-openssl.sh` makes
+/// `built/`, and says which version it is.
+Package {
+    name: "openssl"
+    caps: []
+    ffi: Ffi {
+        symbols: ["scritto_tls_*"]
+        common: Link {
+            c_sources: ["tls.c"]
+            include_dirs: ["built/include"]
+            c_flags: ["-O2", "-Wall", "-Wextra"]
+            lib_dirs: ["built/lib"]
+            libs: ["ssl", "crypto"]
+        }
+    }
+}

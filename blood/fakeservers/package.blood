@@ -2,5 +2,5 @@
 Package {
     name: "fakeservers"
     caps: [.Fs, .Net, .Clock, .Random]
-    deps: [Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }]
+    deps: [Dep { name: "connection", allow_ffi: true, caps: [.Fs, .Net, .Clock] }]
 }

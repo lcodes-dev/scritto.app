@@ -59,7 +59,7 @@ priv fn serve_once(listener: std.os.Fd, answer: str, lines: u64) -> str needs { 
 }
 
 test "answers arrive in one piece, in chunks or until the connection closes" {
-    provide { std.sys.Host, std.tasks.PoolTasks, WebDav.Live } {
+    provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, WebDav.Live } {
         let (listener, port) = fakeservers.listen()?
         defer std.sys.Net.close_quiet(move listener)
         for (answer, body) in [

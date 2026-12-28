@@ -36,7 +36,7 @@ test "Claude Code and Codex get and leave what they do in the Go app" {
 }
 
 /// What serving Claude Code and Codex takes, without the programs of this computer.
-bundle AiComputer = { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, AiAppServer.Live }
+bundle AiComputer = { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, openssl.Library, Ids.Live, News.Live, AiAppServer.Live }
 
 priv const TEST_PORT: u16 = 47923
 

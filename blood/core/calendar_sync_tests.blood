@@ -124,7 +124,7 @@ priv fn call_with_kiko(title: str) -> str {
 
 struct Calendars { db: native.Database, account: str }
 
-bundle CalendarComputer = { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, Secrets.InMemory, NewTokenEachTime, TestCalendars }
+bundle CalendarComputer = { std.sys.Host, native.Sqlite, native.Iconv, openssl.Library, Ids.Live, Secrets.InMemory, NewTokenEachTime, TestCalendars }
 
 /// Runs a check on a database whose calendar account has a call and a gym event today.
 @inline

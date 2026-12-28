@@ -3,14 +3,16 @@ Package {
     name: "core"
     caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler]
     test_caps: [.Stdio]
+    // It provides layers that need the C code of `openssl`, and has none of its own.
+    ffi: Ffi { symbols: [] }
     deps: [
-        Dep { name: "caldav", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "caldav", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }
         Dep { name: "mailmessage", allow_ffi: true, caps: [.Random] }
         Dep { name: "emailpage" }
         Dep { name: "native", allow_ffi: true }
-        Dep { name: "connection", caps: [.Fs, .Net, .Clock, .Random] }
-        Dep { name: "imap", caps: [.Fs, .Net, .Clock, .Random] }
-        Dep { name: "smtp", caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "connection", allow_ffi: true, caps: [.Fs, .Net, .Clock] }
+        Dep { name: "imap", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "smtp", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }
         Dep { name: "unigram" }
         Dep { name: "onnx" }
         Dep { name: "regex", source: .Blood }
@@ -19,5 +21,10 @@ Package {
         Dep { name: "xml", source: .Blood }
         Dep { name: "time", source: .Blood, caps: [.Fs] }
     ]
-    test_deps: [Dep { name: "answers", caps: [.Fs, .Stdio] }, Dep { name: "fakeservers", caps: [.Fs, .Net, .Clock, .Random] }]
+    test_deps: [
+        Dep { name: "openssl", allow_ffi: true }
+        Dep { name: "web", allow_ffi: true, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "answers", caps: [.Fs, .Stdio] }
+        Dep { name: "fakeservers", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }
+    ]
 }

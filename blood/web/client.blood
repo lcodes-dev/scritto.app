@@ -1,0 +1,70 @@
+namespace web
+
+/// An answer that has arrived in full, and how much of it was read.
+priv struct Body { bytes: Vec<u8>, at: u64 = 0 }
+
+/// Asks websites and web services, each time over a new connection and without following redirects. `open` returns when the
+/// whole answer has arrived, or fails when it is larger than the request allows.
+pub layer Client(config: http.StreamConfig): http.Client needs { http.HostLookup, std.sys.TlsRoots, connection.Traffic } {
+    let cap: http.BodyMintCap = http.next_client_issuer()
+    let bodies: std.sync.Mutex<std.SlotMap<Body>> = std.sync.Mutex.new(std.SlotMap.new<Body>())
+    /// Read once, for the first request.
+    let authorities: std.sync.Mutex<Option<openssl.Trust>> = std.sync.Mutex.new(.None)
+    defer free_authorities(move authorities)
+
+    fn open(req: http.ClientRequest) -> http.OpenedResponse fails { http.ClientError } {
+        let answer = answer_to(req, config, authorities)?
+        let (at, generation) = halves(bodies.with { mut all => all.insert(Body { bytes: move answer.body }).raw() })
+        http.OpenedResponse.new(answer.status, answer.headers, http.BodyHandle.mint(cap, at, generation))
+    }
+    fn read_body(mut handle: http.BodyHandle, max_bytes: u64) -> http.ClientBodyChunk fails { http.ClientError } {
+        let key = key_of(http.BodyHandle.parts(cap, handle))?
+        bodies.with { mut all => next_chunk(mut all, key, max_bytes) } ?? fail no_such_body()
+    }
+    fn close_body(move handle: http.BodyHandle) fails { http.ClientError } {
+        let key = key_of(http.BodyHandle.unpack(cap, move handle))?
+        let _ = bodies.with { mut all => all.remove(key) }
+    }
+    fn execute_all(reqs: [http.ClientRequest], _max_in_flight: u64) -> Vec<Result<http.ClientResponse, http.ClientError>> {
+        let answers: Vec<Result<http.ClientResponse, http.ClientError>> = []
+        for req in reqs { answers.push(try answer_to(req, config, authorities)) }
+        answers
+    }
+}
+
+priv fn answer_to(req: http.ClientRequest, config: http.StreamConfig, authorities: std.sync.Mutex<Option<openssl.Trust>>) -> http.ClientResponse
+    needs { http.HostLookup, std.sys.TlsRoots, connection.Traffic } fails { http.ClientError }
+{
+    let known = authorities.with { mut kept =>
+        if kept is .None { kept = try { .Some(connection.trusted_by_this_computer()?) } catch { why => fail told(why) } }
+        kept ?? fail failure(.UnknownCa, "no authorities")
+    }
+    provide { TlsOverOpenSsl(known) } {
+        let stream = http.HttpStream.open(req, http.StreamConfig { max_body_bytes: .Some(req.max_response_bytes), ..config })?
+        defer stream.close()
+        http.ClientResponse { status: stream.status(), headers: stream.headers(), body: stream.read_all_bytes()?, method: req.method, url: req.url.clone() }
+    }
+}
+
+priv fn next_chunk(mut bodies: std.SlotMap<Body>, key: std.SlotMap.Key<Body>, most: u64) -> Option<http.ClientBodyChunk> {
+    let at = bodies.index_of(key)?
+    let body = bodies.values_view()[at]
+    let end = body.at + std.num.min(most, body.bytes.len() - body.at)
+    let chunk = http.ClientBodyChunk { data: body.bytes.view_of()[body.at..end].to_vec(), done: end == body.bytes.len() }
+    let all = bodies.values_mut()
+    all[at].at = end
+    .Some(chunk)
+}
+
+priv fn free_authorities(move authorities: std.sync.Mutex<Option<openssl.Trust>>) needs { openssl.Library } { if authorities.into_inner() is .Some(known) { known.free() } }
+
+/// A key as `http` keeps it.
+priv fn halves(key: u64) -> (u32, u32) { ((key & 0xffff_ffff).to_u32(), (key >> 32).to_u32()) }
+
+/// The key of such halves.
+priv fn key_of(halves: Option<(u32, u32)>) -> std.SlotMap.Key<Body> fails { http.ClientError } {
+    let (at, generation) = halves ?? fail no_such_body()
+    std.SlotMap.Key.from_raw<Body>(generation.to_u64() << 32 | at.to_u64()) ?? fail no_such_body()
+}
+
+priv fn no_such_body() -> http.ClientError { http.invalid_body_handle_error(.Get, "", "no such body") }

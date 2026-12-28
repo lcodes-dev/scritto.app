@@ -15,7 +15,7 @@ export const MAP = {
     sync: [3, 2, 'Mail sync', 'one task an account', 'sync'],
     checks: [0, 3, 'Checks against Go', 'answers and pictures', 'checks'],
     secrets: [2, 3, 'Secrets', 'one keychain item', 'secrets'],
-    tls: [3, 3, 'Connections', 'Blood\'s own TLS 1.3', 'tls'],
+    tls: [3, 3, 'Connections', 'encrypted by OpenSSL', 'tls'],
   },
   arrows: ['screens>renderer', 'screens>editor:z', 'screens>desktop', 'screens>desk', 'desk>errands', 'desk>database', 'loops>database', 'loops>sync', 'model>database:z', 'mcp>database', 'sync>secrets:z', 'sync>tls'],
 }

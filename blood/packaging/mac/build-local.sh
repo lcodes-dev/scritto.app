@@ -10,6 +10,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+"$top/blood/tools/build-openssl.sh"
 cp -R "$top/blood" "$work/blood"
 set -a
 . "${SCRITTO_ENV:-$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)/../.env.local}"
@@ -30,6 +31,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 (cd "$work/blood" && blood build scrittoapp.main --release -o "$app/Contents/MacOS/Scritto" && blood build scrittomcp.main --release -o "$app/Contents/MacOS/scritto-mcp")
 cp -R "$top/blood/fonts" "$app/Contents/Resources/fonts"
 rm "$app/Contents/Resources/fonts/make_fonts.py"
+cp "$top/blood/openssl/built/LICENSE.txt" "$app/Contents/Resources/OpenSSL-license.txt"
 version=$(sed -n 's/.*"version": *"\(.*\)".*/\1/p' "$top/go/mygo.json")
 sed "s/VERSION/$version/" "$here/Info.plist" >"$app/Contents/Info.plist"
 icons=$work/Scritto.iconset

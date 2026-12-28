@@ -1,0 +1,32 @@
+direct-rsa             * OK Test server ready
+direct-ec              * OK Test server ready
+for-an-address         The certificate of the server isn't for localhost, so Scritto didn't connect.
+starttls               * OK [CAPABILITY IMAP4rev1 STARTTLS] Test server ready / * CAPABILITY IMAP4rev1 AUTH=PLAIN
+starttls-injected      * OK [CAPABILITY IMAP4rev1 STARTTLS] Test server ready / * CAPABILITY IMAP4rev1 AUTH=PLAIN
+wrong-name             The certificate of the server isn't for localhost, so Scritto didn't connect.
+expired                The certificate of localhost has expired, so Scritto didn't connect.
+unknown-issuer         The certificate of localhost isn't from an issuer this computer trusts, so Scritto didn't connect.
+tls-1.2-only           * OK Test server ready
+starttls-1.2-only      * OK [CAPABILITY IMAP4rev1 STARTTLS] Test server ready / * CAPABILITY IMAP4rev1 AUTH=PLAIN
+tls-1.1-only           localhost only offers an old kind of secure connection that isn't safe any more. Scritto needs TLS 1.2 or 1.3.
+not-for-servers        The certificate of localhost isn't valid, so Scritto didn't connect.
+cut-off                localhost closed the connection.
+https                  200 50000 bytes, again 200 50000 bytes
+https-1.2-only         200 50000 bytes, again 200 50000 bytes
+https-1.1-only         GET https://localhost:…/: tls handshake: Error.OldTls
+https-wrong-name       GET https://localhost:…/: tls hostname mismatch: Error.BadCertificate { reason: BadCertificate.WrongName }
+https-expired          GET https://localhost:…/: tls expired certificate: Error.BadCertificate { reason: BadCertificate.Expired }
+https-unknown-issuer   GET https://localhost:…/: tls unknown CA: Error.BadCertificate { reason: BadCertificate.UnknownIssuer }
+https-too-large        GET https://localhost:…/: HTTP 200: body of … bytes over 100000
+https-cut-off          GET https://localhost:…/: tls closed: Error.Closed
+https-silent           GET https://localhost:…/: timed out during total
+silent                 localhost didn't answer on port ….
+drops                  localhost closed the connection.
+asked-by-address       * OK Test server ready
+address-not-in-it      The certificate of the server isn't for 127.0.0.1, so Scritto didn't connect.
+refused                The certificate of localhost isn't from an issuer this computer trusts, so Scritto didn't connect.
+refused-authority      The certificate of localhost isn't from an issuer this computer trusts, so Scritto didn't connect.
+not-an-authority       The certificate of localhost isn't from an issuer this computer trusts, so Scritto didn't connect.
+system-roots           The certificate of localhost isn't from an issuer this computer trusts, so Scritto didn't connect.
+nothing-there          Couldn't reach localhost on port 1.
+no-such-name           Couldn't reach mail.example.invalid on port 993.

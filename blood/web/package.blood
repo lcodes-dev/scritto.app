@@ -1,0 +1,14 @@
+/// The client for websites and web services: the requests of Blood's `http` over our own `connection`, so with OpenSSL's TLS
+/// instead of Blood's.
+Package {
+    name: "web"
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    test_caps: [.Stdio, .Env]
+    // It provides a layer that needs the C code of `openssl`, and has none of its own.
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "connection", allow_ffi: true, caps: [.Fs, .Net, .Clock] }
+        Dep { name: "openssl", allow_ffi: true }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

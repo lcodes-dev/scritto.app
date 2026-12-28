@@ -2,7 +2,7 @@
 ///
 ///     let c = connection.open("imap.example.com", 993, 20 * connection.SECOND)?
 ///     defer c.close()
-///     c.secure("imap.example.com", connection.Trust {})?
+///     c.secure("imap.example.com")?
 ///     let greeting = c.read_line(1000)?
 ///
 /// Every wait ends at the deadline set with `set_time_limit`, or when the task is cancelled.
@@ -13,14 +13,14 @@ pub const SECOND: u64 = 1_000_000_000
 /// Whether a server is on this computer: a bridge app such as Proton Mail Bridge, or a test's server.
 ///
 /// Such a server is reached without TLS, as the connection never leaves the computer. (The Go app uses STARTTLS there
-/// when the server offers it, with any certificate, which protects no better. Blood's TLS can't skip that check.)
+/// when the server offers it, with any certificate, which protects no better.)
 pub fn is_on_this_computer(host: str) -> bool { host == "localhost" || host == "127.0.0.1" || host == "::1" }
 
 /// What a connection needs from the computer.
-pub bundle Internet = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots }
+pub bundle Internet = { std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.TlsRoots, openssl.Library }
 
 /// What an open connection needs.
-pub bundle Traffic = { std.sys.Net, std.sys.Poll, std.sys.Clock }
+pub bundle Traffic = { std.sys.Net, std.sys.Poll, std.sys.Clock, openssl.Library }
 
 /// Why a connection doesn't work.
 @derive(Eq, Show)
@@ -31,7 +31,7 @@ pub enum Error {
     TimedOut
     /// The other side closed the connection.
     Closed
-    /// The server only speaks a TLS older than 1.3.
+    /// The server knows no TLS that is still safe: 1.2 or 1.3.
     OldTls
     /// The server's certificate can't be trusted.
     BadCertificate { reason: BadCertificate }
@@ -55,7 +55,7 @@ pub fn Error.explained(e: Error, host: str, port: u16) -> str {
         .Unreachable => "Couldn't reach $host on port $port."
         .TimedOut => "$host didn't answer on port $port."
         .Closed => "$host closed the connection."
-        .OldTls => "$host only offers an older kind of secure connection (TLS 1.2 or earlier). Scritto needs TLS 1.3."
+        .OldTls => "$host only offers an old kind of secure connection that isn't safe any more. Scritto needs TLS 1.2 or 1.3."
         .BadCertificate { reason } => match reason {
             .UnknownIssuer => "The certificate of $host isn't from an issuer this computer trusts, so Scritto didn't connect."
             .WrongName => "The certificate of the server isn't for $host, so Scritto didn't connect."
@@ -70,10 +70,7 @@ pub fn Error.explained(e: Error, host: str, port: u16) -> str {
     }
 }
 
-/// Which certificates to trust: those the computer trusts, and these ones, in PEM.
-pub struct Trust { pub also: str = "" }
-
-enum Transport { Plain { fd: std.os.Fd }, Secure { stream: tls.io.Stream }, Gone }
+enum Transport { Plain { fd: std.os.Fd }, Secure { fd: std.os.Fd, session: openssl.Session } }
 
 pub struct Connection {
     priv transport: Transport
@@ -141,13 +138,15 @@ pub fn Connection.waker(mut c: Connection) -> std.sys.Waker fails { Error } {
 
 pub fn Connection.is_secure(c: Connection) -> bool { c.transport is .Secure { .. } }
 
-pub fn Connection.close(move c: Connection) needs { std.sys.Net, std.sys.Poll } {
+pub fn Connection.close(move c: Connection) needs { std.sys.Net, std.sys.Poll, openssl.Library } {
     let Connection { transport, poll, .. } = move c
     std.sys.Poll.close(mut poll) ?? ()
     match move transport {
         .Plain { fd } => std.sys.Net.close_quiet(move fd)
-        .Secure { stream } => { let _ = stream.shutdown_write().close() }
-        .Gone => {}
+        .Secure { fd, session } => {
+            session.end()
+            std.sys.Net.close_quiet(move fd)
+        }
     }
 }
 
@@ -173,64 +172,53 @@ priv fn wait(mut poll: std.sys.Poller, mut events: Vec<std.sys.PollEvent>, fd: s
 priv fn Connection.wait(mut c: Connection, writes: bool) needs { std.sys.Poll, std.sys.Clock } fails { Error } {
     if c.heeds_waker && c.was_woken { c.was_woken = false; fail .Woken }
     let is_woken = match c.transport {
-        .Plain { fd } => wait(mut c.poll, mut c.events, fd.borrow(), writes, c.deadline)?
-        .Secure { stream } => wait(mut c.poll, mut c.events, stream.borrow_fd(), writes || stream.wants_write(), c.deadline)?
-        .Gone => fail .Closed
+        .Plain { fd } | .Secure { fd, .. } => wait(mut c.poll, mut c.events, fd.borrow(), writes, c.deadline)?
     }
     // The caller tries again and comes back here.
     if is_woken { c.was_woken = true }
 }
 
-/// What one try to read or write did.
-@derive(Copy)
-enum Step { Moved(u64), Blocked, Ended }
-
 /// One read or write of a socket without TLS.
-priv fn plain_step(got: Result<u64, std.sys.IoError>) -> Step fails { Error } {
+priv fn plain_step(got: Result<u64, std.sys.IoError>, writes: bool) -> openssl.Step fails { Error } {
     match got {
-        .Ok(n) => .Moved(n)
+        .Ok(n) => if n == 0 && !writes { .Ended } else { .Moved(n) }
         .Err(e) => {
-            if e.kind == .WouldBlock || e.is_interrupted() { return .Blocked }
+            if e.kind == .WouldBlock || e.is_interrupted() { return if writes { .WantsWrite } else { .WantsRead } }
             if e.kind == .BrokenPipe { fail .Closed }
             fail io_error(e)
         }
     }
 }
 
-/// Reads what has arrived, waiting for something. Returns false when the other side closed.
-priv fn Connection.receive(mut c: Connection) -> bool needs { Traffic } fails { Error } {
+/// Reads what has arrived, waiting for something. Returns `Moved`, `Ended`, or `CutOff` when a secure connection was lost
+/// without the goodbye that TLS has.
+priv fn Connection.receive(mut c: Connection) -> openssl.Step needs { Traffic } fails { Error } {
     if c.at > 0 && c.at == c.arrived.len() { c.arrived.clear(); c.at = 0 }
     if c.at > 65536 { c.arrived.consume(c.at); c.at = 0 }
     while true {
-        match c.try_to_read()? {
-            .Moved(n) => return n > 0
-            .Ended => return false
-            .Blocked => c.wait(false)?
+        let step = match c.transport {
+            .Plain { fd } => plain_step(try std.sys.Net.recv_upto(fd, mut c.arrived, 65536), false)?
+            .Secure { session, .. } => session.read(mut c.arrived)
         }
+        if step is .Moved(_) | .Ended | .CutOff { return step }
+        c.wait_for(step)?
     }
-    false
+    .Ended
 }
 
-priv fn Connection.try_to_read(mut c: Connection) -> Step needs { std.sys.Net } fails { Error } {
-    if c.transport is .Plain { fd } { return plain_step(try std.sys.Net.recv_upto(fd, mut c.arrived, 65536))? }
-    let transport = move c.transport
-    match move transport {
-        .Secure { stream: before } => {
-            let (stream, flow) = before.read(mut c.arrived)
-            c.transport = .Secure { stream }
-            step_of(flow)?
-        }
-        other => { c.transport = move other; .Ended }
+/// Waits for what a step wants, so that it can be tried again, or fails as it did.
+priv fn Connection.wait_for(mut c: Connection, step: openssl.Step) needs { std.sys.Poll, std.sys.Clock } fails { Error } {
+    match step {
+        .WantsRead => c.wait(false)?
+        .WantsWrite => c.wait(true)?
+        .Failed(failure) => fail tls_error(failure)
+        .Moved(_) => {}
+        .Ended | .CutOff => fail .Closed
     }
 }
 
-priv fn step_of(flow: tls.io.Flow) -> Step fails { Error } {
-    match flow {
-        .Moved { n } => .Moved(n)
-        .Blocked => .Blocked
-        .Ended => .Ended
-        .Failed { error } => if error is .Truncated { .. } { .Ended } else { fail tls_error(error) }
-    }
+priv fn Connection.receive_more(mut c: Connection) needs { Traffic } fails { Error } {
+    if !(c.receive()? is .Moved(_)) { fail .Closed }
 }
 
 /// The next line, without its end. The first `most` bytes must hold one.
@@ -246,7 +234,7 @@ pub fn Connection.read_line(mut c: Connection, most: u64) -> Vec<u8> needs { Tra
         }
         looked = c.arrived.len() - c.at
         if looked > most { fail .TooLong }
-        if !c.receive()? { fail .Closed }
+        c.receive_more()?
     }
     []
 }
@@ -259,11 +247,23 @@ pub fn Connection.read_arrived(mut c: Connection) -> Vec<u8> needs { Traffic } f
     read
 }
 
+/// Up to `most` bytes that have arrived, waiting for something. Nothing when the other side ended the connection; when a
+/// secure one was only cut off, so that more may be missing, it fails with `Closed`.
+pub fn Connection.read_some(mut c: Connection, most: u64) -> Vec<u8> needs { Traffic } fails { Error } {
+    if c.at == c.arrived.len() {
+        match c.receive()? { .Ended => return [], .CutOff => fail .Closed, _ => {} }
+    }
+    let end = c.at + std.num.min(most, c.arrived.len() - c.at)
+    let read = c.arrived.view_of()[c.at..end].to_vec()
+    c.at = end
+    read
+}
+
 /// The next `count` bytes.
 pub fn Connection.read_exactly(mut c: Connection, count: u64) -> Vec<u8> needs { Traffic } fails { Error } {
     let all = std.bytes.Bytes.new()
     while all.len() < count {
-        if c.at == c.arrived.len() && !c.receive()? { fail .Closed }
+        if c.at == c.arrived.len() { c.receive_more()? }
         let take = std.num.min(count - all.len(), c.arrived.len() - c.at)
         all.push_bytes(c.arrived.view_of()[c.at..(c.at + take)])
         c.at += take
@@ -273,7 +273,7 @@ pub fn Connection.read_exactly(mut c: Connection, count: u64) -> Vec<u8> needs {
 
 /// The next byte, left in place.
 pub fn Connection.peek(mut c: Connection) -> u8 needs { Traffic } fails { Error } {
-    if c.at == c.arrived.len() && !c.receive()? { fail .Closed }
+    if c.at == c.arrived.len() { c.receive_more()? }
     c.arrived.view_of()[c.at]
 }
 
@@ -290,114 +290,75 @@ pub fn Connection.skip(mut c: Connection) { c.at += 1 }
 
 pub fn Connection.write(mut c: Connection, bytes: [u8]) needs { Traffic } fails { Error } {
     let sent: u64 = 0
-    while sent < bytes.len() {
-        match c.try_to_write(bytes[sent..])? {
-            .Moved(n) => sent += n
-            .Blocked => c.wait(true)?
-            .Ended => fail .Closed
-        }
-    }
-    // With TLS, some of it may still have to leave.
-    while c.transport is .Secure { stream } && stream.wants_write() {
-        if c.try_to_flush()? { return }
-        c.wait(true)?
-    }
+    while sent < bytes.len() { sent += c.write_some(bytes[sent..])? }
 }
 
-/// Returns whether everything has left.
-priv fn Connection.try_to_flush(mut c: Connection) -> bool needs { std.sys.Net } fails { Error } {
-    let transport = move c.transport
-    match move transport {
-        .Secure { stream } => {
-            let flushed = stream.flush()
-            c.transport = .Secure { stream }
-            match flushed {
-                .Done => true
-                .Pending => false
-                .Failed { error } => fail tls_error(error)
-            }
+/// Sends the first of these bytes and returns how many. After `TimedOut`, call it again with the same bytes.
+pub fn Connection.write_some(mut c: Connection, bytes: [u8]) -> u64 needs { Traffic } fails { Error } {
+    while bytes.len() > 0 {
+        let step = match c.transport {
+            .Plain { fd } => plain_step(try std.sys.Net.send_vectored2(fd, bytes, []), true)?
+            .Secure { session, .. } => session.write(bytes)
         }
-        other => { c.transport = move other; true }
+        if step is .Moved(count) { return count }
+        c.wait_for(step)?
     }
+    0
 }
 
-priv fn Connection.try_to_write(mut c: Connection, bytes: [u8]) -> Step needs { std.sys.Net } fails { Error } {
-    if c.transport is .Plain { fd } { return plain_step(try std.sys.Net.send_vectored2(fd, bytes, []))? }
-    let transport = move c.transport
-    match move transport {
-        .Secure { stream: before } => {
-            let (stream, flow) = before.write(bytes[0..std.num.min(bytes.len(), 16384)])
-            c.transport = .Secure { stream }
-            step_of(flow)?
-        }
-        other => { c.transport = move other; .Ended }
-    }
+/// Makes the connection secure and checks that the server is `host`, by a certificate this computer trusts. When it fails, only `close` is left to call.
+pub fn Connection.secure(mut c: Connection, host: str) needs { Internet } fails { Error } {
+    let authorities = trusted_by_this_computer()?
+    defer authorities.free()
+    c.start_tls(host, authorities, "")?
+    c.shake_hands()?
 }
 
-/// Makes the connection secure and checks that the server is `host`. When it fails, the connection is closed.
-pub fn Connection.secure(mut c: Connection, host: str, trust: Trust) needs { Internet } fails { Error } {
-    let name = try { tls.ServerName.parse(host.lower())? } catch { _ => fail Error.Tls { what: "$host isn't a server's name" } }
-    let roots = trusted_roots(trust)?
+/// The first half of `secure`, without waiting, with authorities that were read before. `protocol` may name what is spoken
+/// inside, such as "http/1.1". `shake_hands` has to follow.
+pub fn Connection.start_tls(mut c: Connection, host: str, authorities: openssl.Trust, protocol: str) needs { openssl.Library } fails { Error } {
     // What the server sent before TLS starts must not count as sent inside it.
     c.arrived.clear()
     c.at = 0
-    let transport = move c.transport
-    match move transport {
-        .Plain { fd } => match move shake_hands(move fd, move name, move roots, mut c.poll, mut c.events, c.deadline) {
-            .Ok(stream) => c.transport = .Secure { stream }
-            .Err(e) => { c.transport = .Gone; fail e }
-        }
-        other => { c.transport = move other; fail Error.Tls { what: "secure already" } }
+    let session = match c.transport {
+        .Plain { fd } => authorities.open(fd.borrow(), host.lower(), protocol) ?? fail Error.Tls { what: "$host isn't a server's name" }
+        .Secure { .. } => fail Error.Tls { what: "secure already" }
+    }
+    let before = move c.transport
+    c.transport = match move before { .Plain { fd } | .Secure { fd, .. } => Transport.Secure { fd, session } }
+}
+
+/// The second half. After `TimedOut` it can go on.
+pub fn Connection.shake_hands(mut c: Connection) needs { Traffic } fails { Error } {
+    while c.transport is .Secure { session, .. } {
+        let step = session.shake_hands()
+        if step is .Moved(_) { return }
+        c.wait_for(step)?
     }
 }
 
-/// The TLS handshake. When it fails, the socket is closed.
-priv fn shake_hands(
-    move fd: std.os.Fd, move server_name: tls.ServerName, move roots: tls.TrustStore, mut poll: std.sys.Poller
-    mut events: Vec<std.sys.PollEvent>, deadline: u64
-) -> Result<tls.io.Stream, Error> needs { Internet } {
-    let seed: [u8; 32] = [0; 32]
-    defer std.mem.volatile_zero(mut seed)
-    let random = std.sys.Random.bytes(32) ?? []
-    if random.len() != 32 {
-        std.sys.Net.close_quiet(move fd)
-        return .Err(.Io { what: "no random numbers" })
-    }
-    let _ = std.slice.copy_bytes(mut seed, random)
-    let first = tls.io.Handshake.client_manual(tls.ClientConfig { server_name, roots }, move fd, seed, std.sys.Clock.wall())
-    loop (handshake: tls.io.Handshake = first) {
-        let step = try { handshake.advance()? } catch { e => return .Err(tls_error(e)) }
-        match move step {
-            .Open { stream } => return .Ok(stream)
-            .Waiting { hs } => {
-                let waited = try wait(mut poll, mut events, hs.borrow_fd(), hs.wants_write(), deadline)
-                if waited is .Err(e) { hs.close(); return .Err(e.clone()) }
-                continue(hs)
-            }
+/// The certificates to trust, for `start_tls`. Free them after the last use.
+pub fn trusted_by_this_computer() -> openssl.Trust needs { std.sys.TlsRoots, openssl.Library } fails { Error } {
+    let authorities = openssl.Trust.nobody()
+    errdefer authorities.free()
+    match try { std.sys.TlsRoots.system_roots()? } catch { e => fail io_error(e) } {
+        .Pem { bytes } => authorities.add_pem(bytes.view_of())
+        .Der { certs, ca_only, denied } => {
+            for certificate in certs { authorities.add(certificate, ca_only) }
+            for certificate in denied { authorities.refuse(certificate) }
         }
     }
+    authorities
 }
 
-priv fn trusted_roots(trust: Trust) -> tls.TrustStore needs { std.sys.TlsRoots } fails { Error } {
-    try {
-        if trust.also == "" { return tls.TrustStore.system()? }
-        tls.TrustStore.from_pem(trust.also)?
-    } catch { e => fail tls_error(e) }
-}
-
-fn tls_error(e: tls.Error) -> Error {
-    match e {
-        .Cert { fault, .. } => .BadCertificate { reason: match fault {
-            .UnknownIssuer => .UnknownIssuer
-            .NameMismatch => .WrongName
-            .Expired => .Expired
-            .NotYetValid => .NotYetValid
-            _ => .Broken
-        } }
-        // 70 is protocol_version. A server that knows only older versions may also say 40, handshake_failure.
-        .Alert { code, .. } => if code == 70 || code == 40 { .OldTls } else { .Tls { what: "$e" } }
-        .Protocol { rule, .. } => if rule == .VersionDowngrade { .OldTls } else { .Tls { what: "$e" } }
-        .Truncated { .. } => .Closed
-        .Io { fault } => io_error(fault)
+fn tls_error(failure: openssl.Failure) -> Error {
+    match failure.why {
+        .OldTls => .OldTls
+        .UnknownIssuer => .BadCertificate { reason: .UnknownIssuer }
+        .WrongName => .BadCertificate { reason: .WrongName }
+        .Expired => .BadCertificate { reason: .Expired }
+        .NotYetValid => .BadCertificate { reason: .NotYetValid }
+        .BadCertificate => .BadCertificate { reason: .Broken }
+        .Other => .Tls { what: failure.words.clone() }
     }
 }

@@ -17,6 +17,7 @@ Workspace {
         "mailmessage"
         "native"
         "onnx"
+        "openssl"
         "proofs"
         "proofs/desktop"
         "proofs/editor"
@@ -34,8 +35,12 @@ Workspace {
         "ui/render_plan"
         "ui/tokens"
         "unigram"
+        "web"
     ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
+        // `http` asks for Blood's own TLS, but Scritto's connections use the one of `openssl`.
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
     ]
 }

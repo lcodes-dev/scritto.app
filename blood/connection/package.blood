@@ -1,11 +1,8 @@
-/// One connection to a server, in the clear or with TLS 1.3, for IMAP and SMTP. It uses Blood's own TLS, which its
-/// makers call unaudited; Lorenzo decided on 26 December 2026 to use it as if it were ready.
+/// One connection to a server, in the clear or with TLS by OpenSSL, for IMAP, SMTP, calendars and the web. Certificates are
+/// checked against the authorities this computer trusts.
 Package {
     name: "connection"
-    caps: [.Fs, .Net, .Clock, .Random]
+    caps: [.Fs, .Net, .Clock]
     test_caps: [.Process, .Stdio, .Env, .Scheduler]
-    deps: [
-        Dep { name: "tls", source: .Blood, caps: [.Fs] }
-        Dep { name: "tls.io", source: .Blood, caps: [.Fs, .Net] }
-    ]
+    deps: [Dep { name: "openssl", allow_ffi: true }]
 }

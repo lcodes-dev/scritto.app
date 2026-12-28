@@ -1,0 +1,115 @@
+/// Which certificate authorities to trust, and one secure connection over a socket that is open already. The socket stays
+/// the caller's: it waits until the socket is ready and closes it.
+///
+/// The functions need the C code: `needs { openssl.Library }`. A program or test provides it.
+namespace openssl
+
+/// The C functions of tls.c.
+pub shareable extern service Library {
+    fn trust_new() -> u64 = "scritto_tls_trust_new"
+    fn trust_pem(trust: u64, pem: [u8]) = "scritto_tls_trust_pem"
+    fn trust_certificate(trust: u64, der: [u8], only_authorities: i32) = "scritto_tls_trust_certificate"
+    fn trust_refuse(trust: u64, der: [u8]) = "scritto_tls_trust_refuse"
+    fn trust_free(trust: u64) = "scritto_tls_trust_free"
+    fn open(trust: u64, socket: i32, host: [u8], protocol: [u8]) -> u64 = "scritto_tls_open"
+    fn shake_hands(session: u64) -> i32 = "scritto_tls_shake_hands"
+    fn read(session: u64, mut to: [u8]) -> i64 = "scritto_tls_read"
+    fn write(session: u64, from: [u8]) -> i64 = "scritto_tls_write"
+    fn say_goodbye(session: u64) = "scritto_tls_say_goodbye"
+    fn why(session: u64, mut words: [u8], mut length: u64) -> i32 = "scritto_tls_why"
+    fn free(session: u64) = "scritto_tls_free"
+}
+
+/// The authorities whose certificates count, and the certificates that never do. Connections keep what they need of it.
+@derive(Copy)
+pub struct Trust { priv handle: u64 }
+
+pub fn Trust.nobody() -> Trust needs { Library } {
+    let trust = Trust { handle: Library.trust_new() }
+    assert trust.handle != 0
+    trust
+}
+
+/// No copy may be used after this.
+pub fn Trust.free(t: Trust) needs { Library } { Library.trust_free(t.handle) }
+
+/// Trusts every certificate of a PEM file.
+pub fn Trust.add_pem(t: Trust, pem: [u8]) needs { Library } { Library.trust_pem(t.handle, pem) }
+
+/// Trusts one certificate in DER. With `only_authorities`, it is left out unless it can issue others and issued itself.
+pub fn Trust.add(t: Trust, der: [u8], only_authorities: bool) needs { Library } { Library.trust_certificate(t.handle, der, if only_authorities { 1 } else { 0 }) }
+
+/// Never trusts this certificate, in DER, wherever it is in a server's chain.
+pub fn Trust.refuse(t: Trust, der: [u8]) needs { Library } { Library.trust_refuse(t.handle, der) }
+
+/// A secure connection. Copies are the same one, for one task at a time.
+@derive(Copy)
+pub struct Session { priv handle: u64 }
+
+/// What one call did.
+@derive(Eq, Show)
+pub enum Step {
+    /// This many bytes, or the handshake is done.
+    Moved(u64)
+    /// Try again when the socket can be read, or written.
+    WantsRead
+    WantsWrite
+    /// The other side said that nothing follows.
+    Ended
+    /// The connection was lost without that.
+    CutOff
+    Failed(Failure)
+}
+
+/// `words` are OpenSSL's, for the log.
+@derive(Eq, Show)
+pub struct Failure { pub why: Why, pub words: str }
+
+/// In the order of tls.c.
+@derive(Copy, Eq, Show)
+pub enum Why { Other, OldTls, UnknownIssuer, WrongName, Expired, NotYetValid, BadCertificate }
+
+const WHYS: [Why; 7] = [.Other, .OldTls, .UnknownIssuer, .WrongName, .Expired, .NotYetValid, .BadCertificate]
+
+/// The client's side over a socket that doesn't block. The certificate must be for `host`, a name or an IP address. `protocol`
+/// names what is spoken inside, such as "http/1.1"; "" doesn't. None when `host` can't be a server's name.
+pub fn Trust.open(t: Trust, socket: std.os.BorrowedFd, host: str, protocol: str) -> Option<Session> needs { Library } {
+    let handle = Library.open(t.handle, socket.raw_fd(), std.bytes.of_str(host), std.bytes.of_str(protocol))
+    if handle == 0 { .None } else { .Some(Session { handle }) }
+}
+
+pub fn Session.shake_hands(s: Session) -> Step needs { Library } { s.step(Library.shake_hands(s.handle).to_i64()) }
+
+/// Adds what has arrived, at most one TLS record of 16 KiB.
+pub fn Session.read(s: Session, mut to: std.bytes.Bytes) -> Step needs { Library } {
+    let room: Vec<u8> = Vec.filled(16384, 0u8)
+    let step = s.step(Library.read(s.handle, mut room))
+    if step is .Moved(count) { to.push_bytes(room.view_of()[0..count]) }
+    step
+}
+
+/// Sends the first bytes. When it wants something first, call it again with the same bytes.
+pub fn Session.write(s: Session, from: [u8]) -> Step needs { Library } { s.step(Library.write(s.handle, from)) }
+
+/// Says goodbye and forgets the keys. No copy may be used after this.
+pub fn Session.end(s: Session) needs { Library } {
+    Library.say_goodbye(s.handle)
+    Library.free(s.handle)
+}
+
+/// Reads the numbers of tls.c.
+priv fn Session.step(s: Session, answer: i64) -> Step needs { Library } {
+    if answer >= 0 { return .Moved(answer.to_u64()) }
+    match answer {
+        -1 => .WantsRead
+        -2 => .WantsWrite
+        -3 => .Ended
+        -4 => .CutOff
+        _ => {
+            let room: Vec<u8> = Vec.filled(200, 0u8)
+            let length: u64 = 0
+            let why = Library.why(s.handle, mut room, mut length)
+            .Failed(Failure { why: WHYS[why.to_u64()], words: std.text.from_utf8_lossy(room.view_of()[0..length]) })
+        }
+    }
+}
