@@ -194,7 +194,7 @@ export default [
     ['openssl/tls.blood', 'fn Trust.open(', 'Where Blood hands over to OpenSSL.'],
     ['web/client.blood', 'layer Client(', 'The same connections, for websites and services.'],
   ],
-  limits: ['Tried on Linux against test servers on the same machine. The Mac, and real providers, are still to try.', 'The layer between Blood and OpenSSL is new, and nobody independent has checked it.'],
+  limits: ['Tried on Linux and the Mac, and Gmail, Outlook and iCloud answered. Signing in and syncing over OpenSSL are still to try.', 'The layer between Blood and OpenSSL is new, and nobody independent has checked it.'],
 },
 {
   id: 'desktop', title: 'Fitting into the desktop', name: 'Desktop',

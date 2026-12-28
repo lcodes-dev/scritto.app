@@ -91,11 +91,12 @@ fixes until April 2030. Every OpenSSL security fix needs a new Scritto.
   HTTPS: it gives Blood's `http` another TLS. Blood has an OpenSSL package on its `dev` branch, but only for Linux and TLS 1.3.
 - OpenSSL checks the certificates. The computer's own list says whom to trust, and on the Mac also whom to refuse.
 - TLS 1.2 works as well as 1.3, but only with forward secrecy. On 26 December about 30 mail providers were tried: all accept
-  1.3 except Mail.ru, Rackspace Email and sending through OVH (`ssl0.ovh.net`, port 465), which stop at 1.2. They should
-  work now, but this wasn't tried with them.
+  1.3 except Mail.ru, Rackspace Email and sending through OVH (`ssl0.ovh.net`, port 465), which stop at 1.2. Those
+  three answer now too.
 - A mail server on the same computer, such as Proton Mail Bridge, is reached without TLS.
 - `scritto-mcp` only talks to the Scritto on the same computer, over plain HTTP, so it has no OpenSSL.
-- `proofs/mail/run.sh` tries it with good and bad servers. Still to try on the Mac: the build, the Keychain's list, and real providers.
+- `proofs/mail/run.sh` tries it with good and bad servers. On 28 December this and the build passed on Linux and the Mac, where real
+  providers answered and the bad certificates of badssl.com were refused, by the Keychain's list. Still to try: signing in and syncing.
 - **The password file and licence check** use OpenSSL's AES-256-GCM and Ed25519. The formats are those of Blood's `std.crypto`, which the
   first versions used: on 28 December a version from before and one from after read each other's password files. Only SHA-256, for the
   computer's name, the browser sign-in and the downloaded model, still comes from `std.crypto`.
