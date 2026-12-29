@@ -20,7 +20,8 @@
 #build h2{--size:clamp(56px,10.3vw,148px)}
 #build .cols{display:grid;grid-template-columns:400px minmax(0,1fr);gap:40px 60px;margin-top:44px;align-items:start}
 .commands{padding:24px 32px 12px;background:var(--term);color:var(--term-ink);border-radius:var(--card-radius);overflow-x:auto}
-.commands .head{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;font-weight:700}
+.commands .head{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding-bottom:18px;font-weight:700}
+.commands .head>span{margin-right:auto}
 .commands .copy{font-weight:400}
 .commands li{padding:15px 0 17px;border-top:1px solid color-mix(in srgb,currentColor 22%,transparent)}
 .commands li:first-child{border-top:3px solid var(--prompt)}
@@ -48,6 +49,7 @@
 @media (max-width:640px){
   .os{padding-left:24px}
   .cmd{margin-right:24px}
+  .commands .head>span{width:100%}
   .commands{padding:20px 20px 8px}
   .commands code{font-size:14px}
   .sidebars{display:flex;gap:12px;overflow-x:auto}
