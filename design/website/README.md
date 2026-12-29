@@ -1,6 +1,7 @@
 # The scritto.app website, redesigned
 
-All the pages are built in `server/`. The board is in Paraframe,
+All the pages are built in `server/`. **On 29 December 2026 the text of the public pages was rewritten on the board, and the
+built pages still have the old text.** They follow once the new text is approved. The board is in Paraframe,
 [scritto - website](https://paraframe.app/boards/01maym1yfc0j5tt8p4v8jgkypf). The pictures here are its frames.
 
 The app shown in the pages is the real one, drawn from the demos in each theme. For the home page, copies of
@@ -11,7 +12,7 @@ the demos got a Jira issue and a to-do made from the email's own question.
 | Picture | Page |
 |---|---|
 | `home.jpg` | Home, in Blood. After the app it follows one email to its to-do and its note, then shows GitHub, Linear and Jira |
-| `home-before-launch.jpg` | The temporary home page while `COMING_SOON=true`: open source first, prices marked "Coming soon". Taken from the built site |
+| `home-before-launch.jpg` | The temporary home page while `COMING_SOON=true`: open source first, prices marked "Coming soon" |
 | `theme-menu.jpg` | The theme switcher of the top bar, open |
 | `features.jpg`, `pricing.jpg`, `download.jpg`, `support.jpg`, `sign-in.jpg` | Public pages |
 | `thank-you.jpg` | After paying, with the key |
@@ -29,7 +30,15 @@ page while a payment is pending.
 The sign-in and thank-you pages show the app's own licence page, `server/public/shots/<theme>/licence.webp`. The pictures here
 show a welcome page with a field for the key, which the app doesn't have.
 
-`board.jpg` shows all of them together, except the temporary home page.
+`board.jpg` shows all of them together.
+
+## How the text is written
+
+- Say what the app does, in the words you'd use to explain it to someone. No slogans, riddles or jokes.
+- Headings name the thing: "Pricing", "Frequently asked questions", "Search works offline".
+- You write the notes of a meeting. The app only opens a note with the agenda in it, and records nothing.
+- The footer doesn't say which theme you're reading in.
+- Fastmail and Proton Mail aren't named.
 
 ## Themes
 
