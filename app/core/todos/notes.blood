@@ -221,14 +221,14 @@ struct LineTick { line: u64, is_done: bool }
 /// Adds the to-do lines of a node to `lines`, in the order they come, and returns the node with the boxes of the lines in
 /// `ticks` set.
 priv fn ticked_as_todos(node: std.json.Value, ticks: [LineTick], mut lines: Vec<TodoLine>) -> std.json.Value {
-    let kind = text_at(node, "type")
+    let kind = json_at(node, "type").as_str() ?? ""
     if kind == "paragraph" || kind == "heading" {
         let text = mailmessage.trimmed(text_of_node(node))
         let mark = "todo:"
         if text.len() > mark.len() && text.lower().starts_with(mark) { lines.push(TodoLine { title: mailmessage.trimmed(text[mark.len()..]), is_ticked: .None }) }
         return node.clone()
     }
-    let children = children_of(node)
+    let children = json_list(node, "content")
     let changed = node.clone()
     if kind == "taskItem" && !children.is_empty() {
         let title = mailmessage.trimmed(text_of_node(children[0]))
@@ -252,25 +252,17 @@ priv fn read_document(text: str) -> std.json.Value fails { Problem } {
     try { std.json.decode<std.json.Value>(text)? } catch { std.json.Bad { .. } => fail Problem { text: "This note can't be read." } }
 }
 
-priv fn children_of(node: std.json.Value) -> Vec<std.json.Value> {
-    let children: Vec<std.json.Value> = []
-    if node.get_view("content") is .Some(content) { while content.at_view(children.len()) is .Some(child) { children.push(child.to_owned()) } }
-    children
-}
-
-priv fn text_at(node: std.json.Value, name: str) -> str { match node.get_view(name) { .Some(value) => value.as_str() ?? "", .None => "" } }
-
 priv fn text_of_node(node: std.json.Value) -> str {
-    match text_at(node, "type") {
-        "text" => return text_at(node, "text")
+    match json_at(node, "type").as_str() ?? "" {
+        "text" => return json_at(node, "text").as_str() ?? ""
         "hardBreak" => return " "
         _ => ()
     }
-    std.text.join([text_of_node(child) for child in children_of(node)], "")
+    std.text.join([text_of_node(child) for child in json_list(node, "content")], "")
 }
 
 /// Adds the text of every paragraph, heading and item, one per line.
 priv fn add_lines_of_text(node: std.json.Value, mut lines: Vec<str>) {
-    if text_at(node, "type") is "paragraph" | "heading" | "codeBlock" { lines.push(text_of_node(node)); return }
-    for child in children_of(node) { add_lines_of_text(child, mut lines) }
+    if (json_at(node, "type").as_str() ?? "") is "paragraph" | "heading" | "codeBlock" { lines.push(text_of_node(node)); return }
+    for child in json_list(node, "content") { add_lines_of_text(child, mut lines) }
 }

@@ -34,11 +34,11 @@ pub struct SidebarAccount {
     pub unread_conversations_in_inbox: i64
 }
 
-pub fn read_sidebar_screen(db: native.Database, now: Now) -> SidebarScreen needs { native.Sqlite, std.sys.Fs, News } fails { native.SqlError } {
-    let today = read_today_screen(db, now)?
+pub fn read_sidebar_screen(db: native.Database, now: Now) -> SidebarScreen needs { native.Sqlite, News } fails { native.SqlError } {
+    let things = read_things_needing_you(db, now)?
     let screen = SidebarScreen {
-        things_needing_you: today.things_that_need_you()
-        todos_due_by_today: today.todos_and_reminders.len()
+        things_needing_you: things.count()
+        todos_due_by_today: things.todos_and_reminders.len()
         open_todos: db.int("SELECT count(*) FROM todos WHERE done_at IS NULL AND deleted_at IS NULL", [])?
         conversations_in_later: db.int("SELECT count(*) FROM conversations WHERE is_in_inbox = 1 AND shown_at > ?1 AND later_until > ?1", [.Int(now.unix)])?
     }

@@ -189,18 +189,51 @@ pub struct TodayRow {
     pub sender_logo: Option<str>
 }
 
-pub fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+struct ThingsNeedingYou {
+    not_sent: Vec<NotSentEmail>
+    signed_out: Vec<SignedOutConnection>
+    needs_you: Vec<TodaySection>
+    no_reply_yet: Vec<NoReplyYet>
+    new_senders: Vec<NewSender>
+    todos_and_reminders: Vec<PlanRow>
+}
+
+fn ThingsNeedingYou.count(things: ThingsNeedingYou) -> u64 {
+    let count = things.not_sent.len() + things.signed_out.len() + things.no_reply_yet.len() + things.new_senders.len() + things.todos_and_reminders.len()
+    for section in things.needs_you { count += section.rows.len() }
+    count
+}
+
+fn read_things_needing_you(db: native.Database, now: Now) -> ThingsNeedingYou needs { native.Sqlite } fails { native.SqlError } {
     let new_senders = read_new_senders(db, now)?
-    let screen = TodayScreen {
-        greeting: read_greeting(db, now)?
-        date_title: now.long_date_label()
-        summary: ""
+    ThingsNeedingYou {
         not_sent: read_not_sent_emails(db, now)?
         signed_out: read_signed_out_connections(db)?
         needs_you: read_mail_that_needs_you(db, [s.conversation_id.clone() for s in new_senders], now)?
         no_reply_yet: read_no_reply_yet(db, now.unix, now)?
         new_senders
         todos_and_reminders: read_todos_and_reminders(db, now)?
+    }
+}
+
+pub fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { native.Sqlite, std.sys.Fs } fails { native.SqlError } {
+    let things = read_things_needing_you(db, now)?
+    let count = things.count()
+    let ThingsNeedingYou { not_sent, signed_out, needs_you, no_reply_yet, new_senders, todos_and_reminders } = move things
+    let screen = TodayScreen {
+        greeting: read_greeting(db, now)?
+        date_title: now.long_date_label()
+        summary: match count {
+            0 => "Nothing needs you right now"
+            1 => "1 thing needs you"
+            count => "$count things need you"
+        }
+        not_sent
+        signed_out
+        needs_you
+        no_reply_yet
+        new_senders
+        todos_and_reminders
         coming_up: read_coming_up(db, now, 8)?
         coming_days: read_coming_days(db, now)?
         without_a_date: read_todos_without_a_date(db, now)?
@@ -209,18 +242,7 @@ pub fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { n
         in_an_hour: now.unix + 3600
         in_an_hour_label: now.later_label(now.unix + 3600)
     }
-    screen.summary = match screen.things_that_need_you() {
-        0 => "Nothing needs you right now"
-        1 => "1 thing needs you"
-        count => "$count things need you"
-    }
     screen
-}
-
-fn TodayScreen.things_that_need_you(screen: TodayScreen) -> u64 {
-    let count = screen.not_sent.len() + screen.signed_out.len() + screen.no_reply_yet.len() + screen.new_senders.len() + screen.todos_and_reminders.len()
-    for section in screen.needs_you { count += section.rows.len() }
-    count
 }
 
 const WRITTEN_BY_ME: str = "IN (SELECT lower(email_address) FROM sender_addresses)"
