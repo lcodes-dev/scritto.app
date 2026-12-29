@@ -10,6 +10,15 @@ pub struct MailSettings {
     pub smtp_port: i64 = 0
     /// The user name, when it is not the email address.
     pub sign_in_name: str = ""
+    /// The servers are in Scritto's or Thunderbird's list of providers.
+    is_listed: bool = false
+}
+
+/// Whether the person should see the servers before their password goes there. Someone who controls the network can answer
+/// the questions about the domain with a server of their own, but not with one under it, which needs the domain's certificate.
+pub fn MailSettings.are_unfamiliar(settings: MailSettings, email_address: str) -> bool {
+    let own = main_domain(domain_of(mailmessage.trimmed(email_address)))
+    !settings.is_listed && [settings.imap_host.clone(), settings.smtp_host.clone()].any { host => main_domain(host.lower()) != own }
 }
 
 priv fn MailSettings.when_complete(settings: MailSettings) -> Option<MailSettings> {
@@ -32,7 +41,7 @@ priv fn known_mail_settings(domain: str) -> Option<MailSettings> {
         "libero.it" => ("imapmail.libero.it", "smtp.libero.it", 465)
         _ => return .None
     }
-    .Some(MailSettings { imap_host, imap_port: 993, smtp_host, smtp_port })
+    .Some(MailSettings { imap_host, imap_port: 993, smtp_host, smtp_port, is_listed: true })
 }
 
 pub bundle SettingsSearch = { connection.Internet, DomainRecords, http.Client, std.tasks.Tasks }
@@ -84,7 +93,8 @@ priv fn autoconfig_at(address: str, email_address: str) -> Option<MailSettings> 
 }
 
 priv fn thunderbird_settings(domain: str, email_address: str) -> Option<MailSettings> needs { http.Client } {
-    autoconfig_at("https://autoconfig.thunderbird.net/v1.1/$domain", email_address)
+    let listed = autoconfig_at("https://autoconfig.thunderbird.net/v1.1/$domain", email_address) ?? return .None
+    .Some(MailSettings { is_listed: true, ..listed })
 }
 
 /// The _imaps, _imap, _submissions and _submission records of RFC 6186.

@@ -126,6 +126,12 @@
     "setting": "notifications"
    },
    {
+    "detail": "They come from the websites of senders you let in, which see your IP address",
+    "isOn": true,
+    "name": "Show senders' logos",
+    "setting": "sender_logos"
+   },
+   {
     "detail": "Allow or block first-time senders before they reach the inbox",
     "isOn": true,
     "name": "Hold mail from new senders for review",

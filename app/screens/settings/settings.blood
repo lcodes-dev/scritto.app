@@ -229,6 +229,7 @@ fn settings(mut v: ui.View<Msg>, s: State) {
         labelled_card(mut v, look, FrameTitle { title: "Mail" }, "mail", CARD_RADIUS) { mut v =>
             switch_row(mut v, c, p.switch_named("notifications"), true)
             notification_test_row(mut v, look, p.notification_test)
+            switch_row(mut v, c, p.switch_named("sender_logos"), false)
             page_row(mut v, look, "Rules", "", core.counted(p.screen.rule_count, "rule"), .Rules)
         }
         labelled_card(mut v, look, FrameTitle { title: "New senders" }, "new senders", CARD_RADIUS) { mut v =>

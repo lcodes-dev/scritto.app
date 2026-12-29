@@ -27,7 +27,7 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
             .Some(servers) => {
                 let typed_name = s.form.fields[1].value.clone()
                 for (i, text) in [(1u64, if typed_name == "" { servers.sign_in_name.clone() } else { typed_name }), (2, servers.imap_host.clone()), (3, "${servers.imap_port}"), (4, servers.smtp_host.clone()), (5, "${servers.smtp_port}")] { s.form.fields[i].set(text) }
-                s.new_account.working = "Signing in to ${servers.imap_host} and ${servers.smtp_host}…"
+                if servers.are_unfamiliar(s.form.fields[0].value) { s.new_account.ask_about_servers() } else { s.new_account.working = "Signing in to ${servers.imap_host} and ${servers.smtp_host}…" }
             }
             .None => {
                 s.new_account.working = ""

@@ -92,6 +92,12 @@ test "each verified sender's logo is looked up once" {
             let raw = std.bytes.of_str("From: $from\r\nAuthentication-Results: $results\r\nSubject: Hi\r\n\r\nHello\r\n")
             let _ = save_new_message(mail.db, mail.vault(), NewMessage { account: "account", mailbox: "inbox", raw }, Zone.utc())?
         }
+        // Nobody asks the website of someone new, or any while logos are off.
+        assert !look_up_new_logos(mail.db)?
+        decide_about_sender(mail.db, "anna@example.com", "allowed")?
+        save_setting(mail.db, LOGOS_SETTING, "off")?
+        assert !look_up_new_logos(mail.db)?
+        save_setting(mail.db, LOGOS_SETTING, "on")?
         let seen = News.latest(.Changes)
         assert look_up_new_logos(mail.db)?
         assert News.latest(.Changes) == seen + 1
@@ -191,7 +197,7 @@ test "the domains of a mail server start with the shortest" {
 
 fn found(address: str) -> str needs { SettingsSearch } {
     let settings = find_mail_settings(address) ?? { return "nothing" }
-    "${settings.imap_host}:${settings.imap_port} ${settings.smtp_host}:${settings.smtp_port}"
+    "${settings.imap_host}:${settings.imap_port} ${settings.smtp_host}:${settings.smtp_port}${if settings.are_unfamiliar(address) { "?" } else { "" }}"
 }
 
 test "settings come from known providers, the domain's file, its records or its provider" {
@@ -202,6 +208,8 @@ test "settings come from known providers, the domain's file, its records or its 
     let records: Vec<(str, DomainRecord)> = [
         ("_imaps._tcp.records.invalid", DomainRecord { value: "imap.records.invalid", port: 993 })
         ("_submission._tcp.records.invalid", DomainRecord { value: "smtp.records.invalid", port: 587 })
+        ("_imaps._tcp.elsewhere.invalid", DomainRecord { value: "imap.other.invalid", port: 993 })
+        ("_submissions._tcp.elsewhere.invalid", DomainRecord { value: "smtp.elsewhere.invalid", port: 465 })
         ("hosted.invalid", DomainRecord { value: "mailserver.purelymail.com", preference: 10 })
     ]
     provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, MadeUpDomains(records.clone()), http.Client.Stub(web) } {
@@ -211,6 +219,8 @@ test "settings come from known providers, the domain's file, its records or its 
     }
     provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, MadeUpDomains(records), http.Client.Stub(.empty()) } {
         assert found("anna@records.invalid") == "imap.records.invalid:993 smtp.records.invalid:587"
+        // A server that isn't the domain's own is shown before the password goes to it.
+        assert found("anna@elsewhere.invalid") == "imap.other.invalid:993 smtp.elsewhere.invalid:465?"
         assert found("anna@hosted.invalid") == "imap.purelymail.com:993 smtp.purelymail.com:465"
         assert found("anna@nowhere.invalid") == "nothing"
     }

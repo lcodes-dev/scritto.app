@@ -199,7 +199,8 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
 
 fn downloads_folder() -> str needs { core.InstalledPrograms } { "${core.InstalledPrograms.variable("HOME")}/Downloads" }
 
-/// Finds the servers first when they weren't typed, and shows them. Then checks the password with them.
+/// Finds the servers first when they weren't typed, and shows them. Then checks the password with them, but waits for the
+/// person to go on when they are unfamiliar.
 fn Office.add_account(o: Office, profile: core.Profile, account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool) needs { Outside, http.Call }
     fails { native.SqlError, core.Problem, core.MailServerProblems }
 {
@@ -208,6 +209,7 @@ fn Office.add_account(o: Office, profile: core.Profile, account: core.NewPasswor
         let found = core.find_mail_settings(new.email_address)
         o.answer(.FoundServers(found.clone()))
         let .Some(servers) = found else { return }
+        if servers.are_unfamiliar(new.email_address) { return }
         new = core.NewPasswordAccount {
             imap_host: servers.imap_host.clone(), imap_port: servers.imap_port, smtp_host: servers.smtp_host.clone(), smtp_port: servers.smtp_port
             sign_in_name: if new.sign_in_name == "" { servers.sign_in_name.clone() } else { new.sign_in_name.clone() }, ..new

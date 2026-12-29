@@ -1,9 +1,14 @@
 /// The logos that brands publish for their emails (BIMI). From go/core/brand_logos.go.
 namespace core
 
+/// The person's switch for logos. Off, the ones already here don't show either.
+const LOGOS_SETTING: str = "sender_logos"
+/// An SQL condition: the switch isn't off.
+const LOGOS_ARE_ON: str = "NOT EXISTS (SELECT 1 FROM settings WHERE name = '$LOGOS_SETTING' AND value = 'off')"
+
 /// The logo of the sender's domain as a list shows it, for a row called newest: only for an email that passed DMARC.
 const LOGO_OF_VERIFIED_SENDER: str = "(SELECT logo_data_address FROM brand_logos
-      WHERE newest.sender_is_verified AND brand_logos.domain = substr(newest.sender_address, instr(newest.sender_address, '@') + 1))"
+      WHERE $LOGOS_ARE_ON AND newest.sender_is_verified AND brand_logos.domain = substr(newest.sender_address, instr(newest.sender_address, '@') + 1))"
 
 const LARGEST_LOGO: u64 = 32 * 1024
 const LARGEST_ICON: u64 = 96 * 1024
@@ -25,7 +30,8 @@ const PERSONAL_MAIL_DOMAINS: [str; 26] = [
 
 pub bundle LogoSearch = { PublicWeb, DomainRecords }
 
-/// Looks up the logos of verified senders, each domain once, until the task is cancelled.
+/// Looks up the logos of the verified senders that the person let in, each domain once, until the task is cancelled. Someone
+/// new can't make Scritto visit their website.
 fn keep_looking_up_logos(db: native.Database) needs { LogoSearch, native.Sqlite, News, std.tasks.Tasks } {
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.Changes)
@@ -39,8 +45,10 @@ fn keep_looking_up_logos(db: native.Database) needs { LogoSearch, native.Sqlite,
 
 /// One batch. Returns false when every domain was looked up.
 fn look_up_new_logos(db: native.Database) -> bool needs { LogoSearch, native.Sqlite, News, std.tasks.Tasks } fails { native.SqlError } {
+    if !is_setting_on(db, LOGOS_SETTING)? { return false }
     let domains = db.texts("SELECT DISTINCT lower(substr(sender_address, instr(sender_address, '@') + 1)) AS domain FROM messages
          WHERE sender_is_verified AND mailbox NOT IN ('sent', 'trash', 'spam') AND domain NOT IN (SELECT domain FROM brand_logos)
+           AND (lower(sender_address) IN (SELECT email_address FROM people_i_wrote_to) OR lower(sender_address) IN (SELECT sender_or_domain FROM sender_decisions WHERE decision = 'allowed'))
          LIMIT ?1", [.Int(DOMAINS_IN_A_BATCH)])?
     for domain in domains { save_brand_logo(db, domain, .None)? }
     let logos = std.tasks.for_n_bounded(domains.len(), DOMAINS_AT_ONCE) { i => look_up_brand_logo(domains[i]) }

@@ -192,15 +192,14 @@ pub fn read_message(db: native.Database, vault: str, id: str, now: Now) -> Optio
 priv fn StoredMessage.opened(m: StoredMessage, db: native.Database, vault: str, now: Now) -> ShownMessage needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem } {
     let email = read_saved_email(vault, m.file)?
     let known = db.rows("SELECT EXISTS (SELECT 1 FROM senders_with_images_allowed WHERE sender_address = ?1), (SELECT bundle FROM message_sorting WHERE message_id = ?2),
-             EXISTS (SELECT 1 FROM unsubscribed_senders WHERE sender_address = lower(?1)), (SELECT logo_data_address FROM brand_logos WHERE domain = ?3)",
+             EXISTS (SELECT 1 FROM unsubscribed_senders WHERE sender_address = lower(?1)), (SELECT logo_data_address FROM brand_logos WHERE domain = ?3 AND $LOGOS_ARE_ON)",
         [.Text(m.sender_address.clone()), .Text(m.id.clone()), .Text(domain_of(m.sender_address))])?
     let is_unsubscribed = known[0].bool(2)
     ShownMessage {
         message_id: m.id.clone(), sender_name: m.sender_name.clone(), sender_address: m.sender_address.clone(), recipients: m.recipients.clone()
         date_label: now.full_time_label(m.received_at)
         has_remote_images: m.has_remote_images
-        // A sender whose domain vouched for the email shows its pictures without asking.
-        always_load_images_from_sender: known[0].bool(0) || email.sender_passed_dmarc
+        always_load_images_from_sender: known[0].bool(0)
         phishing_hints: phishing_hints(SenderToCheck {
             display_name: email.sender_name.clone(), address: m.sender_address.clone(), reply_to: email.reply_to.clone()
             authentication_results: email.authentication_results.clone(), is_known: is_trusted_sender(db, m.sender_address)?

@@ -25,12 +25,21 @@ pub struct NewAccount {
     pub provider: str = ""
     pub adds_calendar: bool = true
     pub shows_servers: bool = false
+    /// Whether the servers that show were found but aren't familiar, so that the person has to check them.
+    pub asks_about_servers: bool = false
     /// What Scritto is doing now: "Looking up the settings for example.com…".
     pub working: str = ""
     /// Whether signing in to both servers was tried, and what went wrong with each.
     pub has_checked: bool = false
     pub imap_problem: str = ""
     pub smtp_problem: str = ""
+}
+
+/// Waits for the person to check the servers that were found. Pressing the button again signs in to them.
+pub fn NewAccount.ask_about_servers(mut a: NewAccount) {
+    a.working = ""
+    a.shows_servers = true
+    a.asks_about_servers = true
 }
 
 pub enum AccountMsg { Choose(str), ToggleCalendar, ShowServers, SetPort(u8, str), Add, ImportFromThunderbird }
@@ -47,7 +56,10 @@ fn NewAccount.on(mut a: NewAccount, move msg: AccountMsg, mut form: Form) {
         .ToggleCalendar => a.adds_calendar = !a.adds_calendar
         .ShowServers => a.shows_servers = true
         .SetPort(field, port) => form.fields[field.to_u64()].set(port)
-        .Add => form.problem = if a.provider == "imap" { a.missing(form) } else { "" }
+        .Add => {
+            a.asks_about_servers = false
+            form.problem = if a.provider == "imap" { a.missing(form) } else { "" }
+        }
         _ => {}
     }
 }
@@ -162,6 +174,7 @@ fn other_account(mut v: ui.View<Msg>, s: State) {
         section_label(mut v, look, "Other mail account")
         form_field(mut v, s, "address", "Email address", "you@example.com", .Some(ADDRESS_FIELD), add.clone())
         form_field(mut v, s, "password", "Password", "", .None, add.clone())
+        if account.asks_about_servers { servers_to_check(mut v, s) }
         if account.shows_servers {
             form_field(mut v, s, "user name", "User name", "The email address, unless your provider says otherwise", .Some(USER_NAME_FIELD), add.clone())
             mail_server(mut v, s, MailServer { title: "Incoming mail (IMAP)", host_hint: "imap.example.com", first_field: 2, tls_port: "993", start_tls_port: "143", problem: account.imap_problem.clone() })
@@ -176,6 +189,16 @@ fn other_account(mut v: ui.View<Msg>, s: State) {
             push_apart(mut v, "between")
             account_answers(mut v, look, if account.working != "" { "Checking…" } else if account.shows_servers { "Check and add" } else { "Continue" })
         }
+    }
+}
+
+/// Says why the servers show, before the password goes to them.
+fn servers_to_check(mut v: ui.View<Msg>, s: State) {
+    let c = s.look.colors
+    let style = bordered(mut v, c.card, c.border, c.corner(RADIUS))
+    v.row("servers to check", ui.Box { gap: 10.0, pad: ui.Insets.xy(13.0, 9.0), style }) { mut v =>
+        icon(mut v, s.look, "icon", "warning", 15.0, c.muted_foreground)
+        paragraph(mut v, "text", "Scritto found these servers for your address, but doesn't know them. Your password hasn't been sent. Go on only if they belong to your mail provider.", Ink { size: 13.0, color: c.foreground })
     }
 }
 

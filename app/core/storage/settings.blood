@@ -10,8 +10,9 @@ struct SettingInfo {
     is_on_at_first: bool
 }
 
-const SETTINGS: [SettingInfo; 9] = [
+const SETTINGS: [SettingInfo; 10] = [
     SettingInfo { name: "notifications", title: "Notifications", detail: "New mail in your inbox, reminders, to-dos and events that are due", is_on_at_first: true }
+    SettingInfo { name: LOGOS_SETTING, title: "Show senders' logos", detail: "They come from the websites of senders you let in, which see your IP address", is_on_at_first: true }
     SettingInfo { name: "hold_new_senders", title: "Hold mail from new senders for review", detail: "Allow or block first-time senders before they reach the inbox", is_on_at_first: true }
     SettingInfo { name: "mcp", title: "On this computer", detail: "Claude Code and Codex can use Scritto, as far as allowed for each account", is_on_at_first: false }
     SettingInfo { name: "ai_read_plans", title: "Read to-dos and notes", detail: "Shared across all accounts, with the calendar", is_on_at_first: false }
