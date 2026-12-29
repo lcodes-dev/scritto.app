@@ -47,8 +47,8 @@ the start and names every missing setting.
    | --- | --- | --- | --- |
    | Scritto Standard | $24 | on, 3 activations | `CREEM_PRODUCT_ID` |
    | Scritto Lifetime | $49 | on, 3 activations | `CREEM_LIFETIME_PRODUCT_ID` |
-   | Scritto, another year | $24 | off | `CREEM_RENEWAL_PRODUCT_ID` |
-   | Scritto, move to Lifetime | $25 | off | `CREEM_UPGRADE_PRODUCT_ID` |
+   | Scritto - Additional year of updates | $24 | off | `CREEM_RENEWAL_PRODUCT_ID` |
+   | Scritto - Upgrade to Lifetime | $25 | off | `CREEM_UPGRADE_PRODUCT_ID` |
 
    With licence keys on, the last two would send people a second key that does nothing.
 2. A webhook to `https://scritto.app/webhooks/creem` for `checkout.completed` and `refund.created`. Its secret is
@@ -57,12 +57,22 @@ the start and names every missing setting.
 
 Don't share payment links for the last two products. The site starts those checkouts itself, to say which licence they extend.
 
-Test mode has its own products, webhook and keys. Try buying, another year, the move to Lifetime, four computers and a refund
-of each there first: the tests here use a copy of Creem's documented answers, not Creem itself.
+Test mode has its own products, webhook and keys. The tests here use a copy of Creem's documented answers, not Creem itself, so
+after changes to buying, try it there too: buying, another year, the move to Lifetime, four computers and a refund of each.
+
+Creem's webhooks reach a site on your own computer through its command line tool (`brew install armitage-labs/creem/creem`):
+
+```sh
+export CREEM_API_KEY=creem_test_...
+creem webhooks create --name "My computer" --delivery-mode cli --event checkout.completed --event refund.created   # once
+creem webhooks secret wh_test_...      # goes into .env as CREEM_WEBHOOK_SECRET
+creem listen --webhook wh_test_... --forward-to http://localhost:8000/webhooks/creem
+```
 
 ## Refunds
 
 People write within 14 days. Refund the payment in Creem's dashboard, and nothing else: the `refund.created` webhook does the rest.
+Creem refuses a refund that is larger than the store's balance.
 
 - **The licence itself:** its key stops working on new computers, and its computers are removed here and on Creem. A computer that
   already has a code keeps working until the app asks `/api/refresh-licence`.
