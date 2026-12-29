@@ -36,7 +36,7 @@ What is left for the website and the licence server is in the README of its own 
 
 - **The first release.** `app/packaging/README.md` says what to set up once and how to make one. Not tried yet, because they need
   the Developer ID certificate or a published release: signing for Apple, notarizing, and `packaging/release.sh` as a whole.
-- **`brew install --cask scritto`,** which the site names, doesn't exist yet. Packages for the AUR and Flathub can follow; drafts for
+- **`brew install --cask scritto`** doesn't exist yet. The site can name it once it does. Packages for the AUR and Flathub can follow; drafts for
   older builds are in `packaging/` on the `go` branch.
 - **What to say about Blood** before selling: its makers call it early and pre-alpha.
 
