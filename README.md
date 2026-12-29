@@ -121,6 +121,14 @@ Sync and sending are tested against fake IMAP, SMTP, JMAP, CalDAV and licence se
 account is needed. The MCP server listens on another port in tests, so they can run while Scritto
 is open.
 
+The tests of the app in Blood compare it with what this code answers. After a change here, write the answers again, with the
+full path of the `app` folder in a checkout of the `main` branch:
+
+```sh
+cd go
+TZ=UTC SCRITTO_APP=/path/to/scritto.app/app SCRITTO_BLOOD_ANSWERS=1 go test -run Blood ./...
+```
+
 Screenshots of every page, in light and dark, to check the UI by eye:
 
 ```sh
