@@ -15,17 +15,99 @@ fn guessed_bundle(email: mailmessage.Message, sender_address: str) -> Option<str
     if is_list || precedence == "bulk" || precedence == "list" { .Some("newsletters") } else { .None }
 }
 
+struct DmarcCheck { header: str = "", result: str = "" }
+
 /// The receiving server's spam filter said so (SpamAssassin, Rspamd and most hosts write X-Spam-Flag or X-Spam-Status), or
 /// the sender's domain asks that mail failing DMARC is kept out of the inbox and this mail failed it.
-fn looks_like_spam(email: mailmessage.Message) -> bool {
+fn looks_like_spam(email: mailmessage.Message, provider: str, email_address: str) -> bool {
     if (lower_header(email, "X-Spam-Flag") ?? "") == "yes" || (lower_header(email, "X-Spam-Status") ?? "").starts_with("yes") { return true }
-    let results = lower_header(email, "Authentication-Results") ?? ""
-    results.contains("dmarc=fail") && (results.contains("p=reject") || results.contains("p=quarantine"))
+    let check = dmarc_decision(authentication_results(email), provider, email_address)
+    if check.result != "fail" { return false }
+    let results = check.header.lower()
+    results.contains("p=reject") || results.contains("p=quarantine")
 }
 
-/// The receiving server says that the sender's domain vouched for the email.
-fn sender_passed_dmarc(email: mailmessage.Message) -> bool {
-    results_only(lower_header(email, "Authentication-Results") ?? "").split(";").any { result => mailmessage.words(result).get_cloned(0) == .Some("dmarc=pass") }
+/// The receiving provider says that the sender's domain vouched for the email.
+fn sender_passed_dmarc_for(email: mailmessage.Message, provider: str, email_address: str) -> bool {
+    sender_passed_dmarc_headers(authentication_results(email), provider, email_address)
+}
+
+fn authentication_results(email: mailmessage.Message) -> Vec<str> {
+    [header.raw_value.clone() for header in email.headers.all if std.text.eq_ignore_ascii_case(header.name, "Authentication-Results")]
+}
+
+/// Any DMARC result ends the search, including none, temperror and permerror. Only iCloud and Proton write separate
+/// headers for each check, so only their trusted header without DMARC may be skipped. Every other provider is read
+/// from its first header only.
+fn dmarc_decision(headers: [str], provider: str, email_address: str) -> DmarcCheck {
+    if headers.is_empty() { return DmarcCheck {} }
+    let p = provider.lower()
+    let first = headers[0]
+    if !trusted_header(first, provider, email_address, true) { return DmarcCheck {} }
+    let result = dmarc_result_in(first)
+    if result != "" || !(p == "icloud" || p == "proton") { return DmarcCheck { header: if result == "" { "" } else { first.clone() }, result } }
+    for i in 1..headers.len() {
+        let header = headers[i]
+        if !trusted_header(header, provider, email_address, false) { return DmarcCheck {} }
+        let result = dmarc_result_in(header)
+        if result != "" { return DmarcCheck { header: header.clone(), result } }
+    }
+    DmarcCheck {}
+}
+
+fn dmarc_result_in(header: str) -> str {
+    let parts = results_only(header).lower().split(";")
+    if parts.is_empty() { return "" }
+    let first = mailmessage.trimmed(parts[0])
+    let start: u64 = if first != "" && !first.contains("=") { 1 } else { 0 }
+    for i in start..parts.len() {
+        let word = mailmessage.words(parts[i]).get_cloned(0) ?? ""
+        if word.starts_with("dmarc=") { return word["dmarc=".len()..].clone() }
+    }
+    ""
+}
+
+fn sender_passed_dmarc_headers(headers: [str], provider: str, email_address: str) -> bool {
+    dmarc_decision(headers, provider, email_address).result == "pass"
+}
+
+/// The header to show as a phishing warning, only when the trusted provider said DMARC failed.
+fn dmarc_failure_header(headers: [str], provider: str, email_address: str) -> str {
+    let check = dmarc_decision(headers, provider, email_address)
+    if check.result == "fail" { check.header } else { "" }
+}
+
+/// The domains whose servers may write Authentication-Results for this account. A header is plain text, so the header
+/// is trusted only when its server name belongs to the provider or to the account's own domain.
+fn trusted_auth_domains(provider: str, email_address: str) -> Vec<str> {
+    let p = provider.lower()
+    let domains: Vec<str> = match p {
+        "gmail" => ["google.com", "gmail.com"].to_vec()
+        "outlook" => ["microsoft.com", "outlook.com", "office365.com"].to_vec()
+        "icloud" => ["icloud.com", "me.com", "mac.com", "apple.com"].to_vec()
+        "fastmail" => ["fastmail.com", "messagingengine.com"].to_vec()
+        "proton" => ["proton.me", "protonmail.com", "protonmail.ch"].to_vec()
+        "demo" => ["example.com"].to_vec()
+        _ => []
+    }
+    let own = domain_of(email_address)
+    if own != "" && !domains.contains(own) { domains.push(own) }
+    domains
+}
+
+priv fn trusted_header(header: str, provider: str, email_address: str, allow_no_name: bool) -> bool {
+    let p = provider.lower()
+    let parts = results_only(header).split(";")
+    if parts.is_empty() { return false }
+    let first = mailmessage.trimmed(parts[0]).lower()
+    // Outlook writes no server name, starting with "spf=pass (sender IP is ...)". Custom IMAP providers and Thunderbird
+    // can be hosted elsewhere, so their first header is the provider's. A header without a server name is never accepted
+    // after another header was skipped.
+    if first == "" || first.contains("=") { return allow_no_name && (p == "outlook" || p == "proton" || p == "imap" || p == "thunderbird") }
+    if p == "imap" || p == "thunderbird" { return allow_no_name }
+    let domains = trusted_auth_domains(p, email_address)
+    if domains.is_empty() { return false }
+    std.slice.any(domains, { domain => first == domain || first.ends_with(".$domain") })
 }
 
 /// The header without its comments and quoted texts, which can hold words that the sender chose.

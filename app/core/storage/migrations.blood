@@ -2,7 +2,7 @@
 /// first 36 are those of the Go app.
 namespace core
 
-const MIGRATIONS: [str; 37] = [
+const MIGRATIONS: [str; 38] = [
     // 0001_create_tables.sql
     r#"CREATE TABLE accounts (
     id TEXT PRIMARY KEY,
@@ -815,5 +815,9 @@ WHERE trim(signature, ' ' || char(9, 10, 13)) != ''
 ORDER BY rowid;
 UPDATE sender_addresses SET signature_id = (SELECT id FROM signatures WHERE plain_text = sender_addresses.signature);
 ALTER TABLE sender_addresses DROP COLUMN signature;
+"#
+    // 0038_trusted_dmarc.sql
+    r#"-- Verified senders are checked again with the provider's own Authentication-Results.
+UPDATE messages SET sender_was_checked = 0 WHERE mailbox NOT IN ('sent', 'trash');
 "#
 ]

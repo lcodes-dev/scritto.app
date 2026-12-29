@@ -221,8 +221,17 @@ priv fn small(number: u64) -> Option<u32> { if number <= std.u32.MAX.to_u64() { 
 
 /// The UIDs of the messages that match, such as "ALL".
 pub fn Client.uid_search(mut client: Client, criteria: str) -> Vec<u32> needs { connection.Traffic } fails { connection.Error, Error } {
+    parse_search_uids(client.run("UID SEARCH $criteria", [])?)
+}
+
+/// The UIDs of the messages whose header has this value.
+pub fn Client.uid_search_header(mut client: Client, field: str, value: str) -> Vec<u32> needs { connection.Traffic } fails { connection.Error, Error } {
+    parse_search_uids(client.run("UID SEARCH HEADER $field", [.Quoted { text: value.clone() }])?)
+}
+
+priv fn parse_search_uids(responses: Vec<Response>) -> Vec<u32> {
     let uids: Vec<u32> = []
-    for r in client.run("UID SEARCH $criteria", [])? {
+    for r in responses {
         if r.kind != "SEARCH" { continue }
         for v in r.fields { if v.number() is .Some(n) && small(n) is .Some(uid) { uids.push(uid) } }
     }

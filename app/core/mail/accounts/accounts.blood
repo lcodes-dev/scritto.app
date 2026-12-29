@@ -89,8 +89,7 @@ fn password_for(provider: str, typed: str) -> str fails { Problem } {
 
 /// 16 letters, without what is between them. Also tells Google's from the much longer token of an earlier browser sign-in.
 fn is_app_password(secret: str) -> bool {
-    for c in secret.chars() { if !std.text.is_alphanumeric(c) { return false } }
-    secret.len() == 16
+    secret.len() == 16 && std.bytes.of_str(secret).all { b => std.text.is_ascii_alnum(b) }
 }
 
 /// The account already in Scritto for this address and provider, archived or not.

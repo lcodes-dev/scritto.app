@@ -17,8 +17,7 @@ pub struct SavedEmail {
     sender_name: str
     /// In lower case; "" without one.
     reply_to: str
-    authentication_results: str
-    sender_passed_dmarc: bool
+    authentication_results: Vec<str>
     can_unsubscribe: bool
 }
 
@@ -72,8 +71,7 @@ priv fn SavedEmail.of(message: mailmessage.Message) -> SavedEmail needs { native
         address_lines: address_lines(message)
         sender_name: match message.from().get_cloned(0) { .Some(p) => p.name, .None => "" }
         reply_to: match message.reply_to().get_cloned(0) { .Some(p) => p.address.lower(), .None => "" }
-        authentication_results: message.headers.raw("Authentication-Results") ?? ""
-        sender_passed_dmarc: sender_passed_dmarc(message)
+        authentication_results: authentication_results(message)
         can_unsubscribe: find_unsubscribe_way(message).is_some()
     }
 }

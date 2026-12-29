@@ -88,7 +88,7 @@ test "each verified sender's logo is looked up once" {
     provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, Ids.Live, News.Live, MadeUpWeb([png_page("https://example.com/favicon.ico", 64)]), MadeUpDomains([]) } {
         let mail = new_test_mail()?
         defer mail.close()
-        for (from, results) in [("anna@example.com", "mx; dmarc=pass"), ("x@other.example", "mx; dmarc=fail")] {
+        for (from, results) in [("anna@example.com", "mx.example.com; dmarc=pass"), ("x@other.example", "mx.example.com; dmarc=fail")] {
             let raw = std.bytes.of_str("From: $from\r\nAuthentication-Results: $results\r\nSubject: Hi\r\n\r\nHello\r\n")
             let _ = save_new_message(mail.db, mail.vault(), NewMessage { account: "account", mailbox: "inbox", raw }, Zone.utc())?
         }
@@ -289,16 +289,36 @@ test "a picture sent along can't add to the HTML, or fill the memory by being sh
 }
 
 test "only the provider's own result makes a sender verified, not words that the sender chose" {
-    for (results, passed) in [
-        ("mx.google.com; dkim=pass header.i=@a.example; dmarc=pass (p=NONE sp=NONE) header.from=a.example", true)
-        ("spf=pass smtp.mailfrom=a.example;dmarc=pass action=none header.from=a.example", true)
-        ("mx.example; spf=pass (domain of dmarc=pass@evil.example) smtp.mailfrom=\"dmarc=pass@evil.example\"; dmarc=fail header.from=bank.example", false)
-        ("mx.example; spf=pass (a \\) ; dmarc=pass) smtp.mailfrom=\"a\\\"; dmarc=pass ;\"@evil.example; dmarc=fail", false)
+    for (provider, results, passed) in [
+        ("gmail", "mx.google.com; dkim=pass header.i=@a.example; dmarc=pass (p=NONE sp=NONE) header.from=a.example", true)
+        ("outlook", "spf=pass smtp.mailfrom=a.example;dmarc=pass action=none header.from=a.example", true)
+        ("gmail", "mx.example.com; spf=pass (domain of dmarc=pass@evil.example) smtp.mailfrom=\"dmarc=pass@evil.example\"; dmarc=fail header.from=bank.example", false)
+        ("gmail", "mx.example.com; spf=pass (a \\) ; dmarc=pass) smtp.mailfrom=\"a\\\"; dmarc=pass ;\"@evil.example; dmarc=fail", false)
+        ("gmail", "mx.google.com; DMARC=Pass header.from=a.example", true)
     ] {
         provide { native.Iconv } {
             let email = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: $results\r\n\r\nHello")).get()?
-            assert sender_passed_dmarc(email) == passed
+            assert sender_passed_dmarc_for(email, provider, "me@example.com") == passed
         }
+    }
+}
+
+test "the topmost trusted header decides, and hosted servers count" {
+    provide { native.Iconv } {
+        let outlook = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: spf=pass smtp.mailfrom=a.example; dmarc=pass header.from=a.example\r\n\r\nHello")).get()?
+        assert sender_passed_dmarc_for(outlook, "outlook", "me@outlook.com")
+        let hosted = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: mx.hosting.example; dmarc=pass header.from=a.example\r\n\r\nHello")).get()?
+        assert sender_passed_dmarc_for(hosted, "imap", "me@example.com")
+        let forged = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: mx.google.com; dmarc=fail header.from=a.example\r\nAuthentication-Results: mx.google.com; dmarc=pass header.from=a.example\r\n\r\nHello")).get()?
+        assert !sender_passed_dmarc_for(forged, "gmail", "me@gmail.com")
+        let icloud = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: bimi.icloud.com; bimi=pass\r\nAuthentication-Results: dmarc.icloud.com; dmarc=pass header.from=a.example\r\n\r\nHello")).get()?
+        assert sender_passed_dmarc_for(icloud, "icloud", "me@icloud.com")
+        let gmail_no_dmarc = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: mx.google.com; spf=pass smtp.mailfrom=a.example\r\nAuthentication-Results: mx.google.com; dmarc=pass header.from=a.example\r\n\r\nHello")).get()?
+        assert !sender_passed_dmarc_for(gmail_no_dmarc, "gmail", "me@gmail.com")
+        let outlook_none = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: spf=pass smtp.mailfrom=a.example; dmarc=none action=none header.from=a.example\r\nAuthentication-Results: spf=pass; dmarc=pass header.from=a.example\r\n\r\nHello")).get()?
+        assert !sender_passed_dmarc_for(outlook_none, "outlook", "me@outlook.com")
+        let icloud_none = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: dmarc.icloud.com; dmarc=none header.from=a.example\r\nAuthentication-Results: dmarc.icloud.com; dmarc=pass header.from=a.example\r\n\r\nHello")).get()?
+        assert !sender_passed_dmarc_for(icloud_none, "icloud", "me@icloud.com")
     }
 }
 

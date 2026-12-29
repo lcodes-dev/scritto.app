@@ -3,9 +3,10 @@
 namespace core
 
 @derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
 pub struct LaterChoice {
     /// "Tomorrow", or the typed words.
-    @std.Json(rename_all: "camelCase") pub name: str
+    pub name: str
     /// "Fri 4 Dec, 09:00".
     pub time_label: str
     pub until: i64

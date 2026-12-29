@@ -24,6 +24,8 @@ fn save_new_message(db: native.Database, vault: str, message: NewMessage, here: 
     std.sys.Fs.make_dir_all("$vault/${message.account}")?
     std.sys.Fs.write("$vault/$file", message.raw)?
 
+    let account_row = db.first("SELECT provider, email_address FROM accounts WHERE id = ?1", [.Text(message.account.clone())])?
+    let (provider, account_email) = match account_row { .Some(row) => (row.text(0), row.text(1)), .None => ("", "") }
     let replied_to = replied_to_ids(email)
     let conversation = join_conversation(db, message.account, email.message_id(), replied_to)?
     let (sender_name, sender_address) = first_name_and_address(email.from())
@@ -50,11 +52,11 @@ fn save_new_message(db: native.Database, vault: str, message: NewMessage, here: 
         .Text(sender_name.clone()), .Text(sender_address.clone()), .Text(names_label(email.to())), .Text(recipients), .Text(subject.clone())
         .Text(preview_of(body)), .Int(sent_at(email)), native.Value.from_bool(message.is_read), native.Value.from_bool(email.has_attachments())
         native.Value.from_bool(has_remote_images(email.body_html(0) ?? "")), .Text(file)
-        native.Value.from_text(guessed_bundle(email, sender_address)), native.Value.from_bool(sender_passed_dmarc(email))
+        native.Value.from_text(guessed_bundle(email, sender_address)), native.Value.from_bool(sender_passed_dmarc_for(email, provider, account_email))
     ])?
     if message.mailbox == "inbox" {
         save_invitations(db, id, email, here)?
-        if looks_like_spam(email) && !is_trusted_sender(db, sender_address)? { change_by_rule(db, id, .Mailbox, "spam")? }
+        if looks_like_spam(email, provider, account_email) && !is_trusted_sender(db, sender_address)? { change_by_rule(db, id, .Mailbox, "spam")? }
         run_rules_on(db, id)?
     }
     db.run("INSERT INTO message_search (message_id, sender, subject, body_text) VALUES (?1, ?2, ?3, ?4)",

@@ -135,9 +135,8 @@ priv fn AccountSync.send_change(sync: AccountSync, mut client: imap.Client, chan
 priv fn find_uid(mut client: imap.Client, change: WaitingChange) -> Option<i64> needs { connection.Traffic } fails { connection.Error, imap.Error } {
     if change.server_uid is .Some(uid) { return .Some(uid) }
     if change.message_id == "" { return .None }
-    let quoted = change.message_id.replace("\\", "\\\\").replace("\"", "\\\"")
     let newest: Option<i64> = .None
-    for uid in client.uid_search("HEADER Message-ID \"$quoted\"")? { if uid.to_i64() > (newest ?? 0) { newest = .Some(uid.to_i64()) } }
+    for uid in client.uid_search_header("Message-ID", change.message_id)? { if uid.to_i64() > (newest ?? 0) { newest = .Some(uid.to_i64()) } }
     newest
 }
 

@@ -114,7 +114,7 @@ test "Gmail takes an app password, and an account from before keeps its token" {
 
 test "iCloud takes a pasted app-specific password, and each of its servers its own name" {
     for typed in ["abcd-efgh-ijkl-mnop", " abcd-efgh-ijkl-mnop\r\n", "abcdefghijklmnop", "abcd efgh ijkl mnop\u{a0}"] { assert password_for("icloud", typed)? == "abcd-efgh-ijkl-mnop" }
-    for wrong in ["my usual password", "abcd-efgh-ijkl-mnopq"] { assert (try password_for("icloud", wrong)) is .Err(_) }
+    for wrong in ["my usual password", "abcd-efgh-ijkl-mnopq", "abcédefghijklmn"] { assert (try password_for("icloud", wrong)) is .Err(_) }
     for (address, name) in [("anna@icloud.com", "anna"), ("anna@me.com", "anna"), ("anna@ferri.example", "anna@ferri.example")] {
         let server = mail_server_for(NewPasswordAccount { provider: "icloud", email_address: address.clone(), password: "" })?
         assert server.imap_name() == name && server.sign_in_name == address

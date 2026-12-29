@@ -131,15 +131,18 @@ struct StoredMessage {
     has_attachments: bool
     has_remote_images: bool
     file: str
+    provider: str
+    account_email: str
 }
 
 /// The messages that the condition matches, oldest first.
 priv fn read_stored_messages(db: native.Database, condition: str, id: str) -> Vec<StoredMessage> needs { native.Sqlite } fails { native.SqlError } {
     db.all("SELECT messages.id, CASE WHEN sender_address = accounts.email_address THEN 'Me' ELSE sender_name END, sender_address, recipients, recipient_addresses, subject,
-                preview, received_at, is_read, mailbox, has_attachments, has_remote_images, raw_message_file
+                preview, received_at, is_read, mailbox, has_attachments, has_remote_images, raw_message_file, accounts.provider, accounts.email_address
          FROM messages JOIN accounts ON accounts.id = messages.account_id WHERE $condition ORDER BY received_at", [.Text(id.clone())], { row => StoredMessage {
         id: row.text(0), sender_name: row.text(1), sender_address: row.text(2), recipients: row.text(3), recipient_addresses: row.text(4), subject: shown_subject(row.text(5))
         preview: row.text(6), received_at: row.int(7), is_unread: !row.bool(8), mailbox: row.text(9), has_attachments: row.bool(10), has_remote_images: row.bool(11), file: row.text(12)
+        provider: row.text(13), account_email: row.text(14)
     } })?
 }
 
@@ -191,6 +194,8 @@ pub fn read_message(db: native.Database, vault: str, id: str, now: Now) -> Optio
 
 priv fn StoredMessage.opened(m: StoredMessage, db: native.Database, vault: str, now: Now) -> ShownMessage needs { SavedMail } fails { native.SqlError, std.sys.IoError, Problem } {
     let email = read_saved_email(vault, m.file)?
+    let is_verified = sender_passed_dmarc_headers(email.authentication_results, m.provider, m.account_email)
+    let dmarc_failure = dmarc_failure_header(email.authentication_results, m.provider, m.account_email)
     let known = db.rows("SELECT EXISTS (SELECT 1 FROM senders_with_images_allowed WHERE sender_address = ?1), (SELECT bundle FROM message_sorting WHERE message_id = ?2),
              EXISTS (SELECT 1 FROM unsubscribed_senders WHERE sender_address = lower(?1)), (SELECT logo_data_address FROM brand_logos WHERE domain = ?3 AND $LOGOS_ARE_ON)",
         [.Text(m.sender_address.clone()), .Text(m.id.clone()), .Text(domain_of(m.sender_address))])?
@@ -202,10 +207,10 @@ priv fn StoredMessage.opened(m: StoredMessage, db: native.Database, vault: str, 
         always_load_images_from_sender: known[0].bool(0)
         phishing_hints: phishing_hints(SenderToCheck {
             display_name: email.sender_name.clone(), address: m.sender_address.clone(), reply_to: email.reply_to.clone()
-            authentication_results: email.authentication_results.clone(), is_known: is_trusted_sender(db, m.sender_address)?
+            authentication_results: dmarc_failure, is_known: is_trusted_sender(db, m.sender_address)?
         })
-        sender_is_verified: email.sender_passed_dmarc
-        brand_logo: if email.sender_passed_dmarc { known[0].optional_text(3) } else { .None }
+        sender_is_verified: is_verified
+        brand_logo: if is_verified { known[0].optional_text(3) } else { .None }
         bundle: known[0].optional_text(1)
         can_unsubscribe: email.can_unsubscribe && !is_unsubscribed
         is_unsubscribed

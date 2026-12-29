@@ -197,10 +197,8 @@ priv fn sync_jmap_over_and_over(profile: Profile, account: str, session_address:
     }
 }
 
-/// Notes that the account synced, and looks a little further through older mail.
+/// Notes that the account synced. Older-mail maintenance runs in its own loop so it never delays IDLE.
 fn finish_sync_pass(profile: Profile, account: str) needs { MailStore, News } fails { native.SqlError } {
     record_sync_result(profile.db, account, .None)?
-    check_senders_of_older_mail(profile)?
-    read_older_invitations_again(profile)?
     News.announce()
 }

@@ -1,0 +1,13 @@
+namespace core
+
+test "mbox export keeps a slash out of the file name" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        mail.db.run("UPDATE accounts SET email_address = 'me/evil@example.com' WHERE id = 'account'", [])?
+        let folder = mail.folder.join("export")?
+        std.sys.Fs.make_dir_all(folder)?
+        let path = export_as_mbox(mail.db, mail.vault(), "account", folder)?
+        assert path == "$folder/me-evil@example.com.mbox"
+    }
+}

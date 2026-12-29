@@ -1,0 +1,9 @@
+namespace core
+
+test "later choices use camelCase JSON" {
+    let choice = LaterChoice { name: "Tomorrow", time_label: "Fri 4 Dec, 09:00", until: 100 }
+    let encoded = std.json.encode(choice)
+    assert encoded.contains("\"timeLabel\":\"Fri 4 Dec, 09:00\"")
+    let decoded = std.json.decode<LaterChoice>("{\"name\":\"Tomorrow\",\"timeLabel\":\"Fri 4 Dec, 09:00\",\"until\":100}")?
+    assert decoded.name == "Tomorrow" && decoded.time_label == "Fri 4 Dec, 09:00" && decoded.until == 100
+}

@@ -61,8 +61,8 @@ linear struct Counter { number: u64, passed: std.sync.Shared<std.sync.WaitFlag> 
 linear struct NewsSoFar {
     changes: Counter
     by_person: Counter
-    /// "" for the ones for every account.
-    asked_for_new_mail: Vec<str>
+    all_mail_requests: u64
+    account_mail_requests: std.Map<str, u64>
     syncing: Vec<str>
     bundle_model: str
     update: (str, bool)
@@ -86,7 +86,7 @@ priv fn Counter.close(move c: Counter) {
 }
 
 priv fn no_news_yet() -> std.sync.Mutex<NewsSoFar> {
-    std.sync.Mutex.new(NewsSoFar { changes: new_counter(), by_person: new_counter(), asked_for_new_mail: [], syncing: [], bundle_model: NO_BUNDLE_MODEL_YET.clone(), update: ("", false) })
+    std.sync.Mutex.new(NewsSoFar { changes: new_counter(), by_person: new_counter(), all_mail_requests: 0, account_mail_requests: std.Map.new(), syncing: [], bundle_model: NO_BUNDLE_MODEL_YET.clone(), update: ("", false) })
 }
 
 priv fn close_news(move news: std.sync.Mutex<NewsSoFar>) {
@@ -120,13 +120,19 @@ pub layer News.Live: News needs { std.sys.Clock } {
 
     fn ask_for_new_mail(account: Option<str>) {
         news.with { mut n =>
-            n.asked_for_new_mail.push((account ?? "").clone())
+            match account {
+                .Some(id) => {
+                    let count = n.account_mail_requests.get(id) ?? 0
+                    n.account_mail_requests.insert(id.clone(), count + 1)
+                }
+                .None => n.all_mail_requests += 1
+            }
             n.by_person.increase()
             n.changes.increase()
         }
     }
 
-    fn new_mail_requests_of(account: str) -> u64 { news.with { n => n.asked_for_new_mail.filter({ asked => asked == "" || asked == account }).len() } }
+    fn new_mail_requests_of(account: str) -> u64 { news.with { n => n.all_mail_requests + (n.account_mail_requests.get(account) ?? 0) } }
 
     fn show_syncing(account: str, is_syncing: bool) {
         news.with { mut n =>

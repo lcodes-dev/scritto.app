@@ -113,6 +113,42 @@ test "IDLE ends with new mail, at its end, and when another task wakes it" {
     }
 }
 
+priv fn serve_search(listener: std.os.Fd) -> (bool, str, str) needs { connection.Traffic } fails { connection.Error } {
+    let c = connection.from_fd(std.sys.Net.accept(listener) ?? fail .Closed, std.u64.MAX)?
+    defer c.close()
+    c.write("* OK ready\r\n")?
+    let line = std.text.from_utf8_lossy(c.read_line(10_000)?)
+    c.write("+ go on\r\n")?
+    let size = std.num.parse_u64(line[((line.rfind("{") ?? 0) + 1)..(line.len() - 1)]) ?? 0
+    let literal = std.text.from_utf8_lossy(c.read_exactly(size)?)
+    let end = std.text.from_utf8_lossy(c.read_line(10_000)?)
+    let tag = (line.split_once(" ") ?? { return (false, "", "") }).before.clone()
+    c.write("* SEARCH 4 7\r\n$tag OK\r\n")?
+    (line.contains("UID SEARCH HEADER Message-ID {"), literal, end)
+}
+
+test "a Message-ID with a line break is sent as a literal" {
+    provide { Computer } {
+        let (listener, port) = fakeservers.listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        scope {
+            let serving = fork { serve_search(listener)? }
+            let got: Option<Vec<u32>> = try {
+                let client = connect("127.0.0.1", port)?
+                defer client.close()
+                .Some(client.uid_search_header("Message-ID", "<a\r\nb@example.com>")?)
+            } catch {
+                connection.Error.Unreachable | connection.Error.TimedOut | connection.Error.Closed | connection.Error.OldTls
+                | connection.Error.BadCertificate { .. } | connection.Error.Tls { .. } | connection.Error.TooLong | connection.Error.Woken
+                | connection.Error.Cancelled | connection.Error.Io { .. } | Error.Refused { .. } | Error.NoStartTls | Error.Unreadable => .None
+            }
+            let (is_literal, literal, end) = serving.join()?
+            assert is_literal && literal == "<a\r\nb@example.com>" && end == ""
+            assert got == .Some([4u32, 7])
+        }
+    }
+}
+
 test "a wrong password is refused" {
     provide { Computer } {
         let server = fakeservers.MailServer.start(false)?

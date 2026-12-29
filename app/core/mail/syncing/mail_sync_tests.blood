@@ -126,6 +126,21 @@ test "a message moved to the trash elsewhere follows in one sync" {
     }
 }
 
+test "mail moved from the trash back to the inbox appears again" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        with_mail_server(false) { mail, server =>
+            with_dinner_synced(mail, server)?
+            server.move_message("first@example.com", "INBOX", "Trash")
+            mail.sync()?
+            assert mail.inbox_subjects()? == ""
+            server.move_message("first@example.com", "Trash", "INBOX")
+            mail.sync()?
+            mail.sync()?
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
+
 test "mail deleted on the server stays in Scritto" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
