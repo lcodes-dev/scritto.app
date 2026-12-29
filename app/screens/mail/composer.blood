@@ -4,6 +4,8 @@ namespace screens
 /// The room beside the text, and the height it has at least.
 const COMPOSER_SIDE: f32 = 16.0
 pub const COMPOSER_TEXT_HEIGHT: f32 = 300.0
+/// The room for "From", "To" and the other labels.
+const LABEL_WIDTH: f32 = 56.0
 
 fn composer(mut v: ui.View<Msg>, s: State) {
     let look = s.look
@@ -18,12 +20,12 @@ fn composer(mut v: ui.View<Msg>, s: State) {
         if w.draft.send_problem != "" { send_warning(mut v, look, w.draft.send_problem) }
         composer_row(mut v, look, "From") { mut v => sender_button(mut v, s, false) }
         composer_row(mut v, look, "To") { mut v =>
-            address_field(mut v, look, w.to, .To)
+            address_field(mut v, s, w.to, .To)
             if !w.shows_cc_and_bcc { word_button(mut v, look, "Cc Bcc", 12.5, .Write(.ShowCcAndBcc)) }
         }
         if w.shows_cc_and_bcc {
-            composer_row(mut v, look, "Cc") { mut v => address_field(mut v, look, w.cc, .Cc) }
-            composer_row(mut v, look, "Bcc") { mut v => address_field(mut v, look, w.bcc, .Bcc) }
+            composer_row(mut v, look, "Cc") { mut v => address_field(mut v, s, w.cc, .Cc) }
+            composer_row(mut v, look, "Bcc") { mut v => address_field(mut v, s, w.bcc, .Bcc) }
         }
         composer_row(mut v, look, "Subject") { mut v => field_input(mut v, look, "typed", "", w.subject, FieldLook { size: 13.5, height: 32.0, face: SEMIBOLD }, .Subject) }
         v.row("buttons", ui.Box { align: .Center, pad: ui.Insets.xy(12.0, 4.0) }) { mut v =>
@@ -71,12 +73,46 @@ fn send_warning(mut v: ui.View<Msg>, look: Look, problem: str) {
 @inline
 fn composer_row(mut v: ui.View<Msg>, look: Look, label: str, inside: (mut ui.View<Msg>) -> ()) {
     v.row(label, ui.Box { h: .Fixed { pt: 39.0 }, gap: 8.0, align: .Center, pad: ui.Insets.xy(COMPOSER_SIDE, 0.0) }) { mut v =>
-        v.row("label", ui.Box { w: .Fixed { pt: 56.0 } }) { mut v => words(mut v, "text", label, Ink { size: 13.0, color: look.colors.faint }) }
+        v.row("label", ui.Box { w: .Fixed { pt: LABEL_WIDTH } }) { mut v => words(mut v, "text", label, Ink { size: 13.0, color: look.colors.faint }) }
         inside(mut v)
     }
     line(mut v, "line under $label", look.colors.border)
 }
 
-fn address_field(mut v: ui.View<Msg>, look: Look, typed: ui.TextField, name: FieldName) {
-    field_input(mut v, look, "typed", "Name <address>, …", typed, FieldLook { size: 13.5, height: 32.0 }, name)
+/// Addresses to write, with the people that fit what is typed below them.
+fn address_field(mut v: ui.View<Msg>, s: State, typed: ui.TextField, name: FieldName) {
+    let look = s.look
+    let w = s.writing
+    let is_offering = s.menu == .People(name)
+    v.stack("field", ui.Box { h: .Fixed { pt: 32.0 } }) { mut v =>
+        // Above the cover that closes the menu, which would take the keyboard from it.
+        let style = v.style(ui.Style { overlay: is_offering })
+        v.row("box", ui.Box { h: .Fixed { pt: 32.0 }, style }) { mut v =>
+            field_input(mut v, look, "typed", "Name <address>, …", typed, FieldLook { size: 13.5, height: 32.0 }, name)
+            if is_offering {
+                let enter = WriteMsg.AddPerson { field: name, person: w.offered[w.highlighted].clone() }
+                highlight_keys(mut v, .Write(.MoveHighlight(1)), .Write(.MoveHighlight(-1)), .Write(enter.clone()))
+                v.on_key(.Tab, ui.Mods {}, .Write(move enter))
+                v.on_key(.Tab, ui.Mods { shift: true }, .CloseMenu)
+            }
+        }
+        if !is_offering { return }
+        menu(mut v, look, "people", MenuPlace { width: std.num.min(PEOPLE_WIDTH, v.width() - LABEL_WIDTH - 8.0 - 2.0 * COMPOSER_SIDE), down: 34.0, is_wide_border: true, gap: 1.0 }) { mut v =>
+            for i in 0..w.offered.len() {
+                let person = w.offered[i]
+                let (title, detail): (str, str) = if person.name == "" { (person.address.clone(), "") } else { (person.name.clone(), person.address.clone()) }
+                suggestion_row(mut v, look, core.FilterSuggestion { group: "People", key: "", title, detail }, i, i == w.highlighted, .Write(.AddPerson { field: name, person: person.clone() }))
+            }
+        }
+    }
+}
+
+/// How wide the people offered are, in a window with room for it.
+const PEOPLE_WIDTH: f32 = 420.0
+
+/// Where To, Cc or Bcc is in the composer, to give it the keyboard.
+fn State.address_field_id(s: State, name: FieldName) -> ui.Id {
+    let id = s.written_email_id()
+    for key in [match name { .To => "To", .Cc => "Cc", _ => "Bcc" }, "field", "box", "typed"] { id = id.child(key) }
+    id
 }

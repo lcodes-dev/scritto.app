@@ -188,7 +188,7 @@ fn is_in_the_window(msg: screens.Msg) -> bool {
     match msg {
         .Typed(_, _) | .InNote(_) | .InEmail(_) | .OpenMenu(_) | .CloseMenu | .OpenPalette | .InPalette(_) | .FindInConversation | .PutOffFollowUp | .DismissToast => true
         .OpenDialog(_) | .OpenAddress(_) | .Pick(_, _) | .GoToPreviousPlace => true
-        .Search(.MoveHighlight(_)) => true
+        .Search(.MoveHighlight(_)) | .Write(.MoveHighlight(_)) => true
         .InConversation(.OnEmail) => true
         .InTodo(.InTitle(_)) | .InTodo(.InNotes(_)) => true
         .InCalendar(.InTitle(_)) | .InCalendar(.InNotes(_)) | .InCalendar(.OnHours) => true

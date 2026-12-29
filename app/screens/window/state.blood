@@ -33,7 +33,7 @@ pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, Account(u64), AddressSignature(u8), Signature, SignatureLink, Connection(u64), RuleField, RuleAction }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, People(FieldName), Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, Account(u64), AddressSignature(u8), Signature, SignatureLink, Connection(u64), RuleField, RuleAction }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)

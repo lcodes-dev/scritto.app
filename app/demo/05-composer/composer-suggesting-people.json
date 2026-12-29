@@ -1,0 +1,49 @@
+{
+ "draft": {
+  "attachments": [],
+  "bcc": "",
+  "below": "",
+  "body": "\n\nLorenzo\n\n",
+  "bodyHtml": "",
+  "cc": "",
+  "draftId": "01MATDRW8FC8TAJ6D5P2C79TE6",
+  "followUpAfterDays": 0,
+  "replyingToConversationId": "",
+  "sendProblem": "",
+  "senderAddressId": "demo-personal",
+  "senderChoices": [
+   {
+    "label": "Lorenzo <hello@studio.example>",
+    "senderAddressId": "demo-work"
+   },
+   {
+    "label": "Lorenzo <lorenzo@example.com>",
+    "senderAddressId": "demo-personal"
+   }
+  ],
+  "subject": "",
+  "to": ""
+ },
+ "knownPeople": [
+  {
+   "name": "Marco Bassi",
+   "address": "marco.b@example.net"
+  },
+  {
+   "name": "Anna Ferri",
+   "address": "anna@kiko.example"
+  },
+  {
+   "name": "Elena Costa",
+   "address": "elena@kiko.example"
+  },
+  {
+   "name": "",
+   "address": "orders@kiko.example"
+  },
+  {
+   "name": "Sara Monti",
+   "address": "sara.m@example.org"
+  }
+ ]
+}

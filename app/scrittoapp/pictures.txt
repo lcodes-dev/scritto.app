@@ -65,6 +65,7 @@
 04-conversation/reply-sending-and-not-sent-staged
 05-composer/composer-new --size 680,620
 05-composer/composer-from-menu --size 680,620 --click 200,48
+05-composer/composer-suggesting-people --size 680,620 --click 200,88 --type ki
 05-composer/composer-cc-bcc --size 680,620 --click 639,88
 05-composer/composer-written --size 680,620 --click 639,88
 05-composer/composer-dragging-a-file --size 680,620 --click 639,88 --drag-files 0,0

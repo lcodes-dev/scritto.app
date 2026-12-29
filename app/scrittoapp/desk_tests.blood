@@ -89,6 +89,11 @@ fn TestWindow.type_email(mut w: TestWindow, to: str, subject: str, text: str) ne
     w.turn_composer()
 }
 
+/// The person types in To, Cc or Bcc of the last email.
+fn TestWindow.type_address(mut w: TestWindow, field: screens.FieldName, text: str) needs { Changing } {
+    w.press_in_composer(.Typed(field, ui.FieldChange { operation: .Type, selection: ui.TextField {}.selection, text: text.clone() }))
+}
+
 fn TestWindow.text(w: TestWindow, query: str) -> str needs { native.Sqlite } fails { native.SqlError } { w.desk.profile.db.text(query, [])? }
 fn TestWindow.toast(w: TestWindow) -> str { if w.s.toast is .Some(shown) { shown.confirmation.clone() } else { "" } }
 
@@ -248,6 +253,29 @@ test "an email that wasn't sent is in Sent and on Overview, and asks first when 
         w.press(.TryAgain("draft"))
         assert w.s.dialog == .None && (w.s.inbox.not_sent_count ?? 0) == 0
         assert w.toast() == "Sending"
+    }
+}
+
+test "who the person knows is offered while an address is typed, and goes in the field" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } {
+        let w = TestWindow.with_account()?
+        defer w.close()
+        w.desk.profile.db.run("INSERT INTO people_i_wrote_to (email_address) VALUES ('anna@example.com'), ('andrea@example.com'), ('marco@example.com')", [])?
+        w.press(.WriteEmail)
+        w.type_address(.To, "x@example.net, an")
+        assert w.composers[0].menu == .People(.To)
+        w.press_in_composer(.Write(.MoveHighlight(1)))
+        assert w.composers[0].menu == .People(.To)
+        let anna = core.KnownPerson { name: "", address: "anna@example.com" }
+        w.press_in_composer(.Write(.AddPerson { field: .To, person: anna.clone() }))
+        assert w.composers[0].menu == .None
+        assert w.composers[0].writing.to.value == "x@example.net, anna@example.com, "
+        assert w.text("SELECT to_addresses FROM drafts")? == "x@example.net, anna@example.com, "
+        // Whom the email goes to already isn't offered again.
+        w.type_address(.Cc, "anna")
+        assert w.composers[0].menu == .None
+        w.type_address(.Bcc, "marco")
+        assert w.composers[0].menu == .People(.Bcc)
     }
 }
 

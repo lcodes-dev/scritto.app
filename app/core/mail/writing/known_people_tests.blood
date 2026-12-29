@@ -1,0 +1,43 @@
+namespace core
+
+test "people the person writes to come first, and newsletters, spam and blocked senders are left out" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        for (mailbox, headers) in [
+            ("inbox", "From: Sara Monti <sara@example.org>"), ("inbox", "From: Sara Monti <sara@example.org>"), ("inbox", "From: info@example.org")
+            ("inbox", "From: Anna <anna@example.com>\r\nDate: Mon, 01 Dec 2025 10:00:00 +0000"), ("archive", "From: Anna Ferri <Anna@example.com>\r\nDate: Tue, 01 Dec 2026 10:00:00 +0000")
+            ("inbox", "From: Shop <news@shop.example>\r\nList-Unsubscribe: <https://shop.example>"), ("inbox", "From: Bank <no-reply@bank.example>")
+            ("spam", "From: Prince <prince@example.net>"), ("inbox", "From: Pest <pest@example.net>"), ("trash", "From: Gone <gone@example.net>")
+            ("sent", "From: me@example.com\r\nTo: Anna F <anna@example.com>"), ("sent", "From: me@example.com\r\nTo: \"Rossi, Marco\" <marco@example.com>\r\nDate: Tue, 01 Dec 2026 10:00:00 +0000")
+            ("sent", "From: me@example.com\r\nTo: Elena <elena@example.com>, no-reply@bank.example")
+        ] { mail.save(mailbox, "$headers\r\nSubject: Plans\r\n\r\nHello\r\n")? }
+        decide_about_sender(mail.db, "pest@example.net", "blocked")?
+        let people = read_known_people(mail.db, thursday_morning())?
+        assert [p.written() for p in people] == [
+            "\"Rossi, Marco\" <marco@example.com>", "Anna Ferri <anna@example.com>", "elena@example.com", "Sara Monti <sara@example.org>", "info@example.org"
+        ]
+    }
+}
+
+test "people are found by the words of their name and address, but not twice for one email" {
+    let known = [
+        KnownPerson { name: "Anna Ferri", address: "anna@kiko.example" }, KnownPerson { name: "Nicolò Bassi", address: "nb@example.net" }
+        KnownPerson { name: "Marianna", address: "m.anna-k@example.org" }, KnownPerson { name: "", address: "info@kiko.example" }
+    ]
+    let cases: [(str, [str]); 11] = [
+        ("anna", ["anna@kiko.example", "m.anna-k@example.org"]), ("FER an", ["anna@kiko.example"]), ("nicolo", ["nb@example.net"]), ("Nicolò", ["nb@example.net"])
+        ("kiko", ["anna@kiko.example", "info@kiko.example"]), ("anna@k", ["anna@kiko.example"]), ("nna", []), ("", []), ("x@example.net, ", [])
+        ("Anna Ferri <anna@kiko.example>, k", ["m.anna-k@example.org", "info@kiko.example"]), ("Anna Ferri <anna@kiko.exam", ["anna@kiko.example"])
+    ]
+    for (typed, expected) in cases { assert [p.address.clone() for p in people_to_offer(known, typed, typed.len(), [typed.clone()], 6)] == expected.to_vec() }
+    assert people_to_offer(known, "anna", 4, ["anna", "Anna@Kiko.example"], 6).len() == 1
+    assert people_to_offer(known, "a", 1, ["a"], 1).len() == 1
+}
+
+test "a chosen person takes the place of what was typed" {
+    let anna = KnownPerson { name: "Anna Ferri", address: "anna@kiko.example" }
+    assert anna.completes("an", 2) == (0, 2, "Anna Ferri <anna@kiko.example>, ")
+    assert anna.completes("x@example.net, an", 17) == (14, 17, " Anna Ferri <anna@kiko.example>, ")
+    assert anna.completes("anx, x@example.net", 2) == (0, 3, "Anna Ferri <anna@kiko.example>")
+}
