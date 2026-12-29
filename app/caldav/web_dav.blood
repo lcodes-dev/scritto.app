@@ -69,9 +69,12 @@ fn read_answer(mut c: connection.Connection) -> Answer needs { connection.Traffi
         let status = digits_at_start(parts.after) ?? fail unreadable()
         if !parts.before.starts_with("HTTP/1.") || status > 999 { fail unreadable() }
         let headers: Vec<(str, str)> = []
-        while headers.len() < 200 {
+        let header_lines: u64 = 0
+        while true {
             let line = std.text.from_utf8_lossy(c.read_line(LONGEST_LINE)?)
             if line == "" { break }
+            if header_lines >= 200 { fail .TooLong }
+            header_lines += 1
             let header = std.text.split_once(line, ":") ?? { continue }
             headers.push((header.before, std.text.trim(header.after)))
         }
@@ -103,9 +106,10 @@ priv fn read_body(mut c: connection.Connection, answer: Answer) -> Vec<u8> needs
     // Everything until the server closes the connection.
     let body: Vec<u8> = []
     loop {
-        try { let _ = c.peek()? } catch { connection.Error.Closed => return body, _ => ? }
-        body.push_bytes(c.read_exactly(1)?)
-        if body.len() > LONGEST_BODY { fail .TooLong }
+        let chunk = c.read_some(65536)?
+        if chunk.is_empty() { return body }
+        if body.len() + chunk.len() > LONGEST_BODY { fail .TooLong }
+        body.push_bytes(chunk)
     }
 }
 
@@ -119,7 +123,8 @@ priv fn number_at_start(text: str, base: u64) -> Option<u64> {
     let number: u64 = 0
     let count: u64 = 0
     for c in std.bytes.of_str(text) {
-        let digit = "0123456789abcdef".find("${std.text.from_utf8_lossy([c]).lower()}") ?? base
+        if !std.text.is_ascii_hexdigit(c) { break }
+        let digit: u64 = if std.text.is_ascii_digit(c) { (c - '0').to_u64() } else { (std.text.ascii_lower(c) - 'a' + 10).to_u64() }
         if digit >= base { break }
         number = number * base + digit
         count += 1

@@ -89,8 +89,74 @@ layer CarelessServer: WebDav {
     }
 }
 
+test "a calendar server may use another host of its provider, not a foreign one" {
+    assert same_site("https://caldav.icloud.com/", "https://p42-caldav.icloud.com/")
+    assert same_site("http://service.test/start", "https://service.test/home")
+    assert !same_site("https://service.test/", "https://other.test/")
+}
+
+layer ICloudLike: WebDav {
+    fn send(request: Request) -> Answer fails { Error } {
+        if request.address.contains("/principals/me/") {
+            return Answer { status: 207, status_text: "207", body: "<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:response><d:href>/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>https://p42-caldav.icloud.com/calendars/me/</d:href></c:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>" }
+        }
+        Answer { status: 207, status_text: "207", body: "<d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>" }
+    }
+}
+
+layer ForeignHome: WebDav {
+    fn send(request: Request) -> Answer fails { Error } {
+        if request.address.contains("/principals/me/") {
+            return Answer { status: 207, status_text: "207", body: "<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:response><d:href>/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>https://elsewhere.test/calendars/me/</d:href></c:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>" }
+        }
+        Answer { status: 207, status_text: "207", body: "<d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>" }
+    }
+}
+
+test "an iCloud calendar home may be on another iCloud host" {
+    provide { ICloudLike } {
+        assert find_calendar_home("https://caldav.icloud.com/", .AccessToken("token"))? == "https://p42-caldav.icloud.com/calendars/me/"
+    }
+}
+
+test "a calendar home on a foreign host is refused" {
+    provide { ForeignHome } {
+        assert (try find_calendar_home("https://caldav.icloud.com/", .AccessToken("token"))) is .Err(_)
+    }
+}
+
 test "a secure server can't send the password to an address without encryption" {
     provide { CarelessServer } {
         assert read_calendars("https://service.test/start", .AccessToken("token"))?[0].address == "https://service.test/work/"
+    }
+}
+
+layer MultibyteColour: WebDav {
+    fn send(request: Request) -> Answer fails { Error } {
+        Answer { status: 207, status_text: "207", body: "<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" xmlns:a=\"http://apple.com/ns/ical/\"><d:response><d:href>/work/</d:href><d:propstat><d:status>HTTP/1.1 200 OK</d:status><d:prop><d:resourcetype><c:calendar/></d:resourcetype><a:calendar-color>#16A34é</a:calendar-color></d:prop></d:propstat></d:response></d:multistatus>" }
+    }
+}
+
+test "a calendar colour cut inside a character doesn't break reading" {
+    provide { MultibyteColour } {
+        assert read_calendars("https://service.test/", .AccessToken("token"))?[0].colour == .Some("#16A34")
+    }
+}
+
+test "HTTP numbers are read, and too many headers are refused" {
+    assert digits_at_start("207 Multi-Status") == .Some(207)
+    assert hexadecimal("a;x=1") == .Some(10)
+    assert hexadecimal("FF") == .Some(255)
+    assert digits_at_start("abc") == .None
+    provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, WebDav.Live } {
+        let (listener, port) = fakeservers.listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let answer = "HTTP/1.1 207 Multi-Status\r\n${"X-A: b\r\n".repeat(201)}\r\nhello"
+        scope {
+            let serving = fork { serve_once(listener, answer, 6)? }
+            let received: Option<Answer> = try WebDav.send(Request { method: "REPORT", address: "http://127.0.0.1:$port/a", headers: [], body: "" })
+            let _ = serving.join()?
+            assert received is .None
+        }
     }
 }

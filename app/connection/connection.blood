@@ -86,8 +86,6 @@ pub struct Connection {
     priv heeds_waker: bool = false
 }
 
-fn is_over(deadline: u64) -> bool needs { std.sys.Clock } { deadline != std.u64.MAX && std.sys.Clock.now() >= deadline }
-
 fn io_error(e: std.sys.IoError) -> Error { if e.kind == .TimedOut { .TimedOut } else { .Io { what: "$e" } } }
 
 /// Connects to the first address of `host` that answers.

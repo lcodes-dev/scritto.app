@@ -321,7 +321,7 @@ priv fn write_folded(line: str, mut to: str) {
 }
 
 priv fn escaped_calendar_text(text: str) -> str {
-    text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+    text.replace("\r\n", "\n").replace("\r", "\n").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 }
 
 priv fn unescaped_calendar_text(value: str) -> str {

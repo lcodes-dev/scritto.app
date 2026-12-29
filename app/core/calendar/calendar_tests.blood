@@ -98,3 +98,7 @@ test "adding an event keeps the end it was given" {
         assert refused == "An event has to end after it starts."
     }
 }
+
+test "calendar text escapes both kinds of line break" {
+    assert escaped_calendar_text("a\r\nb\rc") == "a\\nb\\nc"
+}

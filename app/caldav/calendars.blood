@@ -34,6 +34,7 @@ pub enum Error {
     /// The answer isn't XML.
     Unreadable
     TooManyRedirects { address: str }
+    OtherSite { address: str }
 }
 
 /// The error for the person, as one sentence.
@@ -46,6 +47,7 @@ pub fn Error.explained(e: Error) -> str {
         .Unreachable { why } => why.clone()
         .Unreadable => "The calendar server sent an answer Scritto can't read."
         .TooManyRedirects { address } => "$address sends to other addresses too many times."
+        .OtherSite { address } => "$address is another site, so Scritto didn't send your password there."
     }
 }
 
@@ -75,7 +77,7 @@ priv fn find_address(address: str, sign_in: SignIn, namespace_: str, property: s
     for response in document.all_named(DAV, "response") {
         let properties = found_properties(response) ?? { continue }
         let found = properties.child(namespace_, property) ?? { continue }
-        if found.child_text(DAV, "href") is .Some(href) { return resolved(answered_at, href)? }
+        if found.child_text(DAV, "href") is .Some(href) { return resolved_here(answered_at, href)? }
     }
     fail .NoCalendars
 }
@@ -95,13 +97,16 @@ pub fn read_calendars(home: str, sign_in: SignIn) -> Vec<RemoteCalendar> needs {
         let properties = found_properties(response) ?? { continue }
         let href = response.child_text(DAV, "href") ?? { continue }
         if !holds_events(properties) { continue }
-        let address = resolved(answered_at, href)?
+        let .Some(address) = resolved_here_or_none(answered_at, href)? else { continue }
         calendars.push(RemoteCalendar {
             name: properties.child_text(DAV, "displayname") ?? last_path_part(address)
             address
             colour: match properties.child_text(APPLE_ICAL, "calendar-color") {
                 // "#16A34AFF": the last two are how opaque it is.
-                .Some(colour) => .Some(std.text.trim(colour)[0..std.num.min(std.text.trim(colour).len(), 7)].clone())
+                .Some(colour) => {
+                    let trimmed = std.text.trim(colour)
+                    .Some(trimmed[0..trimmed.floor_char_boundary(std.num.min(trimmed.len(), 7))].clone())
+                }
                 .None => .None
             }
             version: properties.child_text(CALENDAR_SERVER, "getctag") ?? properties.child_text(DAV, "sync-token") ?? ""
@@ -147,7 +152,8 @@ pub fn read_events(calendar: str, sign_in: SignIn, from: str, until: str) -> Vec
         let properties = found_properties(response) ?? { continue }
         let href = response.child_text(DAV, "href") ?? { continue }
         let calendar_text = properties.child_text(CALDAV, "calendar-data") ?? { continue }
-        events.push(RemoteEvent { address: resolved(answered_at, href)?, etag: properties.child_text(DAV, "getetag") ?? "", calendar_text })
+        let .Some(address) = resolved_here_or_none(answered_at, href)? else { continue }
+        events.push(RemoteEvent { address, etag: properties.child_text(DAV, "getetag") ?? "", calendar_text })
     }
     events
 }
@@ -217,7 +223,7 @@ priv fn ask(method: str, address: str, sign_in: SignIn, body: str, depth: str) -
             body: body.clone()
         })?
         if answer.status >= 300 && answer.status < 400 && answer.header("Location") is .Some(location) {
-            at = resolved(at, location)?
+            at = resolved_here(at, location)?
             continue
         }
         answer.check_accepted()?
@@ -238,6 +244,37 @@ priv fn resolved(base: str, reference: str) -> str fails { Error } {
     let address = (std.url.resolve(base, std.text.trim(reference)) ?? fail .NotAnAddress { address: reference.clone() }).href()
     if base.lower().starts_with("https:") && address.starts_with("http:") { "https:${address["http:".len()..]}" } else { address }
 }
+
+/// A link from a server to another address, which must be the same site because the password goes with it.
+priv fn resolved_here(base: str, reference: str) -> str fails { Error } {
+    let address = resolved(base, reference)?
+    if !same_site(base, address) { fail .OtherSite { address } }
+    address
+}
+
+/// A calendar or event on another site is skipped, not allowed to hide the rest.
+priv fn resolved_here_or_none(base: str, reference: str) -> Option<str> fails { Error } {
+    try { .Some(resolved_here(base, reference)?) } catch {
+        Error.OtherSite { .. } => .None
+        e => fail e
+    }
+}
+
+/// The same host, or the same provider's hosts: iCloud keeps calendars on p42-caldav.icloud.com while starting at
+/// caldav.icloud.com. An HTTP address may also be upgraded to HTTPS on the same host.
+priv fn same_site(base: str, target: str) -> bool {
+    let from = std.url.parse(base) ?? return false
+    let to = std.url.parse(target) ?? return false
+    let from_scheme = from.scheme.lower()
+    let to_scheme = to.scheme.lower()
+    let from_host = from.host.lower()
+    let to_host = to.host.lower()
+    if from_host == to_host { return from_scheme == to_scheme || from_scheme == "http" && to_scheme == "https" }
+    if from_scheme != "https" || to_scheme != "https" { return false }
+    is_icloud(from_host) && is_icloud(to_host)
+}
+
+priv fn is_icloud(host: str) -> bool { host == "icloud.com" || host.ends_with(".icloud.com") }
 
 priv fn last_path_part(address: str) -> str {
     let url = std.url.parse(address) ?? return "Calendar"
