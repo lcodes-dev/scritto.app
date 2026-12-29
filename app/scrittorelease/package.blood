@@ -1,0 +1,10 @@
+/// Makes and signs the list of releases that the app reads to update itself. packaging/release.sh starts it on Lorenzo's Mac,
+/// where the secret key is.
+Package {
+    name: "scrittorelease"
+    entry: "scrittorelease.main"
+    deps: [
+        Dep { name: "core", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random, .Env, .Process, .Scheduler] }
+        Dep { name: "openssl", allow_ffi: true }
+    ]
+}

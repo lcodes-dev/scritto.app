@@ -1,6 +1,10 @@
-/// What a build of the app is given, from .env.local on the Mac: the ids Scritto is registered with at the services.
-/// "" means that the sign-in isn't in this build.
+/// What a build of the app is given: packaging/copy-source.sh writes them in a copy of the code.
 namespace core
+
+/// The next release has to have a higher one, of three numbers.
+pub const VERSION: str = "0.1.0"
+
+// The ids Scritto is registered with at the services. "" means that the sign-in isn't in this build.
 
 const GITHUB_CLIENT_ID: str = ""
 const LINEAR_CLIENT_ID: str = ""
@@ -25,5 +29,13 @@ pub const APP_ID: str = if HAS_DEMO_MAIL { "app.scritto.mail.demo" } else { "app
 const LICENCE_PUBLIC_KEY: str = ""
 /// Opens Creem's checkout.
 const BUY_ADDRESS: str = "https://scritto.app/buy"
+/// Where people download Scritto by hand.
+pub const DOWNLOAD_ADDRESS: str = "https://scritto.app/download"
 /// Scritto's licence server; http://localhost:8000 for one on this computer.
 pub const LICENCE_SERVER: str = "https://scritto.app"
+
+/// The public half of the key that signs the list of releases, in base64url. The ready-made app has it, and keeps itself up to
+/// date. Without it Scritto never looks for updates.
+const UPDATES_PUBLIC_KEY: str = ""
+/// Where the releases are.
+pub const RELEASES_ADDRESS: str = "https://github.com/lcodes-dev/scritto.app/releases"

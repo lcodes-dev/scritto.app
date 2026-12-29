@@ -34,8 +34,9 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
         core.InstalledPrograms.Live(std.sys.Env.vars())
     } {
         // The person's own servers can be in their own network. They are only asked over secure connections,
-        // but for a build that tries the licence with a server on this computer.
-        provide { web.Client(http.StreamConfig { allow_private_ips: true, allow_http: core.LICENCE_SERVER.starts_with("http:") }), core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live } {
+        // but for a build that tries the licence or updates with a server on this computer.
+        let allow_http = core.LICENCE_SERVER.starts_with("http:") || core.RELEASES_ADDRESS.starts_with("http:")
+        provide { web.Client(http.StreamConfig { allow_private_ips: true, allow_http }), core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live } {
             let profile = core.open_profile(folder, core.Zone.of_this_computer())?
             defer profile.db.close()
             let reader = core.open_database(core.profile_database(folder))?
@@ -43,6 +44,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             if core.HAS_DEMO_MAIL { core.fill_new_profile(profile)? }
             let computer = core.this_computer(profile.db)?
             // It would take the place of the Go app in the installed Claude Code and Codex. The person can still add it by hand.
+            let app = core.installed_app()
             let place = core.McpPlace { port: MCP_PORT, key_file: if is_own { core.mcp_key_file() } else { "" } }
             let s = state_of(Demo.default(), set.theme, set.dark, set.fonts)
             let desk = Desk.open(profile, reader, computer)
@@ -55,7 +57,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             let chooser = Chooser.new()
             scope {
                 let choosing = fork { chooser.work() }
-                let background = fork { core.work_in_background(profile, place) }
+                let background = fork { core.work_in_background(profile, place, app) }
                 defer background.cancel()
                 let working = fork { let _ = std.tasks.for_n_bounded(ERRANDS_AT_ONCE, ERRANDS_AT_ONCE) { _ => office.work(profile, computer) } }
                 defer working.cancel()
@@ -68,6 +70,9 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             }
             Office.release(move office)
             Chooser.release(move chooser)
+            // Only now, when nothing of the old app is read any more. When it fails, the old one stays and tries again another day.
+            core.install_update(app) ?? ()
+            if s.restarts { core.start_again(app) ?? () }
         }
     }
 }

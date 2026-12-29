@@ -8,6 +8,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
     s.remember_place(msg)
     match move msg {
         .GoTo(page) => s.go_to(page)
+        .Restart => s.restarts = true
         .OpenAccount(id) => {
             s.page = .Inbox
             s.filters.account_id = .Some(id.clone())

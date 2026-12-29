@@ -94,7 +94,7 @@ fn turn_window(mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>, mut s: scree
     let events: buf<ui.engine.HostEvent> = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     let is_open = {
         let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 16)
-        sh.poll_inputs_with(wait, mut into, mut scene, mut s, ui.OutlineText { advance: 8.5 }, screens.draw, screens.on)
+        sh.poll_inputs_with(wait, mut into, mut scene, mut s, ui.OutlineText { advance: 8.5 }, screens.draw, screens.on) && !s.restarts
     }
     let name = if s.page == .Composer { s.writing.draft.draft_id.clone() } else { "" }
     if name == choosing_for && take_chosen_files(mut s, chooser) { scene.invalidate() }

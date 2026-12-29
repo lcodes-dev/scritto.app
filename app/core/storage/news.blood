@@ -30,6 +30,11 @@ pub shareable service News {
     /// What the model that sorts newsletters and notifications is doing, for the Settings page.
     fn show_bundle_model(status: str)
     fn bundle_model() -> str
+
+    /// There is a newer version, which takes over when Scritto closes when it `is_ready`.
+    fn show_update(version: str, is_ready: bool)
+    /// The version, "" when there is none.
+    fn update() -> (str, bool)
 }
 
 /// Waits at most `longest` nanoseconds until the person changed something that left work for a loop, and gives whether it
@@ -60,6 +65,7 @@ linear struct NewsSoFar {
     asked_for_new_mail: Vec<str>
     syncing: Vec<str>
     bundle_model: str
+    update: (str, bool)
 }
 
 priv fn new_counter() -> Counter { Counter { number: 0, passed: std.sync.Shared.new(std.sync.WaitFlag.new()) } }
@@ -80,7 +86,7 @@ priv fn Counter.close(move c: Counter) {
 }
 
 priv fn no_news_yet() -> std.sync.Mutex<NewsSoFar> {
-    std.sync.Mutex.new(NewsSoFar { changes: new_counter(), by_person: new_counter(), asked_for_new_mail: [], syncing: [], bundle_model: NO_BUNDLE_MODEL_YET.clone() })
+    std.sync.Mutex.new(NewsSoFar { changes: new_counter(), by_person: new_counter(), asked_for_new_mail: [], syncing: [], bundle_model: NO_BUNDLE_MODEL_YET.clone(), update: ("", false) })
 }
 
 priv fn close_news(move news: std.sync.Mutex<NewsSoFar>) {
@@ -140,6 +146,15 @@ pub layer News.Live: News needs { std.sys.Clock } {
     }
 
     fn bundle_model() -> str { news.with { n => n.bundle_model.clone() } }
+
+    fn show_update(version: str, is_ready: bool) {
+        news.with { mut n =>
+            n.update = (version.clone(), is_ready)
+            n.changes.increase()
+        }
+    }
+
+    fn update() -> (str, bool) { news.with { n => n.update.clone() } }
 }
 
 test "waiting ends with the next change, at its time limit, and when its task is cancelled" {

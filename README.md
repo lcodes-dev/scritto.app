@@ -37,7 +37,11 @@ app/tools/setup-linux.sh
 app/packaging/linux/package.sh build
 ```
 
-That makes an archive in `build/`. Unpack it and run its `install.sh`.
+That makes `build/Scritto.AppImage`. Open it, or run it with `--install` to have it in your list of apps.
+
+## Make a release
+
+[app/packaging/README.md](app/packaging/README.md) says how the downloads are made and signed, and how the app updates itself.
 
 ## Try the trial and the licence
 
@@ -48,7 +52,7 @@ part, build with the test key (an Ed25519 seed of 32 bytes of `0x07`) and a lice
 app/packaging/mac/build-local.sh build --licence
 ```
 
-On Linux, put the two values that `--licence` sets in `build_settings.blood` yourself, and don't commit them. This code is signed
+On Linux, `app/packaging/linux/package.sh build --licence` does the same. This code is signed
 with the test key, works on any computer and never ends. Such a build takes it as a licence key, without a server:
 
 ```

@@ -1,0 +1,122 @@
+namespace core
+
+priv const NOW: i64 = 1_800_000_000
+
+priv fn release(version: str, released_at: i64, sha256: str) -> Release { Release { version: version.clone(), released_at, mac_sha256: sha256.clone(), linux_sha256: sha256.clone() } }
+
+test "the newest release is the highest version that the licence includes" {
+    let list = ReleaseList { releases: [release("1.9.0", 100, "a"), release("1.10.0", 200, "b"), release("2.0.0", 300, "c"), release("2.1.0", 300, "")] }
+    for (version, updates_until, expected) in [
+        ("1.0.0", Option<i64>.None, "2.0.0"), ("1.0.0", .Some(299), "1.10.0"), ("1.0.0", .Some(100), "1.9.0"), ("1.9.0", .Some(100), ""), ("2.0.0", .None, ""), ("1.0.0", .Some(99), "")
+    ] {
+        assert (if newest_release(list, version, updates_until) is .Some(found) { found.version.clone() } else { "" }) == expected
+    }
+}
+
+test "only a list signed with the right key is read" {
+    provide { openssl.Library } {
+        let list = ReleaseList { releases: [release("1.1.0", 100, "a")] }
+        let signed = sign_text(std.json.encode(list), TEST_SEED)
+        assert read_release_list("$signed\n", TEST_PUBLIC_KEY)?.releases == list.releases
+        let other: [u8; 32] = [8; 32]
+        for wrong in [sign_text(std.json.encode(list), other), "x$signed", "", "Not Found"] {
+            let read: Option<ReleaseList> = try read_release_list(wrong, TEST_PUBLIC_KEY)
+            assert read is .None
+        }
+    }
+}
+
+test "Scritto replaces Scritto.app or its own AppImage, and nothing else" {
+    assert app_with("/Applications/Scritto.app/Contents/MacOS/Scritto", "", "") == "/Applications/Scritto.app"
+    assert app_with("/tmp/.mount_ab/Scritto", "/home/anna/Scritto.AppImage", "/tmp/.mount_ab") == "/home/anna/Scritto.AppImage"
+    // Started from a terminal in another AppImage.
+    assert app_with("/usr/bin/scritto", "/home/anna/Editor.AppImage", "/tmp/.mount_cd") == ""
+}
+
+/// Puts the list on the web, and version 9.0.0 with these contents.
+priv fn serve(list: ReleaseList, contents: str) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.on_get("/lcodes-dev/scritto.app/releases/latest/download/updates.txt", 200, sign_text(std.json.encode(list), TEST_SEED))
+    http.ClientStubCtrl.on_get("/lcodes-dev/scritto.app/releases/download/v9.0.0/Scritto.AppImage", 200, contents)
+}
+
+priv fn file_text(file: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(file) ?? "" }
+
+test "an update is downloaded once, waits beside the app and takes its place when Scritto closes" {
+    // On a Mac it is taken from a disk image, which only a Mac can make.
+    if std.os.macos() { return }
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, News.Live, http.Client.Stub(.empty()) } {
+        let db = new_test_database()?
+        defer db.close()
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close() ?? ()
+        let app = folder.join("Mine.AppImage")?
+        std.sys.Fs.write(app, std.bytes.of_str("old"))?
+        let profile = Profile { db, vault: "", here: Zone.utc(), licence_public_key: TEST_PUBLIC_KEY.clone(), updates_public_key: TEST_PUBLIC_KEY.clone() }
+        let licence = LicenceScreen { is_licensed: true, ..LicenceScreen.default() }
+        let list = ReleaseList { releases: [release("9.0.0", NOW, std.enc.hex_str(std.crypto.sha256(std.bytes.of_str("new"))))] }
+        provide { http.Client.Stub(.empty()) } {
+            serve(list, "changed on the way")
+            let failed: Option<str> = try look_for_update(profile, licence, app, VERSION)
+            assert failed is .None && News.update().0 == ""
+            install_update(app)?
+            assert file_text(app) == "old"
+        }
+        serve(list, "new")
+        assert look_for_update(profile, licence, app, VERSION)? == "9.0.0"
+        assert file_text(app) == "old" && News.update() == ("9.0.0", true)
+        let requests = http.ClientStubCtrl.request_count()
+        assert look_for_update(profile, licence, app, "9.0.0")? == "9.0.0"
+        assert http.ClientStubCtrl.request_count() == requests + 1
+
+        install_update(app)?
+        assert file_text(app) == "new" && std.sys.Fs.stat(app)?.mode & 0o777 == 0o755
+        assert std.sys.Fs.list(folder.path())?.len() == 1
+    }
+}
+
+test "without a place for it, the person is told to download the update" {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, News.Live, http.Client.Stub(.empty()) } {
+        let db = new_test_database()?
+        defer db.close()
+        let profile = Profile { db, vault: "", here: Zone.utc(), updates_public_key: TEST_PUBLIC_KEY.clone() }
+        serve(ReleaseList { releases: [release("9.0.0", NOW, "a")] }, "")
+        for app in ["", "/proc/nothing/Scritto.AppImage"] {
+            let _ = look_for_update(profile, LicenceScreen.default(), app, VERSION)?
+            assert News.update() == ("9.0.0", false)
+        }
+        assert http.ClientStubCtrl.request_count() == 2
+    }
+}
+
+test "Scritto looks once a day, until the updates of the licence end" {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        let licence = LicenceScreen { is_licensed: true, updates_until: .Some(NOW + 2 * DAY), ..LicenceScreen.default() }
+        assert is_time_to_look(db, licence, NOW)? && !is_time_to_look(db, LicenceScreen.default(), NOW)?
+        for (checked_at, now, expected) in [
+            (NOW, NOW + DAY - 1, false), (NOW, NOW + DAY, true), (NOW, NOW - 1, true)
+            // The last look, after the end.
+            (NOW + 2 * DAY, NOW + 9 * DAY, true), (NOW + 2 * DAY + 1, NOW + 9 * DAY, false)
+        ] {
+            save_setting(db, "updates_checked_at", "$checked_at")?
+            assert is_time_to_look(db, licence, now)? == expected
+        }
+        licence.updates_until = .None
+        assert is_time_to_look(db, licence, NOW + 9 * DAY)?
+        save_setting(db, "updates", "off")?
+        assert !is_time_to_look(db, licence, NOW + 9 * DAY)?
+    }
+}
+
+test "a copy that people build themselves never looks for updates" {
+    // What is in the repository is what they build.
+    assert UPDATES_PUBLIC_KEY == ""
+    provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, openssl.Library, Ids.Live, News.Live, http.Client.Stub(.empty()) } {
+        let db = new_test_database()?
+        defer db.close()
+        // It returns at once, where the ready-made app goes on until it is cancelled.
+        keep_app_up_to_date(Profile { db, vault: "", here: Zone.utc() }, "")
+        assert http.ClientStubCtrl.request_count() == 0
+    }
+}

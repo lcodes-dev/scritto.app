@@ -1,0 +1,18 @@
+/// A text and its Ed25519 signature on one line: "<text in base64url>.<signature in base64url>". Licence codes and the list
+/// of releases come like this, each signed with a key of its own.
+namespace core
+
+/// The text, or None when it wasn't signed with the secret half of `public_key`, which is in base64url.
+pub fn signed_text(signed: str, public_key: str) -> Option<str> needs { openssl.Library } {
+    let parts = signed.split(".")
+    if parts.len() != 2 { return .None }
+    let text = std.enc.base64_decode_vec(parts[0], .UrlNoPad) ?? return .None
+    let signature = std.enc.base64_decode_vec(parts[1], .UrlNoPad) ?? return .None
+    let key = std.enc.base64_decode_vec(public_key, .UrlNoPad) ?? return .None
+    if openssl.is_signed(key, text, signature) { .Some(std.text.from_utf8_lossy(text)) } else { .None }
+}
+
+pub fn sign_text(text: str, secret_key: [u8; 32]) -> str {
+    let bytes = std.bytes.of_str(text)
+    "${std.enc.base64_str(bytes, .UrlNoPad)}.${std.enc.base64_str(std.crypto.ed25519_sign_bytes(secret_key, bytes), .UrlNoPad)}"
+}

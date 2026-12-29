@@ -14,12 +14,12 @@ What is left for the website and the licence server is in the README of its own 
   invitations sent to Gmail by itself, and may tell the organizer itself when the answer changes there. Try it with a
   real invite to the Gmail account: check the organizer gets one answer (not two) and that Google Calendar shows the
   answer. If Google keeps "no answer", answer through the Google Calendar API too.
-- **Apple signing and notarization.** A Developer ID certificate and an App Store Connect API key for `notarytool`.
+- **Apple signing and notarization.** A Developer ID certificate and a password for `notarytool`: `app/packaging/README.md`.
 - **Bundle model on real mail.** Mail the headers don't settle is read by multilingual-e5-small (MIT licence,
   about 100 languages), the 118 MB quantized ONNX from `Xenova/multilingual-e5-small` on Hugging Face plus its
   17 MB tokenizer, run on the CPU (about 35 ms an email). Scritto downloads it on the first start, checks both files' SHA-256, and Settings › Filtering shows its state. It sorted 31 of 31 test
   emails in 9 languages right; watch it on your own inbox, and tell me what it bundles wrongly. If Hugging Face
-  ever changes the files, the SHA-256 check refuses them: host a copy on the releases repository then.
+  ever changes the files, the SHA-256 check refuses them: host a copy on the releases then.
 - **Try Proton Mail Bridge.** Hidden until then: turn on `PROTON_MAIL_SUPPORT` in `app/core/build_settings.blood` first, and name it on the website again after. Scritto reaches Bridge on 127.0.0.1 ports 1143 (IMAP) and 1025 (SMTP), with STARTTLS
   when Bridge's greeting offers it, accepting Bridge's own certificate since nothing leaves the computer. It was
   only tested against our own test servers: check it with a real Proton account, and with Bridge's SSL mode.
@@ -34,13 +34,10 @@ What is left for the website and the licence server is in the README of its own 
 
 ## Before the first release
 
-- **A release workflow:** builds for the Mac and Linux, signing, notarizing, publishing on `lcodes-dev/scritto-releases`. Release
-  builds need `LICENCE_PUBLIC_KEY` (without it the app never asks for a licence, so the workflow has to stop when it is missing) and the sign-in ids in `app/core/build_settings.blood`, and `scritto-mcp` next to the
-  app's program. The version is in `app/packaging/version.txt`.
-- **Updates.** The app doesn't look for updates yet, and the privacy page says that it does so on GitHub.
-  `LicenceScreen.updates_until` in `app/core/licence.blood` is the last moment with updates.
-- **What the site offers to download:** a signed Mac app, a Linux build, and `brew install --cask scritto`. Packages for the AUR and
-  Flathub can follow; drafts for older builds are in `packaging/` on the `go` branch.
+- **The first release.** `app/packaging/README.md` says what to set up once and how to make one. Not tried yet, because they need
+  the Developer ID certificate or a published release: signing for Apple, notarizing, and `packaging/release.sh` as a whole.
+- **`brew install --cask scritto`,** which the site names, doesn't exist yet. Packages for the AUR and Flathub can follow; drafts for
+  older builds are in `packaging/` on the `go` branch.
 - **What to say about Blood** before selling: its makers call it early and pre-alpha.
 
 ## To improve later

@@ -128,7 +128,7 @@
 08-calendar/calendar-offer-from-account-staged
 08-calendar/calendar-take-notes-for-the-call
 11-settings/settings
-11-settings/settings-whole-page --size 1280,2000
+11-settings/settings-whole-page --size 1280,2150
 11-settings/settings-account-menu --click 1090,192
 11-settings/settings-archive-account --click 1090,192 --click 1010,265
 11-settings/settings-remove-account --click 1090,192 --click 1010,299

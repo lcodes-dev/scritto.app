@@ -4,13 +4,15 @@ namespace core
 
 priv const SECONDS_TO_CONNECT: u64 = 60
 
-/// scritto-mcp is installed next to the app.
-fn mcp_bridge_path() -> str needs { std.sys.Process } {
+/// scritto-mcp is installed next to the app. An AppImage is in another folder each time it runs, so it says where to find it.
+fn mcp_bridge_path() -> str needs { std.sys.Process, InstalledPrograms } {
+    let link = InstalledPrograms.variable("SCRITTO_MCP")
+    if link != "" { return link }
     let app = std.sys.Process.self_path() ?? return "scritto-mcp"
     "${folder_of(app)}/scritto-mcp"
 }
 
-priv fn folder_of(path: str) -> str { try { std.text.rsplit_once(path, "/")?.before.clone() } catch { NotFound { .. } => "." } }
+fn folder_of(path: str) -> str { try { std.text.rsplit_once(path, "/")?.before.clone() } catch { NotFound { .. } => "." } }
 
 /// Where apps keep their settings; "" without a home folder.
 fn support_folder(home: str, config_home: str) -> str {

@@ -33,3 +33,15 @@ fn get_from_web(address: str, most_bytes: u64) -> Option<http.ClientResponse> ne
 
 /// A picture as the pages show it, without asking anyone for it again.
 fn data_address(content_type: str, contents: [u8]) -> str { "data:$content_type;base64,${std.enc.base64_str(contents, .Standard)}" }
+
+priv const LARGEST_DOWNLOAD: u64 = 300_000_000
+
+/// Downloads a file that belongs to Scritto. Fails when it isn't the one with this SHA-256.
+fn download(address: str, sha256: str) -> Vec<u8> needs { http.Client } fails { http.ClientError, Problem } {
+    let request = http.ClientRequest.get(address).with_max_response_bytes(LARGEST_DOWNLOAD).with_timeout(http.ClientTimeout.streaming())
+    let answer = http.execute_with_redirects(request, http.RedirectConfig {})?
+    if !answer.is_ok() || !has_sha256(answer.body, sha256) { fail Problem { text: "${std.path.file_name(address) ?? address} didn't download right." } }
+    answer.body
+}
+
+fn has_sha256(contents: [u8], sha256: str) -> bool { std.enc.hex_str(std.crypto.sha256(contents)) == sha256 }

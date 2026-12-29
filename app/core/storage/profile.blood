@@ -9,6 +9,7 @@ pub struct Profile {
     pub here: Zone
     /// Only tests give another one.
     licence_public_key: str = LICENCE_PUBLIC_KEY
+    updates_public_key: str = UPDATES_PUBLIC_KEY
 }
 
 pub fn Profile.now(profile: Profile) -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: profile.here.clone() } }

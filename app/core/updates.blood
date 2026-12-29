@@ -1,0 +1,219 @@
+/// The ready-made app keeps itself up to date. Once a day it reads the list of releases on GitHub, downloads the newest one
+/// that the licence includes, and puts it beside itself. When Scritto closes, the new one takes its place.
+///
+/// The list is signed with a key that is on no server, and has the SHA-256 of every file, so nobody who gets into GitHub or
+/// the licence server can give people another app. The request says nothing about the person or their computer.
+///
+/// Copies that people build themselves have no UPDATES_PUBLIC_KEY. They never look for updates.
+namespace core
+
+priv const LOOK_FOR_UPDATES_EVERY: i64 = DAY
+/// How soon to try again when that failed.
+priv const TRY_UPDATE_AGAIN_AFTER: i64 = 3600
+priv const LARGEST_RELEASE_LIST: u64 = 2_000_000
+
+/// The names of the files of a release on GitHub. They have no version, so that an app that updated itself isn't named after
+/// an old one.
+pub const RELEASE_LIST_FILE: str = "updates.txt"
+pub const MAC_FILE: str = "Scritto.dmg"
+pub const LINUX_FILE: str = "Scritto.AppImage"
+
+@derive(std.Json)
+pub struct ReleaseList { pub releases: Vec<Release> }
+
+@derive(std.Json, Eq, Show)
+pub struct Release {
+    pub version: str
+    /// Unix time. A licence with a year of updates includes what came out before its end.
+    pub released_at: i64
+    /// "" when the release has no file for that system.
+    pub mac_sha256: str
+    pub linux_sha256: str
+}
+
+/// What the sidebar and Settings show about updates.
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct UpdateScreen {
+    /// The one that runs.
+    pub version: str
+    /// Whether this is the ready-made app.
+    pub updates_itself: bool
+    /// Off when the person switched it off.
+    pub looks_for_updates: bool
+    /// The newer version, or "".
+    pub newer: str
+    /// Whether it is on this computer and takes over when Scritto closes. Otherwise the person has to download it.
+    pub is_ready: bool
+    /// When Scritto last looked, such as "14:05"; "" before the first time.
+    pub checked: str
+}
+
+pub fn UpdateScreen.detail(screen: UpdateScreen) -> str {
+    if !screen.updates_itself { "Built from its source, so it doesn’t look for updates. Build it again to get a newer version" }
+    else if screen.is_ready { "Scritto ${screen.newer} is ready, and opens the next time you start Scritto" }
+    else if screen.newer != "" { "Scritto ${screen.newer} is out. Scritto can’t replace itself in the folder it is in, so download it" }
+    else if !screen.looks_for_updates { "Not looking for updates" }
+    else if screen.checked == "" { "Hasn’t looked for updates yet" }
+    else { "No newer version. Last looked: ${screen.checked}" }
+}
+
+pub fn read_update_screen(db: native.Database, now: Now) -> UpdateScreen needs { native.Sqlite, News } fails { native.SqlError } {
+    let (newer, is_ready) = News.update()
+    let checked_at = saved_time(db, "updates_checked_at")?
+    UpdateScreen {
+        version: VERSION.clone(), updates_itself: UPDATES_PUBLIC_KEY != "", looks_for_updates: is_setting_on(db, "updates")?, newer, is_ready
+        checked: if checked_at == 0 { "" } else { now.short_time_label(checked_at) }
+    }
+}
+
+/// What the app can replace with a newer one: Scritto.app on a Mac, and on Linux the AppImage that runs. "" for others, such
+/// as one from a package of the system.
+pub fn installed_app() -> str needs { std.sys.Process, std.sys.Env } {
+    app_with(std.sys.Process.self_path() ?? "", std.sys.Env.var("APPIMAGE") ?? "", std.sys.Env.var("APPDIR") ?? "")
+}
+
+/// The variables can also be those of another AppImage that started Scritto, such as a code editor.
+priv fn app_with(program: str, app_image: str, app_image_folder: str) -> str {
+    if (try program.find(".app/Contents/MacOS/")) is .Ok(end) { return program[0..end + 4].clone() }
+    if app_image_folder != "" && program.starts_with("$app_image_folder/") { app_image.clone() } else { "" }
+}
+
+/// Looks for updates until the task is cancelled. Nobody waits for it: when it fails it tries again later.
+fn keep_app_up_to_date(profile: Profile, app: str)
+    needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, News }
+{
+    if profile.updates_public_key == "" { return }
+    // An update that a Scritto before this one left when it crashed.
+    if app != "" { std.sys.Fs.remove_tree(update_folder(app)) ?? () }
+    let newest = VERSION.clone()
+    while !std.tasks.scope_cancelled() {
+        try {
+            let licence = read_licence_screen(profile, unix_now(), this_computer(profile.db)?)?
+            if is_time_to_look(profile.db, licence, unix_now())? { newest = look_for_update(profile, licence, app, newest)? }
+        } catch { _ => {} }
+        std.tasks.sleep(std.time.seconds(TRY_UPDATE_AGAIN_AFTER)) ?? ()
+    }
+}
+
+/// Once a day. After the last day with updates it looks once more, and then not until the licence has another year.
+priv fn is_time_to_look(db: native.Database, licence: LicenceScreen, now: i64) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    if !licence.is_licensed || !is_setting_on(db, "updates")? { return false }
+    let checked_at = saved_time(db, "updates_checked_at")?
+    // A time in the future comes from a clock that was wrong.
+    if now < checked_at { return true }
+    now >= checked_at + LOOK_FOR_UPDATES_EVERY && checked_at <= (licence.updates_until ?? std.i64.MAX)
+}
+
+/// Gets the newest release that the licence includes, when it is newer than `newest`. Returns the newest version that is here.
+priv fn look_for_update(profile: Profile, licence: LicenceScreen, app: str, newest: str) -> str
+    needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Clock, News } fails { native.SqlError, http.ClientError, std.sys.IoError, std.sys.Nonzero, Problem }
+{
+    let request = http.ClientRequest.get("$RELEASES_ADDRESS/latest/download/$RELEASE_LIST_FILE").with_max_response_bytes(LARGEST_RELEASE_LIST)
+    let answer = http.execute_with_redirects(request, http.RedirectConfig {})?
+    if !answer.is_ok() { fail Problem { text: "The list of releases didn't download." } }
+    let found = newest_release(read_release_list(std.text.from_utf8_lossy(answer.body), profile.updates_public_key)?, newest, licence.updates_until)
+    let version = if found is .Some(release) {
+        let is_ready = has_room_for_update(app)
+        if is_ready { put_beside(app, release)? }
+        News.show_update(release.version, is_ready)
+        release.version.clone()
+    } else { newest.clone() }
+    // The next start looks again when a crash keeps the update from taking over.
+    if found is .None || app == "" { save_setting(profile.db, "updates_checked_at", "${unix_now()}")? }
+    version
+}
+
+pub fn read_release_list(signed: str, public_key: str) -> ReleaseList needs { openssl.Library } fails { Problem } {
+    let text = signed_text(mailmessage.trimmed(signed), public_key) ?? fail Problem { text: "The list of releases isn't signed right." }
+    std.json.decode<ReleaseList>(text) ?? fail Problem { text: "The list of releases can't be read." }
+}
+
+/// The newest one for this system that is newer than `version` and came out before the updates end.
+priv fn newest_release(list: ReleaseList, version: str, updates_until: Option<i64>) -> Option<Release> {
+    let newest: Option<Release> = .None
+    let highest = version_number(version)
+    for release in list.releases {
+        if release.sha256() == "" || release.released_at > (updates_until ?? std.i64.MAX) || version_number(release.version) <= highest { continue }
+        highest = version_number(release.version)
+        newest = .Some(release.clone())
+    }
+    newest
+}
+
+priv fn Release.sha256(release: Release) -> str { if std.os.macos() { release.mac_sha256.clone() } else { release.linux_sha256.clone() } }
+
+/// 1002003 for "1.2.3", to compare versions. Each part is below 1000.
+priv fn version_number(version: str) -> i64 {
+    let number: i64 = 0
+    for part in version.split(".") { number = number * 1000 + (digits(part) ?? 0) }
+    number
+}
+
+/// The new app waits in it, on the same disk as the old one, so that they can trade places at once.
+priv fn update_folder(app: str) -> str { "${folder_of(app)}/.scritto-update" }
+
+priv fn update_in(folder: str) -> str { "$folder/${if std.os.macos() { "Scritto.app" } else { LINUX_FILE }}" }
+
+/// Makes the folder for the update. Not every app can: one that is still on its disk image, or that another person installed,
+/// has to be replaced by hand.
+priv fn has_room_for_update(app: str) -> bool needs { std.sys.Fs } {
+    if app == "" { return false }
+    let folder = update_folder(app)
+    try {
+        std.sys.Fs.remove_tree(folder)?
+        std.sys.Fs.make_dir_all(folder)?
+        true
+    } catch { _ => false }
+}
+
+/// Downloads the release into the app's `update_folder`, ready to take over.
+priv fn put_beside(app: str, release: Release)
+    needs { http.Client, std.sys.Fs, std.sys.Process } fails { http.ClientError, std.sys.IoError, std.sys.Nonzero, Problem }
+{
+    let folder = update_folder(app)
+    let new = update_in(folder)
+    let name = if std.os.macos() { MAC_FILE } else { LINUX_FILE }
+    let file = "$folder/$name"
+    std.sys.Fs.write(file, download("$RELEASES_ADDRESS/download/v${release.version}/$name", release.sha256())?)?
+    if !std.os.macos() { return run_program(["chmod", "755", file])? }
+    let disk = "$folder/disk"
+    run_program(["hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", disk.clone(), file.clone()])?
+    let copied: Option<()> = try copy_app_from(disk, new)
+    run_program(["hdiutil", "detach", "-force", disk])?
+    if copied is .None { fail Problem { text: "The update couldn’t be taken from its disk image." } }
+    run_program(["codesign", "--verify", "--deep", "--strict", new])?
+    std.sys.Fs.remove(file)?
+}
+
+/// Beside the app the disk only has a link to Applications.
+priv fn copy_app_from(disk: str, to: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    for entry in std.sys.Fs.list(disk)? { if entry.name.ends_with(".app") { run_program(["ditto", "$disk/${entry.name}", to.clone()])? } }
+}
+
+priv fn run_program(move words: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } { let _ = std.sys.Process.run(std.sys.argv_command(words))? }
+
+/// Lets the update take the place of the app, which has to be done with its own files. Without an update that is ready it does nothing.
+pub fn install_update(app: str) needs { std.sys.Fs, News } fails { std.sys.IoError } {
+    let (_, is_ready) = News.update()
+    if !is_ready { return }
+    let folder = update_folder(app)
+    let new = update_in(folder)
+    std.sys.Fs.exchange(app, new) catch {
+        _ => {
+            // Some disks can't do both at once.
+            std.sys.Fs.rename(app, "$folder/old")?
+            std.sys.Fs.rename(new, app) catch { why => {
+                std.sys.Fs.rename("$folder/old", app)?
+                fail why
+            } }
+        }
+    }
+    std.sys.Fs.remove_tree(folder)?
+}
+
+/// Opens the app once this one has stopped, since only one Scritto runs at a time.
+pub fn start_again(app: str) needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let opens = if std.os.macos() { "open \"$2\"" } else { "exec \"$2\"" }
+    run_program(["sh", "-c", "(while kill -0 \"$1\"; do sleep 0.1; done; $opens) </dev/null >/dev/null 2>&1 &", "sh", "${std.sys.Process.pid()}", app.clone()])?
+}

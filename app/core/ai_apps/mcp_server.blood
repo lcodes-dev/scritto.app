@@ -5,7 +5,6 @@ namespace core
 
 priv const LARGEST_MESSAGE: u64 = 1_000_000
 priv const PROTOCOL_VERSION: str = "2025-06-18"
-priv const APP_VERSION: str = "1.0.0"
 priv const TIME_FOR_A_REQUEST: u64 = 10 * connection.SECOND
 /// How long to wait before trying a taken port again.
 priv const TRY_AGAIN_AFTER: u64 = 60 * connection.SECOND
@@ -156,7 +155,7 @@ priv fn introduction(asked_version: str) -> std.json.Value {
     json_fields([
         ("protocolVersion", .Str { value: if asked_version == "" { PROTOCOL_VERSION } else { asked_version.clone() } })
         ("capabilities", json_fields([("tools", json_fields([]))]))
-        ("serverInfo", json_object([("name", "Scritto"), ("version", APP_VERSION)]))
+        ("serverInfo", json_object([("name", "Scritto"), ("version", VERSION)]))
         ("instructions", .Str { value: "The person's mail, to-dos, notes and calendar in Scritto, as far as they allowed. Nothing you write is sent: it waits in Scritto for the person." })
     ])
 }

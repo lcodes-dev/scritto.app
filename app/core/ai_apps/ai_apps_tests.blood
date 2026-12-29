@@ -5,7 +5,7 @@ priv const BODY_IN_GO: str = "CASE WHEN signature_id IS NULL THEN body WHEN belo
     ELSE replace(body, below, char(10) || 'Lorenzo' || char(10) || below) END"
 
 test "Claude Code and Codex get and leave what they do in the Go app" {
-    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, AiAppServer.Live } {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, AiAppServer.Live, InstalledPrograms.Live([]) } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
         let db = sample_mailbox(folder)?

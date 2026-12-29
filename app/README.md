@@ -6,6 +6,7 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
 - [PAGES.md](PAGES.md): how the pages and the data are joined, how to look at a page, the themes.
 - [EMAIL-RENDERER.md](EMAIL-RENDERER.md): how emails are drawn.
 - [guide/README.md](guide/README.md): a clickable guide to each part, with diagrams and tradeoffs.
+- [packaging/README.md](packaging/README.md): the downloads, how the app updates itself, and how to make a release.
 - [ui/README.md](ui/README.md): our copy of Blood's `ui`, and what we changed.
 - [proofs/desktop/README.md](proofs/desktop/README.md): dialogs, notifications, passwords, the clipboard and dropped files.
 
@@ -14,6 +15,7 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
 | Package | What it is |
 |---|---|
 | `scrittoapp`, `scrittomcp` | The two programs: the app, and the bridge that Claude Code and Codex start |
+| `scrittorelease` | Signs the list of releases, for updates. Not in the app |
 | `screens` | The pages |
 | `core` | Everything behind the window: database, mail, calendars, to-dos, notes, connections, licence, MCP server |
 | `emailpage`, `emailview` | Reads, cleans and lays out an email; shows it in the window |
@@ -48,6 +50,7 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
   one before (`core/licence.blood`).
 - Only the ready-made app has a trial and a licence. It asks the licence server once a week what is new about a bought licence: a
   refund turns it off, and another year or Lifetime comes in. Without an answer the licence keeps working.
+- The ready-made app updates itself: once a day it looks on GitHub, for as long as the licence includes updates.
 - New mail counts as new for 14 days in seconds. Recipients may also be separated by ";".
 - Remote pictures and the one-click unsubscribe ask as a browser does, and only on the public internet.
 - An iCloud password is taken however it was pasted.

@@ -336,7 +336,7 @@ test "an account is added, its mail comes, and an answer with a file is sent" {
             defer serving_mail.cancel()
             let serving_smtp = fork { smtp_server.serve() }
             defer serving_smtp.cancel()
-            let background = fork { core.work_in_background(profile, core.McpPlace {}) }
+            let background = fork { core.work_in_background(profile, core.McpPlace {}, "") }
             defer background.cancel()
             let working = fork { office.work(profile, "computer") }
             defer working.cancel()

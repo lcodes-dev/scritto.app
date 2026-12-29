@@ -8,7 +8,7 @@ from `ui/window/transfer.blood` on. The app uses them in `scrittoapp/outside.blo
   mouse, on X11. With `--wayland` it does so on Wayland, in Sway.
 - `forward.sh APP PROFILE OUT` checks that a mail link opens an email in front of the other windows, on X11 or `--wayland`.
 - `composers.sh APP PROFILE OUT` writes two emails side by side in their own windows, with real keys, and closes them in every way.
-- `../../packaging/linux/package.sh OUT` makes the Linux archive.
+- `../../packaging/linux/package.sh OUT` makes the Linux app.
 
 ## Linux: working since 2026-12-27
 

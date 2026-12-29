@@ -166,6 +166,12 @@
     "isOn": true,
     "name": "Find meetings in mail",
     "setting": "find_meetings_in_mail"
+   },
+   {
+    "detail": "Looks once a day on GitHub, and tells it nothing about you",
+    "isOn": true,
+    "name": "Install updates by itself",
+    "setting": "updates"
    }
   ],
   "theme": "paper"
@@ -206,5 +212,13 @@
   "thingsNeedingYou": 32,
   "todosDueByToday": 5,
   "unreadConversationsInInbox": 42
+ },
+ "update": {
+  "checked": "09:41",
+  "isReady": true,
+  "looksForUpdates": true,
+  "newer": "1.1.0",
+  "updatesItself": true,
+  "version": "1.0.0"
  }
 }

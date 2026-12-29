@@ -26,7 +26,7 @@ PACKAGES=(clang-19 lld-19 pkg-config unzip libwayland-dev libfreetype-dev
   libharfbuzz-dev libfontconfig-dev libxkbcommon-dev libxcb1-dev
   libxcb-randr0-dev libvulkan1 mesa-vulkan-drivers
   fonts-inter fonts-dejavu-core fonts-dejavu-mono fonts-noto-color-emoji fonts-noto-cjk
-  libdbus-1-dev patchelf)
+  libdbus-1-dev patchelf squashfs-tools)
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 

@@ -3,9 +3,9 @@
 namespace scrittoapp
 
 /// What reading the screens takes.
-bundle Reading = { core.SavedMail, core.News, core.Secrets, core.AiAppServer, core.Ids, std.sys.Clock, std.sys.Process, openssl.Library }
+bundle Reading = { core.SavedMail, core.News, core.Secrets, core.AiAppServer, core.Ids, std.sys.Clock, std.sys.Process, core.InstalledPrograms, openssl.Library }
 /// What the person's changes take.
-bundle Changing = { Reading, std.sys.Random, core.InstalledPrograms, ui.desktop.Host }
+bundle Changing = { Reading, std.sys.Random, ui.desktop.Host }
 
 const MILLISECOND: u64 = 1_000_000
 /// What is typed to find something is looked up once typing pauses this long.

@@ -6,8 +6,8 @@
 ///
 /// Copies that people build themselves have no LICENCE_PUBLIC_KEY. They never ask for a licence, nor call the server.
 ///
-/// A code is what it allows and an Ed25519 signature of it: "<text in base64url>.<signature in base64url>". The text is
-/// JSON {"for", "computer"?, "until"?, "updates_until"?}; plain text (codes made by hand) is for any computer, for ever.
+/// A code is what it allows, as a signed text (`signed_text.blood`): JSON {"for", "computer"?, "until"?, "updates_until"?}.
+/// Plain text (codes made by hand) is for any computer, for ever.
 /// From go/core/licence.go, where the trial starts with a button and needs the server.
 namespace core
 
@@ -84,7 +84,7 @@ pub fn read_licence_screen(profile: Profile, now: i64, computer: str) -> Licence
 }
 
 /// A time in the settings, or 0.
-priv fn saved_time(db: native.Database, setting: str) -> i64 needs { native.Sqlite } fails { native.SqlError } { digits(read_setting(db, setting)? ?? "") ?? 0 }
+fn saved_time(db: native.Database, setting: str) -> i64 needs { native.Sqlite } fails { native.SqlError } { digits(read_setting(db, setting)? ?? "") ?? 0 }
 
 /// 7 days after the first start, which is now when there was none, or earlier when the server knows of an older trial.
 priv fn trial_end(profile: Profile, now: i64, computer: str) -> i64 needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
@@ -187,12 +187,7 @@ priv fn ask_licence_server(what: str, fields: [(str, str)]) -> str needs { http.
 
 fn grant_of(code: str, computer: str, public_key: str) -> Grant needs { openssl.Library } fails { Problem } {
     let wrong = Problem { text: WRONG_CODE.clone() }
-    let parts = code.split(".")
-    if parts.len() != 2 { fail wrong }
-    let signed = std.enc.base64_decode_vec(parts[0], .UrlNoPad) ?? fail wrong
-    let signature = std.enc.base64_decode_vec(parts[1], .UrlNoPad) ?? fail wrong
-    if !openssl.is_signed(std.enc.base64_decode_vec(public_key, .UrlNoPad) ?? fail wrong, signed, signature) { fail wrong }
-    let text = std.text.from_utf8_lossy(signed)
+    let text = signed_text(code, public_key) ?? fail wrong
     if !text.starts_with("{") { return Grant { for_whom: text } }
     let json = std.json.Value.parse(text) ?? fail wrong
     let grant = Grant { for_whom: json_text(json, "for"), computer: json_text(json, "computer"), until: json_number(json, "until"), updates_until: json_number(json, "updates_until") }

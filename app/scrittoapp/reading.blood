@@ -12,6 +12,7 @@ fn Desk.read(mut d: Desk, mut s: screens.State) needs { Reading } fails { native
     let db = d.reader
     s.today_date = now.today()
     s.sidebar = core.read_sidebar_screen(db, now)?
+    s.update = core.read_update_screen(db, now)?
     d.signatures = core.read_signatures(db)?
     match s.page {
         .Today | .NewSenders => {

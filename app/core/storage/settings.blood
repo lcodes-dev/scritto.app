@@ -10,7 +10,7 @@ struct SettingInfo {
     is_on_at_first: bool
 }
 
-const SETTINGS: [SettingInfo; 8] = [
+const SETTINGS: [SettingInfo; 9] = [
     SettingInfo { name: "notifications", title: "Notifications", detail: "New mail in your inbox, reminders, to-dos and events that are due", is_on_at_first: true }
     SettingInfo { name: "hold_new_senders", title: "Hold mail from new senders for review", detail: "Allow or block first-time senders before they reach the inbox", is_on_at_first: true }
     SettingInfo { name: "mcp", title: "On this computer", detail: "Claude Code and Codex can use Scritto, as far as allowed for each account", is_on_at_first: false }
@@ -19,6 +19,7 @@ const SETTINGS: [SettingInfo; 8] = [
     SettingInfo { name: "calendar_reminders", title: "Reminders", detail: "Shown in the calendar at their time", is_on_at_first: true }
     SettingInfo { name: "meeting_notes_on_join", title: "Take notes for every call I join", detail: "Join opens a note for the call, without asking first", is_on_at_first: false }
     SettingInfo { name: "find_meetings_in_mail", title: "Find meetings in mail", detail: "Invitations in emails show in Calendar and on Today, to add with one press", is_on_at_first: true }
+    SettingInfo { name: "updates", title: "Install updates by itself", detail: "Looks once a day on GitHub, and tells it nothing about you", is_on_at_first: true }
 ]
 
 /// The looks the app comes in; it starts with the first.

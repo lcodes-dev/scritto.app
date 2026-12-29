@@ -1,0 +1,40 @@
+name: Release for Linux
+
+# Builds the ready-made Linux app. packaging/release.sh takes it from here, so nothing is published by this.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    # The app needs a system whose C library isn't older than this one's.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Only people who may change `main` can release it.
+    if: github.ref == 'refs/heads/main'
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood and what the app needs
+        run: tools/setup-linux.sh
+      - run: blood pkg fetch
+      - name: Build Scritto.AppImage
+        run: packaging/linux/package.sh "$RUNNER_TEMP/out" --release
+        env:
+          SCRITTO_LICENCE_PUBLIC_KEY: ${{ vars.SCRITTO_LICENCE_PUBLIC_KEY }}
+          SCRITTO_UPDATES_PUBLIC_KEY: ${{ vars.SCRITTO_UPDATES_PUBLIC_KEY }}
+          SCRITTO_GITHUB_CLIENT_ID: ${{ vars.SCRITTO_GITHUB_CLIENT_ID }}
+          SCRITTO_LINEAR_CLIENT_ID: ${{ vars.SCRITTO_LINEAR_CLIENT_ID }}
+          SCRITTO_TODOIST_CLIENT_ID: ${{ vars.SCRITTO_TODOIST_CLIENT_ID }}
+          SCRITTO_MICROSOFT_CLIENT_ID: ${{ vars.SCRITTO_MICROSOFT_CLIENT_ID }}
+          SCRITTO_GOOGLE_CLIENT_ID: ${{ vars.SCRITTO_GOOGLE_CLIENT_ID }}
+          SCRITTO_GOOGLE_CLIENT_SECRET: ${{ secrets.SCRITTO_GOOGLE_CLIENT_SECRET }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Scritto-linux
+          path: ${{ runner.temp }}/out/Scritto.AppImage
+          if-no-files-found: error

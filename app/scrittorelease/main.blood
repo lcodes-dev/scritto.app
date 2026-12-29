@@ -1,0 +1,94 @@
+/// Usage:
+///
+///     scrittorelease new-key KEY_FILE            makes the secret key, and prints the public one
+///     scrittorelease public-key KEY_FILE         prints the public one again
+///     scrittorelease add KEY_FILE FOLDER VERSION adds the version to FOLDER/updates.txt, with the files in FOLDER
+///
+/// For `add`, FOLDER/updates.txt is the list of the release before, or isn't there for the first one.
+namespace scrittorelease
+
+struct Wrong { why: str }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, openssl.Library } {
+        let words = std.os.args()
+        try {
+            let done = match if words.len() > 0 { words[0].clone() } else { "" } {
+                "new-key" => {
+                    if words.len() != 2 { fail wrong_use() }
+                    if std.sys.Fs.exists(words[1]) ?? true { fail Wrong { why: "${words[1]} is there already. A key is never replaced." } }
+                    let secret = std.crypto.ed25519_keygen() catch { _ => fail Wrong { why: "This computer gave nothing random." } }
+                    // Only this person can read it.
+                    std.sys.Fs.write(words[1], secret.to_vec()) catch { _ => fail Wrong { why: "Couldn't write ${words[1]}." } }
+                    public_key(secret)
+                }
+                "public-key" => {
+                    if words.len() != 2 { fail wrong_use() }
+                    public_key(secret_key(words[1])?)
+                }
+                "add" => {
+                    if words.len() != 4 { fail wrong_use() }
+                    add_release(words[2], words[3], secret_key(words[1])?, core.unix_now())?
+                    "Scritto ${words[3]} is in ${words[2]}/${core.RELEASE_LIST_FILE}"
+                }
+                _ => fail wrong_use()
+            }
+            std.sys.Stdio.write_out(std.bytes.of_str("$done\n")) ?? ()
+            0
+        } catch {
+            Wrong { why } => {
+                std.sys.Stdio.eprintln(why)
+                1
+            }
+        }
+    }
+}
+
+fn wrong_use() -> Wrong { Wrong { why: "Usage: scrittorelease new-key KEY_FILE | public-key KEY_FILE | add KEY_FILE FOLDER VERSION" } }
+
+fn secret_key(file: str) -> [u8; 32] needs { std.sys.Fs } fails { Wrong } {
+    let bytes = std.sys.Fs.read(file) ?? fail Wrong { why: "Couldn't read the key in $file." }
+    if bytes.len() != 32 { fail Wrong { why: "$file isn't a key." } }
+    let key: [u8; 32] = [0; 32]
+    for i in 0..32u64 { key[i] = bytes[i] }
+    key
+}
+
+/// As the app has it in UPDATES_PUBLIC_KEY.
+fn public_key(secret: [u8; 32]) -> str { std.enc.base64_str(std.crypto.ed25519_public(secret), .UrlNoPad) }
+
+/// Puts the release at the end of the list in the folder, and signs it. An older list has to be signed with the same key.
+fn add_release(folder: str, version: str, secret: [u8; 32], now: i64) needs { std.sys.Fs, openssl.Library } fails { Wrong } {
+    let file = "$folder/${core.RELEASE_LIST_FILE}"
+    let list = core.ReleaseList { releases: [] }
+    if std.sys.Fs.exists(file) ?? true {
+        let signed = std.sys.Fs.read_text(file) ?? fail Wrong { why: "Couldn't read $file." }
+        list = core.read_release_list(signed, public_key(secret)) catch { core.Problem { text } => fail Wrong { why: text } }
+    }
+    for release in list.releases { if release.version == version { fail Wrong { why: "Scritto $version is out already. Raise VERSION in core/build_settings.blood." } } }
+    list.releases.push(core.Release { version: version.clone(), released_at: now, mac_sha256: sha256_in(folder, core.MAC_FILE)?, linux_sha256: sha256_in(folder, core.LINUX_FILE)? })
+    std.sys.Fs.write(file, std.bytes.of_str("${core.sign_text(std.json.encode(list), secret)}\n")) catch { _ => fail Wrong { why: "Couldn't write $file." } }
+}
+
+fn sha256_in(folder: str, name: str) -> str needs { std.sys.Fs } fails { Wrong } {
+    std.enc.hex_str(std.crypto.sha256(std.sys.Fs.read("$folder/$name") ?? fail Wrong { why: "There is no $name in $folder." }))
+}
+
+test "each release is added to the signed list once" {
+    provide { std.sys.Host, openssl.Library } {
+        let made = std.r#test.TempDir.with_prefix("scritto")?
+        defer made.close() ?? ()
+        let folder = made.path()
+        let secret: [u8; 32] = [7; 32]
+        for name in [core.MAC_FILE, core.LINUX_FILE] { std.sys.Fs.write("$folder/$name", std.bytes.of_str(name))? }
+        add_release(folder, "1.0.0", secret, 100)?
+        add_release(folder, "1.1.0", secret, 200)?
+        let again: Option<()> = try add_release(folder, "1.1.0", secret, 300)
+        let other: [u8; 32] = [8; 32]
+        let with_another_key: Option<()> = try add_release(folder, "1.2.0", other, 300)
+        assert again is .None && with_another_key is .None
+        let list = core.read_release_list(std.sys.Fs.read_text("$folder/updates.txt")?, public_key(secret))?
+        assert [release.version.clone() for release in list.releases] == ["1.0.0", "1.1.0"]
+        assert list.releases[1].linux_sha256 == std.enc.hex_str(std.crypto.sha256(std.bytes.of_str("Scritto.AppImage")))
+    }
+}

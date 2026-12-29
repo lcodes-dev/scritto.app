@@ -79,7 +79,7 @@ fn app_label(client_name: str) -> str {
 }
 
 pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> ClaudeCodeAndCodexScreen
-    needs { native.Sqlite, AiAppServer, std.sys.Process } fails { native.SqlError }
+    needs { native.Sqlite, AiAppServer, std.sys.Process, InstalledPrograms } fails { native.SqlError }
 {
     let is_on = is_setting_on(db, "mcp")?
     let server = AiAppServer.state()
@@ -102,7 +102,7 @@ pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> Claud
     }
 }
 
-priv fn read_app_row(db: native.Database, name: str, tool: str, now: Now) -> AiAppRow needs { native.Sqlite, std.sys.Process } fails { native.SqlError } {
+priv fn read_app_row(db: native.Database, name: str, tool: str, now: Now) -> AiAppRow needs { native.Sqlite, std.sys.Process, InstalledPrograms } fails { native.SqlError } {
     let used = db.first("SELECT max(last_used_at) FROM ai_apps WHERE lower(name) LIKE ?1", [.Text("%$tool%")])?
     let last_used_at: Option<i64> = match used { .Some(row) => row.optional_int(0), .None => .None }
     let actions_today = db.int("SELECT count(*) FROM ai_activity WHERE app_name = ?1 AND happened_at >= ?2", [.Text(name.clone()), .Int(now.days_ago(0))])?

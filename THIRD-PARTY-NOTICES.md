@@ -23,6 +23,7 @@ Only on Linux:
 | What | Licence | Its text here | In the app |
 |---|---|---|---|
 | [wgpu-native](https://github.com/gfx-rs/wgpu-native) and the Rust packages in it | MIT, Apache 2.0 and others | `app/packaging/linux/wgpu-licenses.txt` | `wgpu-native.txt` |
+| The [AppImage runtime](https://github.com/AppImage/type2-runtime) at the start of the file, with libfuse, squashfuse, zstd, zlib and musl | MIT, LGPL 2.1, BSD, zlib | `app/packaging/linux/appimage-licenses.txt` | `AppImage.txt` |
 | The fonts Noto Color Emoji and DejaVu Sans Mono | SIL Open Font License 1.1; Bitstream Vera | come with the system the package is made on | beside the fonts |
 
 Only in the code, for tests: the [html5lib tests](https://github.com/html5lib/html5lib-tests) (MIT), in

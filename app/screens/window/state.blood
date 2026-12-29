@@ -52,6 +52,8 @@ pub enum Msg {
     /// A day or a time in a calendar.
     Pick(Picker, PickMsg)
     OpenAddress(str)
+    /// Closes Scritto and opens it again, in its newer version.
+    Restart
     StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
     InEmail(TextMsg), Write(WriteMsg)
     /// Opens the signatures in Settings, in the main window.
@@ -68,6 +70,7 @@ pub struct State {
     places: Vec<PlaceChange> = []
     pub menu: Menu = .None
     pub licence: core.LicenceScreen
+    pub update: core.UpdateScreen
     pub sidebar: core.SidebarScreen
     pub today: core.TodayScreen
     pub senders_decided: u64 = 0
@@ -132,6 +135,8 @@ pub struct State {
     pub closing: Closing = .No
     /// What a composer leaves to the main window.
     pub for_main_window: Vec<Msg> = []
+    /// Whether the main window has to close for Scritto to open again.
+    pub restarts: bool = false
     /// Whether another app or a notification asked for something in the window, which should come forward.
     pub comes_forward: bool = false
     /// Whether the end of the list of mail shows, while there is more to read.

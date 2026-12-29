@@ -3,7 +3,7 @@ namespace screens
 fn window_of(page: Page) -> State {
     let colors = palette_of(.Paper, false)
     State {
-        look: Look { colors, icons: Icons.new() }, page, licence: core.LicenceScreen.default(), sidebar: core.SidebarScreen.default(), today: core.TodayScreen.default(), inbox: core.InboxScreen.default()
+        look: Look { colors, icons: Icons.new() }, page, licence: core.LicenceScreen.default(), update: core.UpdateScreen.default(), sidebar: core.SidebarScreen.default(), today: core.TodayScreen.default(), inbox: core.InboxScreen.default()
         filters: core.InboxFilters.default(), filter: SearchField.of("", [], []), palette: CommandPalette { found: core.QuickCapture.default() }, today_date: std.time.Date { year: 2026, month: 12, day: 23 }
         todo: TodoPage { screen: core.TodoScreen.default(), meaning: core.TypedTodo.default() }, calendar: CalendarPage { screen: core.CalendarScreen.default() }
         settings: SettingsPages { screen: core.SettingsScreen.default(), connections: core.ConnectionsScreen.default(), ai_apps: core.ClaudeCodeAndCodexScreen.default(), rules: [], sender_accounts: [], signatures: [] }

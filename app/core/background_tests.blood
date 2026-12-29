@@ -12,7 +12,7 @@ test "a conversation that comes back from Later is announced" {
             let profile = Profile { licence_public_key: TEST_PUBLIC_KEY.clone(), ..mail.profile() }
             let seen = News.latest(.Changes)
             scope {
-                let working = fork { work_in_background(profile, McpPlace {}) }
+                let working = fork { work_in_background(profile, McpPlace {}, "") }
                 defer working.cancel()
                 assert News.wait_past(.Changes, seen, 10 * connection.SECOND) == seen + 1
             }
@@ -57,7 +57,7 @@ test "the layers of the real app fit together" {
             mail.db.run("DELETE FROM accounts", [])?
             let profile = mail.profile()
             scope {
-                let working = fork { work_in_background(profile, McpPlace {}) }
+                let working = fork { work_in_background(profile, McpPlace {}, "") }
                 defer working.cancel()
                 std.tasks.sleep(std.time.millis(100))?
             }

@@ -241,6 +241,20 @@ fn settings(mut v: ui.View<Msg>, s: State) {
                 setting_row(mut v, c, "licence", true) { mut v => name_and_detail(mut v, c, s.licence.updates_label(), if s.licence.updates_until is .Some(_) { "The version you have then keeps working" } else { "" }) }
             }
         }
+        version_card(mut v, s)
+    }
+}
+
+/// The version, and how it gets newer ones.
+fn version_card(mut v: ui.View<Msg>, s: State) {
+    let c = s.look.colors
+    let update = s.update
+    labelled_card(mut v, s.look, FrameTitle { title: "Scritto ${update.version}" }, "version", CARD_RADIUS) { mut v =>
+        if update.updates_itself { switch_row(mut v, c, s.settings.switch_named("updates"), true) }
+        setting_row(mut v, c, "update", !update.updates_itself) { mut v =>
+            name_and_detail(mut v, c, update.detail(), "")
+            if update.newer != "" { button(mut v, s.look, "get", if update.is_ready { "Restart now" } else { "Download" }, ButtonParts {}, update_press(update)) }
+        }
     }
 }
 
