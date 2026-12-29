@@ -1,0 +1,9 @@
+/// Where the program's errors are written.
+namespace native
+
+/// The C functions of error_output.c.
+pub shareable extern service ErrorOutput {
+    fn to_file(path: [u8]) -> i32 = "scritto_errors_to_file"
+    /// Undoes `to_file`, given what that returned.
+    fn back(before: i32) = "scritto_errors_back"
+}

@@ -53,6 +53,10 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
             s.is_checking_licence = true
             d.errands.push(.UseLicenceKey(s.form.fields[0].value.clone()))
         }
+        .SendCrashReport => if s.crash_report is .Some(report) && !s.is_sending_report {
+            s.is_sending_report = true
+            d.errands.push(.SendCrashReport(report.clone()))
+        }
         .Typed(.NewTodo, _) => s.todo.meaning = core.read_typed_todo(d.reader, s.todo.typed.value, d.now())?
         .Typed(.Menu, _) => s.show_typed_time(d.now().typed_later_time(s.menu_text.value))
         .Typed(.Palette, _) | .InPalette(.Typed(_)) => d.look_up_at = .Some(std.perf.now_ns() + LOOK_UP_AFTER)

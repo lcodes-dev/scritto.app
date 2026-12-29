@@ -211,7 +211,7 @@ priv fn computer_name() -> str needs { std.sys.Process, std.sys.Fs } {
 }
 
 /// What the program writes, or "" when it fails.
-priv fn output_of(program: str, arguments: [str]) -> str needs { std.sys.Process } {
+fn output_of(program: str, arguments: [str]) -> str needs { std.sys.Process } {
     let words: Vec<str> = [program.clone()]
     words.append_move(arguments.to_vec())
     try { std.sys.Process.run(std.sys.argv_command(words))?.stdout.clone() } catch { _ => "" }

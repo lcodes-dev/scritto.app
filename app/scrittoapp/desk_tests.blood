@@ -397,3 +397,35 @@ test "an account is added, its mail comes, and an answer with a file is sent" {
         }
     } }
 }
+
+test "after a crash nothing is read until the person sends the report or doesn't" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } { provide { http.Client.Stub(.empty()), TestNetwork } {
+        for sends in [true, false] {
+            let w = TestWindow.with_account()?
+            defer w.close()
+            let office = Office.new()
+            defer office.release()
+            let profile = w.desk.profile.clone()
+            scope {
+                let working = fork { office.work(profile, "computer") }
+                defer working.cancel()
+                defer office.stop()
+                w.s.crash_report = .Some(core.CrashReport { app: "Scritto 1.2.0", system: "macOS 15.2", error: "SIGSEGV (signal 11) addr=0x8", trace: ["drawRect"] })
+                profile.db.run("UPDATE accounts SET display_name = 'New name'", [])?
+                w.press(.GoTo(.Today))
+                assert w.s.sidebar.accounts[0].name == "Me"
+                if sends {
+                    // Without an answer the report stays, to try again.
+                    w.press(.SendCrashReport)
+                    assert w.wait_for(office) { w => w.s.form.problem != "" }
+                    assert w.s.crash_report is .Some(_)
+                    http.ClientStubCtrl.on_post("/api/report-crash", 204, "")
+                    w.press(.SendCrashReport)
+                    assert w.wait_for(office) { w => w.s.crash_report is .None }
+                    assert w.toast() == "Report sent. Thank you!"
+                } else { w.press(.DropCrashReport) }
+                assert w.wait_for(office) { w => w.s.sidebar.accounts[0].name == "New name" }
+            }
+        }
+    } }
+}

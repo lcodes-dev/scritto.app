@@ -130,5 +130,5 @@ fn Desk.start(mut d: Desk, mut s: screens.State) needs { Changing } {
     s.settings.screen = core.read_settings_screen(d.reader) ?? core.SettingsScreen.default()
     s.choose_look(screens.Theme.named(s.settings.screen.theme), s.settings.screen.appearance.clone())
     s.filters.shows_done = (core.read_setting(d.reader, SHOWS_DONE) ?? .None) == .Some("on")
-    d.try_to(.Read, mut s)
+    if s.crash_report is .None { d.try_to(.Read, mut s) }
 }

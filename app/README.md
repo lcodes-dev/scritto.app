@@ -50,6 +50,10 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
   one before (`core/licence.blood`).
 - Only the ready-made app has a trial and a licence. It asks the licence server once, each time it opens, what is new about a bought licence: a
   refund turns it off, and another year or Lifetime comes in. Without an answer the licence keeps working.
+- After a crash the ready-made app shows a report at its next start, and sends it only if the person says so (`core/crash_reports.blood`). It has
+  the version, the system, the error and the names of the functions, and nothing else that was written about errors. Mail and
+  the rest start after the answer, so that a crash on each start can still be reported. A copy built from the source
+  writes its errors to the terminal and sends nothing.
 - The ready-made app updates itself: once a day it looks on GitHub, for as long as the licence includes updates.
 - New mail counts as new for 14 days in seconds. Recipients may also be separated by ";".
 - Remote pictures and the one-click unsubscribe ask as a browser does, and only on the public internet.

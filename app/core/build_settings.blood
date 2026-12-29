@@ -25,13 +25,13 @@ pub const HAS_DEMO_MAIL: bool = false
 pub const APP_ID: str = if HAS_DEMO_MAIL { "app.scritto.mail.demo" } else { "app.scritto.mail" }
 
 /// The public half of the key that signs licence codes, in base64url. The ready-made app has it, and with it a trial and a
-/// licence. Without it, as in the copies that people build themselves, Scritto never asks for one.
+/// licence, and offers to send a report after a crash. Without it, as in the copies that people build themselves, Scritto does neither.
 const LICENCE_PUBLIC_KEY: str = ""
 /// Opens Creem's checkout.
 const BUY_ADDRESS: str = "https://scritto.app/buy"
 /// Where people download Scritto by hand.
 pub const DOWNLOAD_ADDRESS: str = "https://scritto.app/download"
-/// Scritto's licence server; http://localhost:8000 for one on this computer.
+/// Scritto's licence server, which also takes crash reports; http://localhost:8000 for one on this computer.
 pub const LICENCE_SERVER: str = "https://scritto.app"
 
 /// The public half of the key that signs the list of releases, in base64url. The ready-made app has it, and keeps itself up to

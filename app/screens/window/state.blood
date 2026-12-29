@@ -48,7 +48,7 @@ pub enum Msg {
     InTodo(TodoMsg)
     InWorkItem(WorkItemMsg)
     InCalendar(CalendarMsg), OpenDialog(Dialog)
-    InSettings(SettingsMsg), AddAccount(AccountMsg), UseLicenceKey
+    InSettings(SettingsMsg), AddAccount(AccountMsg), UseLicenceKey, SendCrashReport, DropCrashReport
     /// A day or a time in a calendar.
     Pick(Picker, PickMsg)
     OpenAddress(str)
@@ -96,6 +96,9 @@ pub struct State {
     pub settings: SettingsPages
     pub new_account: NewAccount = NewAccount {}
     pub is_checking_licence: bool = false
+    /// Of the last run. It takes the whole window until the person sends it or not, and nothing else starts before.
+    pub crash_report: Option<core.CrashReport> = .None
+    pub is_sending_report: bool = false
     /// Whether the computer has its dark look on, which "Match system" follows.
     pub is_dark_outside: bool = false
     pub dialog: Dialog = .None
@@ -145,8 +148,8 @@ pub struct State {
     closed_emails: Vec<OpenEmail> = []
 }
 
-/// Whether the trial has ended or the first account is still missing: one of the first screens then takes the whole window.
-fn State.is_first_screen(s: State) -> bool { !s.licence.is_licensed || s.sidebar.accounts.is_empty() }
+/// Whether Scritto crashed, the trial has ended or the first account is still missing: one of the first screens then takes the whole window.
+fn State.is_first_screen(s: State) -> bool { s.crash_report is .Some(_) || !s.licence.is_licensed || s.sidebar.accounts.is_empty() }
 
 fn State.close_note(mut s: State) { s.open_note = OpenNote.new(s.look.colors, core.NoteDetail.default()) }
 

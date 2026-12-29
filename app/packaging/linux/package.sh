@@ -20,7 +20,8 @@ tools/build-openssl.sh
 packaging/copy-source.sh "$work" "$@"
 (
   cd "$work/app"
-  blood build scrittoapp.main --release -o "$folder/Scritto"
+  # Crash reports need the names of its functions.
+  blood build scrittoapp.main --release --symbols -o "$folder/Scritto"
   # Claude Code and Codex start this one to talk to the app.
   blood build scrittomcp.main --release -o "$folder/scritto-mcp"
 )
@@ -29,7 +30,8 @@ cp packaging/linux/wgpu-licenses.txt "$folder/licenses/wgpu-native.txt"
 cp packaging/linux/appimage-licenses.txt "$folder/licenses/AppImage.txt"
 cp -L /usr/local/lib/libwgpu_native.so "$folder/lib/"
 patchelf --set-rpath '$ORIGIN/lib' "$folder/Scritto"
-strip "$folder/Scritto" "$folder/scritto-mcp" "$folder/lib/libwgpu_native.so"
+strip --strip-debug "$folder/Scritto"
+strip "$folder/scritto-mcp" "$folder/lib/libwgpu_native.so"
 cp -R fonts "$folder/fonts"
 rm "$folder/fonts/make_fonts.py"
 # Emoji of the system may be in a format that only browsers draw.

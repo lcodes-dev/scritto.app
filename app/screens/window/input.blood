@@ -9,6 +9,10 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
     match move msg {
         .GoTo(page) => s.go_to(page)
         .Restart => s.restarts = true
+        .DropCrashReport => {
+            s.crash_report = .None
+            s.form = Form {}
+        }
         .OpenAccount(id) => {
             s.page = .Inbox
             s.filters.account_id = .Some(id.clone())

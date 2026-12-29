@@ -1,0 +1,15 @@
+{
+ "crashReport": {
+  "app": "Scritto 1.2.0",
+  "system": "macOS 15.2",
+  "error": "bounds_check in core:core.passage_around at mail/reading/passages.blood:48: index 312 out of bounds for len 312",
+  "trace": [
+   "core.passage_around",
+   "core.read_conversation",
+   "scrittoapp.Desk.open_conversation",
+   "scrittoapp.Desk.turn",
+   "main",
+   "outside Scritto"
+  ]
+ }
+}

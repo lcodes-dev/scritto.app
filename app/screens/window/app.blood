@@ -18,7 +18,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             v.decorative()
         }
         if s.is_first_screen() {
-            if !s.licence.is_licensed { trial_ended(mut v, s) } else if s.page == .Licence { licence_before_mail(mut v, s) } else { welcome(mut v, s) }
+            if s.crash_report is .Some(report) { crashed(mut v, s, report) } else if !s.licence.is_licensed { trial_ended(mut v, s) } else if s.page == .Licence { licence_before_mail(mut v, s) } else { welcome(mut v, s) }
             toast(mut v, s)
             return
         }

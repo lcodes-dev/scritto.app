@@ -71,7 +71,7 @@ test "the fonts are in Scritto.app, or beside it while it is built" {
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost, ui.desktop.Host.Live, ui.desktop.CredentialHost.Live, std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, openssl.Library } {
+    provide { ui.WindowHost, ui.desktop.Host.Live, ui.desktop.CredentialHost.Live, std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, native.ErrorOutput, openssl.Library } {
         let set = settings(std.os.args())
         if set.fonts == "" { set.fonts = fonts_folder(std.sys.Process.self_path() ?? "") }
         if set.picture == "" && !(ui.desktop.Host.start(core.APP_ID, set.link) catch { _ => true }) { return 0 }

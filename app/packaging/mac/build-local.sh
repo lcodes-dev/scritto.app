@@ -36,7 +36,9 @@ done
 app="$out/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-(cd "$work/app" && blood build scrittoapp.main --release -o "$app/Contents/MacOS/Scritto" && blood build scrittomcp.main --release -o "$app/Contents/MacOS/scritto-mcp")
+# Crash reports need the names of its functions, but not the rest that --symbols keeps, some of it beside the program.
+(cd "$work/app" && blood build scrittoapp.main --release --symbols -o "$work/Scritto" && blood build scrittomcp.main --release -o "$app/Contents/MacOS/scritto-mcp")
+strip -S -o "$app/Contents/MacOS/Scritto" "$work/Scritto"
 cp -R "$top/app/fonts" "$app/Contents/Resources/fonts"
 rm "$app/Contents/Resources/fonts/make_fonts.py"
 "$top/app/packaging/copy-licenses.sh" "$app/Contents/Resources/Licenses"

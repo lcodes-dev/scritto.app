@@ -1,4 +1,4 @@
-/// The first screens, which take the whole window: the first mail account, with how long the trial lasts, and the licence
+/// The first screens, which take the whole window: the report of a crash, the first mail account, with how long the trial lasts, and the licence
 /// when the trial has ended. The licence also has a page during the trial.
 namespace screens
 
@@ -54,6 +54,23 @@ fn welcome(mut v: ui.View<Msg>, s: State) {
     first_screen(mut v, std.num.min(v.width() - 48.0, WELCOME_WIDTH)) { mut v =>
         welcome_heading(mut v, s)
         account_steps(mut v, s)
+    }
+}
+
+/// After a crash: all of the report, and whether to send it.
+fn crashed(mut v: ui.View<Msg>, s: State, report: core.CrashReport) {
+    let look = s.look
+    let c = look.colors
+    first_screen(mut v, std.num.min(v.width() - 48.0, COLUMN_WIDTH)) { mut v =>
+        first_title(mut v, c, "Scritto closed unexpectedly")
+        licence_intro(mut v, c, "Sorry about that. If you send this report, we can find the mistake and fix it. This is all that is sent. It says where in Scritto it happened, and nothing about you or your mail.", 4.0)
+        let style = bordered(mut v, tint(c.card, c.hover), c.border, c.corner(RADIUS))
+        v.col("report", ui.Box { pad: ui.Insets.all(14.0), style }) { mut v => paragraph(mut v, "text", report.text(), Ink { size: 12.5, color: c.foreground, face: MONO }) }
+        form_problem(mut v, s, ui.Insets { left: 0.0, right: 0.0, top: 12.0, bottom: 0.0 })
+        answers(mut v, 16.0) { mut v =>
+            button(mut v, look, "drop", "Don’t send", ButtonParts { is_on_page: true }, .DropCrashReport)
+            button(mut v, look, "send", if s.is_sending_report { "Sending…" } else { "Send report" }, ButtonParts { look: .Confirm, is_on_page: true }, .SendCrashReport)
+        }
     }
 }
 

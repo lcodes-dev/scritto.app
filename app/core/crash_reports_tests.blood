@@ -1,0 +1,39 @@
+namespace core
+
+priv const START: str = "Scritto 1.2.0\nmacOS 15.2\n"
+
+test "a crash in Blood code becomes a report, without what others wrote" {
+    let errors = "${START}Mail from anna@example.com is odd\nblood trap: bounds_check in core:core.pick at mail/reading.blood:4: index 7 out of bounds for len 3\nbacktrace:\n  #0 core_core.pick (0x55bc4a2a0e49)\n  #1 core_core.open_profile_7dd7a0ad9ca48b0f7c8163c9093be41f0164d82e0 (0x55bc4a2a0e21)\n  #2 ui.desktop_ui.desktop.notify (0x55bc4a2a0e22)\n  #3 0x7f533c42a1c9\n  Dear Anna\n"
+    let .Some(report) = crash_report_in(errors) else { assert false; return }
+    assert report == CrashReport {
+        app: "Scritto 1.2.0", system: "macOS 15.2", error: "bounds_check in core:core.pick at mail/reading.blood:4: index 7 out of bounds for len 3"
+        trace: ["core.pick", "core.open_profile", "ui.desktop.notify", "outside Scritto"]
+    }
+    assert report.text() == "Scritto 1.2.0\nmacOS 15.2\n\n${report.error}\n  core.pick\n  core.open_profile\n  ui.desktop.notify\n  outside Scritto"
+}
+
+test "a crash in C code has the signal and what the library gave up on, but not the library's words" {
+    let crash = "blood crash: SIGABRT (signal 6) addr=0x15d7\nbacktrace:\n  #0 -[ScrittoView drawRect:] (0x55bc4a2a0e49)\n  #1 deep (0x55bc4a2a0e21)\n  [... 1023 frames repeated ...]\n"
+    for (said, reason) in [
+        ("*** Terminating app due to uncaught exception 'NSRangeException', reason: 'Dear Anna is too short'", ", after NSRangeException")
+        ("thread '<unnamed>' panicked at src/lib.rs:12:5:\nDear Anna", ", after src/lib.rs:12:5")
+        ("thread 'main' panicked at 'Dear Anna', src/lib.rs:12:5", ""), ("Dear Anna", "")
+    ] {
+        let .Some(report) = crash_report_in("$START$said\n$crash") else { assert false; return }
+        assert report.error == "SIGABRT (signal 6) addr=0x15d7$reason"
+        assert report.trace == ["-[ScrittoView drawRect:]", "deep", "[... 1023 frames repeated ...]"]
+    }
+}
+
+test "without a crash there is no report" {
+    for errors in ["", START, "${START}A warning\n  #1 of the list\n"] { assert crash_report_in(errors) == .None }
+}
+
+test "copies that people build themselves write their errors as every program does, and have no report" {
+    provide { std.sys.Host, native.ErrorOutput } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close() ?? ()
+        std.sys.write_text(folder.join("errors.txt") ?? "", "${START}blood trap: division_by_zero in core:core.x at x.blood:1\n")?
+        assert watch_for_crashes(folder.join("") ?? "") == (.None, -1)
+    }
+}

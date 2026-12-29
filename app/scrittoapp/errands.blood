@@ -6,7 +6,7 @@ namespace scrittoapp
 const ERRANDS_AT_ONCE: u64 = 4
 
 enum Errand {
-    UseLicenceKey(str)
+    UseLicenceKey(str), SendCrashReport(core.CrashReport)
     AddAccount { account: core.NewPasswordAccount, looks_up_servers: bool, adds_calendar: bool }
     SignInToOutlook
     SignInToMailAgain(str), SignInWithPassword { account_id: str, password: str }
@@ -21,7 +21,7 @@ enum Errand {
 
 /// What an errand tells the window.
 enum Answer {
-    LicenceChecked(str)
+    LicenceChecked(str), ReportSent(str)
     /// The servers that were looked up, or none.
     FoundServers(Option<core.MailSettings>)
     AccountAdded, AccountProblem(str), ServerProblems(core.MailServerProblems)
@@ -95,6 +95,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
     }
     o.answer(match errand {
         .UseLicenceKey(_) => .LicenceChecked(problem)
+        .SendCrashReport(_) => .ReportSent(problem)
         .AddAccount | .SignInToOutlook | .ImportFromThunderbird => .AccountProblem(problem)
         .SignInToMailAgain(_) | .SignInWithPassword => .SignedInAgain(problem)
         .AddCalendarAccount(_) | .AcceptICloudOffer(_) | .SignInToGoogleCalendar(_) => .CalendarAdded(problem)
@@ -116,6 +117,10 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
         .UseLicenceKey(key) => {
             core.enter_licence(profile, key, computer)?
             o.answer(.LicenceChecked(""))
+        }
+        .SendCrashReport(report) => {
+            core.send_crash_report(report)?
+            o.answer(.ReportSent(""))
         }
         .AddAccount { account, looks_up_servers, adds_calendar } => o.add_account(profile, account, looks_up_servers, adds_calendar)?
         .SignInToOutlook => {

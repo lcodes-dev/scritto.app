@@ -1,0 +1,97 @@
+/// When the ready-made app crashes, its next start shows the person a report, which is sent only if they say so.
+///
+/// Blood itself writes why it stops, and through which functions it got there, for mistakes in Blood code ("blood trap: ")
+/// and for signals, such as those of C code ("blood crash: "). While Scritto runs, that goes to a file in the profile. The
+/// next start takes only the lines it knows from there. They have names of functions and places in the code, and numbers.
+/// Whatever else was written there, which could be about the person, stays on the computer and is thrown away.
+///
+/// Copies that people build themselves have no LICENCE_PUBLIC_KEY. They write their errors where every program does, and send nothing.
+namespace core
+
+/// All that is sent.
+@derive(std.Json, Eq, Show)
+pub struct CrashReport {
+    /// The Scritto that crashed, which may have been updated since: "Scritto 1.2.0".
+    pub app: str
+    /// "macOS 15.2".
+    pub system: str
+    /// "bounds_check in core:core.read_mail at mail/reading.blood:12: index 7 out of bounds for len 3".
+    pub error: str
+    /// The functions it happened in, the innermost first.
+    pub trace: Vec<str>
+}
+
+pub fn CrashReport.text(report: CrashReport) -> str {
+    "${report.app}\n${report.system}\n\n${report.error}\n${std.text.join(["  $function" for function in report.trace], "\n")}"
+}
+
+/// Starts the line for a function that called itself many times.
+priv const REPEATED: str = "  [... "
+
+/// What the program wrote about errors since it started.
+priv fn error_file(folder: str) -> str { "$folder/errors.txt" }
+
+/// The report of the last run, when it crashed. From now on this run's errors go to the file. Also returns what
+/// `native.ErrorOutput.back` needs.
+pub fn watch_for_crashes(folder: str) -> (Option<CrashReport>, i32) needs { native.ErrorOutput, std.sys.Fs, std.sys.Process } {
+    if LICENCE_PUBLIC_KEY == "" { return (.None, -1) }
+    let file = error_file(folder)
+    let last = crash_report_in(std.text.from_utf8_lossy(std.sys.Fs.read(file) ?? []))
+    std.sys.Fs.make_dir_all(folder) ?? ()
+    std.sys.write_text(file, "Scritto $VERSION\n${system_name()}\n") ?? ()
+    (last, native.ErrorOutput.to_file(std.bytes.of_str(file)))
+}
+
+priv fn system_name() -> str needs { std.sys.Fs, std.sys.Process } {
+    if std.os.macos() { return "macOS ${mailmessage.trimmed(output_of("sw_vers", ["-productVersion"]))}" }
+    for line in (std.sys.Fs.read_text("/etc/os-release") ?? "").split("\n") {
+        if (try std.text.strip_prefix(line, "PRETTY_NAME=")) is .Ok(name) { return name.replace("\"", "") }
+    }
+    "Linux"
+}
+
+/// From what `watch_for_crashes` and a crash wrote.
+priv fn crash_report_in(errors: str) -> Option<CrashReport> {
+    let lines = errors.split("\n")
+    if lines.len() < 3 { return .None }
+    let report = CrashReport { app: lines[0].clone(), system: lines[1].clone(), error: "", trace: [] }
+    // Before a library gives up with a signal, it says why.
+    let reason = ""
+    for line in lines[2..] {
+        let error = std.text.strip_prefix(line, "blood trap: ") ?? std.text.strip_prefix(line, "blood crash: ") ?? ""
+        if error != "" {
+            report.error = "$error$reason"
+            report.trace = []
+        } else if (line.starts_with("  #") || line.starts_with(REPEATED)) && report.error != "" { report.trace.push(function_in(line)) }
+        else if why_it_gave_up(line) is .Some(found) { reason = ", after $found" }
+    }
+    if report.error == "" { .None } else { .Some(report) }
+}
+
+/// "core.open_profile" from "  #3 core_core.open_profile_7dd7a0ad9ca48b0f7c8163c9 (0x55bc4a2a0e1c)": the package before the name and
+/// the hash after it say nothing more. Only code of Scritto has names.
+priv fn function_in(line: str) -> str {
+    if line.starts_with(REPEATED) { return line.trim().clone() }
+    let place = (std.text.split_once(line.trim(), " ") ?? return "").after
+    if place.starts_with("0x") { return "outside Scritto" }
+    let name = place.split(" (0x")[0].clone()
+    if (try std.text.rsplit_once(name, "_")) is .Ok(parts) && is_hash(parts.after) { name = parts.before.clone() }
+    if (try std.text.split_once(name, "_")) is .Ok(parts) && parts.after.starts_with("${parts.before}.") { name = parts.after.clone() }
+    name
+}
+
+priv fn is_hash(text: str) -> bool { text.len() >= 16 && std.bytes.of_str(text).all { byte => std.bytes.of_str("0123456789abcdef").contains(byte) } }
+
+/// The kind of an uncaught Objective-C exception, or the place of a panic in Rust code, such as wgpu's. What they say about it
+/// can have the person's text in it, so that is left out.
+priv fn why_it_gave_up(line: str) -> Option<str> {
+    let rest = std.text.split_once(line, "uncaught exception '") ?? std.text.split_once(line, " panicked at ") ?? return .None
+    let reason = rest.after.split("'")[0]
+    if reason == "" || reason.contains(" ") { .None } else { .Some(if reason.ends_with(":") { reason[0..reason.len() - 1].clone() } else { reason.clone() }) }
+}
+
+pub fn send_crash_report(report: CrashReport) needs { http.Call } fails { Problem } {
+    let response = web_answer(http.ClientRequest.post("$LICENCE_SERVER/api/report-crash").with_json_body(std.json.encode(report)), [])
+    if response is .Some(answer) && answer.is_ok() { return }
+    fail Problem { text: "The report didn't arrive. Check the connection and try again, or go on without sending it." }
+}

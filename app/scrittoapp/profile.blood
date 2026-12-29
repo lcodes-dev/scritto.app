@@ -22,12 +22,14 @@ layer KeychainOfDesktop(file: str): core.Keychain needs { ui.desktop.CredentialH
     }
 }
 
-fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Host, std.tasks.Tasks, native.Sqlite, native.Iconv, openssl.Library }
+fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Host, std.tasks.Tasks, native.Sqlite, native.Iconv, native.ErrorOutput, openssl.Library }
     fails { native.SqlError, std.sys.IoError, core.Problem }
 {
     let is_own = set.profile == ""
     let folder = if is_own { core.own_profile_folder() } else { set.profile.clone() }
     if folder == "" { fail core.Problem { text: "Scritto needs a home folder to keep mail in." } }
+    let (crash_report, errors) = core.watch_for_crashes(folder)
+    defer native.ErrorOutput.back(errors)
     provide {
         core.Ids.Live, core.News.Live, KeychainOfDesktop(set.key_file), core.Secrets.Sealed("$folder/secrets.sealed"), core.KeptEmails.InMemory
         mailmessage.Boundaries.Random, http.DnsLookup, web.Client(core.PUBLIC_INTERNET), core.PublicWeb.Live, core.DomainRecords.Live, core.AiAppServer.Live
@@ -47,6 +49,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             let app = core.installed_app()
             let place = core.McpPlace { port: MCP_PORT, key_file: if is_own { core.mcp_key_file() } else { "" } }
             let s = state_of(Demo.default(), set.theme, set.dark, set.fonts)
+            s.crash_report = crash_report
             let desk = Desk.open(profile, reader, computer)
             desk.start(mut s)
             let is_shown = set.picture == ""
@@ -55,19 +58,22 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             desk.try_to(.OpenLink(set.link.clone()), mut s)
             let office = Office.new()
             let chooser = Chooser.new()
+            let may_begin = std.sync.WaitFlag.new()
             scope {
                 let choosing = fork { chooser.work() }
-                let background = fork { core.work_in_background(profile, place, app) }
+                let background = fork { if may_begin.wait_cancel(.None) { core.work_in_background(profile, place, app) } }
                 defer background.cancel()
                 let working = fork { let _ = std.tasks.for_n_bounded(ERRANDS_AT_ONCE, ERRANDS_AT_ONCE) { _ => office.work(profile, computer) } }
                 defer working.cancel()
                 show(set, mut sh, mut scene, mut s, chooser) { mut s, files, is_last =>
+                    if s.crash_report is .None { may_begin.notify_all() }
                     let went_dark = is_shown && s.page != .Composer && s.follow_computer(ui.desktop.Host.is_dark() ?? s.is_dark_outside)
                     between_frames(mut desk, mut s, office, files, is_last) || went_dark
                 }
                 office.stop()
                 std.tasks.Task.join_ok(move choosing)
             }
+            std.sync.WaitFlag.close(move may_begin)
             Office.release(move office)
             Chooser.release(move chooser)
             // Only now, when nothing of the old app is read any more. When it fails, the old one stays and tries again another day.

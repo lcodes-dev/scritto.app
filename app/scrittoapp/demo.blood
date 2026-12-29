@@ -5,6 +5,7 @@ namespace scrittoapp
 struct Demo {
     @std.Json(default: true) sidebar: Option<core.SidebarScreen>
     @std.Json(default: true) licence: Option<core.LicenceScreen>
+    @std.Json(rename: "crashReport", default: true) crash_report: Option<core.CrashReport>
     @std.Json(default: true) update: Option<core.UpdateScreen>
     @std.Json(default: true) page: str
     @std.Json(default: true) today: Option<core.TodayScreen>
@@ -72,6 +73,7 @@ fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) ->
     screens.State {
         look: screens.Look { theme, colors, icons: screens.Icons.new(), fonts: fonts.clone() }
         page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? core.SidebarScreen.default(), update: demo.update ?? core.UpdateScreen { version: "1.0.0", ..core.UpdateScreen.default() }, licence: demo.licence ?? core.LicenceScreen.default(), toast: demo.confirmation.clone()
+        crash_report: demo.crash_report.clone()
         today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
         filter: screens.SearchField.of(filters.search_text, filters.tags, demo.suggestions), archived_account: demo.archived_account.clone(), senders_decided: demo.senders_decided
         today_date: std.time.Date { year: 2026, month: 12, day: 23 }

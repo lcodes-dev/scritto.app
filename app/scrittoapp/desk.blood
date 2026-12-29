@@ -87,7 +87,8 @@ fn Desk.turn_composer(mut d: Desk, mut s: screens.State, at: u64, is_last: bool)
 fn Desk.turn(mut d: Desk, mut s: screens.State, at: u64, is_last: bool) -> bool needs { Changing } {
     let shows_more = d.take_in(mut s, at, is_last)
     if d.read_at is .None && core.News.latest(.Changes) != d.seen { d.read_at = .Some(std.num.max(at, d.rests_until)) }
-    if d.read_at is .Some(due) && (at >= due || is_last) {
+    // What crashed Scritto may be in what is read, so the report comes first.
+    if s.crash_report is .None && d.read_at is .Some(due) && (at >= due || is_last) {
         d.read_at = .None
         d.seen = core.News.latest(.Changes)
         // The licence server may just have answered.

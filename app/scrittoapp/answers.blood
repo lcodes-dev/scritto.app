@@ -14,6 +14,15 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
                 d.tell(mut s, "Scritto is licensed. Thank you!")
             }
         }
+        // The person can also go on without waiting for it.
+        .ReportSent(problem) => if s.crash_report is .Some(_) {
+            s.is_sending_report = false
+            s.form.problem = problem.clone()
+            if problem == "" {
+                s.crash_report = .None
+                d.tell(mut s, "Report sent. Thank you!")
+            }
+        }
         .FoundServers(found) => match found {
             .Some(servers) => {
                 let typed_name = s.form.fields[1].value.clone()
