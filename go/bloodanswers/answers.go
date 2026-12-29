@@ -5,9 +5,13 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -19,6 +23,27 @@ type Case struct {
 
 // Check compares the cases with blood/answers/data/<name>.json. With SCRITTO_BLOOD_ANSWERS set it writes the file.
 func Check(t *testing.T, name string, cases []Case) {
+	t.Helper()
+	check(t, name, cases, bytes.Equal)
+}
+
+// CheckClose is Check for answers with calculated numbers, which may differ by up to within: Go rounds once less on
+// ARM processors, such as a Mac's, so the last decimals aren't the same everywhere.
+func CheckClose(t *testing.T, name string, cases []Case, within float64) {
+	t.Helper()
+	check(t, name, cases, func(kept, written []byte) bool {
+		return bytes.Equal(decimal.ReplaceAll(kept, nil), decimal.ReplaceAll(written, nil)) &&
+			slices.EqualFunc(decimal.FindAll(kept, -1), decimal.FindAll(written, -1), func(one, other []byte) bool {
+				first, _ := strconv.ParseFloat(string(one), 64)
+				second, _ := strconv.ParseFloat(string(other), 64)
+				return math.Abs(first-second) <= within
+			})
+	})
+}
+
+var decimal = regexp.MustCompile(`-?\d+\.\d+`)
+
+func check(t *testing.T, name string, cases []Case, same func(kept, written []byte) bool) {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
 	file := filepath.Join(filepath.Dir(thisFile), "../../blood/answers/data", name+".json")
@@ -51,7 +76,7 @@ func Check(t *testing.T, name string, cases []Case) {
 	if err != nil {
 		t.Skipf("no answers kept: %v", err)
 	}
-	if !bytes.Equal(kept, written.Bytes()) {
+	if !same(kept, written.Bytes()) {
 		t.Errorf("%s has other answers than this code gives. Write it again with SCRITTO_BLOOD_ANSWERS=1.", file)
 	}
 }

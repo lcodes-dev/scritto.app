@@ -49,5 +49,5 @@ func TestBloodAnswersBundleModel(t *testing.T) {
 		meanings.add([]string{text.Text}, output.Shape, some, fmt.Sprintf("%.4f", meaning[:12]), must[string](t)(model.guessBundle(text.Text)))
 	}
 	bloodanswers.Check(t, "core/bundle_tokens", tokens.cases)
-	bloodanswers.Check(t, "core/bundle_meanings", meanings.cases)
+	bloodanswers.CheckClose(t, "core/bundle_meanings", meanings.cases, 0.0025)
 }
