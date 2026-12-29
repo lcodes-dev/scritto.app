@@ -32,6 +32,8 @@ struct Mailbox {
     arrivals: u64 = 0
     /// How many connections wait for new mail now.
     idling: u64 = 0
+    /// IDLE never tells of new mail.
+    is_silent: bool = false
     /// What the server was asked, without tags, such as "UID STORE 3 +FLAGS.SILENT (\Seen)".
     commands: Vec<str> = []
 }
@@ -106,6 +108,9 @@ pub fn MailServer.is_idling(server: MailServer) -> bool {
     server.mail.with { m => m.idling > 0 && !m.commands.is_empty() && m.commands[m.commands.len() - 1] == "IDLE" }
 }
 
+/// From now on it no longer tells waiting clients of new mail.
+pub fn MailServer.fall_silent(server: MailServer) { server.mail.with { mut m => m.is_silent = true } }
+
 /// Answers every connection until the task is cancelled.
 pub fn MailServer.serve(server: MailServer) needs { Serving } {
     serve_each(server.listener) { mut c => try server.converse(mut c) }
@@ -170,8 +175,8 @@ priv fn MailServer.idle(server: MailServer, mut c: connection.Connection, folder
         let is_done = try { let _ = c.peek()?; true } catch { connection.Error.TimedOut => false, e => fail e }
         c.set_time_limit(.None)
         if is_done { break }
-        let (arrivals, count) = server.mail.with { m => (m.arrivals, m.members_of(folder).len()) }
-        if arrivals != seen { c.write("* $count EXISTS\r\n")?; break }
+        let (tells, count) = server.mail.with { m => (m.arrivals != seen && !m.is_silent, m.members_of(folder).len()) }
+        if tells { c.write("* $count EXISTS\r\n")?; break }
     }
     let _ = c.read_line(100)?
 }

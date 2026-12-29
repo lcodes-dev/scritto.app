@@ -14,7 +14,7 @@ export default [
     { t: 'First round: note which messages left a folder. Nothing is deleted here.', l: 'left the folder', a: ['sync>db'] },
     { t: 'Second round: bring in new messages, 200 headers and 25 whole emails at a time.', l: 'new emails', a: ['srv>sync'] },
     { t: 'Save each one, joined to its conversation.', l: 'save', a: ['sync>db'] },
-    { t: 'Then wait: the server speaks up when mail arrives (IDLE), for up to 25 minutes.', l: 'IDLE', a: ['sync>srv'] },
+    { t: 'Then wait: the server speaks up when mail arrives (IDLE), and Scritto looks in the inbox each minute in case it doesn\'t.', l: 'IDLE', a: ['sync>srv'] },
   ],
   built: [
     'Two rounds, because a message moved from one folder to another looks like one that vanished and one that is new. After both rounds it is recognised by its Message-ID and simply gets a new place.',
@@ -23,7 +23,7 @@ export default [
   ],
   trade: [
     ['Mail deleted on the server stays in Scritto', 'mirroring the server exactly', 'A provider or another app can\'t make mail disappear here. The two sides can differ, which may surprise some people.'],
-    ['Waiting on IDLE', 'asking every minute', 'New mail shows at once with almost no traffic. Servers without IDLE are asked every two minutes.'],
+    ['Waiting on IDLE', 'asking every minute', 'New mail shows at once. iCloud can go silent without a word, so the inbox alone is still checked each minute. Servers without IDLE are asked every two minutes.'],
     ['Waiting longer after each failure', 'trying again at once', 'From 30 seconds up to 15 minutes, so a broken server isn\'t hammered. Any action by the person ends the wait.'],
   ],
   code: [

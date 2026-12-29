@@ -4,6 +4,8 @@ namespace imap
 /// Fetching the bodies of emails may take longer.
 const CONNECT_LIMIT: u64 = 20 * connection.SECOND
 const COMMAND_LIMIT: u64 = 60 * connection.SECOND
+/// A server that is still there ends IDLE at once.
+const END_IDLE_LIMIT: u64 = 10 * connection.SECOND
 const BODY_LIMIT: u64 = 300 * connection.SECOND
 
 /// One connection to a mail server. Close it with `logout`, or `close` when it failed.
@@ -316,7 +318,7 @@ pub fn Client.idle(mut client: Client, longest: u64) -> bool needs { connection.
         let r = read_response(mut client.c)?
         has_news = r.kind == "EXISTS" || r.kind == "EXPUNGE" || r.kind == "FETCH"
     }
-    client.c.set_time_limit(.Some(COMMAND_LIMIT))
+    client.c.set_time_limit(.Some(END_IDLE_LIMIT))
     client.c.write("DONE\r\n")?
     let _ = client.read_until(tag)?
     has_news

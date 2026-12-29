@@ -322,6 +322,34 @@ test "while syncing, new mail and changes go both ways without asking, each with
     }
 }
 
+test "mail that the server doesn't tell of is found all the same" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        let server = fakeservers.MailServer.start(false)?
+        defer server.close()
+        let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
+        defer mail.close()
+        server.fall_silent()
+        scope {
+            let serving = fork { server.serve() }
+            defer serving.cancel()
+            mail.sync()?
+            let client = sign_in_to_imap(read_mail_server(mail.db, "account")?, "account")?
+            defer client.logout()
+            let sync = new_account_sync(mail.profile(), "account", mut client)?
+            let delivering = fork {
+                if (wait_until { => server.is_idling() }) { server.deliver("INBOX", "first@example.com", "Dinner on Friday") }
+            }
+            defer delivering.cancel()
+            assert !idle_until_news_or_work(sync, mut client, 0, 0, connection.SECOND / 10)?
+            assert server.take_commands().contains("IDLE")
+
+            // It isn't synced yet, as when it comes while a pass looks at the other folders: then it doesn't wait at all.
+            assert !idle_until_news_or_work(sync, mut client, 0, 0, connection.SECOND / 10)?
+            assert !server.take_commands().contains("IDLE")
+        }
+    }
+}
+
 test "pausing ends the connection at once, and resuming opens another" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
         let server = fakeservers.MailServer.start(false)?

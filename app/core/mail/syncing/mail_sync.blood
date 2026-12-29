@@ -140,14 +140,25 @@ priv fn find_uid(mut client: imap.Client, change: WaitingChange) -> Option<i64> 
     newest
 }
 
-/// Returns the folder for the second round, unless nothing changed in it.
-priv fn AccountSync.note_messages_that_left(sync: AccountSync, mut client: imap.Client, folder: ServerFolder) -> Option<ChangedFolder> needs { native.Sqlite, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError } {
-    let selected = client.select(folder.name, sync.can_report_changes)?
-    let on_server = FolderState {
+/// Opens the folder on the server and gives what it is like there now.
+fn AccountSync.open_folder(sync: AccountSync, mut client: imap.Client, folder: str) -> FolderState needs { connection.Traffic } fails { connection.Error, imap.Error } {
+    let selected = client.select(folder, sync.can_report_changes)?
+    FolderState {
         uid_validity: selected.uid_validity.to_i64(), next_uid: selected.uid_next.to_i64(), message_count: selected.exists.to_i64()
         highest_change_number: selected.highest_modseq.to_i64()
     }
+}
+
+/// Whether mail came into the folder since it was last synced. False for a folder that never was.
+fn AccountSync.has_newer_mail(sync: AccountSync, folder: str, on_server: FolderState) -> bool needs { native.Sqlite } fails { native.SqlError } {
     let saved = sync.read_folder_state(folder)?
+    saved.uid_validity != 0 && on_server.next_uid > saved.next_uid
+}
+
+/// Returns the folder for the second round, unless nothing changed in it.
+priv fn AccountSync.note_messages_that_left(sync: AccountSync, mut client: imap.Client, folder: ServerFolder) -> Option<ChangedFolder> needs { native.Sqlite, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError } {
+    let on_server = sync.open_folder(mut client, folder.name)?
+    let saved = sync.read_folder_state(folder.name)?
     if sync.can_report_changes && on_server == saved { return .None }
     if saved.uid_validity != on_server.uid_validity {
         // The server numbered the folder anew: find every message again.
@@ -269,9 +280,9 @@ priv fn AccountSync.save_read_states(sync: AccountSync, folder: ServerFolder, fl
     t.commit()?
 }
 
-priv fn AccountSync.read_folder_state(sync: AccountSync, folder: ServerFolder) -> FolderState needs { native.Sqlite } fails { native.SqlError } {
+priv fn AccountSync.read_folder_state(sync: AccountSync, folder: str) -> FolderState needs { native.Sqlite } fails { native.SqlError } {
     let row = sync.profile.db.first("SELECT uid_validity, next_uid, message_count, highest_change_number FROM server_folders WHERE account_id = ?1 AND name = ?2",
-        [sync.value(), .Text(folder.name.clone())])?
+        [sync.value(), .Text(folder.clone())])?
     match row {
         .Some(r) => FolderState { uid_validity: r.int(0), next_uid: r.int(1), message_count: r.int(2), highest_change_number: r.int(3) }
         .None => FolderState { uid_validity: 0, next_uid: 0, message_count: 0, highest_change_number: 0 }

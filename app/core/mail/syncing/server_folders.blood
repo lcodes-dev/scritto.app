@@ -10,6 +10,9 @@ struct ServerFolder {
     keeps_copies: bool = false
 }
 
+/// What every IMAP server calls the inbox.
+const INBOX: str = "INBOX"
+
 /// The mailboxes in the order they sync.
 const MAILBOXES: [str; 5] = ["inbox", "sent", "trash", "spam", "archive"]
 
