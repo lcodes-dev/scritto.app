@@ -62,7 +62,7 @@ pub fn State.show_conversation(mut s: State, data: ConversationData) {
             if is_same && old.find_text == data.find_text && looks_the_same(old.read, data.read, email.message_id) { open.emails.list.push(move email) } else { s.closed_emails.push(move email) }
         }
     }
-    s.work_item = .None
+    s.close_work_item()
     s.conversation = .Some(move open)
 }
 
@@ -138,13 +138,18 @@ pub fn State.put_new_sender_first(mut s: State, address: str) {
 /// Shows an item, or what is new in the open one: a comment that is being written stays.
 pub fn State.show_work_item(mut s: State, item: core.WorkItem) {
     let page = WorkItemPage.new(s.look.colors, item.clone())
-    if move std.mem.take(mut s.work_item) is .Some(before) && before.item.todo_id == item.todo_id {
-        let is_same = [entry.body.clone() for entry in before.item.entries] == [entry.body.clone() for entry in item.entries]
-        let WorkItemPage { comment, texts, pictures, .. } = move before
-        page.pictures = move pictures
-        page.comment = move comment
-        page.comment.placeholder = comment_hint(item)
-        if is_same { page.texts = move texts } else { s.closed_emails.append_move(move texts.list) }
+    if move std.mem.take(mut s.work_item) is .Some(before) {
+        if before.item.todo_id == item.todo_id {
+            let is_same = [entry.body.clone() for entry in before.item.entries] == [entry.body.clone() for entry in item.entries]
+            let WorkItemPage { comment, texts, pictures, .. } = move before
+            page.pictures = move pictures
+            page.comment = move comment
+            page.comment.placeholder = comment_hint(item)
+            if is_same { page.texts = move texts } else { s.closed_emails.append_move(move texts.list) }
+        } else {
+            let WorkItemPage { texts, .. } = move before
+            s.closed_emails.append_move(move texts.list)
+        }
     }
     s.work_item = .Some(move page)
 }

@@ -107,8 +107,6 @@ priv fn fetch_jira_picture(api: ServiceApi, address: str) -> Option<str> needs {
 
 // GitHub.
 
-priv const GITHUB_ASSETS: str = "https://github.com/user-attachments/assets/"
-
 /// Adds the pictures, videos and files that GitHub's HTML of the entry's text has.
 fn WorkItemEntry.add_github_attachments(mut entry: WorkItemEntry, body_html: str) {
     if body_html == "" { return }
@@ -133,8 +131,10 @@ priv fn WorkItemEntry.add_file(mut entry: WorkItemEntry, file: WorkItemFile) {
 
 /// Only these get asked for a picture: GitHub's own servers.
 priv fn is_githubs(address: str) -> bool {
-    let parts = address.split("/")
-    address.starts_with(GITHUB_ASSETS) || parts.len() > 3 && parts[0] == "https:" && parts[2].ends_with(".githubusercontent.com")
+    let url = std.url.parse_view(address) ?? return false
+    if !std.text.eq_ignore_ascii_case(url.scheme, "https") || url.userinfo != "" || !(url.port is .None) { return false }
+    let host = url.host.lower()
+    host == "github.com" && url.path.starts_with("/user-attachments/assets/") || host.ends_with(".githubusercontent.com")
 }
 
 /// The address that a text has for a picture or video of its own. In GitHub's HTML it is another one, that ends in the same
@@ -146,7 +146,7 @@ priv fn address_in_text(text: str, from: str) -> str {
     let start = std.text.rfind(text[..at], "https://") ?? return from.clone()
     let end = at
     let bytes = std.bytes.of_str(text)
-    while end < bytes.len() && bytes[end] > ' ' && !")\"'<>]".contains(text[end..end + 1]) { end += 1 }
+    while end < bytes.len() && bytes[end] > ' ' && !(bytes[end] is ')' | '"' | '\'' | '<' | '>' | ']') { end += 1 }
     text[start..end].clone()
 }
 

@@ -28,9 +28,11 @@ test "GitHub's HTML says where the pictures of a text are" {
     let other = github_text("![Logo](https://a.example/logo.png)", "<img src=\"https://camo.githubusercontent.com/12ab/34cd\" data-canonical-src=\"https://a.example/logo.png\">")
     assert other.pictures == [WorkItemPicture { address: "https://a.example/logo.png", from: "https://camo.githubusercontent.com/12ab/34cd" }]
     // Nobody else is asked.
-    for from in ["https://a.example/x.png", "http://camo.githubusercontent.com/x", "https://githubusercontent.com.a.example/x.png", "https://a.example/.githubusercontent.com/x.png", "/studio/x.png"] {
+    for from in ["https://a.example/x.png", "http://camo.githubusercontent.com/x", "https://githubusercontent.com.a.example/x.png", "https://a.example/.githubusercontent.com/x.png", "/studio/x.png", "https://evil.example@private-user-images.githubusercontent.com/x.png", "https://github.com.evil.example/user-attachments/assets/x.png", "https://github.com:8443/user-attachments/assets/x.png"] {
         assert github_text("", "<img src=\"$from\">").pictures == []
     }
+    // A multibyte character right after the address doesn't break reading it.
+    assert github_text("$addressè", html).pictures[0].address == "$addressè"
 }
 
 test "GitHub's files and videos are links in the text" {
