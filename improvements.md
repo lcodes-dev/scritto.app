@@ -35,13 +35,10 @@ What is left for the website and the licence server is in the README of its own 
 ## Before the first release
 
 - **A release workflow:** builds for the Mac and Linux, signing, notarizing, publishing on `lcodes-dev/scritto-releases`. Release
-  builds need `IS_RELEASE`, `LICENCE_PUBLIC_KEY` and the sign-in ids in `app/core/build_settings.blood`, and `scritto-mcp` next to the
+  builds need `LICENCE_PUBLIC_KEY` (without it the app never asks for a licence, so the workflow has to stop when it is missing) and the sign-in ids in `app/core/build_settings.blood`, and `scritto-mcp` next to the
   app's program. The version is in `app/packaging/version.txt`.
 - **Updates.** The app doesn't look for updates yet, and the privacy page says that it does so on GitHub.
-- **The date updates end.** The site gives `updates_until` in the licence code, and `POST /api/refresh-licence` gives a new code after
-  another year, the move to Lifetime or a refund. The app uses neither yet, so "Scritto picks up the new date by itself" isn't true,
-  and a refund doesn't turn off a computer that is already activated.
-- **Building it yourself needs no key,** the site says, but builds from source still ask for a licence after the trial.
+  `LicenceScreen.updates_until` in `app/core/licence.blood` is the last moment with updates.
 - **What the site offers to download:** a signed Mac app, a Linux build, and `brew install --cask scritto`. Packages for the AUR and
   Flathub can follow; drafts for older builds are in `packaging/` on the `go` branch.
 - **What to say about Blood** before selling: its makers call it early and pre-alpha.

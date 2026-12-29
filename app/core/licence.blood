@@ -1,31 +1,42 @@
-/// Scritto opens for 7 days of trial, then needs a licence. The trial starts by itself on the first start, without a
-/// server. Licences are sold on Creem, which gives the buyer a licence key. Scritto's licence server, which holds the
+/// The ready-made app opens for 7 days of trial, then needs a licence. The trial starts by itself on the first start, without
+/// a server. Licences are sold on Creem, which gives the buyer a licence key. Scritto's licence server, which holds the
 /// Creem key that can't ship in the app, turns that key into a licence code for this computer, which is then checked here
-/// without any server. It also remembers each computer's trial, so a reinstall doesn't start another.
+/// without any server. Once a week the app asks for a new code, which brings another year of updates, the move to Lifetime
+/// or a refund. The server also remembers each computer's trial, so a reinstall doesn't start another.
+///
+/// Copies that people build themselves have no LICENCE_PUBLIC_KEY. They never ask for a licence, nor call the server.
 ///
 /// A code is what it allows and an Ed25519 signature of it: "<text in base64url>.<signature in base64url>". The text is
-/// JSON {"for", "computer"?, "until"?}; plain text (codes made by hand) is for any computer, for ever.
+/// JSON {"for", "computer"?, "until"?, "updates_until"?}; plain text (codes made by hand) is for any computer, for ever.
 /// From go/core/licence.go, where the trial starts with a button and needs the server.
 namespace core
 
-/// The public half of the key in licence_tests.blood.
-priv const TEST_PUBLIC_KEY: str = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
-
 priv const TRIAL_LASTS: i64 = 7 * DAY
-priv const ASK_FOR_TRIAL_EVERY: i64 = 3600
+priv const REFRESH_LICENCE_EVERY: i64 = 7 * DAY
+/// How soon to try again when the server couldn't be reached.
+priv const LOOK_AFTER_LICENCE_EVERY: i64 = 3600
 
 const WRONG_CODE: str = "This licence key isn't right. Please copy it again from your email."
 
 @derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
 pub struct LicenceScreen {
-    /// Bought, or in the trial.
+    /// Bought, in the trial, or a copy that needs no licence.
     pub is_licensed: bool
-    /// The licence key or address the licence was made for; "" in the trial.
+    /// The licence key or address the licence was made for; "" without one.
     pub licensed_to: str
+    /// The last moment with updates, in Unix time. None without a licence, and when it includes every update.
+    @std.Json(default: true) pub updates_until: Option<i64>
     pub trial_days_left: Option<i64>
     pub has_trial_ended: bool
+    /// Why the server turned the licence off: "refunded", "computer_removed", or "" when it didn't.
+    @std.Json(default: true) pub turned_off: str
     pub buy_address: str
+}
+
+/// "Updates until 28 December 2027".
+pub fn LicenceScreen.updates_label(screen: LicenceScreen) -> str {
+    if screen.updates_until is .Some(until) { "Updates until ${full_day(all_day_date(until))}" } else { "Every update included" }
 }
 
 /// What a code allows.
@@ -36,21 +47,35 @@ priv struct Grant {
     computer: str = ""
     /// Unix time; 0 is for ever.
     until: i64 = 0
+    /// Unix time; 0 is for every update.
+    updates_until: i64 = 0
 }
 
-pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> LicenceScreen needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
+/// The licence server's no, with its message for the person. `reason` is "" when it says nothing about the licence.
+priv struct Refusal { reason: str, message: str }
+
+pub fn read_licence_screen(profile: Profile, now: i64, computer: str) -> LicenceScreen needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
+    let screen = LicenceScreen { buy_address: BUY_ADDRESS.clone(), ..LicenceScreen.default() }
+    if profile.licence_public_key == "" {
+        screen.is_licensed = true
+        return screen
+    }
+    let db = profile.db
     // Turning the clock back doesn't give the trial more days.
-    let latest = std.num.max(digits(read_setting(db, "latest_time_seen")? ?? "") ?? 0, now)
+    let latest = std.num.max(saved_time(db, "latest_time_seen")?, now)
     save_setting(db, "latest_time_seen", "$latest")?
-    let screen = LicenceScreen { is_licensed: false, licensed_to: "", trial_days_left: .None, has_trial_ended: false, buy_address: BUY_ADDRESS.clone() }
-    let ends = if kept_grant(db, "licence_code", computer)? is .Some(grant) {
+    let ends = if kept_grant(profile, "licence_code", computer)? is .Some(grant) {
         if grant.until == 0 {
             screen.is_licensed = true
             screen.licensed_to = grant.for_whom
+            if grant.updates_until != 0 { screen.updates_until = .Some(grant.updates_until) }
             return screen
         }
         grant.until
-    } else { trial_end(db, latest, computer)? }
+    } else {
+        screen.turned_off = read_setting(db, "licence_turned_off")? ?? ""
+        trial_end(profile, latest, computer)?
+    }
     if latest >= ends { screen.has_trial_ended = true } else {
         screen.is_licensed = true
         screen.trial_days_left = .Some((ends - latest + DAY - 1) / DAY)
@@ -58,85 +83,119 @@ pub fn read_licence_screen(db: native.Database, now: i64, computer: str) -> Lice
     screen
 }
 
+/// A time in the settings, or 0.
+priv fn saved_time(db: native.Database, setting: str) -> i64 needs { native.Sqlite } fails { native.SqlError } { digits(read_setting(db, setting)? ?? "") ?? 0 }
+
 /// 7 days after the first start, which is now when there was none, or earlier when the server knows of an older trial.
-priv fn trial_end(db: native.Database, now: i64, computer: str) -> i64 needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
-    let started = digits(read_setting(db, "trial_started_at")? ?? "") ?? 0
+priv fn trial_end(profile: Profile, now: i64, computer: str) -> i64 needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
+    let started = saved_time(profile.db, "trial_started_at")?
     if started == 0 {
         started = now
-        save_setting(db, "trial_started_at", "$now")?
+        save_setting(profile.db, "trial_started_at", "$now")?
     }
     let ends = started + TRIAL_LASTS
-    if kept_grant(db, "trial_code", computer)? is .Some(grant) { std.num.min(ends, grant.until) } else { ends }
+    if kept_grant(profile, "trial_code", computer)? is .Some(grant) { std.num.min(ends, grant.until) } else { ends }
 }
 
 /// What a code in the settings allows, unless there is none or it isn't right.
-priv fn kept_grant(db: native.Database, setting: str, computer: str) -> Option<Grant> needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
-    let code = read_setting(db, setting)? ?? return .None
-    try { .Some(grant_of(code, computer)?) } catch { _ => .None }
+priv fn kept_grant(profile: Profile, setting: str, computer: str) -> Option<Grant> needs { native.Sqlite, openssl.Library } fails { native.SqlError } {
+    let code = read_setting(profile.db, setting)? ?? return .None
+    try { .Some(grant_of(code, computer, profile.licence_public_key)?) } catch { _ => .None }
 }
 
 /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
-pub fn enter_licence(db: native.Database, typed: str, computer: str)
+pub fn enter_licence(profile: Profile, typed: str, computer: str, now: i64)
     needs { native.Sqlite, openssl.Library, http.Call, std.sys.Process, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let typed = mailmessage.trimmed(typed)
     // Codes have a dot between their two parts; Creem's keys have none.
     let code = if typed.contains(".") { typed } else {
-        ask_licence_server("activate-licence", [("key", typed), ("instance_name", computer_name()), ("computer", computer.clone())])?
+        try { ask_licence_server("activate-licence", [("key", typed), ("instance_name", computer_name()), ("computer", computer.clone())])? } catch {
+            Refusal { message, .. } => fail Problem { text: message }
+            _ => ?
+        }
     }
-    keep_code(db, "licence_code", code, computer)?
+    let _ = grant_of(code, computer, profile.licence_public_key)?
+    save_setting(profile.db, "licence_code", code)?
+    save_setting(profile.db, "licence_checked_at", "$now")?
 }
 
-/// Asks the licence server for this computer's trial, until it answers. Nobody waits for it: without the server, the
-/// trial counts from the first start.
-fn keep_asking_for_trial(db: native.Database)
-    needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks }
+/// Asks the licence server what is new about this computer's licence, or for its trial. Nobody waits for it: without the
+/// server the licence keeps working, and the trial counts from the first start.
+fn keep_licence_up_to_date(profile: Profile)
+    needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks }
 {
+    if profile.licence_public_key == "" { return }
     while !std.tasks.scope_cancelled() {
-        let is_known = try {
-            let computer = this_computer(db)?
-            if kept_grant(db, "licence_code", computer)? is .None && kept_grant(db, "trial_code", computer)? is .None {
-                provide { http.Call.FromClient } { ask_for_trial(db, computer)? }
-            }
-            true
-        } catch { _ => false }
-        if is_known { return }
-        std.tasks.sleep(std.time.seconds(ASK_FOR_TRIAL_EVERY)) ?? ()
+        try {
+            let computer = this_computer(profile.db)?
+            provide { http.Call.FromClient } { look_after_licence(profile, computer, unix_now())? }
+        } catch { _ => {} }
+        std.tasks.sleep(std.time.seconds(LOOK_AFTER_LICENCE_EVERY)) ?? ()
     }
 }
 
-/// The server gives each computer one trial, so after a reinstall the same days come back.
-priv fn ask_for_trial(db: native.Database, computer: str) needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem } {
-    keep_code(db, "trial_code", ask_licence_server("start-trial", [("computer", computer.clone())])?, computer)?
+/// Asks only when it has to: a bought licence once a week, and the trial until the server answered.
+priv fn look_after_licence(profile: Profile, computer: str, now: i64)
+    needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem, Refusal }
+{
+    if kept_grant(profile, "licence_code", computer)? is .Some(grant) {
+        let checked_at = saved_time(profile.db, "licence_checked_at")?
+        // A time in the future comes from a clock that was wrong. The server knows no codes made by hand, which are for any computer.
+        let is_due = now < checked_at || now >= checked_at + REFRESH_LICENCE_EVERY
+        if grant.computer != "" && is_due { refresh_licence(profile, grant, now)? }
+    } else if kept_grant(profile, "trial_code", computer)? is .None {
+        // The server gives each computer one trial, so after a reinstall the same days come back.
+        let code = ask_licence_server("start-trial", [("computer", computer.clone())])?
+        let _ = grant_of(code, computer, profile.licence_public_key)?
+        save_setting(profile.db, "trial_code", code)?
+    }
 }
 
-priv fn keep_code(db: native.Database, setting: str, code: str, computer: str) needs { native.Sqlite, openssl.Library } fails { native.SqlError, Problem } {
-    let _ = grant_of(code, computer)?
-    save_setting(db, setting, code)?
+/// Takes the code that the server signs now, or turns the licence off when it was refunded or this computer was removed from
+/// it. Any other answer changes nothing. A key that the person typed meanwhile stays.
+priv fn refresh_licence(profile: Profile, grant: Grant, now: i64)
+    needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem, Refusal }
+{
+    let db = profile.db
+    let old = read_setting(db, "licence_code")? ?? return
+    try {
+        let code = ask_licence_server("refresh-licence", [("key", grant.for_whom.clone()), ("computer", grant.computer.clone())])?
+        let _ = grant_of(code, grant.computer, profile.licence_public_key)?
+        db.run("UPDATE settings SET value = ?2 WHERE name = 'licence_code' AND value = ?1", [.Text(old), .Text(code)])?
+    } catch {
+        Refusal { reason: "", message } => fail Refusal { reason: "", message }
+        Refusal { reason, .. } => if reason == "refunded" || reason == "computer_removed" {
+            save_setting(db, "licence_turned_off", reason)?
+            db.run("DELETE FROM settings WHERE name = 'licence_code' AND value = ?1", [.Text(old)])?
+        }
+        _ => ?
+    }
+    save_setting(db, "licence_checked_at", "$now")?
 }
 
 /// Gives a licence code.
-priv fn ask_licence_server(what: str, fields: [(str, str)]) -> str needs { http.Call } fails { Problem } {
+priv fn ask_licence_server(what: str, fields: [(str, str)]) -> str needs { http.Call } fails { Problem, Refusal } {
     let request = http.ClientRequest.post("$LICENCE_SERVER/api/$what").with_json_body(json_object(fields).encode())
     let response = web_answer(request, []) ?? fail Problem { text: "Scritto couldn't reach its licence server. Check the connection and try again." }
     let answer = read_json(response) ?? .Null
-    if !response.is_ok() { fail Problem { text: json_at(answer, "message").as_str() ?? WRONG_CODE.clone() } }
+    if !response.is_ok() {
+        fail Refusal { reason: json_text(answer, "reason"), message: json_at(answer, "message").as_str() ?? "Scritto's licence server has a problem. Please try again later." }
+    }
     json_at(answer, "code").as_str() ?? fail Problem { text: "The licence server gave no licence code." }
 }
 
-fn grant_of(code: str, computer: str) -> Grant needs { openssl.Library } fails { Problem } {
+fn grant_of(code: str, computer: str, public_key: str) -> Grant needs { openssl.Library } fails { Problem } {
     let wrong = Problem { text: WRONG_CODE.clone() }
     let parts = code.split(".")
     if parts.len() != 2 { fail wrong }
     let signed = std.enc.base64_decode_vec(parts[0], .UrlNoPad) ?? fail wrong
     let signature = std.enc.base64_decode_vec(parts[1], .UrlNoPad) ?? fail wrong
-    let key = if IS_RELEASE { LICENCE_PUBLIC_KEY } else { TEST_PUBLIC_KEY }
-    if key == "" { fail Problem { text: "This copy of Scritto was built without a licence key, so no code works in it." } }
-    if !openssl.is_signed(std.enc.base64_decode_vec(key, .UrlNoPad) ?? fail wrong, signed, signature) { fail wrong }
+    if !openssl.is_signed(std.enc.base64_decode_vec(public_key, .UrlNoPad) ?? fail wrong, signed, signature) { fail wrong }
     let text = std.text.from_utf8_lossy(signed)
     if !text.starts_with("{") { return Grant { for_whom: text } }
     let json = std.json.Value.parse(text) ?? fail wrong
-    let grant = Grant { for_whom: json_text(json, "for"), computer: json_text(json, "computer"), until: json_number(json, "until") }
+    let grant = Grant { for_whom: json_text(json, "for"), computer: json_text(json, "computer"), until: json_number(json, "until"), updates_until: json_number(json, "updates_until") }
     if grant.computer != "" && grant.computer != computer { fail Problem { text: "This licence code was made for another computer. Type your licence key instead." } }
     grant
 }

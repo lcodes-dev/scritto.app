@@ -22,7 +22,7 @@ an arrow crosses a box, or when a text doesn't fit.
 ## Take the pictures again
 
 Build the app with `tools/build-demo.sh` and open it once on a new profile, which it fills with demo mail. Then take each page from a
-copy of it, but the first start and the end of the trial with the normal build:
+copy of it, but the first start and the end of the trial with a build that has them (`LICENCE_PUBLIC_KEY`):
 
 ```sh
 scrittoapp --profile COPY --key-file KEY [--dark] --wait 0.8 --click 100,150 --picture inbox.png

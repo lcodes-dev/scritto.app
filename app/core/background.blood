@@ -5,7 +5,7 @@ priv const SYNC_CALENDARS_EVERY: i64 = 300
 priv const SYNC_CONNECTIONS_EVERY: i64 = 300
 
 /// Keeps mail, calendars and connections in step, sends the outbox, looks up brand logos, sorts mail into bundles with
-/// the on-device model, serves Claude Code and Codex, asks for this computer's trial, and announces what time brings, until
+/// the on-device model, serves Claude Code and Codex, keeps the licence up to date, and announces what time brings, until
 /// the task is cancelled.
 pub fn work_in_background(profile: Profile, mcp_place: McpPlace) needs { AccountLoop, Sending, LogoSearch, caldav.WebDav, TokenRenewals, McpServing, std.sys.Random } {
     scope {
@@ -21,8 +21,8 @@ pub fn work_in_background(profile: Profile, mcp_place: McpPlace) needs { Account
         defer ai_apps.cancel()
         let logos = fork { keep_looking_up_logos(profile.db) }
         defer logos.cancel()
-        let trial = fork { keep_asking_for_trial(profile.db) }
-        defer trial.cancel()
+        let licence = fork { keep_licence_up_to_date(profile) }
+        defer licence.cancel()
         let bundles = fork { keep_bundling_with_the_model(profile, BUNDLE_MODEL) }
         defer bundles.cancel()
         announce_timed_changes(profile)

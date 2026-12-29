@@ -57,12 +57,17 @@ fn welcome(mut v: ui.View<Msg>, s: State) {
     }
 }
 
-/// Takes the whole window when the trial is over: only a licence opens Scritto again.
+/// Takes the whole window when the trial is over or the licence was turned off: only a licence opens Scritto again.
 fn trial_ended(mut v: ui.View<Msg>, s: State) {
     let c = s.look.colors
     first_screen(mut v, std.num.min(v.width() - 48.0, COLUMN_WIDTH)) { mut v =>
-        first_title(mut v, c, "Your trial has ended")
-        licence_intro(mut v, c, "Thanks for trying Scritto. Buy a licence to keep using it: one payment, yours to keep. Your mail and everything else stay on this computer.", 4.0)
+        let (title, intro) = match s.licence.turned_off {
+            "refunded" => ("Your licence was refunded", "Its key no longer works. To keep using Scritto, buy another licence. Your mail and everything else stay on this computer.")
+            "computer_removed" => ("This computer was removed from your licence", "To use Scritto here again, type your licence key. Your mail and everything else stay on this computer.")
+            _ => ("Your trial has ended", "Thanks for trying Scritto. Buy a licence to keep using it: one payment, yours to keep. Your mail and everything else stay on this computer.")
+        }
+        first_title(mut v, c, title)
+        licence_intro(mut v, c, intro, 4.0)
         v.col("which key", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 12.0 } }) { mut v =>
             paragraph(mut v, "text", "Type the licence key from the email you got after buying Scritto.", Ink { size: 13.0, color: c.muted_foreground })
         }

@@ -9,7 +9,7 @@ test "a conversation that comes back from Later is announced" {
             assert mail.inbox_subjects()? == ""
             // Without a licence, the bundle model has no news of its own.
             save_setting(mail.db, "trial_started_at", "1")?
-            let profile = mail.profile()
+            let profile = Profile { licence_public_key: TEST_PUBLIC_KEY.clone(), ..mail.profile() }
             let seen = News.latest(.Changes)
             scope {
                 let working = fork { work_in_background(profile, McpPlace {}) }

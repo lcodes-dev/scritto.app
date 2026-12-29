@@ -1,0 +1,52 @@
+{
+ "confirmation": null,
+ "filters": {
+  "accountId": null,
+  "bundle": null,
+  "month": null,
+  "onlyUnread": false,
+  "onlyWithAttachments": false,
+  "people": [],
+  "searchText": "",
+  "showsDone": false,
+  "showsSpam": false,
+  "tags": [],
+  "view": "inbox",
+  "year": null
+ },
+ "licence": {
+  "buyAddress": "https://scritto.app/buy",
+  "hasTrialEnded": true,
+  "isLicensed": false,
+  "licensedTo": "",
+  "trialDaysLeft": null,
+  "turnedOff": "refunded"
+ },
+ "page": "today",
+ "sidebar": {
+  "accounts": [],
+  "conversationsInLater": 0,
+  "openTodos": 0,
+  "thingsNeedingYou": 0,
+  "todosDueByToday": 0,
+  "unreadConversationsInInbox": 0
+ },
+ "today": {
+  "bundles": [],
+  "comingDays": [],
+  "comingUp": [],
+  "dateTitle": "Wednesday 23 December",
+  "greeting": "Good afternoon",
+  "inAnHour": 1798030860,
+  "inAnHourLabel": "Today, 13:01",
+  "needsYou": [],
+  "newSenders": [],
+  "noReplyYet": [],
+  "notSent": [],
+  "signedOut": [],
+  "summary": "Nothing needs you right now",
+  "todosAndReminders": [],
+  "tomorrow": "2026-12-24",
+  "withoutADate": []
+ }
+}

@@ -236,6 +236,11 @@ fn settings(mut v: ui.View<Msg>, s: State) {
             page_row(mut v, look, "Blocked", "", blocked_summary(p.screen.blocked_senders), .BlockedSenders)
         }
         labelled_card(mut v, look, FrameTitle { title: "Appearance" }, "appearance", CARD_RADIUS) { mut v => appearance(mut v, look, p.screen) }
+        if s.licence.licensed_to != "" {
+            labelled_card(mut v, look, FrameTitle { title: "Licence" }, "licence", CARD_RADIUS) { mut v =>
+                setting_row(mut v, c, "licence", true) { mut v => name_and_detail(mut v, c, s.licence.updates_label(), if s.licence.updates_until is .Some(_) { "The version you have then keeps working" } else { "" }) }
+            }
+        }
     }
 }
 

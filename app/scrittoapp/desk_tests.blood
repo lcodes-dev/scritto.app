@@ -9,20 +9,17 @@ bundle TestComputer = {
 /// Without the web: only the mail servers answer.
 bundle TestNetwork = { core.PublicWeb.Live, core.DomainRecords.Live, core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live }
 
-/// Signed with the key of the tests, for tester@scritto.app.
-const TEST_LICENCE: str = "dGVzdGVyQHNjcml0dG8uYXBw.gAmM9M5oQ8wab7nEChcrU4xOlyj9CtP2pS5pdQTO_IWxUhHKQsIGzwujVFz_VUcS07KNTxbDL6NKw2M_y-mnCA"
 const PATIENCE: i64 = 20
 
 /// `s` is the main window, and each email in `composers` has another.
 linear struct TestWindow { desk: Desk, s: screens.State, composers: Vec<screens.State> = [], folder: std.r#test.TempDir }
 
-/// A window on a new profile, with a licence and no account.
+/// A window on a new profile, without an account.
 fn TestWindow.open() -> TestWindow needs { Changing, std.sys.Env } fails { native.SqlError, std.sys.IoError, core.Problem } {
     let folder = std.r#test.TempDir.with_prefix("scritto")?
     errdefer folder.close() ?? ()
     let path = folder.join("profile") ?? ""
     let profile = core.open_profile(path, core.Zone.utc())?
-    core.save_setting(profile.db, "licence_code", TEST_LICENCE)?
     let desk = Desk.open(profile, core.open_database(core.profile_database(path))?, "computer")
     let s = state_of(Demo.default(), .Paper, false, "fonts")
     desk.start(mut s)

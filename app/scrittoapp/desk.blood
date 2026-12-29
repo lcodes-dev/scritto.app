@@ -11,7 +11,7 @@ const MILLISECOND: u64 = 1_000_000
 /// What is typed to find something is looked up once typing pauses this long.
 const LOOK_UP_AFTER: u64 = 180 * MILLISECOND
 const TOAST_SHOWS: u64 = 5000 * MILLISECOND
-/// The trial counts down while Scritto stays open.
+/// The trial counts down, and the licence can change, while Scritto stays open.
 const READ_LICENCE_EVERY: u64 = 3600 * 1000 * MILLISECOND
 
 struct Desk {
@@ -133,7 +133,7 @@ fn Desk.try_to(mut d: Desk, due: Due, mut s: screens.State) needs { Changing } {
             .Attach { name, data } => d.attach(name, data, mut s)?
             .Read => d.read(mut s)?
             .LookUp => d.look_up(mut s)?
-            .ReadLicence => s.licence = core.read_licence_screen(d.profile.db, core.unix_now(), d.computer)?
+            .ReadLicence => s.licence = core.read_licence_screen(d.profile, core.unix_now(), d.computer)?
             .Finish(answer) => d.finish(answer, mut s)?
         }
         ""

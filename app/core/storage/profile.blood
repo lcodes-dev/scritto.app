@@ -7,6 +7,8 @@ pub struct Profile {
     /// The folder of the messages as they came.
     pub vault: str
     pub here: Zone
+    /// Only tests give another one.
+    licence_public_key: str = LICENCE_PUBLIC_KEY
 }
 
 pub fn Profile.now(profile: Profile) -> Now needs { std.sys.Clock } { Now { unix: unix_now(), zone: profile.here.clone() } }

@@ -229,9 +229,6 @@ priv fn year_filter(year: i64) -> Option<FilterDate> {
     .Some(FilterDate { first, after_last: std.time.add_months(first, 12), label: "$year", is_period: true })
 }
 
-/// "1 December 2026".
-priv fn full_day(day: std.time.Date) -> str { "${day.day.to_i64()} ${month_with_year(day)}" }
-
 /// "1 December", with the year only when it isn't this one.
 fn day_with_month(day: std.time.Date, today: std.time.Date) -> str {
     if day.year == today.year { "${day.day.to_i64()} ${std.time.month_long(day.month)}" } else { full_day(day) }

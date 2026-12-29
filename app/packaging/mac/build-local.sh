@@ -1,9 +1,11 @@
 #!/bin/sh
-# Builds "Scritto.app" for this Mac: packaging/mac/build-local.sh OUT_FOLDER [--demo]. Blood has to be installed, and
+# Builds "Scritto.app" for this Mac: packaging/mac/build-local.sh OUT_FOLDER [--demo] [--licence]. Blood has to be installed, and
 # `blood pkg fetch` run once in app/.
 # The sign-in ids come from .env.local in the repository's top folder, and are only put in a copy of the
-# code. The licence server is the local one, with the test key.
+# code.
 # With --demo it is "Scritto Demo.app", which has made-up mail and an id and profile of its own.
+# With --licence it has the trial and the licence of the ready-made app, with the test key and a licence server at
+# http://localhost:8000.
 # Without the certificate of packaging/mac/make-local-signing-identity.sh every build asks for the keychain again.
 set -eu
 out=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -29,14 +31,26 @@ put() { # name in build_settings.blood with its type, value
 for id in GITHUB_CLIENT_ID LINEAR_CLIENT_ID TODOIST_CLIENT_ID MICROSOFT_CLIENT_ID GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
   eval "put '$id: str' \"\\\"\${SCRITTO_$id:-}\\\"\""
 done
-put "LICENCE_SERVER: str" '"http://localhost:8000"'
 name=Scritto
 id=app.scritto.mail
-if [ "${2:-}" = --demo ]; then
-  put "HAS_DEMO_MAIL: bool" true
-  name="$name Demo"
-  id=$id.demo
-fi
+shift
+for option in "$@"; do
+  case $option in
+    --demo)
+      put "HAS_DEMO_MAIL: bool" true
+      name="$name Demo"
+      id=$id.demo
+      ;;
+    --licence)
+      put "LICENCE_PUBLIC_KEY: str" '"6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"'
+      put "LICENCE_SERVER: str" '"http://localhost:8000"'
+      ;;
+    *)
+      echo "There is no option $option." >&2
+      exit 1
+      ;;
+  esac
+done
 
 app="$out/$name.app"
 rm -rf "$app"

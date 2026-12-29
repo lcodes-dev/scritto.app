@@ -147,6 +147,9 @@ fn short_day_with_year(day: std.time.Date) -> str { "${short_day(day)} ${four_di
 fn long_day(day: std.time.Date) -> str { "${std.time.weekday_long(std.time.weekday(day))} ${day.day.to_i64()} ${std.time.month_long(day.month)}" }
 /// "December 2026".
 fn month_with_year(day: std.time.Date) -> str { "${std.time.month_long(day.month)} ${four_digits(day.year.to_i64())}" }
+
+/// "1 December 2026".
+fn full_day(day: std.time.Date) -> str { "${day.day.to_i64()} ${month_with_year(day)}" }
 fn four_digits(n: i64) -> str { "${two_digits(n / 100)}${two_digits(n % 100)}" }
 
 /// "09:41" today, "Yesterday", "Mon" this week, "14 Mar" this year, "14 Mar 2025" before.

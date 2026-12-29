@@ -6,6 +6,8 @@ priv const TRIAL_ENDS: str = "2026-12-10T10:00:00Z"
 
 /// Signs the codes of tests and of a local licence server.
 priv const TEST_SEED: [u8; 32] = [7; 32]
+/// The public half of it.
+const TEST_PUBLIC_KEY: str = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
 
 /// As the licence server makes them, with the test key.
 fn licence_code(text: str) -> str {
@@ -14,18 +16,11 @@ fn licence_code(text: str) -> str {
 
 priv fn at(moment: str) -> i64 fails { std.Malformed } { std.time.parse_rfc3339(moment)?.ns.div_floor(1_000_000_000) }
 
-/// A licence server with a code for the key Creem sold, for computer-1.
-priv fn licence_server_answers() -> str {
-    recorded([
-        ("/api/activate-licence", "{\"code\": \"${licence_code("{\"for\": \"$SOLD_KEY\", \"computer\": \"computer-1\"}")}\"}")
-    ])
-}
-
 test "a signed code opens Scritto for its text, and a changed one or another computer's doesn't" {
     provide { openssl.Library } {
-        assert grant_of(licence_code("anna@example.com"), "any")? == Grant { for_whom: "anna@example.com" }
+        assert grant_of(licence_code("anna@example.com"), "any", TEST_PUBLIC_KEY)? == Grant { for_whom: "anna@example.com" }
         let for_one = licence_code("{\"for\": \"SCRT-1\", \"computer\": \"computer-1\"}")
-        assert grant_of(for_one, "computer-1")?.for_whom == "SCRT-1"
+        assert grant_of(for_one, "computer-1", TEST_PUBLIC_KEY)?.for_whom == "SCRT-1"
         assert grant_problem(for_one, "computer-2") == "This licence code was made for another computer. Type your licence key instead."
         let changed = "${std.enc.base64_str(std.bytes.of_str("marco@example.com"), .UrlNoPad)}.${licence_code("anna@example.com").split(".")[1]}"
         for wrong in [changed, "hello", "", ".", "a.b.c"] { assert grant_problem(wrong, "any") == WRONG_CODE }
@@ -33,58 +28,153 @@ test "a signed code opens Scritto for its text, and a changed one or another com
 }
 
 priv fn grant_problem(code: str, computer: str) -> str needs { openssl.Library } {
-    try { let _ = grant_of(code, computer)?; "" } catch { Problem { text } => text }
+    try { let _ = grant_of(code, computer, TEST_PUBLIC_KEY)?; "" } catch { Problem { text } => text }
 }
+
+/// The ready-made app with a new profile. It checks codes with the test key.
+priv fn ready_made(db: native.Database) -> Profile { Profile { db, vault: "", here: Zone.utc(), licence_public_key: TEST_PUBLIC_KEY.clone() } }
+
+/// What the licence server signs for computer-1, with `more` such as ", \"updates_until\": 1".
+priv fn code_answer(more: str) -> str { "{\"code\": \"${licence_code("{\"for\": \"$SOLD_KEY\", \"computer\": \"computer-1\"$more}")}\"}" }
 
 test "a licence key is activated once and then checked offline" {
     provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live } {
         let db = new_test_database()?
         defer db.close()
+        let profile = ready_made(db)
+        let now = at("2026-12-03T10:00:00Z")?
         provide { RecordedServer(r#"{"/api/activate-licence": [{"status": 404, "body": "{\"message\": \"This licence key doesn't exist.\"}"}]}"#), http.Call.Loopback } {
-            let problem = try { enter_licence(db, "WRONG-KEY", "computer-1")?; "" } catch { Problem { text } => text, _ => ? }
+            let problem = try { enter_licence(profile, "WRONG-KEY", "computer-1", now)?; "" } catch { Problem { text } => text, _ => ? }
             assert problem == "This licence key doesn't exist."
         }
-        let now = at("2026-12-03T10:00:00Z")?
-        assert read_licence_screen(db, now, "computer-1")?.trial_days_left is .Some(_)
-        provide { RecordedServer(licence_server_answers()), http.Call.Loopback } { enter_licence(db, "  $SOLD_KEY\n", "computer-1")? }
-        let screen = read_licence_screen(db, now, "computer-1")?
+        assert read_licence_screen(profile, now, "computer-1")?.trial_days_left is .Some(_)
+        provide { RecordedServer(recorded([("/api/activate-licence", code_answer(""))])), http.Call.Loopback } { enter_licence(profile, "  $SOLD_KEY\n", "computer-1", now)? }
+        let screen = read_licence_screen(profile, now, "computer-1")?
         assert screen.is_licensed && screen.licensed_to == SOLD_KEY && screen.trial_days_left is .None
-        assert read_licence_screen(db, now, "computer-2")?.trial_days_left is .Some(_)
+        assert screen.updates_label() == "Every update included"
+        assert read_licence_screen(profile, now, "computer-2")?.trial_days_left is .Some(_)
     }
 }
 
 test "the trial starts by itself and lasts seven days, also when the clock is turned back" {
-    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, RecordedServer(licence_server_answers()), http.Call.Loopback } {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, RecordedServer(recorded([("/api/activate-licence", code_answer(""))])), http.Call.Loopback } {
         let db = new_test_database()?
         defer db.close()
+        let profile = ready_made(db)
         for (moment, days_left) in [("2026-12-03T10:00:00Z", 7i64), ("2026-12-09T12:00:00Z", 1)] {
-            let screen = read_licence_screen(db, at(moment)?, "computer-1")?
+            let screen = read_licence_screen(profile, at(moment)?, "computer-1")?
             assert screen.is_licensed && screen.trial_days_left == .Some(days_left) && screen.licensed_to == ""
         }
         for moment in [TRIAL_ENDS, "2026-12-04T10:00:00Z"] {
-            let screen = read_licence_screen(db, at(moment)?, "computer-1")?
+            let screen = read_licence_screen(profile, at(moment)?, "computer-1")?
             assert !screen.is_licensed && screen.has_trial_ended
         }
-        enter_licence(db, SOLD_KEY, "computer-1")?
-        assert read_licence_screen(db, at(TRIAL_ENDS)?, "computer-1")?.is_licensed
+        enter_licence(profile, SOLD_KEY, "computer-1", at(TRIAL_ENDS)?)?
+        assert read_licence_screen(profile, at(TRIAL_ENDS)?, "computer-1")?.is_licensed
+    }
+}
+
+/// As the background does it. Without an answer nothing changes.
+priv fn look_after(profile: Profile, now: i64) needs { native.Sqlite, openssl.Library, http.Client } fails { native.SqlError } {
+    provide { http.Call.FromClient } {
+        try { look_after_licence(profile, "computer-1", now)? } catch { Problem { .. } | Refusal { .. } => {}, _ => ? }
     }
 }
 
 test "a computer that had a trial before gets the days that were left of it" {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, http.Client.Stub(.empty()) } {
+        let db = new_test_database()?
+        defer db.close()
+        let profile = ready_made(db)
+        let first_start = at("2026-12-08T10:00:00Z")?
+        assert read_licence_screen(profile, first_start, "computer-1")?.trial_days_left == .Some(7)
+        http.ClientStubCtrl.on_post("/api/start-trial", 200, code_answer(", \"until\": ${at(TRIAL_ENDS)?}"))
+        look_after(profile, first_start)?
+        assert read_licence_screen(profile, first_start, "computer-1")?.trial_days_left == .Some(2)
+        assert read_licence_screen(profile, at(TRIAL_ENDS)?, "computer-1")?.has_trial_ended
+        // It is known now, so the server isn't asked again.
+        look_after(profile, first_start + DAY)?
+        assert http.ClientStubCtrl.request_count() == 1
+    }
+}
+
+test "once a week the licence brings another year, Lifetime or a refund, and stays when the server doesn't answer" {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live } {
+        let db = new_test_database()?
+        defer db.close()
+        let profile = ready_made(db)
+        let bought = at("2026-12-03T10:00:00Z")?
+        let (first_end, second_end) = (at("2027-12-03T10:00:00Z")?, at("2028-12-03T10:00:00Z")?)
+        // The trial is over by the time of the refund.
+        let _ = read_licence_screen(profile, bought, "computer-1")?
+        provide { RecordedServer(recorded([("/api/activate-licence", code_answer(", \"updates_until\": $first_end"))])), http.Call.Loopback } { enter_licence(profile, SOLD_KEY, "computer-1", bought)? }
+        assert read_licence_screen(profile, bought, "computer-1")?.updates_label() == "Updates until 3 December 2027"
+        let now = bought
+        for (status, body, requests, updates) in [
+            (503u16, "", 2u64, "Updates until 3 December 2027")
+            (429, "{\"message\": \"Too many requests\"}", 2, "Updates until 3 December 2027")
+            (200, "{\"code\": \"${licence_code("changed")}x\"}", 2, "Updates until 3 December 2027")
+            (404, "{\"reason\": \"unknown_key\", \"message\": \"\"}", 1, "Updates until 3 December 2027")
+            (200, code_answer(", \"updates_until\": $second_end"), 1, "Updates until 3 December 2028")
+            (200, code_answer(""), 1, "Every update included")
+        ] {
+            now += 7 * DAY
+            provide { http.Client.Stub(.empty()) } {
+                http.ClientStubCtrl.on_post("/api/refresh-licence", status, body)
+                look_after(profile, now - 1)?
+                assert http.ClientStubCtrl.request_count() == 0
+                // An hour later it is only asked again when it gave no answer about the licence.
+                look_after(profile, now)?
+                look_after(profile, now + LOOK_AFTER_LICENCE_EVERY)?
+                assert http.ClientStubCtrl.request_count() == requests
+            }
+            let screen = read_licence_screen(profile, now, "computer-1")?
+            assert screen.is_licensed && screen.updates_label() == updates
+            if requests == 2 { now -= 7 * DAY }
+        }
+        for reason in ["refunded", "computer_removed"] {
+            now += 7 * DAY
+            provide { http.Client.Stub(.empty()) } {
+                http.ClientStubCtrl.on_post("/api/refresh-licence", 403, "{\"reason\": \"$reason\", \"message\": \"\"}")
+                look_after(profile, now)?
+                // Nothing else is sent.
+                assert http.ClientStubCtrl.requests()[0].body is .Json { data } && data == json_object([("key", SOLD_KEY), ("computer", "computer-1")]).encode()
+            }
+            let screen = read_licence_screen(profile, now, "computer-1")?
+            assert !screen.is_licensed && screen.turned_off == reason && screen.licensed_to == ""
+            // The key opens it again on a computer that was removed.
+            provide { RecordedServer(recorded([("/api/activate-licence", code_answer(""))])), http.Call.Loopback } { enter_licence(profile, SOLD_KEY, "computer-1", now)? }
+            assert read_licence_screen(profile, now, "computer-1")?.is_licensed
+        }
+    }
+}
+
+test "the server isn't asked about a code made by hand" {
+    provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, http.Client.Stub(.empty()), http.Call.FromClient } {
+        let db = new_test_database()?
+        defer db.close()
+        let profile = ready_made(db)
+        enter_licence(profile, licence_code("anna@example.com"), "computer-1", 0)?
+        look_after(profile, 90 * DAY)?
+        assert http.ClientStubCtrl.request_count() == 0 && read_licence_screen(profile, 90 * DAY, "computer-1")?.is_licensed
+    }
+}
+
+test "a copy that people build themselves never asks for a licence, nor calls the server" {
+    // What is in the repository is what they build.
+    assert LICENCE_PUBLIC_KEY == ""
     provide { std.sys.Host, std.tasks.PoolTasks, native.Sqlite, openssl.Library, Ids.Live, http.Client.Stub(.empty()) } {
         let db = new_test_database()?
         defer db.close()
-        let computer = this_computer(db)?
-        let first_start = at("2026-12-08T10:00:00Z")?
-        assert read_licence_screen(db, first_start, computer)?.trial_days_left == .Some(7)
-        let code = licence_code("{\"for\": \"trial\", \"computer\": \"$computer\", \"until\": ${at(TRIAL_ENDS)?}}")
-        http.ClientStubCtrl.on_post("/api/start-trial", 200, "{\"code\": \"$code\"}")
-        keep_asking_for_trial(db)
-        assert read_licence_screen(db, first_start, computer)?.trial_days_left == .Some(2)
-        assert read_licence_screen(db, at(TRIAL_ENDS)?, computer)?.has_trial_ended
-        // It is known now, so the server isn't asked again.
-        keep_asking_for_trial(db)
-        assert http.ClientStubCtrl.request_count() == 1
+        let profile = Profile { db, vault: "", here: Zone.utc() }
+        for moment in ["2026-12-03T10:00:00Z", "2126-12-03T10:00:00Z"] {
+            let screen = read_licence_screen(profile, at(moment)?, "computer-1")?
+            assert screen.is_licensed && screen.trial_days_left is .None && !screen.has_trial_ended
+        }
+        // It returns at once, where the ready-made app goes on until it is cancelled.
+        keep_licence_up_to_date(profile)
+        assert http.ClientStubCtrl.request_count() == 0
+        assert db.text("SELECT count(*) FROM settings WHERE name LIKE '%trial%' OR name LIKE '%licence%'", [])? == "0"
     }
 }
 

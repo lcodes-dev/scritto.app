@@ -118,7 +118,7 @@ priv fn normalized_sum(vectors: [Vec<f32>]) -> Vec<f32> {
 fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
     needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, News }
 {
-    wait_until_licensed(profile.db)
+    wait_until_licensed(profile)
     News.show_bundle_model("Downloading in the background, 135 MB")
     let folder = "${std.path.parent(profile.vault) ?? "."}/bundle-model"
     while !std.tasks.scope_cancelled() {
@@ -138,12 +138,12 @@ fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
     }
 }
 
-priv fn wait_until_licensed(db: native.Database)
+priv fn wait_until_licensed(profile: Profile)
     needs { native.Sqlite, openssl.Library, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, News }
 {
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.Changes)
-        let is_licensed = try { read_licence_screen(db, unix_now(), this_computer(db)?)?.is_licensed } catch { _ => false }
+        let is_licensed = try { read_licence_screen(profile, unix_now(), this_computer(profile.db)?)?.is_licensed } catch { _ => false }
         if is_licensed { return }
         News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY)
     }

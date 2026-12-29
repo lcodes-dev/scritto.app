@@ -114,7 +114,7 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
     let now = profile.now()
     match errand {
         .UseLicenceKey(key) => {
-            core.enter_licence(db, key, computer)?
+            core.enter_licence(profile, key, computer, now.unix)?
             o.answer(.LicenceChecked(""))
         }
         .AddAccount { account, looks_up_servers, adds_calendar } => o.add_account(profile, account, looks_up_servers, adds_calendar)?

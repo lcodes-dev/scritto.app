@@ -33,8 +33,9 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
         mailmessage.Boundaries.Random, http.DnsLookup, web.Client(core.PUBLIC_INTERNET), core.PublicWeb.Live, core.DomainRecords.Live, core.AiAppServer.Live
         core.InstalledPrograms.Live(std.sys.Env.vars())
     } {
-        // The person's own servers can be in their own network. They are only asked over secure connections.
-        provide { web.Client(http.StreamConfig { allow_private_ips: true }), core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live } {
+        // The person's own servers can be in their own network. They are only asked over secure connections,
+        // but for a build that tries the licence with a server on this computer.
+        provide { web.Client(http.StreamConfig { allow_private_ips: true, allow_http: core.LICENCE_SERVER.starts_with("http:") }), core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live } {
             let profile = core.open_profile(folder, core.Zone.of_this_computer())?
             defer profile.db.close()
             let reader = core.open_database(core.profile_database(folder))?

@@ -26,7 +26,7 @@ for its key, and take pictures after some steps:
 scrittoapp --profile /tmp/profile --key-file /tmp/key --click 60,150 --picture /tmp/inbox.png
 ```
 
-A new profile starts with the trial and has no mail. `tools/build-demo.sh OUT_FILE` builds the app with demo mail (`core/demo_mailbox.blood`),
+A new profile has no mail. `tools/build-demo.sh OUT_FILE` builds the app with demo mail (`core/demo_mailbox.blood`),
 which fills a new profile on its first start; `packaging/mac/build-local.sh OUT --demo` makes "Scritto Demo.app". Nothing of the demo mail is in the normal build, as Lorenzo asked. Without `--profile` the app uses the person's own folder ("Scritto" in Application Support, or `scritto` in `~/.config` on Linux).
 
 ## Look at every page, and compare with before a change

@@ -4,8 +4,7 @@ A desktop mail, calendar, to-do and notes app.
 
 Scritto is open source, under the [GPLv3](LICENSE). There are two ways to get it:
 
-- **Build it yourself, for free.** The steps are below. Your own build opens with the
-  [licence code for local builds](#a-licence-for-local-testing), which costs nothing.
+- **Build it yourself, for free.** The steps are below. Your own build never asks for a licence.
 - **Buy the ready-made app** on [scritto.app](https://scritto.app), once it is out: signed, with automatic updates and
   sign-in to other services already set up. That pays for the work on Scritto.
 
@@ -40,21 +39,21 @@ app/packaging/linux/package.sh build
 
 That makes an archive in `build/`. Unpack it and run its `install.sh`.
 
-## A licence for local testing
+## Try the trial and the licence
 
-Local builds aren't release builds, so they check licences with the built-in test key (an Ed25519 seed
-of 32 bytes of `0x07`). This code is signed with that key, works on any computer, never ends, and opens only
-local builds:
+Only the ready-made app has them: it is built with `LICENCE_PUBLIC_KEY` in `app/core/build_settings.blood`. To work on that
+part, build with the test key (an Ed25519 seed of 32 bytes of `0x07`) and a licence server on your own computer:
+
+```sh
+app/packaging/mac/build-local.sh build --licence
+```
+
+On Linux, put the two values that `--licence` sets in `build_settings.blood` yourself, and don't commit them. This code is signed
+with the test key, works on any computer and never ends. Such a build takes it as a licence key, without a server:
 
 ```
 eyJmb3IiOiJMb2NhbCB0ZXN0IGxpY2VuY2UifQ.0PMk-O4Bi6jqSWGwEN9flJIhsYoFwhWe7rJMA-TrUxzHfZoQ0ptfWYYYcYmtdLwvlQob8DyTkkdfQsu9TyIVDg
 ```
-
-In Scritto, open **Licence** (the trial days in the sidebar), paste it into
-**Licence key** and press Return. The app checks a code with a dot in it by itself, without the
-server. It then shows as licensed to "Local test licence".
-
-A licence key that was bought needs the licence server. The local Mac build looks for one at `http://localhost:8000`.
 
 ## Licence
 

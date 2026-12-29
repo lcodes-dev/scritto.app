@@ -140,7 +140,7 @@ export default [
 },
 {
   id: 'licence', title: 'Trial and licence', name: 'Licence',
-  lede: 'Scritto opens at once and counts down seven days. After them only a licence key opens it. The app checks its licence by itself, offline.',
+  lede: 'Scritto opens at once and counts down seven days. After them only a licence key opens it. The app checks its licence by itself, offline. Copies that people build themselves never ask.',
   seq: {
     caption: 'A licence key becomes a signed code. The app holds only the key to check it.',
     actors: [['app', 'Scritto', ''], ['srv', 'Licence server', 'signs codes', 'out'], ['db', 'settings', '', 'store']],
@@ -150,21 +150,24 @@ export default [
     { t: 'It gets a code: who it is for, which computer, until when, and a signature.', l: 'signed code', a: ['srv>app'] },
     { t: 'The signature is checked and the code is kept.', l: 'keep', a: ['app>db'] },
     { t: 'At each start the kept code is checked again, without the network.', l: 'check', a: ['db>app'] },
+    { t: 'Once a week it asks for a new code. A refund turns the licence off; another year or Lifetime comes in.', l: 'key, computer', a: ['app>srv'] },
   ],
   built: [
     'The trial starts by itself on the first start, without a server. In the background the app asks the server for this computer\'s trial, so a reinstall gives the same days back. If the server can\'t be reached, it asks again an hour later and nobody notices.',
     'The signature is Ed25519. Nobody can make a code without the private key, which is only on the server.',
     'The latest time ever seen is kept, so turning the clock back doesn\'t lengthen the trial.',
-    'Builds for development use a public test key. The pictures here were made with it.',
+    'Only the ready-made app is built with the key that checks codes. A copy without it never asks for a licence and never calls the server.',
   ],
   trade: [
     ['A trial that starts by itself', 'a button that asks the server first', 'Scritto opens at once, also offline. Who deletes the app\'s data and stays offline gets another seven days.'],
-    ['Checking offline', 'asking the server at each start', 'The app works on a plane and if the server is gone. A licence that was refunded keeps working on that computer.'],
+    ['Checking offline', 'asking the server at each start', 'The app works on a plane and if the server is gone. A licence that was refunded keeps working until the next weekly question.'],
   ],
   code: [
     ['core/licence.blood', 'fn grant_of(', 'What makes a code valid.'],
     ['core/licence.blood', 'fn read_licence_screen(', 'What opens Scritto.'],
     ['core/licence.blood', 'fn trial_end(', 'When the trial is over.'],
+    ['core/licence.blood', 'fn look_after_licence(', 'When the server is asked.'],
+    ['core/licence.blood', 'fn refresh_licence(', 'What a refund or another year changes.'],
   ],
   limits: ['The Blood app was never pointed at the real licence server.'],
 },
