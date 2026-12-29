@@ -44,9 +44,9 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
 
 ## Different from the Go app on purpose
 
-- The trial starts by itself on the first start, and the licence server is only asked in the background whether this computer had
+- The trial starts by itself on the first start, and the licence server is only asked in the background, when the app opens, whether this computer had
   one before (`core/licence.blood`).
-- Only the ready-made app has a trial and a licence. It asks the licence server once a week what is new about a bought licence: a
+- Only the ready-made app has a trial and a licence. It asks the licence server once, each time it opens, what is new about a bought licence: a
   refund turns it off, and another year or Lifetime comes in. Without an answer the licence keeps working.
 - New mail counts as new for 14 days in seconds. Recipients may also be separated by ";".
 - Remote pictures and the one-click unsubscribe ask as a browser does, and only on the public internet.

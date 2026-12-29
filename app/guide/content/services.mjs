@@ -150,17 +150,17 @@ export default [
     { t: 'It gets a code: who it is for, which computer, until when, and a signature.', l: 'signed code', a: ['srv>app'] },
     { t: 'The signature is checked and the code is kept.', l: 'keep', a: ['app>db'] },
     { t: 'At each start the kept code is checked again, without the network.', l: 'check', a: ['db>app'] },
-    { t: 'Once a week it asks for a new code. A refund turns the licence off; another year or Lifetime comes in.', l: 'key, computer', a: ['app>srv'] },
+    { t: 'Each time the app opens it asks once for a new code, in the background. A refund turns the licence off; another year or Lifetime comes in.', l: 'key, computer', a: ['app>srv'] },
   ],
   built: [
-    'The trial starts by itself on the first start, without a server. In the background the app asks the server for this computer\'s trial, so a reinstall gives the same days back. If the server can\'t be reached, it asks again an hour later and nobody notices.',
+    'The trial starts by itself on the first start, without a server. In the background the app asks the server for this computer\'s trial, so a reinstall gives the same days back. If the server can\'t be reached, it asks again the next time the app opens and nobody notices.',
     'The signature is Ed25519. Nobody can make a code without the private key, which is only on the server.',
     'The latest time ever seen is kept, so turning the clock back doesn\'t lengthen the trial.',
     'Only the ready-made app is built with the key that checks codes. A copy without it never asks for a licence and never calls the server.',
   ],
   trade: [
     ['A trial that starts by itself', 'a button that asks the server first', 'Scritto opens at once, also offline. Who deletes the app\'s data and stays offline gets another seven days.'],
-    ['Checking offline', 'asking the server at each start', 'The app works on a plane and if the server is gone. A licence that was refunded keeps working until the next weekly question.'],
+    ['Checking offline', 'waiting for the server at each start', 'The app works on a plane and if the server is gone. A licence that was refunded keeps working until the app is opened with a connection.'],
   ],
   code: [
     ['core/licence.blood', 'fn grant_of(', 'What makes a code valid.'],
