@@ -1,6 +1,6 @@
 # Terms
 
-Last updated: 28 December 2026
+Last updated: 29 December 2026
 
 ## The short version
 
@@ -38,7 +38,7 @@ You can try the ready-made app for 7 days, with everything in it. No card and no
 
 ## 5. Paying and refunds
 
-Creem sells you the licence, as the merchant of record. It takes the payment, adds any tax due and sends the receipt. Creem's buyer terms apply to the payment too.
+Creem sells you the licence, as the merchant of record. It takes the payment and sends the receipt. The prices include tax, so you pay exactly the price shown. Creem's buyer terms apply to the payment too.
 
 If Scritto isn't for you, write to contact@scritto.app within 14 days of buying, from the address you bought with. You don't have to give a reason. You get the full amount back through Creem, and the key stops working. You can also ask this for another year of updates or for moving to Lifetime. Then you get that amount back, and your licence is as it was before.
 

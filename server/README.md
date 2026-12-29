@@ -41,7 +41,7 @@ the start and names every missing setting.
 
 ## What to create in Creem
 
-1. Four one-time products in USD:
+1. Four one-time products in USD, each with tax included in its price, so that everyone pays exactly the price shown:
 
    | Product | Price | Licence keys | Setting |
    | --- | --- | --- | --- |
