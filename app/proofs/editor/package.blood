@@ -1,0 +1,13 @@
+/// A throwaway window with the text editor, to try it with real keys. See README.md.
+Package {
+    name: "proofs.editor"
+    entry: "proofs.editor.main"
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "emailpage" }
+        Dep { name: "richtext" }
+        Dep { name: "richtextview", allow_ffi: true }
+        Dep { name: "ui.desktop", allow_ffi: true }
+        Dep { name: "ui", allow_ffi: true }
+    ]
+}

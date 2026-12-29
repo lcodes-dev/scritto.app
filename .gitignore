@@ -3,5 +3,5 @@ build/
 .env.local
 .env
 .blood/
-blood/openssl/built/
+app/openssl/built/
 __pycache__/

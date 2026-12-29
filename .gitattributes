@@ -1,2 +1,2 @@
-blood/native/sqlite/* linguist-vendored -diff
-blood/ui/** linguist-vendored
+app/native/sqlite/* linguist-vendored -diff
+app/ui/** linguist-vendored

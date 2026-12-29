@@ -164,3 +164,34 @@ Don't publish port 8000 on the server itself.
 
 Coolify doesn't back up the volume. Copy `scritto.sqlite` from it now and then, for example with
 `docker cp <container>:/app/storage/scritto.sqlite .`.
+
+## Left to do
+
+Before Creem approves the site and it opens:
+
+- Create the live products, the webhook and the API key in Creem, as above. In test mode, buying, renewing, upgrading, the
+  3-computer limit and refunds passed. Creem's
+  [account review](https://docs.creem.io/merchant-of-record/account-reviews/account-reviews) looks for a product that is ready, its
+  price in plain sight, privacy and terms pages, and a support address.
+- In AWS SES, verify the scritto.app domain and make a key that may only send email.
+- Once live, add scritto.app to Google Search Console and Bing Webmaster Tools.
+- Decide what `dispute.created`, a payment contested at the bank, does.
+- On a phone, the main button should email a download link. That needs a new endpoint.
+- Ask Creem, as the seller, whether it covers the
+  [withdrawal button](https://www.hoganlovells.com/en/publications/eu-consumer-protection-law-update-new-mandatory-withdrawal-button-what-online-traders-need-to-know)
+  that EU law asks of online sellers since 19 June 2026.
+
+The site says things the app doesn't do yet: looking for updates on GitHub, picking up a new end date by itself, opening without a
+key when built from source, and the ready-made downloads.
+
+## The pages
+
+The texts are written plainly: say what the app does, no slogans, riddles or jokes, and headings that name the thing. The person
+writes the notes of a meeting; the app records nothing. Fastmail and Proton Mail aren't named.
+
+The legal texts are in `resources/views`. They follow what the code did on 28 December 2026 and aren't legal advice.
+
+- The server has to be in the EU. Emails go through Amazon SES in `eu-central-1`.
+- The 14 days for a refund are Scritto's own promise, kept by hand: Creem's [buyer terms](https://www.creem.io/buyer-terms) give
+  digital products no right of withdrawal.
+- The sentence about Google in the privacy text is what Google asks of apps that read a Google Calendar.

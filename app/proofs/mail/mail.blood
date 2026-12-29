@@ -1,0 +1,54 @@
+/// Connects to a server with OpenSSL's TLS and prints its greeting, or why it didn't connect. With `https`, it asks
+/// a website for its page as the app does.
+///
+///     mail HOST PORT direct|starttls|https [AUTHORITY.der [REFUSED.der]]
+namespace proofs.mail
+
+/// Trusts and refuses only these certificates, in the way a Mac's keychain tells it.
+layer OnlyThese(authority: str, refused: Vec<str>): std.sys.TlsRoots needs { std.sys.Fs } {
+    fn system_roots() -> std.sys.RootSource fails { std.sys.IoError } {
+        let denied = [std.sys.Fs.read(file)? for file in refused]
+        .Der { certs: [std.sys.Fs.read(authority)?], ca_only: true, denied }
+    }
+}
+
+fn greeting(host: str, port: u16, starts_later: bool) -> str needs { connection.Internet } fails { connection.Error } {
+    let c = connection.open(host, port, 3 * connection.SECOND)?
+    defer c.close()
+    if !starts_later { c.secure(host)? }
+    let first = std.text.from_utf8_lossy(c.read_line(1000)?)
+    if !starts_later { return first }
+    c.write("A1 STARTTLS\r\n")?
+    let _ = c.read_line(1000)?
+    c.secure(host)?
+    c.write("A2 CAPABILITY\r\n")?
+    "$first / ${std.text.from_utf8_lossy(c.read_line(1000)?)}"
+}
+
+/// Asks twice, as a body of a request must not be left for the next one.
+fn page(host: str, port: u16) -> str needs { http.Client } {
+    let request = http.ClientRequest.get("https://$host:$port/").with_max_response_bytes(100_000).with_timeout(http.ClientTimeout { total_ms: 3000 })
+    try {
+        let first = http.Client.execute(request)?
+        let again = http.Client.execute(request)?
+        "${first.status} ${first.body.len()} bytes, again ${again.status} ${again.body.len()} bytes"
+    } catch { why => "$why" }
+}
+
+fn answer(host: str, port: u16, how: str) -> str needs { connection.Internet, http.HostLookup } {
+    if how == "https" { return provide { web.Client(http.StreamConfig { allow_private_ips: true }) } { page(host, port) } }
+    try { greeting(host, port, how == "starttls")? } catch { why => why.explained(host, port) }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host, std.tasks.PoolTasks, openssl.Library, http.DnsLookup } {
+        let args = std.os.args()
+        if args.len() < 3 { std.sys.Stdio.eprintln("mail HOST PORT direct|starttls|https [AUTHORITY.der [REFUSED.der]]"); return 2 }
+        let port = std.num.parse_u64(args[1])?.to_u16()
+        let said = if args.len() > 3 {
+            provide { OnlyThese(args[3].clone(), args[4..].to_vec()) } { answer(args[0], port, args[2]) }
+        } else { answer(args[0], port, args[2]) }
+        std.sys.Stdio.write_out("$said\n")?
+        0
+    }
+}

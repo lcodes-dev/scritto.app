@@ -1,0 +1,5 @@
+/// Checks that the app gives the same answers as its first version, in Go. That one wrote what it answers to the files in
+/// `data/`, and each `*_answers_tests.blood` reads a file, asks the code here the same and compares.
+///
+/// The Go app is on the branch `go`, whose README says how its tests write the files again.
+Package { name: "answers", caps: [.Fs, .Stdio] }
