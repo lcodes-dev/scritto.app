@@ -57,6 +57,7 @@ That makes `build/Scritto.app`. The sign-in ids come from `.env.local`; without 
 - After each task, check your code for duplicates (also of the other packages' helpers), needless complexity and dead code.
 - Scritto is under the GPLv3. When you add code, a font or a library of someone else, check that its licence allows that,
   add it to `THIRD-PARTY-NOTICES.md`, and put its text in the packages with `app/packaging/copy-licenses.sh`.
+- GitHub tests and builds the app on Linux after each push to `main`: `.github/workflows/ci.yml`. It doesn't check the Mac app.
 - The Mac app, signing, the Keychain and the look on macOS can only be checked on a Mac.
 
 ## Check the code after each task

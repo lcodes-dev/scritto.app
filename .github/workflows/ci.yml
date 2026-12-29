@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood and what the app needs
+        run: tools/setup-linux.sh
+      - run: blood pkg fetch
+      - run: blood test
+      - name: Connect to test mail servers
+        run: proofs/mail/run.sh
+      - name: Build the app
+        run: blood build scrittoapp.main -o "$RUNNER_TEMP/Scritto"
+      - name: Build the program for AI apps
+        run: blood build scrittomcp.main -o "$RUNNER_TEMP/scritto-mcp"
