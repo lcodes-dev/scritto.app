@@ -264,10 +264,7 @@ fn notification_test_row(mut v: ui.View<Msg>, look: Look, answer: str) {
     setting_row(mut v, c, "notification test", false) { mut v =>
         v.col("words", ui.Box { gap: 2.0 }) { mut v =>
             words_filling(mut v, "name", "Test notifications", Ink { size: 13.5, color: c.foreground })
-            paragraph(mut v, "detail", if answer == "" { "Sends one now, to see that macOS shows them" } else { answer }, Ink { size: 12.5, color: c.muted_foreground })
-        }
-        if answer.starts_with("macOS") {
-            button(mut v, look, "open", "Open System Settings", ButtonParts { look: .Quiet }, .OpenAddress("x-apple.systempreferences:com.apple.Notifications-Settings.extension"))
+            paragraph(mut v, "detail", if answer == "" { "Sends one now, to check that notifications show" } else { answer }, Ink { size: 12.5, color: c.muted_foreground })
         }
         button(mut v, look, "send", "Send", ButtonParts {}, .InSettings(.TestNotifications))
     }

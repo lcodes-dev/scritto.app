@@ -113,7 +113,7 @@ fn Desk.hear_new_account(mut d: Desk, what: screens.AccountMsg, mut s: screens.S
             }
             let looks_up_servers = is_other && fields[2] == ""
             s.new_account.has_checked = false
-            s.new_account.working = if looks_up_servers { "Looking up the settings for ${fields[0].split("@").get_cloned(1) ?? ""}…" } else { "Signing in to ${fields[2]} and ${fields[4]}…" }
+            s.new_account.working = if looks_up_servers { "Looking up the settings for ${fields[0].split("@").get_cloned(1) ?? ""}…" } else if is_other { "Signing in to ${fields[2]} and ${fields[4]}…" } else { "Signing in…" }
             d.errands.push(.AddAccount { account, looks_up_servers, adds_calendar: new.provider == "icloud" && new.adds_calendar })
         }
         .ImportFromThunderbird => {

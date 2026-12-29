@@ -36,10 +36,10 @@ fn welcome_heading(mut v: ui.View<Msg>, s: State) {
             v.describe_heading()
         }
         let width = std.num.min(v.width() - 48.0, 470.0)
-        let intro = "Add your mail to begin. It's downloaded to this computer and never leaves it, so you can read, search and write with no connection."
+        let intro = "Add your mail to begin. Your mail is stored on this computer, so you can read, search and write with no connection."
         spaced_lines(mut v, "intro", intro, Ink { size: 15.0, color: c.muted_foreground }, 22.5, width)
         v.row("promises", ui.Box { gap: 20.0 }) { mut v =>
-            for (icon_name, text) in [("key", "Stays on this computer"), ("sync", "Works offline"), ("verified", "No account with us")] {
+            for (icon_name, text) in [("key", "Stored on this computer"), ("sync", "Works offline"), ("verified", "No Scritto account")] {
                 v.row(text, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
                     icon(mut v, look, "icon", icon_name, 13.0, c.ok)
                     words(mut v, "text", text, Ink { size: 12.5, color: c.ok, face: MEDIUM })

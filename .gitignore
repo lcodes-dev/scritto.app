@@ -5,3 +5,8 @@ build/
 .blood/
 app/openssl/built/
 __pycache__/
+/server/
+*.sqlite-wal
+*.sqlite-shm
+secrets.sealed
+mcp.json
