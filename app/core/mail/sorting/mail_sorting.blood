@@ -25,7 +25,23 @@ fn looks_like_spam(email: mailmessage.Message) -> bool {
 
 /// The receiving server says that the sender's domain vouched for the email.
 fn sender_passed_dmarc(email: mailmessage.Message) -> bool {
-    (lower_header(email, "Authentication-Results") ?? "").contains("dmarc=pass")
+    results_only(lower_header(email, "Authentication-Results") ?? "").split(";").any { result => mailmessage.words(result).get_cloned(0) == .Some("dmarc=pass") }
+}
+
+/// The header without its comments and quoted texts, which can hold words that the sender chose.
+priv fn results_only(header: str) -> str {
+    let kept: Vec<u8> = []
+    let depth: u64 = 0
+    let is_quoted = false
+    let is_escaped = false
+    for c in std.bytes.of_str(header) {
+        if is_escaped { is_escaped = false; continue }
+        if c == '\\' { is_escaped = true; continue }
+        if c == '"' && depth == 0 { is_quoted = !is_quoted; continue }
+        if is_quoted { continue }
+        if c == '(' { depth += 1 } else if c == ')' { if depth > 0 { depth -= 1 } } else if depth == 0 { kept.push(c) }
+    }
+    std.text.from_utf8_lossy(kept)
 }
 
 /// Whether the HTML shows pictures from other websites.

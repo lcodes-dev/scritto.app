@@ -238,6 +238,8 @@ test "a profile opens again as it was left" {
         assert screens.int("SELECT count(*) FROM rules", [])? == 1
         screens.close()
         first.db.close()
+        // Other people who use the computer can't read it.
+        assert std.sys.Fs.stat(place)?.mode & 0o777 == 0o700
         let again = open_profile(place, Zone.utc())?
         defer again.db.close()
         assert again.db.int("SELECT count(*) FROM rules", [])? == 1

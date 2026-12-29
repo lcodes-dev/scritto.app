@@ -110,7 +110,7 @@ priv fn answer_ai_app(move socket: std.os.Fd, profile: Profile) needs { McpServi
 priv fn refusal_of(request: LocalRequest, key: str) -> str {
     // A web page in the browser could otherwise reach this server.
     let origin = request.header("origin")
-    if origin != "" && !origin.starts_with("http://127.0.0.1") && !origin.starts_with("http://localhost") { return "403 Forbidden" }
+    if origin != "" && !has_text(["127.0.0.1", "localhost"], (std.url.parse(origin) ?? return "403 Forbidden").host) { return "403 Forbidden" }
     if request.path != "/mcp" { return "404 Not Found" }
     if request.method != "POST" { return "405 Method Not Allowed" }
     if key == "" || !std.crypto.ct_eq(std.bytes.of_str(request.header("authorization")), std.bytes.of_str("Bearer $key")) { return "401 Unauthorized" }

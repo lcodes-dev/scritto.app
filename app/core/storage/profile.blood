@@ -18,11 +18,19 @@ pub fn Profile.now(profile: Profile) -> Now needs { std.sys.Clock } { Now { unix
 /// doesn't wait for the loops.
 pub fn open_profile(folder: str, here: Zone) -> Profile needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError, std.sys.IoError, Problem } {
     std.sys.Fs.make_dir_all(folder)?
+    keep_from_other_people(folder) ?? ()
     let db = open_database(profile_database(folder))?
     errdefer db.close()
     bring_schema_up_to_date(db)?
     mark_drafts_still_being_sent(db)?
     Profile { db, vault: "$folder/messages", here: here.clone() }
+}
+
+/// Other people who use this computer can't open the folder. On the Mac they can't open the person's Library anyway.
+priv fn keep_from_other_people(folder: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let opened = std.sys.Fs.open(folder, .Read)?
+    defer std.sys.close_quiet(move opened)
+    std.sys.set_file_mode(opened, 0o700)?
 }
 
 pub fn profile_database(folder: str) -> str { "$folder/scritto.sqlite" }

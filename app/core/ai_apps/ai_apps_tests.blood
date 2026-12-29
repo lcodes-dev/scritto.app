@@ -87,6 +87,7 @@ test "Claude Code does only what each account allows, and never sends" {
             let key = mcp_key(db)
             assert status_with_key("wrong key", "/mcp", "") == 401
             assert status_with_key(key, "/mcp", "https://example.com") == 403
+            assert status_with_key(key, "/mcp", "http://localhost.example.com") == 403
             assert status_with_key(key, "/other", "") == 404
             // Not a request, so there is nothing to answer.
             assert status_with_key(key, "/mcp", "http://localhost:3000") == 202

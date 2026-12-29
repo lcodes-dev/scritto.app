@@ -233,9 +233,10 @@ priv fn SignIn.authorization(sign_in: SignIn) -> str {
     }
 }
 
+/// From a secure address only to another one, whatever the server says, as the password goes there too.
 priv fn resolved(base: str, reference: str) -> str fails { Error } {
-    let url = std.url.resolve(base, std.text.trim(reference)) ?? fail .NotAnAddress { address: reference.clone() }
-    url.href()
+    let address = (std.url.resolve(base, std.text.trim(reference)) ?? fail .NotAnAddress { address: reference.clone() }).href()
+    if base.lower().starts_with("https:") && address.starts_with("http:") { "https:${address["http:".len()..]}" } else { address }
 }
 
 priv fn last_path_part(address: str) -> str {

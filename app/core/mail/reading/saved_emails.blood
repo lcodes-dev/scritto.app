@@ -84,12 +84,15 @@ priv fn safe_body_html(message: mailmessage.Message) -> str needs { native.Iconv
         return emailpage.plain_text_as_html(message.body_text(0) ?? "")
     }
     let html = emailpage.make_safe_to_show(message.body_html(0) ?? "")
+    let pictures: Vec<LoadedPicture> = []
     for part in message.parts {
-        let address = "\"cid:${part.content_id}\""
-        if part.content_id == "" || part.content_type.kind == "" || !html.contains(address) { continue }
-        html = html.replace(address, "\"data:${part.content_type.kind}/${part.content_type.subtype};base64,${std.enc.base64_str(part.contents, .Standard)}\"")
+        let address = "cid:${part.content_id}"
+        // Many apps send pictures as "application/octet-stream", so the type needn't be one of pictures.
+        let content_type = "${part.content_type.kind}/${part.content_type.subtype}"
+        if part.content_id == "" || !fits_in_attribute(content_type) || !html.contains(address) { continue }
+        pictures.push(LoadedPicture { address, contents: data_address(content_type, part.contents) })
     }
-    html
+    put_pictures_in(html, pictures)
 }
 
 priv fn address_lines(message: mailmessage.Message) -> Vec<AddressLine> needs { native.Iconv } {

@@ -1,0 +1,8 @@
+/// Files that came from the internet.
+namespace native
+
+/// The C function of downloaded_file.c.
+pub shareable extern service DownloadedFile {
+    /// Tells the Mac, which then checks a program before it opens it for the first time. Other systems have no such mark.
+    fn mark(path: [u8]) = "scritto_file_mark_downloaded"
+}

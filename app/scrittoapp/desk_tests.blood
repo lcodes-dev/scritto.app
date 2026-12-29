@@ -4,7 +4,7 @@ namespace scrittoapp
 
 bundle TestComputer = {
     std.sys.Host, std.tasks.PoolTasks, native.Sqlite, native.Iconv, openssl.Library, core.Ids.Live, core.News.Live, core.Secrets.InMemory, core.KeptEmails.InMemory, core.AiAppServer.Live,
-    mailmessage.Boundaries.Random, ui.desktop.Host.Memory
+    mailmessage.Boundaries.Random, ui.desktop.Host.Memory, native.DownloadedFile
 }
 /// Without the web: only the mail servers answer.
 bundle TestNetwork = { core.PublicWeb.Live, core.DomainRecords.Live, core.AccessTokens.Live, core.TokenRenewals.Live, caldav.WebDav.Live }

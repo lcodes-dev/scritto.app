@@ -1,13 +1,13 @@
-/// All C code of Scritto: the system's `iconv` for old text encodings, where errors are written, and SQLite 3.54.1, the version the Go app uses. Its source is unchanged, from
+/// All C code of Scritto: the system's `iconv` for old text encodings, where errors are written, the mark of downloaded files, and SQLite 3.54.1, the version the Go app uses. Its source is unchanged, from
 /// https://static.crates.io/crates/libsqlite3-sys/libsqlite3-sys-0.40.0.crate (public domain).
 Package {
     name: "native"
     caps: []
     test_caps: [.Fs, .Env, .Stdio, .Clock, .Random]
     ffi: Ffi {
-        symbols: ["scritto_sql_*", "scritto_text_*", "scritto_errors_*"]
+        symbols: ["scritto_sql_*", "scritto_text_*", "scritto_errors_*", "scritto_file_*"]
         common: Link {
-            c_sources: ["sqlite/sqlite3.c", "sql.c", "text.c", "error_output.c"]
+            c_sources: ["sqlite/sqlite3.c", "sql.c", "text.c", "error_output.c", "downloaded_file.c"]
             include_dirs: ["sqlite"]
             c_flags: [
                 "-O2", "-DSQLITE_ENABLE_FTS5", "-DSQLITE_THREADSAFE=1", "-DSQLITE_DQS=0", "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"

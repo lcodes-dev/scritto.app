@@ -260,3 +260,40 @@ test "what emails name and the person's own servers have clients of their own" {
         }
     }
 }
+
+/// The HTML of an email that shows a picture it brings, which says it has this content type.
+priv fn html_with_picture(content_type: str) -> str needs { native.Iconv } fails { std.NotFound } {
+    let parts = "Content-Type: text/html\r\n\r\n<img src=\"cid:one\">\r\n--b\r\nContent-Type: $content_type\r\nContent-ID: <one>\r\n\r\nPIC"
+    safe_body_html(mailmessage.parse(std.bytes.of_str("From: a@example.com\r\nContent-Type: multipart/related; boundary=b\r\n\r\n--b\r\n$parts\r\n--b--\r\n")).get()?)
+}
+
+test "a picture sent along can't add to the HTML, or fill the memory by being shown many times" {
+    provide { native.Iconv } {
+        for content_type in ["image/png", "application/octet-stream"] { assert html_with_picture(content_type)?.contains("src=\"data:$content_type;base64,UElD\"") }
+        let refused = html_with_picture("image/png\"><a href=\"x")?
+        assert refused.contains("cid:one") && !refused.contains("href")
+    }
+    let large = LoadedPicture { address: "cid:one", contents: "x".repeat(MOST_IN_ONE_EMAIL / 3) }
+    let shown = put_pictures_in("<img src=\"cid:one\">".repeat(5), [large])
+    assert shown.split("cid:one").len() == 3
+}
+
+test "only the provider's own result makes a sender verified, not words that the sender chose" {
+    for (results, passed) in [
+        ("mx.google.com; dkim=pass header.i=@a.example; dmarc=pass (p=NONE sp=NONE) header.from=a.example", true)
+        ("spf=pass smtp.mailfrom=a.example;dmarc=pass action=none header.from=a.example", true)
+        ("mx.example; spf=pass (domain of dmarc=pass@evil.example) smtp.mailfrom=\"dmarc=pass@evil.example\"; dmarc=fail header.from=bank.example", false)
+        ("mx.example; spf=pass (a \\) ; dmarc=pass) smtp.mailfrom=\"a\\\"; dmarc=pass ;\"@evil.example; dmarc=fail", false)
+    ] {
+        provide { native.Iconv } {
+            let email = mailmessage.parse(std.bytes.of_str("From: a@a.example\r\nAuthentication-Results: $results\r\n\r\nHello")).get()?
+            assert sender_passed_dmarc(email) == passed
+        }
+    }
+}
+
+test "a file name can't hide its ending or be too long" {
+    assert safe_file_name("invoice\u{202E}fdp.exe") == "invoicefdp.exe"
+    assert safe_file_name("${"è".repeat(300)}.pdf") == "${"è".repeat(98)}.pdf"
+    assert safe_file_name("a".repeat(300)).len() == LONGEST_FILE_NAME
+}

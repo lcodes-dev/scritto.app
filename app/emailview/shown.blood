@@ -20,7 +20,9 @@ pub struct Shown {
     pub drawing: emailpage.Drawing = emailpage.Drawing {}
     priv faces: Faces
     priv theme: emailpage.Theme
-    /// The uploaded pictures, in the order of the drawing's.
+    /// The uploaded pictures by their address, as an email can show one many times.
+    priv uploads: Map<str, ui.ImageId> = Map.new()
+    /// Those of the drawing's pictures, in its order.
     priv images: Vec<ui.ImageId> = []
     /// Where each letter of the drawing's spaced texts starts, by the text's place in the drawing.
     priv letters: Vec<Vec<f32>> = []
@@ -54,7 +56,8 @@ pub fn Shown.resize(mut s: Shown, width: f32, mut sh: ui.Window) needs { ui.Wind
 
 /// Releases the pictures, before the email is forgotten.
 pub fn Shown.close(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
-    for image in s.images { if !image.is_none() { sh.release_image(image) } }
+    for image in s.uploads.values() { if !image.is_none() { sh.release_image(image) } }
+    s.uploads = Map.new()
     s.images = []
 }
 
@@ -62,7 +65,16 @@ pub fn Shown.close(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
 priv fn Shown.redraw(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
     s.drawing = s.page.draw(s.email, s.theme)
     s.close(mut sh)
-    for p in s.drawing.pictures { s.images.push(if p.is_missing { ui.ImageId.none() } else { uploaded(p.address, mut sh).id }) }
+    let left = MOST_PIXELS
+    for p in s.drawing.pictures {
+        if p.is_missing { s.images.push(ui.ImageId.none()); continue }
+        if !s.uploads.contains(p.address) {
+            let picture = uploaded(p.address, mut sh, left)
+            left -= std.num.min(left, (picture.width * picture.height).to_u64())
+            s.uploads.insert(p.address.clone(), picture.id)
+        }
+        s.images.push(s.uploads.get_cloned(p.address) ?? ui.ImageId.none())
+    }
     s.fits = [s.fit_of(t.font, sh) for t in s.drawing.texts]
     s.letters = [s.places_of_letters(t, sh) for t in s.drawing.texts]
 }
@@ -90,6 +102,9 @@ priv fn Shown.places_of_letters(s: Shown, t: emailpage.DrawnText, sh: ui.Window)
     places
 }
 
+/// How many pixels the pictures of an email can have together. A small file can unpack to very many, and each takes 4 bytes.
+const MOST_PIXELS: u64 = 200_000_000
+
 /// How many pixels wide a picture made of lines is drawn.
 const SVG_WIDTH: u64 = 128
 
@@ -105,14 +120,14 @@ pub fn uploaded_drawing(data: [u8], mut sh: ui.Window) -> Uploaded needs { ui.Wi
     } catch { _ => Uploaded { id: ui.ImageId.none() } }
 }
 
-/// Puts the picture that a data address holds in the window. Its id is none when it can't be read.
-pub fn uploaded(address: str, mut sh: ui.Window) -> Uploaded needs { ui.WindowHost } {
+/// Puts the picture that a data address holds in the window. Its id is none when it can't be read or has more pixels.
+pub fn uploaded(address: str, mut sh: ui.Window, most_pixels: u64 = image.DEFAULT_MAX_PIXELS) -> Uploaded needs { ui.WindowHost } {
     let .Some(data) = emailpage.data_of(address, 40_000_000) else { return Uploaded { id: ui.ImageId.none() } }
     if address.starts_with("data:image/svg") {
         return uploaded_drawing(data, mut sh)
     }
     try {
-        let picture = image.decode(data, image.Caps.default())?
+        let picture = image.decode(data, image.Caps { max_pixels: std.num.min(most_pixels, image.DEFAULT_MAX_PIXELS) })?
         Uploaded { id: sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64()), width: picture.w.to_f32(), height: picture.h.to_f32() }
     } catch { _ => Uploaded { id: ui.ImageId.none() } }
 }

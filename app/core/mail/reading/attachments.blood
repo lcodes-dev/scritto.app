@@ -49,18 +49,35 @@ pub fn save_attachments_as_zip(email: mailmessage.Message, folder: str) -> str n
     path
 }
 
-/// The name without folders or characters that file systems refuse.
+/// File systems take 255 bytes; this leaves room for the number of a copy.
+const LONGEST_FILE_NAME: u64 = 200
+
+/// The name without folders, characters that file systems refuse, and those that change the direction of writing, with which
+/// "invoice\u{202E}fdp.exe" looks like "invoiceexe.pdf".
 fn safe_file_name(name: str) -> str {
     let cleaned = ""
     for c: u32 in name.chars() {
         match c {
             '/' | '\\' | ':' => cleaned.push("-")
             c if c < 32 || (c >= 127 && c < 160) => cleaned.push(" ")
+            0x061C | 0x200E | 0x200F => {}
+            c if (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069) => {}
             _ => std.text.push_scalar(mut cleaned, c)
         }
     }
     let kept = mailmessage.trimmed(mailmessage.trimmed(cleaned).trim_bytes { c => c == '.' })
-    if kept == "" { "attachment" } else { kept }
+    if kept == "" { "attachment" } else { shortened_name(kept) }
+}
+
+/// A name that is too long loses the end of what is before its ending.
+priv fn shortened_name(name: str) -> str {
+    if name.len() <= LONGEST_FILE_NAME { return name.clone() }
+    let dot = std.text.rfind(name, ".") ?? name.len()
+    let ending = if name.len() - dot <= 20 { name[dot..].clone() } else { "" }
+    let end = LONGEST_FILE_NAME - ending.len()
+    // Not inside a letter of several bytes.
+    while (std.bytes.of_str(name)[end] & 0xC0) == 0x80 { end -= 1 }
+    "${name[0..end]}$ending"
 }
 
 /// "name (2).ext" for number 2; the name itself for 1.

@@ -22,7 +22,7 @@ layer KeychainOfDesktop(file: str): core.Keychain needs { ui.desktop.CredentialH
     }
 }
 
-fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Host, std.tasks.Tasks, native.Sqlite, native.Iconv, native.ErrorOutput, openssl.Library }
+fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Msg>) needs { ui.WindowHost, ui.desktop.Host, ui.desktop.CredentialHost, std.sys.Host, std.tasks.Tasks, native.Sqlite, native.Iconv, native.ErrorOutput, native.DownloadedFile, openssl.Library }
     fails { native.SqlError, std.sys.IoError, core.Problem }
 {
     let is_own = set.profile == ""

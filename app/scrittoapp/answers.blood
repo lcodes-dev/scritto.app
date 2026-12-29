@@ -96,7 +96,8 @@ fn Desk.ask_for_item_pictures(mut d: Desk, item: core.WorkItem, s: screens.State
 }
 
 /// Opens a file that was saved in Downloads.
-fn Desk.open_saved(mut d: Desk, file: str, mut s: screens.State) needs { ui.desktop.Host } fails { ui.desktop.Error } {
+fn Desk.open_saved(mut d: Desk, file: str, mut s: screens.State) needs { ui.desktop.Host, native.DownloadedFile } fails { ui.desktop.Error } {
+    native.DownloadedFile.mark(std.bytes.of_str(file))
     ui.desktop.open_file(file)?
     d.tell(mut s, "Opened ${std.path.file_name(file) ?? file} from Downloads")
 }

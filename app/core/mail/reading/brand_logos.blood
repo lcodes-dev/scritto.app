@@ -53,14 +53,12 @@ fn save_brand_logo(db: native.Database, domain: str, logo: Option<str>) needs { 
     db.run("INSERT OR REPLACE INTO brand_logos (domain, logo_data_address) VALUES (?1, ?2)", [.Text(domain.clone()), native.Value.from_text(logo)])?
 }
 
-/// The logo as a data address: the one the domain, or the domain it belongs to, publishes for its emails, or else the icon
-/// its website gives phones.
+/// The logo as a data address: the one the brand publishes for its emails, or else the icon its website gives phones. Only the
+/// main domain is asked: a sender could give everyone another subdomain, and see from the question whose mail arrived.
 fn look_up_brand_logo(domain: str) -> Option<str> needs { LogoSearch } {
     let main = main_domain(domain)
     if has_text(PERSONAL_MAIL_DOMAINS, main) { return .None }
-    let published = published_logo(domain)
-    if published is .None && main != domain { published = published_logo(main) }
-    if published is .Some(_) { return published }
+    if published_logo(main) is .Some(logo) { return .Some(logo) }
     for home in ["https://www.$main/", "https://$main/"] {
         let addresses = icons_on_page(home)
         addresses.append_move(["${home}apple-touch-icon.png", "${home}favicon.ico"])

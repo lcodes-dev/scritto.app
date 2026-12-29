@@ -79,3 +79,18 @@ test "answers arrive in one piece, in chunks or until the connection closes" {
         }
     }
 }
+
+/// Sends everything to an unsafe address of the same server.
+layer CarelessServer: WebDav {
+    fn send(request: Request) -> Answer fails { Error } {
+        if !request.address.starts_with("https:") { fail .Unreachable { why: request.address.clone() } }
+        if request.address.ends_with("/start") { return Answer { status: 302, status_text: "302 Found", headers: [("Location", "http://service.test/home")] } }
+        Answer { status: 207, status_text: "207", body: "<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:response><d:href>http://service.test/work/</d:href><d:propstat><d:status>HTTP/1.1 200 OK</d:status><d:prop><d:resourcetype><c:calendar/></d:resourcetype></d:prop></d:propstat></d:response></d:multistatus>" }
+    }
+}
+
+test "a secure server can't send the password to an address without encryption" {
+    provide { CarelessServer } {
+        assert read_calendars("https://service.test/start", .AccessToken("token"))?[0].address == "https://service.test/work/"
+    }
+}
