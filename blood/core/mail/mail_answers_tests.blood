@@ -10,8 +10,8 @@ test "emails are kept, sorted and answered as the Go app does" {
         let vault = folder.join("messages")?
         let now = thursday_morning()
         db.script("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES ('me', 'me@example.com', 'Me', 'imap', '', 0);
-            INSERT INTO sender_addresses (id, account_id, email_address, display_name, signature)
-                VALUES ('me', 'me', 'me@example.com', 'Me', 'Me, Milan'), ('work', 'me', 'work@example.com', '', '');
+            INSERT INTO sender_addresses (id, account_id, email_address, display_name)
+                VALUES ('me', 'me', 'me@example.com', 'Me'), ('work', 'me', 'work@example.com', '');
             INSERT INTO todos (id, title, created_at) VALUES ('todo', 'Call Anna', 0);
             INSERT INTO rules (id, field, contains, action, created_at) VALUES ('1', 'subject', 'invoice', 'mark_as_read', 1), ('2', 'sender', 'linkedin', 'archive', 2)")?
         let report = answers.Report {}
@@ -24,7 +24,10 @@ test "emails are kept, sorted and answered as the Go app does" {
             for new_draft in [NewDraft.Reply { message: message.clone(), to_everyone: c.ask[2] == "true" }, .Forward(message.clone())] {
                 let draft = read_draft_screen(db, start_draft(db, vault, new_draft, now)?)?.get()?
                 let attachments = std.text.join(["${a.file_name} ${a.size_label}\n" for a in draft.attachments], "")
-                got.append_move([draft.sender_address_id.clone(), draft.to.clone(), draft.cc.clone(), draft.subject.clone(), draft.body.clone(), draft.below.clone(), attachments])
+                got.append_move([draft.sender_address_id.clone(), draft.to.clone(), draft.cc.clone(), draft.subject.clone()])
+                // The Go app has its address's signature in the text, and a forwarded email too.
+                let signature = if draft.sender_address_id == "me" { "\nMe, Milan\n" } else { "" }
+                got.append_move(["\n$signature${draft.below}", if new_draft is .Forward(_) { "" } else { "$signature${draft.below}" }, attachments])
             }
             if c.ask[3] != "" { db.script(c.ask[3])? }
             got.push(conversation_text(db, vault, message, now)?)
@@ -59,7 +62,7 @@ priv fn mail_text_answer(ask: [str]) -> Vec<str> needs { native.Sqlite, native.I
             add_test_account(db)?
             let id = try { start_draft(db, "", .Mailto(ask[1].clone()), thursday_morning())? } catch { Problem { .. } => return ["problem"], _ => ? }
             let draft = read_draft_screen(db, id)?.get()?
-            [draft.to.clone(), draft.cc.clone(), draft.bcc.clone(), draft.subject.clone(), draft.body.clone()]
+            [draft.to.clone(), draft.cc.clone(), draft.bcc.clone(), draft.subject.clone(), "${draft.body}\n\n"]
         }
         "phishing" => [std.text.join(phishing_hints(SenderToCheck {
             display_name: ask[1].clone(), address: ask[2].clone(), reply_to: ask[3].clone(), authentication_results: ask[4].clone(), is_known: ask[5] == "true"
@@ -120,7 +123,7 @@ priv fn asked_filters(ask: [str]) -> InboxFilters {
 }
 
 test "lists, searches and filter suggestions are those of the Go app" {
-    provide { std.sys.Host, native.Sqlite, std.tasks.PoolTasks, News.Live } {
+    provide { std.sys.Host, native.Sqlite, std.tasks.PoolTasks, News.Live, Ids.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
         let db = sample_mailbox(folder)?

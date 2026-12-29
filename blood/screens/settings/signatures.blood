@@ -1,0 +1,203 @@
+/// The signatures in Settings. A press opens one in its place, to write it as text or as HTML.
+namespace screens
+
+/// What is being written for the open signature.
+pub struct SignatureForm {
+    pub signature_id: str
+    pub name: ui.TextField = ui.TextField {}
+    pub is_html: bool
+    pub text: richtextview.Field
+    pub code: richtextview.Field
+    /// The text that was made from the code, by its version. While it is the same, the code still has its layout.
+    text_of_code: Option<u64> = .None
+}
+
+const CODE_SIZE: f32 = 11.5
+
+fn code_field(c: Palette, code: str) -> richtextview.Field { plain_text(c, c.muted, code, CODE_SIZE, 18.0 / CODE_SIZE, MONO, false) }
+
+/// The field for a signature's text, from its HTML.
+fn signature_field(c: Palette, html: str) -> richtextview.Field {
+    let text = richtextview.Field.new(richtext.Editor.from_html(html), text_look(c, c.muted, richtext.Sizes.email(), false), 0.0)
+    text.min_height = 60.0
+    text
+}
+
+fn SignatureForm.new(c: Palette, signature: core.Signature) -> SignatureForm {
+    let form = SignatureForm {
+        signature_id: signature.id.clone(), is_html: signature.is_html
+        text: signature_field(c, if signature.is_html { "" } else { signature.html }), code: code_field(c, if signature.is_html { signature.html } else { "" })
+    }
+    form.name.set(signature.name)
+    form
+}
+
+/// The signature as it is written now. Its plain text is made when it is saved.
+fn SignatureForm.written(f: SignatureForm) -> core.Signature {
+    let html = if f.is_html { richtext.plain_text(f.code.editor.paragraphs) } else { html_of_text(f.text.editor) }
+    core.Signature { id: f.signature_id.clone(), name: f.name.value.clone(), is_html: f.is_html, html, text: "" }
+}
+
+/// "" when there is nothing in it.
+fn html_of_text(editor: richtext.Editor) -> str {
+    if editor.pictures.is_empty() && richtext.plain_text(editor.paragraphs).trim() == "" { return "" }
+    let html = richtext.html_of(editor.paragraphs, editor.pictures)
+    (std.text.strip_prefix(html, "<meta charset=\"utf-8\">") ?? html).clone()
+}
+
+/// Goes on with it as HTML, or as text, which keeps its words and loses its layout. The layout is back after a look at the text.
+fn SignatureForm.write_as(mut f: SignatureForm, c: Palette, is_html: bool) {
+    if f.is_html == is_html { return }
+    let html = f.written().html
+    f.is_html = is_html
+    if !is_html {
+        f.text = signature_field(c, html)
+        f.text_of_code = .Some(f.text.editor.version)
+    } else if f.text_of_code != .Some(f.text.editor.version) { f.code = code_field(c, html) }
+}
+
+/// Opens the signature in its place, or closes it.
+fn SettingsPages.toggle_signature(mut p: SettingsPages, c: Palette, id: str) {
+    let was_open = p.open_signature is .Some(form) && form.signature_id == id
+    p.open_signature = .None
+    if !was_open { p.show_signature(c, id) }
+}
+
+pub fn SettingsPages.show_signature(mut p: SettingsPages, c: Palette, id: str) {
+    if signature_with_id(p.signatures, id) is .Some(signature) { p.open_signature = .Some(SignatureForm.new(c, signature)) }
+}
+
+/// Shows the accounts and signatures as they are saved. What is being written stays.
+pub fn SettingsPages.show_accounts(mut p: SettingsPages, accounts: Vec<core.AccountSenderAddresses>, signatures: Vec<core.Signature>) {
+    if p.open_signature is .Some(form) && signature_with_id(signatures, form.signature_id) is .None { p.open_signature = .None }
+    if move std.mem.take(mut p.open_account) is .Some(form) {
+        for account in accounts {
+            if account.account_id != form.account_id { continue }
+            form.follow(account)
+            p.open_account = .Some(move form)
+            break
+        }
+    }
+    p.sender_accounts = accounts.clone()
+    p.signatures = signatures.clone()
+}
+
+/// Goes to the signatures in Settings, with this one open.
+pub fn State.edit_signature(mut s: State, id: str) {
+    s.go_to(.Settings)
+    s.settings.show_signature(s.look.colors, id)
+}
+
+/// The web address or the email address that was typed for a link.
+fn typed_link(typed: str) -> str {
+    let address = typed.trim()
+    if address == "" || address.contains("://") || address.starts_with("mailto:") { address.clone() } else if address.contains("@") { "mailto:$address" } else { "https://$address" }
+}
+
+/// Where the names and words of the signatures start, after their labels.
+const SIGNATURE_LABELS: f32 = 102.0
+
+/// How wide what is written in a signature is, and its preview.
+fn signature_width_in(window_width: f32) -> f32 { column_width_in(window_width) - 2.0 - 32.0 - SIGNATURE_LABELS - 20.0 }
+
+/// The signatures, one under the other, and a button for a new one.
+fn signatures_card(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
+    let c = look.colors
+    let p = s.settings
+    labelled_card(mut v, look, FrameTitle { title: "Signatures" }, "signatures", CARD_RADIUS, s.menu == .SignatureLink) { mut v =>
+        // The words of all of them start in one line, after the longest name.
+        let name_width: f32 = SIGNATURE_LABELS - 12.0
+        for signature in p.signatures { name_width = name_width.max(v.measure_text(signature.name, ui.Font.sized(13.5, MEDIUM)).ceil().min(200.0)) }
+        for i in 0..p.signatures.len() {
+            let signature = p.signatures[i]
+            if i > 0 { line(mut v, "line above ${signature.id}", c.border) }
+            let is_open = p.open_signature is .Some(form) && form.signature_id == signature.id
+            signature_row(mut v, look, signature, name_width, is_open)
+            if is_open && p.open_signature is .Some(form) { signature_details(mut v, s, form) }
+        }
+        setting_row(mut v, c, "add signature", p.signatures.is_empty()) { mut v => button(mut v, look, "add", "Add signature", ButtonParts { icon: "add" }, .InSettings(.AddSignature)) }
+    }
+}
+
+fn signature_row(mut v: ui.View<Msg>, look: Look, signature: core.Signature, name_width: f32, is_open: bool) {
+    let c = look.colors
+    let style = v.style(row_style(c.card, c.hover, 0.0))
+    v.row(signature.id, ui.Box { h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0), style }) { mut v =>
+        v.row("name", ui.Box { w: if is_open { .Fill } else { .Fixed { pt: name_width } } }) { mut v => words_filling(mut v, "text", signature.name, Ink { size: 13.5, color: c.foreground, face: MEDIUM }) }
+        if !is_open {
+            words_filling(mut v, "words", std.text.join([line.trim().clone() for line in signature.text.split("\n") if line.trim() != ""], ", "), Ink { size: 13.0, color: c.muted_foreground })
+            if signature.is_html { words(mut v, "kind", "HTML", Ink { size: 12.0, color: c.muted_foreground }) }
+        }
+        icon(mut v, look, "arrow", if is_open { "chevronDown" } else { "next" }, 14.0, c.faint)
+    }
+    v.on_click(.InSettings(.ToggleSignature(signature.id.clone())))
+    v.describe_click_label(signature.name)
+}
+
+fn signature_details(mut v: ui.View<Msg>, s: State, form: SignatureForm) {
+    let look = s.look
+    let c = look.colors
+    v.col("details of ${form.signature_id}", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 0.0, bottom: 8.0 } }) { mut v =>
+        labelled(mut v, c, "Name") { mut v =>
+            v.row("kind", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                soft_field(mut v, look, "field", "Name", form.name, .Fixed { pt: 188.0 }, .SignatureName) { mut _v => }
+                push_apart(mut v, "space")
+                small_segments(mut v, c, "kinds", [("text", "Text"), ("html", "HTML")], if form.is_html { "html" } else { "text" }, "") { kind => .WriteSignatureAs { is_html: kind == "html" } }
+            }
+        }
+        if form.is_html {
+            labelled(mut v, c, "Preview") { mut v =>
+                let style = bordered(mut v, c.card, c.border, c.corner(RADIUS))
+                v.row("box", ui.Box { pad: ui.Insets.xy(10.0, 8.0), style }) { mut v =>
+                    if s.signature is .Some(signature) { drawn_signature(mut v, c, signature) } else { words(mut v, "nothing", "Paste your signature’s HTML below", Ink { size: 13.0, color: c.faint }) }
+                }
+            }
+            labelled(mut v, c, "Code") { mut v =>
+                v.row("box", ui.Box { pad: ui.Insets.xy(10.0, 8.0), style: v.style(soft_box(c)) }) { mut v => form.code.draw(mut v, "code", ui.Id.root(), { act => .InSettings(.InCode(act.clone())) }) }
+            }
+        } else { labelled(mut v, c, "Signature") { mut v => signature_text(mut v, s, form) } }
+        v.row("delete", ui.Box { justify: .End }) { mut v => button(mut v, look, "button", "Delete", ButtonParts { look: .Danger, icon: "trash", name: "Delete this signature" }, .OpenDialog(.DeleteSignature)) }
+    }
+}
+
+/// A part of the open signature, with its name on the left.
+@inline
+fn labelled(mut v: ui.View<Msg>, c: Palette, label: str, inside: (mut ui.View<Msg>) -> ()) {
+    v.row(label, ui.Box {}) { mut v =>
+        v.row("label", ui.Box { w: .Fixed { pt: SIGNATURE_LABELS }, h: .Fixed { pt: 28.0 }, align: .Center }) { mut v => words(mut v, "text", label, Ink { size: 13.0, color: c.muted_foreground }) }
+        v.col("part", ui.Box {}) { mut v => inside(mut v) }
+    }
+}
+
+/// The text with its buttons above it, in one box.
+fn signature_text(mut v: ui.View<Msg>, s: State, form: SignatureForm) {
+    let look = s.look
+    let c = look.colors
+    v.col("box", ui.Box { style: v.style(ui.Style { clip_children: false, ..soft_box(c) }) }) { mut v =>
+        let id = v.scope_id().child("text row").child("text")
+        let w = Written { text: form.text, id, under: c.muted, place: .Signature }
+        v.row("buttons", ui.Box { gap: 2.0, align: .Center, pad: ui.Insets.xy(4.0, 4.0) }) { mut v =>
+            basic_letters(mut v, look, w)
+            separator(mut v, "before link", c)
+            v.stack("link", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
+                let is_open = s.menu == .SignatureLink
+                icon_button(mut v, look, "Link", "link", w.under, is_open, .OpenMenu(.SignatureLink))
+                if is_open {
+                    menu(mut v, look, "address", MenuPlace { width: 280.0, down: 32.0 }) { mut v => menu_field(mut v, s, "https://…", .InSettings(.LinkSignature)) }
+                }
+            }
+            icon_button(mut v, look, "Insert a picture", "fileImage", w.under, false, .InSettings(.PickSignaturePicture))
+        }
+        line(mut v, "line under buttons", c.border)
+        v.row("text row", ui.Box { pad: ui.Insets.xy(10.0, 10.0) }) { mut v => form.text.draw(mut v, "text", ui.Id.root(), { act => .InSettings(.InSignature(.Act(act.clone()))) }) }
+    }
+}
+
+/// Where a field in a card of Settings is.
+fn settings_field_id(is_git: bool, card: str, keys: [str]) -> ui.Id {
+    let id = id_of(["window", "beside", "page", "settings", "scroll", "middle", "column", card.clone()])
+    if is_git { id = id.child("below the title").child("frame") }
+    for key in keys { id = id.child(key) }
+    id
+}

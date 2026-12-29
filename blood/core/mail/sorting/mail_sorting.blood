@@ -29,7 +29,7 @@ fn sender_passed_dmarc(email: mailmessage.Message) -> bool {
 }
 
 /// Whether the HTML shows pictures from other websites.
-fn has_remote_images(html: str) -> bool {
+pub fn has_remote_images(html: str) -> bool {
     let small = html.lower()
     for start in ["src=\"http", "src='http", "src=http", "url(http", "url('http", "url(\"http"] { if small.contains(start) { return true } }
     false

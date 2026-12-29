@@ -1,0 +1,43 @@
+/// The rows of the Sent list: who each email went to, and whether they replied.
+namespace screens
+
+fn sent_row(mut v: ui.View<Msg>, s: State, row: core.InboxRow, sent: core.SentState) {
+    let look = s.look
+    let c = look.colors
+    let failed = sent.draft_id != ""
+    let style = v.style(row_style(c.background, c.hover, 0.0))
+    let state = if failed { not_sent_label(sent.send_problem) } else if sent.is_replied { "Replied" } else { sent.waiting.clone() }
+    let state_ink = Ink { size: 12.5, color: if failed { c.destructive } else { c.muted_foreground }, face: if failed { SEMIBOLD } else { REGULAR } }
+    v.row(if failed { sent.draft_id } else { sent.message_id }, ui.Box { gap: 12.0, pad: ui.Insets.xy(16.0, 9.0), style }) { mut v =>
+        sender_avatar(mut v, look, "avatar", row.sender_names, 28.0, .None)
+        v.col("texts", ui.Box { gap: 2.0 }) { mut v =>
+            v.row("top", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                v.row("to", ui.Box { gap: 4.0 }) { mut v =>
+                    words(mut v, "to", "To", Ink { size: 13.5, color: c.muted_foreground })
+                    words_filling(mut v, "names", row.sender_names, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
+                }
+                if row.has_attachments { icon(mut v, look, "attachment", "attachment", 13.0, c.faint) }
+                v.row("state", ui.Box { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
+                    if sent.is_replied { icon(mut v, look, "icon", "reply", 13.0, c.muted_foreground) }
+                    words(mut v, "text", state, state_ink)
+                }
+                if s.shows_accounts() { dot(mut v, "account", 7.0, color_from(row.account_color)) }
+                words(mut v, "time", row.time_label, Ink { size: 12.0, color: c.muted_foreground })
+            }
+            let room = column_width(mut v) - 2.0 - 32.0 - 40.0
+            words_pair(mut v, "subject", room, row.subject, Ink { size: 12.5, color: c.foreground }, " · ${row.preview}", Ink { size: 12.5, color: c.muted_foreground })
+            if failed {
+                v.row("problem", ui.Box { h: .Fixed { pt: 34.0 }, gap: 6.0, align: .End }) { mut v =>
+                    v.row("reason", ui.Box { h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center }) { mut v =>
+                        icon(mut v, look, "icon", "warning", 14.0, c.destructive)
+                        words_filling(mut v, "text", not_sent_reason(sent.send_problem), Ink { size: 12.5, color: c.destructive })
+                    }
+                    button(mut v, look, "again", "Try again", ButtonParts { look: .Primary }, try_again(sent.draft_id, sent.send_problem))
+                    button(mut v, look, "edit", "Edit", ButtonParts {}, .OpenDraft(sent.draft_id.clone()))
+                }
+            }
+        }
+    }
+    v.on_click(if failed { .OpenDraft(sent.draft_id.clone()) } else { .OpenConversation(row.conversation_id.clone()) })
+    v.describe_click_label("To ${row.sender_names}, ${row.subject}, $state, ${row.time_label}")
+}

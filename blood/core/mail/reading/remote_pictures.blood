@@ -19,6 +19,9 @@ pub fn put_remote_pictures_in(safe_html: str) -> str needs { PublicWeb, std.task
     put_pictures_in(safe_html, pictures)
 }
 
+/// A signature's HTML, safe to show and with its pictures from the web.
+pub fn signature_with_pictures(html: str) -> str needs { PublicWeb, std.tasks.Tasks } { put_remote_pictures_in(emailpage.make_safe_to_show(html)) }
+
 /// Replaces the addresses of these pictures in safe HTML with the pictures.
 pub fn put_pictures_in(safe_html: str, pictures: [LoadedPicture]) -> str {
     if pictures.is_empty() { return safe_html.clone() }

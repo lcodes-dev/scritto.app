@@ -7,7 +7,7 @@ pub enum ConversationMsg {
     Close, ToggleMessage(str), OpenAll(bool), ToggleAddresses(str), OnEmail { ix: u64, pointer: emailview.Pointer }
     OpenLinked { kind: str, id: str }, Unlink(str), OpenAttachment { message_id: str, ix: u64 }, DownloadAll(str), LoadImages(str), AlwaysLoadImages(str)
     Answer { invitation_id: str, answer: str }, IgnoreInvitation(str), DeleteEvent(str), Reply { message_id: str, to_everyone: bool }, Forward(str)
-    TryAgain(str), EditDraft(str), PutInBundle(str), KeepInInbox, Unsubscribe
+    EditDraft(str), PutInBundle(str), KeepInInbox, Unsubscribe
     PutOff(core.LaterChoice), PutOffTyped, BringBack, MarkUnread, AddTodo(str), AddReminder(core.LaterChoice), AddReminderTyped, AddNote, AddEvent, LinkIssue(str)
 }
 

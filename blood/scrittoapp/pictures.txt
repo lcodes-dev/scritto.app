@@ -128,13 +128,12 @@
 08-calendar/calendar-take-notes-for-the-call
 11-settings/settings
 11-settings/settings-whole-page
-11-settings/settings-account-menu --click 1115,192
-11-settings/settings-archive-account --click 1115,192 --click 1010,265
-11-settings/settings-remove-account --click 1115,192 --click 1010,299
+11-settings/settings-account-menu --click 1090,192
+11-settings/settings-archive-account --click 1090,192 --click 1010,265
+11-settings/settings-remove-account --click 1090,192 --click 1010,299
 11-settings/settings-account-problem-and-paused-staged
-11-settings/settings-sign-in-again-staged --click 1020,192
+11-settings/settings-sign-in-again-staged --click 990,192
 11-settings/add-account
-11-settings/sender-addresses
 11-settings/rules-none
 11-settings/rules-field-menu --click 480,184
 11-settings/rules

@@ -44,7 +44,7 @@ fn Chooser.release(move c: Chooser) {
 }
 
 fn choose(place: screens.FilePlace) -> Vec<(str, Vec<u8>)> needs { ui.desktop.Host, std.sys.Fs } fails { ui.desktop.Error } {
-    let endings: Vec<str> = if place == .Text { ["png", "jpg", "jpeg", "gif", "webp"] } else { [] }
+    let endings: Vec<str> = if place != .Attachments { ["png", "jpg", "jpeg", "gif", "webp"] } else { [] }
     let paths = ui.desktop.open_files(ui.desktop.OpenFileOptions { allows_multiple: true, allowed_extensions: endings })? ?? []
     [smaller_picture(name, data) for (name, data) in files_at(paths)]
 }

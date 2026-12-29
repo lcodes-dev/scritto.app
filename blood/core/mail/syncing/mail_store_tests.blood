@@ -171,14 +171,18 @@ test "a reply quotes the original below the signature" {
         let mail = new_test_mail()?
         defer mail.close()
         add_own_sender_address(mail.db, "account")?
-        save_sender_address(mail.db, SenderAddress { id: "account", email_address: "", display_name: " Me ", signature: "Me, Milan\n" })?
+        let signature = add_signature(mail.db, "Milan")?
+        save_signature(mail.db, Signature { id: signature.clone(), name: "Milan", html: "<p>Me, <b>Milan</b></p>", ..Signature.default() })?
+        save_sender_address(mail.db, SenderAddress { id: "account", email_address: "", display_name: " Me ", signature_id: signature.clone() })?
         let message = mail.save("inbox", "From: Anna Ferri <anna@example.com>\r\nTo: me@example.com, marco@example.net\r\nSubject: R: Dinner\r\nMessage-ID: <dinner@x>\r\nDate: Thu, 03 Dec 2026 09:00:00 +0000\r\n\r\nHello!\r\nBye\r\n")?
         let id = start_draft(mail.db, mail.vault(), .Reply { message: message.clone(), to_everyone: true }, thursday_morning())?
         let draft = read_draft_screen(mail.db, id)?.get()?
         assert draft.to == "Anna Ferri <anna@example.com>"
         assert draft.cc == "marco@example.net"
         assert draft.subject == "Re: Dinner"
-        assert draft.below == "\nMe, Milan\n\nOn Thursday 3 December 2026, 10:00, Anna Ferri wrote:\n> Hello!\n> Bye\n"
+        assert draft.signature_id == signature
+        assert draft.sender_choices[0].signature_id == signature
+        assert draft.below == "\nOn Thursday 3 December 2026, 10:00, Anna Ferri wrote:\n> Hello!\n> Bye\n"
         assert draft.body == "\n${draft.below}"
         assert draft.sender_choices[0].label == "Me <me@example.com>"
 
@@ -186,6 +190,7 @@ test "a reply quotes the original below the signature" {
         assert sent.email.in_reply_to == "<dinner@x>"
         assert sent.email.envelope_recipients() == ["anna@example.com", "marco@example.net"]
         assert sent.account == "account"
+        assert std.text.from_utf8_lossy(sent.email.body.body).contains("Me, Milan\n\nOn Thursday")
     }
 }
 
@@ -201,7 +206,7 @@ test "a mailto link can't add a hidden recipient" {
         assert draft.cc == "marco@example.net"
         assert draft.bcc == ""
         assert draft.subject == "Hi there"
-        assert draft.body == "One\nTwo\n\n"
+        assert draft.body == "One\nTwo"
         assert (try { start_draft(mail.db, mail.vault(), .Mailto("https://example.com"), thursday_morning())?; "" } catch { Problem { text } => text, _ => ? }) == "This isn't an email link."
     }
 }

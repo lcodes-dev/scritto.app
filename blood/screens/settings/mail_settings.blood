@@ -1,4 +1,4 @@
-/// The pages behind Settings that are about mail: blocked senders, rules, and the addresses the person writes from.
+/// The pages behind Settings that are about mail: blocked senders and rules.
 namespace screens
 
 fn blocked_senders(mut v: ui.View<Msg>, s: State) {
@@ -99,75 +99,5 @@ fn rule_choice(mut v: ui.View<Msg>, s: State, label: str, chosen: u64, opens: Me
         }
         v.on_click(.OpenMenu(opens))
         v.describe_click_label("$label: ${choices[chosen].name}")
-    }
-}
-
-/// What is being written for an address.
-pub struct AddressForm { pub address: core.SenderAddress, pub name: ui.TextField = ui.TextField {}, pub signature: richtextview.Field }
-
-fn AddressForm.new(c: Palette, address: core.SenderAddress) -> AddressForm {
-    let signature = plain_text(c, c.background, address.signature, 13.0, 18.0 / 13.0, REGULAR)
-    signature.placeholder = "Signature"
-    signature.min_height = 54.0
-    let form = AddressForm { address: address.clone(), signature: move signature }
-    form.name.set(address.display_name)
-    form
-}
-
-/// The address as it is written now.
-pub fn AddressForm.written(f: AddressForm) -> core.SenderAddress {
-    core.SenderAddress { display_name: f.name.value.clone(), signature: richtext.plain_text(f.signature.editor.paragraphs), ..f.address.clone() }
-}
-
-fn AddressForm.has_changes(f: AddressForm) -> bool { f.written() != f.address }
-
-/// Starts writing from what the addresses have now.
-pub fn SettingsPages.open_addresses(mut p: SettingsPages, c: Palette) {
-    p.addresses = []
-    p.new_addresses = []
-    for account in p.sender_accounts {
-        for address in account.sender_addresses { p.addresses.push(AddressForm.new(c, address)) }
-        p.new_addresses.push(ui.TextField {})
-    }
-}
-
-/// The addresses each account sends from, with the name people see and the signature under every email from it.
-fn sender_addresses(mut v: ui.View<Msg>, s: State) {
-    let look = s.look
-    let c = look.colors
-    let p = s.settings
-    settings_page(mut v, s, "Addresses and signatures") { mut v =>
-        let form: u64 = 0
-        for ix in 0..p.sender_accounts.len() {
-            let account = p.sender_accounts[ix]
-            labelled_card(mut v, look, FrameTitle { title: account.account_name.clone() }, account.account_id, CARD_RADIUS) { mut v =>
-                for i in 0..account.sender_addresses.len() {
-                    if i > 0 { line(mut v, "line $i", c.border) }
-                    address_form(mut v, look, p.addresses[form + i], (form + i).to_u8(), i == 0)
-                }
-                setting_row(mut v, c, "new", false) { mut v =>
-                    field_box(mut v, look, "address", "Another address this account can send from", p.new_addresses[ix], 13.0, .Fill, c.border, .NewAddress(ix.to_u8())) { mut v =>
-                        v.on_key(.Enter, ui.Mods {}, .InSettings(.AddAddress(account.account_id.clone())))
-                    }
-                    button(mut v, look, "add", "Add address", ButtonParts {}, .InSettings(.AddAddress(account.account_id.clone())))
-                }
-            }
-            form += account.sender_addresses.len()
-        }
-    }
-}
-
-/// The account's own address can't be removed.
-fn address_form(mut v: ui.View<Msg>, look: Look, f: AddressForm, ix: u8, is_accounts_own: bool) {
-    let c = look.colors
-    v.col(f.address.id, ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
-        words_filling(mut v, "address", f.address.email_address, Ink { size: 13.5, color: c.foreground, face: SEMIBOLD })
-        field_box(mut v, look, "name", "Your name, as people see it", f.name, 13.0, .Fill, c.border, .AddressName(ix)) { mut _v => }
-        let style = bordered(mut v, c.background, c.border, c.corner(RADIUS))
-        v.row("signature", ui.Box { pad: ui.Insets.xy(9.0, 7.0), style }) { mut v => f.signature.draw(mut v, "text", ui.Id.root(), { act => .InSettings(.InSignature(ix, act.clone())) }) }
-        v.row("answers", ui.Box { gap: 8.0, justify: .End }) { mut v =>
-            if !is_accounts_own { button(mut v, look, "remove", "Remove", ButtonParts { look: .Quiet }, .InSettings(.RemoveAddress(f.address.id.clone()))) }
-            if f.has_changes() { button(mut v, look, "save", "Save", ButtonParts { look: .Confirm }, .InSettings(.SaveAddress(ix))) }
-        }
     }
 }

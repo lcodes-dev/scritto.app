@@ -36,11 +36,11 @@ test "an older build refuses a profile a newer one updated" {
     }
 }
 
-test "the migrations are those of the Go app" {
+test "the migrations start with those of the Go app" {
     provide { std.sys.Host } {
         let names: Vec<str> = [e.name.clone() for e in std.sys.Fs.list("../go/core/migrations")?]
         names.sort()
-        assert names.len() == MIGRATIONS.len()
+        assert !names.is_empty() && names.len() <= MIGRATIONS.len()
         for i in 0..names.len() { assert std.sys.Fs.read_text("../go/core/migrations/${names[i]}")? == MIGRATIONS[i] }
     }
 }

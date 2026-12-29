@@ -209,15 +209,6 @@ pub fn State.clear_reply(mut s: State) {
     s.is_replying = false
 }
 
-/// The chosen address's signature, under the text.
-pub fn State.show_signature(mut s: State, draft: core.DraftScreen) {
-    if s.page == .Composer && draft.below == "" {
-        s.writing.text.editor.set_all(editor_of(draft).paragraphs.clone())
-        s.writing.text.touch()
-    }
-    s.writing.draft.below = draft.below.clone()
-}
-
 /// Gives a reply that is being written the draft that was made for it.
 pub fn Writing.belong_to(mut w: Writing, draft: core.DraftScreen) {
     w.to.set(draft.to)

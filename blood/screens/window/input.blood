@@ -12,11 +12,13 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.page = .Inbox
             s.filters.account_id = .Some(id.clone())
             s.filters.bundle = .None
+            s.filters.shows_sent = false
             s.close_open_item()
         }
         .OpenBundle(id) => {
             s.page = .Inbox
             s.filters.bundle = .Some(id.clone())
+            s.filters.shows_sent = false
         }
         .DismissToast | .Undo => s.toast = .None
         .OpenMenu(menu) => {
@@ -24,6 +26,11 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             if s.conversation is .Some(open) && open.first_text(s.menu) is .Some(text) {
                 s.menu_text.set(text)
                 cmds.focus(menu_field_id(if s.menu == .Later { "later" } else { "add" }))
+            }
+            if s.menu == .SignatureLink {
+                s.menu_text.set("")
+                if s.settings.open_signature is .Some(form) { cmds.focus(settings_field_id(s.look.colors.is_git, "signatures"
+                    ["details of ${form.signature_id}", "Signature", "part", "box", "buttons", "link", "address", "down", "panel", "field place", "field", "typed"])) }
             }
         }
         .CloseMenu => s.menu = .None
@@ -59,6 +66,25 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             let theme = s.look.theme
             s.choose_look(theme, appearance)
         }
+        .InSettings(.ToggleSignature(id)) => s.settings.toggle_signature(s.look.colors, id)
+        .InSettings(.WriteSignatureAs { is_html }) => {
+            let c = s.look.colors
+            change_open(mut s.settings.open_signature) { mut form => form.write_as(c, is_html) }
+        }
+        .InSettings(.InSignature(change)) => change_open(mut s.settings.open_signature) { mut form => change_text(mut form.text, change, mut cmds) }
+        .InSettings(.StartAddress) => change_open(mut s.settings.open_account) { mut form =>
+            form.new_address = .Some(ui.TextField {})
+            cmds.focus(settings_field_id(s.look.colors.is_git, "accounts", ["details of ${form.account_id}", "new address", "field", "typed"]))
+        }
+        .InSettings(.PickSignaturePicture) => s.asks.push(.Pick(.Signature))
+        .InSettings(.LinkSignature) => {
+            let address = typed_link(s.menu_text.value)
+            s.menu = .None
+            if address != "" { change_open(mut s.settings.open_signature) { mut form =>
+                form.text.editor.link_to(address)
+                form.text.touch()
+            } }
+        }
         .InSettings(what) => {
             if what is .AskForToken(_) { s.form = Form {} }
             s.settings.on(move what)
@@ -83,6 +109,10 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.keyboard = .IsWanted
         }
         .CloseReply => s.is_replying = false
+        .EditSignatures => {
+            s.menu = .None
+            if s.page == .Composer { s.for_main_window.push(.EditSignatures) }
+        }
         .CloseNote => s.close_note()
         .GoBack => s.go_back()
         .GoToPreviousPlace => for step in s.take_previous_place() { cmds = on(mut s, step.clone(), move cmds) }
@@ -91,8 +121,21 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .ToggleDone => {
             s.filters.shows_done = !s.filters.shows_done
             s.filters.shows_spam = false
+            s.filters.shows_sent = false
         }
-        .ToggleSpam => s.filters.shows_spam = !s.filters.shows_spam
+        .ToggleSpam => {
+            s.filters.shows_spam = !s.filters.shows_spam
+            s.filters.shows_sent = false
+        }
+        .ToggleSent => {
+            s.filters.shows_sent = !s.filters.shows_sent
+            s.filters.shows_spam = false
+        }
+        .AskToSendAgain(id) => {
+            s.send_again = id.clone()
+            s.dialog = .SendAgain
+        }
+        .TryAgain(_) => s.dialog = .None
         .ToggleUnread => {
             if s.filter.has("is", "unread") { s.filter.tags.retain { tag => tag.key != "is" || tag.value != "unread" } } else { s.filter.add("is", "unread", "") }
         }
@@ -106,8 +149,10 @@ fn State.type_in(mut s: State, field: FieldName, move change: ui.FieldChange) {
     match field {
         .Palette => { let _ = s.in_palette(.Typed(move change)) }
         .Menu => { let _ = s.menu_text.apply_change(change) }
-        .AddressName(ix) => { let _ = s.settings.addresses[ix.to_u64()].name.apply_change(change) }
-        .NewAddress(ix) => { let _ = s.settings.new_addresses[ix.to_u64()].apply_change(change) }
+        .AccountName => change_open(mut s.settings.open_account) { mut form => let _ = form.name.apply_change(change) }
+        .AddressName(ix) => change_open(mut s.settings.open_account) { mut form => let _ = form.addresses[ix.to_u64()].name.apply_change(change) }
+        .NewAddress => change_open(mut s.settings.open_account) { mut form => change_open(mut form.new_address) { mut typed => let _ = typed.apply_change(change) } }
+        .SignatureName => change_open(mut s.settings.open_signature) { mut form => let _ = form.name.apply_change(change) }
         .Form(_) | .Password => s.form.type_in(field, change)
         .Place => change_open(mut s.calendar.open) { mut open => let _ = open.place.apply_change(change) }
         .NewTodo => { let _ = s.todo.typed.apply_change(change) }

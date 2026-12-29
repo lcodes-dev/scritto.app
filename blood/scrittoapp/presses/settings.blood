@@ -52,10 +52,19 @@ fn Desk.hear_settings(mut d: Desk, what: screens.SettingsMsg, mut s: screens.Sta
             _ => ?
         }
         .RemoveRule(rule) => core.remove_rule(db, rule)?
-        .SaveAddress(ix) => core.save_sender_address(db, s.settings.addresses[ix.to_u64()].written())?
         .RemoveAddress(address) => core.remove_sender_address(db, address)?
-        .AddAddress(account) => for i in 0..s.settings.sender_accounts.len() {
-            if s.settings.sender_accounts[i].account_id == account { let _ = core.add_sender_address(db, account, s.settings.new_addresses[i].value)? }
+        .AddAddress(account) => if s.settings.open_account is .Some(form) && form.new_address is .Some(typed) {
+            let _ = core.add_sender_address(db, account, typed.value)?
+            s.settings.close_new_address()
+        }
+        .AddSignature => {
+            let id = core.add_signature(db, "New signature")?
+            s.settings.signatures = core.read_signatures(db)?
+            s.settings.show_signature(s.look.colors, id)
+        }
+        .RemoveSignature(signature) => {
+            s.dialog = .None
+            core.remove_signature(db, signature)?
         }
         .SyncConnection(connection) => d.errands.push(.SyncConnection(connection.clone()))
         .ForgetJiraSteps => core.forget_jira_steps(db)?

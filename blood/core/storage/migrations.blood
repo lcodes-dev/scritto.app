@@ -1,7 +1,8 @@
-/// The database's migrations, in order. Made by tools/make_migrations.py from go/core/migrations; don't edit.
+/// The database's migrations, in order. A profile that already ran one doesn't run it again, so add new ones at the end. The
+/// first 36 are those of the Go app.
 namespace core
 
-const MIGRATIONS: [str; 36] = [
+const MIGRATIONS: [str; 37] = [
     // 0001_create_tables.sql
     r#"CREATE TABLE accounts (
     id TEXT PRIMARY KEY,
@@ -784,5 +785,35 @@ ALTER TABLE drafts ADD COLUMN calendar_reply TEXT NOT NULL DEFAULT '';
 -- Invitations saved before are read again from their email, to learn the organizer and attendees.
 ALTER TABLE invitations ADD COLUMN needs_reading_again INTEGER NOT NULL DEFAULT 0;
 UPDATE invitations SET needs_reading_again = 1;
+"#
+    // 0037_signatures.sql
+    r#"-- The signatures the person chooses from. plain_text is the HTML without its looks.
+CREATE TABLE signatures (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    -- Whether the person writes its HTML themselves.
+    is_html INTEGER NOT NULL DEFAULT 0,
+    html TEXT NOT NULL DEFAULT '',
+    plain_text TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+);
+
+-- What the address's emails start with.
+ALTER TABLE sender_addresses ADD COLUMN signature_id TEXT REFERENCES signatures(id) ON DELETE SET NULL;
+-- NULL also for the drafts from before, which have their signature in the text.
+ALTER TABLE drafts ADD COLUMN signature_id TEXT REFERENCES signatures(id) ON DELETE SET NULL;
+
+-- Each address had a signature of its own. The same one on several addresses becomes one, named after the first.
+INSERT INTO signatures (id, name, html, plain_text, created_at)
+SELECT id, email_address,
+    replace('<p>' || replace(replace(replace(replace(replace(replace(signature, char(13), ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&#34;'), char(10), '</p><p>') || '</p>',
+        '<p></p>', '<br>'),
+    signature, unixepoch()
+FROM sender_addresses
+WHERE trim(signature, ' ' || char(9, 10, 13)) != ''
+  AND NOT EXISTS (SELECT 1 FROM sender_addresses AS earlier WHERE earlier.signature = sender_addresses.signature AND earlier.rowid < sender_addresses.rowid)
+ORDER BY rowid;
+UPDATE sender_addresses SET signature_id = (SELECT id FROM signatures WHERE plain_text = sender_addresses.signature);
+ALTER TABLE sender_addresses DROP COLUMN signature;
 "#
 ]

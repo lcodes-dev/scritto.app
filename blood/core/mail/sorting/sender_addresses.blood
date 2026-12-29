@@ -1,5 +1,5 @@
 /// The addresses mail is sent from. Each account has its own address, and the person can add more (aliases the provider lets
-/// them send from), each with a name and a signature. From go/core/sender_addresses.go.
+/// them send from), each with a name and the signature its emails start with. From go/core/sender_addresses.go.
 namespace core
 
 @derive(Eq, std.Json)
@@ -14,7 +14,7 @@ pub struct AccountSenderAddresses {
 
 @derive(Eq, std.Json)
 @std.Json(rename_all: "camelCase")
-pub struct SenderAddress { pub id: str, pub email_address: str, pub display_name: str, pub signature: str }
+pub struct SenderAddress { pub id: str, pub email_address: str, pub display_name: str, @std.Json(default: true) pub signature_id: str }
 
 pub fn read_accounts_sender_addresses(db: native.Database) -> Vec<AccountSenderAddresses> needs { native.Sqlite } fails { native.SqlError } {
     let accounts: Vec<AccountSenderAddresses> = []
@@ -23,7 +23,7 @@ pub fn read_accounts_sender_addresses(db: native.Database) -> Vec<AccountSenderA
             account_id: row.text(0)
             account_name: row.text(1)
             account_color: row.text(2)
-            sender_addresses: db.all("SELECT id, email_address, display_name, signature FROM sender_addresses WHERE account_id = ?1
+            sender_addresses: db.all("SELECT id, email_address, display_name, signature_id FROM sender_addresses WHERE account_id = ?1
                  ORDER BY id != account_id, email_address", [.Text(row.text(0))], sender_address_of)?
         })
     }
@@ -31,11 +31,11 @@ pub fn read_accounts_sender_addresses(db: native.Database) -> Vec<AccountSenderA
 }
 
 priv fn sender_address_of(row: native.Row) -> SenderAddress {
-    SenderAddress { id: row.text(0), email_address: row.text(1), display_name: row.text(2), signature: row.text(3) }
+    SenderAddress { id: row.text(0), email_address: row.text(1), display_name: row.text(2), signature_id: row.text(3) }
 }
 
 fn read_sender_address(db: native.Database, id: str) -> SenderAddress needs { native.Sqlite } fails { native.SqlError, Problem } {
-    match db.first("SELECT id, email_address, display_name, signature FROM sender_addresses WHERE id = ?1", [.Text(id.clone())])? {
+    match db.first("SELECT id, email_address, display_name, signature_id FROM sender_addresses WHERE id = ?1", [.Text(id.clone())])? {
         .Some(row) => sender_address_of(row)
         .None => fail Problem { text: "This address was removed from Scritto." }
     }
@@ -49,10 +49,15 @@ pub fn add_sender_address(db: native.Database, account: str, typed_address: str)
     id
 }
 
-/// Saves the name and signature. The address itself doesn't change.
+/// An account without a name is called by its email address.
+pub fn rename_account(db: native.Database, account: str, name: str) needs { native.Sqlite } fails { native.SqlError } {
+    db.run("UPDATE accounts SET display_name = coalesce(nullif(?2, ''), email_address) WHERE id = ?1", [.Text(account.clone()), .Text(mailmessage.trimmed(name))])?
+}
+
+/// Saves the name and which signature it has. The address itself doesn't change.
 pub fn save_sender_address(db: native.Database, address: SenderAddress) needs { native.Sqlite } fails { native.SqlError } {
-    db.run("UPDATE sender_addresses SET display_name = ?2, signature = ?3 WHERE id = ?1",
-        [.Text(address.id.clone()), .Text(mailmessage.trimmed(address.display_name)), .Text(address.signature.trim_end())])?
+    db.run("UPDATE sender_addresses SET display_name = ?2, signature_id = (SELECT id FROM signatures WHERE id = ?3) WHERE id = ?1",
+        [.Text(address.id.clone()), .Text(mailmessage.trimmed(address.display_name)), .Text(address.signature_id.clone())])?
 }
 
 /// The account's own address can't be removed.

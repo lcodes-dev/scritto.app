@@ -8,10 +8,10 @@ pub struct SettingsPages {
     pub ai_apps: core.ClaudeCodeAndCodexScreen
     pub rules: Vec<core.RuleRow>
     pub sender_accounts: Vec<core.AccountSenderAddresses>
-    /// What is being written for each sender address, account after account.
-    pub addresses: Vec<AddressForm> = []
-    /// A new address for each account.
-    pub new_addresses: Vec<ui.TextField> = []
+    pub signatures: Vec<core.Signature>
+    /// The account and the signature that are open in their places.
+    pub open_account: Option<AccountForm> = .None
+    pub open_signature: Option<SignatureForm> = .None
     /// The part of the email that a new rule looks at, and what it does, by their place in `core.RULE_FIELDS` and `core.RULE_ACTIONS`.
     pub rule_field: u64 = 0
     pub rule_action: u64 = 0
@@ -32,7 +32,11 @@ pub enum SettingsMsg {
     PauseSyncing { account_id: str, is_paused: bool }, SetNotifications { account_id: str, is_on: bool }, OpenArchivedMail(str), ExportMbox(str)
     ArchiveAccount(str), RemoveAccount(str), SignInAgain(str)
     Unblock(str), ChooseRuleField(u64), ChooseRuleAction(u64), AddRule, RemoveRule(str)
-    InSignature(u8, richtextview.Act), SaveAddress(u8), RemoveAddress(str), AddAddress(str)
+    /// `StartAddress` shows the field for another address, which `AddAddress` adds to the account.
+    ToggleAccount(str), StartAddress, AddAddress(str), RemoveAddress(str), ChooseSignature { address: u8, signature: str }
+    ToggleSignature(str), AddSignature, RemoveSignature(str), InSignature(TextMsg), InCode(richtextview.Act), WriteSignatureAs { is_html: bool }, PickSignaturePicture
+    /// Links the selected text to the address in the menu's field.
+    LinkSignature
     SyncConnection(str), Reconnect(str), ForgetJiraSteps, Disconnect(str), AskForToken(str), SignInToService(str), Connect(str)
     ShowCommand(str), CopyCommand(str), AddToApp(str), SameForEveryAccount(bool), Allow { account_id: str, permission: str, is_allowed: bool }, UndoActivity(str), DisconnectAiApps
 }
@@ -48,7 +52,9 @@ fn SettingsPages.on(mut p: SettingsPages, move msg: SettingsMsg) {
         .ChooseAppIcon(name) => p.screen.app_icon = name.clone()
         .ChooseRuleField(ix) => p.rule_field = ix
         .ChooseRuleAction(ix) => p.rule_action = ix
-        .InSignature(ix, act) => p.addresses[ix.to_u64()].signature.hear(act.clone())
+        .ToggleAccount(id) => p.toggle_account(id)
+        .ChooseSignature { address, signature } => change_open(mut p.open_account) { mut form => form.addresses[address.to_u64()].address.signature_id = signature.clone() }
+        .InCode(act) => change_open(mut p.open_signature) { mut form => form.code.hear(act.clone()) }
         .AskForToken(id) => p.token_for = id.clone()
         .ShowCommand(app) => if p.shown_commands.contains(app) { p.shown_commands.retain { shown => shown != app } } else { p.shown_commands.push(app.clone()) }
         .CopyCommand(command) => p.put_in_clipboard(command)
@@ -102,8 +108,15 @@ fn State.show_colors(mut s: State, c: Palette) {
         recolor(mut event.title, c, c.card)
         recolor(mut event.notes, c, c.card)
     }
-    for form in mut s.settings.addresses { recolor(mut form.signature, c, c.background) }
-    // Emails are laid out again before the next frame.
+    change_open(mut s.settings.open_signature) { mut form =>
+        recolor(mut form.text, c, c.muted)
+        recolor(mut form.code, c, c.muted)
+    }
+    // Emails and signatures are laid out again before the next frame.
+    if move std.mem.take(mut s.signature) is .Some(old) {
+        let ShownSignature { html: _, shown } = move old
+        s.closed_emails.push(OpenEmail { message_id: "", shown: move shown })
+    }
     change_open(mut s.conversation) { mut open => s.closed_emails.append_move(std.mem.take(mut open.emails.list)) }
     change_open(mut s.work_item) { mut item =>
         recolor(mut item.comment, c, c.card)
@@ -191,10 +204,11 @@ fn settings(mut v: ui.View<Msg>, s: State) {
     let p = s.settings
     settings_page(mut v, s, "Settings") { mut v =>
         page_intro(mut v, c, "Mail, to-dos, calendar and notes all live on this computer. Nothing here needs an internet connection.")
-        labelled_card(mut v, look, FrameTitle { title: "Accounts" }, "accounts", CARD_RADIUS, s.menu is .Account(_)) { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Accounts" }, "accounts", CARD_RADIUS, s.menu is .Account(_) | .AddressSignature(_)) { mut v =>
             for i in 0..s.sidebar.accounts.len() { account_row(mut v, s, i) }
             setting_row(mut v, c, "add account", false) { mut v => button(mut v, look, "add", "Add account", ButtonParts { icon: "add" }, .GoTo(.AddAccount)) }
         }
+        signatures_card(mut v, s)
         labelled_card(mut v, look, FrameTitle { title: "Connections", note: "Imports become to-dos" }, "connections", CARD_RADIUS) { mut v =>
             let connected = p.connections.connected
             for i in 0..connected.len() {
@@ -215,7 +229,6 @@ fn settings(mut v: ui.View<Msg>, s: State) {
         labelled_card(mut v, look, FrameTitle { title: "Mail" }, "mail", CARD_RADIUS) { mut v =>
             switch_row(mut v, c, p.switch_named("notifications"), true)
             notification_test_row(mut v, look, p.notification_test)
-            page_row(mut v, look, "Sender addresses and signatures", "The addresses you write from, each with its own signature", "", .SenderAddresses)
             page_row(mut v, look, "Rules", "", core.counted(p.screen.rule_count, "rule"), .Rules)
         }
         labelled_card(mut v, look, FrameTitle { title: "New senders" }, "new senders", CARD_RADIUS) { mut v =>
@@ -237,50 +250,5 @@ fn notification_test_row(mut v: ui.View<Msg>, look: Look, answer: str) {
             button(mut v, look, "open", "Open System Settings", ButtonParts { look: .Quiet }, .OpenAddress("x-apple.systempreferences:com.apple.Notifications-Settings.extension"))
         }
         button(mut v, look, "send", "Send", ButtonParts {}, .InSettings(.TestNotifications))
-    }
-}
-
-/// An account and what it is doing. Its menu signs in to it again, pauses it, turns its notifications on or off, archives
-/// it or removes it with its mail. Once archived, it opens its mail or exports it as an mbox file.
-fn account_row(mut v: ui.View<Msg>, s: State, ix: u64) {
-    let look = s.look
-    let c = look.colors
-    let account = s.sidebar.accounts[ix]
-    let id = account.account_id
-    // The title of a Git frame has no line under it.
-    if !(c.is_git && ix == 0) { line(mut v, "line above $id", c.border) }
-    v.row(id, ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
-        v.row("color", ui.Box { w: .Hug, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => dot(mut v, "dot", 8.0, color_from(account.color)) }
-        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
-            let status = joined(account.name, account.sync_status)
-            words_filling(mut v, "address", account.email_address, Ink { size: 13.5, color: c.foreground, face: MEDIUM })
-            lines_up_to(mut v, "status", if account.notifications_off && !account.is_archived { "$status · Notifications off" } else { status }
-                Ink { size: 12.5, color: if account.has_sync_problem { c.destructive } else { c.muted_foreground } }, 2.0)
-        }
-        if account.has_sync_problem && account.sign_in != "" { button(mut v, look, "sign in", "Sign in again", ButtonParts {}, .OpenDialog(.SignInAgain(ix))) }
-        if account.is_paused { button(mut v, look, "resume", "Resume", ButtonParts { name: "Resume syncing" }, .InSettings(.PauseSyncing { account_id: id.clone(), is_paused: false })) }
-        let is_open = s.menu == .Account(ix)
-        v.row("more", ui.Box { w: .Hug }) { mut v =>
-            button(mut v, look, "button", "More for ${account.email_address}", ButtonParts { look: .Quiet, icon: "more", hides_label: true, is_open }, .OpenMenu(.Account(ix)))
-            if is_open { account_menu(mut v, look, account, ix) }
-        }
-    }
-}
-
-fn account_menu(mut v: ui.View<Msg>, look: Look, account: core.SidebarAccount, ix: u64) {
-    let id = account.account_id
-    menu(mut v, look, "menu", MenuPlace { width: 220.0, down: 32.0, is_to_left: true }) { mut v =>
-        if account.sign_in != "" {
-            menu_row(mut v, look, "Sign in again…", "", .OpenDialog(.SignInAgain(ix)))
-            if !account.is_archived { menu_row(mut v, look, if account.is_paused { "Resume syncing" } else { "Pause syncing" }, "", .InSettings(.PauseSyncing { account_id: id.clone(), is_paused: !account.is_paused })) }
-        }
-        if account.is_archived {
-            menu_row(mut v, look, "Open its mail", "", .InSettings(.OpenArchivedMail(id.clone())))
-            menu_row(mut v, look, "Export as mbox", "", .InSettings(.ExportMbox(id.clone())))
-        } else {
-            menu_row(mut v, look, if account.notifications_off { "Turn on notifications" } else { "Turn off notifications" }, "", .InSettings(.SetNotifications { account_id: id.clone(), is_on: account.notifications_off }))
-            menu_row(mut v, look, "Archive this account…", "", .OpenDialog(.ArchiveAccount(ix)))
-        }
-        menu_row(mut v, look, "Remove this account…", "", .OpenDialog(.RemoveAccount(ix)))
     }
 }

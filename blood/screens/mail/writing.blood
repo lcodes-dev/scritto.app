@@ -2,7 +2,8 @@
 namespace screens
 
 pub enum WriteMsg {
-    ChooseSender(str), RemindAfter(i64), ShowCcAndBcc, FoldBelow, DropBelow, Pick(FilePlace), RemoveAttachment(str)
+    /// `EditBelow` makes the quote part of the text.
+    ChooseSender(str), ChooseSignature(str), RemindAfter(i64), ShowCcAndBcc, FoldBelow, EditBelow, DropBelow, Pick(FilePlace), RemoveAttachment(str)
     /// `Close` closes the composer, and the sidebar keeps the email.
     Send, Discard, Close, BackToQuickReply, OpenInWindow
     /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
@@ -17,7 +18,7 @@ pub struct Writing {
     pub bcc: ui.TextField = ui.TextField {}
     pub subject: ui.TextField = ui.TextField {}
     pub shows_cc_and_bcc: bool
-    /// Whether a reply's signature and quote are unfolded.
+    /// Whether the quote below the text is unfolded, as the email that is forwarded is.
     pub shows_below: bool = false
     /// Why it couldn't be sent.
     pub problem: str = ""
@@ -32,7 +33,7 @@ pub fn Writing.new(c: Palette, move draft: core.DraftScreen, height: f32) -> Wri
     editor.select(richtext.Spot {}, richtext.Spot {})
     let text = richtextview.Field.new(move editor, email_look(c), 0.0)
     text.min_height = height
-    let w = Writing { text: move text, shows_cc_and_bcc: draft.cc != "" || draft.bcc != "", draft: move draft }
+    let w = Writing { text: move text, shows_cc_and_bcc: draft.cc != "" || draft.bcc != "", shows_below: draft.below != "" && draft.replying_to_conversation_id == "", draft: move draft }
     w.to.set(w.draft.to)
     w.cc.set(w.draft.cc)
     w.bcc.set(w.draft.bcc)
@@ -40,7 +41,7 @@ pub fn Writing.new(c: Palette, move draft: core.DraftScreen, height: f32) -> Wri
     w
 }
 
-/// What was written in a draft, without a reply's signature and quote.
+/// What was written in a draft, without the quote.
 fn editor_of(draft: core.DraftScreen) -> richtext.Editor {
     let below = richtext.html_of_quoted(draft.below)
     if draft.body_html != "" && draft.body_html.ends_with(below) { return richtext.Editor.from_html(draft.body_html[0..draft.body_html.len() - below.len()]) }
@@ -53,13 +54,13 @@ fn editor_of(draft: core.DraftScreen) -> richtext.Editor {
 /// Whether there is something to keep: text, or a file.
 pub fn Writing.is_empty(w: Writing) -> bool { w.text.editor.is_empty() && w.draft.attachments.is_empty() }
 
-/// What the draft keeps, with the signature and the quote below the text.
+/// What the draft keeps, with the quote below the text.
 pub fn Writing.changes(w: Writing) -> core.DraftChanges {
     let written = richtext.plain_text(w.text.editor.paragraphs)
     while written.ends_with("\n") { written = written[0..written.len() - 1].clone() }
     core.DraftChanges {
         sender_address_id: w.draft.sender_address_id.clone(), to: w.to.value.clone(), cc: w.cc.value.clone(), bcc: w.bcc.value.clone(), subject: w.subject.value.clone()
-        body: if w.draft.below == "" { written } else { "$written\n${w.draft.below}" }, follow_up_after_days: w.draft.follow_up_after_days
+        body: if w.draft.below == "" { written } else { "$written\n${w.draft.below}" }, below: w.draft.below.clone(), signature_id: w.draft.signature_id.clone(), follow_up_after_days: w.draft.follow_up_after_days
     }
 }
 
@@ -68,10 +69,18 @@ pub fn Writing.html(w: Writing) -> str { "${richtext.html_of(w.text.editor.parag
 
 fn change_writing(mut w: Writing, msg: WriteMsg) {
     match msg {
-        .ChooseSender(id) => w.draft.sender_address_id = id.clone()
+        .ChooseSender(id) => w.choose_sender(id)
+        .ChooseSignature(id) => w.draft.signature_id = id.clone()
         .RemindAfter(days) => w.draft.follow_up_after_days = days
         .ShowCcAndBcc => w.shows_cc_and_bcc = true
         .FoldBelow => w.shows_below = !w.shows_below
+        .EditBelow => {
+            let paragraphs = w.text.editor.paragraphs.clone()
+            paragraphs.append_move(richtext.paragraphs_of(w.draft.below, richtext.Marks {}))
+            w.text.editor.set_all(paragraphs)
+            w.text.touch()
+            w.draft.below = ""
+        }
         .DropBelow => {
             w.draft.below = ""
             w.shows_below = false
@@ -195,7 +204,7 @@ fn attached_file(mut v: ui.View<Msg>, look: Look, file: core.DraftAttachment, wi
     }
 }
 
-/// A reply's signature and quote, folded behind "•••": they are sent below the text, and can be shown or left out.
+/// The quote that is sent at the end of the email, folded behind "•••". It can be shown, changed or left out.
 fn quoted_below(mut v: ui.View<Msg>, look: Look, w: Writing) {
     if w.draft.below.trim() == "" { return }
     let c = look.colors
@@ -206,8 +215,11 @@ fn quoted_below(mut v: ui.View<Msg>, look: Look, w: Writing) {
                 words(mut v, "dots", "•••", Ink { size: 12.0, color: c.muted_foreground, face: BOLD })
             }
             v.on_click(.Write(.FoldBelow))
-            v.describe_click_label(if w.shows_below { "Hide the signature and quoted text" } else { "Show the signature and quoted text" })
-            if w.shows_below { word_button(mut v, look, "Don’t include", 12.0, .Write(.DropBelow)) }
+            v.describe_click_label(if w.shows_below { "Hide the quoted text" } else { "Show the quoted text" })
+            if w.shows_below {
+                word_button(mut v, look, "Edit", 12.0, .Write(.EditBelow))
+                word_button(mut v, look, "Don’t include", 12.0, .Write(.DropBelow))
+            }
         }
         if w.shows_below {
             let font = ui.Font { size_pt: 13.0, face: REGULAR, explicit_face: true, line_height: 20.0, trim_line_height: false, ..ui.Font {} }

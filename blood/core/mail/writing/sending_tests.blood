@@ -74,7 +74,7 @@ test "a reply quotes the original and continues its conversation" {
             assert draft.to == "Anna Ferri <anna@example.com>"
             assert draft.subject == "Re: Dinner on Friday"
             assert draft.body.contains("Anna Ferri wrote:\n> Hello!")
-            save_draft(mail.db, id, DraftChanges { sender_address_id: draft.sender_address_id, to: draft.to, subject: draft.subject, body: "See you there\n${draft.below}" })?
+            save_draft(mail.db, id, DraftChanges { sender_address_id: draft.sender_address_id, to: draft.to, subject: draft.subject, body: "See you there\n${draft.below}", below: draft.below })?
             mail.do_it(.SendDraft(id))?
             let .Some(sending) = read_conversation_screen(mail.db, mail.vault(), conversation, .None, right_now())? else { assert false; return }
             assert sending.outgoing.len() == 1
@@ -192,6 +192,59 @@ test "the outbox loop sends an email when its wait for Undo is over" {
                 std.tasks.sleep(std.time.millis(2500)) ?? ()
                 assert smtp_server.received_emails().len() == 1
             }
+        }?
+    }
+}
+
+test "an email that may have gone out says so, and isn't sent again by itself" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, _, smtp_server =>
+            smtp_server.hang_up_after_emails()
+            mail.press_send("Marco Bassi <marco@example.com>", "Contract", 0)?
+            mail.send_outbox()?
+            mail.send_outbox()?
+            assert smtp_server.received_emails().len() == 1
+            let not_sent = mail.today()?.not_sent
+            assert may_have_been_sent(not_sent[0].send_problem)
+            assert not_sent[0].recipients == "Marco Bassi"
+        }?
+    }
+}
+
+fn TestMail.sent(mail: TestMail, filters: InboxFilters) -> Vec<InboxRow> needs { native.Sqlite, std.sys.Clock } fails { native.SqlError } {
+    let screen = read_inbox_screen(mail.db, InboxFilters { shows_sent: true, ..filters.clone() }, 0, 100, Now { unix: unix_now() + 1, zone: Zone.utc() })?
+    screen.rows.clone()
+}
+
+test "Sent lists every email on its own, with replies, reminders and what failed" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        with_servers(fakeservers.MAIL_PASSWORD) { mail, _, _ =>
+            mail.press_send("Anna Ferri <anna@example.com>", "Lunch", 3)?
+            mail.press_send("Sara Monti <sara@example.com>", "Offer", 0)?
+            mail.send_outbox()?
+            let failed = mail.press_send("Marco Bassi <marco@example.com>", "Contract", 0)?
+            record_send_problem(mail.db, failed, "No connection.")?
+            let all = mail.sent(InboxFilters.default())?
+            let names = [row.sender_names.clone() for row in all]
+            names.sort()
+            assert names == ["Anna Ferri", "Marco Bassi", "Sara Monti"]
+            for row in all {
+                let .Some(sent) = row.sent else { assert false; return }
+                match row.sender_names {
+                    "Marco Bassi" => { assert sent.draft_id == failed && sent.send_problem == "No connection." }
+                    "Anna Ferri" => { assert sent.waiting.starts_with("No reply yet · Reminder on ") && row.preview == "Shall we?" }
+                    _ => { assert sent.waiting == "No reply yet" && !sent.is_replied }
+                }
+            }
+            assert [row.subject.clone() for row in mail.sent(InboxFilters { tags: [FilterTag { key: "to", value: "anna", shown: "" }], ..InboxFilters.default() })?] == ["Lunch"]
+            assert [row.subject.clone() for row in mail.sent(InboxFilters { search_text: "contr", ..InboxFilters.default() })?] == ["Contract"]
+            assert mail.sent(InboxFilters { account_id: .Some("other"), ..InboxFilters.default() })?.is_empty()
+
+            // An answer that comes later.
+            mail.db.run("INSERT INTO messages (id, account_id, conversation_id, mailbox, message_id_header, replied_to_message_ids, sender_name, sender_address, recipients, subject, preview, received_at, raw_message_file)
+                 SELECT 'answer', account_id, conversation_id, 'inbox', 'answer@example.com', '', 'Sara Monti', 'sara@example.com', '', subject, '', received_at + 1, '' FROM messages WHERE subject = 'Offer'", [])?
+            let offer = mail.sent(InboxFilters { tags: [FilterTag { key: "to", value: "sara", shown: "" }], ..InboxFilters.default() })?
+            assert offer.len() == 1 && offer[0].sent is .Some(sent) && sent.is_replied && sent.waiting == ""
         }?
     }
 }

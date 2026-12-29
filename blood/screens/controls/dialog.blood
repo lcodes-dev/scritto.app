@@ -2,7 +2,7 @@
 namespace screens
 
 @derive(Copy, Eq)
-pub enum Dialog { None, AddCalendar, AddGoogleCalendar, AddICloudCalendar, AddFastmailCalendar, AddCalDavCalendar, AddCalendarHere, ArchiveAccount(u64), RemoveAccount(u64), SignInAgain(u64) }
+pub enum Dialog { None, AddCalendar, AddGoogleCalendar, AddICloudCalendar, AddFastmailCalendar, AddCalDavCalendar, AddCalendarHere, ArchiveAccount(u64), RemoveAccount(u64), SignInAgain(u64), SendAgain, DeleteSignature }
 
 /// What is typed in the open dialog, or in the form on the page.
 pub struct Form {
@@ -28,12 +28,17 @@ fn dialog(mut v: ui.View<Msg>, s: State) {
     if s.dialog == .None { return }
     let c = s.look.colors
     let style = v.style(floating(c, 12.0))
-    let is_about_account = s.dialog is .ArchiveAccount(_) | .RemoveAccount(_) | .SignInAgain(_)
-    dimmed_window(mut v, "behind the dialog", if is_about_account { 0.4 } else { 0.3 }, .OpenDialog(.None))
+    let is_small = s.dialog is .ArchiveAccount(_) | .RemoveAccount(_) | .SignInAgain(_) | .SendAgain | .DeleteSignature
+    dimmed_window(mut v, "behind the dialog", if is_small { 0.4 } else { 0.3 }, .OpenDialog(.None))
     v.key(.Escape, ui.Mods {}, .OpenDialog(.None))
     v.col("dialog place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-        v.col("dialog", ui.Box { w: .Fixed { pt: if is_about_account { 420.0 } else { 460.0 } }, gap: 12.0, pad: ui.Insets.all(21.0), style }) { mut v =>
-            if is_about_account { account_dialog(mut v, s) } else { add_calendar_dialog(mut v, s) }
+        v.col("dialog", ui.Box { w: .Fixed { pt: if is_small { 420.0 } else { 460.0 } }, gap: 12.0, pad: ui.Insets.all(21.0), style }) { mut v =>
+            match s.dialog {
+                .ArchiveAccount(_) | .RemoveAccount(_) | .SignInAgain(_) => account_dialog(mut v, s)
+                .SendAgain => send_again_dialog(mut v, s)
+                .DeleteSignature => delete_signature_dialog(mut v, s)
+                _ => add_calendar_dialog(mut v, s)
+            }
         }
     }
 }
@@ -61,6 +66,25 @@ fn answers(mut v: ui.View<Msg>, top: f32, buttons: (mut ui.View<Msg>) -> ()) {
 /// What went wrong with what was typed.
 fn form_problem(mut v: ui.View<Msg>, s: State, pad: ui.Insets) {
     if s.form.problem != "" { v.col("problem", ui.Box { pad }) { mut v => paragraph(mut v, "text", s.form.problem, Ink { size: 13.0, color: s.look.colors.destructive }) } }
+}
+
+/// Asks before something that can't be taken back.
+fn question(mut v: ui.View<Msg>, look: Look, title: str, text: str, answer: str, move does: Msg) {
+    dialog_title(mut v, look.colors, title)
+    paragraph(mut v, "text", text, Ink { size: 13.5, color: look.colors.muted_foreground })
+    answers(mut v, 8.0) { mut v =>
+        button(mut v, look, "cancel", "Cancel", ButtonParts {}, .OpenDialog(.None))
+        button(mut v, look, "answer", answer, ButtonParts { look: .Confirm }, does.clone())
+    }
+}
+
+fn send_again_dialog(mut v: ui.View<Msg>, s: State) {
+    question(mut v, s.look, "Send it again?", "Something went wrong while this email was going out, so it may have arrived already. If you send it again, they could get it twice.", "Send again", .TryAgain(s.send_again.clone()))
+}
+
+fn delete_signature_dialog(mut v: ui.View<Msg>, s: State) {
+    let .Some(form) = s.settings.open_signature else { return }
+    question(mut v, s.look, "Delete “${form.name.value}”?", "Emails that use it will go out without a signature.", "Delete", .InSettings(.RemoveSignature(form.signature_id.clone())))
 }
 
 /// Archives an account, removes it, or signs in to it again.

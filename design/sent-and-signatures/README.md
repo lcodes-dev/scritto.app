@@ -1,14 +1,12 @@
 # Sent emails, retry and signatures
 
-Designs from the Paraframe board https://paraframe.app/boards/01mb0rxdpf7athjy7e2gag5kyt, made on 29 December 2026.
-Waiting for Lorenzo's approval: nothing here is built.
+Designs from the Paraframe board https://paraframe.app/boards/01mb0rxdpf7athjy7e2gag5kyt, which Lorenzo approved on 29 December 2026. They are built.
 
-- `sent.jpg`: Sent as a button in the inbox, next to Done and Spam. `sent-in-sidebar.jpg` has the same list as a page in the sidebar. One of the two gets built.
-- `overview-not-sent.jpg`: a failed email on Overview, with Try again and Edit. Today its row can only be opened.
-- `signatures.jpg`, `signatures-editing.jpg`: several signatures with names, and a default for each address, or none. Today each address has one plain text.
-- `composer-signature.jpg`, `reply-signature.jpg`: choosing the signature of one email. A reply shows it; today it is hidden behind "•••".
-
-The frames start from the board "scritto - new", so small things differ from the app. Build with the app's own parts.
-
-To settle when building: an email that "may have been sent" must not go out twice with one press of Try again, and the text
-editor shows links but has no button to make one.
+- `sent.jpg`: Sent, a button in the inbox next to Done and Spam (`blood/screens/mail/sent.blood`).
+- `overview-not-sent.jpg`: a failed email on Overview, with Try again and Edit (`blood/screens/up_next.blood`). When Scritto can't
+  tell whether an email went out, Try again asks first.
+- `settings-account.jpg`: an account opened in its place, with its name in the sidebar, its addresses and their signatures
+  (`blood/screens/settings/accounts.blood`).
+- `settings-text-signature.jpg`, `settings-html-signature.jpg`: the signatures under the accounts (`blood/screens/settings/signatures.blood`).
+- `composer.jpg`, `composer-menu.jpg`, `reply.jpg`: the signature under an email being written, and the menu that chooses another
+  (`blood/screens/mail/signature.blood`).

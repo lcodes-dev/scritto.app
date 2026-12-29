@@ -16,7 +16,7 @@ enum Errand {
     ReadWorkItem(str), LoadItemPictures { item: core.WorkItem, loaded: Vec<str> }, OpenItemFile { connection_id: str, file: core.WorkItemFile }
     Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
     Complete { todo_id: str, label: str, step_id: str, remembers_step: bool }
-    LoadPictures { message_id: str, html: str }, Unsubscribe(str), DraftReply(str)
+    LoadPictures { message_id: str, html: str }, LoadSignaturePictures(str), Unsubscribe(str), DraftReply(str)
 }
 
 /// What an errand tells the window.
@@ -34,7 +34,7 @@ enum Answer {
     OpenSaved(str)
     /// The item changed. `done` is for one that is finished, as "Merged kiko-shop#234".
     WorkItemChanged { todo_id: str, done: str }, WorkItemProblem { todo_id: str, problem: str }, StepChoice { todo_id: str, choice: core.JiraStepChoice }
-    Pictures { message_id: str, html: str }
+    Pictures { message_id: str, html: str }, SignaturePictures { html: str, with_pictures: str }
     Drafting { conversation_id: str, app_name: str, problem: str }
     OpenPage(str)
     Say(str)
@@ -103,7 +103,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
         .ReadWorkItem(id) => .WorkItemProblem { todo_id: id.clone(), problem }
         .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
         .DraftReply(conversation) => .Drafting { conversation_id: conversation.clone(), app_name: "", problem }
-        .Export(_) | .SyncConnection(_) | .LoadPictures | .LoadItemPictures | .OpenItemFile | .Unsubscribe(_) => .Say(problem)
+        .Export(_) | .SyncConnection(_) | .LoadPictures | .LoadSignaturePictures(_) | .LoadItemPictures | .OpenItemFile | .Unsubscribe(_) => .Say(problem)
     })
 }
 
@@ -163,6 +163,7 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
         // What goes wrong is also kept on the connection.
         .SyncConnection(id) => core.sync_connection(db, id, now)?
         .LoadPictures { message_id, html } => o.answer(.Pictures { message_id: message_id.clone(), html: core.put_remote_pictures_in(html) })
+        .LoadSignaturePictures(html) => o.answer(.SignaturePictures { html: html.clone(), with_pictures: core.signature_with_pictures(html) })
         .Unsubscribe(conversation) => {
             let result = core.unsubscribe(profile, conversation, now)?
             if result.web_page_to_open is .Some(page) { o.answer(.OpenPage(page.clone())) }

@@ -9,15 +9,16 @@ fn account_with_id(s: State, id: Option<str>) -> Option<core.SidebarAccount> {
 
 fn inbox_title(s: State) -> str {
     if s.page == .ArchivedAccount {
-        if account_with_id(s, s.archived_account) is .Some(account) && !account.is_archived { return "All mail · ${account.email_address}" }
+        if account_with_id(s, s.archived_account) is .Some(account) && !account.is_archived { return "All mail · ${account.name}" }
     } else if s.page == .Inbox && s.filters.bundle is .None {
-        if account_with_id(s, s.filters.account_id) is .Some(account) { return account.email_address.clone() }
+        if account_with_id(s, s.filters.account_id) is .Some(account) { return if s.filters.shows_sent { "Sent · ${account.name}" } else { account.name.clone() } }
     }
     s.inbox.title.clone()
 }
 
-/// "37 · 12 unread" next to the title.
+/// "37 · 12 unread" next to the title, or "1 not sent".
 fn inbox_counts(s: State) -> str {
+    if s.filters.shows_sent { return if s.inbox.not_sent_count is .Some(count) { "$count not sent" } else { "" } }
     if s.page != .Inbox || s.inbox.conversation_count == 0 { return "" }
     if s.inbox.unread_conversation_count == 0 { return "${s.inbox.conversation_count}" }
     "${s.inbox.conversation_count} · ${s.inbox.unread_conversation_count} unread"
@@ -167,12 +168,15 @@ fn mail_by_day(mut v: ui.View<Msg>, s: State) {
         labelled_card(mut v, s.look, FrameTitle { title: label.clone() }, "day $label", LIST_RADIUS) { mut v =>
             for i in first..end {
                 if i > first { row_line(mut v, s.look.colors, "line$i") }
-                mail_row(mut v, s, rows[i])
+                if rows[i].sent is .Some(sent) { sent_row(mut v, s, rows[i], sent) } else { mail_row(mut v, s, rows[i]) }
             }
         }
         first = end
     }
 }
+
+/// Whether each row of the list says which account it is of.
+fn State.shows_accounts(s: State) -> bool { s.filters.account_id is .None && s.sidebar.accounts.len() > 1 }
 
 /// Unread mail has a dot and dark bold text; read mail is quieter.
 fn mail_row(mut v: ui.View<Msg>, s: State, row: core.InboxRow) {
@@ -180,7 +184,7 @@ fn mail_row(mut v: ui.View<Msg>, s: State, row: core.InboxRow) {
     let c = look.colors
     // The hover color replaces the card's, as in the Go app, so the page is what it is laid on.
     let style = v.style(row_style(c.background, c.hover, 0.0))
-    let shows_account = s.filters.account_id is .None && s.sidebar.accounts.len() > 1
+    let shows_account = s.shows_accounts()
     let room = column_width(mut v) - 2.0 - 24.0 - 56.0 - if shows_account { 12.0 } else { 0.0 }
     v.stack(row.conversation_id, ui.Box { style }) { mut v =>
         v.row("mail", ui.Box { align: .Center, gap: 10.0, pad: ui.Insets { left: 8.0, right: 16.0, top: 7.0, bottom: 7.0 } }) { mut v =>
@@ -245,6 +249,8 @@ fn nothing_here(mut v: ui.View<Msg>, s: State) {
         empty_state(mut v, look, "later", "Nothing put off for later", "Put an email off with Later and it comes back to the inbox when you said.")
     } else if s.filter.is_on() {
         empty_state(mut v, look, "filter", "Nothing matches", "Remove a filter to widen the search.")
+    } else if s.filters.shows_sent {
+        empty_state(mut v, look, "send", "Nothing sent yet", "The emails you send show up here.")
     } else if s.filters.shows_spam {
         empty_state(mut v, look, "spam", "No spam", "Mail Scritto or your provider thinks is spam lands here for 30 days.")
     } else if s.filters.bundle is .Some(_) {
@@ -256,7 +262,7 @@ fn nothing_here(mut v: ui.View<Msg>, s: State) {
 
 fn below_the_mail(mut v: ui.View<Msg>, s: State) {
     let is_all = s.inbox.first_row_number + s.inbox.rows.len().to_i64() >= s.inbox.conversation_count
-    if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_done || is_searching(s.filters) || !is_all { return }
+    if s.page != .Inbox || s.filters.shows_spam || s.filters.shows_sent || s.filters.shows_done || is_searching(s.filters) || !is_all { return }
     v.row("done mail", ui.Box { gap: 12.0, justify: .Center, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 24.0, bottom: 0.0 } }) { mut v =>
         words(mut v, "text", "Done mail is hidden.", Ink { size: 13.0, color: s.look.colors.muted_foreground })
         button(mut v, s.look, "show", "Show done", ButtonParts { icon: "done", name: "Show done mail too" }, .ToggleDone)

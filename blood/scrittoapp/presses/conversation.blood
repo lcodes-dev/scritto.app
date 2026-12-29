@@ -40,7 +40,6 @@ fn Desk.hear_conversation(mut d: Desk, what: screens.ConversationMsg, screen: co
         .DeleteEvent(event) => { let _ = d.perform(.DeleteEvent(event.clone()), mut s)? }
         .Reply { message_id, to_everyone } => d.write(.Reply { message: message_id.clone(), to_everyone }, mut s)?
         .Forward(message_id) => d.write(.Forward(message_id.clone()), mut s)?
-        .TryAgain(draft) => { let _ = d.perform(.SendDraft(draft.clone()), mut s)? }
         .EditDraft(draft) => d.open_draft(draft, mut s)?
         .PutInBundle(bundle) => { let _ = d.perform(.PutSenderInBundle { sender_address: shown.sender_address.clone(), bundle: bundle.clone() }, mut s)? }
         .KeepInInbox => { let _ = d.perform(.AllowSender(shown.sender_address.clone()), mut s)? }

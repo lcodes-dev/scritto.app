@@ -1,0 +1,124 @@
+/// The signature under an email being written: as people get it, and the button that chooses another.
+namespace screens
+
+/// A signature that is laid out in the window.
+struct ShownSignature { html: str, shown: emailview.Shown }
+
+/// The signature that goes under the email, or none.
+fn Writing.signature(w: Writing) -> Option<core.Signature> { signature_with_id(w.draft.signatures, w.draft.signature_id) }
+
+fn signature_with_id(signatures: [core.Signature], id: str) -> Option<core.Signature> {
+    for signature in signatures { if signature.id == id { return .Some(signature.clone()) } }
+    .None
+}
+
+fn signature_name(signature: Option<core.Signature>) -> str { if signature is .Some(chosen) { chosen.name.clone() } else { "No signature" } }
+
+/// The HTML of the signature that goes under the email, or "".
+pub fn Writing.signature_html(w: Writing) -> str { if w.signature() is .Some(signature) { signature.html } else { "" } }
+
+/// The signature an address's emails start with, or "".
+fn default_signature(choices: [core.SenderChoice], sender: str) -> str {
+    for choice in choices { if choice.sender_address_id == sender { return choice.signature_id.clone() } }
+    ""
+}
+
+/// Sends the email from another address, whose signature takes the place of the last one's. A signature that the person chose
+/// stays.
+fn Writing.choose_sender(mut w: Writing, sender: str) {
+    if w.draft.signature_id == default_signature(w.draft.sender_choices, w.draft.sender_address_id) {
+        w.draft.signature_id = default_signature(w.draft.sender_choices, sender)
+    }
+    w.draft.sender_address_id = sender.clone()
+}
+
+/// The HTML of the signature that shows now, under an email or as the preview in Settings, or "".
+fn State.signature_html(s: State) -> str {
+    if s.page == .Composer || s.is_replying { return s.writing.signature_html() }
+    if s.page == .Settings && s.settings.open_signature is .Some(form) && form.is_html { form.written().html } else { "" }
+}
+
+/// The HTML of the signature that shows, when its pictures from the web are still missing. Not while the person is typing.
+pub fn State.signature_without_pictures(s: State) -> Option<str> {
+    if !s.edits.waiting.is_empty() { return .None }
+    let html = s.signature_html()
+    if !core.has_remote_images(html) || s.signature_pictures is .Some((known, _)) && known == html { .None } else { .Some(html) }
+}
+
+/// Shows the signature `html` with its pictures from the web, as `with_pictures` has them.
+pub fn State.show_signature_pictures(mut s: State, html: str, with_pictures: str) { s.signature_pictures = .Some((html.clone(), with_pictures.clone())) }
+
+/// Lays out the signature that shows now. Returns whether something looks different.
+fn State.settle_signature(mut s: State, width: f32, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let html = s.signature_html()
+    if s.signature_pictures is .Some((known, with_pictures)) && known == html { html = with_pictures.clone() }
+    let had = false
+    if move std.mem.take(mut s.signature) is .Some(old) {
+        if old.html == html {
+            let is_wider = old.shown.page.width != width
+            old.shown.resize(width, mut sh)
+            s.signature = .Some(move old)
+            return is_wider
+        }
+        old.shown.close(mut sh)
+        had = true
+    }
+    if html.trim() == "" { return had }
+    let shown = emailview.Shown.open(emailpage.make_safe_to_show(html), [], width, false, email_faces(), email_theme(s.look.colors), mut sh)
+    s.signature = .Some(ShownSignature { html, shown: move shown })
+    true
+}
+
+fn drawn_signature(mut v: ui.View<Msg>, c: Palette, signature: ShownSignature) {
+    emailview.draw(mut v, "signature", signature.shown, emailview.Colors { selection: tint(c.card, c.selection), line: ui.Color.srgb(128, 128, 128, 0.6) }) { mut _v => }
+}
+
+/// How far the outline of a signature is from it.
+const OUTLINE_ROOM: f32 = 6.0
+
+/// The signature between the text and the quote. It is one piece: a press opens the menu with the others, and the × leaves it out.
+fn signature_below(mut v: ui.View<Msg>, s: State) {
+    let .Some(signature) = s.signature else { return }
+    let c = s.look.colors
+    let page = signature.shown.page
+    gap(mut v, "above signature", 8.0)
+    let is_over = v.hover_within(v.scope_id().child("signature place"))
+    v.stack("signature place", ui.Box { w: .Fixed { pt: page.width }, h: .Fixed { pt: page.height } }) { mut v =>
+        if is_over {
+            let at = ui.Rect.new(-OUTLINE_ROOM, -OUTLINE_ROOM, page.width + 2.0 * OUTLINE_ROOM, page.height + 2.0 * OUTLINE_ROOM)
+            let _ = v.paint_rect(ui.PaintRect { at, fill: ui.Color.clear(), radius: c.corner(RADIUS), border_w: 1.0, border_color: c.border })
+        }
+        drawn_signature(mut v, c, signature)
+        if is_over { v.row("remove", ui.Box { justify: .End }) { mut v => close_button(mut v, s.look, "Leave the signature out", 12.0, c.muted_foreground, .Write(.ChooseSignature(""))) } }
+    }
+    v.on_click(.OpenMenu(.Signature))
+    v.describe_click_label("Choose a signature")
+    gap(mut v, "under signature", 8.0)
+}
+
+/// Chooses the signature. Its menu opens above it, to the left. Someone without signatures doesn't see it.
+fn signature_menu(mut v: ui.View<Msg>, s: State) {
+    let w = s.writing
+    if w.draft.signatures.is_empty() { return }
+    let label = signature_name(w.signature())
+    let is_open = s.menu == .Signature
+    v.stack("signature", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
+        button(mut v, s.look, "button", label, ButtonParts { icon: "signature", look: .Quiet, name: "Signature: $label", is_open }, .OpenMenu(.Signature))
+        if is_open {
+            let across = v.measure_text(label, ui.Font.sized(13.0, MEDIUM)) + 42.0
+            menu(mut v, s.look, "signatures", MenuPlace { width: 200.0, down: 4.0, across, is_above: true, is_to_left: true }) { mut v =>
+                signature_rows(mut v, s.look, w.draft.signatures, w.draft.signature_id) { id => .Write(.ChooseSignature(id.clone())) }
+                menu_divider(mut v, s.look, "line")
+                menu_row(mut v, s.look, "Edit signatures…", "", .EditSignatures, "", .Some(false))
+            }
+        }
+    }
+}
+
+/// The rows of a menu that chooses a signature, or none.
+fn signature_rows(mut v: ui.View<Msg>, look: Look, signatures: [core.Signature], chosen: str, choose: str -> Msg) {
+    for signature in signatures {
+        v.col(signature.id, ui.Box {}) { mut v => menu_row(mut v, look, signature.name, "", choose(signature.id), "", .Some(signature.id == chosen)) }
+    }
+    menu_row(mut v, look, "No signature", "", choose(""), "", .Some(signature_with_id(signatures, chosen) is .None))
+}

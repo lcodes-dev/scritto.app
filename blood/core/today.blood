@@ -33,7 +33,14 @@ pub struct SignedOutConnection { pub connection_id: str, pub service: str, pub n
 
 @derive(std.Json, std.Default)
 @std.Json(rename_all: "camelCase")
-pub struct NotSentEmail { pub draft_id: str, pub subject: str, pub send_problem: str }
+pub struct NotSentEmail {
+    pub draft_id: str
+    pub subject: str
+    pub send_problem: str
+    /// "Marco Bassi, anna@example.com".
+    @std.Json(omit_empty: true) pub recipients: str = ""
+    @std.Json(omit_empty: true) pub time_label: str = ""
+}
 
 /// An imported item overdue longer than this stays in To-do, out of Today; tasks forgotten in another app for years
 /// shouldn't fill it.
@@ -126,9 +133,12 @@ fn read_signed_out_connections(db: native.Database) -> Vec<SignedOutConnection> 
 }
 
 /// Emails that couldn't be sent.
-fn read_not_sent_emails(db: native.Database) -> Vec<NotSentEmail> needs { native.Sqlite } fails { native.SqlError } {
-    db.all("SELECT id, subject, send_problem FROM drafts WHERE send_problem != '' ORDER BY updated_at DESC", []) { row =>
-        NotSentEmail { draft_id: row.text(0), subject: if row.text(1) == "" { "(no subject)" } else { row.text(1) }, send_problem: row.text(2) }
+fn read_not_sent_emails(db: native.Database, now: Now) -> Vec<NotSentEmail> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("SELECT id, subject, send_problem, to_addresses, updated_at FROM drafts WHERE send_problem != '' ORDER BY updated_at DESC", []) { row =>
+        NotSentEmail {
+            draft_id: row.text(0), subject: if row.text(1) == "" { "(no subject)" } else { row.text(1) }, send_problem: row.text(2)
+            recipients: recipient_names(row.text(3)), time_label: now.short_time_label(row.int(4))
+        }
     }?
 }
 
@@ -185,7 +195,7 @@ pub fn read_today_screen(db: native.Database, now: Now) -> TodayScreen needs { n
         greeting: read_greeting(db, now)?
         date_title: now.long_date_label()
         summary: ""
-        not_sent: read_not_sent_emails(db)?
+        not_sent: read_not_sent_emails(db, now)?
         signed_out: read_signed_out_connections(db)?
         needs_you: read_mail_that_needs_you(db, [s.conversation_id.clone() for s in new_senders], now)?
         no_reply_yet: read_no_reply_yet(db, now.unix, now)?

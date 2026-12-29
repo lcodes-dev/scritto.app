@@ -16,6 +16,9 @@ pub struct DraftScreen {
     pub draft_id: str
     pub sender_address_id: str
     pub sender_choices: Vec<SenderChoice>
+    /// The signature that goes under the text, or "", and those to choose from.
+    @std.Json(default: true) pub signature_id: str
+    @std.Json(default: true) pub signatures: Vec<Signature>
     /// "Anna Ferri <anna@example.com>, marco@example.net".
     pub to: str
     pub cc: str
@@ -24,7 +27,7 @@ pub struct DraftScreen {
     pub body: str
     /// The styled version of the body, or "" for plain text.
     pub body_html: str
-    /// A reply's signature and quote, at the end of its body after a line break; "" for other emails.
+    /// The email it answers or forwards, at the end of its body after a line break; "" for other emails.
     pub below: str
     /// The conversation of the email it answers, or "".
     pub replying_to_conversation_id: str
@@ -53,11 +56,13 @@ pub struct DraftChanges {
     pub bcc: str = ""
     pub subject: str = ""
     pub body: str = ""
+    pub below: str = ""
+    pub signature_id: str = ""
     pub follow_up_after_days: i64 = 0
 }
 
 /// Starts a draft and returns its id. Replies and forwards are sent from the address the original was sent to, and quote it
-/// below the signature.
+/// below the text.
 pub fn start_draft(db: native.Database, vault: str, new_draft: NewDraft, now: Now) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
     match new_draft {
         .Blank => insert_draft(db, FirstDraft { sender: first_account_address(db)? })?
@@ -120,31 +125,26 @@ struct FirstDraft {
     to: str = ""
     cc: str = ""
     subject: str = ""
-    /// What the person writes, above the signature.
     text: str = ""
-    /// The replied or forwarded message, under the signature.
+    /// The replied or forwarded message, under the text.
     quote: str = ""
     replying_to: Option<str> = .None
 }
 
-priv fn insert_draft(db: native.Database, draft: FirstDraft) -> str needs { native.Sqlite, Ids } fails { native.SqlError, Problem } {
+priv fn insert_draft(db: native.Database, draft: FirstDraft) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
     let id = Ids.next()
-    let signature = read_sender_address(db, draft.sender)?.signature
-    db.run("INSERT INTO drafts (id, sender_address_id, to_addresses, cc_addresses, subject, body, replying_to_message_id, below, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, unixepoch())", [
+    let below = if draft.quote == "" { "" } else { "\n${draft.quote}" }
+    db.run("INSERT INTO drafts (id, sender_address_id, to_addresses, cc_addresses, subject, body, replying_to_message_id, below, signature_id, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, (SELECT signature_id FROM sender_addresses WHERE id = ?2), unixepoch())", [
         .Text(id.clone()), .Text(draft.sender.clone()), .Text(draft.to.clone()), .Text(draft.cc.clone()), .Text(draft.subject.clone())
-        .Text("${draft.text}\n${below_the_text(signature, draft.quote)}"), native.Value.from_text(draft.replying_to)
-        .Text(if draft.replying_to is .Some(_) { below_the_text(signature, draft.quote) } else { "" })
+        .Text(if below == "" { draft.text.clone() } else { "${draft.text}\n$below" }), native.Value.from_text(draft.replying_to), .Text(below)
     ])?
     id
 }
 
-/// An empty line, the signature and the quoted message.
-priv fn below_the_text(signature: str, quote: str) -> str { if signature == "" { "\n$quote" } else { "\n$signature\n\n$quote" } }
-
 pub fn read_draft_screen(db: native.Database, id: str) -> Option<DraftScreen> needs { native.Sqlite } fails { native.SqlError } {
     let draft = db.first("SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body, follow_up_after_days, send_problem, body_html,
-             coalesce((SELECT conversation_id FROM messages WHERE messages.id = replying_to_message_id), ''), below
+             coalesce((SELECT conversation_id FROM messages WHERE messages.id = replying_to_message_id), ''), below, signature_id
          FROM drafts WHERE id = ?1", [.Text(id.clone())])?
     let .Some(row) = draft else { return .None }
     let attachments: Vec<DraftAttachment> = []
@@ -154,27 +154,16 @@ pub fn read_draft_screen(db: native.Database, id: str) -> Option<DraftScreen> ne
     .Some(DraftScreen {
         draft_id: id.clone(), sender_address_id: row.text(0), sender_choices: sender_choices(db)?, to: row.text(1), cc: row.text(2), bcc: row.text(3)
         subject: row.text(4), body: row.text(5), follow_up_after_days: row.int(6), send_problem: row.text(7), body_html: row.text(8)
-        replying_to_conversation_id: row.text(9), below: row.text(10), attachments
+        replying_to_conversation_id: row.text(9), below: row.text(10), signature_id: row.text(11), signatures: read_signatures(db)?, attachments
     })
 }
 
-/// Saves what was typed. Choosing another sender address swaps the signature.
-pub fn save_draft(db: native.Database, id: str, changes: DraftChanges) needs { native.Sqlite } fails { native.SqlError, Problem } {
-    let sender_before = db.text("SELECT sender_address_id FROM drafts WHERE id = ?1", [.Text(id.clone())])?
-    let body = changes.body.clone()
-    if sender_before != changes.sender_address_id {
-        let before = read_sender_address(db, sender_before)?.signature
-        let after = read_sender_address(db, changes.sender_address_id)?.signature
-        if before != "" {
-            let parts = std.text.split_once(body, before) ?? std.text.Pair { before: body.clone(), after: "" }
-            body = if body.contains(before) { "${parts.before}$after${parts.after}" } else { body }
-            db.run("UPDATE drafts SET below = replace(below, ?2, ?3) WHERE id = ?1", [.Text(id.clone()), .Text(before), .Text(after)])?
-        }
-    }
+/// Saves what was typed. A signature that was deleted in the meantime is left out.
+pub fn save_draft(db: native.Database, id: str, changes: DraftChanges) needs { native.Sqlite } fails { native.SqlError } {
     db.run("UPDATE drafts SET sender_address_id = ?2, to_addresses = ?3, cc_addresses = ?4, bcc_addresses = ?5, subject = ?6, body = ?7,
-             follow_up_after_days = ?8, updated_at = unixepoch() WHERE id = ?1", [
+             follow_up_after_days = ?8, below = ?9, signature_id = (SELECT id FROM signatures WHERE id = ?10), updated_at = unixepoch() WHERE id = ?1", [
         .Text(id.clone()), .Text(changes.sender_address_id.clone()), .Text(changes.to.clone()), .Text(changes.cc.clone()), .Text(changes.bcc.clone())
-        .Text(changes.subject.clone()), .Text(body), .Int(changes.follow_up_after_days)
+        .Text(changes.subject.clone()), .Text(changes.body.clone()), .Int(changes.follow_up_after_days), .Text(changes.below.clone()), .Text(changes.signature_id.clone())
     ])?
 }
 
@@ -209,8 +198,8 @@ priv fn with_addresses(people: [mailmessage.Address]) -> Vec<mailmessage.Address
 
 /// Every address the person can send from, each account's own first, such as "Lorenzo <lorenzo@example.com>".
 fn sender_choices(db: native.Database) -> Vec<SenderChoice> needs { native.Sqlite } fails { native.SqlError } {
-    db.all("SELECT id, CASE WHEN display_name = '' THEN email_address ELSE display_name || ' <' || email_address || '>' END FROM sender_addresses
-         ORDER BY (SELECT created_at FROM accounts WHERE accounts.id = account_id), id != account_id, email_address", [], { row => SenderChoice { sender_address_id: row.text(0), label: row.text(1) } })?
+    db.all("SELECT id, CASE WHEN display_name = '' THEN email_address ELSE display_name || ' <' || email_address || '>' END, signature_id FROM sender_addresses
+         ORDER BY (SELECT created_at FROM accounts WHERE accounts.id = account_id), id != account_id, email_address", [], { row => SenderChoice { sender_address_id: row.text(0), label: row.text(1), signature_id: row.text(2) } })?
 }
 
 @derive(std.Json, std.Default)
@@ -219,6 +208,8 @@ pub struct SenderChoice {
     pub sender_address_id: str
     /// "Lorenzo <lorenzo@example.com>".
     pub label: str
+    /// The signature its emails start with, or "".
+    @std.Json(default: true) pub signature_id: str
 }
 
 /// Who a quick reply to a message goes out from, before there is a draft.
@@ -228,15 +219,16 @@ pub struct ReplySenders {
     /// The address the message was sent to.
     pub sender_address_id: str
     pub sender_choices: Vec<SenderChoice>
-    /// The signature and quote a reply would have below its text.
+    @std.Json(default: true) pub signatures: Vec<Signature>
+    /// The quote a reply would have below its text.
     pub below: str
 }
 
-pub fn read_reply_senders(db: native.Database, vault: str, message: str, now: Now) -> ReplySenders needs { MailStore } fails { native.SqlError, Problem } {
+pub fn read_reply_senders(db: native.Database, vault: str, message: str, now: Now) -> ReplySenders needs { MailStore } fails { native.SqlError } {
     let sender = sender_address_the_original_went_to(db, message)?
     // Shown before the reply is started, so an email that can't be read quotes nothing.
     let quote = try { quoted_reply(read_saved_message(db, vault, message)?, now) } catch { _ => "" }
-    ReplySenders { below: below_the_text(read_sender_address(db, sender)?.signature, quote), sender_address_id: sender, sender_choices: sender_choices(db)? }
+    ReplySenders { below: "\n$quote", sender_address_id: sender, sender_choices: sender_choices(db)?, signatures: read_signatures(db)? }
 }
 
 /// "240 KB".

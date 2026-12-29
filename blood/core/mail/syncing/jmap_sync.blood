@@ -204,7 +204,12 @@ fn send_over_jmap(client: JmapClient, sent: EmailToSend, raw: [u8]) needs { http
         ("rcptTo", json_of_list([json_object([("email", recipient.clone())]) for recipient in sent.email.envelope_recipients()]))
     ])
     let submission = json_fields([("identityId", .Str { value: identity }), ("emailId", .Str { value: id.clone() }), ("envelope", envelope)])
-    let refusal = json_at(client.call("EmailSubmission/set", [("create", json_fields([("send", submission)]))])?, "notCreated.send")
+    let answer = client.call("EmailSubmission/set", [("create", json_fields([("send", submission)]))]) catch {
+        // The request may have arrived all the same.
+        ServerTrouble { .. } => fail Problem { text: MAY_HAVE_BEEN_SENT }
+        Problem { text } => fail Problem { text }
+    }
+    let refusal = json_at(answer, "notCreated.send")
     if refusal.is_null() { return }
     let _ = client.call("Email/set", [("destroy", json_of_texts([id]))])?
     let description = json_text(refusal, "description")

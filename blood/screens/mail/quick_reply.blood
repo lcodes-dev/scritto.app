@@ -13,6 +13,7 @@ fn Conversation.new_reply(open: Conversation, c: Palette) -> Writing {
     let from = open.data.reply_senders
     let w = Writing.new(c, core.DraftScreen {
         sender_address_id: from.sender_address_id.clone(), sender_choices: from.sender_choices.clone(), below: from.below.clone()
+        signature_id: default_signature(from.sender_choices, from.sender_address_id), signatures: from.signatures.clone()
         replying_to_conversation_id: open.data.screen.conversation_id.clone(), ..core.DraftScreen.default()
     }, REPLY_TEXT_HEIGHT)
     w.text.placeholder = if open.data.screen.suggested_reply is .Some(suggested) { suggested.text.clone() } else { reply_hint(open.data.screen) }
@@ -84,11 +85,14 @@ fn open_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pa
         icon_button(mut v, look, "Open in a window", "popOut", c.card, false, .Write(.OpenInWindow))
     }
     line(mut v, "line under from", c.border)
-    v.row("buttons", ui.Box { pad: ui.Insets.xy(8.0, 4.0) }) { mut v => email_buttons(mut v, look, Written { text: w.text, id: text, under: c.card, is_note: false }) }
+    v.row("buttons", ui.Box { pad: ui.Insets.xy(8.0, 4.0) }) { mut v => email_buttons(mut v, look, Written { text: w.text, id: text, under: c.card, place: .Email }) }
     line(mut v, "line under buttons", c.border)
     gap(mut v, "above text", 8.0)
     v.row("text row", ui.Box { pad: ui.Insets.xy(REPLY_SIDE, 0.0) }) { mut v => w.text.draw(mut v, "text", pane, { act => .InEmail(.Act(act.clone())) }) }
-    v.row("quote", ui.Box { pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v => quoted_below(mut v, look, w) }
+    v.col("quote", ui.Box { pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v =>
+        signature_below(mut v, s)
+        quoted_below(mut v, look, w)
+    }
     drop_strip(mut v, s, ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 4.0, bottom: 0.0 })
     if screen.suggested_reply is .Some(suggested) && w.text.editor.is_empty() {
         v.row("suggestion", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v =>
@@ -99,6 +103,7 @@ fn open_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pa
     }
     v.row("foot", ui.Box { gap: 8.0, align: .End, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 4.0, bottom: 8.0 } }) { mut v =>
         v.col("files", ui.Box {}) { mut v => attached_files(mut v, look, w.draft.attachments, column_width(mut v) - 260.0) }
+        signature_menu(mut v, s)
         reminder_menu(mut v, s, true)
         button(mut v, look, "send", "Send", ButtonParts { look: .Confirm }, .Write(.Send))
     }

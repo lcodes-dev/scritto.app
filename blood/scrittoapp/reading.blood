@@ -12,6 +12,7 @@ fn Desk.read(mut d: Desk, mut s: screens.State) needs { Reading } fails { native
     let db = d.reader
     s.today_date = now.today()
     s.sidebar = core.read_sidebar_screen(db, now)?
+    d.signatures = core.read_signatures(db)?
     match s.page {
         .Today | .NewSenders => {
             s.today = core.read_today_screen(db, now)?
@@ -63,16 +64,10 @@ fn Desk.read_settings(d: Desk, mut s: screens.State) needs { Reading } fails { n
         .Connections | .Settings => {
             s.settings.connections = core.read_connections_screen(db, now)?
             s.settings.ai_apps = core.read_claude_code_and_codex_screen(db, now)?
+            s.settings.show_accounts(core.read_accounts_sender_addresses(db)?, d.signatures)
         }
         .ClaudeCodeAndCodex => s.settings.ai_apps = core.read_claude_code_and_codex_screen(db, now)?
         .Rules => s.settings.rules = core.read_rule_rows(db)?
-        .SenderAddresses => {
-            let accounts = core.read_accounts_sender_addresses(db)?
-            if accounts != s.settings.sender_accounts {
-                s.settings.sender_accounts = accounts
-                s.settings.open_addresses(s.look.colors)
-            }
-        }
         _ => {}
     }
     s.settings.screen = core.read_settings_screen(db)?

@@ -6,7 +6,7 @@ namespace core
 priv const DEMO_MESSAGES: u64 = 2000
 
 priv const ACCOUNTS: [(str, str, str, str); 2] = [
-    ("demo-personal", "lorenzo@example.com", "Personal", "#E5484D"), ("demo-work", "hello@studio.example", "Studio", "#2F6BFF")
+    ("demo-personal", "lorenzo@example.com", "lorenzo@example.com", "#E5484D"), ("demo-work", "hello@studio.example", "Studio", "#2F6BFF")
 ]
 
 priv const PEOPLE: [(str, str); 12] = [
@@ -62,12 +62,17 @@ fn add_demo_mailbox(db: native.Database, vault: str, count: u64, now: Now) needs
     t.commit()?
 }
 
-priv fn add_demo_accounts(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
+priv fn add_demo_accounts(db: native.Database) needs { native.Sqlite, Ids } fails { native.SqlError } {
     for (id, address, name, colour) in ACCOUNTS {
         db.run("INSERT INTO accounts (id, email_address, display_name, provider, color, created_at) VALUES (?1, ?2, ?3, 'demo', ?4, unixepoch())"
             [.Text(id.clone()), .Text(address.clone()), .Text(name.clone()), .Text(colour.clone())])?
         add_own_sender_address(db, id)?
-        db.run("UPDATE sender_addresses SET display_name = 'Lorenzo', signature = 'Lorenzo' WHERE id = ?1", [.Text(id.clone())])?
+    }
+    let short = Signature { id: add_signature(db, "Short")?, name: "Short", html: "<p>Lorenzo</p>", ..Signature.default() }
+    let studio = Signature { id: add_signature(db, "Studio")?, name: "Studio", is_html: true, html: STUDIO_SIGNATURE, ..Signature.default() }
+    for signature in [short.clone(), studio.clone()] { save_signature(db, signature)? }
+    for (account, signature) in [("demo-personal", short.id), ("demo-work", studio.id)] {
+        save_sender_address(db, SenderAddress { id: account.clone(), email_address: "", display_name: "Lorenzo", signature_id: signature.clone() })?
     }
     // The person let the others in already.
     for (name, address) in PEOPLE { if name != "Elena Costa" && name != "Luca Bianchi" { decide_about_sender(db, address, "allowed")? } }
@@ -398,3 +403,11 @@ priv const NEWSLETTER_HTML: str = r##"<html><head><style>
 </tr></table></td></tr>
 <tr><td style="font-size:12px;color:#6e6e73">You get this because you subscribed. <a href="https://weeklydesk.example/unsubscribe">Unsubscribe</a></td></tr>
 </table></td></tr></table></body></html>"##
+
+priv const STUDIO_SIGNATURE: str = r##"<table cellpadding="10" style="font:14px/20px Arial,sans-serif"><tr>
+  <td><img src="data:image/png;base64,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" width="44"></td>
+  <td style="border-left:1px solid #d3d3d3; padding:0 14px">
+    <b>Lorenzo</b><br>Studio Example<br>
+    <a href="https://studio.example">studio.example</a> · +39 02 5550 0134
+  </td>
+</tr></table>"##

@@ -9,9 +9,12 @@ pub enum Edited {
     /// `document` is the editor's, as JSON.
     Note { id: str, document: str }
     Draft { id: str, changes: core.DraftChanges, html: str }
+    /// An account's name and the addresses it sends from.
+    Account { id: str, name: str, addresses: Vec<core.SenderAddress> }
+    Signature(core.Signature)
 }
 
-pub fn Edited.id(e: Edited) -> str { match e { .Todo { id, .. } | .Event { id, .. } | .Note { id, .. } | .Draft { id, .. } => id.clone() } }
+pub fn Edited.id(e: Edited) -> str { match e { .Todo { id, .. } | .Event { id, .. } | .Note { id, .. } | .Draft { id, .. } | .Account { id, .. } => id.clone(), .Signature(signature) => signature.id.clone() } }
 
 /// What is open to write in. An email without a draft isn't kept yet, and a repeating event can't be changed here.
 pub fn State.edited(s: State) -> Vec<Edited> {
@@ -20,6 +23,8 @@ pub fn State.edited(s: State) -> Vec<Edited> {
     if s.calendar.open is .Some(open) && open.detail.can_be_changed { all.push(.Event { id: open.detail.event_id.clone(), changes: open.changes() }) }
     if s.open_note.detail.note_id != "" { all.push(.Note { id: s.open_note.detail.note_id.clone(), document: richtext.note_of(s.open_note.text.editor.paragraphs) }) }
     if s.writing.draft.draft_id != "" { all.push(.Draft { id: s.writing.draft.draft_id.clone(), changes: s.writing.changes(), html: s.writing.html() }) }
+    if s.settings.open_account is .Some(form) { all.push(.Account { id: form.account_id.clone(), name: form.name.value.clone(), addresses: form.written() }) }
+    if s.settings.open_signature is .Some(form) { all.push(.Signature(form.written())) }
     all
 }
 

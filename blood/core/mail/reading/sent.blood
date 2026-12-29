@@ -1,0 +1,99 @@
+/// The Sent list: one row for each email the person sent, and those that couldn't be sent.
+namespace core
+
+/// What the Sent list says about an email.
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct SentState {
+    pub message_id: str
+    /// Of an email that couldn't be sent, which has no message.
+    pub draft_id: str
+    /// Why it couldn't be sent.
+    pub send_problem: str
+    pub is_replied: bool
+    /// "No reply yet · Reminder on Monday", or "" once someone replied.
+    pub waiting: str
+}
+
+/// `filters.search_text` and the tags look at each email, not at its conversation.
+priv fn read_sent_screen(db: native.Database, filters: InboxFilters, row_count: i64, now: Now) -> InboxScreen needs { native.Sqlite } fails { native.SqlError } {
+    let query = InboxQuery { conditions: ["sent.mailbox = 'sent'"], values: [], title: "Sent", order: "", is_whole_inbox: false }
+    if filters.account_id is .Some(account) { query.add("sent.account_id = ?", [.Text(account.clone())]) } else { query.add("accounts.archived_at IS NULL", []) }
+    if full_text_search(filters.search_text) is .Some(words) { query.add("sent.id IN (SELECT message_id FROM message_search WHERE message_search MATCH ?)", [.Text(words)]) }
+    for tag in filters.tags { tag.narrow_sent(mut query, now) }
+    let where = std.text.join(query.conditions, " AND ")
+    let rows = db.all("SELECT sent.id, sent.conversation_id, sent.recipients, sent.subject, sent.preview, sent.received_at, sent.has_attachments, accounts.color,
+                NOT $NOBODY_REPLIED, coalesce((SELECT due_at FROM follow_ups WHERE message_id = sent.id), 0)
+             FROM messages AS sent JOIN accounts ON accounts.id = sent.account_id
+             WHERE $where ORDER BY sent.received_at DESC LIMIT $row_count", query.values) { row =>
+        let is_replied = row.bool(8)
+        let state = SentState { message_id: row.text(0), is_replied, waiting: if is_replied { "" } else { now.waiting_label(row.int(9)) }, ..SentState.default() }
+        (row.int(5), sent_row(row, now, move state))
+    }?
+    let not_sent = if filters.tags.is_empty() { read_failed_rows(db, filters, now)? } else { [] }
+    let screen = InboxScreen {
+        title: query.title.clone()
+        conversation_count: db.rows("SELECT count(*) FROM messages AS sent JOIN accounts ON accounts.id = sent.account_id WHERE $where", query.values)?[0].int(0) + not_sent.len().to_i64()
+        not_sent_count: if not_sent.is_empty() { .None } else { .Some(not_sent.len().to_i64()) }
+        ..InboxScreen.default()
+    }
+    rows.append_move(not_sent)
+    rows.sort_by { a, b => b.0.cmp(a.0) }
+    rows.truncate(row_count.to_u64())
+    screen.rows = [row.clone() for (_, row) in rows]
+    screen
+}
+
+/// The emails that couldn't be sent, with when that was.
+priv fn read_failed_rows(db: native.Database, filters: InboxFilters, now: Now) -> Vec<(i64, InboxRow)> needs { native.Sqlite } fails { native.SqlError } {
+    let words = "%${mailmessage.trimmed(filters.search_text)}%"
+    db.all("SELECT drafts.id, coalesce(messages.conversation_id, ''), drafts.to_addresses, drafts.subject, drafts.body, drafts.updated_at,
+                EXISTS (SELECT 1 FROM draft_attachments WHERE draft_id = drafts.id), accounts.color, drafts.send_problem
+             FROM drafts JOIN sender_addresses ON sender_addresses.id = drafts.sender_address_id JOIN accounts ON accounts.id = sender_addresses.account_id
+             LEFT JOIN messages ON messages.id = drafts.replying_to_message_id
+             WHERE drafts.send_problem != '' AND (?1 IS NULL OR accounts.id = ?1) AND (drafts.to_addresses LIKE ?2 OR drafts.subject LIKE ?2 OR drafts.body LIKE ?2)"
+        [native.Value.from_text(filters.account_id), .Text(words)]) { row =>
+        (row.int(5), sent_row(row, now, SentState { draft_id: row.text(0), send_problem: row.text(8), ..SentState.default() }))
+    }?
+}
+
+/// The columns that sent emails and failed ones have in the same places.
+priv fn sent_row(row: native.Row, now: Now, move state: SentState) -> InboxRow {
+    let preview = first_characters(std.text.join(mailmessage.words(row.text(4)), " "), 160)
+    InboxRow {
+        conversation_id: row.text(1)
+        sender_names: if state.draft_id == "" { row.text(2) } else { recipient_names(row.text(2)) }
+        subject: shown_subject(row.text(3)), preview
+        time_label: now.short_time_label(row.int(5)), day_section_label: now.day_section_label(row.int(5))
+        has_attachments: row.bool(6), account_color: row.text(7), sent: .Some(state)
+        ..InboxRow.default()
+    }
+}
+
+/// "Anna Ferri, marco@example.net" of "Anna Ferri <anna@example.com>, marco@example.net".
+fn recipient_names(typed: str) -> str {
+    let names: Vec<str> = []
+    for one in mailmessage.split_addresses(typed) {
+        let name = mailmessage.trimmed((std.text.split_once(one, "<") ?? std.text.Pair { before: one.clone(), after: "" }).before).trim_matches("\"")
+        names.push(if name == "" { mailmessage.trimmed(one) } else { name })
+    }
+    std.text.join(names, ", ")
+}
+
+/// `reminder_at` is 0 for an email without a reminder. One that is over shows on Overview.
+priv fn Now.waiting_label(now: Now, reminder_at: i64) -> str {
+    if reminder_at <= now.unix { return "No reply yet" }
+    let day = now.day_of(reminder_at)
+    let days = days_between(now.today(), day)
+    let on = if days == 0 { "today" } else if days == 1 { "tomorrow" } else if days < 7 { "on ${std.time.weekday_long(std.time.weekday(day))}" } else { "on ${short_day(day)}" }
+    "No reply yet · Reminder $on"
+}
+
+test "a reminder says its day" {
+    let now = Now { unix: 1_796_288_400, zone: Zone.utc() }
+    assert now.waiting_label(0) == "No reply yet"
+    assert now.waiting_label(now.unix + DAY) == "No reply yet · Reminder tomorrow"
+    assert now.waiting_label(now.unix + 4 * DAY) == "No reply yet · Reminder on Monday"
+    assert recipient_names("\"Ferri, Anna\" <anna@example.com>; marco@example.net") == "Ferri, Anna, marco@example.net"
+    assert recipient_names("Anna Ferri <anna@example.com>, marco@example.net") == "Anna Ferri, marco@example.net"
+}

@@ -28,7 +28,7 @@ fn open_note(mut v: ui.View<Msg>, s: State, pane: ui.Id) {
         let id = v.scope_id().child("text")
         v.row("header", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             push_apart(mut v, "left")
-            note_buttons(mut v, look, Written { text: note.text, id, under: c.control, is_note: true })
+            note_buttons(mut v, look, Written { text: note.text, id, under: c.control, place: .Note })
             v.row("right", ui.Box { justify: .End }) { mut v => button(mut v, look, "close", "Close", ButtonParts { icon: "close", look: .Quiet, hides_label: true }, .CloseNote) }
         }
         if note.detail.email is .Some(_) || note.detail.events.len() > 0 {

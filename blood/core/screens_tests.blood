@@ -2,10 +2,13 @@
 namespace core
 
 /// A copy of the made-up mailbox. `folder` keeps it.
-fn sample_mailbox(folder: std.r#test.TempDir) -> native.Database needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, std.sys.IoError } {
+fn sample_mailbox(folder: std.r#test.TempDir) -> native.Database needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError, std.sys.IoError, Problem } {
     let file = folder.join("sample.sqlite")?
     std.sys.Fs.write(file, std.sys.Fs.read("answers/data/core/sample.sqlite")?)?
-    open_database(file)?
+    let db = open_database(file)?
+    errdefer db.close()
+    bring_schema_up_to_date(db)?
+    db
 }
 
 /// The screen a case asks for, as JSON.
@@ -26,10 +29,14 @@ priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { n
             without_a_date: read_todos_without_a_date(db, now)?
             coming_days: read_coming_days(db, now)?
             signed_out: read_signed_out_connections(db)?
-            not_sent: read_not_sent_emails(db)?
+            not_sent: as_in_go(read_not_sent_emails(db, now)?)
             no_reply_yet: read_no_reply_yet(db, now.unix, now)?
         })
-        "today" => std.json.encode(read_today_screen(db, now)?)
+        "today" => {
+            let screen = read_today_screen(db, now)?
+            screen.not_sent = as_in_go(screen.not_sent)
+            std.json.encode(screen)
+        }
         "next notification" => std.json.encode(next_notification_at(db, now)?)
         "take notifications" => {
             let due = take_due_notifications(db, now)?
@@ -42,6 +49,9 @@ priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { n
         _ => "unknown"
     }
 }
+
+/// Without who the emails are to and when they failed, which the Go app doesn't give.
+priv fn as_in_go(emails: Vec<NotSentEmail>) -> Vec<NotSentEmail> { [NotSentEmail { recipients: "", time_label: "", ..email.clone() } for email in emails] }
 
 /// The screen without what an imported item is in its service, which the Go app doesn't give.
 priv fn without_kinds(screen: str) -> str {
@@ -57,7 +67,7 @@ priv fn without_kinds(screen: str) -> str {
 }
 
 test "screens are those of the Go app" {
-    provide { std.sys.Host, native.Sqlite } {
+    provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
         let db = sample_mailbox(folder)?

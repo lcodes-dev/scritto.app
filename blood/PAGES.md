@@ -74,15 +74,15 @@ A page gets what `core` hands out (`core.TodayScreen`, `core.TodoScreen`…).
 | Page | State |
 |---|---|
 | Overview | Matches in light and dark (proof 5): 0.7 to 2.4% of the pixels differ, all from the two causes above |
-| Inbox, Later, bundles, spam, one account, saved archive | Match in light and dark: 0.4 to 3.7% differ |
+| Inbox, Later, bundles, spam, one account, saved archive | Match in light and dark: 0.4 to 4.6% differ. Ours has a third button, Sent, and calls accounts by the names the person gave them |
 | New senders | Matches in light and dark: 0.4 to 1.5% differ |
 | Notes | Matches in light and dark: 0.4 to 1.5% differ. The open note is written in with the text editor |
-| Composer | Matches in light and dark: 0.5 to 1.3% differ. Each email has a window of its own; when it is closed unfinished, the sidebar offers it: "Keep writing" |
+| Composer | Matches in light and dark: 0.5 to 1.3% differ. Ours shows the signature under the text, and a button that chooses it, once there is one. Each email has a window of its own; when it is closed unfinished, the sidebar offers it: "Keep writing" |
 | Conversation | Matches in light and dark, but for the email itself (below). The reply box is written in with the text editor. "Link an issue" has two lines for each issue, so long titles no longer overlap |
 | To-do | Matches in light and dark: 0.5 to 1.4% differ |
 | GitHub, Jira and Linear items | Match in light and dark: 0.9 to 2.4% differ. The Go app has no pictures of choosing a Jira step, a saved copy or signing in again |
 | Calendar | Matches in light and dark: 0.6 to 1.9% differ. Opening an event keeps the week where it was: the Go app jumps to midnight, so the pictures scroll there first |
-| Settings, Connections, Claude Code and Codex, rules, blocked senders, addresses, adding an account | Match in light and dark: 0.4 to 2.3% differ. No Go picture shows a sign-in in the browser with GitHub's code (`browser_sign_in.blood`), so it follows the Go code: see it with `--demo demo/11-settings/connections-signing-in.json` |
+| Settings, Connections, Claude Code and Codex, rules, blocked senders, adding an account | Match in light and dark: 0.4 to 2.3% differ, but for the settings themselves (3 to 8%): ours have a card with the signatures, and an account opens in its place with its name and addresses, which the Go app has on a page of their own. No Go picture shows a sign-in in the browser with GitHub's code (`browser_sign_in.blood`), so it follows the Go code: see it with `--demo demo/11-settings/connections-signing-in.json` |
 | First start, licence | Match in light and dark, but for the start of the trial. Lorenzo chose that ours opens at once: the trial starts by itself, a button with the days left opens the licence page, and only the end of the trial blocks the window. The Go app first asks to start the trial, so its pictures `licence-first-start` and `licence-wrong-key` aren't compared. Ours has no "Try with demo mail" either |
 | Command palette | Matches in light and dark: 1.7 to 2.8% differ. In an open conversation it lists what can be done with it first; the Go app's picture was taken before those rows came |
 | Themes | Overview, inbox and a conversation match in the four of the Go app that are here too, Paper, Sage, Harbour and Lilac: 1.7 to 3.0% differ. Night and Clay are gone: `chosen_look` in `core/storage/settings.blood` gives Paper to who had them. Blood, Git and Cutout are only here |

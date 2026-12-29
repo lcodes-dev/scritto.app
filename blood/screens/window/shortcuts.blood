@@ -34,7 +34,7 @@ fn State.is_writing(s: State) -> bool {
         .Todo => s.todo.open is .Some(open) && (open.title.is_focused || open.notes.is_focused)
         .Calendar => s.calendar.open is .Some(open) && (open.title.is_focused || open.notes.is_focused)
         .Notes => s.open_note.detail.note_id != "" && s.open_note.text.is_focused
-        .SenderAddresses => s.settings.addresses.any { form => form.signature.is_focused }
+        .Settings => s.settings.open_signature is .Some(form) && (form.text.is_focused || form.code.is_focused)
         _ => false
     }
 }

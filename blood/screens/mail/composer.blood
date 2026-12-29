@@ -27,13 +27,14 @@ fn composer(mut v: ui.View<Msg>, s: State) {
         }
         composer_row(mut v, look, "Subject") { mut v => field_input(mut v, look, "typed", "", w.subject, FieldLook { size: 13.5, height: 32.0, face: SEMIBOLD }, .Subject) }
         v.row("buttons", ui.Box { align: .Center, pad: ui.Insets.xy(12.0, 4.0) }) { mut v =>
-            email_buttons(mut v, look, Written { text: w.text, id: text, under: c.card, is_note: false })
+            email_buttons(mut v, look, Written { text: w.text, id: text, under: c.card, place: .Email })
             push_apart(mut v, "space")
             if w.draft.replying_to_conversation_id != "" { button(mut v, look, "back", "Back to quick reply", ButtonParts { icon: "back", look: .Quiet }, .Write(.BackToQuickReply)) }
         }
         line(mut v, "line under buttons", c.border)
         v.scroll("scroll", ui.Box { h: .Fill, pad: ui.Insets.xy(COMPOSER_SIDE, 12.0) }) { mut v =>
             w.text.draw(mut v, "text", pane, { act => .InEmail(.Act(act.clone())) })
+            signature_below(mut v, s)
             quoted_below(mut v, look, w)
         }
         gap(mut v, "above foot", 8.0)
@@ -51,6 +52,7 @@ fn composer(mut v: ui.View<Msg>, s: State) {
             button(mut v, look, "send", "Send", ButtonParts { look: .Confirm }, .Write(.Send))
             reminder_menu(mut v, s, false)
             push_apart(mut v, "space")
+            signature_menu(mut v, s)
             button(mut v, look, "discard", "Discard", ButtonParts { icon: "trash", look: .Quiet }, .Write(.Discard))
         }
     }
@@ -62,7 +64,7 @@ fn send_warning(mut v: ui.View<Msg>, look: Look, problem: str) {
     let style = v.style(ui.Style { bg: .Some(c.warn_soft) })
     v.row("warning", ui.Box { gap: 8.0, pad: ui.Insets.xy(COMPOSER_SIDE, 8.0), style }) { mut v =>
         icon(mut v, look, "icon", "warning", 15.0, c.warn)
-        paragraph(mut v, "text", "Not sent: $problem", Ink { size: 12.5, color: c.foreground })
+        paragraph(mut v, "text", "${not_sent_label(problem)}: ${not_sent_reason(problem)}", Ink { size: 12.5, color: c.foreground })
     }
 }
 

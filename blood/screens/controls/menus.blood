@@ -32,13 +32,15 @@ fn menu_title(mut v: ui.View<Msg>, look: Look, text: str) {
     }
 }
 
-/// A row of a menu, with something said about it on the right. `dot_color` is a list's or a calendar's color.
-fn menu_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, move msg: Msg, dot_color: str = "") {
+/// A row of a menu, with something said about it on the right. `dot_color` is a list's or a calendar's color. With
+/// `is_chosen` there is room for a tick before it.
+fn menu_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, move msg: Msg, dot_color: str = "", is_chosen: Option<bool> = .None) {
     let c = look.colors
     let style = v.style(row_style(c.card, c.hover, c.corner(6.0)))
     v.row("row $name", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: 8.0, pad: ui.Insets.xy(8.0, 0.0), style }) { mut v =>
         if dot_color != "" { dot(mut v, "dot", 8.0, color_from(dot_color)) }
-        words_filling(mut v, "name", name, Ink { size: 13.0, color: c.foreground })
+        if is_chosen is .Some(is_on) { if is_on { icon(mut v, look, "tick", "done", 14.0, c.foreground) } else { v.spacer("no tick", .Fixed { pt: 14.0 }, .Fixed { pt: 0.0 }) } }
+        words_filling(mut v, "name", name, Ink { size: 13.0, color: c.foreground, face: if is_chosen == .Some(true) { SEMIBOLD } else { REGULAR } })
         if detail != "" { words(mut v, "detail", detail, Ink { size: 12.0, color: c.faint }) }
     }
     v.on_click(move msg)

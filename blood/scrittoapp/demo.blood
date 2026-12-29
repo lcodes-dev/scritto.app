@@ -34,6 +34,7 @@ struct Demo {
     @std.Json(default: true) capture: Option<core.QuickCapture>
     @std.Json(default: true) rules: Vec<core.RuleRow>
     @std.Json(rename: "senderAddresses", default: true) sender_accounts: Vec<core.AccountSenderAddresses>
+    @std.Json(default: true) signatures: Vec<core.Signature>
 }
 
 @derive(std.Json)
@@ -51,7 +52,6 @@ fn page_named(name: str) -> screens.Page {
         "connections" => .Connections
         "claudeCodeAndCodex" => .ClaudeCodeAndCodex
         "addAccount" => .AddAccount
-        "senderAddresses" => .SenderAddresses
         "rules" => .Rules
         "blockedSenders" => .BlockedSenders
         "settings" => .Settings
@@ -64,7 +64,7 @@ fn page_named(name: str) -> screens.Page {
 fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) -> screens.State {
     let colors = screens.palette_of(theme, is_dark)
     let filters = demo.filters ?? core.InboxFilters.default()
-    let s = screens.State {
+    screens.State {
         look: screens.Look { theme, colors, icons: screens.Icons.new(), fonts: fonts.clone() }
         page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? core.SidebarScreen.default(), licence: demo.licence ?? core.LicenceScreen.default(), toast: demo.confirmation.clone()
         today: demo.today ?? core.TodayScreen.default(), inbox: demo.inbox ?? core.InboxScreen.default(), filters: filters.clone()
@@ -83,13 +83,11 @@ fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) ->
         notes: demo.notes ?? core.NotesScreen.default(), open_note: screens.OpenNote.new(colors, (demo.note ?? core.NoteDetail.default()).clone())
         settings: screens.SettingsPages {
             screen: demo.settings ?? core.SettingsScreen.default(), connections: demo.connections ?? core.ConnectionsScreen.default(), ai_apps: demo.ai_apps ?? core.ClaudeCodeAndCodexScreen.default()
-            sign_ins: demo.sign_ins.clone(), rules: demo.rules.clone(), sender_accounts: demo.sender_accounts.clone()
+            sign_ins: demo.sign_ins.clone(), rules: demo.rules.clone(), sender_accounts: demo.sender_accounts.clone(), signatures: demo.signatures.clone()
         }
         is_dark_outside: is_dark, palette: screens.CommandPalette { found: demo.capture ?? core.QuickCapture.default() }
         writing: screens.Writing.new(colors, (demo.draft ?? core.DraftScreen.default()).clone(), screens.COMPOSER_TEXT_HEIGHT)
     }
-    s.settings.open_addresses(colors)
-    s
 }
 
 /// Shows the example mail. What the person does only changes the window.

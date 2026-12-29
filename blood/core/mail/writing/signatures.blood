@@ -1,0 +1,70 @@
+/// The signatures that go under emails. Each address can have one that its emails start with.
+namespace core
+
+@derive(Eq, std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct Signature {
+    pub id: str
+    pub name: str
+    /// Whether the person writes its HTML, which is kept exactly as they typed it.
+    pub is_html: bool
+    pub html: str
+    /// The same without its looks, for apps that show plain text.
+    pub text: str
+}
+
+const EVERY_SIGNATURE: str = "SELECT id, name, is_html, html, plain_text FROM signatures"
+
+priv fn signature_of(row: native.Row) -> Signature { Signature { id: row.text(0), name: row.text(1), is_html: row.bool(2), html: row.text(3), text: row.text(4) } }
+
+pub fn read_signatures(db: native.Database) -> Vec<Signature> needs { native.Sqlite } fails { native.SqlError } {
+    db.all("$EVERY_SIGNATURE ORDER BY created_at, rowid", [], signature_of)?
+}
+
+/// None when there is none with this id, such as "".
+fn read_signature(db: native.Database, id: str) -> Option<Signature> needs { native.Sqlite } fails { native.SqlError } {
+    match db.first("$EVERY_SIGNATURE WHERE id = ?1", [.Text(id.clone())])? { .Some(row) => .Some(signature_of(row)), .None => .None }
+}
+
+/// Adds an empty one and returns its id.
+pub fn add_signature(db: native.Database, name: str) -> str needs { native.Sqlite, Ids } fails { native.SqlError } {
+    let id = Ids.next()
+    db.run("INSERT INTO signatures (id, name, created_at) VALUES (?1, ?2, unixepoch())", [.Text(id.clone()), .Text(name.clone())])?
+    id
+}
+
+/// Its plain text is read from its HTML.
+pub fn save_signature(db: native.Database, signature: Signature) needs { native.Sqlite } fails { native.SqlError } {
+    let text = richtext.plain_text(richtext.read_html(signature.html).paragraphs).trim().clone()
+    db.run("UPDATE signatures SET name = coalesce(nullif(?2, ''), 'Signature'), is_html = ?3, html = ?4, plain_text = ?5 WHERE id = ?1", [
+        .Text(signature.id.clone()), .Text(mailmessage.trimmed(signature.name)), .Int(if signature.is_html { 1 } else { 0 }), .Text(signature.html.clone()), .Text(text)
+    ])?
+}
+
+/// The addresses and unsent emails that have it are left without one.
+pub fn remove_signature(db: native.Database, id: str) needs { native.Sqlite } fails { native.SqlError } { db.run("DELETE FROM signatures WHERE id = ?1", [.Text(id.clone())])? }
+
+/// An email's plain text and HTML with the signature under what was written, above the quote that both end with. HTML that
+/// is "" stays so.
+fn Signature.put_in(s: Signature, body: str, html: str, below: str) -> (str, str) {
+    if s.text == "" && s.html.trim() == "" { return (body.clone(), html.clone()) }
+    let quote = if body.ends_with(below) { below.clone() } else { "" }
+    let quote_html = richtext.html_of_quoted(quote)
+    let written = body[0..body.len() - quote.len()].trim_end()
+    let written_html = std.text.strip_suffix(html, quote_html) ?? html
+    (
+        "${if written == "" { "" } else { "$written\n\n" }}${s.text}${if quote == "" { "" } else { "\n$quote" }}",
+        if html == "" { "" } else { "$written_html<br>${s.html}$quote_html" }
+    )
+}
+
+test "a signature goes between the text and the quote" {
+    let signature = Signature { html: "<table><tr><td>Me</td></tr></table>", text: "Me", ..Signature.default() }
+    let below = "\nAnna wrote:\n> Hello"
+    assert signature.put_in("Yes\n$below", "<p>Yes</p>${richtext.html_of_quoted(below)}", below)
+        == ("Yes\n\nMe\n\nAnna wrote:\n> Hello", "<p>Yes</p><br>${signature.html}${richtext.html_of_quoted(below)}")
+    assert signature.put_in("Yes", "", "") == ("Yes\n\nMe", "")
+    // The person left the quote out.
+    assert signature.put_in("Yes", "<p>Yes</p>", below) == ("Yes\n\nMe", "<p>Yes</p><br>${signature.html}")
+    assert Signature.default().put_in("Yes", "<p>Yes</p>", "") == ("Yes", "<p>Yes</p>")
+}

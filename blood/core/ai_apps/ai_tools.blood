@@ -163,10 +163,9 @@ priv fn write_email_for_app(profile: Profile, given: std.json.Value, now: Now) -
     let account = accounts_that_allow(db, .Draft)?.get_cloned(0) ?? fail Problem { text: SWITCHED_OFF }
     let sender = db.text("SELECT id FROM sender_addresses WHERE account_id = ?1 ORDER BY id = account_id DESC LIMIT 1", [.Text(account)])?
     let draft = start_draft(db, profile.vault, .Blank, now)?
-    let signature = db.text("SELECT body FROM drafts WHERE id = ?1", [.Text(draft.clone())])?
     save_draft(db, draft, DraftChanges {
         sender_address_id: sender, to: json_text(given, "to"), cc: json_text(given, "cc"), subject: json_text(given, "subject")
-        body: "${json_text(given, "body")}$signature"
+        body: json_text(given, "body"), signature_id: read_sender_address(db, sender)?.signature_id
     })?
     AiAppServer.show_draft(draft)
     "The email is open in Scritto for the person to check and send. It has not been sent."

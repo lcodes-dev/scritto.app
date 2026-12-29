@@ -49,22 +49,7 @@ fn appearance(mut v: ui.View<Msg>, look: Look, screen: core.SettingsScreen) {
     }
     setting_row(mut v, c, "light or dark", false) { mut v =>
         name_and_detail(mut v, c, "Light or dark", "Match system follows your computer")
-        let track = track_style(mut v, c)
-        v.row("choices", ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
-            for (id, name) in [("light", "Light"), ("dark", "Dark"), ("auto", "Match system")] {
-                let is_chosen = screen.appearance == id
-                if c.is_blood {
-                    tab(mut v, c, name, is_chosen, .InSettings(.ChooseAppearance(id.clone())))
-                    continue
-                }
-                let style = v.style(if is_chosen { ui.Style { bg: .Some(c.card), radius: c.corner(6.0), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08 } } else { row_style(c.muted, c.hover, c.corner(6.0)) })
-                v.row(id, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
-                    words(mut v, "name", name, Ink { size: 12.5, color: c.foreground, face: if is_chosen { SEMIBOLD } else { REGULAR } })
-                }
-                v.on_click(.InSettings(.ChooseAppearance(id.clone())))
-                v.describe_click_label("$name appearance")
-            }
-        }
+        small_segments(mut v, c, "choices", [("light", "Light"), ("dark", "Dark"), ("auto", "Match system")], screen.appearance, "appearance") { id => .ChooseAppearance(id.clone()) }
     }
     setting_row(mut v, c, "app icon", false) { mut v =>
         name_and_detail(mut v, c, "App icon", "In the Dock or your app list. Your theme changes with the theme and with light or dark")

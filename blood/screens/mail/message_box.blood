@@ -210,11 +210,19 @@ fn meeting_card(mut v: ui.View<Msg>, look: Look, meeting: core.MeetingInEmail) {
     }
 }
 
+/// What a failed email is called, and why it failed.
+fn not_sent_label(problem: str) -> str { if core.may_have_been_sent(problem) { "Maybe sent" } else { "Not sent" } }
+
+fn not_sent_reason(problem: str) -> str { if core.may_have_been_sent(problem) { "Scritto can’t tell whether it went out" } else { problem.clone() } }
+
+/// What "Try again" does. An email that may have gone out is only sent again after a question.
+fn try_again(draft_id: str, problem: str) -> Msg { if core.may_have_been_sent(problem) { .AskToSendAgain(draft_id.clone()) } else { .TryAgain(draft_id.clone()) } }
+
 /// A reply whose Send was pressed, in the conversation right away: on its way, or not sent, with what went wrong.
 fn outgoing_box(mut v: ui.View<Msg>, look: Look, reply: core.OutgoingReply) {
     let c = look.colors
     let failed = reply.problem != ""
-    let (state, state_icon, color) = if failed { ("Not sent", "warning", c.destructive) } else { ("Sending…", "sync", c.faint) }
+    let (state, state_icon, color) = if failed { (not_sent_label(reply.problem), "warning", c.destructive) } else { ("Sending…", "sync", c.faint) }
     let style = v.style(ui.Style { bg: .Some(c.card), border: .Some(if failed { c.destructive } else { c.border }), border_w: 1.0, radius: c.corner(CARD_RADIUS) })
     v.row(reply.draft_id, ui.Box { gap: 12.0, pad: ui.Insets { left: 21.0, right: 21.0, top: 15.0, bottom: 13.0 }, style }) { mut v =>
         avatar(mut v, c, "avatar", "Me", 34.0)
@@ -227,9 +235,9 @@ fn outgoing_box(mut v: ui.View<Msg>, look: Look, reply: core.OutgoingReply) {
             paragraph(mut v, "preview", if reply.preview == "" { "to ${reply.recipients}" } else { reply.preview }, Ink { size: 13.5, color: c.muted_foreground })
             if failed {
                 v.col("problem", ui.Box { gap: 8.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 6.0, bottom: 0.0 } }) { mut v =>
-                    paragraph(mut v, "text", reply.problem, Ink { size: 12.5, color: c.destructive })
+                    paragraph(mut v, "text", not_sent_reason(reply.problem), Ink { size: 12.5, color: c.destructive })
                     v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
-                        button(mut v, look, "again", "Try again", ButtonParts { look: .Confirm }, .InConversation(.TryAgain(reply.draft_id.clone())))
+                        button(mut v, look, "again", "Try again", ButtonParts { look: .Confirm }, try_again(reply.draft_id, reply.problem))
                         button(mut v, look, "edit", "Edit", ButtonParts { look: .Quiet }, .InConversation(.EditDraft(reply.draft_id.clone())))
                     }
                 }

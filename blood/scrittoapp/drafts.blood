@@ -31,11 +31,27 @@ fn Desk.draft_of(d: Desk, mut s: screens.State) -> str needs { Reading } fails {
 }
 
 /// Saves what is written now.
-fn Desk.save_draft(d: Desk, mut s: screens.State) needs { native.Sqlite } fails { native.SqlError, core.Problem } {
+fn Desk.save_draft(d: Desk, mut s: screens.State) needs { native.Sqlite } fails { native.SqlError } {
     let id = s.writing.draft.draft_id
     s.writing.is_untouched = false
     core.save_draft(d.profile.db, id, s.writing.changes())?
     core.save_draft_html(d.profile.db, id, s.writing.html())?
+}
+
+/// Gives the email being written the signatures as they are now, and the one that shows its pictures from the web, which are
+/// fetched once. Returns whether something changed.
+fn Desk.give_signatures(mut d: Desk, mut s: screens.State) -> bool {
+    let is_new = (s.page == .Composer || s.is_replying) && s.writing.draft.signatures != d.signatures
+    if is_new { s.writing.draft.signatures = d.signatures.clone() }
+    let .Some(html) = s.signature_without_pictures() else { return is_new }
+    for (known, with_pictures) in d.signature_pictures {
+        if known != html { continue }
+        if with_pictures is .Some(shown) { s.show_signature_pictures(html, shown) }
+        return is_new || with_pictures is .Some(_)
+    }
+    d.signature_pictures.push((html.clone(), .None))
+    d.errands.push(.LoadSignaturePictures(html))
+    is_new
 }
 
 /// Throws away these drafts.
@@ -69,12 +85,6 @@ fn Desk.hear_writing(mut d: Desk, what: screens.WriteMsg, mut s: screens.State) 
     let db = d.profile.db
     match what {
         .RemoveAttachment(id) => core.remove_draft_attachment(db, id)?
-        .ChooseSender(_) => {
-            // The core puts that sender's signature under the text.
-            if s.writing.draft.draft_id == "" || s.writing.draft.below == "" && s.page != .Composer { return }
-            d.save_draft(mut s)?
-            if core.read_draft_screen(db, s.writing.draft.draft_id)? is .Some(draft) { s.show_signature(draft) }
-        }
         .Send => d.send(mut s)?
         .DropSuggestion => d.drop_suggestion(s)?
         .OpenInWindow => {

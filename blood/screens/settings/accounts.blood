@@ -1,0 +1,177 @@
+/// The accounts in Settings. A press opens one in its place: its name, and the addresses it sends from.
+namespace screens
+
+/// What is being written for the open account.
+pub struct AccountForm {
+    pub account_id: str
+    /// Its name in the sidebar, or "" for its email address.
+    pub name: ui.TextField = ui.TextField {}
+    pub addresses: Vec<AddressForm> = []
+    /// Another address that is being added.
+    pub new_address: Option<ui.TextField> = .None
+}
+
+pub struct AddressForm { pub address: core.SenderAddress, pub name: ui.TextField = ui.TextField {} }
+
+fn AddressForm.new(address: core.SenderAddress) -> AddressForm {
+    let form = AddressForm { address: address.clone() }
+    form.name.set(address.display_name)
+    form
+}
+
+fn AccountForm.new(account: core.AccountSenderAddresses) -> AccountForm {
+    let form = AccountForm { account_id: account.account_id.clone(), addresses: [AddressForm.new(address) for address in account.sender_addresses] }
+    if !(account.sender_addresses.any { address => address.id == account.account_id && address.email_address == account.account_name }) { form.name.set(account.account_name) }
+    form
+}
+
+/// The addresses as they are written now.
+fn AccountForm.written(f: AccountForm) -> Vec<core.SenderAddress> { [core.SenderAddress { display_name: form.name.value.clone(), ..form.address.clone() } for form in f.addresses] }
+
+/// Shows addresses that were added, and drops those that were removed. What is being written stays.
+fn AccountForm.follow(mut f: AccountForm, account: core.AccountSenderAddresses) {
+    f.addresses.retain { form => account.sender_addresses.any { address => address.id == form.address.id } }
+    for address in account.sender_addresses { if !(f.addresses.any { form => form.address.id == address.id }) { f.addresses.push(AddressForm.new(address)) } }
+}
+
+/// Opens the account in its place, or closes it.
+fn SettingsPages.toggle_account(mut p: SettingsPages, id: str) {
+    let was_open = p.open_account is .Some(form) && form.account_id == id
+    p.open_account = .None
+    if was_open { return }
+    for account in p.sender_accounts { if account.account_id == id { p.open_account = .Some(AccountForm.new(account)) } }
+}
+
+/// The new address was added.
+pub fn SettingsPages.close_new_address(mut p: SettingsPages) { change_open(mut p.open_account) { mut form => form.new_address = .None } }
+
+/// How far the words of an account are from the left of its card.
+const ACCOUNT_INSET: f32 = 42.0
+
+/// What an account is doing, after its address when it has a name of its own.
+fn address_and_status(account: core.SidebarAccount) -> str { joined(if account.name == account.email_address { "" } else { account.email_address }, account.sync_status) }
+
+/// An account and what it is doing. Its menu signs in to it again, pauses it, turns its notifications on or off, archives
+/// it or removes it with its mail. Once archived, it opens its mail or exports it as an mbox file.
+fn account_row(mut v: ui.View<Msg>, s: State, ix: u64) {
+    let look = s.look
+    let c = look.colors
+    let account = s.sidebar.accounts[ix]
+    let id = account.account_id
+    // The title of a Git frame has no line under it.
+    if !(c.is_git && ix == 0) { line(mut v, "line above $id", c.border) }
+    let is_open = s.settings.open_account is .Some(form) && form.account_id == id
+    let style = v.style(row_style(c.card, c.hover, 0.0))
+    v.row(id, ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
+        v.row("color", ui.Box { w: .Hug, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => dot(mut v, "dot", 8.0, color_from(account.color)) }
+        v.col("words", ui.Box { gap: 1.0 }) { mut v =>
+            let status = address_and_status(account)
+            words_filling(mut v, "name", account.name, Ink { size: 13.5, color: c.foreground, face: MEDIUM })
+            lines_up_to(mut v, "status", if account.notifications_off && !account.is_archived { "$status · Notifications off" } else { status }
+                Ink { size: 12.5, color: if account.has_sync_problem { c.destructive } else { c.muted_foreground } }, 2.0)
+        }
+        if account.has_sync_problem && account.sign_in != "" { button(mut v, look, "sign in", "Sign in again", ButtonParts {}, .OpenDialog(.SignInAgain(ix))) }
+        if account.is_paused { button(mut v, look, "resume", "Resume", ButtonParts { name: "Resume syncing" }, .InSettings(.PauseSyncing { account_id: id.clone(), is_paused: false })) }
+        let has_menu = s.menu == .Account(ix)
+        v.row("more", ui.Box { w: .Hug }) { mut v =>
+            button(mut v, look, "button", "More for ${account.name}", ButtonParts { look: .Quiet, icon: "more", hides_label: true, is_open: has_menu }, .OpenMenu(.Account(ix)))
+            if has_menu { account_menu(mut v, look, account, ix) }
+        }
+        icon(mut v, look, "arrow", if is_open { "chevronDown" } else { "next" }, 14.0, c.faint)
+    }
+    v.on_click(.InSettings(.ToggleAccount(id.clone())))
+    v.describe_click_label("${account.name}, ${account.sync_status}")
+    if is_open && s.settings.open_account is .Some(form) { account_details(mut v, s, account, form) }
+}
+
+fn account_menu(mut v: ui.View<Msg>, look: Look, account: core.SidebarAccount, ix: u64) {
+    let id = account.account_id
+    menu(mut v, look, "menu", MenuPlace { width: 220.0, down: 32.0, is_to_left: true }) { mut v =>
+        if account.sign_in != "" {
+            menu_row(mut v, look, "Sign in again…", "", .OpenDialog(.SignInAgain(ix)))
+            if !account.is_archived { menu_row(mut v, look, if account.is_paused { "Resume syncing" } else { "Pause syncing" }, "", .InSettings(.PauseSyncing { account_id: id.clone(), is_paused: !account.is_paused })) }
+        }
+        if account.is_archived {
+            menu_row(mut v, look, "Open its mail", "", .InSettings(.OpenArchivedMail(id.clone())))
+            menu_row(mut v, look, "Export as mbox", "", .InSettings(.ExportMbox(id.clone())))
+        } else {
+            menu_row(mut v, look, if account.notifications_off { "Turn on notifications" } else { "Turn off notifications" }, "", .InSettings(.SetNotifications { account_id: id.clone(), is_on: account.notifications_off }))
+            menu_row(mut v, look, "Archive this account…", "", .OpenDialog(.ArchiveAccount(ix)))
+        }
+        menu_row(mut v, look, "Remove this account…", "", .OpenDialog(.RemoveAccount(ix)))
+    }
+}
+
+/// Its name in the sidebar, and a line for each address it sends from: the name people see, and the signature its emails start
+/// with. All of it saves by itself.
+fn account_details(mut v: ui.View<Msg>, s: State, account: core.SidebarAccount, form: AccountForm) {
+    let look = s.look
+    let c = look.colors
+    let (name_width, signature_width): (f32, f32) = if column_width(mut v) < 640.0 { (130.0, 130.0) } else { (188.0, 168.0) }
+    let label = Ink { size: 12.5, color: c.muted_foreground }
+    v.col("details of ${form.account_id}", ui.Box { gap: 6.0, pad: ui.Insets { left: ACCOUNT_INSET, right: 16.0, top: 0.0, bottom: if form.new_address is .None { 4.0 } else { 10.0 } } }) { mut v =>
+        v.row("sidebar name", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 6.0 } }) { mut v =>
+            words_filling(mut v, "label", "Name in the sidebar", Ink { size: 13.0, ..label })
+            soft_field(mut v, look, "field", account.email_address, form.name, .Fixed { pt: name_width }, .AccountName) { mut _v => }
+            v.spacer("under signature", .Fixed { pt: signature_width }, .Fixed { pt: 0.0 })
+        }
+        v.row("titles", ui.Box { gap: 8.0 }) { mut v =>
+            words_filling(mut v, "address", "Address", label)
+            for (title, width) in [("Sending name", name_width), ("Signature", signature_width)] {
+                v.row(title, ui.Box { w: .Fixed { pt: width }, pad: ui.Insets.xy(10.0, 0.0) }) { mut v => words_filling(mut v, "text", title, label) }
+            }
+        }
+        for i in 0..form.addresses.len() { address_line(mut v, s, form.addresses[i], i.to_u8(), form.account_id, name_width, signature_width) }
+        let adds: Msg = .InSettings(.AddAddress(form.account_id.clone()))
+        if form.new_address is .Some(typed) {
+            v.row("new address", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                soft_field(mut v, look, "field", "Another address this account can send from", typed, .Fill, .NewAddress) { mut v => v.on_key(.Enter, ui.Mods {}, adds.clone()) }
+                button(mut v, look, "add", "Add", ButtonParts { name: "Add address" }, adds.clone())
+            }
+        }
+    }
+    if form.new_address is .None {
+        // The button's own room makes its icon start under the addresses.
+        v.row("add address to ${form.account_id}", ui.Box { pad: ui.Insets { left: ACCOUNT_INSET - 10.0, right: 0.0, top: 0.0, bottom: 10.0 } }) { mut v =>
+            button(mut v, look, "button", "Add address", ButtonParts { look: .Quiet, icon: "add" }, .InSettings(.StartAddress))
+        }
+    }
+}
+
+/// The account's own address can't be removed.
+fn address_line(mut v: ui.View<Msg>, s: State, form: AddressForm, ix: u8, account: str, name_width: f32, signature_width: f32) {
+    let look = s.look
+    let c = look.colors
+    let address = form.address
+    let id = v.scope_id().child(address.id)
+    let is_over = v.hover_within(id)
+    v.row(address.id, ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        words_filling(mut v, "address", address.email_address, Ink { size: 13.0, color: c.foreground })
+        if address.id != account && is_over { close_button(mut v, look, "Remove ${address.email_address}", 12.0, c.muted_foreground, .InSettings(.RemoveAddress(address.id.clone()))) }
+        soft_field(mut v, look, "name", "Your name", form.name, .Fixed { pt: name_width }, .AddressName(ix)) { mut _v => }
+        signature_choice(mut v, s, address, ix, signature_width)
+    }
+    // Only what hears the pointer counts as hovered, which shows the button that removes the address.
+    v.on_input { move _e => .Pass }
+}
+
+/// The signature the address's emails start with.
+fn signature_choice(mut v: ui.View<Msg>, s: State, address: core.SenderAddress, ix: u8, width: f32) {
+    let look = s.look
+    let c = look.colors
+    let chosen = signature_name(signature_with_id(s.settings.signatures, address.signature_id))
+    v.stack("signature", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 } }) { mut v =>
+        let style = v.style(ui.Style { hover_bg: .Some(tint(c.muted, c.hover)), ..soft_box(c) })
+        v.row("chosen", ui.Box { h: .Fixed { pt: 28.0 }, gap: 4.0, align: .Center, pad: ui.Insets { left: 10.0, right: 8.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+            words_filling(mut v, "name", chosen, Ink { size: 13.0, color: c.foreground })
+            icon(mut v, look, "arrow", "chevronDown", 13.0, c.muted_foreground)
+        }
+        v.on_click(.OpenMenu(.AddressSignature(ix)))
+        v.describe_click_label("Signature of ${address.email_address}: $chosen")
+        if s.menu == .AddressSignature(ix) {
+            menu(mut v, look, "signatures", MenuPlace { width: 200.0, down: 32.0, across: width, is_to_left: true }) { mut v =>
+                signature_rows(mut v, look, s.settings.signatures, address.signature_id) { id => .InSettings(.ChooseSignature { address: ix, signature: id.clone() }) }
+            }
+        }
+    }
+}

@@ -38,7 +38,6 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
                     .Connections => connections(mut v, s)
                     .ClaudeCodeAndCodex => ai_apps(mut v, s)
                     .AddAccount => add_account(mut v, s)
-                    .SenderAddresses => sender_addresses(mut v, s)
                     .Rules => rules(mut v, s)
                     .BlockedSenders => blocked_senders(mut v, s)
                     .Licence => licence(mut v, s)

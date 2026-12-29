@@ -23,6 +23,11 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
             s.menu = .Later
         }
         .OpenDraft(id) => d.open_draft(id, mut s)?
+        .EditSignatures => if s.page != .Composer {
+            s.edit_signature(s.writing.draft.signature_id.clone())
+            s.comes_forward = true
+        }
+        .TryAgain(draft) => { let _ = d.perform(.SendDraft(draft.clone()), mut s)? }
         .WriteEmail => d.write(.Blank, mut s)?
         .BackToReply { draft_id, conversation_id } => d.go_back_to_reply(draft_id, conversation_id, mut s)?
         .Reply(id) => d.write(.Reply { message: id.clone(), to_everyone: false }, mut s)?

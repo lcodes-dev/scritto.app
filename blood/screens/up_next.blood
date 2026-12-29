@@ -97,6 +97,8 @@ struct UpNextRow {
     is_unread: bool = false
     /// What the letter E does while the pointer is over the row.
     done: Option<Action> = .None
+    /// Whether its buttons always show, before its time.
+    shows_actions: bool = false
 }
 
 /// A row of Up next. Its buttons show while the pointer is over it, in place of its time.
@@ -105,7 +107,7 @@ fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead
     let style = v.style(row_style(c.card, c.hover, 0.0))
     let beside = if c.is_git { GRAPH_WIDTH } else { 0.0 }
     let side: f32 = if c.is_git { 8.0 } else { 16.0 }
-    let room = queue_width(mut v, c) - 34.0 - 40.0 - beside - if row.time_label == "" { 0.0 } else { 60.0 }
+    let room = queue_width(mut v, c) - 34.0 - 40.0 - beside - if row.time_label == "" { 0.0 } else { 60.0 } - if row.shows_actions { 144.0 } else { 0.0 }
     let detail_color = match row.detail_look {
         .Plain => c.muted_foreground
         .Problem => c.destructive
@@ -126,32 +128,38 @@ fn up_next_item(mut v: ui.View<Msg>, look: Look, row: UpNextRow, open: Msg, lead
                         words_filling(mut v, "words", row.detail, Ink { size: 12.5, color: detail_color })
                     }
                 }
-                if row.time_label != "" {
-                    words_until_hover(mut v, "time", row.time_label, if c.is_git { Ink { size: 13.0, color: c.foreground, face: LABEL } } else { Ink { size: 12.0, color: c.faint, face: MONO } })
-                }
+                if row.shows_actions { v.row("actions", ui.Box { w: .Hug, gap: 6.0 }) { mut v => actions(mut v) } }
+                let time = if c.is_git { Ink { size: 13.0, color: c.foreground, face: LABEL } } else { Ink { size: 12.0, color: c.faint, face: MONO } }
+                if row.shows_actions { words(mut v, "time", row.time_label, time) } else if row.time_label != "" { words_until_hover(mut v, "time", row.time_label, time) }
             }
             if !c.is_git { row_line(mut v, c, "line under", 56.0) }
         }
-        row_actions(mut v, c, 12.0, false) { mut v => actions(mut v) }
+        if !row.shows_actions { row_actions(mut v, c, 12.0, false) { mut v => actions(mut v) } }
     }
     v.on_click(open.clone()) }
 }
 
 fn not_sent_item(mut v: ui.View<Msg>, look: Look, email: core.NotSentEmail) {
-    problem_item(mut v, look, "not sent ${email.draft_id}", email.subject, email.send_problem, "Open", .OpenDraft(email.draft_id.clone()))
+    let open = Msg.OpenDraft(email.draft_id.clone())
+    let row = UpNextRow {
+        key: "not sent ${email.draft_id}", title: email.subject.clone(), title_note: if email.recipients == "" { "" } else { "to ${email.recipients}" }
+        detail: "${not_sent_label(email.send_problem)} · ${not_sent_reason(email.send_problem)}", detail_look: .Problem, time_label: email.time_label.clone(), shows_actions: true
+    }
+    up_next_item(mut v, look, row, open.clone(), { mut v => problem_mark(mut v, look) }) { mut v =>
+        button(mut v, look, "again", "Try again", ButtonParts {}, try_again(email.draft_id, email.send_problem))
+        button(mut v, look, "edit", "Edit", ButtonParts {}, open.clone())
+    }
 }
 
 fn signed_out_item(mut v: ui.View<Msg>, look: Look, connection: core.SignedOutConnection) {
-    problem_item(mut v, look, "signed out ${connection.name}", "${connection.name} is disconnected", connection.problem, "Reconnect", .GoTo(.Connections))
+    let row = UpNextRow { key: "signed out ${connection.name}", title: "${connection.name} is disconnected", detail: connection.problem.clone(), detail_look: .Problem }
+    up_next_item(mut v, look, row, .GoTo(.Connections), { mut v => problem_mark(mut v, look) }) { mut v => button(mut v, look, "put right", "Reconnect", ButtonParts { look: .Primary }, .GoTo(.Connections)) }
 }
 
-/// Something that went wrong, with the button that leads to where it is put right.
-fn problem_item(mut v: ui.View<Msg>, look: Look, key: str, title: str, problem: str, label: str, move msg: Msg) {
+/// Leads the row of something that went wrong.
+fn problem_mark(mut v: ui.View<Msg>, look: Look) {
     let c = look.colors
-    let row = UpNextRow { key: key.clone(), title: title.clone(), detail: problem.clone(), detail_look: .Problem }
-    up_next_item(mut v, look, row, msg.clone(), { mut v =>
-        kind_mark(mut v, look, "mark", "warning", tint(c.card, c.destructive.with_alpha(0.1)), c.destructive)
-    }) { mut v => button(mut v, look, "put right", label, ButtonParts { look: .Primary }, msg.clone()) }
+    kind_mark(mut v, look, "mark", "warning", tint(c.card, c.destructive.with_alpha(0.1)), c.destructive)
 }
 
 /// Someone writing for the first time, to let in or block.

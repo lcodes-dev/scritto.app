@@ -22,6 +22,8 @@ pub enum Error {
     BadAddress { address: str }
     /// The server sent something that isn't SMTP.
     Unreadable
+    /// The server got the whole email, and the connection was lost before it said whether it took it.
+    MayBeSent
 }
 
 /// The error for the person, as one sentence.
@@ -31,6 +33,7 @@ pub fn Error.explained(e: Error, host: str, port: u16) -> str {
         .NoStartTls => "$host doesn't offer STARTTLS on port $port, so Scritto won't send the password there."
         .BadAddress { address } => "Check the addresses: $address"
         .Unreadable => "$host sent an answer Scritto can't read."
+        .MayBeSent => "$host didn't say whether it sent it."
     }
 }
 
@@ -109,7 +112,7 @@ pub fn Client.send(mut client: Client, from: str, recipients: [str], email: [u8]
     let _ = client.ask("DATA", 354)?
     client.c.set_time_limit(.Some(EMAIL_LIMIT))
     client.c.write(with_dots(email))?
-    let _ = client.answer(250)?
+    let _ = try { client.answer(250)? } catch { Error.Refused { code, text } => fail .Refused { code, text }, _ => fail .MayBeSent }
 }
 
 priv fn check_address(address: str) fails { Error } {

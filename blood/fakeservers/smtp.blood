@@ -4,18 +4,22 @@ namespace fakeservers
 @derive(Eq, Show)
 pub struct ReceivedEmail { pub recipients: Vec<str>, pub data: str }
 
-pub struct SmtpServer { pub port: u16, priv listener: std.os.Fd, priv received: std.sync.Mutex<Vec<ReceivedEmail>> }
+pub struct SmtpServer { pub port: u16, priv listener: std.os.Fd, priv received: std.sync.Mutex<Vec<ReceivedEmail>>, priv hangs_up: std.sync.Mutex<bool> }
 
 pub fn SmtpServer.start() -> SmtpServer needs { std.sys.Net } fails { std.sys.IoError } {
     let (listener, port) = listen()?
-    SmtpServer { port, listener, received: std.sync.Mutex.new([]) }
+    SmtpServer { port, listener, received: std.sync.Mutex.new([]), hangs_up: std.sync.Mutex.new(false) }
 }
 
 pub fn SmtpServer.close(move server: SmtpServer) needs { std.sys.Net } {
-    let SmtpServer { listener, received, .. } = move server
+    let SmtpServer { listener, received, hangs_up, .. } = move server
     std.sys.Net.close_quiet(move listener)
     let _ = std.sync.Mutex.into_inner(move received)
+    let _ = std.sync.Mutex.into_inner(move hangs_up)
 }
+
+/// From now on it takes emails without saying so, and ends the connection.
+pub fn SmtpServer.hang_up_after_emails(server: SmtpServer) { server.hangs_up.with { mut hangs_up => hangs_up = true } }
 
 pub fn SmtpServer.received_emails(server: SmtpServer) -> Vec<ReceivedEmail> { server.received.with { all => all.clone() } }
 
@@ -52,6 +56,7 @@ priv fn SmtpServer.converse(server: SmtpServer, mut c: connection.Connection) ne
                 }
                 server.received.with { mut all => all.push(ReceivedEmail { recipients, data }) }
                 recipients = []
+                if server.hangs_up.with({ hangs_up => hangs_up }) { return }
                 c.write("250 queued\r\n")?
             }
             "QUIT" => { c.write("221 bye\r\n")?; return }

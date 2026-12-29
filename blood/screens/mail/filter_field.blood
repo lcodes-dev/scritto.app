@@ -7,6 +7,7 @@ fn is_searching(filters: core.InboxFilters) -> bool {
 }
 
 fn filter_hint(s: State) -> str {
+    if s.filters.shows_sent { return "Filter sent… try to:anna or has:attachment" }
     if s.filters.shows_spam { return "Filter spam…" }
     if s.filters.bundle is .Some(_) { return "Filter ${s.inbox.title.lower()}…" }
     if s.filters.account_id is .Some(_) { return "Filter this account…" }
@@ -20,9 +21,10 @@ fn filter_bar(mut v: ui.View<Msg>, s: State) {
     v.row("filters", ui.Box { h: .Fixed { pt: 62.0 }, justify: .Center, align: .Center }) { mut v =>
         v.row("column", ui.Box { w: .Fixed { pt: column_width(mut v) }, gap: 8.0 }) { mut v =>
             filter_field(mut v, s)
-            unread_toggle(mut v, s)
-            filter_toggle(mut v, look, "Done", "done", "Show done mail too", (s.filters.shows_done || is_searching(s.filters)) && !s.filters.shows_spam, .ToggleDone)
+            if !s.filters.shows_sent { unread_toggle(mut v, s) }
+            filter_toggle(mut v, look, "Done", "done", "Show done mail too", (s.filters.shows_done || is_searching(s.filters)) && !s.filters.shows_spam && !s.filters.shows_sent, .ToggleDone)
             filter_toggle(mut v, look, "Spam", "spam", "Show spam instead", s.filters.shows_spam, .ToggleSpam)
+            filter_toggle(mut v, look, "Sent", "send", "Show the emails you sent instead", s.filters.shows_sent, .ToggleSent)
         }
     }
     line(mut v, "filter line under", c.input)

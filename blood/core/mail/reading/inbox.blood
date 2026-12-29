@@ -34,6 +34,8 @@ pub struct InboxFilters {
     /// Also lists the done mail, what left the inbox but not for the trash or spam. Without it the inbox, bundles and
     /// searches list only mail still to deal with.
     pub shows_done: bool = false
+    /// Lists the emails the person sent instead, one by one.
+    pub shows_sent: bool = false
     pub tags: Vec<FilterTag> = []
 }
 
@@ -49,6 +51,8 @@ pub struct InboxScreen {
     pub new_senders: Vec<NewSender>
     /// Shown below the inbox's own mail.
     pub bundles: Vec<BundleCard>
+    /// How many rows of the Sent list couldn't be sent.
+    @std.Json(omit_empty: true) pub not_sent_count: Option<i64> = .None
 }
 
 @derive(std.Json, std.Default)
@@ -72,11 +76,14 @@ pub struct InboxRow {
     pub account_color: str
     /// The brand logo of a verified sender.
     pub sender_logo: Option<str>
+    /// In the Sent list, where `sender_names` says who the email is to.
+    @std.Json(omit_empty: true) pub sent: Option<SentState> = .None
 }
 
 /// Lists conversations, newest first. A conversation shows up when any of its messages is in the inbox (or matches the
 /// search), unless all are in the trash, it is put off until later, or it comes from a blocked sender.
 pub fn read_inbox_screen(db: native.Database, filters: InboxFilters, first_row_number: i64, row_count: i64, now: Now) -> InboxScreen needs { native.Sqlite } fails { native.SqlError } {
+    if filters.shows_sent { return read_sent_screen(db, filters, row_count, now)? }
     let query = InboxQuery.for_filters(db, filters, now)?
     let where = std.text.join(query.conditions, " AND ")
     let counts = db.rows("SELECT count(*), coalesce(sum(unread_count > 0), 0) FROM conversations WHERE $where", query.values)?

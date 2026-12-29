@@ -21,6 +21,9 @@ fn next_send_at(db: native.Database) -> Option<i64> needs { native.Sqlite } fail
 
 const MAY_HAVE_BEEN_SENT: str = "This may have been sent. Check Sent before sending it again."
 
+/// Whether an email with this problem may have reached the server.
+pub fn may_have_been_sent(send_problem: str) -> bool { send_problem == MAY_HAVE_BEEN_SENT }
+
 /// Marks the draft as being sent, so it goes out at most once and Undo can't take it back any more. False when Undo took it
 /// out of the outbox first, or it is already being sent.
 fn claim_draft_to_send(db: native.Database, draft: str, now: i64) -> bool needs { native.Sqlite } fails { native.SqlError } {
@@ -46,11 +49,13 @@ fn record_send_problem(db: native.Database, draft: str, problem: str) needs { na
 
 fn build_email(db: native.Database, vault: str, draft: str, now: i64) -> EmailToSend needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
     let found = db.first("SELECT sender_address_id, to_addresses, cc_addresses, bcc_addresses, subject, body, replying_to_message_id, follow_up_after_days,
-             body_html, calendar_reply FROM drafts WHERE id = ?1", [.Text(draft.clone())])?
+             body_html, calendar_reply, below, signature_id FROM drafts WHERE id = ?1", [.Text(draft.clone())])?
     let .Some(row) = found else { fail Problem { text: "This draft no longer exists." } }
     let sender = read_sender_address(db, row.text(0))?
     if !is_email_address(sender.email_address) { fail Problem { text: "${sender.email_address} isn't a valid address." } }
     let domain = sender.email_address[((std.text.rfind(sender.email_address, "@") ?? 0) + 1)..].clone()
+    let signature = read_signature(db, row.text(11))? ?? Signature.default()
+    let (text, styled) = signature.put_in(row.text(5), row.text(8), row.text(10))
     let recipients = recipients_of(row.text(1), row.text(2), row.text(3))?
     let email = mailmessage.OutgoingEmail {
         from: mailmessage.Address { name: sender.display_name, address: sender.email_address }
@@ -58,7 +63,7 @@ fn build_email(db: native.Database, vault: str, draft: str, now: i64) -> EmailTo
         subject: row.text(4)
         date: now
         message_id: "<${Ids.next().lower()}@$domain>"
-        body: body_of(row.text(5), row.text(8), domain)
+        body: body_of(text, styled, domain)
     }
     if row.optional_text(6) is .Some(message) {
         if mailmessage.parse(read_raw_message(db, vault, message)?) is .Some(original) && original.message_id() != "" {

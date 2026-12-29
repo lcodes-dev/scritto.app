@@ -53,10 +53,15 @@ fn recolor(mut text: richtextview.Field, c: Palette, under: ui.Color, is_note: b
     text.set_look(richtextview.Look { faces: old.faces, underlines_links: old.underlines_links, ..text_look(c, under, old.sizes, is_note) })
 }
 
-/// The text the buttons change, where it is, and what they lie on.
-struct Written { text: view richtextview.Field, id: ui.Id, under: ui.Color, is_note: bool }
+@derive(Copy, Eq)
+enum WrittenIn { Note, Email, Signature }
 
-fn Written.edited(w: Written, edit: Edit) -> Msg { if w.is_note { .InNote(.Edit(edit, w.id)) } else { .InEmail(.Edit(edit, w.id)) } }
+/// The text the buttons change, where it is, what they lie on, and what the text is of.
+struct Written { text: view richtextview.Field, id: ui.Id, under: ui.Color, place: WrittenIn }
+
+fn Written.edited(w: Written, edit: Edit) -> Msg {
+    match w.place { .Note => .InNote(.Edit(edit, w.id)), .Email => .InEmail(.Edit(edit, w.id)), .Signature => .InSettings(.InSignature(.Edit(edit, w.id))) }
+}
 
 /// A small button without a border. `hint` is also its name for screen readers.
 @inline
@@ -97,11 +102,15 @@ fn separator(mut v: ui.View<Msg>, key: str, c: Palette) {
     v.row(key, ui.Box { w: .Hug, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => v.rect("line", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 }, style: v.style(ui.Style { bg: .Some(c.border) }) }) }
 }
 
+fn basic_letters(mut v: ui.View<Msg>, look: Look, w: Written) {
+    edit_letter(mut v, look, w, "Bold", "B", BOLD, .Format(.Bold))
+    edit_letter(mut v, look, w, "Italic", "I", ITALIC, .Format(.Italic))
+    edit_letter(mut v, look, w, "Underline", "U", REGULAR, .Format(.Underline))
+}
+
 fn email_buttons(mut v: ui.View<Msg>, look: Look, w: Written) {
     v.row("formatting", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
-        edit_letter(mut v, look, w, "Bold", "B", BOLD, .Format(.Bold))
-        edit_letter(mut v, look, w, "Italic", "I", ITALIC, .Format(.Italic))
-        edit_letter(mut v, look, w, "Underline", "U", REGULAR, .Format(.Underline))
+        basic_letters(mut v, look, w)
         edit_letter(mut v, look, w, "Strikethrough", "S", REGULAR, .Format(.Strike))
         separator(mut v, "before lists", look.colors)
         edit_icon(mut v, look, w, "Bullets", "list", .List(.Bullets))

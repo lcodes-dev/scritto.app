@@ -84,6 +84,26 @@ fn segment(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg
     v.describe_click_label(name)
 }
 
+/// Choices beside each other in a setting's row, only as wide as their names. `what` goes after a name for screen readers.
+fn small_segments(mut v: ui.View<Msg>, c: Palette, key: str, choices: [(str, str)], chosen: str, what: str, choose: str -> SettingsMsg) {
+    let track = track_style(mut v, c)
+    v.row(key, ui.Box { w: .Hug, gap: if c.is_blood { TAB_GAP } else { 0.0 }, pad: ui.Insets.all(2.0), style: track }) { mut v =>
+        for (id, name) in choices {
+            let is_chosen = chosen == id
+            if c.is_blood {
+                tab(mut v, c, name, is_chosen, .InSettings(choose(id)))
+                continue
+            }
+            let style = v.style(if is_chosen { ui.Style { bg: .Some(c.card), radius: c.corner(6.0), shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08 } } else { row_style(c.muted, c.hover, c.corner(6.0)) })
+            v.row(id, ui.Box { w: .Hug, h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style }) { mut v =>
+                words(mut v, "name", name, Ink { size: 12.5, color: c.foreground, face: if is_chosen { SEMIBOLD } else { REGULAR } })
+            }
+            v.on_click(.InSettings(choose(id)))
+            v.describe_click_label("$name $what".trim())
+        }
+    }
+}
+
 /// A choice of a Blood theme: its name in capitals over a grey line, which is red and drawn by hand when it is chosen.
 fn tab(mut v: ui.View<Msg>, c: Palette, name: str, is_chosen: bool, move msg: Msg) {
     let ink = Ink { size: 13.0, color: if is_chosen { c.foreground } else { c.muted_foreground }, face: MEDIUM, hover: .Some(c.foreground) }

@@ -3,7 +3,7 @@ namespace screens
 
 @derive(Copy, Eq, Show)
 pub enum Page {
-    Today, NewSenders, Inbox, Later, Todo, Calendar, Notes, Connections, ClaudeCodeAndCodex, AddAccount, SenderAddresses, Rules
+    Today, NewSenders, Inbox, Later, Todo, Calendar, Notes, Connections, ClaudeCodeAndCodex, AddAccount, Rules
     BlockedSenders, Settings, Licence, ArchivedAccount
     /// A window of its own, in which an email is written.
     Composer
@@ -22,23 +22,26 @@ pub enum Action {
 @derive(Eq)
 pub enum Ask { OpenLink(str), Pick(FilePlace), Take { paths: Vec<str>, place: FilePlace }, Attach { name: str, data: Vec<u8> } }
 
-/// Where files go in the email being written: pictures in its text and others attached to it, or all attached.
+/// Where files go in the email being written: pictures in its text and others attached to it, or all attached. Pictures
+/// also go in the signature that is open in Settings.
 @derive(Copy, Eq, Show)
-pub enum FilePlace { Text, Attachments }
+pub enum FilePlace { Text, Attachments, Signature }
 
 /// The fields to write in: the search field of the page or the open conversation, the open menu's, and those of emails.
 @derive(Copy, Eq)
-pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject, Place, Form(u8), Password, AddressName(u8), NewAddress(u8), Palette }
+pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject, Place, Form(u8), Password, AccountName, AddressName(u8), NewAddress, SignatureName, Palette }
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, Account(u64), Connection(u64), RuleField, RuleAction }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, Account(u64), AddressSignature(u8), Signature, SignatureLink, Connection(u64), RuleField, RuleAction }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
     OpenLaterMenu(str), OpenPalette, InPalette(PaletteMsg), WriteEmail, Reply(str), Join(str), CheckForNewMail, CheckForNewMailHere, GoBack, GoToPreviousPlace, FindInConversation, Act(Action), Undo, DismissToast
     Typed(FieldName, ui.FieldChange), OpenMenu(Menu), CloseMenu, Export(str)
-    ToggleUnread, ToggleDone, ToggleSpam
+    ToggleUnread, ToggleDone, ToggleSpam, ToggleSent
+    /// Sends a draft that couldn't be sent, at once or after a question.
+    TryAgain(str), AskToSendAgain(str)
     /// For the search field that shows: the open conversation's, or else the page's.
     Search(SearchMsg)
     InConversation(ConversationMsg)
@@ -51,6 +54,8 @@ pub enum Msg {
     OpenAddress(str)
     StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
     InEmail(TextMsg), Write(WriteMsg)
+    /// Opens the signatures in Settings, in the main window.
+    EditSignatures
     /// The email of a composer goes on in the reply box of its conversation.
     BackToReply { draft_id: str, conversation_id: str }
     /// Opens the reply box, and gives its text the keyboard.
@@ -91,12 +96,18 @@ pub struct State {
     /// Whether the computer has its dark look on, which "Match system" follows.
     pub is_dark_outside: bool = false
     pub dialog: Dialog = .None
+    /// The draft that the dialog `.SendAgain` is about.
+    send_again: str = ""
     pub form: Form = Form {}
     pub notes: core.NotesScreen
     pub note_filter: ui.TextField = ui.TextField {}
     pub open_note: OpenNote
     /// The email in the composer, or the reply under the open conversation.
     pub writing: Writing
+    /// The signature under it, or the one in Settings whose HTML is being written.
+    signature: Option<ShownSignature> = .None
+    /// The HTML of the last signature with pictures from the web, without them and with them.
+    signature_pictures: Option<(str, str)> = .None
     /// Whether files are dragged over the email being written.
     pub drag: DraggedFiles = .None
     /// Whether the reply box is open.
@@ -153,9 +164,11 @@ pub fn State.go_to(mut s: State, page: Page) {
     s.page = page
     s.filters.account_id = .None
     s.filters.bundle = .None
+    s.filters.shows_sent = false
     s.form = Form {}
     s.new_account = NewAccount {}
     s.settings.token_for = ""
-    if page == .SenderAddresses { s.settings.open_addresses(s.look.colors) }
+    s.settings.open_account = .None
+    s.settings.open_signature = .None
     s.close_open_item()
 }

@@ -17,6 +17,18 @@ fn field_box(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.Tex
     }
 }
 
+/// The soft box, without a border, that the fields of an open account and signature have.
+fn soft_box(c: Palette) -> ui.Style { ui.Style { bg: .Some(c.muted), radius: c.corner(RADIUS) } }
+
+/// A line to write on, in a soft box.
+@inline
+fn soft_field(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.TextField, w: ui.Sizing, name: FieldName, keys: (mut ui.View<Msg>) -> ()) {
+    v.row(key, ui.Box { w, h: .Fixed { pt: 28.0 }, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: v.style(soft_box(look.colors)) }) { mut v =>
+        field_input(mut v, look, "typed", hint, field, FieldLook { size: 13.0, height: 28.0 }, name)
+        keys(mut v)
+    }
+}
+
 @derive(Copy)
 struct FieldLook { size: f32, height: f32, face: u8 = REGULAR }
 
@@ -30,9 +42,9 @@ fn field_input(mut v: ui.View<Msg>, look: Look, key: str, hint: str, field: ui.T
     v.text_field(key, hint, field, ui.FieldSpec { h: .Fixed { pt: looks.height }, style }) { move change => .Typed(name, move change) }
 }
 
-/// Text of one look to write on more than one line.
-fn plain_text(c: Palette, under: ui.Color, text: str, size: f32, line: f32, face: u8) -> richtextview.Field {
-    let editor = richtext.Editor.new([richtext.Paragraph { runs: runs_with_links(part) } for part in text.split("\n")])
+/// Text of one look to write on more than one line. Web addresses in it are links unless `has_links` is false.
+fn plain_text(c: Palette, under: ui.Color, text: str, size: f32, line: f32, face: u8, has_links: bool = true) -> richtextview.Field {
+    let editor = richtext.Editor.new(if has_links { [richtext.Paragraph { runs: runs_with_links(part) } for part in text.split("\n")] } else { richtext.paragraphs_of(text, richtext.Marks {}) })
     editor.markdown = false
     let look = text_look(c, under, richtext.Sizes.of(size, size * line), false)
     look.faces = richtextview.Faces { text: [face; 8], code: face }

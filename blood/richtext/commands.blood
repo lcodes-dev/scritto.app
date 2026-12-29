@@ -68,6 +68,12 @@ priv fn Editor.change_marks(mut e: Editor, f: (mut Marks) -> ()) {
     e.place(anchor, caret)
 }
 
+/// Makes the selected text a link to this address, or puts the address there as a link.
+pub fn Editor.link_to(mut e: Editor, address: str) {
+    e.finish_composing()
+    if e.has_selection() { e.change_marks { mut m => m.link = address.clone() } } else { e.insert([Paragraph { runs: [Run { text: address.clone(), marks: Marks { link: address.clone() } }] }]) }
+}
+
 priv fn Editor.mark_between(mut e: Editor, a: Spot, z: Spot, f: (mut Marks) -> ()) {
     let fresh: Vec<Paragraph> = []
     let differs = false

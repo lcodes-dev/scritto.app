@@ -43,7 +43,12 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     }
     if s.page == .Composer || s.is_replying {
         if s.writing.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
-        s.writing.text.set_size(if s.page == .Composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(page_width_in(width)) - 2.0 * REPLY_SIDE - 2.0 }, 0.0)
+        let is_composer = s.page == .Composer
+        let text_width = if is_composer { width - 2.0 * COMPOSER_SIDE } else { reading_width(page_width_in(width)) - 2.0 * REPLY_SIDE - 2.0 }
+        if s.settle_signature(text_width, mut sh) { scene.invalidate() }
+        // A signature goes right under a text of a few lines.
+        s.writing.text.min_height = match (is_composer, s.signature is .Some(_)) { (true, false) => COMPOSER_TEXT_HEIGHT, (true, true) => 96.0, (false, false) => REPLY_TEXT_HEIGHT, _ => 44.0 }
+        s.writing.text.set_size(text_width, 0.0)
         let answer = s.writing.text.answer(mut sh)
         if answer.pasted_picture is .Some(picture) { give_files(mut s, .Text, [("Pasted picture.png", picture.clone())]) }
         if !answer.pasted_files.is_empty() { s.asks.push(.Take { paths: answer.pasted_files.clone(), place: .Text }) }
@@ -61,18 +66,27 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         s.settle_calendar(mut scene, mut sh)
     } else if s.page == .ClaudeCodeAndCodex || s.page == .Connections {
         if s.settings.copy_command(mut sh) { scene.invalidate() }
-    } else if s.page == .SenderAddresses {
-        let forms = std.mem.take(mut s.settings.addresses)
-        for form in mut forms {
-            form.signature.set_size(column_width_in(width) - 52.0, 0.0)
-            let answer = form.signature.answer(mut sh)
-            s.heed(answer, mut scene)
-        }
-        s.settings.addresses = move forms
+    } else if s.page == .Settings {
+        s.settle_open_signature(signature_width_in(width), mut scene, mut sh)
     } else if s.page == .Notes && s.open_note.detail.note_id != "" {
         if s.open_note.text.follow_caret(scene, mut sh) is .Some(wheel) { scene.input_with(mut s, wheel, draw, on) }
         s.open_note.text.set_size(column_width_in(width) - NOTE_TEXT_INSET, 0.0)
         let answer = s.open_note.text.answer(mut sh)
+        s.heed(answer, mut scene)
+    }
+}
+
+/// The signature that is open in Settings, and its preview.
+fn State.settle_open_signature(mut s: State, width: f32, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs { ui.WindowHost } {
+    if s.settle_signature(width, mut sh) { scene.invalidate() }
+    let .Some(form) = move std.mem.take(mut s.settings.open_signature) else { return }
+    form.text.set_size(width, 0.0)
+    form.code.set_size(width, 0.0)
+    let answers = [form.text.answer(mut sh), form.code.answer(mut sh)]
+    s.settings.open_signature = .Some(move form)
+    for answer in answers {
+        if answer.pasted_picture is .Some(picture) { give_files(mut s, .Signature, [("Pasted picture.png", picture.clone())]) }
+        if !answer.pasted_files.is_empty() { s.asks.push(.Take { paths: answer.pasted_files.clone(), place: .Signature }) }
         s.heed(answer, mut scene)
     }
 }
@@ -111,9 +125,13 @@ fn State.heed(mut s: State, answer: richtextview.Answer, mut scene: ui.Scene<Msg
     if answer.open != "" { s.asks.push(.OpenLink(answer.open.clone())) }
 }
 
-/// Files for the email being written.
+/// Files for the email being written, or pictures for the open signature.
 pub fn give_files(mut s: State, place: FilePlace, files: Vec<(str, Vec<u8>)>) {
     for (name, data) in files {
+        if place == .Signature {
+            if richtextview.picture_of(name, data) is .Some(picture) { change_open(mut s.settings.open_signature) { mut form => form.text.insert_picture(picture.clone()) } }
+            continue
+        }
         if place == .Text && richtextview.picture_of(name, data) is .Some(picture) { s.writing.text.insert_picture(picture.clone()) }
         else { s.asks.push(.Attach { name: name.clone(), data: data.clone() }) }
     }

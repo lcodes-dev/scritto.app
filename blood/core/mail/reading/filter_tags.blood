@@ -50,15 +50,31 @@ fn FilterTag.narrow(tag: FilterTag, mut query: InboxQuery, now: Now) {
         "to" => query.add("conversations.id IN (SELECT conversation_id FROM messages WHERE recipients LIKE ? OR recipient_addresses LIKE ?)", [words.clone(), words])
         "is" if value == "unread" => query.add("conversations.unread_count > 0", [])
         "is" if value == "read" => query.add("conversations.unread_count = 0", [])
-        "has" if value.starts_with("attachment") || value == "file" || value == "files" => query.add("conversations.has_attachments", [])
-        "before" | "after" | "on" => {
-            let date = read_filter_date(tag.value, now) ?? { return }
-            let start = if tag.key == "before" { 0 } else { now.zone.day_start(date.first) }
-            let end = if tag.key == "after" { std.i64.MAX } else { now.zone.day_start(date.after_last) }
-            query.add_received_between(start, end)
-        }
+        "has" if means_files(value) => query.add("conversations.has_attachments", [])
+        "before" | "after" | "on" => if tag.moments(now) is .Some((start, end)) { query.add_received_between(start, end) }
         _ => ()
     }
+}
+
+/// The same for the Sent list, where each email is looked at by itself.
+fn FilterTag.narrow_sent(tag: FilterTag, mut query: InboxQuery, now: Now) {
+    let value = mailmessage.trimmed(tag.value).lower()
+    match tag.key {
+        "to" => query.add("(sent.recipients LIKE ? OR sent.recipient_addresses LIKE ?)", [.Text("%$value%"), .Text("%$value%")])
+        "has" if means_files(value) => query.add("sent.has_attachments", [])
+        "before" | "after" | "on" => if tag.moments(now) is .Some((start, end)) { query.add("sent.received_at >= ? AND sent.received_at < ?", [.Int(start), .Int(end)]) }
+        _ => ()
+    }
+}
+
+priv fn means_files(value: str) -> bool { value.starts_with("attachment") || value == "file" || value == "files" }
+
+/// From when until when mail matches a date. None for a date that can't be read.
+priv fn FilterTag.moments(tag: FilterTag, now: Now) -> Option<(i64, i64)> {
+    let date = read_filter_date(tag.value, now) ?? { return .None }
+    let start = if tag.key == "before" { 0 } else { now.zone.day_start(date.first) }
+    let end = if tag.key == "after" { std.i64.MAX } else { now.zone.day_start(date.after_last) }
+    .Some((start, end))
 }
 
 /// What the typed text could be: a filter, a person, a date.

@@ -75,6 +75,7 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
         }
         .StepChoice { todo_id, choice } => if shows_work_item(s, todo_id) { s.choose_step(choice) }
         .Pictures { message_id, html } => s.show_pictures(message_id, html)
+        .SignaturePictures { html, with_pictures } => for known in mut d.signature_pictures { if known.0 == html { known.1 = .Some(with_pictures.clone()) } }
         .Drafting { conversation_id, app_name, problem } => s.drafting = screens.DraftingReply { conversation_id: conversation_id.clone(), app_name: app_name.clone(), problem: problem.clone() }
     }
 }

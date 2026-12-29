@@ -66,6 +66,7 @@ priv fn send_over_smtp(server: MailServer, sent: EmailToSend, raw: [u8]) needs {
         smtp.Error.NoStartTls => fail Problem { text: smtp.Error.NoStartTls.explained(host, port) }
         smtp.Error.BadAddress { address } => fail Problem { text: smtp.Error.BadAddress { address }.explained(host, port) }
         smtp.Error.Unreadable => fail Problem { text: smtp.Error.Unreadable.explained(host, port) }
+        smtp.Error.MayBeSent => fail Problem { text: MAY_HAVE_BEEN_SENT }
         e => fail Problem { text: e.explained(host, port) }
     }
 }

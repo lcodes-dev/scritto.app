@@ -38,6 +38,10 @@ struct Desk {
     first_sender: str = ""
     /// The emails of the open conversation whose pictures were asked for.
     pictures_asked: Vec<str> = []
+    /// The signatures, as they are saved now.
+    signatures: Vec<core.Signature> = []
+    /// Signatures' HTML with pictures from the web, and the same with them once they were fetched.
+    signature_pictures: Vec<(str, Option<str>)> = []
 }
 
 fn Desk.open(profile: core.Profile, reader: native.Database, computer: str) -> Desk { Desk { profile: profile.clone(), reader, computer: computer.clone() } }
@@ -69,7 +73,7 @@ fn Desk.take_in(mut d: Desk, mut s: screens.State, at: u64, is_last: bool) -> bo
     s.has_new_text = false
     if is_last || !is_typing || s.has_edits_to_save(at) { d.try_to(.Save, mut s) }
     if d.changes_made() != made_before { core.News.announce_by_person() }
-    heard.len() > 0
+    d.give_signatures(mut s) || heard.len() > 0
 }
 
 /// The turn of a composer. A new email that nobody wrote in goes when its window does.
@@ -170,6 +174,11 @@ fn Desk.save_edits(d: Desk, mut s: screens.State) needs { native.Sqlite, core.Id
                 core.save_draft(db, id, changes)?
                 core.save_draft_html(db, id, html)?
             }
+            .Account { name, addresses, .. } => {
+                core.rename_account(db, id, name)?
+                for address in addresses { core.save_sender_address(db, address)? }
+            }
+            .Signature(signature) => core.save_signature(db, signature)?
         }
     }
 }
@@ -184,7 +193,7 @@ fn is_in_the_window(msg: screens.Msg) -> bool {
         .InTodo(.InTitle(_)) | .InTodo(.InNotes(_)) => true
         .InCalendar(.InTitle(_)) | .InCalendar(.InNotes(_)) | .InCalendar(.OnHours) => true
         .InWorkItem(.OnText) | .InWorkItem(.InComment(_)) => true
-        .InSettings(.InSignature(_, _)) | .InSettings(.ShowCommand(_)) | .InSettings(.CopyCommand(_)) => true
+        .InSettings(.InSignature(_)) | .InSettings(.InCode(_)) | .InSettings(.StartAddress) | .InSettings(.ShowCommand(_)) | .InSettings(.CopyCommand(_)) => true
         _ => false
     }
 }
