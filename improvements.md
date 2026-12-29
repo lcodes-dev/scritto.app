@@ -59,8 +59,8 @@ These were written for earlier versions. Check first whether they are still true
   Show progress for the first sync, and download the newest mail first across folders.
 - Later stays on this computer: it isn't saved to the server, so another app still shows the email in the inbox. When
   a conversation comes back, it moves to the top of the inbox and Today.
-- Brand logos (BIMI) are shown when the provider's DMARC check passed. The logo's certificate (VMC) isn't checked, and
-  logos are looked up once per domain and never refreshed.
+- Brand logos (BIMI) are shown for verified senders the person allowed or wrote to, while the logos setting is on. The
+  logo's certificate (VMC) isn't checked, and logos are looked up once per domain and never refreshed.
 - Blocking a sender only hides their mail in Scritto; nothing is moved or deleted on the server.
 - A sent copy is put in the server's Sent folder for iCloud, Fastmail and other IMAP accounts; Gmail and Outlook keep
   their own. If that copy fails, the email is only in Scritto's Sent.
