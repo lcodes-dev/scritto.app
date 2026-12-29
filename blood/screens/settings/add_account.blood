@@ -1,15 +1,15 @@
 /// Adds a mail account: where the mail is, then how to sign in. Scritto finds the servers of other providers by itself.
 namespace screens
 
-/// Where mail can come from: what Scritto calls it, its name, how it signs in and its color.
-struct MailProvider { id: str, name: str, detail: str, color: u32 = 0 }
+/// Where mail can come from: what Scritto calls it, its name, how it signs in, its color and whether it can be chosen.
+struct MailProvider { id: str, name: str, detail: str, color: u32 = 0, is_offered: bool = true }
 
 const MAIL_PROVIDERS: [MailProvider; 6] = [
     MailProvider { id: "gmail", name: "Gmail", detail: "Uses an app password", color: 0xD2504A }
     MailProvider { id: "outlook", name: "Outlook", detail: "Sign in with Microsoft in your browser", color: 0x3E6EE8 }
     MailProvider { id: "icloud", name: "iCloud", detail: "Uses an app-specific password", color: 0x8A8C96 }
-    MailProvider { id: "fastmail", name: "Fastmail", detail: "Uses an API token", color: 0x6B4FD8 }
-    MailProvider { id: "proton", name: "Proton Mail", detail: "Through Proton Mail Bridge on this computer", color: 0x5B4A9E }
+    MailProvider { id: "fastmail", name: "Fastmail", detail: "Uses an API token", color: 0x6B4FD8, is_offered: core.FASTMAIL_SUPPORT }
+    MailProvider { id: "proton", name: "Proton Mail", detail: "Through Proton Mail Bridge on this computer", color: 0x5B4A9E, is_offered: core.PROTON_MAIL_SUPPORT }
     MailProvider { id: "imap", name: "Other mail account", detail: "Any provider with IMAP and SMTP" }
 ]
 
@@ -81,6 +81,7 @@ fn mail_providers(mut v: ui.View<Msg>, s: State) {
     labelled_card(mut v, look, FrameTitle { title: "Where's your mail?" }, "providers", CARD_RADIUS) { mut v =>
         for i in 0..MAIL_PROVIDERS.len() {
             let choice = MAIL_PROVIDERS[i]
+            if !choice.is_offered { continue }
             choice_row(mut v, look, choice.name, choice.detail, "", i == 0, .AddAccount(.Choose(choice.id.clone()))) { mut v =>
                 if choice.color == 0 { framed_icon(mut v, look, "mail", 14.0, c.muted, c.muted_foreground) } else {
                     disc(mut v, "badge", 28.0, 14.0, ui.Color.from_rgb(choice.color, 1.0)) { mut v => words(mut v, "letter", choice.name[0..1], Ink { size: 12.5, color: WHITE, face: SEMIBOLD }) }

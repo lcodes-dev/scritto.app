@@ -26,10 +26,10 @@
   is approved on the first start, checks both files' SHA-256, and Settings › Filtering shows its state. It sorted 31 of 31 test
   emails in 9 languages right; watch it on your own inbox, and tell me what it bundles wrongly. If Hugging Face
   ever changes the files, the SHA-256 check refuses them: host a copy on the releases repository then.
-- **Try Proton Mail Bridge.** Scritto reaches Bridge on 127.0.0.1 ports 1143 (IMAP) and 1025 (SMTP), with STARTTLS
+- **Try Proton Mail Bridge.** Hidden until then: turn on `PROTON_MAIL_SUPPORT` in `blood/core/build_settings.blood` first, and name it on the website again after. Scritto reaches Bridge on 127.0.0.1 ports 1143 (IMAP) and 1025 (SMTP), with STARTTLS
   when Bridge's greeting offers it, accepting Bridge's own certificate since nothing leaves the computer. It was
   only tested against our own test servers: check it with a real Proton account, and with Bridge's SSL mode.
-- **Try Fastmail.** Fastmail accounts now sync over JMAP with an API token (Settings, Privacy & Security, API
+- **Try Fastmail.** Hidden until then: turn on `FASTMAIL_SUPPORT` in `blood/core/build_settings.blood` first, and name it on the website again after. Fastmail accounts now sync over JMAP with an API token (Settings, Privacy & Security, API
   tokens, with mail and sending access). It was only tested against our own test server: add a real account,
   read, archive and send once. Fastmail accounts added before this used IMAP and must be added again.
 - **GitHub Actions billing.** Since 5 December, 04:13 Rome time, CI jobs don't start: GitHub says recent payments failed or the

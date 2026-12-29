@@ -58,6 +58,7 @@ fn calendar_providers(mut v: ui.View<Msg>, look: Look, screen: core.CalendarScre
         let row = v.style(row_style(c.card, c.hover, 0.0))
         v.col("providers", ui.Box { pad: ui.Insets.all(1.0), style: list }) { mut v =>
             for (opens, name, detail) in calendar_origins() {
+                if opens == .AddFastmailCalendar && !core.FASTMAIL_SUPPORT { continue }
                 if opens != .AddGoogleCalendar { line(mut v, "line above $name", c.border) }
                 v.row(name, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(12.0, 8.0), style: row }) { mut v =>
                     icon(mut v, look, "icon", "calendar", 16.0, c.foreground)

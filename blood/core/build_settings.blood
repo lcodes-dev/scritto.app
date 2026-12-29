@@ -9,6 +9,11 @@ const MICROSOFT_CLIENT_ID: str = ""
 const GOOGLE_CLIENT_ID: str = ""
 const GOOGLE_CLIENT_SECRET: str = ""
 
+/// Offer these when adding a mail account or a calendar. They are off because nobody has tried them with a real account yet.
+/// What syncs them stays in the app either way.
+pub const PROTON_MAIL_SUPPORT: bool = false
+pub const FASTMAIL_SUPPORT: bool = false
+
 /// Fills a new profile with made-up mail, for pictures and videos. tools/build-demo.sh turns it on. Such a build has an id,
 /// a profile and a Keychain entry of its own, so it never meets the person's mail.
 pub const HAS_DEMO_MAIL: bool = false

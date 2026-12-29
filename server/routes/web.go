@@ -38,7 +38,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	launched.Get("/pricing", page("pricing")).Name("pricing").WithHead(searchengines.PublicPage(site, "/pricing",
 		"Scritto costs $24 once with a year of updates, or $49 once with every update. No subscription. Or build it yourself from source, for free."))
 	launched.Get("/download", pages.Download).Name("download").WithHead(searchengines.PublicPage(site, "/download",
-		"Download Scritto for Mac or Linux and try it free for 7 days, or build it from source. Works with Gmail, iCloud, Fastmail, Outlook and any IMAP account."))
+		"Download Scritto for Mac or Linux and try it free for 7 days, or build it from source. Works with Gmail, iCloud, Outlook and any IMAP account."))
 	launched.Get("/support", support.Show).Name("support").WithHead(searchengines.PublicPage(site, "/support",
 		"Get help with Scritto: quick answers about keys, computers and refunds, or write to the person who makes it."))
 	launched.Post("/support", support.Send).Middleware(middleware.ThrottlePerHour(10))
