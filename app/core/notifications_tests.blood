@@ -1,0 +1,16 @@
+namespace core
+
+test "notifications switched off are marked shown and not shown when turned back on" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let now = Now { unix: 1796289300, zone: Zone.utc() }
+        let raw = "From: a@example.com\r\nTo: me@example.com\r\nSubject: Hello\r\nDate: Thu, 03 Dec 2026 09:14:00 +0000\r\nMessage-ID: <one@example.com>\r\n\r\nHi\r\n"
+        mail.save("inbox", raw)?
+        save_setting(mail.db, "notifications", "off")?
+        assert take_due_notifications(mail.db, now)?.is_empty()
+        assert mail.db.int("SELECT count(*) FROM shown_notifications", [])? == 1
+        save_setting(mail.db, "notifications", "on")?
+        assert take_due_notifications(mail.db, now)?.is_empty()
+    }
+}

@@ -27,6 +27,8 @@ struct Desk {
     rests_until: u64 = 0
     /// The last change that the screens show.
     seen: u64 = 0
+    /// The last change for which notifications were taken.
+    announced: u64 = 0
     /// What the list of mail was read for.
     shown_filters: Option<core.InboxFilters> = .None
     /// When to look up what is typed in ⌘K.
@@ -86,6 +88,11 @@ fn Desk.turn_composer(mut d: Desk, mut s: screens.State, at: u64, is_last: bool)
 /// The turn of the main window: what the person did there, and reading. Returns whether the window changed.
 fn Desk.turn(mut d: Desk, mut s: screens.State, at: u64, is_last: bool) -> bool needs { Changing } {
     let shows_more = d.take_in(mut s, at, is_last)
+    let changes = core.News.latest(.Changes)
+    if s.crash_report is .None && changes != d.announced {
+        d.announced = changes
+        d.try_to(.Announce, mut s)
+    }
     if d.read_at is .None && core.News.latest(.Changes) != d.seen { d.read_at = .Some(std.num.max(at, d.rests_until)) }
     // What crashed Scritto may be in what is read, so the report comes first.
     if s.crash_report is .None && d.read_at is .Some(due) && (at >= due || is_last) {
@@ -95,8 +102,7 @@ fn Desk.turn(mut d: Desk, mut s: screens.State, at: u64, is_last: bool) -> bool 
         d.read_licence_at = 0
         let started = std.sys.Clock.now()
         d.try_to(.Read, mut s)
-        d.try_to(.Announce, mut s)
-        d.rests_until = at + 4 * (std.sys.Clock.now() - started)
+        d.rests_until = at + std.num.min(4 * (std.sys.Clock.now() - started), 1000 * MILLISECOND)
         s.learn_edits()
         shows_more = true
     }
