@@ -1,4 +1,0 @@
-<form method="POST" action="{{route "feature-requests.vote" "featureRequest" .ID}}">{{csrfField}}{{if .VotedByMe}}{{methodField "DELETE"}}{{end}}
-<button class="vote" aria-pressed="{{.VotedByMe}}" title="{{if .VotedByMe}}Take your vote back{{else}}Vote{{end}}"><svg viewBox="0 0 16 14" aria-hidden="true"><path d="M8 1.5 14.5 12.5H1.5Z"/></svg>{{.VotesCount}}</button></form>
-<div><h3>{{.Title}}</h3>{{with .Details}}<p>{{.}}</p>{{end}}</div>
-<p class="status">{{icon .StatusIcon "status"}}<b>{{.Status}}{{with .ShippedIn}} in {{.}}{{end}}</b><span>{{.Area}}</span></p>

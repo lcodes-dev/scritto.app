@@ -26,5 +26,5 @@ const IS_RELEASE: bool = false
 const LICENCE_PUBLIC_KEY: str = ""
 /// Opens Creem's checkout.
 const BUY_ADDRESS: str = "https://scritto.app/buy"
-/// Scritto's licence server; http://localhost:8000 for one that runs from server/.
+/// Scritto's licence server; http://localhost:8000 for one on this computer.
 const LICENCE_SERVER: str = "https://scritto.app"

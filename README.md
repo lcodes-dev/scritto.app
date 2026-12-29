@@ -1,6 +1,6 @@
 # Scritto
 
-A desktop mail, calendar, to-do and notes app, and the scritto.app website that sells its licences.
+A desktop mail, calendar, to-do and notes app.
 
 Scritto is open source, under the [GPLv3](LICENSE). There are two ways to get it:
 
@@ -10,9 +10,9 @@ Scritto is open source, under the [GPLv3](LICENSE). There are two ways to get it
   sign-in to other services already set up. That pays for the work on Scritto.
 
 - `app/` the app, in [Blood](https://blood-lang.org). More in [app/README.md](app/README.md).
-- `server/` the website and licence server (one Go binary with SQLite). More in
-  [server/README.md](server/README.md).
 - `brand/` the app icons.
+
+The scritto.app website, which sells licences, has its own private repository.
 
 The first version of the app, in Go, is on the [`go` branch](https://github.com/lcodes-dev/scritto.app/tree/go).
 
@@ -43,9 +43,8 @@ That makes an archive in `build/`. Unpack it and run its `install.sh`.
 ## A licence for local testing
 
 Local builds aren't release builds, so they check licences with the built-in test key (an Ed25519 seed
-of 32 bytes of `0x07`). For the local server's trial codes to open the app too, set
-`LICENCE_SIGNING_KEY=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc` in `server/.env`. This code is signed
-with that key, works on any computer, never ends, and opens only local builds:
+of 32 bytes of `0x07`). This code is signed with that key, works on any computer, never ends, and opens only
+local builds:
 
 ```
 eyJmb3IiOiJMb2NhbCB0ZXN0IGxpY2VuY2UifQ.0PMk-O4Bi6jqSWGwEN9flJIhsYoFwhWe7rJMA-TrUxzHfZoQ0ptfWYYYcYmtdLwvlQob8DyTkkdfQsu9TyIVDg
@@ -55,8 +54,7 @@ In Scritto, open **Licence** (the trial days in the sidebar), paste it into
 **Licence key** and press Return. The app checks a code with a dot in it by itself, without the
 server. It then shows as licensed to "Local test licence".
 
-A Creem licence key goes through the local server to Creem, which needs the settings in
-[server/README.md](server/README.md). The Mac build looks for the server at `http://localhost:8000`.
+A licence key that was bought needs the licence server. The local Mac build looks for one at `http://localhost:8000`.
 
 ## Licence
 

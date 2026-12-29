@@ -42,14 +42,6 @@ drawn over a logo, and only its size changes.
 
 The signs of a pull request and an issue are drawn with the app's own lines after those of `@primer/octicons` 19.44.0 (MIT).
 
-## The website and licence server (`server/`)
-
-| What | Licence | Its text |
-|---|---|---|
-| [Laravel Go](https://go.laravel.com) and the other modules in `server/go.mod` | MIT, BSD or Apache 2.0 | `LICENSE` in each |
-| [Heroicons](https://heroicons.com) | MIT | `server/icons/svg/LICENSE` |
-| The fonts Anton, Bricolage Grotesque, Figtree, Geist, IBM Plex (changed, as Git Sans and Git Mono), Newsreader and OpenMono | SIL Open Font License 1.1 | `server/public/fonts/*-OFL.txt` |
-
 ## Downloaded by the app
 
 The app fetches [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT), which sorts

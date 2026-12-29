@@ -1,6 +1,6 @@
 # What is left for the app
 
-What is left for the website and the licence server is in [server/README.md](server/README.md#left-to-do).
+What is left for the website and the licence server is in the README of its own repository, `lcodes-dev/scritto-server`.
 
 ## Needs Lorenzo
 

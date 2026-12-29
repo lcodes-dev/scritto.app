@@ -1,7 +1,10 @@
 # Scritto
 
 - `app/`: the desktop app, in [Blood](https://blood-lang.org/). Read `app/README.md` first.
-- `server/`: the website and licence server, in Go. Read `server/README.md` first.
+- The website and licence server are in the private repository `lcodes-dev/scritto-server`. The app shares with it the format of
+  licence codes, the test key (`app/core/licence.blood`) and three API calls. A change to one of these has to be made in both;
+  "What the app and the server share" in its `README.md` lists them. The website also shows the build steps of this
+  repository, so tell it when the folders or scripts in them change.
 - `brand/`: the app icons. `improvements.md`: what is left to do for the app, and ideas.
 
 Work goes to the `blood` branch. `main`, which visitors see, follows it: when work is finished, `git push origin blood:main`.

@@ -1,5 +1,0 @@
-<form class="theme-picker" method="POST" action="{{route "theme"}}">{{csrfField}}
-{{range themes}}{{if ne .Slug "blood-paper"}}<button class="ink-{{.Slug}}" name="theme" value="{{.Slug}}" aria-pressed="{{eq .Name theme.Name}}">{{if eq .Name theme.Name}}{{icon "check" "mini"}}{{end}}{{.Name}}</button>
-{{end}}{{end}}
-{{if eq theme.Name "Blood"}}<div class="ground">{{range themes}}{{if .Ground}}<button name="theme" value="{{.Slug}}" aria-pressed="{{eq .Slug theme.Slug}}">{{.Ground}}</button>{{end}}{{end}}</div>{{end}}
-</form>
