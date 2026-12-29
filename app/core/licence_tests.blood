@@ -54,6 +54,14 @@ test "a licence key is activated once and then checked offline" {
     }
 }
 
+test "a program's answer is read" {
+    provide { std.sys.Host } {
+        assert output_of("echo", ["hello"]) == "hello\n"
+        assert output_of("false", []) == ""
+        if std.os.macos() { assert mac_hardware_id().len() == 36 }
+    }
+}
+
 test "the trial starts by itself and lasts seven days, also when the clock is turned back" {
     provide { std.sys.Host, native.Sqlite, openssl.Library, Ids.Live, RecordedServer(recorded([("/api/activate-licence", code_answer(""))])), http.Call.Loopback } {
         let db = new_test_database()?

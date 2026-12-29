@@ -13,7 +13,7 @@ struct AiTool {
     input_schema: str
 }
 
-priv const AI_TOOLS: [AiTool; 9] = [
+const AI_TOOLS: [AiTool; 9] = [
     AiTool {
         name: "search_mail", needs_permission: .Some(.Read)
         description: "Searches the person's mail. Returns conversations, newest first, with their ids."

@@ -125,6 +125,7 @@ export default [
   ],
   built: [
     'Scritto has no AI service of its own and holds no key for one. It uses what the person already has and pays for.',
+    'An email can be from anyone, so the program gets no other tools: no files, no commands, no web and no other MCP servers, whatever its own settings allow. Codex can also not write files.',
     'The program has three minutes. If it stops with an error, its last line is shown.',
   ],
   trade: [

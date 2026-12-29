@@ -214,5 +214,7 @@ priv fn computer_name() -> str needs { std.sys.Process, std.sys.Fs } {
 fn output_of(program: str, arguments: [str]) -> str needs { std.sys.Process } {
     let words: Vec<str> = [program.clone()]
     words.append_move(arguments.to_vec())
-    try { std.sys.Process.run(std.sys.argv_command(words))?.stdout.clone() } catch { _ => "" }
+    let command = std.sys.argv_command(words)
+    command.stdout = .Capture
+    try { std.sys.Process.run(command)?.stdout.clone() } catch { _ => "" }
 }

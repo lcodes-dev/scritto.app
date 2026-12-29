@@ -26,11 +26,6 @@ What is left for the website and the licence server is in the README of its own 
 - **Try Fastmail.** Hidden until then: turn on `FASTMAIL_SUPPORT` in `app/core/build_settings.blood` first, and name it on the website again after. Fastmail accounts now sync over JMAP with an API token (Settings, Privacy & Security, API
   tokens, with mail and sending access). It was only tested against our own test server: add a real account,
   read, archive and send once. Fastmail accounts added before this used IMAP and must be added again.
-- **Try reply drafts with the real Claude Code and Codex.** When a to-do made from an email is done, Scritto runs
-  `claude -p … --allowedTools mcp__scritto__…` or `codex exec --ephemeral --skip-git-repo-check …` (whichever was
-  used last) to draft the reply. It was tested with our own bridge only. Check that an app started from the Dock
-  finds `claude` and `codex` (the Mac gives apps a short PATH, so `~/.local/bin` may be missing), and whether
-  Codex asks to approve MCP tools in `exec` mode.
 
 ## Before the first release
 

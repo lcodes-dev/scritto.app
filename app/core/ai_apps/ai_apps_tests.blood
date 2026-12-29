@@ -149,11 +149,13 @@ test "the page says when another app has the port" {
     }
 }
 
-/// A program that writes down what it was asked, then does `then`.
+/// A program that writes down what it was asked, then does `then`. In bin/ is only a link to it, as with most installs.
 priv fn made_up_program(folder: std.r#test.TempDir, name: str, then: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
-    let file = folder.join("bin/$name")?
+    let file = folder.join("versions/$name")?
     write_file(file, "#!/bin/sh\necho \"$$@\" >> \"$$HOME/asked\"\n$then\n")?
-    let _ = std.sys.Process.run(std.sys.argv_command(["chmod", "+x", file]))?
+    let _ = std.sys.Process.run(std.sys.argv_command(["chmod", "+x", file.clone()]))?
+    std.sys.Fs.make_dir_all(folder.join("bin")?)?
+    std.sys.Fs.symlink(file, folder.join("bin/$name")?)?
 }
 
 test "installed programs are connected once, and one of them drafts the reply" {
@@ -182,9 +184,15 @@ test "installed programs are connected once, and one of them drafts the reply" {
             record_app_used(db, "codex-mcp-client", thursday_morning())?
             assert ai_app_to_draft_reply(db, conversation)? == "Codex"
             draft_reply_with_ai_app(conversation, "Claude Code")?
-            assert std.sys.Fs.read_text("$home/asked")?.contains("read conversation $conversation with read_conversation")
+            let asked = std.sys.Fs.read_text("$home/asked")?
+            assert asked.contains("read conversation $conversation with read_conversation")
+            assert asked.contains("--tools  --disable-slash-commands --strict-mcp-config") && asked.contains(mcp_bridge_path())
+            assert asked.contains("--disallowedTools mcp__scritto__search_mail,mcp__scritto__write_email,")
             let problem = try { draft_reply_with_ai_app(conversation, "Codex")?; "" } catch { Problem { text } => text }
             assert problem == "Codex couldn't draft the reply: no credits left"
+            let asked = std.sys.Fs.read_text("$home/asked")?
+            assert asked.contains("--ignore-user-config --sandbox read-only -c features.shell_tool=false")
+            assert asked.contains("enabled_tools=[\"read_conversation\",\"read_note\",\"write_reply\"]")
         }
     }
 }

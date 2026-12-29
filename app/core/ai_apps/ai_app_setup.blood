@@ -105,9 +105,10 @@ priv fn with_scritto_in_codex_config(existing: str, bridge: str) -> str {
         if !is_in_scritto_table { kept.push(line.clone()) }
     }
     let rest = std.text.join(kept, "\n").trim_end()
-    let quoted = bridge.replace("\\", "\\\\").replace("\"", "\\\"")
-    "$rest${if rest == "" { "" } else { "\n\n" }}[mcp_servers.scritto]\ncommand = \"$quoted\"\n"
+    "$rest${if rest == "" { "" } else { "\n\n" }}[mcp_servers.scritto]\ncommand = ${toml_text(bridge)}\n"
 }
+
+fn toml_text(text: str) -> str { "\"${text.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }
 
 test "the Claude app keeps its other servers and settings" {
     let written = with_scritto_in_claude_app_config(r#"{"mcpServers":{"files":{"command":"npx"}},"theme":"dark"}"#, "/Apps/scritto-mcp")?
