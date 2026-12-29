@@ -74,6 +74,7 @@ priv fn sent_row(row: native.Row, now: Now, move state: SentState) -> InboxRow {
 fn recipient_names(typed: str) -> str {
     let names: Vec<str> = []
     for one in mailmessage.split_addresses(typed) {
+        if mailmessage.trimmed(one) == "" { continue }
         let name = mailmessage.trimmed((std.text.split_once(one, "<") ?? std.text.Pair { before: one.clone(), after: "" }).before).trim_matches("\"")
         names.push(if name == "" { mailmessage.trimmed(one) } else { name })
     }

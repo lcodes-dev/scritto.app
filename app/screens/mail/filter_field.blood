@@ -84,7 +84,7 @@ fn filter_field(mut v: ui.View<Msg>, s: State) {
         if s.menu == .FilterKeys {
             menu(mut v, look, "filter keys", MenuPlace { width: 300.0, down: 40.0, across: 5.0 }) { mut v =>
                 menu_title(mut v, look, "Filters you can type")
-                for i in 0..core.FILTER_KEYS.len() { suggestion_row(mut v, look, core.FILTER_KEYS[i], i, false) }
+                for i in 0..core.FILTER_KEYS.len() { suggestion_row(mut v, look, core.FILTER_KEYS[i], i, false, .Search(.Choose(core.FILTER_KEYS[i].clone()))) }
             }
         }
         let has_dates = s.filter.suggestions.any { one => one.group == "Dates" }

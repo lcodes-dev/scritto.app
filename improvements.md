@@ -70,7 +70,6 @@ These were written for earlier versions. Check first whether they are still true
 - Brand logos (BIMI) are shown when the provider's DMARC check passed. The logo's certificate (VMC) isn't checked, and
   logos are looked up once per domain and never refreshed.
 - Blocking a sender only hides their mail in Scritto; nothing is moved or deleted on the server.
-- The To, Cc and Bcc fields don't suggest people yet; addresses are typed as `Name <address>, ...`.
 - A sent copy is put in the server's Sent folder for iCloud, Fastmail and other IMAP accounts; Gmail and Outlook keep
   their own. If that copy fails, the email is only in Scritto's Sent.
 - Attachments are kept inside the database while the email is a draft; very large files make it grow until sent.

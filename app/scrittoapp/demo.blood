@@ -35,6 +35,8 @@ struct Demo {
     @std.Json(default: true) rules: Vec<core.RuleRow>
     @std.Json(rename: "senderAddresses", default: true) sender_accounts: Vec<core.AccountSenderAddresses>
     @std.Json(default: true) signatures: Vec<core.Signature>
+    /// Whom the composer's To, Cc and Bcc can offer.
+    @std.Json(rename: "knownPeople", default: true) known_people: Vec<core.KnownPerson>
 }
 
 @derive(std.Json)
@@ -63,6 +65,8 @@ fn page_named(name: str) -> screens.Page {
 /// The window with what the demo shows. An empty demo is an empty window.
 fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) -> screens.State {
     let colors = screens.palette_of(theme, is_dark)
+    let writing = screens.Writing.new(colors, (demo.draft ?? core.DraftScreen.default()).clone(), screens.COMPOSER_TEXT_HEIGHT)
+    writing.known_people = demo.known_people.clone()
     let filters = demo.filters ?? core.InboxFilters.default()
     screens.State {
         look: screens.Look { theme, colors, icons: screens.Icons.new(), fonts: fonts.clone() }
@@ -86,7 +90,7 @@ fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) ->
             sign_ins: demo.sign_ins.clone(), rules: demo.rules.clone(), sender_accounts: demo.sender_accounts.clone(), signatures: demo.signatures.clone()
         }
         is_dark_outside: is_dark, palette: screens.CommandPalette { found: demo.capture ?? core.QuickCapture.default() }
-        writing: screens.Writing.new(colors, (demo.draft ?? core.DraftScreen.default()).clone(), screens.COMPOSER_TEXT_HEIGHT)
+        writing: move writing
     }
 }
 

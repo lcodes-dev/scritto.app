@@ -8,6 +8,8 @@ pub enum WriteMsg {
     Send, Discard, Close, BackToQuickReply, OpenInWindow
     /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
     UseSuggestion(str), DropSuggestion
+    /// Goes to another of the people offered for the address that is typed, or puts one in its field.
+    MoveHighlight(i64), AddPerson { field: FieldName, person: core.KnownPerson }
 }
 
 pub struct Writing {
@@ -24,6 +26,10 @@ pub struct Writing {
     pub problem: str = ""
     /// Whether it was started just now and nobody wrote in it yet.
     pub is_untouched: bool = false
+    /// Whom To, Cc and Bcc can offer, those for the address that is typed now, and which one Enter takes.
+    pub known_people: Vec<core.KnownPerson> = []
+    offered: Vec<core.KnownPerson> = []
+    highlighted: u64 = 0
 }
 
 fn email_look(c: Palette) -> richtextview.Look { text_look(c, c.card, richtext.Sizes.email(), false) }
@@ -89,18 +95,44 @@ fn change_writing(mut w: Writing, msg: WriteMsg) {
             w.text.editor.set_all(richtext.paragraphs_of(text, richtext.Marks {}))
             w.text.touch()
         }
+        .MoveHighlight(by) => w.highlighted = moved_highlight(w.highlighted, by, w.offered.len())
+        .AddPerson { field, person } => match field {
+            .To => complete_address(mut w.to, person)
+            .Cc => complete_address(mut w.cc, person)
+            _ => complete_address(mut w.bcc, person)
+        }
         .RemoveAttachment(id) => w.draft.attachments.retain { file => file.attachment_id != id }
         _ => {}
     }
 }
 
-fn type_in_writing(mut w: Writing, name: FieldName, change: ui.FieldChange) {
-    let _ = match name {
+/// Changes To, Cc or Bcc. Returns whether its text is another one now.
+fn type_address(mut w: Writing, name: FieldName, change: ui.FieldChange) -> bool {
+    let action = match name {
         .To => w.to.apply_change(change)
         .Cc => w.cc.apply_change(change)
-        .Bcc => w.bcc.apply_change(change)
-        _ => w.subject.apply_change(change)
+        _ => w.bcc.apply_change(change)
     }
+    action is .Changed
+}
+
+/// How many people are offered at once.
+const MOST_OFFERED: u64 = 6
+
+/// Finds who fits the address being typed in the field. Returns whether there is anyone.
+fn Writing.offer_people(mut w: Writing, field: FieldName) -> bool {
+    let typed = match field { .To => w.to.value.clone(), .Cc => w.cc.value.clone(), _ => w.bcc.value.clone() }
+    let at = match field { .To => w.to.selection, .Cc => w.cc.selection, _ => w.bcc.selection }
+    w.offered = if at.is_empty() { core.people_to_offer(w.known_people, typed, at.caret, [w.to.value.clone(), w.cc.value.clone(), w.bcc.value.clone()], MOST_OFFERED) } else { [] }
+    w.highlighted = 0
+    w.offered.len() > 0
+}
+
+/// Puts the person in the place of what was typed, which Undo brings back.
+fn complete_address(mut field: ui.TextField, person: core.KnownPerson) {
+    let (start, end, text) = person.completes(field.value, field.selection.caret)
+    field.select(start, end)
+    let _ = field.paste(text)
 }
 
 /// When Overview reminds the person of an email nobody replied to: the days, the choice, and its short form.

@@ -45,8 +45,7 @@ fn SearchField.on(mut f: SearchField, move msg: SearchMsg, shows_suggestions: bo
             return f.text.value != ""
         }
         .MoveHighlight(by) => {
-            let count = f.suggestions.len().to_i64()
-            if count > 0 { f.highlighted = ((f.highlighted.to_i64() + by + count) % count).to_u64() }
+            f.highlighted = moved_highlight(f.highlighted, by, f.suggestions.len())
             return shows_suggestions
         }
         .Choose(one) => {
@@ -61,6 +60,9 @@ fn SearchField.on(mut f: SearchField, move msg: SearchMsg, shows_suggestions: bo
     }
     false
 }
+
+/// Which of `count` suggestions is highlighted after a step. The last is followed by the first.
+fn moved_highlight(at: u64, by: i64, count: u64) -> u64 { if count == 0 { 0 } else { ((at.to_i64() + by + count.to_i64()) % count.to_i64()).to_u64() } }
 
 /// Whether something is offered for what is typed in the page's search field.
 fn State.has_suggestions(s: State) -> bool {
@@ -79,12 +81,17 @@ fn search_input(mut v: ui.View<Msg>, s: State, f: SearchField, hint: str) {
     for i in 0..f.tags.len() { tag_chip(mut v, s.look, f.tags[i], i) }
     field_input(mut v, s.look, "typed", if f.tags.len() > 0 { "" } else { hint }, f.text, FieldLook { size: 13.0, height: 28.0 }, .Search)
     if s.has_suggestions() {
-        v.on_key(.Down, ui.Mods {}, .Search(.MoveHighlight(1)))
-        v.on_key(.Up, ui.Mods {}, .Search(.MoveHighlight(-1)))
-        v.on_key(.Enter, ui.Mods {}, .Search(.Choose(f.suggestions[std.num.min(f.highlighted, f.suggestions.len() - 1)].clone())))
-        v.on_key(.Escape, ui.Mods {}, .CloseMenu)
+        highlight_keys(mut v, .Search(.MoveHighlight(1)), .Search(.MoveHighlight(-1)), .Search(.Choose(f.suggestions[std.num.min(f.highlighted, f.suggestions.len() - 1)].clone())))
     }
     if f.text.value == "" && f.tags.len() > 0 { v.on_key(.Backspace, ui.Mods {}, .Search(.RemoveTag(f.tags.len() - 1))) }
+}
+
+/// The keys of the field just drawn that choose from what is offered below it.
+fn highlight_keys(mut v: ui.View<Msg>, move down: Msg, move up: Msg, move enter: Msg) {
+    v.on_key(.Down, ui.Mods {}, move down)
+    v.on_key(.Up, ui.Mods {}, move up)
+    v.on_key(.Enter, ui.Mods {}, move enter)
+    v.on_key(.Escape, ui.Mods {}, .CloseMenu)
 }
 
 /// Takes away all that the field holds.
@@ -108,7 +115,7 @@ fn suggestions_menu(mut v: ui.View<Msg>, s: State, f: SearchField, width: f32, d
                 group = suggestion.group.clone()
                 menu_title(mut v, s.look, group)
             }
-            suggestion_row(mut v, s.look, suggestion, i, i == f.highlighted)
+            suggestion_row(mut v, s.look, suggestion, i, i == f.highlighted, .Search(.Choose(suggestion.clone())))
         }
         if hint == "" { return }
         v.col("hint", ui.Box { pad: ui.Insets { left: 0.0, right: 0.0, top: 4.0, bottom: 4.0 } }) { mut v =>
@@ -120,7 +127,7 @@ fn suggestions_menu(mut v: ui.View<Msg>, s: State, f: SearchField, width: f32, d
     }
 }
 
-fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: core.FilterSuggestion, ix: u64, is_highlighted: bool) {
+fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: core.FilterSuggestion, ix: u64, is_highlighted: bool, move chosen: Msg) {
     let c = look.colors
     let base = row_style(c.popover, c.hover, c.corner(7.0))
     let style = v.style(if is_highlighted { ui.Style { bg: .Some(c.muted), ..base } } else { base })
@@ -133,7 +140,7 @@ fn suggestion_row(mut v: ui.View<Msg>, look: Look, suggestion: core.FilterSugges
         words_filling(mut v, "detail", if suggestion.detail == "" { "" } else { "· ${suggestion.detail}" }, Ink { size: 13.0, color: c.muted_foreground })
         if is_highlighted { words(mut v, "enter", "↵", Ink { size: 12.0, color: c.muted_foreground }) }
     }
-    v.on_click(.Search(.Choose(suggestion.clone())))
+    v.on_click(move chosen)
 }
 
 fn tag_chip(mut v: ui.View<Msg>, look: Look, tag: core.FilterTag, ix: u64) {

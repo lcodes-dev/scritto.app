@@ -5,12 +5,16 @@ namespace scrittoapp
 /// Starts an email and asks for a window for it.
 fn Desk.write(d: Desk, new: core.NewDraft, mut s: screens.State) needs { Reading } fails { native.SqlError, std.sys.IoError, core.Problem } {
     let id = core.start_draft(d.profile.db, d.profile.vault, new, d.now())?
-    if core.read_draft_screen(d.profile.db, id)? is .Some(draft) { s.to_open.push(screens.EmailToOpen { draft, is_new: true }) }
+    d.open_window_for(id, true, mut s)?
 }
 
-fn Desk.open_draft(d: Desk, id: str, mut s: screens.State) needs { native.Sqlite } fails { native.SqlError } {
+fn Desk.open_window_for(d: Desk, draft_id: str, is_new: bool, mut s: screens.State) needs { native.Sqlite, std.sys.Clock } fails { native.SqlError } {
+    if core.read_draft_screen(d.profile.db, draft_id)? is .Some(draft) { s.to_open.push(screens.EmailToOpen { draft, is_new, known_people: core.read_known_people(d.reader, d.now())? }) }
+}
+
+fn Desk.open_draft(d: Desk, id: str, mut s: screens.State) needs { native.Sqlite, std.sys.Clock } fails { native.SqlError } {
     s.set_aside.retain { one => one.draft_id != id }
-    if core.read_draft_screen(d.profile.db, id)? is .Some(draft) { s.to_open.push(screens.EmailToOpen { draft }) }
+    d.open_window_for(id, false, mut s)?
 }
 
 /// Another app opened a mail link.

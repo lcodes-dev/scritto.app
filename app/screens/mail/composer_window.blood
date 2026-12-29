@@ -5,7 +5,7 @@ namespace screens
 pub struct SetAside { pub draft_id: str, pub subject: str }
 
 /// An email to open in a window. `is_new` when it was started just now: it is thrown away if nobody writes in it.
-pub struct EmailToOpen { pub draft: core.DraftScreen, pub is_new: bool = false }
+pub struct EmailToOpen { pub draft: core.DraftScreen, pub is_new: bool = false, pub known_people: Vec<core.KnownPerson> = [] }
 
 /// Whether a composer has to close, and whether its email was sent, thrown away or moved to the reply box.
 @derive(Copy, Eq)
@@ -47,7 +47,7 @@ pub enum Keyboard { IsGiven, IsWanted, IsWantedOnceInView }
 fn State.give_keyboard(mut s: State, mut scene: ui.Scene<Msg>) {
     if s.keyboard == .IsGiven { return }
     let email = s.written_email_id()
-    let field = if s.page != .Composer { email.child("text row").child("text") } else if s.writing.to.value == "" { email.child("To").child("typed") } else { email.child("scroll").child("text") }
+    let field = if s.page != .Composer { email.child("text row").child("text") } else if s.writing.to.value == "" { s.address_field_id(.To) } else { email.child("scroll").child("text") }
     let .Some(at) = scene.rect_of(field) else { return }
     let (x, y) = (at.x + 1.0, at.y + 1.0)
     if s.page != .Composer {

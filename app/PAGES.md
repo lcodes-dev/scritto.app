@@ -95,6 +95,12 @@ opened, and goes back to where that was.
 Buttons without words have a hint (`hint.blood`): `button` gives it by itself, and `named` gives it
 to anything else. See one with `--rest X,Y`, which works like `--hover` but without the wait.
 
+## People offered in To, Cc and Bcc
+
+`core/mail/writing/known_people.blood` finds them in the mail on this computer, once for each composer that opens; nothing is asked
+elsewhere. First come those the person writes to, the most and most recently, then who writes to the person. Newsletters, notifications, spam,
+no-reply addresses and blocked senders stay out. Enter, Tab or a click takes one, Up and Down go through them, Escape closes them.
+
 ## Pictures and files in GitHub and Jira items
 
 `core/connections/item_attachments.blood` finds them:

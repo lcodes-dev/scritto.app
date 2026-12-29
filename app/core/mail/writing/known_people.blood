@@ -1,0 +1,107 @@
+/// The people that the To, Cc and Bcc fields offer while an address is typed. They come from the mail on this computer.
+namespace core
+
+@derive(Eq, std.Json, std.Default)
+pub struct KnownPerson { pub name: str, pub address: str }
+
+/// What is typed for them, such as `Anna Ferri <anna@example.com>`.
+fn KnownPerson.written(p: KnownPerson) -> str { address_list([mailmessage.Address { name: p.name.clone(), address: p.address.clone() }]) }
+
+/// How often the person wrote to them and they wrote to the person.
+priv struct Ranked { person: KnownPerson, sent: i64, received: i64 = 0 }
+
+/// What an email counts for: 1000 when it is new, half of that after a month, a tenth after 9 months. ?1 is the time now.
+priv const EMAIL_COUNTS_FOR: str = "30000 / (30 + max(?1 - received_at, 0) / 86400)"
+
+/// All of them are looked through at each key.
+priv const MOST_KNOWN_PEOPLE: u64 = 5000
+
+/// First whom the person writes to, then who writes to the person. Newsletters, notifications, spam and blocked senders are
+/// left out, unless the person wrote to them.
+pub fn read_known_people(db: native.Database, now: Now) -> Vec<KnownPerson> needs { native.Sqlite } fails { native.SqlError } {
+    let ranked: Vec<Ranked> = []
+    let places = std.Map<str, u64>.new()
+    // Someone whose emails are gone still comes before those the person never wrote to.
+    for address in db.texts("SELECT email_address FROM people_i_wrote_to WHERE NOT EXISTS (SELECT 1 FROM sender_decisions
+             WHERE decision = 'blocked' AND sender_or_domain IN (email_address, '@' || substr(email_address, instr(email_address, '@') + 1)))", [])? {
+        if !is_someones_address(address) { continue }
+        places.put(address.clone(), ranked.len())
+        ranked.push(Ranked { person: KnownPerson { name: "", address: address.clone() }, sent: 1 })
+    }
+    // SQLite takes the name and the id from the newest email.
+    let senders = db.rows("SELECT sender_address, sender_name, received, bundle IS NOT NULL OR is_from_blocked_sender
+         FROM (SELECT id, sender_address, sender_name, max(received_at), sum($EMAIL_COUNTS_FOR) AS received
+               FROM messages WHERE mailbox IN ('inbox', 'archive') AND sender_address != '' GROUP BY sender_address)
+         JOIN message_sorting ON message_id = id", [.Int(now.unix)])?
+    for row in senders {
+        let address = row.text(0)
+        // A sender without a name was saved with the start of the address.
+        let name = if row.text(1) == before_at(address) { "" } else { row.text(1) }
+        if places.get_view_str(address) is .Some(at) {
+            ranked[at].person.name = name
+            ranked[at].received = row.int(2)
+        } else if !row.bool(3) && is_someones_address(address) { ranked.push(Ranked { person: KnownPerson { name, address }, sent: 0, received: row.int(2) }) }
+    }
+    for row in db.rows("SELECT recipients, recipient_addresses, $EMAIL_COUNTS_FOR FROM messages WHERE mailbox = 'sent' ORDER BY received_at DESC", [.Int(now.unix)])? {
+        let addresses = mailmessage.words(row.text(1))
+        for address in addresses {
+            let at = places.lookup_str(address) ?? continue
+            ranked[at].sent += row.int(2)
+            // The names of several people can't be told apart, since a name can have a comma.
+            if addresses.len() == 1 && ranked[at].person.name == "" && row.text(0).lower() != address { ranked[at].person.name = row.text(0) }
+        }
+    }
+    ranked.sort_by { a, b => b.sent.cmp(a.sent).then(b.received.cmp(a.received)).then(a.person.address.cmp(b.person.address)) }
+    ranked.truncate(MOST_KNOWN_PEOPLE)
+    [one.person.clone() for one in ranked]
+}
+
+/// Whether someone may read what is sent there.
+priv fn is_someones_address(address: str) -> bool { is_email_address(address) && !has_text(AUTOMATIC_SENDERS, before_at(address)) }
+
+/// Where the address that is being typed starts and ends in a list of them.
+priv fn address_at(list: str, caret: u64) -> (u64, u64) {
+    let before = mailmessage.split_addresses(list[0..caret])
+    let start = caret - before[before.len() - 1].len()
+    (start, start + mailmessage.split_addresses(list[start..])[0].len())
+}
+
+/// The first people whose name or address has every word typed before the caret, or words that start with them. `lists` are the
+/// addresses the email has already, which aren't offered again.
+pub fn people_to_offer(known: [KnownPerson], list: str, caret: u64, lists: Vec<str>, most: u64) -> Vec<KnownPerson> {
+    let (start, _) = address_at(list, caret)
+    let words = [word.trim_matches("<").trim_matches("\"") for word in mailmessage.words(without_accents(list[start..caret].lower()))]
+    words.retain { word => word != "" }
+    if words.is_empty() { return [] }
+    let taken = [address_in(item) for item in mailmessage.split_addresses(std.text.join(lists, ","))]
+    let offered: Vec<KnownPerson> = []
+    for person in known {
+        if offered.len() == most { break }
+        let text = without_accents("${person.name} ${person.address}".lower())
+        if std.slice.all(words, { word => has_word_starting(text, word) }) && !taken.contains(person.address) { offered.push(person.clone()) }
+    }
+    offered
+}
+
+/// The address of `Anna Ferri <anna@example.com>`, in lower case.
+priv fn address_in(item: str) -> str {
+    let start = try { item.rfind("<")? + 1 } catch { NotFound => 0 }
+    mailmessage.trimmed(item[start..]).trim_matches(">").lower()
+}
+
+/// Whether a word of the text starts so. "anna@example.com" has the words "anna", "example" and "com".
+priv fn has_word_starting(text: str, start: str) -> bool {
+    let bytes: [u8] = text
+    let from: u64 = 0
+    loop {
+        let at = text.find_from(start, from) ?? { return false }
+        if at == 0 || std.bytes.find_byte_opt(" .@-_+'\"(", bytes[at - 1]) is .Some(_) { return true }
+        from = at + start.len()
+    }
+}
+
+/// What to put in a list for the address at the caret when the person is chosen: from where to where, and the text.
+pub fn KnownPerson.completes(p: KnownPerson, list: str, caret: u64) -> (u64, u64, str) {
+    let (start, end) = address_at(list, caret)
+    (start, end, "${if start > 0 { " " } else { "" }}${p.written()}${if end == list.len() { ", " } else { "" }}")
+}
