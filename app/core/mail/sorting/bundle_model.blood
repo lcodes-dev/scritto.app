@@ -1,5 +1,5 @@
 /// The on-device model for bundles: multilingual-e5-small, quantized, downloaded in the background once Scritto is
-/// licensed. Mail the headers didn't put in a bundle is read once and goes with the closest kind of example mail. Nothing
+/// licensed and has a mail account. Mail the headers didn't put in a bundle is read once and goes with the closest kind of example mail. Nothing
 /// leaves the computer. From go/core/bundle_model.go.
 namespace core
 
@@ -112,12 +112,12 @@ priv fn normalized_sum(vectors: [Vec<f32>]) -> Vec<f32> {
     [value / length for value in sum]
 }
 
-/// Downloads the bundle model as soon as Scritto is licensed, then reads the mail the headers didn't bundle, as it arrives,
+/// Downloads the bundle model as soon as Scritto is licensed and has an account, then reads the mail the headers didn't bundle, as it arrives,
 /// until the task is cancelled.
 fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
     needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, News }
 {
-    wait_until_licensed(profile)
+    wait_until_needed(profile)
     News.show_bundle_model("Downloading in the background, 135 MB")
     let folder = "${std.path.parent(profile.vault) ?? "."}/bundle-model"
     while !std.tasks.scope_cancelled() {
@@ -137,13 +137,14 @@ fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
     }
 }
 
-priv fn wait_until_licensed(profile: Profile)
+/// Until Scritto is licensed and has an account with mail to sort.
+priv fn wait_until_needed(profile: Profile)
     needs { native.Sqlite, openssl.Library, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, News }
 {
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.Changes)
         let is_licensed = try { read_licence_screen(profile, unix_now(), this_computer(profile.db)?)?.is_licensed } catch { _ => false }
-        if is_licensed { return }
+        if is_licensed && (profile.db.int("SELECT count(*) FROM accounts", []) ?? 0) > 0 { return }
         News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY)
     }
 }
