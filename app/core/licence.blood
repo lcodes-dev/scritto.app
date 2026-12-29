@@ -1,8 +1,8 @@
 /// The ready-made app opens for 7 days of trial, then needs a licence. The trial starts by itself on the first start, without
 /// a server. Licences are sold on Creem, which gives the buyer a licence key. Scritto's licence server, which holds the
 /// Creem key that can't ship in the app, turns that key into a licence code for this computer, which is then checked here
-/// without any server. Once a week the app asks for a new code, which brings another year of updates, the move to Lifetime
-/// or a refund. The server also remembers each computer's trial, so a reinstall doesn't start another.
+/// without any server. Each time the app opens it asks once for a new code, which brings another year of updates, the move to
+/// Lifetime or a refund. The server also remembers each computer's trial, so a reinstall doesn't start another.
 ///
 /// Copies that people build themselves have no LICENCE_PUBLIC_KEY. They never ask for a licence, nor call the server.
 ///
@@ -12,9 +12,6 @@
 namespace core
 
 priv const TRIAL_LASTS: i64 = 7 * DAY
-priv const REFRESH_LICENCE_EVERY: i64 = 7 * DAY
-/// How soon to try again when the server couldn't be reached.
-priv const LOOK_AFTER_LICENCE_EVERY: i64 = 3600
 
 const WRONG_CODE: str = "This licence key isn't right. Please copy it again from your email."
 
@@ -104,7 +101,7 @@ priv fn kept_grant(profile: Profile, setting: str, computer: str) -> Option<Gran
 }
 
 /// Takes a licence code, or a Creem licence key, which is activated for this computer first.
-pub fn enter_licence(profile: Profile, typed: str, computer: str, now: i64)
+pub fn enter_licence(profile: Profile, typed: str, computer: str)
     needs { native.Sqlite, openssl.Library, http.Call, std.sys.Process, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let typed = mailmessage.trimmed(typed)
@@ -117,33 +114,25 @@ pub fn enter_licence(profile: Profile, typed: str, computer: str, now: i64)
     }
     let _ = grant_of(code, computer, profile.licence_public_key)?
     save_setting(profile.db, "licence_code", code)?
-    save_setting(profile.db, "licence_checked_at", "$now")?
 }
 
-/// Asks the licence server what is new about this computer's licence, or for its trial. Nobody waits for it: without the
-/// server the licence keeps working, and the trial counts from the first start.
-fn keep_licence_up_to_date(profile: Profile)
-    needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks }
-{
+/// Asks the licence server once, when the app opens, what is new about this computer's licence, or for its trial. Nobody waits
+/// for it: without an answer the licence keeps working, the trial counts from the first start, and the next opening asks again.
+fn look_after_licence(profile: Profile) needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, News } {
     if profile.licence_public_key == "" { return }
-    while !std.tasks.scope_cancelled() {
-        try {
-            let computer = this_computer(profile.db)?
-            provide { http.Call.FromClient } { look_after_licence(profile, computer, unix_now())? }
-        } catch { _ => {} }
-        std.tasks.sleep(std.time.seconds(LOOK_AFTER_LICENCE_EVERY)) ?? ()
-    }
+    try {
+        let computer = this_computer(profile.db)?
+        provide { http.Call.FromClient } { ask_about_licence(profile, computer)? }
+        News.announce()
+    } catch { _ => {} }
 }
 
-/// Asks only when it has to: a bought licence once a week, and the trial until the server answered.
-priv fn look_after_licence(profile: Profile, computer: str, now: i64)
+priv fn ask_about_licence(profile: Profile, computer: str)
     needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem, Refusal }
 {
     if kept_grant(profile, "licence_code", computer)? is .Some(grant) {
-        let checked_at = saved_time(profile.db, "licence_checked_at")?
-        // A time in the future comes from a clock that was wrong. The server knows no codes made by hand, which are for any computer.
-        let is_due = now < checked_at || now >= checked_at + REFRESH_LICENCE_EVERY
-        if grant.computer != "" && is_due { refresh_licence(profile, grant, now)? }
+        // The server knows no codes made by hand, which are for any computer.
+        if grant.computer != "" { refresh_licence(profile, grant)? }
     } else if kept_grant(profile, "trial_code", computer)? is .None {
         // The server gives each computer one trial, so after a reinstall the same days come back.
         let code = ask_licence_server("start-trial", [("computer", computer.clone())])?
@@ -154,8 +143,8 @@ priv fn look_after_licence(profile: Profile, computer: str, now: i64)
 
 /// Takes the code that the server signs now, or turns the licence off when it was refunded or this computer was removed from
 /// it. Any other answer changes nothing. A key that the person typed meanwhile stays.
-priv fn refresh_licence(profile: Profile, grant: Grant, now: i64)
-    needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem, Refusal }
+priv fn refresh_licence(profile: Profile, grant: Grant)
+    needs { native.Sqlite, openssl.Library, http.Call } fails { native.SqlError, Problem }
 {
     let db = profile.db
     let old = read_setting(db, "licence_code")? ?? return
@@ -164,14 +153,12 @@ priv fn refresh_licence(profile: Profile, grant: Grant, now: i64)
         let _ = grant_of(code, grant.computer, profile.licence_public_key)?
         db.run("UPDATE settings SET value = ?2 WHERE name = 'licence_code' AND value = ?1", [.Text(old), .Text(code)])?
     } catch {
-        Refusal { reason: "", message } => fail Refusal { reason: "", message }
         Refusal { reason, .. } => if reason == "refunded" || reason == "computer_removed" {
             save_setting(db, "licence_turned_off", reason)?
             db.run("DELETE FROM settings WHERE name = 'licence_code' AND value = ?1", [.Text(old)])?
         }
         _ => ?
     }
-    save_setting(db, "licence_checked_at", "$now")?
 }
 
 /// Gives a licence code.

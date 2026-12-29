@@ -90,6 +90,8 @@ fn Desk.turn(mut d: Desk, mut s: screens.State, at: u64, is_last: bool) -> bool 
     if d.read_at is .Some(due) && (at >= due || is_last) {
         d.read_at = .None
         d.seen = core.News.latest(.Changes)
+        // The licence server may just have answered.
+        d.read_licence_at = 0
         let started = std.sys.Clock.now()
         d.try_to(.Read, mut s)
         d.try_to(.Announce, mut s)
