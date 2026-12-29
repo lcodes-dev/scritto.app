@@ -1,8 +1,17 @@
-<div class="qa"><h3>Will it work with my mail?</h3>
-<p>Yes, if it is Gmail (with an app password), iCloud, Outlook or any other IMAP account. Calendars come from Google, iCloud and CalDAV.</p></div>
-<div class="qa"><h3>Can you see my mail?</h3>
-<p>No. Scritto talks to your mail provider directly, from your computer. There is no Scritto server in between, and none that holds a copy.</p></div>
+<section id="questions" class="wrap"><h2>Frequently asked questions</h2>
+<div class="qa"><h3>Which email accounts can I use?</h3>
+<p>Gmail, iCloud, Outlook and any other account that supports IMAP. Gmail needs an app password. For calendars, you can add Google, iCloud and any CalDAV account.</p></div>
+<div class="qa"><h3>Can you read my email?</h3>
+<p>No. The app connects directly to your email provider. Your email doesn’t go through a Scritto server.</p></div>
 <div class="qa"><h3>Can it write replies for me?</h3>
-<p>It can draft them with your own Claude or Codex, if you use one. Newsletters are sorted by a small model that runs on your computer.</p></div>
+<p>Yes, if you already use Claude or Codex. Scritto can ask it for a draft, which you can edit before you send it.</p></div>
 <div class="qa"><h3>Is there a Windows version?</h3>
-<p>Not yet. A Windows version may come at a later date. Today Scritto runs on Mac and Linux. You need macOS 15 or later on Apple silicon, or 64-bit Linux (x86_64) with Wayland or X11.</p></div>
+<p>Not yet, but there may be one at a later date. For now you need macOS 15 or later on Apple silicon, or 64-bit Linux (x86_64) with Wayland or X11.</p></div>
+{{- if comingSoon}}
+<div class="qa"><h3>When can I buy it?</h3>
+<p>Soon, but there’s no date yet. Until then, you can build it from source for free.</p></div>
+{{- end}}
+<div class="qa"><h3>What happens after my year of updates?</h3>
+<p>The app keeps working, but you no longer get new versions. You can buy another year for $24 whenever you want.</p></div>
+<div class="qa"><h3>Does it work offline?</h3>
+<p>Yes, including search. New mail arrives when you’re back online. The app{{if comingSoon}} you buy{{end}} needs to go online once on each computer, to check your licence.</p></div></section>

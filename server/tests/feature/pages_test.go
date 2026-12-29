@@ -31,7 +31,7 @@ func TestTheDownloadPageShowsTheNewestRelease(t *testing.T) {
 	client := tests.New(t)
 	httpclienttest.New(client).Respond("api.github.com/repos/lcodes-dev/scritto-releases/releases/latest", httpclienttest.JSON(newestRelease))
 
-	client.Get("/download").AssertOK().AssertSee("Scritto 1.2.0").AssertSee("Scritto-1.2.0-mac.zip").AssertSee("84 MB")
+	client.Get("/download").AssertOK().AssertSee("Scritto-1.2.0-mac.zip").AssertSee("84 MB")
 }
 
 func TestStartingADownloadPointsTheBrowserAtTheFile(t *testing.T) {

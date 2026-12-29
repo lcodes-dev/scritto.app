@@ -1,77 +1,77 @@
 {{template "layout" .}}
 
-{{define "head"}}{{head "Features: a day of yours in Scritto"}}<link rel="stylesheet" href="/css/features.css">{{end}}
+{{define "head"}}{{head "Features: what Scritto does"}}<link rel="stylesheet" href="/css/features.css">{{end}}
 
 {{define "content"}}
-<section id="intro" class="wrap"><h1>A day of yours <br><span>in Scritto</span></h1>
-<p class="lede">This is what the app does with an ordinary day, from the first look to the last search. Every picture is the real app.</p>
+<section id="intro" class="wrap"><h1>What Scritto <br><span>does</span></h1>
+<p class="lede">A look at the main parts of the app. All the screenshots are real.</p>
 <nav id="day" aria-label="On this page"><a href="#overview">Overview</a><a href="#inbox">Inbox</a><a href="#senders">New senders</a><a href="#draft">Drafts</a><a href="#calendar">Calendar</a><a href="#search">Search</a></nav></section>
-<section id="overview" class="wrap part"><div class="open"><h2>Everything that needs <br>you, in one list</h2>
-<p>Overview is the first thing you see. Mail, to-dos and reminders come in the order they need you, and your next days sit beside them.</p></div>
-<div class="list"><ul><li><b>People you don’t know yet</b>Someone writes for the first time. You decide if they get in.</li><li><b>Mail to answer</b>What still waits for a reply.</li><li><b>To-dos</b>Yours, and the ones from GitHub, Jira, Linear and Todoist. What is late says so.</li><li><b>Reminders</b>At the hour you chose, with the email they came from.</li></ul>
+<section id="overview" class="wrap part"><div class="open"><h2>See what needs <br>your attention</h2>
+<p>Overview is the first page you see. It lists new mail, to-dos and reminders, with your next events beside them.</p></div>
+<div class="list"><ul><li><b>New senders</b>People who are emailing you for the first time.</li><li><b>Mail to answer</b>Emails you haven’t replied to yet.</li><li><b>To-dos</b>Your own, and the ones from GitHub, Jira, Linear and Todoist. Overdue ones are marked.</li><li><b>Reminders</b>They show up at the time you set, with the email they belong to.</li></ul>
 <div class="shot shot-up-next"><img src="/shots/{{theme.Slug}}/up-next.webp" width="647" height="628" alt="The Up next list in Scritto’s overview: three new senders, an email from Anna Ferri, three to-dos and two reminders" loading="lazy"></div></div></section>
-<section id="inbox" class="wrap part"><div class="open"><h2>An inbox with <br>only people in it</h2>
-<p>The rest waits in two bundles at the top, so the list below is mail somebody wrote to you.</p></div>
-<div class="duo"><p><b>Newsletters</b>Sorted by a small model that runs on your computer. Read them together, when you feel like it.</p>
-<p><b>Notifications</b>Builds, payouts and the like. One look and they are done.</p></div>
+<section id="inbox" class="wrap part"><div class="open"><h2>Newsletters stay <br>out of the way</h2>
+<p>Scritto groups newsletters and notifications at the top, so the list below only has emails from people.</p></div>
+<div class="duo"><p><b>Newsletters</b>A small AI model on your computer recognises them. Read them whenever you like.</p>
+<p><b>Notifications</b>Build results, payments and other automatic emails.</p></div>
 <div class="shot shot-inbox"><img src="/shots/{{theme.Slug}}/inbox.webp" width="826" height="460" alt="Scritto’s inbox: a bundle of three newsletters, a bundle of three notifications, seven new senders waiting to be let in, and today’s mail from Sara, Anna, and Tommaso" loading="lazy"></div></section>
-<section id="senders" class="wrap part"><div class="open"><h2>You decide <br>who gets in</h2>
-<p>A first email from somebody waits outside. This one says PayPal. The address under the name says something else.</p></div>
+<section id="senders" class="wrap part"><div class="open"><h2>Choose who <br>can email you</h2>
+<p>When someone emails you for the first time, Scritto asks you before it lets them in. This one says it’s from PayPal, but look at the address.</p></div>
 <div class="shot shot-senders"><img src="/shots/{{theme.Slug}}/senders.webp" width="826" height="386" alt="New senders: PayPal, from service@paypal-accounts.example, says your account is on hold. Buttons: Block and Allow. Studio CI and The Weekly Desk are next" loading="lazy"></div>
-<div class="trio"><div><b>Allow</b><p>Their mail comes to your inbox, now and next time.</p></div>
-<div><b>Block</b><p>That sender is turned away.</p></div>
-<div><b>Block the whole domain</b><p>Everyone who writes from <span class="whole">@paypal-accounts.example</span>, in one go.</p></div></div></section>
-<section id="email" class="wrap"><div><h3>An email keeps its things</h3>
-<p>Its issue, to-do, call and note sit under the subject. <a class="link" href="{{route "home"}}#email">See one up close</a></p></div>
+<div class="trio"><div><b>Allow</b><p>This email and the next ones go to your inbox.</p></div>
+<div><b>Block</b><p>You won’t see emails from this address.</p></div>
+<div><b>Block the whole domain</b><p>You won’t see emails from anyone at <span class="whole">paypal-accounts.example</span>.</p></div></div></section>
+<section id="email" class="wrap"><div><h3>Everything linked to an email</h3>
+<p>Issues, to-dos, meetings and notes are listed under the subject. <a class="link whole" href="{{route "home"}}#email">See an example</a></p></div>
 <div class="shot shot-subject"><img src="/shots/{{theme.Slug}}/subject.webp" width="840" height="138" alt="Quick question about the B2B area, with a Linear issue, a to-do, a call and a note under the subject" loading="lazy"></div></section>
-<section id="draft" class="wrap part"><div class="open"><h2>A first draft, only <br>if you ask for one</h2>
-<p>Press Draft reply and your own Claude or Codex writes it. If you never press it, you write your own mail, as always.</p></div>
+<section id="draft" class="wrap part"><div class="open"><h2>Draft a reply with <br>Claude or Codex</h2>
+<p>Press Draft reply to get a first version. Scritto never writes one unless you ask.</p></div>
 <div class="shot shot-reply"><img src="/shots/{{theme.Slug}}/reply.webp" width="826" height="104" alt="The reply box, with a Draft reply button and the line: Draft reply also reads the 4 items linked above" loading="lazy"></div>
-<div class="trio"><div><b>It knows what it is about</b><p>The draft is written from the email and the items linked to it.</p></div>
-<div><b>It is your own assistant</b><p>The Claude or Codex you already use, not one of ours.</p></div>
-<div><b>You send it</b><p>Change what you like. It goes when you press Reply.</p></div></div></section>
-<section id="calendar" class="wrap part"><div class="open"><h2>A week with <br>everything in it</h2>
-<p>Your calendars from Google, iCloud or any CalDAV account, with the rest of your day drawn in the same week.</p></div>
+<div class="trio"><div><b>It reads what’s linked</b><p>The draft takes into account the email and the items linked to it.</p></div>
+<div><b>It uses your account</b><p>Drafts come from the Claude or Codex you already use.</p></div>
+<div><b>You send it</b><p>Change what you like. Nothing is sent until you press Reply.</p></div></div></section>
+<section id="calendar" class="wrap part"><div class="open"><h2>Your whole week <br>in one calendar</h2>
+<p>Add Google, iCloud or any CalDAV account. Your to-dos and reminders are in the same calendar as your events.</p></div>
 <div class="week"><div class="shot shot-week"><img src="/shots/{{theme.Slug}}/week.webp" width="556" height="707" alt="Four days in Scritto’s calendar, with to-dos at the top of each day, reminders at their hour and a dinner found in an email" loading="lazy"></div>
-<ul><li><h3>To-dos, on their day</h3>
-<p>They sit at the top, so you see how full a day really is.</p></li><li><h3>Reminders, at their hour</h3>
-<p>Answer Anna at 11:30, call mum at 18:00.</p></li><li><h3>Meetings, with their email</h3>
-<p>The small envelope on the call with Kiko says it came from a message.</p></li><li><h3>Events found in your mail</h3>
-<p>Sara booked a table and wrote to tell you. Scritto found the dinner and drew it with a dashed line. Add it, or leave it.</p></li></ul></div></section>
-<section id="search" class="wrap part"><div class="open"><h2>Find it, with <br>the wifi off</h2>
-<p>Your mail is on your computer, so searching it needs no connection. Type a word, or narrow it down with a filter.</p></div>
+<ul><li><h3>To-dos</h3>
+<p>At the top of the day they’re due.</p></li><li><h3>Reminders</h3>
+<p>At the time you set.</p></li><li><h3>Meetings</h3>
+<p>An envelope means that the meeting is linked to an email.</p></li><li><h3>Events from your email</h3>
+<p>Sara wrote about a dinner, so Scritto suggests it with a dashed outline. You can add it or ignore it.</p></li></ul></div></section>
+<section id="search" class="wrap part"><div class="open"><h2>Search works <br>offline</h2>
+<p>Your mail is stored on your computer, so you can search it without a connection. Filters help you narrow it down.</p></div>
 <div class="shot shot-filter"><img src="/shots/{{theme.Slug}}/filter.webp" width="589" height="50" alt="The filter field above the inbox, which says: Filter inbox, try from:anna or is:unread" loading="lazy"></div>
-<div class="trio words"><div><b>from:anna</b><p>What Anna sent you.</p></div>
-<div><b>is:unread</b><p>What you haven’t opened yet.</p></div>
-<div><b>has:attachment</b><p>The emails with a file in them.</p></div></div>
+<div class="trio words"><div><b>from:anna</b><p>Emails from Anna.</p></div>
+<div><b>is:unread</b><p>Emails you haven’t opened.</p></div>
+<div><b>has:attachment</b><p>Emails with a file attached.</p></div></div>
 <div class="trio" id="small"><div><div class="shot shot-capture"><img src="/shots/{{theme.Slug}}/capture.webp" width="171" height="63" alt="The Capture box, with its shortcut, ⌘K" loading="lazy"></div>
-<h3>One box for the rest</h3>
-<p>Press ⌘K, then write down a thought before it goes, or type where you want to be. There are shortcuts for what you do all day, too.</p></div>
+<h3>Quick actions</h3>
+<p>Press ⌘K to write down a to-do or go to any page. The most common actions have their own shortcuts too.</p></div>
 <div><div class="shot shot-reminders"><img src="/shots/{{theme.Slug}}/reminders.webp" width="300" height="110" alt="Two reminders: Answer Anna about the launch date, and Call mum" loading="lazy"></div>
 <h3>Reminders</h3>
-<p>Put one on a to-do or an email. It waits in your calendar, and when its hour comes it is in your overview.</p></div>
+<p>Set one on a to-do or an email. You’ll see it in your calendar, and in Overview when it’s time.</p></div>
 <div><div class="shot shot-linked-note"><img src="/shots/{{theme.Slug}}/linked-note.webp" width="232" height="85" alt="A note, Call with Kiko, linked to Sara Monti’s email" loading="lazy"></div>
 <h3>Notes</h3>
-<p>Link one to an email or a meeting. Next time you open either, the note is there.</p></div></div></section>
-<section id="accounts" class="wrap part"><div class="open"><h2>With the accounts <br>you already have</h2>
-<p>Add the ones you use. They all end up in the same day.</p></div>
+<p>Write a note and link it to an email or a meeting, so you can find it from there.</p></div></div></section>
+<section id="accounts" class="wrap part"><div class="open"><h2>Accounts you <br>can connect</h2>
+<p>Add as many as you use.</p></div>
 <dl><div><dt>Mail</dt><dd>Gmail<small>with an app password</small></dd><dd>iCloud</dd><dd>Outlook</dd><dd>Any IMAP account</dd></div>
 <div><dt>Calendars</dt><dd>Google</dd><dd>iCloud</dd><dd>CalDAV</dd></div>
 <div><dt>Issues and tasks</dt><dd>GitHub</dd><dd>Jira</dd><dd>Linear</dd><dd>Todoist</dd></div></dl></section>
 <section id="yours" class="slab"><div class="wrap"><h2>No Scritto server <br>holds your email</h2>
-<div class="trio"><div><b>It stays on your computer</b><p>Mail comes from your provider straight to you.</p></div>
-<div><b>It works offline</b><p>Read, search and write with the wifi off.</p></div>
-<div><b>You can check</b><p>Scritto is open source, under the GPLv3. All of it is on GitHub.</p></div></div></div></section>
+<div class="trio"><div><b>Stored on your computer</b><p>The app downloads your mail straight from your provider.</p></div>
+<div><b>Works offline</b><p>You can read, search and write without a connection.</p></div>
+<div><b>Open source</b><p>The code is on GitHub under the GPLv3, so anyone can check it.</p></div></div></div></section>
 <section id="get" class="wrap"><div>
-{{- if comingSoon}}<h2>Now build it for <br>a day of yours</h2>
-<p>The whole app is on GitHub, and it is free to build and use. A ready-made one is coming soon.</p>
+{{- if comingSoon}}<h2>Build Scritto <br>from source</h2>
+<p>The code is on GitHub, and you can build the app for free. A ready-to-use download is coming soon.</p>
 <div class="acts"><a class="btn" href="https://github.com/lcodes-dev/scritto.app">Source on GitHub</a><a class="btn line" href="{{route "home"}}#source">See how to build it</a></div>
-{{- else}}<h2>Now try it on <br>a day of yours</h2>
-<p>Free for 7 days, with everything in it. No card, no account.</p>
+{{- else}}<h2>Try Scritto <br>for 7 days</h2>
+<p>The trial has every feature. You don’t need a card or an account.</p>
 <div class="acts"><a class="btn" href="{{route "download.started" "platform" "mac"}}">Download for Mac</a><a class="btn line" href="{{route "download.started" "platform" "linux"}}">Download for Linux</a></div>
 {{- end}}
 <p class="fine">macOS 15 or later on Apple silicon, or 64-bit Linux (x86_64), Wayland or X11.</p></div>
 <dl class="from">
-{{- if not comingSoon}}<div><dt>If you keep it</dt><dd>$24 once, with a year of updates, or $49 once, with every update for as long as Scritto is maintained.</dd><dd><a class="link" href="{{route "pricing"}}">See pricing</a></dd></div>{{end}}
-<div><dt>If {{theme.Name}} is not for you</dt><dd>Scritto comes with seven themes. Pick one at the top and this page wears it too.</dd><dd><a class="link" href="#topbar">Change the theme</a></dd></div></dl></section>
+{{- if not comingSoon}}<div><dt>Pricing</dt><dd>$24 once with a year of updates, or $49 once with all future updates.</dd><dd><a class="link" href="{{route "pricing"}}">See pricing</a></dd></div>{{end}}
+<div><dt>Themes</dt><dd>Scritto comes with seven. You can try them on this site.</dd><dd><a class="link" href="#topbar">Change the theme</a></dd></div></dl></section>
 {{end}}

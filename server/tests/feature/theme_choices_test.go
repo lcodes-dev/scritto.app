@@ -19,8 +19,7 @@ func TestThePickedThemeIsWornByEveryPage(t *testing.T) {
 	client.WithoutRedirects().Post("/theme", url.Values{"theme": {"cutout"}}).AssertCookie("theme", "cutout")
 
 	client.WithCookie("theme", "cutout").Get("/privacy").AssertOK().
-		AssertSee(`data-theme="cutout"`).
-		AssertSee("You read this one in Cutout.")
+		AssertSee(`data-theme="cutout"`)
 }
 
 func TestAnUnknownThemeIsRefusedAndAnUnknownCookieIgnored(t *testing.T) {

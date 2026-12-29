@@ -1,7 +1,6 @@
 # The scritto.app website, redesigned
 
-All the pages are built in `server/`. **On 29 December 2026 the text of the public pages was rewritten on the board, and the
-built pages still have the old text.** They follow once the new text is approved. The board is in Paraframe,
+All the pages are built in `server/`. The board is in Paraframe,
 [scritto - website](https://paraframe.app/boards/01maym1yfc0j5tt8p4v8jgkypf). The pictures here are its frames.
 
 The app shown in the pages is the real one, drawn from the demos in each theme. For the home page, copies of

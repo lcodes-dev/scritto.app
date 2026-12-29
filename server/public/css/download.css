@@ -33,7 +33,6 @@
 .steps h3{--size:40px;display:flex;gap:20px}
 .steps h3 span{color:var(--figure);min-width:24px}
 .steps p+p{margin-top:14px}
-.steps .shot{margin-top:28px}
 .sidebars{display:grid;grid-template-columns:repeat(7,1fr)}
 .sidebars img{width:100%;height:auto}
 .sidebars figcaption{margin-top:14px;font:600 20px/28px "Newsreader",serif}

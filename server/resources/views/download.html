@@ -3,8 +3,8 @@
 {{define "head"}}{{head "Download for Mac and Linux"}}<link rel="stylesheet" href="/css/download.css">{{end}}
 
 {{define "content"}}
-<section id="intro" class="wrap"><h1>Download <br>Scritto{{with .Version}} {{.}}{{end}}</h1>
-<p>Ready made for Mac and Linux, or <a class="link" href="#build">build it from source</a>. The ready-made app is free to try for 7 days, with no card and no account. The trial starts the first time you open it.</p></section>
+<section id="intro" class="wrap"><h1>Download <br>Scritto</h1>
+<p>Try Scritto free for 7 days. The trial starts when you first open the app, and you don’t need a card or an account. You can also <a class="link" href="#build">build it from source</a>.</p></section>
 <section id="ready" class="wrap"><div class="os" id="mac"><h2>Mac</h2>
 <p class="needs">Apple silicon, macOS 15 or later</p>
 <a class="btn" href="{{route "download.started" "platform" "mac"}}">Download for Mac</a>{{with .MacDownload.FileName}}<p class="file">{{.}}, {{$.MacDownload.Size}}</p>{{end}}<div class="cmd"><p>Or with Homebrew</p>
@@ -15,21 +15,20 @@
 <a class="btn" href="{{route "download.started" "platform" "linux"}}">Download the AppImage</a>{{with .LinuxAppImage.FileName}}<p class="file">{{.}}, {{$.LinuxAppImage.Size}}</p>{{end}}<div class="cmd"><p>Then make it executable</p>
 <div class="line"><code>chmod +x Scritto*.AppImage</code><button class="copy" type="button" data-copy="chmod +x Scritto*.AppImage">{{icon "document-duplicate" "mini"}}<span>Copy</span></button></div></div>
 <div class="shot"><img src="/shots/{{theme.Slug}}/inbox.webp" width="826" height="460" alt="The inbox in Scritto, in the {{theme.Name}} theme"></div></div></section>
-<p id="key" class="wrap">Already bought it? Download it here too, and paste your licence key when Scritto asks. <a class="link" href="{{route "login"}}">Find your key</a></p>
+<p id="key" class="wrap">Already bought Scritto? Download it here and enter your licence key in the app. <a class="link" href="{{route "login"}}">Find your key</a></p>
 <section id="build" class="slab"><div class="wrap"><h2>Or build it <br>yourself</h2>
-<div class="cols"><div class="about"><p>Scritto is open source, under the GPLv3. What you build is the whole app, free, with no licence key.</p>
-<p>It doesn’t update itself. When you want a newer version, you build it again.</p>
-<p>Scritto is written in Blood, so you need that first. Get it from <a class="link" href="https://blood-lang.org">blood-lang.org</a>.</p>
+<div class="cols"><div class="about"><p>Scritto is open source, under the GPLv3. The version you build has every feature, it’s free, and it doesn’t need a licence key.</p>
+<p>It doesn’t update itself, so you build each new version when you want it.</p>
+<p>You need Blood, the programming language it’s written in. Get it from <a class="link" href="https://blood-lang.org">blood-lang.org</a>.</p>
 <p><a class="link" href="https://github.com/lcodes-dev/scritto.app">Read the source on GitHub</a></p></div>
 <div class="commands"><div class="head"><span>Four commands</span><button class="copy" type="button" data-copy="git clone https://github.com/lcodes-dev/scritto.app&#10;cd scritto.app/blood&#10;blood pkg fetch&#10;blood build scrittoapp.main -o scritto">{{icon "document-duplicate" "mini"}}<span>Copy all</span></button></div>
-<ol><li><code>git clone https://github.com/lcodes-dev/scritto.app</code><p>Your own copy of the source, as it is on GitHub</p></li><li><code>cd scritto.app/blood</code><p>Into the folder with the app’s code</p></li><li><code>blood pkg fetch</code><p>Gets the packages it needs</p></li><li><code>blood build scrittoapp.main -o scritto</code><p>Builds the app, ready to open</p></li></ol></div></div></div></section>
-<section id="minutes" class="wrap"><h2>The first few minutes</h2>
-<ol class="steps"><li><h3><span>1</span>Open it</h3>
-<div><p>Your 7 days start by themselves, and Scritto asks where your mail is. If you have a licence key, type it under Licence.</p>
-<div class="shot shot-welcome"><img src="/shots/{{theme.Slug}}/welcome.webp" width="550" height="405" alt="Scritto’s welcome page, which asks where your mail is" loading="lazy"></div></div></li><li><h3><span>2</span>Add a mail account</h3>
-<div><p>Gmail, iCloud, Outlook and any IMAP account work. Your mail comes down to your own computer, and stays there.</p>
-<p>Gmail needs an app password: one that Google makes for a single app, in place of your usual one. <a class="link" href="https://support.google.com/accounts/answer/185833">How to get an app password</a></p></div></li><li><h3><span>3</span>Pick a theme</h3>
-<p>There are seven, and they are all included. Change whenever you like.</p></li></ol><div class="sidebars">
+<ol><li><code>git clone https://github.com/lcodes-dev/scritto.app</code><p>Download the source code</p></li><li><code>cd scritto.app/blood</code><p>Go to the app’s folder</p></li><li><code>blood pkg fetch</code><p>Get the packages it needs</p></li><li><code>blood build scrittoapp.main -o scritto</code><p>Build the app</p></li></ol></div></div></div></section>
+<section id="minutes" class="wrap"><h2>Getting started</h2>
+<ol class="steps"><li><h3><span>1</span>Open Scritto</h3>
+<p>The 7-day trial starts by itself. If you have a licence key, enter it under Licence.</p></li><li><h3><span>2</span>Add your email account</h3>
+<div><p>You can use Gmail, iCloud, Outlook and any IMAP account. Scritto downloads your mail to your computer.</p>
+<p>Gmail needs an app password instead of your usual one. <a class="link" href="https://support.google.com/accounts/answer/185833">How to get an app password</a></p></div></li><li><h3><span>3</span>Pick a theme</h3>
+<p>All seven are included, and you can change it whenever you like.</p></li></ol><div class="sidebars">
 {{range themes}}{{if ne .Slug "blood-paper"}}<figure><img src="/shots/{{.Slug}}/sidebar.webp" width="220" height="741" alt="The sidebar in the {{.Name}} theme" loading="lazy"><figcaption class="face-{{.Slug}}">{{.Name}}</figcaption></figure>
 {{end}}{{end}}</div></section>
 {{end}}

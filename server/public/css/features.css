@@ -1,6 +1,6 @@
 #menu .features{text-decoration:underline;text-decoration-color:var(--mark);text-decoration-thickness:3px;text-underline-offset:8px}
 #intro{display:grid;grid-template-columns:1fr 340px;padding-top:48px}
-#intro h1{--size:clamp(76px,15.8vw,228px);grid-column:1/-1;line-height:.98}
+#intro h1{--size:clamp(76px,17.6vw,254px);grid-column:1/-1;line-height:.98}
 #intro h1 span{color:var(--figure)}
 #intro .lede{grid-column:2;margin-top:calc(-130px*var(--big));font-size:18px}
 #day{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 28px;margin-top:52px;border-top:3px solid var(--accent);padding-top:16px;font-weight:700}

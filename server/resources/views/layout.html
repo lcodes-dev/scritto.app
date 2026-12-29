@@ -32,8 +32,7 @@
 <footer id="footer" class="wrap">
   <div class="edge"></div>
   {{block "footer-links" .}}<div class="row">
-    <div><a class="logo" href="{{route "home"}}"><img src="/icon.png" alt="" width="32" height="32">Scritto</a>
-      <p>You read this one in {{theme.Name}}{{with theme.Ground}}, {{lower .}}{{end}}.<br><a class="link" href="#topbar">Change the theme</a></p></div>
+    <div><a class="logo" href="{{route "home"}}"><img src="/icon.png" alt="" width="32" height="32">Scritto</a></div>
     <nav><a href="{{route "features"}}">Features</a><a href="{{route "home"}}#themes">Themes</a>
       {{- if comingSoon}}<a href="{{route "home"}}#pricing">Pricing</a>{{else}}<a href="{{route "pricing"}}">Pricing</a><a href="{{route "download"}}">Download</a>{{end}}</nav>
     <nav><a href="https://github.com/lcodes-dev/scritto.app">Source on GitHub</a><a href="https://blood-lang.org">Built with Blood</a>

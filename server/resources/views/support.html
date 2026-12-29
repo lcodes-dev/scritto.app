@@ -6,14 +6,14 @@
 <main>
 <section id="intro" class="wrap">
 <h1>How can I help?</h1>
-<p>I’m Lorenzo. I make Scritto, and I answer the mail about it. These are the things people write about most, so your answer may be here already.</p>
+<p>I’m Lorenzo, and I make Scritto. Here are answers to common questions. If yours isn’t here, write to me.</p>
 </section>
-<section id="answers" class="wrap" aria-label="Quick answers"><article id="find-key"><h2>I can’t find my key</h2><div><p><a class="link" href="{{route "login"}}">Sign in</a> with the address you bought with, and it’s there. It’s also in the email Creem sent you with the receipt.</p></div></article>
-<article id="new-computer"><h2>I’m moving to a new computer</h2><div><p>On <a class="link" href="{{route "licences"}}">Licences</a>, press <b>Remove</b> next to the old computer. Then open Scritto on the new one and type your key.</p></div></article>
-<article id="too-many"><h2>My key says it’s used on too many computers</h2><div><p>A key works on up to 3 computers. Remove one you no longer use on <a class="link" href="{{route "licences"}}">Licences</a>, then type the key again.</p></div></article><article id="gmail"><h2>Gmail doesn’t accept my password</h2><div><p>Gmail needs an app password, not your usual one. Make one in your <a class="link" href="https://myaccount.google.com/apppasswords">Google account</a> and paste it into Scritto. Google asks you to turn on <span class="whole">2-Step</span> Verification first.</p></div></article>
-<article id="refund"><h2>I want my money back</h2><div><p>That’s fine, within 14 days of buying. <a class="link" href="#write">Write to me</a> from the address you bought with, so I can find your order.</p></div></article></section>
+<section id="answers" class="wrap" aria-label="Quick answers"><article id="find-key"><h2>I can’t find my key</h2><div><p><a class="link" href="{{route "login"}}">Sign in</a> with the email address you used to buy Scritto. The key is also in the email you got from Creem.</p></div></article>
+<article id="new-computer"><h2>I’m moving to a new computer</h2><div><p>On <a class="link" href="{{route "licences"}}">Licences</a>, press <b>Remove</b> next to the old computer. Then open Scritto on the new one and enter your key.</p></div></article>
+<article id="too-many"><h2>My key is used on too many computers</h2><div><p>You can use a key on up to 3 computers. Remove one on <a class="link" href="{{route "licences"}}">Licences</a>, then enter the key again.</p></div></article><article id="gmail"><h2>Gmail doesn’t accept my password</h2><div><p>Gmail needs an app password instead of your usual one. Create it in your <a class="link" href="https://myaccount.google.com/apppasswords">Google account</a> and paste it into Scritto. You need to turn on <span class="whole">2-Step</span> Verification first.</p></div></article>
+<article id="refund"><h2>I want a refund</h2><div><p>You can get one within 14 days of buying. <a class="link" href="#write">Write to me</a> from the email address you bought with, so I can find your order.</p></div></article></section>
 <div id="contact" class="wrap">
-<section id="write"><h2>Write to me</h2><p>I read everything myself, and answer within two working days.</p>
+<section id="write"><h2>Write to me</h2><p>I read every message myself and answer within two working days.</p>
 <form method="POST" action="{{route "support"}}">{{csrfField}}
 {{if .SignedInEmail}}<input type="hidden" name="email" value="{{.SignedInEmail}}">{{else}}
 <div class="field full"><label for="email">Your email</label><input id="email" name="email" type="email" value="{{old "email"}}" required>{{with error "email"}}<p class="wrong">{{.}}</p>{{end}}</div>{{end}}
@@ -21,10 +21,10 @@
 <fieldset class="field"><legend>Computer</legend><div class="choice">{{range $i, $computer := .Computers}}<label><input type="radio" name="computer" value="{{.}}"{{if or (eq (old "computer") .) (and (not (old "computer")) (eq $i 0))}} checked{{end}}>{{.}}</label>{{end}}</div></fieldset>
 <div class="field"><label for="scritto_version">Scritto version</label><input id="scritto_version" name="scritto_version" value="{{old "scritto_version"}}"></div>
 <div class="field full"><label for="message">Message</label><textarea id="message" name="message" required>{{old "message"}}</textarea>{{with error "message"}}<p class="wrong">{{.}}</p>{{end}}</div>
-<div class="send"><button class="btn">Send the message</button><p>The answer comes to {{with .SignedInEmail}}{{.}}{{else}}your email{{end}}.</p></div>
+<div class="send"><button class="btn">Send the message</button><p>I’ll reply to {{with .SignedInEmail}}{{.}}{{else}}your email address{{end}}.</p></div>
 </form></section>
-<aside id="elsewhere"><section id="by-email"><h2>Or by email</h2><p>If you’d rather use your own mail app, it reaches me just the same.</p><a class="link mail" href="mailto:contact@scritto.app">contact@scritto.app</a></section>
-<section id="github-issue"><h2>Found a bug?</h2><p>You can also report it in the open, as an issue on GitHub. Anyone can read it there, so leave out your key, addresses and anything from your mail.</p><a class="btn line" href="https://github.com/lcodes-dev/scritto.app/issues/new">Open an issue on GitHub</a></section></aside>
+<aside id="elsewhere"><section id="by-email"><h2>Email me instead</h2><p>You can also use your own email app.</p><a class="link mail" href="mailto:contact@scritto.app">contact@scritto.app</a></section>
+<section id="github-issue"><h2>Found a bug?</h2><p>You can also open an issue on GitHub. Issues are public, so leave out your key, email addresses and anything from your mail.</p><a class="btn line" href="https://github.com/lcodes-dev/scritto.app/issues/new">Open an issue on GitHub</a></section></aside>
 </div>
 </main>
 {{end}}
