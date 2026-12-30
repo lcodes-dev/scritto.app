@@ -10,22 +10,6 @@ fn allow(mut a: core.AccountPermissions, permission: str, is_allowed: bool) {
     }
 }
 
-const SAYS_COPIED_MS: u64 = 2000
-
-/// Puts the setup command or sign-in code in the clipboard, and says so for two seconds. Gives whether the page changed.
-fn SettingsPages.copy_command(mut p: SettingsPages, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
-    if p.copied_command == "" { return false }
-    let now = std.perf.now_ns() / 1_000_000
-    if p.copied_at == 0 {
-        p.copied_at = now
-        let _ = sh.clipboard_write(p.copied_command)
-        return true
-    }
-    if now < p.copied_at + SAYS_COPIED_MS { return false }
-    p.copied_command = ""
-    true
-}
-
 fn ai_apps(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
@@ -36,7 +20,7 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
         }
         card(mut v, look, "apps", CARD_RADIUS) { mut v =>
             server_row(mut v, look, screen)
-            for app in screen.apps { ai_app_row(mut v, look, app, s.settings.shown_commands.contains(app.name), s.settings.copied_command) }
+            for app in screen.apps { ai_app_row(mut v, look, app, s.settings.shown_commands.contains(app.name), s.settings.copied.text) }
             setting_row(mut v, c, "claude app", false) { mut v =>
                 framed_icon(mut v, look, "sparkle", 8.0, c.card, c.foreground)
                 name_and_detail(mut v, c, "Claude app", "The desktop app, on its own settings")
@@ -102,7 +86,7 @@ fn setup_command(mut v: ui.View<Msg>, look: Look, command: str, is_copied: bool)
     v.col("setup", ui.Box { gap: 6.0, pad: ui.Insets { left: 40.0, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
         v.row("line", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, right: 5.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
             paragraph(mut v, "text", "$$ $command", Ink { size: 12.5, color: c.foreground, face: MONO })
-            button(mut v, look, "copy", if is_copied { "Copied" } else { "Copy" }, ButtonParts { icon: if is_copied { "done" } else { "" } }, .InSettings(.CopyCommand(command.clone())))
+            copy_button(mut v, look, is_copied, .InSettings(.CopyCommand(command.clone())))
         }
         paragraph(mut v, "how", "Run it in any terminal, then ask: “Draft a reply to Marco about the Q4 budget”", Ink { size: 12.5, color: c.muted_foreground })
     }

@@ -31,7 +31,7 @@ fn SettingsPages.start_sign_in(mut p: SettingsPages, id: str) { p.change_sign_in
 pub fn SettingsPages.show_sign_in_code(mut p: SettingsPages, id: str, code: str) {
     if code == "" { return }
     p.change_sign_in(BrowserSignIn { id: id.clone(), is_waiting: true, user_code: code.clone(), problem: "" })
-    p.put_in_clipboard(code)
+    p.copied = Copied.of(code)
 }
 
 /// `problem` is "" when it worked.

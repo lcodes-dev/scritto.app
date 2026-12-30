@@ -59,6 +59,7 @@
 04-conversation/conversation-phishing-warning
 04-conversation/conversation-newsletter
 04-conversation/conversation-move-sender --click 950,173 --hover 950,173
+04-conversation/email-source-staged
 04-conversation/conversation-remote-images-as-text
 04-conversation/conversation-sender-details
 04-conversation/conversation-attachment

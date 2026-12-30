@@ -36,35 +36,49 @@ fn authentication_results(email: mailmessage.Message) -> Vec<str> {
     [header.raw_value.clone() for header in email.headers.all if std.text.eq_ignore_ascii_case(header.name, "Authentication-Results")]
 }
 
-/// Any DMARC result ends the search, including none, temperror and permerror. Only iCloud and Proton write separate
-/// headers for each check, so only their trusted header without DMARC may be skipped. Every other provider is read
-/// from its first header only.
-fn dmarc_decision(headers: [str], provider: str, email_address: str) -> DmarcCheck {
-    if headers.is_empty() { return DmarcCheck {} }
+/// The headers that the person's provider wrote, which are the first ones. Only iCloud and Proton write a header for each check, so for them
+/// the ones after the first count too, up to one that can't be trusted.
+fn trusted_results(headers: [str], provider: str, email_address: str) -> Vec<str> {
     let p = provider.lower()
-    let first = headers[0]
-    if !trusted_header(first, provider, email_address, true) { return DmarcCheck {} }
-    let result = dmarc_result_in(first)
-    if result != "" || !(p == "icloud" || p == "proton") { return DmarcCheck { header: if result == "" { "" } else { first.clone() }, result } }
-    for i in 1..headers.len() {
-        let header = headers[i]
-        if !trusted_header(header, provider, email_address, false) { return DmarcCheck {} }
-        let result = dmarc_result_in(header)
-        if result != "" { return DmarcCheck { header: header.clone(), result } }
+    let may_be_several = p == "icloud" || p == "proton"
+    let trusted: Vec<str> = []
+    for i in 0..headers.len() {
+        if i > 0 && !may_be_several || !trusted_header(headers[i], provider, email_address, i == 0) { break }
+        trusted.push(headers[i].clone())
+    }
+    trusted
+}
+
+/// Any DMARC result ends the search, including none, temperror and permerror.
+fn dmarc_decision(headers: [str], provider: str, email_address: str) -> DmarcCheck {
+    for header in trusted_results(headers, provider, email_address) {
+        for (method, result, _) in check_results_in(header) { if method == "dmarc" { return DmarcCheck { header: header.clone(), result: result.clone() } } }
     }
     DmarcCheck {}
 }
 
-fn dmarc_result_in(header: str) -> str {
-    let parts = results_only(header).lower().split(";")
-    if parts.is_empty() { return "" }
-    let first = mailmessage.trimmed(parts[0])
-    let start: u64 = if first != "" && !first.contains("=") { 1 } else { 0 }
-    for i in start..parts.len() {
-        let word = mailmessage.words(parts[i]).get_cloned(0) ?? ""
-        if word.starts_with("dmarc=") { return word["dmarc=".len()..].clone() }
+/// The checks in an Authentication-Results header, in lower case: "dkim", "pass" and the domain it is about, or "".
+fn check_results_in(header: str) -> Vec<(str, str, str)> {
+    let found: Vec<(str, str, str)> = []
+    for part in results_only(header).lower().split(";") {
+        let words = mailmessage.words(part)
+        let .Some((method, result)) = named_value(words.get_cloned(0) ?? "") else { continue }
+        let domain = ""
+        for i in 1..words.len() {
+            let .Some((name, value)) = named_value(words[i]) else { continue }
+            if domain == "" && has_text(CHECKED_DOMAINS, name) { domain = domain_of(value) }
+        }
+        found.push((method, result, domain))
     }
-    ""
+    found
+}
+
+/// Where a check says which domain it is about.
+const CHECKED_DOMAINS: [str; 5] = ["smtp.mailfrom", "smtp.helo", "header.i", "header.d", "header.from"]
+
+priv fn named_value(word: str) -> Option<(str, str)> {
+    let at = word.find("=") ?? { return .None }
+    .Some((word[0..at].clone(), word[(at + 1)..].clone()))
 }
 
 fn sender_passed_dmarc_headers(headers: [str], provider: str, email_address: str) -> bool {

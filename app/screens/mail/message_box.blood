@@ -126,6 +126,8 @@ fn open_message(mut v: ui.View<Msg>, look: Look, open: Conversation, message: co
                 button(mut v, look, "reply", "Reply", ButtonParts { look: .Quiet, icon: "reply", name: "Reply to this email" }, .InConversation(.Reply { message_id: id.clone(), to_everyone: false }))
                 button(mut v, look, "reply all", "Reply all", ButtonParts { look: .Quiet, name: "Reply to everyone on this email" }, .InConversation(.Reply { message_id: id.clone(), to_everyone: true }))
                 button(mut v, look, "forward", "Forward", ButtonParts { look: .Quiet, icon: "forward", name: "Forward this email" }, .InConversation(.Forward(id.clone())))
+                push_apart(mut v, "middle")
+                button(mut v, look, "source", "Source", ButtonParts { look: .Quiet, icon: "code", hides_label: true, name: "Headers and source" }, .InConversation(.ShowSource(id.clone())))
             }
         }
     }

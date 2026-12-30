@@ -4,9 +4,15 @@ namespace core
 /// The parts that are attachments and not shown as pictures in the body. Many mail apps give every attachment a Content-ID,
 /// so only one that the HTML points at (cid:) is a picture.
 fn filed_attachments(email: mailmessage.Message) -> Vec<u64> needs { native.Iconv } {
+    let html = html_as_sent(email)
+    [at for at in email.attachments() if email.parts[at].content_id == "" || !html.contains("cid:${email.parts[at].content_id}")]
+}
+
+/// The HTML of the body, decoded, or "" for an email with only text.
+fn html_as_sent(email: mailmessage.Message) -> str needs { native.Iconv } {
     let html = ""
     for at in email.html_body_parts() { if email.parts[at].content_type.is("text", "html") { html.push(email.parts[at].text()) } }
-    [at for at in email.attachments() if email.parts[at].content_id == "" || !html.contains("cid:${email.parts[at].content_id}")]
+    html
 }
 
 fn attachment_name(part: mailmessage.Part) -> str { if part.file_name == "" { "attachment" } else { part.file_name.clone() } }

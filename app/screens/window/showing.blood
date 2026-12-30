@@ -87,6 +87,13 @@ pub fn State.show_pictures(mut s: State, message_id: str, html: str) {
     s.show_conversation(data)
 }
 
+/// Shows the headers and source of an email over the window.
+pub fn State.show_email_source(mut s: State, source: core.EmailSource) {
+    s.menu = .None
+    s.dialog = .EmailSource
+    s.email_source = .Some(OpenEmailSource { data: source.clone() })
+}
+
 /// What a conversation's find field offers: for "from:" and "to:" its own people, for the rest what all mail offers.
 pub fn find_suggestions(screen: core.ConversationScreen, typed: str, general: [core.FilterSuggestion]) -> Vec<core.FilterSuggestion> {
     let parts = std.text.split_once(typed.trim(), ":") ?? std.text.Pair { before: "", after: "" }

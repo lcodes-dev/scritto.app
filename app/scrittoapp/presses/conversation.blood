@@ -25,15 +25,14 @@ fn Desk.hear_conversation(mut d: Desk, what: screens.ConversationMsg, screen: co
             d.open_saved(core.save_attachment(core.read_saved_message(db, d.profile.vault, message_id)?, ix, downloads_folder())?, mut s)?
         }
         .DownloadAll(message_id) => {
-            let file = core.save_attachments_as_zip(core.read_saved_message(db, d.profile.vault, message_id)?, downloads_folder())?
-            native.DownloadedFile.mark(std.bytes.of_str(file))
-            d.tell(mut s, "Saved in Downloads: ${std.path.file_name(file) ?? file}")
+            d.tell_saved(core.save_attachments_as_zip(core.read_saved_message(db, d.profile.vault, message_id)?, downloads_folder())?, mut s)
         }
         .LoadImages(message_id) => if core.read_message(db, d.profile.vault, message_id, now)? is .Some(email) { d.ask_for_pictures(email) }
         .AlwaysLoadImages(message_id) => if core.read_message(db, d.profile.vault, message_id, now)? is .Some(email) {
             let _ = d.perform(.AlwaysLoadImagesFrom(email.sender_address.clone()), mut s)?
             d.ask_for_pictures(email)
         }
+        .ShowSource(message_id) => s.show_email_source(core.read_email_source(db, d.profile.vault, message_id, now)?)
         .Answer { invitation_id, answer } => {
             if core.InvitationAnswer.named(answer) is .Some(given) { d.tell(mut s, core.answer_invitation(db, invitation_id, given, now)?) }
         }

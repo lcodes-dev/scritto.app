@@ -1,0 +1,27 @@
+/// Text for the clipboard, and the button that says for two seconds that it is there.
+namespace screens
+
+/// The text that was copied last, "" after a while. It is put in the clipboard between two frames, and until then `at` is 0.
+pub struct Copied { pub text: str = "", at: u64 = 0 }
+
+const SAYS_COPIED_MS: u64 = 2000
+
+fn Copied.of(text: str) -> Copied { Copied { text: text.clone() } }
+
+/// Puts it in the clipboard, and forgets it after two seconds. Gives whether what shows changed.
+fn Copied.settle(mut c: Copied, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    if c.text == "" { return false }
+    let now = std.perf.now_ns() / 1_000_000
+    if c.at == 0 {
+        c.at = now
+        let _ = sh.clipboard_write(c.text)
+        return true
+    }
+    if now < c.at + SAYS_COPIED_MS { return false }
+    c.text = ""
+    true
+}
+
+fn copy_button(mut v: ui.View<Msg>, look: Look, is_copied: bool, move copies: Msg) {
+    button(mut v, look, "copy", if is_copied { "Copied" } else { "Copy" }, ButtonParts { icon: if is_copied { "done" } else { "" } }, move copies)
+}

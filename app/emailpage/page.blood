@@ -20,6 +20,12 @@ pub fn Email.open(safe_html: str, words: [str]) -> Email {
     } catch { _ => as_plain_text(safe_html, words) }
 }
 
+/// Opens HTML of our own around code or data: nothing in it is folded away as a quote or made a link.
+pub fn Email.open_code(safe_html: str) -> Email {
+    let tree = try { html.parse_inside("div", .Html, safe_html, html.Options { most_nodes: MOST_NODES })? } catch { _ => return as_plain_text(safe_html, []) }
+    Email { tree: move tree, source: safe_html.clone(), words: [] }
+}
+
 priv fn as_plain_text(safe_html: str, words: [str]) -> Email {
     let tree = try { html.parse_inside("div", .Html, text_instead(safe_html), html.Options {})? } catch { _ => html.Tree.new() }
     let _ = words

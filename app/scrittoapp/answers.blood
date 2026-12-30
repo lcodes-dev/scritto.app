@@ -102,6 +102,12 @@ fn Desk.open_saved(mut d: Desk, file: str, mut s: screens.State) needs { ui.desk
     d.tell(mut s, "Opened ${std.path.file_name(file) ?? file} from Downloads")
 }
 
+/// Says that a file was saved in Downloads.
+fn Desk.tell_saved(mut d: Desk, file: str, mut s: screens.State) needs { native.DownloadedFile } {
+    native.DownloadedFile.mark(std.bytes.of_str(file))
+    d.tell(mut s, "Saved in Downloads: ${std.path.file_name(file) ?? file}")
+}
+
 fn shows_work_item(s: screens.State, todo_id: str) -> bool { s.work_item is .Some(open) && open.item.todo_id == todo_id }
 
 /// Closes the dialog when it worked. Returns whether it did.

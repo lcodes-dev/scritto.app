@@ -1,0 +1,180 @@
+/// The technical side of one email, in a dialog: what is known about how it came, its headers, its HTML and its source.
+namespace screens
+
+@derive(Copy, Eq)
+pub enum SourceTab { Details, Headers, Html, Source }
+
+pub enum EmailSourceMsg { Choose(SourceTab), OnText { ix: u64, pointer: emailview.Pointer }, Copy, Save }
+
+pub struct OpenEmailSource {
+    pub data: core.EmailSource
+    pub tab: SourceTab = .Details
+    /// The tabs of text that were opened, by their names. They have no pictures to release.
+    texts: OpenEmails = OpenEmails {}
+    copied: Copied = Copied {}
+}
+
+/// How wide the dialog can be, and what is around its texts.
+const SOURCE_WIDTH: f32 = 860.0
+const SOURCE_SIDE: f32 = 21.0
+const SOURCE_TEXT_SIDE: f32 = 14.0
+const FACT_WIDTH: f32 = 110.0
+
+fn source_dialog_width(window: f32) -> f32 { std.num.min(window - 48.0, SOURCE_WIDTH) }
+
+/// How wide the text of a tab is.
+fn email_source_width(window: f32) -> f32 { source_dialog_width(window) - 2.0 * (SOURCE_SIDE + SOURCE_TEXT_SIDE) }
+
+fn SourceTab.name(t: SourceTab) -> str { match t { .Details => "Details", .Headers => "Headers", .Html => "HTML", .Source => "Source" } }
+
+fn OpenEmailSource.tabs(o: OpenEmailSource) -> Vec<SourceTab> { if o.data.html == "" { [.Details, .Headers, .Source] } else { [.Details, .Headers, .Html, .Source] } }
+
+/// The text of the tab, as it is copied.
+fn OpenEmailSource.text(o: OpenEmailSource) -> str {
+    match o.tab {
+        .Details => {
+            let lines = ["${fact.name}: ${fact.value}" for fact in o.data.facts]
+            for check in o.data.checks { lines.push("${check.name}: ${joined(check.result, check.domain)}") }
+            for step in o.data.steps { lines.push("${step_servers(step)}: ${joined(step.time_label, step.delay)}") }
+            std.text.join(lines, "\n")
+        }
+        .Headers => std.text.join(["${header.name}: ${header.value}" for header in o.data.headers], "\n")
+        .Html => o.data.html.clone()
+        .Source => o.data.source.clone()
+    }
+}
+
+/// The tab's text as a page, on which text can be selected. The names of headers stand out.
+fn OpenEmailSource.page(o: OpenEmailSource) -> str {
+    let out = std.bytes.Bytes.new()
+    if o.tab == .Headers {
+        for header in o.data.headers {
+            out.push_str("<div style=\"margin-bottom: 6px; word-wrap: break-word\"><b>")
+            emailpage.html.push_escaped(mut out, header.name)
+            out.push_str(":</b> <tt style=\"white-space: pre-wrap\">")
+            emailpage.html.push_escaped(mut out, header.value)
+            out.push_str("</tt></div>")
+        }
+    } else {
+        // The first line break in a <pre> doesn't count.
+        out.push_str("<pre style=\"white-space: pre-wrap; word-wrap: break-word; margin: 0\">\n")
+        emailpage.html.push_escaped(mut out, o.text())
+        out.push_str("</pre>")
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+fn OpenEmailSource.on(mut o: OpenEmailSource, what: EmailSourceMsg) {
+    match what {
+        .Choose(tab) => o.tab = tab
+        .OnText { ix, pointer } => o.texts.waiting.push((ix, pointer))
+        .Copy => {
+            let selected = if o.texts.place_of(o.tab.name()) is .Some(ix) { o.texts.list[ix].shown.selected_text() } else { "" }
+            o.copied = Copied.of(if selected == "" { o.text() } else { selected })
+        }
+        .Save => {}
+    }
+}
+
+/// Lays out the text of the tab, and answers the pointer. Returns whether something looks different.
+fn OpenEmailSource.settle(mut o: OpenEmailSource, colors: Palette, width: f32, mut asks: Vec<Ask>, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    let changed = o.copied.settle(mut sh)
+    if o.tab != .Details {
+        match o.texts.place_of(o.tab.name()) {
+            .Some(ix) => if o.texts.list[ix].shown.page.width != width {
+                o.texts.list[ix].shown.resize(width, mut sh)
+                changed = true
+            }
+            .None => {
+                o.texts.list.push(OpenEmail { message_id: o.tab.name(), shown: emailview.Shown.of(emailpage.Email.open_code(o.page()), width, true, email_faces(), email_theme(colors), mut sh) })
+                changed = true
+            }
+        }
+    }
+    o.texts.settle(mut asks, mut sh) || changed
+}
+
+fn email_source_dialog(mut v: ui.View<Msg>, look: Look, open: OpenEmailSource) {
+    let c = look.colors
+    let style = v.style(floating(c, 12.0))
+    let width = source_dialog_width(v.width())
+    // What saving says shows below it.
+    let height = std.num.min(v.height() - 112.0, 760.0)
+    v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, .InEmailSource(.Copy))
+    v.col("dialog place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.col("dialog", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, gap: 12.0, pad: ui.Insets.all(SOURCE_SIDE), style }) { mut v =>
+            v.row("top", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                v.col("titles", ui.Box { gap: 1.0 }) { mut v =>
+                    dialog_title(mut v, c, "Headers and source")
+                    words_filling(mut v, "subject", open.data.subject, Ink { size: 12.5, color: c.muted_foreground })
+                }
+                close_button(mut v, look, "Close", 16.0, c.muted_foreground, .OpenDialog(.None))
+            }
+            v.row("tools", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                v.row("tabs", ui.Box { w: .Fixed { pt: 90.0 * open.tabs().len().to_f32() } }) { mut v =>
+                    segments(mut v, c, "choices") { mut v => for tab in open.tabs() { segment(mut v, c, tab.name(), tab == open.tab, .InEmailSource(.Choose(tab))) } }
+                }
+                push_apart(mut v, "middle")
+                copy_button(mut v, look, open.copied.text != "", .InEmailSource(.Copy))
+                button(mut v, look, "save", "Save as file", ButtonParts { name: "Save the whole email in Downloads" }, .InEmailSource(.Save))
+            }
+            let box = bordered(mut v, c.card, c.border, c.corner(RADIUS))
+            v.col("text", ui.Box { h: .Fill, pad: ui.Insets.all(1.0), style: box }) { mut v =>
+                v.scroll("scroll ${open.tab.name()}", ui.Box { h: .Fill }) { mut v =>
+                    v.col("inside", ui.Box { gap: 12.0, pad: ui.Insets.all(SOURCE_TEXT_SIDE - 1.0) }) { mut v =>
+                        if open.tab == .Details { email_details(mut v, look, open.data) }
+                        if open.texts.place_of(open.tab.name()) is .Some(ix) { email_text(mut v, c, open.texts.list[ix], ix, { ix, pointer => .InEmailSource(.OnText { ix, pointer }) }) }
+                    }
+                }
+            }
+            if open.tab == .Source && open.data.source_is_cut || open.tab == .Html && open.data.html_is_cut {
+                paragraph(mut v, "cut", "This is only the start. The saved file has the whole email, ${open.data.size_label}.", Ink { size: 12.5, color: c.muted_foreground })
+            }
+        }
+    }
+}
+
+fn email_details(mut v: ui.View<Msg>, look: Look, email: core.EmailSource) {
+    let c = look.colors
+    details_title(mut v, c, "Sender checks")
+    if email.checks.is_empty() { paragraph(mut v, "no checks", "Your mail provider added no checks to this email.", Ink { size: 13.0, color: c.muted_foreground }) }
+    for i in 0..email.checks.len() {
+        let check = email.checks[i]
+        let (sign, color) = match check.result { "pass" => ("done", c.ok), "fail" => ("failed", c.destructive), _ => ("warning", c.warn) }
+        detail(mut v, c, "check $i", check.name) { mut v =>
+            v.row("result", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                icon(mut v, look, "sign", sign, 14.0, color)
+                words(mut v, "text", check.result, Ink { size: 13.0, color, face: MEDIUM })
+                words_filling(mut v, "domain", check.domain, Ink { size: 13.0, color: c.foreground })
+            }
+        }
+    }
+    line(mut v, "line above facts", c.border)
+    details_title(mut v, c, "This email")
+    for fact in email.facts { detail(mut v, c, fact.name, fact.name) { mut v => paragraph(mut v, "value", fact.value, Ink { size: 13.0, color: c.foreground }) } }
+    if email.steps.is_empty() { return }
+    line(mut v, "line above steps", c.border)
+    details_title(mut v, c, "The way it came")
+    for i in 0..email.steps.len() {
+        let step = email.steps[i]
+        detail(mut v, c, "step $i", "${i + 1}") { mut v =>
+            v.col("step", ui.Box { gap: 1.0 }) { mut v =>
+                paragraph(mut v, "servers", step_servers(step), Ink { size: 13.0, color: c.foreground })
+                words_filling(mut v, "time", joined(step.time_label, step.delay), Ink { size: 12.5, color: c.muted_foreground })
+            }
+        }
+    }
+}
+
+fn step_servers(step: core.DeliveryStep) -> str { if step.from == "" { step.by.clone() } else { "${step.from} → ${step.by}" } }
+
+fn details_title(mut v: ui.View<Msg>, c: Palette, title: str) { words(mut v, "title $title", title, Ink { size: 13.0, color: c.foreground, face: SEMIBOLD }) }
+
+/// A name, and what is known beside it.
+@inline
+fn detail(mut v: ui.View<Msg>, c: Palette, key: str, name: str, value: (mut ui.View<Msg>) -> ()) {
+    v.row(key, ui.Box { gap: 12.0 }) { mut v =>
+        v.row("name", ui.Box { w: .Fixed { pt: FACT_WIDTH } }) { mut v => words(mut v, "text", name, Ink { size: 13.0, color: c.muted_foreground }) }
+        v.col("value", ui.Box {}) { mut v => value(mut v) }
+    }
+}

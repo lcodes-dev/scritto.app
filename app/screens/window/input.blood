@@ -56,6 +56,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         }
         .InConversation(.Close) | .InWorkItem(.Close) => s.close_open_item()
         .InConversation(what) => change_open(mut s.conversation) { mut open => open.on(what) }
+        .InEmailSource(what) => change_open(mut s.email_source) { mut open => open.on(what) }
         .InTodo(what) => {
             s.todo.on(move what)
             s.menu = .None
@@ -98,6 +99,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .AddAccount(what) => s.new_account.on(move what, mut s.form)
         .OpenDialog(dialog) => {
             s.dialog = dialog
+            s.email_source = .None
             s.menu = .None
             s.form = Form { focused: if dialog == .None { .None } else if dialog is .SignInAgain(_) { .Some(.Password) } else { .Some(.Form(0)) } }
             cmds.focus(first_field_id())
