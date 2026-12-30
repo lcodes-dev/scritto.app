@@ -68,6 +68,8 @@ These were written for earlier versions. Check first whether they are still true
   before that loses it. Emails in their own windows are saved while typing.
 - Draft reply with Apple Intelligence: of 32 made-up cases, 16 were ready to send, 12 needed a small correction and 4 said something
   wrong. Watch it in daily use before the first release, and decide then whether it stays.
+- **Draft reply with an API key.** People who use neither Claude Code nor Codex could choose another AI service and enter their
+  own API key for Draft reply, instead of needing one of those programs or Apple Intelligence.
 - The guide's pictures (`app/guide/pictures`) are from before the new AI apps page and the changed reply box. Take those two again,
   move their places to click in `content/screens.mjs`, and publish the guide again.
 - Attachments are kept inside the database while the email is a draft; very large files make it grow until sent.
