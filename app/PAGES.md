@@ -101,6 +101,13 @@ to anything else. See one with `--rest X,Y`, which works like `--hover` but with
 elsewhere. First come those the person writes to, the most and most recently, then who writes to the person. Newsletters, notifications, spam,
 no-reply addresses and blocked senders stay out. Enter, Tab or a click takes one, Up and Down go through them, Escape closes them.
 
+## Headers and source of an email
+
+The code button under each email opens them, and so does More for the newest one. `core/mail/reading/email_source.blood` reads them from the
+saved file. Sender checks come only from headers that the person's own provider wrote (`trusted_results`), since a sender can add others.
+Of a long email only the start shows; "Save as file" saves all of it as `.eml`. The texts are drawn by the email renderer, opened with
+`Email.open_code`, which makes no links and folds no quotes.
+
 ## Pictures and files in GitHub and Jira items
 
 `core/connections/item_attachments.blood` finds them:

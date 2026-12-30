@@ -4,6 +4,7 @@ namespace screens
 @derive(Copy, Eq)
 pub enum SourceTab { Details, Headers, Html, Source }
 
+@derive(Copy)
 pub enum EmailSourceMsg { Choose(SourceTab), OnText { ix: u64, pointer: emailview.Pointer }, Copy, Save }
 
 pub struct OpenEmailSource {
@@ -19,6 +20,8 @@ const SOURCE_WIDTH: f32 = 860.0
 const SOURCE_SIDE: f32 = 21.0
 const SOURCE_TEXT_SIDE: f32 = 14.0
 const FACT_WIDTH: f32 = 110.0
+/// The room for the buttons beside the tabs.
+const COPY_AND_SAVE_WIDTH: f32 = 200.0
 
 fn source_dialog_width(window: f32) -> f32 { std.num.min(window - 48.0, SOURCE_WIDTH) }
 
@@ -111,7 +114,7 @@ fn email_source_dialog(mut v: ui.View<Msg>, look: Look, open: OpenEmailSource) {
                 close_button(mut v, look, "Close", 16.0, c.muted_foreground, .OpenDialog(.None))
             }
             v.row("tools", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                v.row("tabs", ui.Box { w: .Fixed { pt: 90.0 * open.tabs().len().to_f32() } }) { mut v =>
+                v.row("tabs", ui.Box { w: .Fixed { pt: std.num.min(90.0 * open.tabs().len().to_f32(), width - 2.0 * SOURCE_SIDE - COPY_AND_SAVE_WIDTH) } }) { mut v =>
                     segments(mut v, c, "choices") { mut v => for tab in open.tabs() { segment(mut v, c, tab.name(), tab == open.tab, .InEmailSource(.Choose(tab))) } }
                 }
                 push_apart(mut v, "middle")
