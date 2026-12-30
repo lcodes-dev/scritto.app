@@ -108,6 +108,8 @@ priv fn Shown.places_of_letters(s: Shown, t: emailpage.DrawnText, sh: ui.Window)
 
 /// How many pixels the pictures of an email can have together. A small file can unpack to very many, and each takes 4 bytes.
 const MOST_PIXELS: u64 = 200_000_000
+/// The longest side a picture is uploaded at, enough for twice the widest page on a Retina screen.
+const LONGEST_UPLOAD_SIDE: u32 = 1600
 
 /// How many pixels wide a picture made of lines is drawn.
 const SVG_WIDTH: u64 = 128
@@ -132,7 +134,12 @@ pub fn uploaded(address: str, mut sh: ui.Window, most_pixels: u64 = image.DEFAUL
     }
     try {
         let picture = image.decode(data, image.Caps { max_pixels: std.num.min(most_pixels, image.DEFAULT_MAX_PIXELS) })?
-        Uploaded { id: sh.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64()), width: picture.w.to_f32(), height: picture.h.to_f32() }
+        let (width, height) = (picture.w, picture.h)
+        let longer = std.num.max(width, height)
+        let shown = if longer <= LONGEST_UPLOAD_SIDE { picture } else {
+            try { image.resize(picture, std.num.max(width * LONGEST_UPLOAD_SIDE / longer, 1), std.num.max(height * LONGEST_UPLOAD_SIDE / longer, 1))? } catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => picture }
+        }
+        Uploaded { id: sh.upload_image(shown.pixels, shown.w.to_u64(), shown.h.to_u64()), width: width.to_f32(), height: height.to_f32() }
     } catch { _ => Uploaded { id: ui.ImageId.none() } }
 }
 
