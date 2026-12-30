@@ -1,4 +1,4 @@
-/// Calendars against a small CalDAV server in memory. From go/core/calendar_sync_integration_test.go.
+/// Calendars against a small CalDAV server in memory.
 namespace core
 
 priv const CALL_PATH: str = "/calendars/me/work/call.ics"

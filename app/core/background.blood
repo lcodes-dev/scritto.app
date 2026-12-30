@@ -1,4 +1,4 @@
-/// The work that goes on behind the screens while Scritto runs. From go/core/scritto_sync.go.
+/// The work that goes on behind the screens while Scritto runs.
 namespace core
 
 priv const SYNC_CALENDARS_EVERY: i64 = 30

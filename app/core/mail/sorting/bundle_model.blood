@@ -1,6 +1,6 @@
 /// The on-device model for bundles: multilingual-e5-small, quantized, downloaded in the background once Scritto is
 /// licensed and has a mail account. Mail the headers didn't put in a bundle is read once and goes with the closest kind of example mail. Nothing
-/// leaves the computer. From go/core/bundle_model.go.
+/// leaves the computer.
 namespace core
 
 /// Where the two files are downloaded from, and the SHA-256 each must have.

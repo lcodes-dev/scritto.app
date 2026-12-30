@@ -1,7 +1,6 @@
 /// A parsed page: its nodes in one list, linked by their places in it.
 ///
-/// This folder is a port of Go's golang.org/x/net/html (BSD licence, see LICENSE), which Scritto's Go app uses, so
-/// that both read an email the same way. Names follow the Go code where that helps to compare them.
+/// This folder follows an HTML5 parser under the BSD licence in LICENSE. Names follow the parser where that helps.
 namespace emailpage.html
 
 /// No node.
@@ -146,7 +145,7 @@ pub fn Tag.of(name: str) -> Tag {
     .Other
 }
 
-/// The order of two texts by their bytes, as Go compares strings.
+/// The order of two texts by their bytes.
 fn compare_text(a: str, b: str) -> Ordering {
     let x: [u8] = a
     let y: [u8] = b

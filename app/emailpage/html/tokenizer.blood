@@ -1,4 +1,4 @@
-/// Splits HTML into tags, text and comments, as token.go does.
+/// Splits HTML into tags, text and comments.
 namespace emailpage.html
 
 @derive(Copy, Eq)

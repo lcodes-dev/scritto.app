@@ -1,5 +1,4 @@
 /// Gets a safe email ready to show: earlier mail folded away, addresses made links, searched words marked.
-/// From go/screens/email_quotes.go and email_body.go.
 namespace emailpage
 
 /// The class of the folded quote's element.

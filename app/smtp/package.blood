@@ -1,4 +1,4 @@
-/// Sends emails to the account's server. From the SMTP part of go/core/outbox.go and Go's net/smtp.
+/// Sends emails to the account's server.
 Package {
     name: "smtp"
     caps: [.Fs, .Net, .Clock, .Random]

@@ -2,7 +2,7 @@
 export default [
 {
   id: 'themes', title: 'Themes and the look', name: 'Themes',
-  lede: 'Seven themes, each light and dark. Every colour in the app comes from one <code>Palette</code> of 38 colours. Paper, Sage, Harbour and Lilac are copied from the Go app. Blood, Git and Cutout are only here, and also have letters and shapes of their own.',
+  lede: 'Seven themes, each light and dark. Every colour in the app comes from one <code>Palette</code> of 38 colours. Paper, Sage, Harbour and Lilac are the older palettes. Blood, Git and Cutout are newer, with letters and shapes of their own.',
   flow: {
     caption: 'A colour is chosen by what it is for, never by its value.',
     nodes: { set: [0, 0, 'Theme', 'and light or dark', 'person'], pal: [1, 0, 'palette_of', '38 named colours'], look: [2, 0, 'Look', 'colours, fonts, width'], kit: [2, 1, 'kit', 'buttons, cards, fields'], email: [1, 1, 'Email renderer', 'the same colours'], page: [3, 0, 'Every page', ''] },
@@ -14,19 +14,19 @@ export default [
     { t: 'Emails are recoloured with the same palette.', a: ['pal>email'] },
   ],
   built: [
-    'The pages had to match pictures of the Go app, so distances and letter sizes were taken from those and compared pixel by pixel.',
-    'Blood\'s <code>ui</code> mixes see-through colours the way light mixes. The Go app mixes their numbers. That made shades too strong in the dark, so the app mixes them itself, in one line called <code>tint</code>.',
+    'The pages had to match reference pictures, so distances and letter sizes were taken from those and compared pixel by pixel.',
+    'Blood\'s <code>ui</code> mixes see-through colours the way light mixes. Mixing their numbers directly made shades too strong in the dark, so the app mixes them itself, in one line called <code>tint</code>.',
     'Under 720 points of width the sidebar folds away.',
   ],
   trade: [
-    ['Matching the Go app exactly', 'a fresh design for Blood', 'Differences show up as numbers, so mistakes were found early. The Blood app also inherits what one might do differently today.'],
+    ['Matching reference pictures exactly', 'a fresh design for Blood', 'Differences show up as numbers, so mistakes were found early.'],
   ],
   code: [
     ['screens/look/theme_colors.blood', 'struct Palette', 'The names of all colours.'],
     ['screens/controls/kit.blood', 'fn button_box(', 'How a button gets its look in each state.'],
     ['screens/controls/kit.blood', 'fn tint(', 'The one line that fixed the dark themes.'],
   ],
-  limits: ['Some words in Settings still speak of macOS on Linux, as in the Go app.'],
+  limits: ['Some words in Settings still speak of macOS on Linux.'],
 },
 {
   id: 'mcp', title: 'The door for Claude and Codex', name: 'MCP server',
@@ -44,12 +44,12 @@ export default [
   ],
   built: [
     'It listens only on 127.0.0.1, so no other computer can reach it. Requests that come from a web page are refused, and the key is compared in constant time.',
-    'This app uses port 47824 and the Go app 47823, so both can be open.',
+    'This app uses port 47824.',
     'What the programs did is listed for 30 days on the page.',
   ],
   trade: [
     ['A small helper program', 'giving each program the address and key', 'The setup command holds no secret, and the port can change. There is one more file to ship.'],
-    ['Not adding itself to Claude Code and Codex', 'adding itself, as the Go app does', 'It would have replaced the Go app\'s entry on the same computer. For now the person adds it with a click or a command.'],
+    ['Not adding itself to Claude Code and Codex', 'adding itself automatically', 'It would replace an existing entry on the same computer. For now the person adds it with a click or a command.'],
   ],
   code: [
     ['core/ai_apps/mcp_server.blood', 'fn refusal_of(', 'Who is turned away.'],
@@ -127,7 +127,7 @@ export default [
   built: [
     'macOS asks for permission when a new build of an app reads a keychain item. With an item for each account it asked again and again. With one, it asks at most once.',
     'On Linux the keychain is the Secret Service, which GNOME, KDE and KeePassXC provide.',
-    'The Blood app\'s item has another name than the Go app\'s, so neither can disturb the other.',
+    'The app\'s item has its own name, so it can coexist with other entries.',
   ],
   trade: [
     ['One file with one key', 'a keychain item for each account', 'Fewer questions from the system. If the keychain item is lost, every account has to sign in again.'],
@@ -231,27 +231,27 @@ export default [
 },
 {
   id: 'checks', title: 'How we know it is right', name: 'Checks',
-  lede: 'The Go app is the answer sheet. Its answers, its pictures and its demo mail were written down, and the Blood app has to give the same.',
+  lede: 'Expected answers, reference pictures and demo mail are written down, and the app has to match them.',
   flow: {
     caption: 'Three ways of comparing, none of which needs a real mailbox.',
-    nodes: { go: [0, 1, 'Go app', 'the reference', 'out'], ans: [1, 0, 'Answers', 'thousands, in files', 'store'], pic: [1, 1, 'Pictures', 'of every page', 'store'], fake: [1, 2, 'Made-up servers', 'mail, calendar, web'], blood: [2, 1, 'Blood app', ''], res: [3, 1, 'Differences', 'numbers and pictures'] },
+    nodes: { ans: [0, 0, 'Answers', 'expected, in files', 'store'], pic: [0, 1, 'Pictures', 'of every page', 'store'], fake: [0, 2, 'Made-up servers', 'mail, calendar, web'], blood: [1, 1, 'Blood app', ''], res: [2, 1, 'Differences', 'numbers and pictures'] },
   },
   steps: [
-    { t: 'The Go code is asked and its answers are saved: 160 whole emails, 2,500 typed dates and more.', a: ['go>ans:v', 'ans>blood'] },
-    { t: 'Each page is drawn with the same data and laid over the Go picture.', a: ['go>pic', 'pic>blood'] },
+    { t: 'Expected answers are saved: 160 whole emails, 2,500 typed dates and more.', a: ['ans>blood'] },
+    { t: 'Each page is drawn with the same data and laid over the reference picture.', a: ['pic>blood'] },
     { t: 'Made-up servers play the other side of sync and sending, also when things go wrong.', a: ['fake>blood'] },
     { t: 'What differs is a failed test, or a share of the pixels.', a: ['blood>res'] },
   ],
   built: [
-    'The pages differ from the Go pictures in 0.4 to 3.7 percent of the pixels, most of it at the edges of letters.',
-    'It worked in both directions. The port found mistakes in the Go app too, such as a crash on some attachments, and they were fixed there.',
+    'The pages differ from the reference pictures in 0.4 to 3.7 percent of the pixels, most of it at the edges of letters.',
+    'Checks found mistakes in both directions, including a crash on some attachments.',
     'A demo build fills the app with 2,000 made-up emails. All pictures in this guide come from it. The normal app has none of it.',
   ],
   trade: [
-    ['The Go app as the measure', 'writing down what is right from scratch', 'Hundreds of small decisions came along for free. Where Go is wrong, the port is wrong in the same way until somebody notices.'],
+    ['The expected answers as the measure', 'writing down what is right from scratch', 'Hundreds of small decisions came along for free. Where an expected answer is wrong, the app is wrong in the same way until somebody notices.'],
   ],
   code: [
-    ['answers/package.blood', '^', 'How the answers are recorded.'],
+    ['answers/package.blood', '^', 'How the expected answers are stored.'],
     ['scrittoapp/pictures.py', 'def draw(', 'How a page is drawn and compared with an earlier picture.'],
     ['scrittoapp/desk_tests.blood', 'fn TestWindow.open(', 'Tests press buttons in a window without a screen.'],
   ],

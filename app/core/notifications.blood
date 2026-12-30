@@ -1,5 +1,5 @@
 /// System notifications for new mail of the inbox's own list, reminders (to-dos with a time) and event alerts. Each is shown
-/// once; one that is a day late (an event: an hour after it started) is not shown any more. From go/core/notifications.go.
+/// once; one that is a day late (an event: an hour after it started) is not shown any more.
 namespace core
 
 /// Event alerts are looked for this far ahead.

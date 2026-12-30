@@ -1,6 +1,6 @@
 namespace core
 
-test "subjects lose and get the prefixes they do in the Go app" {
+test "subjects lose and get their prefixes" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("core/subjects")? {

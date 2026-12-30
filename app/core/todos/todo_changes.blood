@@ -1,4 +1,4 @@
-/// Adding and changing to-dos, their steps and their lists. From go/core/todos.go.
+/// Adding and changing to-dos, their steps and their lists.
 namespace core
 
 @derive(Eq)

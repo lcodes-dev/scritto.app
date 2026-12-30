@@ -1,4 +1,4 @@
-/// Keeps a Fastmail account in step with its JMAP server. From go/core/jmap_sync.go.
+/// Keeps a Fastmail account in step with its JMAP server.
 ///
 /// A pass sends the changes made in Scritto, then asks what changed since the last one. The first pass, or one where the
 /// server can no longer tell, looks at every email in the mailboxes Scritto shows. An email moved elsewhere keeps its id.

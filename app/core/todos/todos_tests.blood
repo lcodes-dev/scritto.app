@@ -1,7 +1,7 @@
-/// The tests of go/core/todos_test.go that "screens are those of the Go app" doesn't cover.
+/// To-do tests not covered by the screen fixtures.
 namespace core
 
-test "typed days and lists are taken out of the title as in the Go app" {
+test "typed days and lists are taken out of the title" {
     provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let db = new_test_database()?
         defer db.close()

@@ -3,8 +3,7 @@
 
     check_keys.py APP PROFILE
 
-APP is the built scrittoapp. PROFILE has a licence and the mail of the demo build, and is copied for each check. These are the Go app's
-tests of its window: letterkeys_test.go, row_letters_test.go and typing_kept_test.go in go/screens, on the branch `go`.
+APP is the built scrittoapp. PROFILE has a licence and the mail of the demo build, and is copied for each check.
 """
 import shutil, sqlite3, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor

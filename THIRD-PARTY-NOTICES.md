@@ -12,8 +12,7 @@ The app has these texts with it: in `Contents/Resources/Licenses` on the Mac, an
 |---|---|---|---|
 | [Blood](https://github.com/anomalyco/blood): its library and packages, and our changed copy of its `ui` | MIT | `app/ui/LICENSE` | `Blood.txt` |
 | What Blood itself includes, such as Unicode's tables | MIT, BSD, Apache 2.0, Unicode | `app/ui/THIRD-PARTY-NOTICES.md`, `app/ui/UNICODE-LICENSE.txt` | `Blood-third-party-notices.md`, `Unicode.txt` |
-| The text editor's behaviour, after [MyGo](https://github.com/egoist/mygo) | MIT | `app/richtext/LICENSE-MYGO` | `MyGo.txt` |
-| The reader of emails' HTML, ported from Go's [x/net/html](https://pkg.go.dev/golang.org/x/net/html) | BSD 3-Clause | `app/emailpage/html/LICENSE` | `Go-html.txt` |
+| The reader of emails' HTML, from [golang.org/x/net/html](https://pkg.go.dev/golang.org/x/net/html) | BSD 3-Clause | `app/emailpage/html/LICENSE` | `Go-html.txt` |
 | [OpenSSL](https://openssl.org) | Apache 2.0 | comes with its source, which `app/tools/build-openssl.sh` downloads | `OpenSSL.txt` |
 | [SQLite](https://sqlite.org) | Public domain | `app/native/sqlite/sqlite3.c` | |
 | The fonts Anton, Bricolage Grotesque, Figtree, Geist, IBM Plex (changed, as Git Sans and Git Mono), Newsreader and OpenMono | SIL Open Font License 1.1 | `app/fonts/*-OFL.txt` | beside the fonts |

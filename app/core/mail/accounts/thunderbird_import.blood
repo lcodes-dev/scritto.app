@@ -2,7 +2,7 @@
 /// there). Mail of IMAP accounts is on their servers and comes by adding the account.
 ///
 /// The mail goes into an archived account called Thunderbird: read-only, grouped by year, out of the inbox. Importing again
-/// skips messages already there, by their Message-ID. From go/core/thunderbird_import.go.
+/// skips messages already there, by their Message-ID.
 namespace core
 
 /// Where Thunderbird keeps its profiles on Linux (also as a Snap or Flatpak) and on the Mac.

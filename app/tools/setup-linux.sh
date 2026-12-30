@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs everything needed to build the Blood port on a fresh Linux x86-64
+# Installs everything needed to build Scritto on a fresh Linux x86-64
 # machine, such as a Claude cloud session. No Mac needed. Safe to run again.
 #
 #   app/tools/setup-linux.sh           install, then run the checks

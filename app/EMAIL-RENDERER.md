@@ -30,11 +30,11 @@ without a window.
 
 | Step | In | Out | Based on |
 |---|---|---|---|
-| 1. Parse | The email's HTML | Tree of elements | A port of Go's `x/net/html` (BSD licence), with its html5lib tests |
-| 2. Clean | Tree | Tree with only what is allowed | The Go app's `html_mail.go` |
-| 3. Prepare | Tree | Tree with quotes folded, plain addresses made links, searched words and linked passages marked | `email_quotes.go`, `email_body.go` |
+| 1. Parse | The email's HTML | Tree of elements | Our HTML5 parser (BSD licence), with its html5lib tests |
+| 2. Clean | Tree | Tree with only what is allowed | The cleaning rules |
+| 3. Prepare | Tree | Tree with quotes folded, plain addresses made links, searched words and linked passages marked | Our own preparation |
 | 4. Style | Tree, page width | Style of each element | CSS cascade, for the properties below |
-| 5. Recolour | Styles, app theme | Styles in the app's colours | `emailInAppColors` |
+| 5. Recolour | Styles, app theme | Styles in the app's colours | Our own recolouring |
 | 6. Lay out | Styles, text widths, page width | Boxes and lines with their places, and the email's height | CSS 2 |
 | 7. Draw | Places | `ui` rectangles, pictures and text | |
 | 8. Ask | Places, a point or a range | Link, picture, letter; selected text; rectangles to highlight | |
@@ -69,7 +69,7 @@ What isn't in the table is ignored, as a browser ignores CSS it doesn't know.
 ## Tests
 
 `emailpage/samples/` has twelve emails written by us, from a short personal one to a hostile one with deep nesting and thousands of
-rules. `cleaned` and `folded` are what the Go app made of them, which the tests compare with. `page_tests.blood` has eleven more
+rules. `cleaned` and `folded` are the expected output the tests compare with. `page_tests.blood` has eleven more
 hostile emails.
 
 ```sh
@@ -79,7 +79,7 @@ blood test --release emailpage
 
 ## Results
 
-Measured in December 2026 against the Go app's page in a browser engine, at 700 and 380 points wide:
+Measured in December 2026 against a browser engine, at 700 and 380 points wide:
 
 - All 970 lines of the samples break at the same word as in Chromium, and 956 of 960 as in the Mac's WebKit.
 - Text, boxes and borders have the same colours, in light and dark.

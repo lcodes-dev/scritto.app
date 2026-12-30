@@ -1,4 +1,4 @@
-/// Puts an email in the app's colours: `emailInAppColors` in go/screens/email_body.go. Backgrounds go, gray and black
+/// Puts an email in the app's colours. Backgrounds go, gray and black
 /// text becomes the app's text or its muted text, and coloured text stays, lighter or darker to be read on the
 /// app's page. A small coloured box, such as a button, keeps its own colours.
 namespace emailpage

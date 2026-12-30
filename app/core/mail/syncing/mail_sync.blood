@@ -1,4 +1,4 @@
-/// Keeps one account in step with its IMAP server. From go/core/mail_sync.go.
+/// Keeps one account in step with its IMAP server.
 ///
 /// A pass first sends the changes made in Scritto, then looks at every folder in two rounds: first it notes which messages
 /// left each folder, then it saves new ones and updates what is read. So a message moved on another device is found in its

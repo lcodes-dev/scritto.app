@@ -1,4 +1,3 @@
-/// From go/mailmessage/compose_test.go.
 namespace mailmessage
 
 test "a composed email reads back the same" {

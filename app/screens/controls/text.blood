@@ -55,7 +55,7 @@ fn reach(face: u8) -> (f32, f32) {
     }
 }
 
-/// The height of a line: the Go app's text rounds both parts of it up.
+/// The height of a line: text rounds both parts of it up.
 fn line_height(ink: Ink) -> f32 {
     let (up, down) = reach(ink.face)
     std.f32.ceil(up * ink.size) + std.f32.ceil(down * ink.size)

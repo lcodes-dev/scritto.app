@@ -1,6 +1,5 @@
 /// The part of a sign-in that happens in the browser (OAuth with PKCE and a loopback address): the sign-in page sends the
 /// browser back to a tiny server on this computer with a code, which is then exchanged for tokens.
-/// From go/core/browser_sign_in.go.
 namespace core
 
 /// Shows the person where to sign in.

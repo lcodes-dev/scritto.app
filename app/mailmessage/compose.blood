@@ -73,7 +73,7 @@ pub fn format_date(unix: i64) -> str {
 
 priv fn formatted_addresses(people: [Address]) -> str { std.text.join([formatted_address(p) for p in people], ", ") }
 
-/// "Name <address>", as Go's net/mail writes it.
+/// "Name <address>", as mail writes it.
 pub fn formatted_address(person: Address) -> str {
     let at = person.address.rfind("@") ?? person.address.len()
     let local = person.address[0..at].clone()
@@ -144,7 +144,7 @@ priv fn write_part(mut out: std.bytes.Bytes, part: OutgoingPart) needs { Boundar
 /// A character that can't be in a parameter's value without quotes.
 priv fn is_special(c: u8) -> bool { std.bytes.find_byte_opt("()<>@,;:\\\"/[]?=", c) is .Some(_) }
 
-/// A file name as a parameter, as Go's mime.FormatMediaType writes it.
+/// A file name as a parameter, formatted for a MIME header.
 priv fn file_name_parameter(name: str) -> str {
     let bytes: [u8] = name
     let out = std.bytes.Bytes.new()

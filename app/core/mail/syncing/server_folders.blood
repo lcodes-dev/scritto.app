@@ -1,4 +1,4 @@
-/// The folders of an IMAP server that Scritto shows. From go/core/mail_sync.go.
+/// The folders of an IMAP server that Scritto shows.
 namespace core
 
 @derive(Eq, Show)

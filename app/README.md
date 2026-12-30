@@ -1,7 +1,7 @@
 # The Scritto app
 
 Scritto for Mac and Linux, in [Blood](https://blood-lang.org). It keeps the person's mail, calendars, to-dos and notes on
-their own computer. It started as a port of a Go app, which is on the `go` branch.
+their own computer.
 
 - [PAGES.md](PAGES.md): how the pages and the data are joined, how to look at a page, the themes.
 - [EMAIL-RENDERER.md](EMAIL-RENDERER.md): how emails are drawn.
@@ -25,7 +25,7 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
 | `unigram`, `onnx` | Split text into tokens and run the model that sorts mail into bundles |
 | `native` | SQLite and `iconv` |
 | `ui` | Our copy of Blood's window library |
-| `answers`, `fakeservers`, `demo`, `proofs` | Only for tests: answers of the Go app, made-up servers, example data for each page, programs that try a part with real keys or servers |
+| `answers`, `fakeservers`, `demo`, `proofs` | Only for tests: expected answers, made-up servers, example data for each page, programs that try a part with real keys or servers |
 
 ## Choices
 
@@ -36,15 +36,14 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
   - The computer's own list says whom to trust, and on the Mac also whom to refuse. TLS 1.2 works only with forward secrecy.
   - A mail server on the same computer, such as Proton Mail Bridge, is reached without TLS. `scritto-mcp` only talks to the
     Scritto on the same computer, over plain HTTP.
-- **SQLite is the C library,** because Blood's own SQLite lacks things our schema uses. The first 36 migrations are those of the
-  Go app.
+- **SQLite is the C library,** because Blood's own SQLite lacks things our schema uses.
 - **Emails are drawn by our own renderer,** on the Mac too.
 - **The bundle model isn't in the repository.** The app downloads it. `tools/make_bundle_model.py` makes a small one with random
   weights for the tests.
 - **Apple Silicon and macOS 15 or newer,** and Linux with x86-64.
 - **The app's id is `app.scritto.mail`,** and its data is in "Scritto" in Application Support, or `scritto` in `~/.config` on Linux.
 
-## Different from the Go app on purpose
+## Behaviour
 
 - The trial starts by itself on the first start, and the licence server is only asked in the background, when the app opens, whether this computer had
   one before (`core/licence.blood`).

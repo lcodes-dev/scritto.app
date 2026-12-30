@@ -1,9 +1,9 @@
 namespace core
 
-/// A value as Go's fmt.Sprint writes it, and "" for none.
+/// A value as text, and "" for none.
 fn shown_or_empty<T: std.Show>(value: Option<T>) -> str { match value { .Some(v) => "$v", .None => "" } }
 
-test "typed days and times mean what they mean in the Go app" {
+test "typed days and times mean what they mean" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("core/typed_times")? {

@@ -1,6 +1,6 @@
 /// Rules the person makes: "when the sender contains 'figma.com', archive it". They run on every new message in the inbox,
 /// right after it is downloaded, and on the inbox's mail when a rule is added. A rule's changes sync to the mail server like
-/// the person's own. From go/core/rules.go.
+/// the person's own.
 namespace core
 
 /// Something to pick, and what it is called.

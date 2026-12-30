@@ -8,7 +8,6 @@
 ///
 /// A code is what it allows, as a signed text (`signed_text.blood`): JSON {"for", "computer"?, "until"?, "updates_until"?}.
 /// Plain text (codes made by hand) is for any computer, for ever.
-/// From go/core/licence.go, where the trial starts with a button and needs the server.
 namespace core
 
 priv const TRIAL_LASTS: i64 = 7 * DAY

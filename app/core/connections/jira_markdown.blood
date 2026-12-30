@@ -1,5 +1,5 @@
 /// Jira's documents (Atlassian's document format) as Markdown, so that they show with their headings, lists, code and
-/// links like GitHub's and Linear's Markdown. From go/core/jira_markdown.go.
+/// links like GitHub's and Linear's Markdown.
 namespace core
 
 /// `files` are the issue's, which the text can show and link to.

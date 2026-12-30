@@ -1,5 +1,5 @@
 /// Warnings above an email that looks like it pretends to come from someone else. Each is a plain rule that a person can check
-/// in the email's headers. From go/core/phishing_hints.go.
+/// in the email's headers.
 namespace core
 
 /// Brands whose names and domains are often imitated.

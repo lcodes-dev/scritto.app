@@ -1,4 +1,4 @@
-/// The example mail that the pages are compared with the Go app's with, as go/screens/blood_demo_test.go writes it.
+/// The example mail that the pages are drawn and compared with.
 namespace scrittoapp
 
 @derive(std.Json, std.Default)

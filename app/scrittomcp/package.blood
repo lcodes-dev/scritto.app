@@ -1,5 +1,5 @@
 /// scritto-mcp, the small program that Claude Code and Codex start to talk to the Scritto that is open. It is installed next
-/// to the app. From go/cmd/scritto-mcp.
+/// to the app.
 Package {
     name: "scrittomcp"
     entry: "scrittomcp.main"

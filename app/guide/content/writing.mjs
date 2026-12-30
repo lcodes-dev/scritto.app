@@ -41,11 +41,11 @@ export default [
     { t: 'The editor swaps one paragraph for a changed one. The old one becomes the undo step.', a: ['field>editor'] },
     { t: 'The new paragraph has a new stamp, so only that one is laid out again.', a: ['editor>layout'] },
     { t: 'The page draws the lines that are in view.', a: ['layout>page'] },
-    { t: 'When it is saved, the text is written as HTML for emails, or as the note format of the Go app.', a: ['editor>out'] },
+    { t: 'When it is saved, the text is written as HTML for emails, or as the note format.', a: ['editor>out'] },
   ],
   built: [
     'The package <code>richtext</code> knows nothing of windows, so it can be tested without one. <code>richtextview</code> connects it to the mouse, the keys, the clipboard and the screen.',
-    'Typing <code>- </code>, <code># </code> or <code>**bold**</code> turns into formatting, as in the Go app.',
+    'Typing <code>- </code>, <code># </code> or <code>**bold**</code> turns into formatting.',
     'Text from an input method, for Japanese or for accents, is shown inside the paragraph but stays outside the undo steps until it is final.',
   ],
   trade: [

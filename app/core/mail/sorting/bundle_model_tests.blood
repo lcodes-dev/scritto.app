@@ -1,5 +1,4 @@
-/// The bundle model, with a small made-up one of the same form in `answers/data/bundle_model`. From
-/// bundle_model_download_test.go and bundle_model_run_test.go in go/core.
+/// The bundle model, with a small made-up one of the same form in `answers/data/bundle_model`.
 namespace core
 
 fn made_up_model_file(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.read("answers/data/bundle_model/$name")? }
@@ -24,7 +23,7 @@ fn serve_made_up_model() needs { std.sys.Fs, http.ClientStubCtrl } fails { std.s
     }
 }
 
-test "the model finds the meanings and bundles that Go finds" {
+test "the model finds the expected meanings and bundles" {
     provide { std.sys.Host } {
         let model = made_up_model()?
         for c in answers.read("core/bundle_meanings")? {

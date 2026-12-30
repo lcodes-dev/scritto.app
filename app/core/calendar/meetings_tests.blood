@@ -1,6 +1,6 @@
 namespace core
 
-test "meetings are found and notes are tidied as in the Go app" {
+test "meetings are found and notes are tidied" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("core/meetings")? {

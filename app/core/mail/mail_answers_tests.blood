@@ -1,7 +1,7 @@
-/// Emails saved, sorted and answered as the Go app does. The answers come from go/core/blood_mail_answers_test.go.
+/// Emails saved, sorted and answered, with expected answers from the fixtures.
 namespace core
 
-test "emails are kept, sorted and answered as the Go app does" {
+test "emails are kept, sorted and answered" {
     provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, KeptEmails.InMemory } {
         let db = new_test_database()?
         defer db.close()
@@ -25,7 +25,7 @@ test "emails are kept, sorted and answered as the Go app does" {
                 let draft = read_draft_screen(db, start_draft(db, vault, new_draft, now)?)?.get()?
                 let attachments = std.text.join(["${a.file_name} ${a.size_label}\n" for a in draft.attachments], "")
                 got.append_move([draft.sender_address_id.clone(), draft.to.clone(), draft.cc.clone(), draft.subject.clone()])
-                // The Go app has its address's signature in the text, and a forwarded email too.
+                // The signature is in the text, and a forwarded email too.
                 let signature = if draft.sender_address_id == "me" { "\nMe, Milan\n" } else { "" }
                 got.append_move(["\n$signature${draft.below}", if new_draft is .Forward(_) { "" } else { "$signature${draft.below}" }, attachments])
             }
@@ -84,7 +84,7 @@ priv fn mail_text_answer(ask: [str]) -> Vec<str> needs { native.Sqlite, native.I
     }
 }
 
-test "previews, quotes, typed addresses, file names and mailto links are read as in the Go app" {
+test "previews, quotes, typed addresses, file names and mailto links are read" {
     provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
         let report = answers.Report {}
         for c in answers.read("core/mail_texts")? { report.compare(c, mail_text_answer(c.ask)?) }
@@ -92,7 +92,7 @@ test "previews, quotes, typed addresses, file names and mailto links are read as
     }
 }
 
-test "filter dates are read as in the Go app" {
+test "filter dates are read" {
     provide { std.sys.Host } {
         let report = answers.Report {}
         for c in answers.read("core/filter_dates")? {
@@ -122,7 +122,7 @@ priv fn asked_filters(ask: [str]) -> InboxFilters {
     }
 }
 
-test "lists, searches and filter suggestions are those of the Go app" {
+test "lists, searches and filter suggestions match the fixtures" {
     provide { std.sys.Host, native.Sqlite, std.tasks.PoolTasks, News.Live, Ids.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?

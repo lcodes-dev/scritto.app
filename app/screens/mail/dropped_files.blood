@@ -1,4 +1,4 @@
-/// Files dragged onto the email being written, from go/screens/emailfiles.go. Pictures dropped on the text go in it, and
+/// Files dragged onto the email being written,
 /// everything else is attached.
 namespace screens
 

@@ -1,5 +1,5 @@
 /// Adds Scritto to the Claude app and to Codex (whose app, command line and IDE extension share one config), so that no
-/// terminal is needed. From go/core/ai_app_setup.go.
+/// terminal is needed.
 namespace core
 
 priv const SECONDS_TO_CONNECT: u64 = 60

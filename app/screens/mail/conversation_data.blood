@@ -1,4 +1,4 @@
-/// What the core gives an open conversation to show, with the names go/core has for them.
+/// What the core gives an open conversation to show.
 namespace screens
 
 /// An open conversation: what the core gives for it, and what is open and found in it.

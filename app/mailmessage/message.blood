@@ -26,7 +26,7 @@ pub struct Part {
     pub is_message: bool = false
 }
 
-/// The deepest that parts may be inside each other. Go has no limit; more is only seen in hostile mail.
+/// The deepest that parts may be inside each other. More is only seen in hostile mail.
 const DEEPEST: u64 = 100
 
 /// Reads a raw message. It only fails on something without any header.
@@ -120,7 +120,7 @@ priv fn Message.read_alternative(mut m: Message, body: [u8], children: [(u64, u6
         for i in htmls { if m.is_html(i) { has_html = true } }
         for i in texts { if !m.is_html(i) { has_plain = true } }
         let is_neither = !has_html && !has_plain && m.parts.len() > parts_before
-        // In Go an empty list counts as none.
+        // An empty list counts as none.
         if (has_html || (is_neither && html_choice is .None)) && !htmls.is_empty() { html_choice = .Some(htmls) }
         if (has_plain || (is_neither && text_choice is .None)) && !texts.is_empty() { text_choice = .Some(texts) }
     }

@@ -1,4 +1,4 @@
-/// A small JMAP client (RFC 8620 and 8621), for Fastmail. From go/core/jmap.go.
+/// A small JMAP client (RFC 8620 and 8621), for Fastmail.
 namespace core
 
 struct JmapClient {

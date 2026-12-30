@@ -5,7 +5,6 @@ namespace screens
 const COLUMN_WIDTH: f32 = 800.0
 
 /// Whether a window has too little room for the words of the sidebar and of the bars above a page: only their icons show.
-/// The Go app cuts the bars off.
 fn is_narrow(window_width: f32) -> bool { window_width < 720.0 }
 
 fn page_width_in(window_width: f32) -> f32 { window_width - if is_narrow(window_width) { NARROW_SIDEBAR_WIDTH } else { SIDEBAR_WIDTH } }

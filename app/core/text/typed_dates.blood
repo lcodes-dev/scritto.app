@@ -1,6 +1,6 @@
 /// Days and times typed in plain words, in English, Italian, French, German, Spanish, Portuguese and Dutch:
 /// "tomorrow 10", "domani alle 15", "in 3 days", "tra una settimana", "next month", "le 12 décembre",
-/// "nächsten Freitag um 9 Uhr". From go/core/typed_dates.go.
+/// "nächsten Freitag um 9 Uhr".
 ///
 /// The word lists keep their phrases in one text, with "|" between them. They have no accents, as `TypedWords.plain`.
 namespace core

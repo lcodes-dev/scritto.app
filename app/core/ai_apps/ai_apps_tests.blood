@@ -1,10 +1,10 @@
 namespace core
 
-/// The Go app has the signature in the text.
-priv const BODY_IN_GO: str = "CASE WHEN signature_id IS NULL THEN body WHEN below = '' THEN body || char(10, 10) || 'Lorenzo' || char(10, 10)
+/// The signature is kept in the stored body.
+priv const BODY_WITH_SIGNATURE: str = "CASE WHEN signature_id IS NULL THEN body WHEN below = '' THEN body || char(10, 10) || 'Lorenzo' || char(10, 10)
     ELSE replace(body, below, char(10) || 'Lorenzo' || char(10) || below) END"
 
-test "Claude Code and Codex get and leave what they do in the Go app" {
+test "Claude Code and Codex get and leave what they do" {
     provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live, AiAppServer.Live, InstalledPrograms.Live([]) } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
@@ -19,7 +19,7 @@ test "Claude Code and Codex get and leave what they do in the Go app" {
                 "email" => write_file("${profile.vault}/${c.ask[1]}", c.ask[2])?
                 "permit" => set_ai_permission(db, c.ask[1], if c.ask[2] == "read" { .Read } else if c.ask[2] == "draft" { .Draft } else { .Plan }, c.ask[3] == "true")?
                 "same" => set_same_ai_permissions_for_every_account(db, c.ask[1] == "true")?
-                "saved" => report.compare(c, [std.text.join(db.texts(c.ask[1].replace("|| body ||", "|| $BODY_IN_GO ||"), [])?, "\n")])
+                "saved" => report.compare(c, [std.text.join(db.texts(c.ask[1].replace("|| body ||", "|| $BODY_WITH_SIGNATURE ||"), [])?, "\n")])
                 "tools" => report.compare(c, [sorted_document(allowed_tools(db)?).encode()])
                 "screen" => {
                     let screen = read_claude_code_and_codex_screen(db, now)?

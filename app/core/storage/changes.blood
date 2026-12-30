@@ -1,7 +1,6 @@
 /// Every change the person makes is applied to the database at once and kept as a pending change. Changes to messages wait
 /// there until the sync sends them to the mail server; the others stay on this computer. The same rows give Undo: it restores
 /// the values from before, and either drops the pending change (not sent yet) or adds the opposite one (already sent).
-/// From go/core/user_actions.go.
 namespace core
 
 /// A sent email and a deleted event leave this computer only after this long, so that Undo can still stop them.

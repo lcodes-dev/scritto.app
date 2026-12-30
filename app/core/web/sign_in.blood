@@ -1,4 +1,4 @@
-/// How Scritto signs in to an account's servers. From go/core/account_sync.go.
+/// How Scritto signs in to an account's servers.
 namespace core
 
 /// The tokens that open the mail of accounts that signed in in the browser for about an hour each: Outlook, and Gmail before app passwords.

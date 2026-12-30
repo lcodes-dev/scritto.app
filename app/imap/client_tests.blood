@@ -1,4 +1,3 @@
-/// From go/imap/client_test.go, and against the fake server.
 namespace imap
 
 bundle Computer = { std.sys.Host, std.tasks.PoolTasks, openssl.Library }

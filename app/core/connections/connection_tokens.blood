@@ -1,5 +1,4 @@
 /// The tokens of connections that signed in in the browser. GitHub, Linear and Todoist need no secret kept by Scritto.
-/// From go/core/connection_sign_in.go.
 namespace core
 
 /// Kept as the connection's secret, after "oauth:".

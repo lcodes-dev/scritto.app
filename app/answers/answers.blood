@@ -1,6 +1,6 @@
 namespace answers
 
-/// One question to a function and Go's answer, both as lists of texts.
+/// One question to a function and its expected answer, both as lists of texts.
 @derive(std.Json)
 pub struct Case { pub ask: Vec<str>, pub answer: Vec<str> }
 
@@ -19,22 +19,22 @@ pub fn Report.compare(mut r: Report, c: Case, got: [str]) {
     if place == got.len() && place == c.answer.len() { return }
     r.wrong += 1
     if r.wrong > 5 { return }
-    let go = c.answer.get_cloned(place) ?? "nothing"
-    let blood = if place < got.len() { got[place].clone() } else { "nothing" }
-    let from = first_difference(go, blood)
-    r.text.push("\nasked: ${std.text.join([excerpt(text, 0) for text in c.ask], ", ")}\n  answer $place\n  Go:    ${excerpt(go, from)}\n  Blood: ${excerpt(blood, from)}")
+    let expected = c.answer.get_cloned(place) ?? "nothing"
+    let actual = if place < got.len() { got[place].clone() } else { "nothing" }
+    let from = first_difference(expected, actual)
+    r.text.push("\nasked: ${std.text.join([excerpt(text, 0) for text in c.ask], ", ")}\n  answer $place\n  Expected: ${excerpt(expected, from)}\n  Actual:   ${excerpt(actual, from)}")
 }
 
 /// Fails the test when an answer differed. `blood test --show-output` shows the differences in full.
 pub fn Report.check(r: Report) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    if r.wrong > 0 { std.sys.Stdio.write_out("${r.wrong} answers differ from Go's. ${r.text}\n")? }
+    if r.wrong > 0 { std.sys.Stdio.write_out("${r.wrong} answers differ from expected. ${r.text}\n")? }
     assert r.wrong == 0
 }
 
 /// Where two texts start to differ, or a little before it in long ones.
-priv fn first_difference(go: str, blood: str) -> u64 {
-    let a: [u8] = go
-    let b: [u8] = blood
+priv fn first_difference(expected: str, actual: str) -> u64 {
+    let a: [u8] = expected
+    let b: [u8] = actual
     let at: u64 = 0
     while at < std.num.min(a.len(), b.len()) && a[at] == b[at] { at += 1 }
     if at < 300 { 0 } else { at - 200 }
@@ -47,19 +47,19 @@ priv fn excerpt(text: str, from: u64) -> str {
     "${std.json.encode(text[first..end].clone())}${if end < text.len() { "…" } else { "" }}"
 }
 
-/// Bytes that Go wrote as base64.
+/// Bytes that the fixtures wrote as base64.
 pub fn bytes(text: str) -> Vec<u8> { std.enc.base64_decode_vec(text, .Standard) ?? [] }
 pub fn base64(bytes: [u8]) -> str { std.enc.base64_str(bytes, .Standard) }
 
-/// The numbers of a list that Go wrote as `[1 2.5 3]`.
+/// The numbers of a list written as `[1 2.5 3]`.
 pub fn numbers(list: str) -> Vec<f64> fails { std.Malformed } {
     let found = [std.num.parse_f64(number)? for number in list[1..list.len() - 1].clone().split(" ")]
     found
 }
 
-/// Whether the numbers are Go's, but for the last decimals, which rounding can change.
-pub fn are_close(blood: [f32], go: [f64], within: f64) -> bool {
-    if blood.len() != go.len() { return false }
-    for i in 0..go.len() { if (blood[i].to_f64() - go[i]).abs() >= within { return false } }
+/// Whether the numbers are close enough, ignoring the last decimals which rounding can change.
+pub fn are_close(actual: [f32], expected: [f64], within: f64) -> bool {
+    if actual.len() != expected.len() { return false }
+    for i in 0..expected.len() { if (actual[i].to_f64() - expected[i]).abs() >= within { return false } }
     true
 }

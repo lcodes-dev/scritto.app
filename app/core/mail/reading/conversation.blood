@@ -1,4 +1,4 @@
-/// A conversation with one of its emails open. From go/core/conversation.go.
+/// A conversation with one of its emails open.
 namespace core
 
 @derive(std.Json, std.Default)

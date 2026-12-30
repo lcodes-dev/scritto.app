@@ -1,4 +1,4 @@
-/// The tests of go/core/database_test.go, and the search Scritto's schema is for.
+/// Database tests, and the search Scritto's schema is for.
 namespace core
 
 /// An empty database with Scritto's tables, in memory.

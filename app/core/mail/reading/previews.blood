@@ -1,4 +1,4 @@
-/// The first words of an email, as lists show them, without the padding and quotes around them. From go/core/mail_store.go.
+/// The first words of an email, as lists show them, without the padding and quotes around them.
 namespace core
 
 /// Where a reply's quote of earlier mail starts: "On … wrote:" in the usual languages, or an "Original Message" line.

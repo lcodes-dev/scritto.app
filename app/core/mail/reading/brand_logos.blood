@@ -1,4 +1,4 @@
-/// The logos that brands publish for their emails (BIMI). From go/core/brand_logos.go.
+/// The logos that brands publish for their emails (BIMI).
 namespace core
 
 /// The person's switch for logos. Off, the ones already here don't show either.

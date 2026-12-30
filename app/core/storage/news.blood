@@ -1,4 +1,4 @@
-/// Tells the screens and the sync loops that something changed. From go/core/change_counter.go.
+/// Tells the screens and the sync loops that something changed.
 namespace core
 
 /// Asked for its requests, it has only those for all accounts.

@@ -1,4 +1,4 @@
-/// The tests of go/core/time_labels_test.go, as answers of the Go code.
+/// Time labels, as expected answers.
 namespace core
 
 /// Thursday 3 December 2026, 10:15 in Rome.
@@ -11,12 +11,12 @@ fn in_rome(text: str) -> i64 needs { std.sys.Fs } fails { NotFound } {
     thursday_morning().at(day, clock)
 }
 
-/// The present of a question to the Go code, which starts with a zone and a moment.
+/// The present of a question, which starts with a zone and a moment.
 fn asked_now(c: answers.Case) -> Now needs { std.sys.Fs } fails { NotFound, std.Malformed, std.Overflow } {
     Now { zone: Zone.find(c.ask[0]).get()?, unix: std.num.parse_i64(c.ask[1])? }
 }
 
-test "dates, times and labels are those of the Go app" {
+test "dates, times and labels match the fixtures" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("core/dates")? {
@@ -35,7 +35,7 @@ test "dates, times and labels are those of the Go app" {
     }
 }
 
-test "days and times are read as Go reads them" {
+test "days and times are read" {
     assert read_date("2026-02-28") is .Some(_)
     for wrong in ["2026-02-29", "2026-2-28", "2026-02-2x", "+026-02-02", "2026/02/02", "", "2026-02-28 "] { assert read_date(wrong) is .None }
     assert ClockTime.read("9:05") == .Some(ClockTime { hour: 9, minute: 5 })

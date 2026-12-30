@@ -42,7 +42,7 @@ On the Mac:
    /tmp/scrittorelease new-key ~/.config/scritto-release/updates.key
    ```
 4. Put what it prints in `.env.local` as `SCRITTO_UPDATES_PUBLIC_KEY`, and the public key of the licence server
-   (`go run . licence:new-key` in `scritto-server`) as `SCRITTO_LICENCE_PUBLIC_KEY`. The sign-in ids have to be there too.
+   (`licence:new-key` in `scritto-server`) as `SCRITTO_LICENCE_PUBLIC_KEY`. The sign-in ids have to be there too.
 5. Install [gh](https://cli.github.com) and run `gh auth login`.
 
 On GitHub, under **Settings › Secrets and variables › Actions**, add for the Linux build the same values as in `.env.local`:

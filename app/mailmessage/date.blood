@@ -4,7 +4,7 @@ namespace mailmessage
 @derive(Copy, Eq, Show)
 pub struct Date { pub unix: i64, pub offset: i64 }
 
-/// A piece of the ways mail writes dates. The names are those of Go's layouts.
+/// A piece of the ways mail writes dates, named as layouts.
 @derive(Copy, Eq)
 enum Piece {
     /// "Mon"
@@ -198,8 +198,8 @@ priv fn Reading.numeric_offset(mut r: Reading, bytes: [u8], has_colon: bool) -> 
     true
 }
 
-/// An abbreviation, such as "CET". As in Go on a computer set to UTC, only UTC itself has a known offset.
-/// Go also takes a short number, such as "+00", for a zone that it doesn't know.
+/// An abbreviation, such as "CET". On a computer set to UTC, only UTC itself has a known offset.
+/// A short number, such as "+00", is taken for a zone that it doesn't know.
 priv fn Reading.zone(mut r: Reading, bytes: [u8]) -> bool {
     if r.sign(bytes, '+') || r.sign(bytes, '-') { return r.number(bytes, 1, 9) is .Some(n) && n < 24 }
     let start = r.at

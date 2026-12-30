@@ -1,5 +1,4 @@
 /// Signing in to GitHub, Linear and Todoist in the browser, instead of pasting a token. Jira still asks for a token.
-/// From go/core/connection_sign_in.go.
 namespace core
 
 struct ServiceSignIn {

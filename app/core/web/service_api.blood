@@ -1,4 +1,4 @@
-/// Requests to the services Scritto imports work from. From answerOf in go/core/connections.go.
+/// Requests to the services Scritto imports work from.
 namespace core
 
 /// The service didn't answer: its item page shows what was saved, and comments wait.

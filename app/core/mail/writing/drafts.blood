@@ -1,5 +1,5 @@
 /// Emails being written: new ones, replies and forwards. A draft is saved as it is typed, so nothing is lost if the app
-/// closes. From go/core/drafts.go.
+/// closes.
 namespace core
 
 pub enum NewDraft {

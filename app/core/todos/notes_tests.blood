@@ -1,7 +1,7 @@
-/// Notes and their to-dos, as the Go app keeps them.
+/// Notes and their to-dos, as expected.
 namespace core
 
-/// The document as Go writes it, with the names of every object in order.
+/// The document in its stored form, with the names of every object in order.
 fn sorted_document(node: std.json.Value) -> std.json.Value {
     if node is .List { items } {
         let sorted = std.buf.new<std.json.Value>()
@@ -20,7 +20,7 @@ fn note_document(db: native.Database, note_id: str) -> str needs { native.Sqlite
     sorted_document(std.json.decode<std.json.Value>(read_note_detail(db, note_id, thursday_morning())?.get()?.document)?).encode()
 }
 
-test "notes and their to-dos are those of the Go app" {
+test "notes and their to-dos match the fixtures" {
     provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let db = new_test_database()?
         defer db.close()

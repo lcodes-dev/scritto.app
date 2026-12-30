@@ -1,4 +1,4 @@
-/// The tests of go/core/calendar_test.go and events_test.go that "screens are those of the Go app" doesn't cover.
+/// Calendar tests not covered by the screen fixtures.
 namespace core
 
 fn add_test_event(db: native.Database, title: str, day: str, starts: str) -> str needs { native.Sqlite, std.sys.Fs, Ids } fails { native.SqlError, Problem } {

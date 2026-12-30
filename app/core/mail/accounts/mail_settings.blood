@@ -1,4 +1,4 @@
-/// Finds the servers of an email address, as other mail apps do. From go/core/mail_settings.go.
+/// Finds the servers of an email address, as other mail apps do.
 namespace core
 
 /// Where an IMAP and SMTP account's mail is, as found for its address.

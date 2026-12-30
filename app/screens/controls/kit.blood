@@ -1,4 +1,4 @@
-/// The controls every page is made of: buttons, cards, avatars. Sizes and colors are those of go/screens/kit.go.
+/// The controls every page is made of: buttons, cards, avatars.
 namespace screens
 
 const RADIUS: f32 = 8.0
@@ -119,7 +119,7 @@ fn sender_avatar(mut v: ui.View<Msg>, look: Look, key: str, name: str, size: f32
     } else { avatar(mut v, look.colors, key, name, size) }
 }
 
-/// The opacity that makes things on the page look as faded as `opacity` does in the Go app, which doesn't mix in light.
+/// The opacity that makes things on the page look faded without mixing in light.
 fn faded_opacity(c: Palette, opacity: f32) -> f32 {
     let page = c.background.g
     (tint(c.background, c.foreground.with_alpha(opacity)).g - page) / (c.foreground.g - page)
@@ -143,7 +143,7 @@ fn label_color(c: Palette, look: ButtonLook) -> ui.Color {
     }
 }
 
-/// A see-through color laid on `under`, as the Go app mixes them. `ui` mixes see-through colors in light instead, which
+/// A see-through color laid on `under`. `ui` mixes see-through colors in light instead, which
 /// makes them stronger on a dark color, so they are mixed here.
 fn tint(under: ui.Color, color: ui.Color) -> ui.Color { ui.Color.over_srgb(under, color.with_alpha(1.0), color.a) }
 

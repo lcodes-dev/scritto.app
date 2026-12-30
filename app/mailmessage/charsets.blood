@@ -1,4 +1,4 @@
-/// Made by tools/make_charsets.py; don't edit.
+/// Text encodings: the names they go by and their single-byte tables, from the WHATWG Encoding Standard.
 namespace mailmessage
 
 /// The names encodings go by, in order, with the encoding's place in UPPER_HALVES or what `iconv` calls it.

@@ -1,5 +1,5 @@
 /// Pictures from other websites in an email. They are only fetched when the person asks, as they can tell the sender that
-/// the email was opened. From go/core/remote_images.go.
+/// the email was opened.
 namespace core
 
 const MOST_PICTURES: u64 = 60

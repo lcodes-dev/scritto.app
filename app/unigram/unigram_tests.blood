@@ -4,7 +4,7 @@ fn made_up() -> Tokenizer needs { std.sys.Fs } fails { std.sys.IoError, NotAToke
     Tokenizer.read(std.sys.Fs.read("answers/data/bundle_model/tokenizer.json")?)?
 }
 
-test "texts split into the tokens Go gives" {
+test "texts split into the expected tokens" {
     provide { std.sys.Host } {
         let tokenizer = made_up()?
         let report = answers.Report {}

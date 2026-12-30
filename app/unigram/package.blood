@@ -1,4 +1,4 @@
-/// Splits text into the tokens of a Unigram model saved as a Hugging Face tokenizer.json. From go/core/unigram.
+/// Splits text into the tokens of a Unigram model saved as a Hugging Face tokenizer.json.
 Package {
     name: "unigram"
     test_caps: [.Fs, .Stdio]

@@ -1,4 +1,4 @@
-/// Jira's issues on their own page. From go/core/work_items.go.
+/// Jira's issues on their own page.
 namespace core
 
 fn fetch_jira_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {

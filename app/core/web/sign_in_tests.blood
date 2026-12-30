@@ -1,4 +1,4 @@
-/// Signing in in the browser. From the browser and connection sign-in tests of go/core.
+/// Signing in in the browser.
 namespace core
 
 /// A person who signs in as soon as the page opens. Their browser comes back with the code.

@@ -2,17 +2,15 @@
 """Makes a small stand-in for the model that sorts newsletters into bundles, with random weights.
 
 The real one (multilingual-e5-small, 135 MB) isn't in the repository. This one has the same kinds of steps,
-quantized the same way, and a tokenizer.json of the same form, so tests can compare Blood with Go without it.
+quantized the same way, and a tokenizer.json of the same form, so tests can use it without the real model.
 
     pip install onnx onnxruntime tokenizers==0.21.* sentencepiece
     make_bundle_model.py FOLDER            the one in app/answers/data/bundle_model
     make_bundle_model.py FOLDER --big      with the real one's sizes, to measure the speed
 
-It also writes tokens.json: the tokens Hugging Face's own tokenizer gives for some texts.
 """
 import base64
 import io
-import json
 import os
 import sys
 
@@ -45,22 +43,6 @@ Les nouveautés du mois et nos offres exclusives
 今日は良い天気ですね
 Привет, как дела сегодня""".split("\n")
 
-TEXTS = LINES + [
-    "query: This week in Rust: new releases, articles and events",
-    "",
-    " ",
-    "  two   spaces  and a tab\there ",
-    "ﬁne ﬂags, ① ½ Ａｂｃ ｶﾞ ㎏ …",
-    "cafe\u0301 café nai\u0308ve",
-    "emoji 🎉🎉 and 👩‍👩‍👧 end",
-    "zero\u200bwidth soft\u00adhyphen no\u00a0break ideographic\u3000space",
-    "line\nbreak\r\nand\u2028more",
-    "▁already ▁marked▁here",
-    "안녕하세요 여러분 ሰላም",
-    "control \u0001\u0007 characters \ufeff end",
-    "supercalifragilisticexpialidocious0123456789",
-]
-
 
 def tokenizer_file():
     trained = io.BytesIO()
@@ -82,9 +64,6 @@ def tokenizer_file():
         single="<s> $A </s>", pair="<s> $A </s> </s> $B </s>", special_tokens=[("<s>", 0), ("</s>", 2)])
     tokenizer.add_special_tokens([AddedToken(name, normalized=False) for name in ("<s>", "<pad>", "</s>", "<unk>")])
     tokenizer.save(folder + "/tokenizer.json", pretty=False)
-    with open(folder + "/tokens.json", "w") as file:
-        cases = [{"text": text, "ids": tokenizer.encode(text).ids} for text in TEXTS]
-        file.write("[\n" + ",\n".join(json.dumps(case, ensure_ascii=False) for case in cases) + "\n]\n")
     return len(pieces)
 
 
@@ -182,7 +161,7 @@ def model_file(words):
     os.remove(full)
     model = onnx.load(quantized)
     for weight in model.graph.initializer:
-        weight.ClearField("data_location")  # Go's reader doesn't take it, even when it says that the data is here.
+        weight.ClearField("data_location")
     onnx.save(model, quantized)
 
 

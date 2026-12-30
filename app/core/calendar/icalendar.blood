@@ -1,5 +1,5 @@
 /// Reading and writing iCalendar text (RFC 5545), the format CalDAV servers keep events in. Only what Scritto shows is
-/// understood; everything else in an event is kept as it was when Scritto changes it. From go/core/icalendar.go.
+/// understood; everything else in an event is kept as it was when Scritto changes it.
 namespace core
 
 /// A BEGIN:…/END:… block, such as VCALENDAR, VEVENT or VALARM.

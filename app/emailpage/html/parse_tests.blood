@@ -1,7 +1,7 @@
-/// The tests of html5lib and of Go's parser, read from testdata. See LICENSE.
+/// The tests of html5lib and the parser cases, read from testdata. See LICENSE.
 namespace emailpage.html
 
-/// Cases that Go's parser doesn't pass either, with its reasons in parse_test.go.
+/// Cases the parser doesn't pass either, with their reasons in the fixtures.
 const NOT_PARSED: [str; 6] = [
     "<math><template><mo><template>",
     "<template><svg><foo><template><foreignObject><div></template><div>",
@@ -234,4 +234,4 @@ priv fn run_directory(directory: str, least: u64) needs { std.sys.Fs, std.sys.St
 }
 
 test "html5lib's cases" { provide { std.sys.Host } { run_directory("emailpage/html/testdata/tree-construction", 1773)? } }
-test "Go's cases" { provide { std.sys.Host } { run_directory("emailpage/html/testdata/go", 10)? } }
+test "parser cases" { provide { std.sys.Host } { run_directory("emailpage/html/testdata/parser", 10)? } }

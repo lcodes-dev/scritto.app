@@ -1,4 +1,4 @@
-/// Connections against made-up services. From the tests of connections, work items and sign-ins in go/core.
+/// Connections against made-up services.
 namespace core
 
 priv const ISSUE: str = r#"{"title": "Payment page stays blank", "state": "open", "body": "Safari only.", "user": {"login": "me"}}"#

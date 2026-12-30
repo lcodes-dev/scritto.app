@@ -1,6 +1,6 @@
 /// The days a repeating event happens on, from its RRULE (RFC 5545, 3.3.10). Daily, weekly, monthly and yearly repeats
 /// with an interval, a count or an end, weekdays, days of the month and months are understood. A rule with other parts
-/// shows only the first time. From go/core/repeats.go.
+/// shows only the first time.
 namespace core
 
 /// How far a repeat is followed before giving up, in periods.

@@ -1,5 +1,5 @@
 /// The page of an imported GitHub, Jira or Linear item, read from its service each time and saved for when it can't be
-/// reached. Comments, Close, Merge and Complete go to the service at once. From go/core/work_items.go.
+/// reached. Comments, Close, Merge and Complete go to the service at once.
 namespace core
 
 @derive(std.Json, std.Default)

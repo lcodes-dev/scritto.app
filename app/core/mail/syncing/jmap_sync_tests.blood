@@ -1,4 +1,4 @@
-/// The tests of go/core/jmap_sync_integration_test.go, against a made-up Fastmail.
+/// JMAP sync against a made-up Fastmail.
 namespace core
 
 const FASTMAIL_TOKEN: str = "fmu1-test-token"

@@ -1,6 +1,5 @@
 /// What the saved copies of emails say, as a conversation shows it. A saved copy never changes, so the last ones read are
 /// kept, and a conversation shown again after each change is not read from its files again.
-/// From go/core/saved_message_files.go and conversation.go.
 namespace core
 
 /// The emails read last.

@@ -1,5 +1,5 @@
 /// The addresses mail is sent from. Each account has its own address, and the person can add more (aliases the provider lets
-/// them send from), each with a name and the signature its emails start with. From go/core/sender_addresses.go.
+/// them send from), each with a name and the signature its emails start with.
 namespace core
 
 @derive(Eq, std.Json)

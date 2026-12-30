@@ -1,5 +1,4 @@
 /// Websites that an email or its sender names: their pictures and icons, and their addresses to unsubscribe at.
-/// From go/core/remote_images.go.
 namespace core
 
 /// Only reaches the public internet, so an email can't get at devices on the home or office network.

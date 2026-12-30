@@ -1,4 +1,4 @@
-/// To-dos: the To-do page and what its rows say. From go/core/todos.go.
+/// To-dos: the To-do page and what its rows say.
 namespace core
 
 @derive(std.Json, std.Default)

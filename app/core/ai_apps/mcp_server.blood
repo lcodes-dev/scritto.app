@@ -1,6 +1,6 @@
 /// A local MCP server (Model Context Protocol over HTTP, with plain JSON answers) for Claude Code and Codex on this computer,
 /// which reach it through scritto-mcp. It listens on 127.0.0.1 only, needs the key, and does only what the person allowed for
-/// each account. From go/core/mcp_server.go.
+/// each account.
 namespace core
 
 priv const LARGEST_MESSAGE: u64 = 1_000_000

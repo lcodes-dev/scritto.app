@@ -1,5 +1,5 @@
 /// One event: reading it for the event panel, adding, Block time and saving. Times are typed as local "15:00" on a day;
-/// all-day events keep midnight UTC. From go/core/events.go.
+/// all-day events keep midnight UTC.
 namespace core
 
 /// An event as the event panel shows and edits it.

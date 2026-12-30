@@ -1,6 +1,5 @@
 /// Connections import the person's open work from GitHub, Jira, Linear and Todoist into To-do. Each item becomes a
 /// to-do; an item that is no longer open there is ticked off here. Work on the items goes back: see work_items.blood.
-/// From go/core/connections.go.
 namespace core
 
 @derive(std.Json, std.Default)

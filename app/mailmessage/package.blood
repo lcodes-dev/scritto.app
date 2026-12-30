@@ -1,5 +1,5 @@
 /// Reads and writes email messages (RFC 5322 and MIME) as found in the wild: lenient about broken headers, encodings
-/// and structure. From go/mailmessage.
+/// and structure.
 Package {
     name: "mailmessage"
     caps: [.Random]

@@ -1,4 +1,4 @@
-/// Reminders about sent emails nobody replied to. From go/core/today.go.
+/// Reminders about sent emails nobody replied to.
 namespace core
 
 /// A sent email nobody replied to.

@@ -1,7 +1,7 @@
 /// Opens the person's profile and joins it to the window.
 namespace scrittoapp
 
-/// Where Claude Code and Codex reach this Scritto. The Go app has another port.
+/// Where Claude Code and Codex reach this Scritto.
 const MCP_PORT: u16 = 47824
 
 /// Keeps the key of the person's passwords in the system's keychain, or in `file` when that has a name, for tests.
@@ -45,7 +45,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             defer reader.close()
             if core.HAS_DEMO_MAIL { core.fill_new_profile(profile)? }
             let computer = core.this_computer(profile.db)?
-            // It would take the place of the Go app in the installed Claude Code and Codex. The person can still add it by hand.
+            // It could replace another entry in the installed Claude Code and Codex. The person can still add it by hand.
             let app = core.installed_app()
             let place = core.McpPlace { port: MCP_PORT, key_file: if is_own { core.mcp_key_file() } else { "" } }
             let s = state_of(Demo.default(), set.theme, set.dark, set.fonts)
@@ -77,7 +77,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
             std.sync.WaitFlag.close(move may_begin)
             Office.release(move office)
             Chooser.release(move chooser)
-            // Only now, when nothing of the old app is read any more. When it fails, the old one stays and tries again another day.
+            // Only now, when nothing of the running app is read any more. When it fails, the running one stays and tries again another day.
             core.install_update(app) ?? ()
             if s.restarts { core.start_again(app) ?? () }
         }

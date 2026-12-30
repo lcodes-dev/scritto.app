@@ -1,4 +1,3 @@
-/// From go/core/licence_test.go and licence_integration_test.go.
 namespace core
 
 priv const SOLD_KEY: str = "SCRT-4F2K-9QX1"

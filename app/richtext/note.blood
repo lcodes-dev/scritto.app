@@ -1,4 +1,4 @@
-/// Reads and writes a saved note. It is the same JSON that the Go app saves, so notes stay as they are.
+/// Reads and writes a saved note as JSON, so notes stay as they are.
 namespace richtext
 
 

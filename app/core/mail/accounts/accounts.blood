@@ -1,4 +1,4 @@
-/// The accounts whose mail Scritto shows, and where their mail is. From go/core/accounts.go.
+/// The accounts whose mail Scritto shows, and where their mail is.
 namespace core
 
 const ACCOUNT_COLOURS: [str; 6] = ["#2F6BFF", "#E5484D", "#30A46C", "#F76B15", "#8E4EC6", "#12A594"]

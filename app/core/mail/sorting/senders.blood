@@ -1,5 +1,5 @@
 /// New senders and blocked ones. A sender is new while nobody decided about them, the person never wrote to them, and their
-/// first mail is recent. Mail from a blocked address or domain is hidden everywhere. From go/core/senders.go.
+/// first mail is recent. Mail from a blocked address or domain is hidden everywhere.
 namespace core
 
 const NEW_FOR_DAYS: i64 = 14

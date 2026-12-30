@@ -1,4 +1,4 @@
-/// The email something was made from, as a to-do, an event or a note shows it. From go/core/todos.go.
+/// The email something was made from, as a to-do, an event or a note shows it.
 namespace core
 
 /// The email a to-do, event or note was made from.

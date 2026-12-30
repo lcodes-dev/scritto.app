@@ -1,4 +1,4 @@
-/// The text helpers that reading mail needs, as Go has them.
+/// The text helpers that reading mail needs.
 namespace mailmessage
 
 /// The text before and after the first `separator`.
@@ -155,7 +155,7 @@ priv fn hex_value(c: u8) -> u8 {
 
 priv fn is_white(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }
 
-/// Quoted-printable, as Go's mime/quotedprintable reads it: what follows a mistake is left out, and a body that starts
+/// Quoted-printable: what follows a mistake is left out, and a body that starts
 /// with one stays as it is.
 priv fn decode_quoted_printable(body: [u8]) -> Vec<u8> {
     let out: Vec<u8> = Vec.with_capacity(body.len())

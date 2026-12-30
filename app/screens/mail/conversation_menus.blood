@@ -78,7 +78,7 @@ fn add_choices(mut v: ui.View<Msg>, look: Look, open: Conversation) {
     }
 }
 
-/// The issues with the typed words. Each takes two lines: in the Go app, long titles are drawn over each other.
+/// The issues with the typed words. Each takes two lines, so long titles don't overlap.
 fn issue_choices(mut v: ui.View<Msg>, s: State, issues: [core.LinkedItem]) {
     let look = s.look
     let typed = s.menu_text.value.trim().lower()

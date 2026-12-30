@@ -1,5 +1,5 @@
 /// Sending: a draft whose Send was pressed waits in the outbox until its send_at, so Undo can still take it back. Then it is
-/// sent, at most once, and a copy is kept in Sent. From go/core/outbox.go.
+/// sent, at most once, and a copy is kept in Sent.
 namespace core
 
 pub struct EmailToSend {
@@ -147,7 +147,7 @@ priv fn recipients_of(to: str, cc: str, bcc: str) -> Recipients needs { native.I
     all
 }
 
-/// Reads "Anna <anna@example.com>, marco@example.net" as separate people. Unlike the Go app, it also takes ";" between them, as Outlook writes it.
+/// Reads "Anna <anna@example.com>, marco@example.net" as separate people. It also takes ";" between them, as Outlook writes it.
 fn people_to_send_to(typed: str) -> Vec<mailmessage.Address> needs { native.Iconv } fails { Problem } {
     let people = mailmessage.parse_address_list(typed)
     for p in people { if !is_email_address(p.address) { fail Problem { text: "Check the addresses: $typed" } } }

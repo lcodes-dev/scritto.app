@@ -1,4 +1,4 @@
-/// Days, times and how they are written for the person. From go/core/time_labels.go.
+/// Days, times and how they are written for the person.
 ///
 /// A `std.time.Date` is a day on the calendar. A moment is seconds since 1970. `Now` is the current moment and the time zone
 /// the person is in, passed to everything that reads or writes local times.
@@ -36,8 +36,7 @@ pub fn Zone.of_this_computer() -> Zone needs { std.sys.Fs, std.sys.Env } {
 /// The moment as the clock on the wall shows it.
 pub fn Zone.local(z: Zone, moment: i64) -> std.time.DateTime { utc_time(moment + z.rules.offset_at(moment).offset_secs.to_i64()) }
 
-/// The moment at which the clock on the wall shows this. When the clock skips it or shows it twice, the same choice as
-/// Go's time.Date makes.
+/// The moment at which the clock on the wall shows this. When the clock skips it or shows it twice, the same choice is made.
 pub fn Zone.moment(z: Zone, day: std.time.Date, seconds: i64) -> i64 {
     let local = std.time.days_from_civil(day) * DAY + seconds
     let first = z.rules.offset_at(local).offset_secs.to_i64()

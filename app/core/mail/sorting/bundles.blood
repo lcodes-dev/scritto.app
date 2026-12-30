@@ -1,6 +1,5 @@
 /// Bundles keep newsletters and notifications out of the inbox and Today. A message's bundle is guessed when it arrives; the
 /// person can put a sender in a bundle or keep them in the inbox, and people they wrote to are never bundled.
-/// From go/core/bundles.go.
 namespace core
 
 pub const BUNDLES: [Choice; 2] = [Choice { id: "newsletters", name: "Newsletters" }, Choice { id: "notifications", name: "Notifications" }]

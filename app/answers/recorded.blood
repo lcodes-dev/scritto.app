@@ -1,6 +1,6 @@
 namespace answers
 
-/// What a server answered in a test of the Go app.
+/// A recorded HTTP server response for tests.
 @derive(std.Json)
 pub struct RecordedAnswer { pub status: u16, pub body: str, @std.Json(default: true) pub location: str }
 

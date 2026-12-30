@@ -1,4 +1,4 @@
-/// Passages of emails that to-dos, notes and events were made from. From go/core/linked_passages.go.
+/// Passages of emails that to-dos, notes and events were made from.
 namespace core
 
 @derive(std.Json, std.Default)

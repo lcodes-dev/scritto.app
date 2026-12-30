@@ -1,5 +1,5 @@
 /// The mbox format that mail apps export and import: every message after a "From " line. Lines in a message that start with
-/// "From " (after any ">") have one more ">", so they don't split it. From go/core/mbox.go.
+/// "From " (after any ">") have one more ">", so they don't split it.
 namespace core
 
 /// Writes the account's mail to "<its address>.mbox" in `folder` and returns the file's path. Trashed mail is left out.

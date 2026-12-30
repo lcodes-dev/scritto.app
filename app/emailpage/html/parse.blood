@@ -1,5 +1,5 @@
 /// Builds the page from its tags, with the rules of the HTML standard for tags that are missing or misplaced.
-/// A port of parse.go. Where Go panics, this stops and refuses the page.
+/// The HTML5 parser. Where a malformed page would panic, this stops and refuses the page.
 namespace emailpage.html
 
 /// Why a page is refused.
@@ -9,11 +9,11 @@ pub enum Refused {
     TooDeep
     /// More elements and texts than the limit.
     TooLarge
-    /// The parser lost its place. Go panics here.
+    /// The parser lost its place.
     Confused
 }
 
-/// The most elements inside each other, as in Go.
+/// The most elements inside each other.
 const DEEPEST: u64 = 512
 
 @derive(Copy, Eq)
@@ -583,7 +583,7 @@ priv fn Parser.in_head(mut p: Parser) -> bool {
             }
             .Head => return true
             .Template => {
-                // As in Go: a template together with MathML or SVG ends the page.
+                // A template together with MathML or SVG ends the page.
                 for node in p.open {
                     if p.space_of(node) != .Html {
                         p.mode = .IgnoreTheRest

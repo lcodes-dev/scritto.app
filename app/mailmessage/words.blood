@@ -1,4 +1,4 @@
-/// Encoded words, such as `=?utf-8?q?Ci=C3=A0o?=`, as Go's package mime reads and writes them.
+/// Encoded words, such as `=?utf-8?q?Ci=C3=A0o?=`, as mail headers read and write them.
 namespace mailmessage
 
 /// Reads the encoded words of a header. Broken ones stay as written.
@@ -100,7 +100,7 @@ priv fn encode_header_text(text: str) -> str {
     if !needs_encoding(text) { return text.clone() }
     let out = "=?utf-8?b?"
     let from: u64 = 0
-    // Go doesn't split a word whose base64 fits.
+    // A word whose base64 fits is not split.
     let fits = std.enc.base64_encoded_len(text.len(), .Standard) <= LONGEST_WORD
     let at: u64 = 0
     while at < text.len() && !fits {

@@ -1,11 +1,11 @@
-/// The tests of go/core/repeats_test.go and go/core/icalendar_test.go, as answers of the Go code.
+/// Repeating events and iCalendar files, as expected answers.
 namespace core
 
 fn numbers(text: str) -> Vec<i64> fails { std.Malformed, std.Overflow } { [std.num.parse_i64(n)? for n in mailmessage.words(text)] }
 fn joined<T: std.Show>(all: [T]) -> str { std.text.join(["$n" for n in all], " ") }
 fn optional_number(text: str) -> Option<i64> { if text == "" { .None } else { whole_number(text) } }
 
-test "events repeat on the days they repeat on in the Go app" {
+test "events repeat on the days they repeat on" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("core/repeats")? {
@@ -27,7 +27,7 @@ fn EventFromServer.shown(e: EventFromServer) -> str {
     ], "|")
 }
 
-test "calendar files are read and written as in the Go app" {
+test "calendar files are read and written" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("core/calendars")? {

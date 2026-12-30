@@ -1,4 +1,4 @@
-/// Mail saved by an earlier Scritto, looked through again a little at a time in the background. From go/core/brand_logos.go and invitations.go.
+/// Mail saved by an earlier Scritto, looked through again a little at a time in the background.
 namespace core
 
 const SENDERS_CHECKED_AT_ONCE: i64 = 2000

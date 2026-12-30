@@ -1,4 +1,4 @@
-/// Writes nodes as HTML, as render.go does.
+/// Writes nodes as HTML.
 namespace emailpage.html
 
 /// Elements that can't have anything in them.

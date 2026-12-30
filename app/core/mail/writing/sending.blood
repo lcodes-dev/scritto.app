@@ -1,4 +1,4 @@
-/// The outbox loop: sends each email whose wait for Undo is over, at most once. From go/core/sending.go.
+/// The outbox loop: sends each email whose wait for Undo is over, at most once.
 namespace core
 
 pub bundle Sending = { MailServers, native.Sqlite, native.Iconv, Ids, std.sys.Fs, mailmessage.Boundaries, News }

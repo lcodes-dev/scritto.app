@@ -1,5 +1,4 @@
-/// The database's migrations, in order. A profile that already ran one doesn't run it again, so add new ones at the end. The
-/// first 36 are those of the Go app.
+/// The database's migrations, in order. A profile that already ran one doesn't run it again, so add new ones at the end.
 namespace core
 
 const MIGRATIONS: [str; 38] = [
@@ -652,11 +651,11 @@ DELETE FROM messages WHERE id IN (SELECT id FROM later_copies);
 DROP TABLE later_copies;
 "#
     // 0025_clean_previews.sql
-    r#"-- Previews are written again without HTML codes or invisible characters, in Go: cleanSavedPreviews.
+    r#"-- Previews are written again without HTML codes or invisible characters.
 SELECT 1;
 "#
     // 0026_previews_without_quotes.sql
-    r#"-- Previews are written again to stop before quoted earlier mail, in Go: cleanSavedPreviews.
+    r#"-- Previews are written again to stop before quoted earlier mail.
 SELECT 1;
 "#
     // 0027_linked_passages.sql

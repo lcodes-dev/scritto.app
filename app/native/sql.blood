@@ -50,7 +50,7 @@ pub fn Value.from_bool(b: bool) -> Value { .Int(if b { 1 } else { 0 }) }
 pub fn Value.from_text(t: Option<str>) -> Value { match t { .Some(v) => .Text(v.clone()), .None => .Null } }
 pub fn Value.from_time(t: Option<i64>) -> Value { match t { .Some(v) => .Int(v), .None => .Null } }
 
-/// One row of an answer. Columns count from 0. As in Go's `Scan`, but a NULL reads as nothing instead of failing.
+/// One row of an answer. Columns count from 0. A NULL reads as nothing instead of failing.
 pub struct Row { priv cells: Vec<Value> }
 
 pub fn Row.text(r: Row, at: u64) -> str {

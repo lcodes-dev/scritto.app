@@ -1,5 +1,5 @@
 /// What a domain says in DNS besides its address (RFC 1035): text, the servers that receive its mail, and where its
-/// services are. Go's standard library has this; Blood only looks up addresses.
+/// services are.
 namespace core
 
 @derive(Copy, Eq)

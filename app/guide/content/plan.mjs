@@ -67,7 +67,7 @@ export default [
   ],
   built: [
     'Seven languages are tried at once, English, Italian, French, German, Spanish, Portuguese and Dutch, because people mix them.',
-    'The Go app was asked for 2,500 typed dates and wrote down its answers. The Blood code gives the same ones.',
+    'The expected answers for 2,500 typed dates were written down, and the code gives the same ones.',
     'A to-do can have steps, a text, a reminder and the email it came from. "Block time" makes an event of it.',
   ],
   trade: [
@@ -179,7 +179,7 @@ export default [
     { t: 'Lines left over get a new to-do. To-dos left over go.', a: ['next>rest'] },
   ],
   built: [
-    'The note is one document, saved in the format of the Go app. A separate plain copy is kept for search and lists.',
+    'The note is one document, saved in a JSON format. A separate plain copy is kept for search and lists.',
     'Ticking on the To-do page changes the box in the note\'s document.',
     'A note can belong to an event, and joining a meeting can open one.',
   ],

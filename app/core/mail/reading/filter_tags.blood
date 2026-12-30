@@ -1,5 +1,5 @@
 /// Filters typed in a mail list's filter field: from:anna, to:sara, is:unread, has:attachment, before:1 dec, after:last month,
-/// on:2017. From go/core/filter_tags.go.
+/// on:2017.
 namespace core
 
 /// One filter applied in the filter field.

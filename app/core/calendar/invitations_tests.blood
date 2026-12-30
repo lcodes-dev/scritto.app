@@ -1,7 +1,7 @@
-/// The tests of go/core/invitations_test.go, without the mail servers, and its answers.
+/// Invitations, without the mail servers, and their expected answers.
 namespace core
 
-test "invitations are read and answered as in the Go app" {
+test "invitations are read and answered" {
     provide { std.sys.Host } {
         let report = answers.Report {}
         for c in answers.read("core/invitations")? {

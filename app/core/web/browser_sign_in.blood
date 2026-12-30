@@ -1,5 +1,5 @@
 /// Signing in to Outlook and Google Calendar in the browser. Gmail's mail uses an app password instead: letting apps read it
-/// with this sign-in needs a paid security assessment by Google every year. From go/core/browser_sign_in.go.
+/// with this sign-in needs a paid security assessment by Google every year.
 namespace core
 
 pub const GOOGLE_CALENDAR: str = "google-calendar"

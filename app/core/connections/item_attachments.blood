@@ -1,4 +1,4 @@
-/// The pictures and files in the texts of GitHub's and Jira's items. The Go app doesn't show them.
+/// The pictures and files in the texts of GitHub's and Jira's items.
 ///
 /// Jira lists an issue's files. GitHub doesn't: they are links in its texts. Pictures there have addresses that only work for a
 /// few minutes, which it puts in its HTML of a text, and files only open for a browser that is signed in to GitHub.

@@ -1,4 +1,4 @@
-/// Reads and runs, on the CPU, the ONNX model that sorts mail into bundles. From go/core/onnx.
+/// Reads and runs, on the CPU, the ONNX model that sorts mail into bundles.
 Package {
     name: "onnx"
     test_caps: [.Fs, .Stdio]

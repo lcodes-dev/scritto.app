@@ -1,4 +1,4 @@
-/// Mail servers for tests, on this computer and with made-up mail. From go/core/fake_*_server_test.go.
+/// Mail servers for tests, on this computer and with made-up mail.
 Package {
     name: "fakeservers"
     caps: [.Fs, .Net, .Clock, .Random]

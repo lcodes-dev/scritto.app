@@ -34,7 +34,7 @@ priv fn all_of(sign_in: SignIn) -> Vec<str> needs { WebDav } {
     lines
 }
 
-test "calendars are found and read as in the Go app" {
+test "calendars are found and read" {
     provide { std.sys.Host } {
         let report = answers.Report {}
         for c in answers.read("core/calendar_servers")? {

@@ -1,4 +1,4 @@
-/// The person's own addresses, and addresses written in a "To" field. From go/core/drafts.go.
+/// The person's own addresses, and addresses written in a "To" field.
 namespace core
 
 /// `Anna Ferri <anna@example.com>, "Rossi, Marco" <marco@example.com>, info@example.com`.

@@ -1,6 +1,6 @@
 namespace onnx
 
-test "the made-up model gives the numbers Go gives" {
+test "the made-up model gives the expected numbers" {
     provide { std.sys.Host } {
         let model = Model.read(std.sys.Fs.read("answers/data/bundle_model/onnx/model_quantized.onnx")?)?
         let tokens = answers.read("core/bundle_tokens")?

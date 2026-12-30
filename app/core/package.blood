@@ -1,4 +1,4 @@
-/// Everything Scritto does behind its window, from go/core. The folders only sort the files: it is all one namespace.
+/// Everything Scritto does behind its window,
 ///
 /// - `storage`: the profile's database, its migrations, the changes to undo or send, settings and passwords.
 /// - `text`: dates and times, read and shown, and small helpers for texts and JSON.

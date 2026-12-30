@@ -1,4 +1,4 @@
-/// The tests of go/screens/email_quotes_test.go, and the samples as the Go app folds them.
+/// Tests of quote folding, and the samples as they are folded.
 namespace emailpage
 
 priv fn folded(body: str) -> str {
@@ -35,7 +35,7 @@ test "emails that are not replies stay as they are" {
     }
 }
 
-test "samples are folded as in Go" {
+test "samples are folded as expected" {
     provide { std.sys.Host } {
         for name in SAMPLES {
             let got = folded(std.sys.Fs.read_text("emailpage/samples/cleaned/$name.html")?)

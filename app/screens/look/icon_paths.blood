@@ -1,4 +1,4 @@
-/// Line icons drawn on a 24-unit grid with one stroke weight, as go/screens/icons.go has them.
+/// Line icons drawn on a 24-unit grid with one stroke weight.
 namespace screens
 
 const ICON_PATHS: [(str, str); 72] = [

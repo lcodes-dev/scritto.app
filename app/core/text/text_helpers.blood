@@ -1,4 +1,4 @@
-/// Small helpers for texts. From go/core/text_helpers.go.
+/// Small helpers for texts.
 namespace core
 
 /// The lines of a text, which end with \n or \r\n; a last line end starts no empty line.

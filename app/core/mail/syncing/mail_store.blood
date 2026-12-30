@@ -1,5 +1,5 @@
 /// Keeps new emails: the raw message as a file in the vault, so it survives the server deleting it, and what lists,
-/// conversations and search need in the database. From go/core/mail_store.go.
+/// conversations and search need in the database.
 namespace core
 
 pub struct NewMessage {

@@ -1,4 +1,4 @@
-/// One to-do as its panel shows it, with its steps and what it is tied to. From go/core/todos.go.
+/// One to-do as its panel shows it, with its steps and what it is tied to.
 namespace core
 
 @derive(std.Json, std.Default)

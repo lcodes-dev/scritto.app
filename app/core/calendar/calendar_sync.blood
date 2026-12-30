@@ -1,7 +1,6 @@
 /// Keeps calendars on CalDAV servers in step: changes made in Scritto are sent first, then calendars whose version
 /// changed are read again. When the same event was changed on both sides, the server's version wins; deleting it in Scritto
 /// always counts.
-/// From go/core/calendar_sync.go.
 namespace core
 
 /// Events are read from a year back to two years ahead.

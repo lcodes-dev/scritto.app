@@ -58,7 +58,7 @@ It takes 8 seconds. Emails in their own windows: `proofs/desktop/composers.sh`.
 
 ## Themes
 
-Paper, Sage, Harbour and Lilac come from the Go app. Blood, Git and Cutout are only here. `chosen_look` in
+Paper, Sage, Harbour and Lilac are the older palettes. Blood, Git and Cutout are newer, with letters and shapes of their own. `chosen_look` in
 `core/storage/settings.blood` gives Paper to people who had Night or Clay, which are gone.
 
 The Blood theme looks like blood-lang.org, on paper or on black, and only there `Palette.is_blood` is true. `blood_print.blood` has what they

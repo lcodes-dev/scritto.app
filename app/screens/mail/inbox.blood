@@ -182,7 +182,7 @@ fn State.shows_accounts(s: State) -> bool { s.filters.account_id is .None && s.s
 fn mail_row(mut v: ui.View<Msg>, s: State, row: core.InboxRow) {
     let look = s.look
     let c = look.colors
-    // The hover color replaces the card's, as in the Go app, so the page is what it is laid on.
+    // The hover color replaces the card's, so the page is what it is laid on.
     let style = v.style(row_style(c.background, c.hover, 0.0))
     let shows_account = s.shows_accounts()
     let room = column_width(mut v) - 2.0 - 24.0 - 56.0 - if shows_account { 12.0 } else { 0.0 }

@@ -1,4 +1,4 @@
-/// The person's choices: switches, the look, and the Settings page. From go/core/settings.go.
+/// The person's choices: switches, the look, and the Settings page.
 namespace core
 
 struct SettingInfo {

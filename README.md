@@ -29,8 +29,6 @@ Scritto is written in [Blood](https://blood-lang.org) (currently pinned to `0.0.
 
 The `scritto.app` website and licence server are kept in a separate private repository.
 
-The first version of the app, written in Go, is on the [`go` branch](https://github.com/lcodes-dev/scritto.app/tree/go).
-
 ## Build it
 
 You get the whole app. Mail works with an app password from your provider. Signing in to Google Calendar, Microsoft, GitHub, Linear, or Todoist in the browser requires your own client IDs in `.env.local`. Both build scripts download and compile OpenSSL 3.5 from source (with SHA-256 verification) automatically.

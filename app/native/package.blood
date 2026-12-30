@@ -1,4 +1,4 @@
-/// All C code of Scritto: the system's `iconv` for old text encodings, where errors are written, the mark of downloaded files, and SQLite 3.54.1, the version the Go app uses. Its source is unchanged, from
+/// All C code of Scritto: the system's `iconv` for old text encodings, where errors are written, the mark of downloaded files, and SQLite 3.54.1. Its source is unchanged, from
 /// https://static.crates.io/crates/libsqlite3-sys/libsqlite3-sys-0.40.0.crate (public domain).
 Package {
     name: "native"

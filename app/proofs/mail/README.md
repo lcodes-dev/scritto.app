@@ -3,8 +3,8 @@
 **It passes.** Tried on Linux in the cloud on 27 December 2026 with Blood 0.0.24, and again on 28 December with OpenSSL's TLS
 instead of Blood's.
 
-- **Database.** SQLite 3.54.1, the version the Go app has, is compiled into the app from its C source (`native/`). All 36
-  migrations run, and a search for "caffe" finds "caffè" (`blood test core native`).
+- **Database.** SQLite 3.54.1 is compiled into the app from its C source (`native/`). All 38 migrations run, and a search for
+  "caffe" finds "caffè" (`blood test core native`).
 - **Servers.** `proofs/mail/run.sh` connects with `connection`, and with `web` for the names that start with `https`, to test
   servers made with Python. [expected.txt](expected.txt) is what it has to say, and the script tells what differs.
 

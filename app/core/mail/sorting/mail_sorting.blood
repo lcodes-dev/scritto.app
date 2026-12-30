@@ -1,5 +1,4 @@
-/// Where a new email goes: whether it is spam, and whether it is a newsletter or a notification. From go/core/bundles.go and
-/// mail_store.go.
+/// Where a new email goes: whether it is spam, and whether it is a newsletter or a notification.
 namespace core
 
 /// The words before the @ of addresses that only send automatic mail.

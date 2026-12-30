@@ -13,7 +13,7 @@ export const MAP = {
     model: [1, 2, 'Bundle model', 'runs on this computer', 'bundles'],
     mcp: [2, 2, 'MCP server', 'for Claude and Codex', 'mcp'],
     sync: [3, 2, 'Mail sync', 'one task an account', 'sync'],
-    checks: [0, 3, 'Checks against Go', 'answers and pictures', 'checks'],
+    checks: [0, 3, 'Checks', 'answers and pictures', 'checks'],
     secrets: [2, 3, 'Secrets', 'one keychain item', 'secrets'],
     tls: [3, 3, 'Connections', 'encrypted by OpenSSL', 'tls'],
   },

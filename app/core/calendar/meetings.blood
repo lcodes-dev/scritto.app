@@ -1,4 +1,4 @@
-/// Online meetings found in an event's place or notes, and its notes made calm to read. From go/core/meetings.go.
+/// Online meetings found in an event's place or notes, and its notes made calm to read.
 namespace core
 
 struct MeetingService { name: str, hosts: str, skipped_path: str = "" }

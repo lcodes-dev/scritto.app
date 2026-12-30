@@ -1,4 +1,4 @@
-/// Opens the profile's database and brings it up to date. From go/core/database.go.
+/// Opens the profile's database and brings it up to date.
 namespace core
 
 /// Something that didn't work, in words for the person.

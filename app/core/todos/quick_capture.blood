@@ -1,5 +1,4 @@
 /// What the words typed in the ⌘K search would add ("call Anna tomorrow 10"), and the mail, to-dos and notes they find.
-/// From go/core/quick_capture.go.
 namespace core
 
 priv const MOST_SHOWN_PER_KIND: u64 = 3

@@ -1,4 +1,4 @@
-/// The files that come with emails, and saving them. From go/core/conversation.go.
+/// The files that come with emails, and saving them.
 namespace core
 
 /// The parts that are attachments and not shown as pictures in the body. Many mail apps give every attachment a Content-ID,

@@ -1,5 +1,4 @@
-/// What mail needs from websites and DNS, against made-up ones. The tests of brand_logos_test.go, remote_images_test.go,
-/// unsubscribe_test.go and mail_settings_test.go in go/core, and more.
+/// What mail needs from websites and DNS, against made-up ones.
 namespace core
 
 struct MadeUpPage { address: str, content_type: str, contents: Vec<u8> }

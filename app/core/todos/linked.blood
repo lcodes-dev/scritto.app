@@ -1,5 +1,5 @@
 /// What is tied to an email: the to-dos, events and notes made from it and the imported issues linked to it, for the Linked
-/// panels of a conversation and a note. From go/core/linked.go.
+/// panels of a conversation and a note.
 namespace core
 
 @derive(std.Json, std.Default)

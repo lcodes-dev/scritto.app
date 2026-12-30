@@ -1,4 +1,4 @@
-/// Each time that an event happens, repeated ones included. From go/core/calendar.go.
+/// Each time that an event happens, repeated ones included.
 namespace core
 
 /// One time an event happens.

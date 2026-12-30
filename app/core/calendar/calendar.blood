@@ -1,5 +1,5 @@
 /// The Calendar page. Events of calendars on a server are changed here first and marked for
-/// upload; the calendar sync sends them. From go/core/calendar.go.
+/// upload; the calendar sync sends them.
 namespace core
 
 /// The colour of a meeting found in mail, drawn dotted until it is added to a calendar.

@@ -1,4 +1,4 @@
-/// The work open for the person in each service. From go/core/connections.go.
+/// The work open for the person in each service.
 namespace core
 
 /// An open item in the service, as it becomes a to-do.

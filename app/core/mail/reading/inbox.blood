@@ -1,4 +1,4 @@
-/// Lists of conversations: the inbox, a bundle, Later, spam, searches and all mail. From go/core/inbox.go.
+/// Lists of conversations: the inbox, a bundle, Later, spam, searches and all mail.
 namespace core
 
 @derive(Copy, Eq, std.Json, std.Default)

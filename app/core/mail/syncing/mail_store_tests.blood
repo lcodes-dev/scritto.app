@@ -1,4 +1,4 @@
-/// The tests of go/core/mail_store_test.go, rules_test.go, spam_test.go and user actions, with a database in memory.
+/// Mail storage, rules, spam and user actions, with a database in memory.
 namespace core
 
 /// A database with one account, and a folder for the vault.

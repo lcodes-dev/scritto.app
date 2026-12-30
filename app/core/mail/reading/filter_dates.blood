@@ -1,5 +1,5 @@
 /// Days and periods typed to filter mail, which look back in time: "1 dic", "12/11", "last week", "il mese scorso",
-/// "3 days ago", "lunedì", "march 2024", "2017". In the languages of typed_dates.blood. From go/core/filter_dates.go.
+/// "3 days ago", "lunedì", "march 2024", "2017". In the languages of typed_dates.blood.
 namespace core
 
 /// A day, or a whole week, month or year.

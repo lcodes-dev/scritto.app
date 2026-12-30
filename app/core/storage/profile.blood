@@ -1,4 +1,4 @@
-/// A profile: the folder with the person's database and messages. From go/core/database.go.
+/// A profile: the folder with the person's database and messages.
 namespace core
 
 /// What the loops work on.

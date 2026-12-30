@@ -1,4 +1,4 @@
-/// The tests of go/core/html_mail_test.go, and the samples as the Go app cleans them.
+/// Tests of the HTML cleaner, and the samples as they are cleaned.
 namespace emailpage
 
 test "scripts and event handlers are removed" {
@@ -27,7 +27,7 @@ const SAMPLES: [str; 11] = [
     "07-receipt", "08-invitation", "09-notification", "10-long-thread-italian", "11-broken"
 ]
 
-test "samples are cleaned as in Go" {
+test "samples are cleaned as expected" {
     provide { std.sys.Host } {
         for name in SAMPLES {
             let ending = if name == "04-plain-text" { "txt" } else { "html" }

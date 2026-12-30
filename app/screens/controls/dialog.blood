@@ -48,7 +48,7 @@ fn dialog(mut v: ui.View<Msg>, s: State) {
 
 /// The window behind what lies over it, darkened by `darkness` of black.
 fn dimmed_window(mut v: ui.View<Msg>, key: str, darkness: f32, move closes: Msg) {
-    // `ui` mixes colors as light, the Go app as numbers.
+    // `ui` mixes colors as light, so Scritto mixes them as numbers itself.
     window_cover(mut v, key, ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - darkness, 2.2)), move closes)
 }
 

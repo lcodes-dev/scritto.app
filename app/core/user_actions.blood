@@ -1,4 +1,4 @@
-/// What the person does to emails, to-dos, notes and events, with Undo. From go/core/user_actions.go.
+/// What the person does to emails, to-dos, notes and events, with Undo.
 namespace core
 
 pub enum UserAction {

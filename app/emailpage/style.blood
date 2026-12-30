@@ -1,5 +1,4 @@
-/// Gives each element its style: the browser's own rules, the rules the Go app adds to every email
-/// (pageForEmailBody in go/screens/email_body.go), and the email's.
+/// Gives each element its style: the browser's own rules, the app's rules for every email, and the email's.
 namespace emailpage
 
 /// The size of an email's text, in points.
@@ -188,7 +187,7 @@ priv fn Style.bevel(mut s: Style, width: f32, first: Color, second: Color) {
 
 const GRAY: Color = Color { r: 128, g: 128, b: 128 }
 
-/// The browser's own style for a tag. The text size is that of the Go app's page.
+/// The browser's own style for a tag. The text size is the app's default.
 priv fn Style.of_tag(mut s: Style, tag: html.Tag, t: html.Tree, node: u32) {
     let em = s.size
     match tag {
@@ -642,7 +641,7 @@ priv fn Styler.root_style(mut st: Styler, t: html.Tree) -> Style fails { TooMuch
 
 fn is_over(l: Length, most: f32) -> bool { match l { .Px { v } => v.ceil() > most, _ => false } }
 
-/// The Go app cuts off what a sender made wider than the page. Here it gets as wide as its place.
+/// What a sender made wider than the page gets as wide as its place.
 priv fn Style.keep_on_page(mut s: Style, tag: html.Tag, most: f32) {
     if is_over(s.width, most) {
         if tag == .Img || is_over(s.max_width, most) { s.max_width = .Percent { v: 100.0 } }

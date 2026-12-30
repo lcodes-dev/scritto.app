@@ -1,5 +1,5 @@
 /// The AI apps that reach Scritto through MCP on this computer: what they may do with each account's mail, which of them connected, and what
-/// they made, which the person can review or undo for 30 days. They never send mail. From go/core/ai_apps.go.
+/// they made, which the person can review or undo for 30 days. They never send mail.
 namespace core
 
 const KEEP_ACTIVITY_FOR: i64 = 30 * DAY

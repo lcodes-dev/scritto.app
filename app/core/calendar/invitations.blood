@@ -1,6 +1,6 @@
 /// Calendar invitations that come by email (a text/calendar part, RFC 6047). Today shows them under Coming up until a
 /// calendar has the event. When the person is among the attendees, the email's card answers the invitation: Accept, Maybe or
-/// Decline, sent to the organizer as an iCalendar REPLY (RFC 5546). From go/core/invitations.go.
+/// Decline, sent to the organizer as an iCalendar REPLY (RFC 5546).
 namespace core
 
 /// An SQL condition on an invitation called invitations: no calendar has its event.

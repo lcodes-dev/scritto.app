@@ -1,4 +1,4 @@
-/// Unsubscribing from a list with the List-Unsubscribe header (RFC 2369). From go/core/unsubscribe.go.
+/// Unsubscribing from a list with the List-Unsubscribe header (RFC 2369).
 namespace core
 
 pub struct UnsubscribeResult {

@@ -1,4 +1,4 @@
-/// Whole screens of the made-up mailbox in answers/data/core/sample.sqlite, as the Go app reads them.
+/// Whole screens of the made-up mailbox in answers/data/core/sample.sqlite.
 namespace core
 
 /// A copy of the made-up mailbox. `folder` keeps it.
@@ -50,10 +50,10 @@ priv fn asked_screen(db: native.Database, ask: [str], now: Now) -> str needs { n
     }
 }
 
-/// Without who the emails are to and when they failed, which the Go app doesn't give.
+/// Without who the emails are to and when they failed.
 priv fn as_in_go(emails: Vec<NotSentEmail>) -> Vec<NotSentEmail> { [NotSentEmail { recipients: "", time_label: "", ..email.clone() } for email in emails] }
 
-/// The screen without what an imported item is in its service, which the Go app doesn't give.
+/// The screen without what an imported item is in its service.
 priv fn without_kinds(screen: str) -> str {
     let left = screen.clone()
     // The mailbox has items of a service that Scritto doesn't know, too.
@@ -66,7 +66,7 @@ priv fn without_kinds(screen: str) -> str {
     left
 }
 
-test "screens are those of the Go app" {
+test "screens match the fixtures" {
     provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?

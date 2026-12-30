@@ -1,5 +1,5 @@
 /// When a conversation comes back from Later: the preset choices, and times typed in plain words ("fri 9am",
-/// "in 2 days", "tomorrow 14:30", "12 dec"). From go/core/later_times.go.
+/// "in 2 days", "tomorrow 14:30", "12 dec").
 namespace core
 
 @derive(std.Json, std.Default)

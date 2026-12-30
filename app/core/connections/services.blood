@@ -1,4 +1,4 @@
-/// The services Scritto imports open work from. From go/core/connections.go.
+/// The services Scritto imports open work from.
 namespace core
 
 pub struct Service {

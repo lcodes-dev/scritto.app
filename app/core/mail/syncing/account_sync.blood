@@ -1,5 +1,5 @@
 /// The loop of each account: one connection kept open to the mail server, a sync pass after each piece of news, and the
-/// person's changes sent as soon as they are made. From go/core/account_sync.go.
+/// person's changes sent as soon as they are made.
 namespace core
 
 const MINUTE_OF_WAIT: u64 = 60 * connection.SECOND

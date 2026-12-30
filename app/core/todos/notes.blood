@@ -1,6 +1,6 @@
 /// Notes are rich text documents from the editor (ProseMirror's JSON). Their checklist items and "TODO:" lines are to-dos:
 /// saving a note adds, renames and removes them to match its lines, and a ticked box ticks its to-do. The to-do is where
-/// "done" is kept, so a note is shown with each box as its to-do is. From go/core/notes.go.
+/// "done" is kept, so a note is shown with each box as its to-do is.
 namespace core
 
 @derive(std.Json, std.Default)

@@ -1,4 +1,4 @@
-/// Made by make_tables.py from golang.org/x/net/html (BSD licence, see LICENSE). Don't edit.
+/// HTML element and entity tables, from golang.org/x/net/html (BSD licence, see LICENSE).
 namespace emailpage.html
 
 /// The element names the parser tells apart. `Other` is any other name.

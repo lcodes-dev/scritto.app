@@ -1,4 +1,4 @@
-/// The calendars and calendar accounts there are, and those that could come in too. From go/core/calendar.go.
+/// The calendars and calendar accounts there are, and those that could come in too.
 namespace core
 
 @derive(std.Json)

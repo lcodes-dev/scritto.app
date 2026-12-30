@@ -1,4 +1,4 @@
-/// What Scritto asks GitHub, Linear, Jira and Todoist, and makes of their answers, as in the Go app.
+/// What Scritto asks GitHub, Linear, Jira and Todoist, and makes of their answers.
 namespace core
 
 service RequestLog { fn requests() -> str }
@@ -26,7 +26,7 @@ layer RecordedServer(recorded: str): http.App, RequestLog {
     }
 }
 
-test "services are asked and read as in the Go app" {
+test "services are asked and read" {
     provide { std.sys.Host } {
         let report = answers.Report {}
         for c in answers.read("core/services")? {
@@ -45,7 +45,6 @@ test "services are asked and read as in the Go app" {
                     Problem { text } => text
                     Unreachable { service_name } => Unreachable { service_name }.text()
                 }
-                // The Go app doesn't ask Jira for the files.
                 report.compare(c, [answer, RequestLog.requests().replace("comment,priority,attachment", "comment,priority")])
             }
         }

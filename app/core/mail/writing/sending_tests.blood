@@ -1,4 +1,4 @@
-/// The tests of go/core/sending_integration_test.go, against the fake SMTP and mail servers.
+/// Sending against the fake SMTP and mail servers.
 namespace core
 
 /// Runs a check with an account that synced once, and its two servers.

@@ -1,5 +1,5 @@
 /// A made-up mailbox, for pictures and videos of the app and to measure it with many messages. Only a build with
-/// `HAS_DEMO_MAIL` has it. From go/core/demo_mailbox.go.
+/// `HAS_DEMO_MAIL` has it.
 namespace core
 
 /// How much mail a new profile gets.
@@ -259,7 +259,7 @@ priv const LISBON_IN_MAY: str = r#"{"type":"doc","content":[
 
 // Which emails there are.
 
-/// The generator of the Go app's demo, so both have the same mail.
+/// The generator of the demo mail.
 struct DemoRandom { state: u64 }
 
 priv fn DemoRandom.next(mut r: DemoRandom) -> u64 {

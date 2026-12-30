@@ -1,4 +1,4 @@
-/// Character references such as `&amp;` and `&#233;`, as escape.go reads them.
+/// Character references such as `&amp;` and `&#233;`, as HTML reads them.
 namespace emailpage.html
 
 /// What numbers 0x80 to 0x9F mean, because old pages wrote Windows-1252.
@@ -139,7 +139,7 @@ priv fn unescaped(s: [u8], references: bool, in_attribute: bool, replace_nul: bo
     text_of(out)
 }
 
-/// The text with its references read, as Go's `html.UnescapeString`.
+/// The text with its references read.
 pub fn unescape(text: str) -> str {
     let bytes: [u8] = text
     let out = std.bytes.Bytes.with_capacity(bytes.len())

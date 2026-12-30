@@ -1,4 +1,4 @@
-/// Reading other programs' JSON, of which only some fields matter. From go/core/json_helpers.go.
+/// Reading other programs' JSON, of which only some fields matter.
 namespace core
 
 /// What a path of names and positions leads to, as "fields.status.name" or "errors.0.message"; null when something

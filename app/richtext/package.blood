@@ -1,7 +1,6 @@
 /// The text editor: its text, editing, line layout, and reading and writing HTML and notes. It only computes, with
 /// no access to files, the network or a window. `richtextview` puts it in a page.
 ///
-/// How it behaves follows the editor of MyGo, which the Go app uses. See LICENSE-MYGO.
 Package {
     name: "richtext"
     caps: []

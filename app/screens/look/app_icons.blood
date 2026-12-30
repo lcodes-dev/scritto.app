@@ -1,4 +1,4 @@
-/// Scritto's app icon in the colors it comes in: the Go app's drawings, with a rounded background where those cut the corners off,
+/// Scritto's app icon in the colors it comes in, with a rounded background where the corners would be cut off,
 /// which our SVG renderer doesn't do.
 namespace screens
 

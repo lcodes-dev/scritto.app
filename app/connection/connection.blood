@@ -12,8 +12,7 @@ pub const SECOND: u64 = 1_000_000_000
 
 /// Whether a server is on this computer: a bridge app such as Proton Mail Bridge, or a test's server.
 ///
-/// Such a server is reached without TLS, as the connection never leaves the computer. (The Go app uses STARTTLS there
-/// when the server offers it, with any certificate, which protects no better.)
+/// Such a server is reached without TLS, as the connection never leaves the computer.
 pub fn is_on_this_computer(host: str) -> bool { host == "localhost" || host == "127.0.0.1" || host == "::1" }
 
 /// What a connection needs from the computer.

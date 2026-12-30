@@ -10,9 +10,6 @@
 Work goes to the `blood` branch. `main`, which visitors see, follows it: when work is finished, `git push origin blood:main`.
 Commit and push all work and plans to `blood`, never only to a Mac.
 
-The first version of the app, in Go, is on the `go` branch. Comments in `app/` that say "From go/core/…" name its files:
-`git show origin/go:go/core/inbox.go`. Its pictures and the old designs were deleted; they are in the history, last in eb89bb2.
-
 ## Start a cloud session
 
 A new session may open on another branch and has no Blood compiler. Run:
@@ -53,7 +50,7 @@ That makes `build/Scritto.app`. The sign-in ids come from `.env.local`; without 
 - The email renderer is `app/emailpage`. `app/EMAIL-RENDERER.md` says how it works.
 - The pages are in `app/screens`. `app/PAGES.md` says how they work and how to look at them.
 - A clickable guide explains each part of the app, with diagrams and tradeoffs: `app/guide/README.md` says how to build it again after changes.
-- `app/answers` has answers of the Go version, which the tests compare with. When the app should answer differently now, change the test.
+- `app/answers` has the expected test fixtures, which the tests compare with. When the app should answer differently now, change the test.
 - After each task, check your code for duplicates (also of the other packages' helpers), needless complexity and dead code.
 - Scritto is under the GPLv3. When you add code, a font or a library of someone else, check that its licence allows that,
   add it to `THIRD-PARTY-NOTICES.md`, and put its text in the packages with `app/packaging/copy-licenses.sh`.

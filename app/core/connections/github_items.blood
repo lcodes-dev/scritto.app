@@ -1,4 +1,4 @@
-/// GitHub's issues and pull requests on their own page. From go/core/work_items.go.
+/// GitHub's issues and pull requests on their own page.
 namespace core
 
 struct GithubItem {

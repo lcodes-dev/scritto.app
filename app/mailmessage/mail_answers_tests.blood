@@ -1,4 +1,4 @@
-/// Compares this package with the Go app: see the package `answers`.
+/// Compares this package with the expected answers: see the package `answers`.
 namespace mailmessage
 
 fn address_texts(addresses: [Address]) -> Vec<str> {
@@ -7,7 +7,7 @@ fn address_texts(addresses: [Address]) -> Vec<str> {
     texts
 }
 
-test "addresses are read as in Go" {
+test "addresses are read as expected" {
     provide { std.sys.Host, native.Iconv } {
         let r = answers.Report {}
         for c in answers.read("mailmessage/addresses")? { r.compare(c, address_texts(parse_address_list(c.ask[0]))) }
@@ -15,7 +15,7 @@ test "addresses are read as in Go" {
     }
 }
 
-test "dates are read as in Go" {
+test "dates are read as expected" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("mailmessage/dates")? {
@@ -26,7 +26,7 @@ test "dates are read as in Go" {
     }
 }
 
-test "encodings are read as in Go" {
+test "encodings are read as expected" {
     provide { std.sys.Host, native.Iconv } {
         let r = answers.Report {}
         for c in answers.read("mailmessage/charsets")? { r.compare(c, [decode_charset(answers.bytes(c.ask[1]), c.ask[0])]) }
@@ -34,7 +34,7 @@ test "encodings are read as in Go" {
     }
 }
 
-test "HTML becomes the same text as in Go" {
+test "HTML becomes the same expected text" {
     provide { std.sys.Host } {
         let r = answers.Report {}
         for c in answers.read("mailmessage/html")? { r.compare(c, [html_to_text(c.ask[0]), text_to_html(c.ask[0])]) }
@@ -61,7 +61,7 @@ fn message_texts(raw: [u8]) -> Vec<str> needs { native.Iconv } {
     texts
 }
 
-test "messages are read as in Go" {
+test "messages are read as expected" {
     provide { std.sys.Host, native.Iconv } {
         let r = answers.Report {}
         for c in answers.read("mailmessage/messages")? { r.compare(c, message_texts(answers.bytes(c.ask[0]))) }
@@ -71,7 +71,7 @@ test "messages are read as in Go" {
 
 layer SameBoundary: Boundaries { fn next() -> str { "BOUNDARY" } }
 
-test "emails are written as in Go" {
+test "emails are written as expected" {
     provide { std.sys.Host, SameBoundary } {
         let r = answers.Report {}
         for c in answers.read("mailmessage/compose")? {

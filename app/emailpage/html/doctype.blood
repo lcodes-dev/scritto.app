@@ -1,4 +1,4 @@
-/// Reads a doctype, as doctype.go does. It decides whether the page is in quirks mode.
+/// Reads a doctype. It decides whether the page is in quirks mode.
 namespace emailpage.html
 
 /// Public identifiers of old pages, which are read in quirks mode.

@@ -1,4 +1,4 @@
-/// Makes the HTML of an email safe to show. A port of go/core/html_mail.go.
+/// Makes the HTML of an email safe to show.
 namespace emailpage
 
 /// The most nodes in an email that is laid out. The longest real emails have some thousands.

@@ -1,5 +1,5 @@
 /// How scritto-mcp (the package `scrittomcp`) passes a message of Claude Code or Codex on to Scritto's local MCP server, with
-/// the key Scritto keeps for it. From go/core/mcp_bridge.go.
+/// the key Scritto keeps for it.
 namespace core
 
 priv const NOT_REACHABLE: str = "Scritto isn't open, or its MCP server is switched off in Scritto's Settings, under AI apps."
@@ -7,7 +7,7 @@ priv const NOT_REACHABLE: str = "Scritto isn't open, or its MCP server is switch
 /// How scritto-mcp asks: Scritto listens on this computer, without TLS.
 pub const SCRITTO_ON_THIS_COMPUTER: http.ClientFetchConfig = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
 
-/// The folder of the person's profile, which isn't the Go app's; "" without a home folder.
+/// The folder of the person's profile; "" without a home folder.
 pub fn own_profile_folder() -> str needs { std.sys.Env } {
     let folder = support_folder(std.sys.Env.var("HOME") ?? "", std.sys.Env.var("XDG_CONFIG_HOME") ?? "")
     if folder == "" { return "" }

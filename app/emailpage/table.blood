@@ -509,7 +509,7 @@ fn Content.table_width(mut c: Content, t: html.Tree, number: u32, whole: f32, ma
     }
     if !(s.max_width is .Auto) { width = std.num.min(width, points(s.max_width, whole) + extra) }
     if s.min_width is .Px { v } { width = std.num.max(width, v + extra) }
-    // The Go app cuts off tables wider than the page. Here they get as narrow as what is in them lets them.
+    // Tables wider than the page get as narrow as what is in them lets them.
     if s.width is .Px { width = std.num.min(width, room) }
     std.num.max(width, want.0)
 }

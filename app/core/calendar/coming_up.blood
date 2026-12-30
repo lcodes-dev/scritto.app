@@ -1,4 +1,4 @@
-/// The coming events of Today, with the invitations found in mail. From go/core/calendar.go.
+/// The coming events of Today, with the invitations found in mail.
 namespace core
 
 @derive(std.Json, std.Default)

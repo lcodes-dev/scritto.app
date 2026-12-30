@@ -1,6 +1,6 @@
 /// "Re:" and "Fwd:" in subjects. A reply's subject starts with exactly one "Re: ", whatever prefixes other apps stacked up
 /// ("R: RE: Re[2]:"): RFC 5322 allows one, and Gmail joins a thread only when the rest of the subject matches. The screens
-/// show subjects without them. From go/core/subject.go.
+/// show subjects without them.
 namespace core
 
 /// In the languages mail apps write them in: Re (English and most), R and Rif (Italian), AW and Antw (German, Dutch),

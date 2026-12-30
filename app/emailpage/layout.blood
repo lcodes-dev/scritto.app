@@ -183,7 +183,7 @@ fn Layout.block(mut l: Layout, t: html.Tree, node: u32, parent: u32, x: f32, who
         .Auto => std.num.max(room, sides)
         _ => {
             let stated = points(s.width, whole) + if s.border_box { 0.0 } else { sides }
-            // The Go app cuts off what is wider than the page. Here it becomes as wide as there is room for.
+            // What is wider than the page becomes as wide as there is room for.
             if s.width is .Px { std.num.min(stated, std.num.max(room, sides)) } else { stated }
         }
     }

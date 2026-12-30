@@ -104,12 +104,12 @@ export default [
   figure: 'meanings',
   built: [
     'The model turns a text into 384 numbers that stand for its meaning. The app holds 25 example emails: 8 newsletters, 9 notifications, 8 from people. A new email goes with the group whose average is closest. There is nothing to train.',
-    'Running the model needed two new packages: <code>unigram</code>, which cuts text into tokens, and <code>onnx</code>, which does the calculations. On 43 texts in 12 languages they give the same answers as the Go app.',
+    'Running the model needed two new packages: <code>unigram</code>, which cuts text into tokens, and <code>onnx</code>, which does the calculations. On 43 texts in 12 languages they give the expected answers.',
     'The model is about 135 MB. It is downloaded once, on the first start, and its checksum is compared before use.',
   ],
   trade: [
     ['A model on this computer', 'a model at a provider', 'Mail never leaves the computer and nothing is paid per email. It costs 135 MB of disk and a less clever model.'],
-    ['Our own code to run it', 'the usual ONNX library', 'There is no large library to ship. It knows only the operations this model uses. A 17-token text takes 35 ms, where the Go app took 210 ms on the same machine.'],
+    ['Our own code to run it', 'the usual ONNX library', 'There is no large library to ship. It knows only the operations this model uses. A 17-token text takes 35 ms.'],
   ],
   code: [
     ['core/mail/sorting/mail_sorting.blood', 'fn guessed_bundle(', 'The headers, in eight lines.'],
@@ -163,7 +163,7 @@ export default [
     { t: 'What comes out is a list of boxes, words and pictures with their places.', a: ['colour>draw'] },
   ],
   built: [
-    'The parser is a port of Go\'s, about 5,000 of the 9,000 lines. The rest was written for the emails that exist: nested tables, fixed widths, buttons made of table cells.',
+    'The parser is about 5,000 of the 9,000 lines. The rest was written for the emails that exist: nested tables, fixed widths, buttons made of table cells.',
     'The package can do nothing but compute. Its description says <code>caps: []</code>, and the compiler refuses any code in it that would open a file or a connection.',
     'It was compared with Chromium, line by line. In the first set all 970 lines of text break at the same word. In a second, harder set 222 of 230 do.',
   ],

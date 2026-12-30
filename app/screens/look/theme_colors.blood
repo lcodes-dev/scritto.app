@@ -1,4 +1,4 @@
-/// The colors of the themes. The first four are as go/screens/theme_colors.go has them; the others are only here.
+/// The colors of the themes.
 namespace screens
 
 /// The themes Scritto comes in: four that differ in color, and three with a style of their own.

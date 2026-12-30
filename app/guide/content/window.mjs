@@ -16,12 +16,12 @@ export default [
     { t: '<code>ui</code> compares it with the last frame and draws on the graphics card. With nothing to do, no frame is drawn.', a: ['draw>gpu'] },
   ],
   built: [
-    'The Go app is written with signals: each piece of a page subscribes to the values it shows. Blood\'s <code>ui</code> has a different idea, a plain state with a <code>draw</code> and an <code>on</code> function, so the pages were written anew with the Go pictures beside them instead of translated line by line.',
+    'Blood\'s <code>ui</code> uses a plain state with a <code>draw</code> and an <code>on</code> function instead of signals, so the pages were written anew with reference pictures beside them instead of translated line by line.',
     'After a frame is laid out, <code>settle</code> does what needs real sizes: scrolling to the caret, measuring an email, placing a menu.',
     'Each email being written has a window of its own, with a <code>State</code> of its own. When it closes, it hands the main window what it leaves behind, such as "Undo" for a sent email.',
   ],
   trade: [
-    ['One state for each window', 'signals per value, as in Go', 'Every picture of a page can be made from a value, which is how the comparison pictures are taken. The state type is long, and every page can see all of it.'],
+    ['One state for each window', 'signals per value', 'Every picture of a page can be made from a value, which is how the comparison pictures are taken. The state type is long, and every page can see all of it.'],
     ['Keeping work out of <code>on</code>', 'asking the database from a click', 'The pages have no way to reach files or the network. It costs an extra step to follow when you read the code.'],
   ],
   code: [
@@ -128,7 +128,7 @@ export default [
     { t: '<code>core</code> asks through a small layer over SQLite\'s own C code.', a: ['core>native', 'native>db'] },
   ],
   built: [
-    'The tables are those of the Go app, made by the same 36 steps, so both apps understand the same kind of file. The Blood app still keeps its own profile and never opens the Go app\'s.',
+    'The tables follow the schema\'s migration steps. A profile stays on this computer.',
     'A profile made by a newer version is refused, because an older one could damage it.',
     'SQLite is built from its C source inside the project, with full-text search and the write-ahead log switched on.',
   ],

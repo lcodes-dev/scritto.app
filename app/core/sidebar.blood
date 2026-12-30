@@ -1,4 +1,4 @@
-/// The sidebar: the counts beside the pages, and the accounts with how their syncing goes. From go/core/sidebar.go.
+/// The sidebar: the counts beside the pages, and the accounts with how their syncing goes.
 namespace core
 
 @derive(std.Json, std.Default)
