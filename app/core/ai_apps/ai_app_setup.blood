@@ -69,6 +69,13 @@ pub fn add_to_claude_app() needs { InstalledPrograms, std.sys.Fs, std.sys.Proces
     for file in claude_app_configs()? { write_config(file, with_scritto_in_claude_app_config(text_of_file(file), mcp_bridge_path())?)? }
 }
 
+/// Whether every edition of the Claude app has this Scritto among its MCP servers.
+fn is_in_claude_app() -> bool needs { InstalledPrograms, std.sys.Fs, std.sys.Process } {
+    let bridge = mcp_bridge_path()
+    let configs = claude_app_configs() ?? return false
+    configs.all { file => json_text(std.json.Value.parse(text_of_file(file)) ?? .Null, "mcpServers.scritto.command") == bridge }
+}
+
 /// Puts Scritto among Codex's MCP servers, in place of an earlier entry for it.
 pub fn add_to_codex() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } fails { Problem } {
     let file = codex_config()?
@@ -116,6 +123,18 @@ test "the Claude app keeps its other servers and settings" {
     assert json_text(config, "mcpServers.files.command") == "npx"
     assert json_text(config, "mcpServers.scritto.command") == "/Apps/scritto-mcp"
     assert json_text(config, "theme") == "dark"
+}
+
+test "the Claude app shows as added once it is" {
+    provide { std.sys.Host } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        provide { InstalledPrograms.Live([("HOME", folder.path().clone())]) } {
+            assert !is_in_claude_app()
+            add_to_claude_app()?
+            assert is_in_claude_app()
+        }
+    }
 }
 
 test "a Claude app config that can't be read is left alone" {

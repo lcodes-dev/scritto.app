@@ -1,7 +1,7 @@
 /// What comes back from the errands, and what comes in from outside of the window.
 namespace scrittoapp
 
-fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changing } fails { ui.desktop.Error } {
+fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem, ui.desktop.Error } {
     match answer {
         .Say(text) => d.tell(mut s, text)
         .OpenPage(address) => ui.desktop.open_url(address)?
@@ -85,8 +85,22 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
         .StepChoice { todo_id, choice } => if shows_work_item(s, todo_id) { s.choose_step(choice) }
         .Pictures { message_id, html } => s.show_pictures(message_id, html)
         .SignaturePictures { html, with_pictures } => for known in mut d.signature_pictures { if known.0 == html { known.1 = .Some(with_pictures.clone()) } }
-        .Drafting { conversation_id, app_name, problem } => s.drafting = screens.DraftingReply { conversation_id: conversation_id.clone(), app_name: app_name.clone(), problem: problem.clone() }
+        .DraftStarted { run, app_name } => for one in mut s.drafting { if one.run == run { one.app_name = app_name.clone() } }
+        .DraftEnded { run, problem } => d.end_draft(run, problem, mut s)?
     }
+}
+
+/// A draft that was stopped is no longer known here.
+fn Desk.end_draft(mut d: Desk, run: str, problem: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let i = s.drafting.find_index { one => one.run == run } ?? return
+    s.drafting[i].problem = problem.clone()
+    if problem != "" { return }
+    let done = s.drafting[i].clone()
+    s.drafting.retain { one => one.run != run }
+    if s.conversation is .Some(open) && open.data.screen.conversation_id == done.conversation_id {
+        d.read_conversation(mut s, done.conversation_id)?
+        s.show_drafted_reply()
+    } else { d.tell(mut s, "${done.app_name} drafted your reply") }
 }
 
 fn Desk.ask_for_item_pictures(mut d: Desk, item: core.WorkItem, s: screens.State) {

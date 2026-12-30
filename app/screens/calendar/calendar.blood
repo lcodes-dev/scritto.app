@@ -19,7 +19,7 @@ pub struct CalendarPage {
 
 pub enum CalendarMsg {
     ShowDay(str), ShowMonth(bool), ShowWeekOf(str), ShowCalendar { calendar_id: str, is_shown: bool }, SetShowsTodos(bool), SetShowsReminders(bool)
-    OnHours { day: str, pointer: emailview.Pointer }, NewEvent { day: str, starts: str }
+    OnHours { day: str, pointer: emailview.Pointer }, NewEvent { day: str, starts: str, ends: str }
     CloseEvent, InTitle(richtextview.Act), InNotes(richtextview.Act), ToggleAllDay, SetCalendar(str), SetAlert(Option<i64>)
     AddFound(str), IgnoreFound(str), Join(core.ShownEvent), NotNow, StartNote(str), ToggleAlwaysTakesNotes
     AcceptOffer(str), DeclineOffer(str), RemoveAccount(str), RemoveCalendar(str), SignInToGoogle, AddCalendarAccount(str), AddCalendarHere
@@ -28,7 +28,6 @@ pub enum CalendarMsg {
 /// Changes what the window can change by itself. The rest waits for the core.
 fn CalendarPage.on(mut p: CalendarPage, move msg: CalendarMsg) {
     match move msg {
-        .OnHours { day, pointer } => p.point(day, pointer)
         .CloseEvent => p.open = .None
         .NotNow | .StartNote(_) => p.joined = .None
         .ToggleAlwaysTakesNotes => p.always_takes_notes = !p.always_takes_notes
@@ -48,12 +47,13 @@ fn calendar_page(mut v: ui.View<Msg>, s: State) {
             button(mut v, look, "today", "Today", ButtonParts { is_on_page: true }, .InCalendar(.ShowDay(screen.today.clone())))
             button(mut v, look, "previous", "Previous", ButtonParts { icon: "back", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.previous_day.clone())))
             button(mut v, look, "next", "Next", ButtonParts { icon: "next", look: .Quiet, hides_label: true, is_on_page: true }, .InCalendar(.ShowDay(screen.next_day.clone())))
+            if !is_narrow(v.width()) { button(mut v, look, "refresh", "Look for changes (${shortcut_text("R")})", ButtonParts { icon: "sync", look: .Quiet, hides_label: true, is_on_page: true }, .CheckForNewMailHere) }
             view_toggle(mut v, c, page.is_month)
             v.row("calendars", ui.Box { w: .Hug }) { mut v =>
                 calendars_button(mut v, look, screen.calendars, s.menu == .Calendars)
                 if s.menu == .Calendars { calendars_menu(mut v, look, screen) }
             }
-            button(mut v, look, "event", "Event", ButtonParts { icon: "add", look: .Primary, hides_label: is_narrow(v.width()), is_on_page: true }, .InCalendar(.NewEvent { day: screen.today.clone(), starts: "09:00" }))
+            button(mut v, look, "event", "Event", ButtonParts { icon: "add", look: .Primary, hides_label: is_narrow(v.width()), is_on_page: true }, .InCalendar(.NewEvent { day: screen.today.clone(), starts: "09:00", ends: "" }))
         }
         for offer in screen.calendar_offers { calendar_offer(mut v, look, offer) }
         v.stack("content", ui.Box { h: .Fill, style }) { mut v =>

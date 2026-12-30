@@ -16,6 +16,8 @@ pub struct ConversationData {
     /// What the find field offers for what is typed.
     pub suggestions: Vec<core.FilterSuggestion>
     pub reply_senders: core.ReplySenders
+    /// What drafts replies: "Claude Code" or "Codex".
+    @std.Json(default: true) pub drafting_app: str
     pub day_choices: Vec<core.DayChoice>
     pub later_choices: Vec<core.LaterChoice>
     /// The times for what is typed: the typed one is named after its words.

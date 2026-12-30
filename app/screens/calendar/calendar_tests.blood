@@ -7,6 +7,20 @@ test "a drag marks out quarters of an hour, in either direction and inside the d
     }
 }
 
+test "a click asks for an hour from a half hour, and a drag for what it marks" {
+    let page = CalendarPage { screen: core.CalendarScreen.default() }
+    let day = "2026-12-23"
+    for (from, to, starts, ends) in [(620i64, 620i64, 600i64, 660i64), (1439, 1439, 1380, 1440), (600, 700, 600, 705)] {
+        assert page.point(day, .Press { x: 0.0, y: from.to_f32() * MINUTE_HEIGHT }) is .None
+        assert page.point(day, .Drag { x: 0.0, y: to.to_f32() * MINUTE_HEIGHT }) is .None
+        let marked = page.point(day, .Release { x: 0.0, y: to.to_f32() * MINUTE_HEIGHT })
+        assert marked is .Some(event) && (event.starts, event.ends) == (starts, ends)
+        assert page.pressed is .None && page.draft is .None
+    }
+    // It went down somewhere else.
+    assert page.point(day, .Release { x: 0.0, y: 10.0 }) is .None
+}
+
 fn change(operation: ui.FieldOperation, text: str, anchor: u64, caret: u64) -> ui.FieldChange {
     ui.FieldChange { operation, text: text.clone(), selection: ui.doc.Selection { anchor: anchor * DOT.len(), caret: caret * DOT.len() } }
 }

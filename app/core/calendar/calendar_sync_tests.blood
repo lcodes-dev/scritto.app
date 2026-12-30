@@ -97,7 +97,11 @@ priv fn ServerCalendars.answer(mut s: ServerCalendars, request: caldav.Request) 
             let etag = s.put(path, request.body)
             caldav.Answer { headers: [("ETag", etag)], ..status(201, "Created") }
         }
-        _ => if s.remove(path) { status(204, "No Content") } else { status(404, "Not Found") }
+        _ => {
+            let wanted = header_of(request, "If-Match")
+            if wanted != "" && !s.events.any({ event => event.path == path && event.etag == wanted }) { return status(412, "Precondition Failed") }
+            if s.remove(path) { status(204, "No Content") } else { status(404, "Not Found") }
+        }
     }
 }
 
@@ -253,7 +257,7 @@ test "a deleted event stays on the server while it can be undone" {
             c.sync()?
             assert c.titles_today()? == "Gym"
             assert CalendarServer.event_text(CALL_PATH) != ""
-            assert !events_wait_to_be_sent(c.db)?
+            assert events_wait_to_be_sent(c.db)?
             assert next_deletion_to_send_at(c.db)? is .Some(_)
             perform(c.db, .UndoLastAction)?
             assert c.titles_today()? == "Call with Kiko, Gym"
@@ -262,6 +266,29 @@ test "a deleted event stays on the server while it can be undone" {
             sync_calendar_account(c.db, c.account, Now { unix: unix_now() + SECONDS_TO_UNDO_SEND, zone: thursday_morning().zone })?
             assert CalendarServer.event_text(CALL_PATH) == ""
             assert c.event_id("Call with Kiko")? == ""
+        }?
+    }
+}
+
+test "an event deleted in Scritto is deleted on the server, also when it was changed there meanwhile" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            perform(c.db, .DeleteEvent(c.event_id("Call with Kiko")?))?
+            CalendarServer.put_event(CALL_PATH, call_with_kiko("Call with Kiko, moved"))
+            sync_calendar_account(c.db, c.account, Now { unix: unix_now() + SECONDS_TO_UNDO_SEND, zone: thursday_morning().zone })?
+            assert CalendarServer.event_text(CALL_PATH) == ""
+            assert c.titles_today()? == "Gym"
+        }?
+    }
+}
+
+test "an event changed on the server stays the same event" {
+    provide { CalendarComputer } {
+        with_calendars { c =>
+            let id = c.event_id("Call with Kiko")?
+            CalendarServer.put_event(CALL_PATH, call_with_kiko("Call with Kiko, moved"))
+            c.sync()?
+            assert c.event_id("Call with Kiko, moved")? == id
         }?
     }
 }

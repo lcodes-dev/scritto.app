@@ -1,6 +1,9 @@
 /// Tells the screens and the sync loops that something changed. From go/core/change_counter.go.
 namespace core
 
+/// Asked for its requests, it has only those for all accounts.
+const EVERY_ACCOUNT: str = ""
+
 @derive(Copy, Eq)
 pub enum Counted {
     /// Every change: screens on display should be read again.
@@ -19,7 +22,7 @@ pub shareable service News {
     /// Waits until there are more than `seen`, at most `longest` nanoseconds or until the task is cancelled. Returns how many there are then.
     fn wait_past(counted: Counted, seen: u64, longest: u64) -> u64
 
-    /// The person asks for new mail now, of one account or of all. A long sync of a big folder stops for it and gets the inbox first.
+    /// The person asks for new mail now, of one account, or of all with what is new in their calendars. A long sync of a big folder stops for it and gets the inbox first.
     fn ask_for_new_mail(account: Option<str>)
     fn new_mail_requests_of(account: str) -> u64
 

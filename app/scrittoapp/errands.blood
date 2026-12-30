@@ -16,7 +16,7 @@ enum Errand {
     ReadWorkItem(str), LoadItemPictures { item: core.WorkItem, loaded: Vec<str> }, OpenItemFile { connection_id: str, file: core.WorkItemFile }
     Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
     Complete { todo_id: str, label: str, step_id: str, remembers_step: bool }
-    LoadPictures { message_id: str, html: str }, LoadSignaturePictures(str), Unsubscribe(str), DraftReply(str)
+    LoadPictures { message_id: str, html: str }, LoadSignaturePictures(str), Unsubscribe(str), DraftReply { conversation_id: str, run: str }
 }
 
 /// What an errand tells the window.
@@ -35,7 +35,7 @@ enum Answer {
     /// The item changed. `done` is for one that is finished, as "Merged kiko-shop#234".
     WorkItemChanged { todo_id: str, done: str }, WorkItemProblem { todo_id: str, problem: str }, StepChoice { todo_id: str, choice: core.JiraStepChoice }
     Pictures { message_id: str, html: str }, SignaturePictures { html: str, with_pictures: str }
-    Drafting { conversation_id: str, app_name: str, problem: str }
+    DraftStarted { run: str, app_name: str }, DraftEnded { run: str, problem: str }
     OpenPage(str)
     Say(str)
 }
@@ -103,7 +103,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
         .AddConnection(_) | .ReconnectWithToken => .ConnectionAdded(problem)
         .ReadWorkItem(id) => .WorkItemProblem { todo_id: id.clone(), problem }
         .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
-        .DraftReply(conversation) => .Drafting { conversation_id: conversation.clone(), app_name: "", problem }
+        .DraftReply { run, .. } => .DraftEnded { run: run.clone(), problem }
         .Export(_) | .SyncConnection(_) | .LoadPictures | .LoadSignaturePictures(_) | .LoadItemPictures | .OpenItemFile | .Unsubscribe(_) => .Say(problem)
     })
 }
@@ -174,7 +174,7 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
             if result.web_page_to_open is .Some(page) { o.answer(.OpenPage(page.clone())) }
             o.answer(.Say(result.confirmation.clone()))
         }
-        .DraftReply(conversation) => o.draft_reply(db, conversation)?
+        .DraftReply { conversation_id, run } => o.draft_reply(db, conversation_id, run)?
         .ReadWorkItem(id) => o.answer(.WorkItem(core.read_work_item(db, id, now)?))
         .LoadItemPictures { item, loaded } => o.answer(.ItemPictures { todo_id: item.todo_id.clone(), pictures: core.load_item_pictures(db, item, loaded, now)? })
         .OpenItemFile { connection_id, file } => o.answer(.OpenSaved(core.save_item_file(db, connection_id, file, downloads_folder(), now)?))
@@ -220,10 +220,11 @@ fn Office.add_account(o: Office, profile: core.Profile, account: core.NewPasswor
     o.answer(.AccountAdded)
 }
 
-/// The app that was used last writes the reply, which then shows in the reply box.
-fn Office.draft_reply(o: Office, db: native.Database, conversation: str) needs { Outside } fails { native.SqlError, core.Problem } {
+/// The app that the person chose writes the reply, which then shows in the reply box.
+fn Office.draft_reply(o: Office, db: native.Database, conversation: str, run: str) needs { Outside } fails { native.SqlError, core.Problem } {
     let app = core.ai_app_to_draft_reply(db, conversation)?
-    if app == "" { return o.answer(.Say("To draft replies, connect Claude Code or Codex in Settings › Connections")) }
-    o.answer(.Drafting { conversation_id: conversation.clone(), app_name: app.clone(), problem: "" })
-    core.draft_reply_with_ai_app(conversation, app)?
+    if app == "" { fail core.Problem { text: "To draft replies, connect Claude Code or Codex in Settings › Connections." } }
+    o.answer(.DraftStarted { run: run.clone(), app_name: app.clone() })
+    core.draft_reply_with_ai_app(conversation, app, run)?
+    o.answer(.DraftEnded { run: run.clone(), problem: "" })
 }

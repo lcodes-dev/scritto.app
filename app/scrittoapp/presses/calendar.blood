@@ -17,7 +17,7 @@ fn Desk.hear_calendar(mut d: Desk, what: screens.CalendarMsg, mut s: screens.Sta
         .ShowCalendar { calendar_id, is_shown } => core.show_calendar(db, calendar_id, is_shown)?
         .SetShowsTodos(is_on) => core.switch_setting(db, "calendar_todos", is_on)?
         .SetShowsReminders(is_on) => core.switch_setting(db, "calendar_reminders", is_on)?
-        .NewEvent { day, starts } => d.add_event(day, starts, mut s)?
+        .NewEvent { day, starts, ends } => d.add_event(day, starts, ends, mut s)?
         .AddFound(invitation) => d.add_invitation(invitation, mut s)?
         .IgnoreFound(invitation) => core.ignore_invitation(db, invitation)?
         .Join(event) => {

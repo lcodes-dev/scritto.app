@@ -11,6 +11,8 @@ const EVENTS_IN_MONTH_DAY: u64 = 3
 /// A drag marks out quarters of an hour.
 const DRAFT_STEP: i64 = 15
 const DAY_MINUTES: i64 = 1440
+/// A click starts an event on a half hour.
+const CLICK_STEP: i64 = 30
 
 /// Where the pointer went down on a day.
 pub struct PressedHour { pub day: str, pub y: f32 }
@@ -26,10 +28,17 @@ fn EventDraft.between(day: str, from: i64, to: i64) -> EventDraft {
     EventDraft { day: day.clone(), starts, ends: std.num.max((high + DRAFT_STEP - 1) / DRAFT_STEP * DRAFT_STEP, starts + DRAFT_STEP) }
 }
 
+/// The hour that a click on this minute asks for.
+fn EventDraft.clicked(day: str, minute: i64) -> EventDraft {
+    let starts = std.num.min(std.num.max(minute, 0) / CLICK_STEP * CLICK_STEP, DAY_MINUTES - 60)
+    EventDraft { day: day.clone(), starts, ends: starts + 60 }
+}
+
 fn clock_text(minute: i64) -> str { core.ClockTime { hour: minute / 60, minute: minute % 60 }.text() }
 
 /// The pointer on an empty part of a day: a click adds an event of an hour there, and a drag marks one out.
-fn CalendarPage.point(mut p: CalendarPage, day: str, pointer: emailview.Pointer) {
+/// Gives the event once the pointer goes up.
+fn CalendarPage.point(mut p: CalendarPage, day: str, pointer: emailview.Pointer) -> Option<EventDraft> {
     match pointer {
         .Press { y, .. } => p.pressed = .Some(PressedHour { day: day.clone(), y })
         .Drag { y, .. } => if p.pressed is .Some(from) {
@@ -37,10 +46,11 @@ fn CalendarPage.point(mut p: CalendarPage, day: str, pointer: emailview.Pointer)
             if p.draft is .Some(_) || (y - from.y).abs() > 4.0 { p.draft = .Some(EventDraft.between(from.day, minute_at(from.y), minute_at(y))) }
         }
         .Release => {
-            p.pressed = .None
-            p.draft = .None
+            let .Some(from) = std.mem.take(mut p.pressed) else { return .None }
+            return .Some(move std.mem.take(mut p.draft) ?? EventDraft.clicked(from.day, minute_at(from.y)))
         }
     }
+    .None
 }
 
 fn minute_at(y: f32) -> i64 { (y / MINUTE_HEIGHT).to_i64() }

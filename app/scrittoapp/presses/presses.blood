@@ -62,12 +62,26 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .Typed(.Palette, _) | .InPalette(.Typed(_)) => d.look_up_at = .Some(std.perf.now_ns() + LOOK_UP_AFTER)
         .Pick(.TodoDay, .Day(day)) => d.change_todo(mut s) { mut todo => todo.due_on = .Some("$day") }?
         .Write(what) => d.hear_writing(what, mut s)?
-        .DraftReply(conversation) => {
-            if s.conversation is .None { d.open_conversation(conversation, mut s)? }
-            d.errands.push(.DraftReply(conversation.clone()))
+        .DraftReply(conversation) => d.draft_reply(conversation, mut s)?
+        .DraftReplyWith { conversation_id, app } => {
+            core.choose_drafting_app(db, app)?
+            d.draft_reply(conversation_id, mut s)?
+        }
+        .StopDrafting(conversation) => if s.drafting_for(conversation) is .Some(drafting) {
+            core.stop_drafting(drafting.run)
+            s.drafting.retain { one => one.run != drafting.run }
         }
         _ => {}
     }
+}
+
+fn Desk.draft_reply(mut d: Desk, conversation: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    if s.conversation is .None { d.open_conversation(conversation, mut s)? }
+    if s.drafting_for(conversation) is .Some(drafting) && drafting.problem == "" { return }
+    let run = core.Ids.next()
+    s.drafting.retain { one => one.conversation_id != conversation }
+    s.drafting.push(screens.DraftingReply { conversation_id: conversation.clone(), run: run.clone() })
+    d.errands.push(.DraftReply { conversation_id: conversation.clone(), run })
 }
 
 /// Changes something, and shows what was done. Undo can take it back.
@@ -81,7 +95,7 @@ fn Desk.check_for_new_mail(mut d: Desk, account: Option<str>, mut s: screens.Sta
     core.News.ask_for_new_mail(account)
     let name = ""
     for known in s.sidebar.accounts { if account == .Some(known.account_id.clone()) { name = "${known.email_address} " } }
-    d.tell(mut s, "Checking ${name}for new mail…")
+    d.tell(mut s, if s.page == .Calendar { "Looking for changes in your calendars…" } else { "Checking ${name}for new mail…" })
 }
 
 fn Desk.export(mut d: Desk, account: str, mut s: screens.State) {
@@ -122,7 +136,7 @@ fn Desk.act(mut d: Desk, action: screens.Action, mut s: screens.State) needs { C
             return
         }
         .AddTyped { typed, kind, opens } => return d.add_typed(typed, kind, opens, mut s)?
-        .AddEventInTheNextHour => return d.add_event("${now.today()}", core.ClockTime { hour: std.num.min(now.clock_of(now.unix).hour + 1, 23), minute: 0 }.text(), mut s)?
+        .AddEventInTheNextHour => return d.add_event("${now.today()}", core.ClockTime { hour: std.num.min(now.clock_of(now.unix).hour + 1, 23), minute: 0 }.text(), "", mut s)?
     }
     let _ = d.perform(does, mut s)?
     match action {
@@ -201,6 +215,7 @@ fn Desk.open_work_item(mut d: Desk, id: str, mut s: screens.State) needs { Readi
     d.errands.push(.ReadWorkItem(id.clone()))
 }
 
-fn Desk.add_event(d: Desk, day: str, starts: str, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
-    d.open_event(core.add_event(d.profile.db, core.NewEvent { title: "New event", day: day.clone(), starts: starts.clone() }, d.now())?, mut s)?
+/// Without `ends` it takes an hour.
+fn Desk.add_event(d: Desk, day: str, starts: str, ends: str, mut s: screens.State) needs { Changing } fails { native.SqlError, core.Problem } {
+    d.open_event(core.add_event(d.profile.db, core.NewEvent { title: "New event", day: day.clone(), starts: starts.clone(), ends: ends.clone() }, d.now())?, mut s)?
 }

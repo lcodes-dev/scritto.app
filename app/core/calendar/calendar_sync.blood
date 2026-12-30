@@ -1,5 +1,6 @@
 /// Keeps calendars on CalDAV servers in step: changes made in Scritto are sent first, then calendars whose version
-/// changed are read again. When the same event was changed on both sides, the server's version wins.
+/// changed are read again. When the same event was changed on both sides, the server's version wins; deleting it in Scritto
+/// always counts.
 /// From go/core/calendar_sync.go.
 namespace core
 
@@ -88,8 +89,9 @@ pub fn remove_calendar_account(db: native.Database, account: str) needs { native
     Secrets.remove(account)?
 }
 
-/// One sync pass. Its outcome is kept on the account, where the Calendar page shows it.
-fn sync_calendar_account(db: native.Database, account: str, now: Now)
+/// One sync pass. Its outcome is kept on the account, where the Calendar page shows it. Calendars whose server doesn't say
+/// when they change are only read when it `is_thorough`.
+fn sync_calendar_account(db: native.Database, account: str, now: Now, is_thorough: bool = true)
     needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs } fails { native.SqlError, Problem }
 {
     let found = db.first("SELECT provider, user_name, server_address, calendar_home_address FROM calendar_accounts WHERE id = ?1", [.Text(account.clone())])?
@@ -99,7 +101,7 @@ fn sync_calendar_account(db: native.Database, account: str, now: Now)
     let problem: Option<str> = try {
         send_event_changes(db, account, sign_in, now)?
         let home = row.optional_text(3) ?? caldav.find_calendar_home(row.text(2), sign_in)?
-        for (calendar, remote) in save_remote_calendars(db, account, read_calendars_at(db, account, home, sign_in)?)? {
+        for (calendar, remote) in save_remote_calendars(db, account, read_calendars_at(db, account, home, sign_in)?, is_thorough)? {
             let events = caldav.read_events(remote.address, sign_in, utc_text(now.unix - CALENDAR_DAYS_BACK * DAY), utc_text(now.unix + CALENDAR_DAYS_AHEAD * DAY))?
             save_remote_events(db, calendar, events, now.zone)?
             db.run("UPDATE calendars SET remote_version = ?2 WHERE id = ?1", [.Text(calendar.clone()), .Text(remote.version.clone())])?
@@ -127,7 +129,7 @@ priv fn read_calendars_at(db: native.Database, account: str, home: str, sign_in:
 }
 
 /// Adds new calendars, updates the others and removes those gone from the server. Gives those whose events changed.
-priv fn save_remote_calendars(db: native.Database, account: str, remotes: [caldav.RemoteCalendar]) -> Vec<(str, caldav.RemoteCalendar)>
+priv fn save_remote_calendars(db: native.Database, account: str, remotes: [caldav.RemoteCalendar], is_thorough: bool) -> Vec<(str, caldav.RemoteCalendar)>
     needs { native.Sqlite, Ids } fails { native.SqlError }
 {
     let to_read: Vec<(str, caldav.RemoteCalendar)> = []
@@ -141,7 +143,7 @@ priv fn save_remote_calendars(db: native.Database, account: str, remotes: [calda
                 "UPDATE calendars SET name = ?2, is_read_only = ?3 WHERE id = ?1"
                 [.Text(row.text(0)), .Text(remote.name.clone()), native.Value.from_bool(remote.is_read_only)]
             )?
-            if row.text(1) != remote.version || remote.version == "" { to_read.push((row.text(0), remote.clone())) }
+            if row.text(1) != remote.version || (remote.version == "" && is_thorough) { to_read.push((row.text(0), remote.clone())) }
             continue
         }
         let id = Ids.next()
@@ -186,23 +188,26 @@ priv fn save_remote_event(db: native.Database, calendar: str, remote: caldav.Rem
     needs { native.Sqlite, Ids, std.sys.Fs } fails { native.SqlError }
 {
     let old = db.rows(
-        "SELECT uid, from_message_id, todo_id, remote_etag, needs_upload FROM events WHERE calendar_id = ?1 AND remote_address = ?2"
+        "SELECT uid, from_message_id, todo_id, remote_etag, needs_upload, id FROM events WHERE calendar_id = ?1 AND remote_address = ?2"
         [.Text(calendar.clone()), .Text(remote.address.clone())]
     )?
     for row in old { if row.bool(4) || (remote.etag != "" && row.optional_text(3) == .Some(remote.etag.clone())) { return } }
     let object = Component.read(remote.calendar_text) ?? return
     delete_events_at(db, calendar, remote.address)?
+    let ids_in_use: Vec<str> = []
     for event in object.events(here) {
-        // Links to emails and to-dos stay with the event's uid.
+        // Links to emails and to-dos stay with the event's uid, and so does its id, as the event may be open.
         let links = old.find_index { row => row.text(0) == event.uid }
         let (message, todo): (Option<str>, Option<str>) = match links { .Some(i) => (old[i].optional_text(1), old[i].optional_text(2)), .None => (.None, .None) }
+        let id = match links { .Some(i) if !ids_in_use.contains(old[i].text(5)) => old[i].text(5), _ => Ids.next() }
+        ids_in_use.push(id.clone())
         db.run(
             "INSERT INTO events (id, calendar_id, uid, title, starts_at, ends_at, is_all_day, time_zone, location, notes, repeat_rule,
                                  repeats_until, skipped_starts, is_changed_repeat, alert_minutes_before, from_message_id, todo_id,
                                  remote_address, remote_etag, ical_text, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, unixepoch())"
             [
-                .Text(Ids.next()), .Text(calendar.clone()), .Text(event.uid.clone()), .Text(event.title.clone()), .Int(event.starts_at), .Int(event.ends_at)
+                .Text(id), .Text(calendar.clone()), .Text(event.uid.clone()), .Text(event.title.clone()), .Int(event.starts_at), .Int(event.ends_at)
                 native.Value.from_bool(event.is_all_day), .Text(event.time_zone.clone()), .Text(event.location.clone()), .Text(event.notes.clone())
                 .Text(event.repeat_rule.clone()), native.Value.from_time(event.repeats_until)
                 .Text(std.text.join(["$start" for start in event.skipped_starts], " ")), native.Value.from_bool(event.is_changed_repeat)
@@ -238,7 +243,7 @@ priv fn send_event_changes(db: native.Database, account: str, sign_in: caldav.Si
             continue
         }
         if sending.address is .Some(address) {
-            try { caldav.delete_event(address, sending.etag, sign_in)? } catch { caldav.Error.Refused { .. } => (), _ => ? }
+            try { caldav.delete_event(address, sign_in)? } catch { caldav.Error.Refused { .. } => (), _ => ? }
         }
         db.run("DELETE FROM events WHERE id = ?1", [.Text(sending.id.clone())])?
     }
@@ -323,10 +328,10 @@ priv fn read_events_to_send(db: native.Database, account: str, now: Now) -> Vec<
     }?
 }
 
-/// The person changed an event that is still to be saved on its server. Deletions wait until they can't be undone;
+/// The person changed or deleted an event, which its server doesn't know yet. Deletions wait until they can't be undone;
 /// `next_deletion_to_send_at` says when.
 fn events_wait_to_be_sent(db: native.Database) -> bool needs { native.Sqlite } fails { native.SqlError } {
-    db.int("SELECT EXISTS (SELECT 1 FROM events WHERE needs_upload AND deleted_at IS NULL)", [])? == 1
+    db.int("SELECT EXISTS (SELECT 1 FROM events WHERE needs_upload)", [])? == 1
 }
 
 fn next_deletion_to_send_at(db: native.Database) -> Option<i64> needs { native.Sqlite } fails { native.SqlError } {

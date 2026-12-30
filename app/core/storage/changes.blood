@@ -74,10 +74,15 @@ fn change(db: native.Database, action: ActionRecord, target: str, kind: ChangeKi
     let before = current_value(db, target, kind)?
     if before == value { return }
     apply_change(db, target, kind, value)?
+    keep_change(db, action, target, kind, before, value)?
+}
+
+/// Keeps a change that is made already, for Undo and to be sent.
+fn keep_change(db: native.Database, action: ActionRecord, target: str, kind: ChangeKind, before: str, value: str) needs { native.Sqlite, Ids } fails { native.SqlError } {
     db.run("INSERT INTO pending_changes (id, user_action_id, user_action_label, can_be_undone, target, change_kind, value_before, value_after, state, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())", [
         .Text(Ids.next()), .Text(action.id.clone()), .Text(action.label.clone()), native.Value.from_bool(action.can_be_undone), .Text(target.clone()),
-        .Text(kind.info().name.clone()), .Text(before), .Text(value.clone()), .Text(if kind.goes_to_the_server() { "waiting" } else { "local" })
+        .Text(kind.info().name.clone()), .Text(before.clone()), .Text(value.clone()), .Text(if kind.goes_to_the_server() { "waiting" } else { "local" })
     ])?
 }
 

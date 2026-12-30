@@ -14,6 +14,7 @@ pub struct ClaudeCodeAndCodexScreen {
     /// Why the switched-on server isn't listening, such as its port being taken.
     pub server_problem: str
     pub apps: Vec<AiAppRow>
+    @std.Json(default: true) pub is_in_claude_app: bool
     pub same_for_every_account: bool
     pub can_read_todos_and_notes: bool
     pub accounts: Vec<AccountPermissions>
@@ -79,7 +80,7 @@ fn app_label(client_name: str) -> str {
 }
 
 pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> ClaudeCodeAndCodexScreen
-    needs { native.Sqlite, AiAppServer, std.sys.Process, InstalledPrograms } fails { native.SqlError }
+    needs { native.Sqlite, AiAppServer, std.sys.Fs, std.sys.Process, InstalledPrograms } fails { native.SqlError }
 {
     let is_on = is_setting_on(db, "mcp")?
     let server = AiAppServer.state()
@@ -88,6 +89,7 @@ pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> Claud
         on_since_label: match server.listening_since { .Some(since) if is_on => "on since ${now.short_time_label(since)}", _ => "" }
         server_problem: if is_on { server.problem.clone() } else { "" }
         apps: [read_app_row(db, name, tool, now)? for (name, tool) in [("Claude Code", "claude"), ("Codex", "codex")]]
+        is_in_claude_app: is_in_claude_app()
         same_for_every_account: is_setting_on(db, "ai_same_for_every_account")?
         can_read_todos_and_notes: is_setting_on(db, "ai_read_plans")?
         accounts: db.all("SELECT accounts.id, accounts.email_address, accounts.color, accounts.archived_at IS NOT NULL,

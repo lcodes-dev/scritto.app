@@ -33,7 +33,7 @@ pub enum FieldName { Search, Menu, Notes, NewTodo, NewStep, To, Cc, Bcc, Subject
 
 /// The menus, of which one can be open.
 @derive(Copy, Eq)
-pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, People(FieldName), Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, Account(u64), AddressSignature(u8), Signature, SignatureLink, Connection(u64), RuleField, RuleAction }
+pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, AddReminder, LinkIssue, More, MoveSender, Sender, People(FieldName), Reminder, TodoLists, TodoDay, TodoList, Merge, JiraStep, Calendars, EventDay, EventCalendar, EventAlert, DraftingApp, Account(u64), AddressSignature(u8), Signature, SignatureLink, Connection(u64), RuleField, RuleAction }
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
@@ -54,7 +54,9 @@ pub enum Msg {
     OpenAddress(str)
     /// Closes Scritto and opens it again, in its newer version.
     Restart
-    StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp, DraftReply(str)
+    StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp
+    /// Asks an AI app for a reply to the conversation: the one chosen before, or `app`, which is then the chosen one.
+    DraftReply(str), DraftReplyWith { conversation_id: str, app: str }, StopDrafting(str)
     InEmail(TextMsg), Write(WriteMsg)
     /// Opens the signatures in Settings, in the main window.
     EditSignatures
@@ -118,7 +120,8 @@ pub struct State {
     pub drag: DraggedFiles = .None
     /// Whether the reply box is open.
     pub is_replying: bool = false
-    pub drafting: DraftingReply = DraftingReply {}
+    /// One for each conversation at most.
+    pub drafting: Vec<DraftingReply> = []
     pub asks: Vec<Ask> = []
     /// What is written in the things that are open, against what was saved of it.
     pub edits: Edits = Edits {}

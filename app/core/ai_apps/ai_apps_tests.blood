@@ -24,7 +24,7 @@ test "Claude Code and Codex get and leave what they do in the Go app" {
                 "screen" => {
                     let screen = read_claude_code_and_codex_screen(db, now)?
                     for i in 0..screen.apps.len() { screen.apps[i].setup_command = "" }
-                    report.compare(c, [std.json.encode(screen)])
+                    report.compare(c, [std.json.encode(screen).replace("\"isInClaudeApp\":false,", "")])
                 }
                 _ => {
                     let asked = json_fields([("name", .Str { value: c.ask[1].clone() }), ("arguments", std.json.Value.parse(c.ask[2])?)])
@@ -158,6 +158,35 @@ priv fn made_up_program(folder: std.r#test.TempDir, name: str, then: str) needs 
     std.sys.Fs.symlink(file, folder.join("bin/$name")?)?
 }
 
+/// How long a draft takes in seconds that is stopped as soon as `may_stop`.
+priv fn seconds_until_stopped(run: str, may_stop: () -> bool from { may_stop }) -> i64 needs { InstalledPrograms, std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let started = unix_now()
+    scope {
+        let drafting = fork { try { draft_reply_with_ai_app("conversation", "Claude Code", run)?; "drafted" } catch { Problem { text } => text } }
+        assert wait_until { => may_stop() }
+        stop_drafting(run)
+        assert drafting.join_ok().starts_with("Claude Code couldn't draft")
+    }
+    unix_now() - started
+}
+
+test "a draft can be stopped, also before it starts" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let home = folder.path().clone()
+        made_up_program(folder, "claude", "exec sleep 60")?
+        provide { InstalledPrograms.Live([("HOME", home.clone()), ("TMPDIR", "$home/"), ("PATH", "$home/bin:/bin:/usr/bin"), ("SHELL", "/bin/false")]) } {
+            assert seconds_until_stopped("one") { => std.sys.Fs.exists("$home/asked") ?? false } < 30
+            assert !std.sys.Fs.exists("$home/scritto-draft-one")?
+            std.sys.Fs.remove("$home/asked")?
+            stop_drafting("two")
+            let refused = try { draft_reply_with_ai_app("conversation", "Claude Code", "two")?; false } catch { Problem { .. } => true }
+            assert refused && !std.sys.Fs.exists("$home/asked")?
+        }
+    }
+}
+
 test "installed programs are connected once, and one of them drafts the reply" {
     provide { std.sys.Host, native.Sqlite, Ids.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
@@ -183,16 +212,18 @@ test "installed programs are connected once, and one of them drafts the reply" {
             assert ai_app_to_draft_reply(db, conversation)? == "Claude Code"
             record_app_used(db, "codex-mcp-client", thursday_morning())?
             assert ai_app_to_draft_reply(db, conversation)? == "Codex"
-            draft_reply_with_ai_app(conversation, "Claude Code")?
+            draft_reply_with_ai_app(conversation, "Claude Code", "first")?
             let asked = std.sys.Fs.read_text("$home/asked")?
             assert asked.contains("read conversation $conversation with read_conversation")
             assert asked.contains("--tools  --disable-slash-commands --strict-mcp-config") && asked.contains(mcp_bridge_path())
             assert asked.contains("--disallowedTools mcp__scritto__search_mail,mcp__scritto__write_email,")
-            let problem = try { draft_reply_with_ai_app(conversation, "Codex")?; "" } catch { Problem { text } => text }
+            let problem = try { draft_reply_with_ai_app(conversation, "Codex", "second")?; "" } catch { Problem { text } => text }
             assert problem == "Codex couldn't draft the reply: no credits left"
             let asked = std.sys.Fs.read_text("$home/asked")?
             assert asked.contains("--ignore-user-config --sandbox read-only -c features.shell_tool=false")
             assert asked.contains("enabled_tools=[\"read_conversation\",\"read_note\",\"write_reply\"]")
+            choose_drafting_app(db, "Claude Code")?
+            assert ai_app_to_draft_reply(db, conversation)? == "Claude Code"
         }
     }
 }

@@ -175,12 +175,10 @@ pub fn save_event(address: str, calendar_text: str, etag: Option<str>, sign_in: 
     .Saved { etag: answer.header("ETag") }
 }
 
-/// An event already gone from the server, or changed there since, counts as deleted.
-pub fn delete_event(address: str, etag: Option<str>, sign_in: SignIn) needs { WebDav } fails { Error } {
-    let headers: Vec<(str, str)> = []
-    if etag is .Some(etag) { headers.push(("If-Match", etag.clone())) }
-    let answer = send_change("DELETE", address, sign_in, move headers, "")?
-    if answer.status != 404 && answer.status != 410 && answer.status != 412 { answer.check_accepted()? }
+/// Deletes an event, also when it was changed on the server since. One already gone counts as deleted.
+pub fn delete_event(address: str, sign_in: SignIn) needs { WebDav } fails { Error } {
+    let answer = send_change("DELETE", address, sign_in, [], "")?
+    if answer.status != 404 && answer.status != 410 { answer.check_accepted()? }
 }
 
 priv fn send_change(method: str, address: str, sign_in: SignIn, move headers: Vec<(str, str)>, body: str) -> Answer needs { WebDav } fails { Error } {

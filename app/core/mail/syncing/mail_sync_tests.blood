@@ -170,6 +170,61 @@ test "a change made while offline is sent at the next sync, and Undo moves the m
     }
 }
 
+test "Undo right after moving works while the server's search doesn't know the new place, also in Gmail" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        for acts_like_gmail in [false, true] {
+            with_mail_server(acts_like_gmail) { mail, server =>
+                let dinner = with_dinner_synced(mail, server)?
+                let at_first = server.folders_of("first@example.com")
+                server.fall_behind()
+                mail.do_it(.ArchiveConversation(dinner))?
+                mail.sync()?
+                assert !server.folders_of("first@example.com").contains("INBOX")
+                // As the loop does it: only the change is sent, before a pass finds the new place.
+                mail.db.run("UPDATE messages SET server_uid = NULL", [])?
+                mail.do_it(.UndoLastAction)?
+                mail.sync()?
+                assert server.folders_of("first@example.com") == at_first
+                assert mail.inbox_subjects()? == "Dinner on Friday"
+            }?
+        }
+    }
+}
+
+test "a change undone while it was being sent is taken back on the server" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        with_mail_server(false) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            mail.do_it(.ArchiveConversation(dinner))?
+            let sending = read_waiting_changes(mail.db, "account")?
+            mail.do_it(.UndoLastAction)?
+            server.move_message("first@example.com", "INBOX", "Archive")
+            mail.db.run("UPDATE messages SET server_folder = 'Archive', server_uid = NULL", [])?
+            for change in sending { record_change_result(mail.db, change, "")? }
+            mail.sync()?
+            assert server.folders_of("first@example.com") == "INBOX"
+            assert mail.inbox_subjects()? == "Dinner on Friday"
+        }?
+    }
+}
+
+test "a change to a message the server doesn't find is kept to try again" {
+    provide { ServersComputer, http.Client.Stub(.empty()) } {
+        with_mail_server(false) { mail, server =>
+            let dinner = with_dinner_synced(mail, server)?
+            mail.db.run("UPDATE messages SET server_folder = 'Trash', server_uid = NULL", [])?
+            mail.do_it(.ArchiveConversation(dinner))?
+            let client = sign_in_to_imap(read_mail_server(mail.db, "account")?, "account")?
+            defer client.logout()
+            let sync = new_account_sync(mail.profile(), "account", mut client)?
+            sync.send_changes(mut client)?
+            assert has_waiting_changes(mail.db, "account")?
+            assert server.folders_of("first@example.com") == "INBOX"
+            assert idle_until_news_or_work(sync, mut client, News.latest(.ChangesByThePerson), 0, connection.SECOND / 10)?
+        }?
+    }
+}
+
 test "Undo does not reach back past a few minutes" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>

@@ -92,6 +92,7 @@ fn Desk.read_conversation(mut d: Desk, mut s: screens.State, id: str) needs { Re
     data.screen = screen
     data.day_choices = core.read_todo_screen(d.reader, .None, now)?.day_choices
     data.later_choices = now.later_presets()
+    data.drafting_app = core.drafting_app(d.reader)?
     if s.conversation is .Some(open) && was_open {
         data.suggestions = screens.find_suggestions(open.data.screen, open.find.text.value, core.filter_suggestions(d.reader, open.find.text.value, now)?)
         data.find_text = open.find.words()

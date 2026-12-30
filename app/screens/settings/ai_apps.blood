@@ -39,8 +39,11 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
             for app in screen.apps { ai_app_row(mut v, look, app, s.settings.shown_commands.contains(app.name), s.settings.copied_command) }
             setting_row(mut v, c, "claude app", false) { mut v =>
                 framed_icon(mut v, look, "sparkle", 8.0, c.card, c.foreground)
-                name_and_detail(mut v, c, "Claude app", "The desktop app, on its own settings")
-                button(mut v, look, "add", "Add to the Claude app", ButtonParts {}, .InSettings(.AddToApp("Claude")))
+                name_and_detail(mut v, c, "Claude app", if screen.is_in_claude_app { "Added. If Claude was open, reopen it to use Scritto." } else { "The desktop app, on its own settings" })
+                if screen.is_in_claude_app {
+                    icon(mut v, look, "added", "done", 14.0, c.ok)
+                    words(mut v, "added label", "Added", Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
+                } else { button(mut v, look, "add", "Add to the Claude app", ButtonParts {}, .InSettings(.AddToApp("Claude"))) }
             }
         }
         labelled_card(mut v, look, FrameTitle { title: "What they can do" }, "permissions", CARD_RADIUS) { mut v => permissions(mut v, look, screen) }

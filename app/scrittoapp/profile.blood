@@ -71,6 +71,7 @@ fn show_profile(set: Settings, mut sh: ui.Window, mut scene: ui.Scene<screens.Ms
                     between_frames(mut desk, mut s, office, files, is_last) || went_dark
                 }
                 office.stop()
+                for drafting in s.drafting { core.stop_drafting(drafting.run) }
                 std.tasks.Task.join_ok(move choosing)
             }
             std.sync.WaitFlag.close(move may_begin)

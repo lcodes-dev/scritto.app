@@ -62,6 +62,12 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         }
         .InWorkItem(.SignIn) => if s.work_item is .Some(open) { s.settings.start_sign_in(open.item.connection_id) }
         .InWorkItem(what) => change_open(mut s.work_item) { mut item => item.on(what) }
+        .InCalendar(.OnHours { day, pointer }) => {
+            if pointer is .Press { s.menu = .None }
+            if s.calendar.point(day, pointer) is .Some(marked) {
+                return on(mut s, .InCalendar(.NewEvent { day: marked.day.clone(), starts: clock_text(marked.starts), ends: clock_text(marked.ends) }), move cmds)
+            }
+        }
         .InCalendar(what) => {
             s.calendar.on(move what)
             s.menu = .None
@@ -118,6 +124,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.is_replying = true
             s.keyboard = .IsWanted
         }
+        .DraftReply(_) | .DraftReplyWith => s.menu = .None
         .CloseReply => s.is_replying = false
         .EditSignatures => {
             s.menu = .None

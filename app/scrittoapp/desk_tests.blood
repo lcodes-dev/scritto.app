@@ -129,7 +129,7 @@ test "an event and a note are kept, and settings too" {
         let w = TestWindow.with_account()?
         defer w.close()
         w.press(.GoTo(.Calendar))
-        w.press(.InCalendar(.NewEvent { day: "2030-05-06", starts: "15:00" }))
+        w.press(.InCalendar(.NewEvent { day: "2030-05-06", starts: "15:00", ends: "" }))
         assert w.text("SELECT title FROM events")? == "New event"
         assert w.s.calendar.open is .Some(_)
         assert w.s.calendar.day == "2030-05-06"
@@ -153,6 +153,35 @@ test "an event and a note are kept, and settings too" {
         assert w.text("SELECT title FROM notes ORDER BY created_at DESC, id DESC LIMIT 1")? == "At sunset"
         w.press(.InSettings(.ChooseAppearance("light")))
         assert !w.s.follow_computer(false) && !w.s.follow_computer(true) && !w.s.look.colors.is_dark
+    }
+}
+
+test "a drafted reply shows in the reply box, and one that was stopped doesn't" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } {
+        let w = TestWindow.open()?
+        defer w.close()
+        core.fill_new_profile(w.desk.profile)?
+        let conversation = w.text("SELECT conversation_id FROM messages WHERE mailbox = 'inbox' ORDER BY received_at DESC LIMIT 1")?
+        w.press(.OpenConversation(conversation.clone()))
+        w.press(.DraftReplyWith { conversation_id: conversation.clone(), app: "Codex" })
+        assert core.drafting_app(w.desk.reader)? == "Codex"
+        let .Some(stopped) = w.s.drafting_for(conversation) else { assert false }
+        w.press(.StopDrafting(conversation.clone()))
+        w.desk.try_to(.Finish(.DraftEnded { run: stopped.run, problem: "Codex was stopped" }), mut w.s)
+        assert w.s.drafting.is_empty() && w.toast() == "" && !w.s.is_replying
+
+        w.press(.DraftReply(conversation.clone()))
+        // Asking again changes nothing.
+        w.press(.DraftReply(conversation.clone()))
+        assert w.s.drafting.len() == 1
+        let run = w.s.drafting[0].run.clone()
+        w.desk.try_to(.Finish(.DraftStarted { run: run.clone(), app_name: "Codex" }), mut w.s)
+        assert w.s.drafting[0].app_name == "Codex"
+        w.desk.profile.db.run("INSERT INTO drafts (id, sender_address_id, replying_to_message_id, suggested_by, suggested_text, updated_at)
+             VALUES ('drafted', (SELECT id FROM sender_addresses LIMIT 1), (SELECT id FROM messages WHERE conversation_id = ?1 LIMIT 1), 'Codex', 'Count me in!', 0)", [.Text(conversation)])?
+        w.desk.try_to(.Finish(.DraftEnded { run, problem: "" }), mut w.s)
+        assert w.s.drafting.is_empty() && w.s.is_replying
+        assert w.s.writing.text.placeholder == "Count me in!"
     }
 }
 

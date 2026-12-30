@@ -11,6 +11,8 @@ namespace core
 const HEADERS_PER_FETCH: u64 = 200
 const MESSAGES_PER_FETCH: u64 = 25
 const MOST_ATTEMPTS_PER_CHANGE: i64 = 5
+/// Where a message that was just moved is looked for when the search doesn't find it.
+const NEWEST_UIDS_TO_LOOK_AT: u32 = 100
 
 /// What a pass needs.
 struct AccountSync {
@@ -78,7 +80,7 @@ fn has_waiting_changes(db: native.Database, account: str) -> bool needs { native
     db.int("SELECT EXISTS (SELECT 1 $WAITING_CHANGES)", [.Text(account.clone())])? != 0
 }
 
-fn AccountSync.send_changes(sync: AccountSync, mut client: imap.Client) needs { native.Sqlite, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError } {
+fn AccountSync.send_changes(sync: AccountSync, mut client: imap.Client) needs { native.Sqlite, Ids, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError } {
     for change in read_waiting_changes(sync.profile.db, sync.account)? {
         // A change the server refuses is tried again at the next passes, and doesn't hold up the others.
         let problem = try { sync.send_change(mut client, change)?; "" } catch {
@@ -91,8 +93,14 @@ fn AccountSync.send_changes(sync: AccountSync, mut client: imap.Client) needs { 
     forget_old_changes(sync.profile.db)?
 }
 
-fn record_change_result(db: native.Database, change: WaitingChange, problem: str) needs { native.Sqlite } fails { native.SqlError } {
-    if problem == "" { db.run("UPDATE pending_changes SET state = 'sent' WHERE id = ?1", [.Text(change.id.clone())])?; return }
+/// A change that was undone while it was being sent is gone by now, and the opposite one is sent next.
+fn record_change_result(db: native.Database, change: WaitingChange, problem: str) needs { native.Sqlite, Ids } fails { native.SqlError } {
+    if problem == "" {
+        if db.changed_by("UPDATE pending_changes SET state = 'sent' WHERE id = ?1", [.Text(change.id.clone())])? > 0 { return }
+        let value = try { current_value(db, change.message, change.kind)? } catch { Problem { .. } => return, e => fail e }
+        if value != change.value { keep_change(db, new_action("Undo", false), change.message, change.kind, change.value, value)? }
+        return
+    }
     let attempts = change.attempts + 1
     db.run("UPDATE pending_changes SET attempts = ?2, last_error = ?3, state = ?4 WHERE id = ?1", [
         .Text(change.id.clone()), .Int(attempts), .Text(problem.clone()), .Text(if attempts >= MOST_ATTEMPTS_PER_CHANGE { "failed" } else { "waiting" })
@@ -107,8 +115,8 @@ fn forget_old_changes(db: native.Database) needs { native.Sqlite } fails { nativ
 priv fn AccountSync.send_change(sync: AccountSync, mut client: imap.Client, change: WaitingChange) needs { native.Sqlite, connection.Traffic } fails { connection.Error, imap.Error, native.SqlError, Problem } {
     // A message without a known folder is only in Scritto now.
     let .Some(folder) = change.server_folder else { return }
-    let _ = client.select(folder, false)?
-    let .Some(uid) = find_uid(mut client, change)? else { return }
+    let selected = client.select(folder, false)?
+    let .Some(uid) = find_uid(mut client, selected, change)? else { fail Problem { text: "The server doesn't find this email in $folder." } }
     let seen = if change.value == "true" { "+" } else { "-" }
     if change.kind == .Read { client.uid_store("$uid", "${seen}FLAGS.SILENT (\\Seen)")? }
     if change.kind != .Mailbox { return }
@@ -132,11 +140,18 @@ priv fn AccountSync.send_change(sync: AccountSync, mut client: imap.Client, chan
 }
 
 /// The message's UID in the selected folder.
-priv fn find_uid(mut client: imap.Client, change: WaitingChange) -> Option<i64> needs { connection.Traffic } fails { connection.Error, imap.Error } {
+priv fn find_uid(mut client: imap.Client, selected: imap.SelectedFolder, change: WaitingChange) -> Option<i64> needs { connection.Traffic } fails { connection.Error, imap.Error } {
     if change.server_uid is .Some(uid) { return .Some(uid) }
     if change.message_id == "" { return .None }
     let newest: Option<i64> = .None
     for uid in client.uid_search_header("Message-ID", change.message_id)? { if uid.to_i64() > (newest ?? 0) { newest = .Some(uid.to_i64()) } }
+    if newest is .Some(_) || selected.uid_next == 0 { return newest }
+    // Some servers' search doesn't know a message yet that was moved a moment ago.
+    let first = if selected.uid_next > NEWEST_UIDS_TO_LOOK_AT { selected.uid_next - NEWEST_UIDS_TO_LOOK_AT } else { 1 }
+    for fetched in client.uid_fetch("$first:*", "(UID ENVELOPE)")? {
+        let .Some(uid) = fetched.uid() else { continue }
+        if mailmessage.parse_message_ids(fetched.message_id()).contains(change.message_id) { newest = .Some(uid.to_i64()) }
+    }
     newest
 }
 

@@ -1,7 +1,9 @@
 /// The work that goes on behind the screens while Scritto runs. From go/core/scritto_sync.go.
 namespace core
 
-priv const SYNC_CALENDARS_EVERY: i64 = 300
+priv const SYNC_CALENDARS_EVERY: i64 = 30
+/// Calendars whose server doesn't say when they change are read whole.
+priv const READ_WHOLE_CALENDARS_EVERY: i64 = 300
 priv const SYNC_CONNECTIONS_EVERY: i64 = 300
 
 /// Keeps mail, calendars and connections in step, sends the outbox, looks up brand logos, sorts mail into bundles with
@@ -48,20 +50,28 @@ priv fn keep_mail_maintenance(profile: Profile) needs { MailStore, native.Sqlite
     }
 }
 
-/// Every few minutes, and soon after the person changed an event.
+/// Often, soon after the person changed an event, and at once when they ask for everything new.
 priv fn keep_calendars_in_sync(profile: Profile) needs { native.Sqlite, Ids, Secrets, AccessTokens, caldav.WebDav, std.sys.Fs, std.sys.Clock, News } {
+    let next_thorough = 0
+    let answered_requests = News.new_mail_requests_of(EVERY_ACCOUNT)
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.ChangesByThePerson)
+        let requests = News.new_mail_requests_of(EVERY_ACCOUNT)
+        let is_thorough = unix_now() >= next_thorough || requests != answered_requests
+        answered_requests = requests
+        if is_thorough { next_thorough = unix_now() + READ_WHOLE_CALENDARS_EVERY }
         for account in calendar_accounts_to_sync(profile.db) ?? [] {
             // What goes wrong is kept on the account.
-            sync_calendar_account(profile.db, account, profile.now()) ?? ()
+            sync_calendar_account(profile.db, account, profile.now(), is_thorough) ?? ()
             News.announce()
         }
+        let now = unix_now()
         let seconds = match next_deletion_to_send_at(profile.db) ?? .None {
-            .Some(at) => std.num.min(std.num.max(at - unix_now(), 1), SYNC_CALENDARS_EVERY)
-            .None => SYNC_CALENDARS_EVERY
+            // One that is due already couldn't be sent just now.
+            .Some(at) if at > now => std.num.min(at - now, SYNC_CALENDARS_EVERY)
+            _ => SYNC_CALENDARS_EVERY
         }
-        News.wait_for_work(seen, seconds.to_u64() * connection.SECOND) { => events_wait_to_be_sent(profile.db) ?? false }
+        News.wait_for_work(seen, seconds.to_u64() * connection.SECOND) { => News.new_mail_requests_of(EVERY_ACCOUNT) != requests || (events_wait_to_be_sent(profile.db) ?? false) }
     }
 }
 

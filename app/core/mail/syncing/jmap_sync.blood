@@ -62,7 +62,7 @@ priv fn id_of(mailboxes: [ServerFolder], mailbox: str) -> Option<str> {
     .None
 }
 
-priv fn JmapSync.send_changes(sync: JmapSync) needs { native.Sqlite, http.Call } fails { native.SqlError, ServerTrouble } {
+priv fn JmapSync.send_changes(sync: JmapSync) needs { native.Sqlite, Ids, http.Call } fails { native.SqlError, ServerTrouble } {
     for change in read_waiting_changes(sync.profile.db, sync.account)? {
         let problem = try { sync.send_change(change)?; "" } catch { Problem { text } => text, e => fail e }
         record_change_result(sync.profile.db, change, problem)?

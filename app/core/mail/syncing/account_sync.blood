@@ -155,8 +155,8 @@ priv fn sync_over_and_over(profile: Profile, account: str, mut client: imap.Clie
     }
 }
 
-/// Waits in the inbox for news of the server, and looks for itself every `check_every`. Returns true when the person left
-/// work for this account first.
+/// Waits in the inbox for news of the server, and looks for itself every `check_every`. Returns true when there are
+/// changes of the person to send first.
 fn idle_until_news_or_work(sync: AccountSync, mut client: imap.Client, seen: u64, requests: u64, check_every: u64) -> bool
     needs { AccountLoop } fails { connection.Error, imap.Error, native.SqlError }
 {
@@ -179,6 +179,8 @@ fn idle_until_news_or_work(sync: AccountSync, mut client: imap.Client, seen: u64
             if client.idle(check_every)? { return false }
             if is_woken.load(.Acquire) { return true }
             if sync.open_folder(mut client, INBOX)? != opened { return false }
+            // What the server refused is tried again.
+            if has_waiting_changes(sync.profile.db, sync.account)? { return true }
             finish_sync_pass(sync.profile, sync.account)?
         }
         false
