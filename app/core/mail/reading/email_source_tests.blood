@@ -18,7 +18,7 @@ test "an email's source shows its checks, the way it came, its headers and its d
         assert source.html == "<b>Cià</b>"
         assert source.source == SOURCE_EMAIL.replace("\r\n", "\n") && !source.source_is_cut
 
-        let file = save_email_file(mail.db, mail.vault(), id, mail.folder.join("") ?? "")?
+        let file = save_email_file(mail.db, mail.vault(), id, mail.folder.path())?
         assert file.ends_with("Plans- a-b.eml") && std.sys.Fs.read_text(file)? == SOURCE_EMAIL
     }
 }
