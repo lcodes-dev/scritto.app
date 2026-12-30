@@ -112,27 +112,52 @@ priv fn normalized_sum(vectors: [Vec<f32>]) -> Vec<f32> {
     [value / length for value in sum]
 }
 
-/// Downloads the bundle model as soon as Scritto is licensed and has an account, then reads the mail the headers didn't bundle, as it arrives,
-/// until the task is cancelled.
+/// Downloads the bundle model when there is mail the headers didn't bundle, reads it, and lets it go again when
+/// nothing is left to read, until the task is cancelled.
 fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
     needs { native.Sqlite, openssl.Library, http.Client, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, News }
 {
     wait_until_needed(profile)
-    News.show_bundle_model("Downloading in the background, 135 MB")
     let folder = "${std.path.parent(profile.vault) ?? "."}/bundle-model"
+    let model: Option<BundleModel> = .None
     while !std.tasks.scope_cancelled() {
-        try {
-            let network = model_file(source.address, NETWORK_FILE, source.network_sha256, folder)?
-            let tokenizer = model_file(source.address, TOKENIZER_FILE, source.tokenizer_sha256, folder)?
-            let model = BundleModel.read(network, tokenizer)?
-            News.show_bundle_model("Ready, reads new mail on this computer")
-            return keep_guessing(profile.db, mut model)
-        } catch {
-            onnx.Unsupported { .. } | unigram.NotATokenizer { .. } => return News.show_bundle_model("Couldn't start; bundles go by the headers"),
-            _ => {
-                News.show_bundle_model("Couldn't download yet, tries again in an hour")
-                std.tasks.sleep(std.time.seconds(3600)) ?? ()
-            },
+        let seen = News.latest(.Changes)
+        if !(has_mail_to_guess(profile.db) ?? false) {
+            News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY)
+            continue
+        }
+        if model is .None {
+            News.show_bundle_model("Downloading in the background, 135 MB")
+            try {
+                let network = model_file(source.address, NETWORK_FILE, source.network_sha256, folder)?
+                let tokenizer = model_file(source.address, TOKENIZER_FILE, source.tokenizer_sha256, folder)?
+                model = .Some(BundleModel.read(network, tokenizer)?)
+                News.show_bundle_model("Ready, reads new mail on this computer")
+            } catch {
+                onnx.Unsupported { .. } | unigram.NotATokenizer { .. } => {
+                    News.show_bundle_model("Couldn't start; bundles go by the headers")
+                    return
+                }
+                _ => {
+                    News.show_bundle_model("Couldn't download yet, tries again in an hour")
+                    std.tasks.sleep(std.time.seconds(3600)) ?? ()
+                    continue
+                },
+            }
+        }
+        if move std.mem.take(mut model) is .Some(current) {
+            match guess_bundles(profile.db, mut current) ?? .SomeFailed {
+                .NothingToRead => {}
+                .AllRead => {
+                    News.announce()
+                    model = .Some(move current)
+                }
+                .SomeFailed => {
+                    News.announce()
+                    model = .Some(move current)
+                    std.tasks.sleep(std.time.seconds(60)) ?? ()
+                },
+            }
         }
     }
 }
@@ -163,31 +188,23 @@ fn model_file(address: str, name: str, sha256: str, folder: str) -> Vec<u8>
     contents
 }
 
-priv fn keep_guessing(db: native.Database, mut model: BundleModel) needs { native.Sqlite, std.tasks.Tasks, News } {
-    while !std.tasks.scope_cancelled() {
-        let seen = News.latest(.Changes)
-        match guess_bundles(db, mut model) ?? .SomeFailed {
-            .NothingToRead => News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY),
-            .AllRead => News.announce(),
-            .SomeFailed => {
-                News.announce()
-                std.tasks.sleep(std.time.seconds(60)) ?? ()
-            },
-        }
-    }
-}
-
 @derive(Copy)
 enum Guessed { NothingToRead, AllRead, SomeFailed }
 
 /// Reads one batch of inbox mail that the headers left out of bundles, newest first, with its subject and first lines. A
 /// message the model can't read is left for a later try.
+/// Mail the model hasn't read yet: an inbox message the headers didn't bundle, from someone the person hasn't written to.
+const TO_GUESS: str = "mailbox = 'inbox' AND bundle_guess IS NULL AND checked_by_bundle_model = 0
+    AND lower(sender_address) NOT IN (SELECT email_address FROM people_i_wrote_to)
+    AND lower(sender_address) NOT IN (SELECT email_address FROM accounts)"
+
+fn has_mail_to_guess(db: native.Database) -> bool needs { native.Sqlite } fails { native.SqlError } {
+    db.int("SELECT EXISTS (SELECT 1 FROM messages WHERE $TO_GUESS)", [])? == 1
+}
+
 fn guess_bundles(db: native.Database, mut model: BundleModel) -> Guessed needs { native.Sqlite } fails { native.SqlError } {
     let messages = db.rows("SELECT id, subject || '. ' || preview FROM messages
-         WHERE mailbox = 'inbox' AND bundle_guess IS NULL AND checked_by_bundle_model = 0
-           AND lower(sender_address) NOT IN (SELECT email_address FROM people_i_wrote_to)
-           AND lower(sender_address) NOT IN (SELECT email_address FROM accounts)
-         ORDER BY received_at DESC LIMIT ?1", [.Int(MESSAGES_READ_AT_ONCE)])?
+         WHERE $TO_GUESS ORDER BY received_at DESC LIMIT ?1", [.Int(MESSAGES_READ_AT_ONCE)])?
     if messages.is_empty() { return .NothingToRead }
     let result: Guessed = .AllRead
     for message in messages {

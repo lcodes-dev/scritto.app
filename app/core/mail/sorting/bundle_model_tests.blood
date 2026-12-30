@@ -58,25 +58,28 @@ test "once licensed, the model is downloaded and reads the mail that the headers
         let mail = new_test_mail()?
         defer mail.close()
         serve_made_up_model()?
-        let by_person = mail.save("inbox", test_email("1@example.com", ""))?
         let known = mail.save("inbox", test_email("2@example.com", "").replace("a@example.com", "friend@example.com"))?
         mail.db.run("INSERT INTO people_i_wrote_to (email_address) VALUES ('friend@example.com')", [])?
-        let model = made_up_model()?
-        let expected = model.guess(mail.db.text("SELECT subject || '. ' || preview FROM messages WHERE id = ?1", [.Text(by_person.clone())])?)?
         let profile = Profile { licence_public_key: TEST_PUBLIC_KEY.clone(), ..mail.profile() }
         // The trial ended long ago.
         save_setting(mail.db, "trial_started_at", "1")?
         scope {
             let bundling = fork { keep_bundling_with_the_model(profile, made_up_source() ?? BUNDLE_MODEL) }
             defer bundling.cancel()
-            std.tasks.sleep(std.time.millis(50))?
             assert News.bundle_model() == NO_BUNDLE_MODEL_YET && http.ClientStubCtrl.request_count() == 0
             save_setting(mail.db, "licence_code", licence_code("anna@example.com"))?
             News.announce()
+            std.tasks.sleep(std.time.millis(100))?
+            // Only a friend wrote; there is nothing to sort yet.
+            assert News.bundle_model() == NO_BUNDLE_MODEL_YET && http.ClientStubCtrl.request_count() == 0
+            let by_person = mail.save("inbox", test_email("1@example.com", ""))?
+            let model = made_up_model()?
+            let expected = model.guess(mail.db.text("SELECT subject || '. ' || preview FROM messages WHERE id = ?1", [.Text(by_person.clone())])?)?
+            News.announce()
             assert wait_until { => (mail.value("checked_by_bundle_model", by_person) ?? "") == "1" }
             assert News.bundle_model() == "Ready, reads new mail on this computer"
+            assert mail.value("coalesce(bundle_guess, '')", by_person)? == expected
         }
-        assert mail.value("coalesce(bundle_guess, '')", by_person)? == expected
         assert mail.value("checked_by_bundle_model", known)? == "0"
     }
 }
