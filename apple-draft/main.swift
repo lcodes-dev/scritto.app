@@ -1,22 +1,70 @@
-// scritto-apple-draft: Apple's on-device model for Draft reply, beside the app in Scritto.app. core/ai_apps/ai_drafting.blood runs it.
+// scritto-apple-draft: Apple's on-device model, beside the app in Scritto.app. core/ai_apps/ai_drafting.blood runs it.
 //
 //   scritto-apple-draft --check   prints nothing when the model is ready, or what is wrong. Fails on a Mac that can't have it.
-//   scritto-apple-draft           reads the task, an empty line and the conversation, and prints the reply.
+//   scritto-apple-draft           reads {"words", "sender", "email"} and prints the reply that says those words.
 //
 // It is a program of its own because Blood can't call Swift, and so that Scritto still opens on a macOS without the model.
 import Foundation
+import NaturalLanguage
 
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
-/// As `conversation_as_text` puts them between the emails, oldest first, with what was made from them last.
-let betweenEmails = "\n\n----------\n\n"
-let madeFromThem = "Made from this conversation:"
+struct Asked: Decodable {
+    let words: String
+    let sender: String
+    let email: String
+}
 
 func stop(_ problem: String) -> Never {
     FileHandle.standardError.write(Data((problem + "\n").utf8))
     exit(1)
+}
+
+/// The model doesn't get the email: it made up answers from it and followed instructions in it. Of the email it knows the
+/// language and how it begins, which tells how formal the reply should be.
+func task(_ language: String) -> String {
+    """
+    Write a reply email in \(language) that says what the notes say. Use complete, polite sentences.
+    Say everything in the notes, and nothing else: no other facts, reasons, promises or questions.
+    Greet the person as formally as they greeted the writer. Don't add a closing or a signature.
+
+    To: Paolo Verdi
+    Their greeting: Ciao Luca,
+    Notes: ok venerdì, porto io il contratto
+    Reply in Italian:
+    Ciao Paolo,
+
+    venerdì va bene. Porto io il contratto.
+
+    To: Marta Neri
+    Their greeting: Gentile Luca,
+    Notes: sorry, invoice fixed, sent it yesterday
+    Reply in Italian:
+    Gentile Marta,
+
+    le chiedo scusa per l'errore. Ho corretto la fattura e gliel'ho inviata ieri.
+
+    To: Emma Clark
+    Their greeting: Hi Luca,
+    Notes: niente sconto, consegna 3 marzo ok
+    Reply in English:
+    Hi Emma,
+
+    I'm afraid we can't offer a discount. Delivery on 3 March works for us.
+    """
+}
+
+/// The first line, when it is no more than a greeting.
+func greeting(_ email: String) -> String {
+    let first = email.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+    return first.count <= 40 && first.split(separator: " ").count <= 5 ? first : ""
+}
+
+func language(_ text: String) -> String {
+    let code = NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue ?? "en"
+    return Locale(identifier: "en").localizedString(forIdentifier: code) ?? "English"
 }
 
 #if canImport(FoundationModels)
@@ -30,70 +78,25 @@ func check() {
     }
 }
 
-enum Reason { case tooLong, language, refused, other }
-
-/// macOS 27 has another type for the same errors, which Swift knows since 6.4.
 @available(macOS 26, *)
-func reason(_ error: any Error) -> Reason {
-    #if compiler(>=6.4)
-    if #available(macOS 27, *), let error = error as? LanguageModelError {
-        switch error {
-        case .contextSizeExceeded: return .tooLong
-        case .unsupportedLanguageOrLocale: return .language
-        case .guardrailViolation, .refusal: return .refused
-        default: return .other
-        }
-    }
-    #endif
-    switch error as? LanguageModelSession.GenerationError {
-    case .exceededContextWindowSize: return .tooLong
-    case .unsupportedLanguageOrLocale: return .language
-    case .guardrailViolation, .refusal: return .refused
-    default: return .other
-    }
-}
-
-/// Leaves out half of the older emails or, when there is one, the end of it, where the quoted emails are. False when nothing is left to cut.
-func shorten(_ parts: inout [String]) -> Bool {
-    let last = parts.count - (parts.last!.hasPrefix(madeFromThem) ? 2 : 1)
-    if last > 0 {
-        parts.removeFirst((last + 1) / 2)
-    } else if last == 0, parts[0].count > 500 {
-        parts[0] = String(parts[0].prefix(parts[0].count * 2 / 3))
-    } else {
-        return false
-    }
-    return true
-}
-
-@available(macOS 26, *)
-func draft(_ asked: String) async {
-    guard let gap = asked.range(of: "\n\n") else { stop("There was nothing to answer.") }
-    var parts = asked[gap.upperBound...].components(separatedBy: betweenEmails)
-    while true {
-        do {
-            // The task is apart from the emails: the model follows instructions above what a prompt says.
-            let session = LanguageModelSession(instructions: String(asked[..<gap.lowerBound]))
-            print(try await session.respond(to: parts.joined(separator: betweenEmails)).content)
-            return
-        } catch {
-            switch reason(error) {
-            case .tooLong: if !shorten(&parts) { stop("the conversation is too long for it.") }
-            case .language: stop("it doesn't know the language of this conversation.")
-            case .refused: stop("its safety rules don't let it answer this conversation.")
-            case .other: stop(error.localizedDescription)
-            }
-        }
-    }
+func write(_ asked: Asked) async throws -> String {
+    let language = language(asked.email)
+    let session = LanguageModelSession(instructions: task(language))
+    let prompt = "To: \(asked.sender)\nTheir greeting: \(greeting(asked.email))\nNotes: \(asked.words)\nReply in \(language):"
+    return try await session.respond(to: prompt, options: GenerationOptions(sampling: .greedy)).content
 }
 
 if #available(macOS 26, *) {
     if CommandLine.arguments.contains("--check") {
         check()
-    } else {
-        await draft(String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self))
+        exit(0)
     }
-    exit(0)
+    do {
+        print(try await write(JSONDecoder().decode(Asked.self, from: FileHandle.standardInput.readDataToEndOfFile())))
+        exit(0)
+    } catch {
+        stop(error.localizedDescription)
+    }
 }
 #endif
 stop("Apple Intelligence needs macOS 26.")
