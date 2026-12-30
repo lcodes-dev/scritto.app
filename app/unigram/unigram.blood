@@ -8,7 +8,9 @@ pub struct NotATokenizer { pub why: str }
 
 /// Turns text into token ids.
 pub struct Tokenizer {
-    pieces: Map<Vec<u8>, Piece> = Map.new()
+    /// The pieces, sorted by their bytes, and all their bytes one after the other.
+    pieces: Vec<Piece> = []
+    piece_bytes: Vec<u8> = []
     longest_piece: u64 = 0
     unknown_id: i64
     unknown_score: f64 = 0.0
@@ -19,7 +21,7 @@ pub struct Tokenizer {
 }
 
 @derive(Copy)
-struct Piece { id: i64, score: f64 }
+struct Piece { start: u32, len: u32, id: i64, score: f64 }
 
 /// A piece not in the vocabulary scores this much below the least likely one.
 const UNKNOWN_PENALTY: f64 = 10.0
@@ -59,15 +61,54 @@ pub fn Tokenizer.read(file: [u8]) -> Tokenizer fails { NotATokenizer } {
 fn Tokenizer.read_vocabulary(mut t: Tokenizer, mut vocabulary: std.json.Cursor) fails { std.json.Bad } {
     let lowest = std.f64.INFINITY
     let id: i64 = 0
+    let bytes: Vec<u8> = []
+    let pieces: Vec<Piece> = []
     while vocabulary.next_elem()? is .Some(entry) {
-        let piece = std.bytes.of_str(entry.index(0)?.as_str()?)
+        let piece: [u8] = entry.index(0)?.as_str()?
         let score = entry.index(1)?.as_f64()?
         t.longest_piece = std.num.max(t.longest_piece, piece.len())
         lowest = std.f64.min(lowest, score)
-        if !t.pieces.contains(piece) { t.pieces.insert(move piece, Piece { id, score }) }
+        let start = bytes.len().to_u32()
+        bytes.push_bytes(piece)
+        pieces.push(Piece { start, len: piece.len().to_u32(), id, score })
         id += 1
     }
+    pieces.sort_by { a, b => piece_order(bytes, a, b) }
+    let kept: Vec<Piece> = []
+    for piece in pieces {
+        if kept.len() > 0 {
+            let last = kept[kept.len() - 1]
+            if std.slice.cmp(piece_at(bytes, last), piece_at(bytes, piece)) == .Equal { continue }
+        }
+        kept.push(piece)
+    }
+    t.pieces = move kept
+    t.piece_bytes = move bytes
     t.unknown_score = lowest - UNKNOWN_PENALTY
+}
+
+/// The bytes of one piece of the vocabulary.
+fn piece_at(bytes: [u8], piece: Piece) -> [u8] {
+    let start = piece.start.to_u64()
+    bytes[start..start + piece.len.to_u64()]
+}
+
+fn piece_order(bytes: [u8], a: Piece, b: Piece) -> Ordering { std.slice.cmp(piece_at(bytes, a), piece_at(bytes, b)) }
+
+/// The piece with these bytes, if the vocabulary has it.
+fn Tokenizer.find_piece(t: Tokenizer, key: [u8]) -> Option<Piece> {
+    let low: u64 = 0
+    let high = t.pieces.len()
+    while low < high {
+        let middle = (low + high) / 2
+        let piece = t.pieces[middle]
+        match std.slice.cmp(piece_at(t.piece_bytes, piece), key) {
+            .Equal => return .Some(piece),
+            .Less => low = middle + 1,
+            .Greater => high = middle,
+        }
+    }
+    .None
 }
 
 /// The ids of the text's tokens, between `<s>` and `</s>`.
@@ -124,8 +165,7 @@ fn Tokenizer.push_likeliest_split(t: Tokenizer, word: [u8], mut ids: Vec<i64>) {
             let end = start
             while end < word.len() && end - start < t.longest_piece {
                 end += character_size(word, end)
-                let place = t.pieces.index_of_slice(word[start..end]) ?? continue
-                let piece = t.pieces.values_view()[place]
+                let piece = t.find_piece(word[start..end]) ?? continue
                 if end == after_first { covers_first = true }
                 Best.offer(mut bests[end], so_far.score + piece.score, start, piece.id)
             }
