@@ -69,6 +69,24 @@ fn Desk.hear_work_item(mut d: Desk, what: screens.WorkItemMsg, item: core.WorkIt
         .Merge => d.errands.push(.Merge { todo_id, label, method: open.method.clone(), deletes_branch: open.deletes_branch })
         .Complete => d.errands.push(.Complete { todo_id, label, step_id: "", remembers_step: false })
         .CompleteWithStep => d.errands.push(.Complete { todo_id, label, step_id: open.step_id.clone(), remembers_step: open.remembers_step })
+        .OpenField(kind) => s.menu = if s.menu == .WorkItemField(kind) { .None } else { .WorkItemField(kind) }
+        .PickOption { field, id } => if open.controls is .Some(controls) {
+            let change: Option<core.WorkItemChange> = match field {
+                .Status => .Some(.SetStatus(id.clone()))
+                .Labels => {
+                    let current = controls.labels.current.clone()
+                    if current.contains(id) { current.retain { one => one != id } } else if id != "" { current.push(id.clone()) }
+                    .Some(.SetLabels(current))
+                }
+                .IssueType => .Some(.SetType(id.clone()))
+                .Assignee => .Some(.SetAssignee(id.clone()))
+                .Milestone => .Some(.SetMilestone(id.clone()))
+            }
+            if change is .Some(action) {
+                d.errands.push(.UpdateWorkItem { todo_id: todo_id.clone(), change: action })
+                if field != .Labels { s.menu = .None }
+            }
+        }
         _ => {}
     }
 }

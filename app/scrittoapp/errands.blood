@@ -13,8 +13,9 @@ enum Errand {
     ImportFromThunderbird, Export(str)
     AddCalendarAccount(core.NewCalendarAccount), AcceptICloudOffer(str), SignInToGoogleCalendar(str)
     SignInToService { service: str, connection_id: str }, AddConnection(core.NewConnection), ReconnectWithToken { connection_id: str, token: str }, SyncConnection(str)
-    ReadWorkItem(str), LoadItemPictures { item: core.WorkItem, loaded: Vec<str> }, OpenItemFile { connection_id: str, file: core.WorkItemFile }
+    ReadWorkItem(str), ReadWorkItemFields(str), LoadItemPictures { item: core.WorkItem, loaded: Vec<str> }, OpenItemFile { connection_id: str, file: core.WorkItemFile }
     Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
+    UpdateWorkItem { todo_id: str, change: core.WorkItemChange }
     Complete { todo_id: str, label: str, step_id: str, remembers_step: bool }
     LoadPictures { message_id: str, html: str }, LoadSignaturePictures(str), Unsubscribe(str), DraftReply { conversation_id: str, run: str, words: str }
     FindDraftingApps, AddToClaudeCode
@@ -30,7 +31,7 @@ enum Answer {
     CalendarAdded(str)
     ConnectionAdded(str)
     ShowSignIn { id: str, address: str, user_code: str }, SignInEnded { id: str, problem: str }
-    WorkItem(core.WorkItem), ItemPictures { todo_id: str, pictures: Vec<core.LoadedPicture> }
+    WorkItem(core.WorkItem), WorkItemFields { todo_id: str, controls: core.WorkItemControls }, ItemPictures { todo_id: str, pictures: Vec<core.LoadedPicture> }
     /// A file that is now in Downloads.
     OpenSaved(str)
     /// The item changed. `done` is for one that is finished, as "Merged kiko-shop#234".
@@ -103,7 +104,8 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
         .SignInToService => .SignInEnded { id: name_of_sign_in(errand), problem }
         .AddConnection(_) | .ReconnectWithToken => .ConnectionAdded(problem)
         .ReadWorkItem(id) => .WorkItemProblem { todo_id: id.clone(), problem }
-        .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
+        .ReadWorkItemFields(_) => .Say(problem)
+        .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } | .UpdateWorkItem { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
         .DraftReply { run, .. } => .DraftEnded { run: run.clone(), problem }
         .Export(_) | .SyncConnection(_) | .LoadPictures | .LoadSignaturePictures(_) | .LoadItemPictures | .OpenItemFile | .Unsubscribe(_) | .FindDraftingApps | .AddToClaudeCode => .Say(problem)
     })
@@ -182,6 +184,11 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
         }
         .DraftReply { conversation_id, run, words } => if words == "" { o.draft_reply(profile, conversation_id, run)? } else { o.answer(.WroteFromWords { run: run.clone(), reply: core.write_reply_from_words(profile.db, conversation_id, words, run)? }) }
         .ReadWorkItem(id) => o.answer(.WorkItem(core.read_work_item(db, id, now)?))
+        .ReadWorkItemFields(id) => o.answer(.WorkItemFields { todo_id: id.clone(), controls: core.read_work_item_controls(db, id, now)? })
+        .UpdateWorkItem { todo_id, change } => {
+            core.update_work_item(db, todo_id, change.clone(), now)?
+            o.answer(.WorkItemChanged { todo_id: todo_id.clone(), done: "" })
+        }
         .LoadItemPictures { item, loaded } => o.answer(.ItemPictures { todo_id: item.todo_id.clone(), pictures: core.load_item_pictures(db, item, loaded, now)? })
         .OpenItemFile { connection_id, file } => o.answer(.OpenSaved(core.save_item_file(db, connection_id, file, downloads_folder(), now)?))
         .Comment { todo_id, text } => {

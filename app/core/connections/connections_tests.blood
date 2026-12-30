@@ -94,6 +94,7 @@ test "a GitHub issue takes comments and closes" {
         provide { RecordedServer(recorded([("/graphql", ISSUE_GRAPHQL), ("$issue/comments", "{}"), (issue.clone(), "{}")])), http.Call.Loopback } {
             let item = read_work_item(db, todo, now)?
             assert item.title == "Payment page stays blank"
+            assert read_cached_work_item(db, todo, now)?.get()?.title == "Payment page stays blank"
             assert item.kind == "issue"
             assert item.synced_label == "Synced just now"
             assert item.can_close
@@ -234,5 +235,154 @@ test "a sign-in is renewed when it runs out, and says when it ended" {
         assert row.sync_problem == "GitHub ended the sign-in. Connect again."
         assert row.needs_reconnecting && !row.needs_sign_in
         assert read_signed_out_connections(db)?.len() == 1
+    }
+}
+
+/// A test database with a GitHub connection to the one open issue.
+fn new_github_connection() -> (native.Database, str)
+    needs { native.Sqlite, Ids, Secrets, TokenRenewals, std.sys.Fs } fails { native.SqlError, Problem, Unreachable, NotFound }
+{
+    let db = new_test_database()?
+    let todo = connect_to(db, "github")?
+    (db, todo)
+}
+
+test "GitHub issue fields can be read and changed" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
+        let (db, todo) = new_github_connection()?
+        defer db.close()
+        let now = thursday_morning()
+        let issue = "/repos/studio/kiko-shop/issues/7"
+        let issue_body = r#"{"state": "open", "labels": [{"name": "bug"}], "assignees": [{"login": "me"}], "milestone": {"number": 3}, "type": {"name": "Bug"}}"#
+        let read = recorded([
+            (issue.clone(), issue_body)
+            ("/repos/studio/kiko-shop/labels", r#"[{"name": "bug"}, {"name": "ui"}]"#)
+            ("/repos/studio/kiko-shop/assignees", r#"[{"login": "me"}, {"login": "elena"}]"#)
+            ("/repos/studio/kiko-shop/milestones", r#"[{"number": 3, "title": "v1"}]"#)
+            ("/orgs/studio/issue-types", r#"[{"name": "Bug"}, {"name": "Feature"}]"#)
+        ])
+        let controls = provide { RecordedServer(read), http.Call.Loopback } { read_work_item_controls(db, todo, now)? }
+        assert controls.status.name == "Status" && controls.status.current == ["open"]
+        assert [option.id.clone() for option in controls.status.options] == ["open", "closed"]
+        assert controls.labels.name == "Labels" && controls.labels.is_multiple && controls.labels.current == ["bug"]
+        assert [option.id.clone() for option in controls.labels.options] == ["bug", "ui"]
+        assert controls.issue_type.name == "Type" && controls.issue_type.current == ["Bug"]
+        assert controls.assignee.name == "Assignee" && controls.assignee.current == ["me"] && controls.assignee.can_clear
+        assert controls.milestone.name == "Milestone" && controls.milestone.current == ["3"] && controls.milestone.can_clear
+
+        let updates = r#"{
+            "/repos/studio/kiko-shop/issues/7": [
+                {"status": 200, "body": "{}"}, {"status": 200, "body": "{}"}, {"status": 200, "body": "{}"},
+                {"status": 200, "body": "{}"}, {"status": 200, "body": "{}"}
+            ]
+        }"#
+        provide { RecordedServer(updates), http.Call.Loopback } {
+            update_work_item(db, todo, .SetStatus("closed"), now)?
+            update_work_item(db, todo, .SetLabels(["bug", "ui"]), now)?
+            update_work_item(db, todo, .SetAssignee(""), now)?
+            update_work_item(db, todo, .SetMilestone("3"), now)?
+            update_work_item(db, todo, .SetType("Feature"), now)?
+            let requests = RequestLog.requests()
+            assert requests.contains("PATCH $issue Bearer token {\"state\":\"closed\"}")
+            assert requests.contains("PATCH $issue Bearer token {\"labels\":[\"bug\",\"ui\"]}")
+            assert requests.contains("PATCH $issue Bearer token {\"assignees\":[]}")
+            assert requests.contains("PATCH $issue Bearer token {\"milestone\":3}")
+            assert requests.contains("PATCH $issue Bearer token {\"type\":\"Feature\"}")
+        }
+    }
+}
+
+test "Linear issue fields can be read and changed" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "linear")?
+        let fields = r#"{"data": {"issue": {
+            "state": {"id": "todo", "name": "Todo"},
+            "labels": {"nodes": [{"id": "l1", "name": "Bug"}]},
+            "assignee": {"id": "u1", "name": "Me"},
+            "projectMilestone": {"id": "m1", "name": "v1"},
+            "team": {
+                "states": {"nodes": [{"id": "todo", "name": "Todo"}, {"id": "done", "name": "Done"}]},
+                "labels": {"nodes": [{"id": "l1", "name": "Bug"}, {"id": "l2", "name": "UI"}]},
+                "members": {"nodes": [{"id": "u1", "name": "Me"}, {"id": "u2", "name": "Elena"}]}
+            },
+            "project": {"projectMilestones": {"nodes": [{"id": "m1", "name": "v1"}, {"id": "m2", "name": "v2"}]}}
+        }}}"#
+        let controls = provide { RecordedServer(recorded([("/graphql", fields)])), http.Call.Loopback } { read_work_item_controls(db, todo, now)? }
+        assert controls.status.name == "Status" && controls.status.current == ["todo"]
+        assert [option.id.clone() for option in controls.status.options] == ["todo", "done"]
+        assert controls.labels.current == ["l1"] && [option.id.clone() for option in controls.labels.options] == ["l1", "l2"]
+        assert controls.assignee.current == ["u1"] && controls.assignee.can_clear
+        assert controls.milestone.current == ["m1"] && controls.milestone.can_clear
+        assert controls.issue_type.name == ""
+
+        let updates = r#"{
+            "/graphql": [
+                {"status": 200, "body": "{\"data\": {\"issueUpdate\": {\"success\": true}}}"},
+                {"status": 200, "body": "{\"data\": {\"issueUpdate\": {\"success\": true}}}"},
+                {"status": 200, "body": "{\"data\": {\"issueUpdate\": {\"success\": true}}}"},
+                {"status": 200, "body": "{\"data\": {\"issueUpdate\": {\"success\": true}}}"}
+            ]
+        }"#
+        provide { RecordedServer(updates), http.Call.Loopback } {
+            update_work_item(db, todo, .SetStatus("done"), now)?
+            update_work_item(db, todo, .SetLabels(["l1", "l2"]), now)?
+            update_work_item(db, todo, .SetAssignee(""), now)?
+            update_work_item(db, todo, .SetMilestone("m2"), now)?
+            let requests = RequestLog.requests()
+            assert requests.contains("\"stateId\":\"done\"")
+            assert requests.contains("\"labelIds\":[\"l1\",\"l2\"]")
+            assert requests.contains("\"assigneeId\":null")
+            assert requests.contains("\"projectMilestoneId\":\"m2\"")
+        }
+    }
+}
+
+test "Jira issue fields can be read and changed" {
+    provide { std.sys.Host, native.Sqlite, Ids.Live, Secrets.InMemory, TokenRenewals.Live } {
+        let now = thursday_morning()
+        let db = new_test_database()?
+        defer db.close()
+        let todo = connect_to(db, "jira")?
+        let issue = r#"{"key": "KIKO-7", "fields": {
+            "status": {"name": "In progress"}, "labels": ["bug"],
+            "assignee": {"accountId": "a1"}, "issuetype": {"id": "10"}
+        }}"#
+        let read = recorded([
+            ("/rest/api/3/issue/7", issue)
+            ("/rest/api/3/issue/7/transitions", r#"{"transitions": [{"id": "31", "name": "Done"}, {"id": "11", "name": "Back"}]}"#)
+            ("/rest/api/3/user/assignable/search", r#"[{"accountId": "a1", "displayName": "Me"}, {"accountId": "a2", "displayName": "Elena"}]"#)
+            ("/rest/api/3/label", r#"{"values": ["bug", "ui"]}"#)
+            ("/rest/api/3/issue/createmeta", r#"{"projects": [{"issuetypes": [{"id": "10", "name": "Bug"}, {"id": "11", "name": "Task"}]}]}"#)
+        ])
+        let controls = provide { RecordedServer(read), http.Call.Loopback } { read_work_item_controls(db, todo, now)? }
+        assert controls.status.name == "Status" && controls.status.current == ["In progress"]
+        assert [option.id.clone() for option in controls.status.options] == ["31", "11"]
+        assert controls.labels.current == ["bug"] && [option.id.clone() for option in controls.labels.options] == ["bug", "ui"]
+        assert controls.assignee.current == ["a1"] && controls.assignee.can_clear
+        assert controls.issue_type.name == "Type" && controls.issue_type.current == ["10"]
+        assert controls.milestone.name == ""
+
+        let updates = r#"{
+            "/rest/api/3/issue/7/transitions": [{"status": 200, "body": "{}"}],
+            "/rest/api/3/issue/7": [{"status": 200, "body": "{}"}, {"status": 200, "body": "{}"}],
+            "/rest/api/3/issue/7/assignee": [{"status": 200, "body": "{}"}]
+        }"#
+        provide { RecordedServer(updates), http.Call.Loopback } {
+            update_work_item(db, todo, .SetStatus("31"), now)?
+            update_work_item(db, todo, .SetLabels(["bug", "ui"]), now)?
+            update_work_item(db, todo, .SetType("11"), now)?
+            update_work_item(db, todo, .SetAssignee(""), now)?
+            let requests = RequestLog.requests()
+            assert requests.contains("POST /rest/api/3/issue/7/transitions")
+            assert requests.contains("{\"transition\":{\"id\":\"31\"}}")
+            assert requests.contains("PUT /rest/api/3/issue/7 Basic")
+            assert requests.contains("{\"fields\":{\"labels\":[\"bug\",\"ui\"]}}")
+            assert requests.contains("{\"fields\":{\"issuetype\":{\"id\":\"11\"}}}")
+            assert requests.contains("PUT /rest/api/3/issue/7/assignee")
+            assert requests.contains("{\"accountId\":null}")
+        }
     }
 }

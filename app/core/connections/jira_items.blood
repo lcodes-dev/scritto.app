@@ -68,3 +68,67 @@ fn complete_jira_issue(db: native.Database, api: ServiceApi, imported: ImportedT
 pub fn forget_jira_steps(db: native.Database) needs { native.Sqlite } fails { native.SqlError } {
     db.run("DELETE FROM settings WHERE name LIKE 'jira done step: %'", [])?
 }
+
+
+/// The fields of a Jira issue that can be changed, and the choices its project allows.
+fn read_jira_controls(api: ServiceApi, imported: ImportedTodo) -> WorkItemControls needs { http.Call } fails { Problem, Unreachable } {
+    let issue = api.get("/rest/api/3/issue/${imported.imported_id}?fields=status,labels,assignee,issuetype,project")?
+    let fields = json_at(issue, "fields")
+    let key = json_text(issue, "key")
+    let project_key = key.split("-")[0].clone()
+    let transitions = api.get("/rest/api/3/issue/${imported.imported_id}/transitions")?
+    let status = WorkItemField {
+        name: "Status", current: [json_text(fields, "status.name")]
+        options: [WorkItemOption { id: json_text(step, "id"), label: json_text(step, "name") } for step in json_list(transitions, "transitions") if json_text(step, "id") != ""]
+    }
+    let assignees = api.get("/rest/api/3/user/assignable/search${with_query([("issueKey", key.clone()), ("maxResults", "100")])}")?
+    let assignee_id = json_text(fields, "assignee.accountId")
+    let assignee = WorkItemField {
+        name: "Assignee", can_clear: true
+        current: if assignee_id == "" { [] } else { [assignee_id.clone()] }
+        options: [WorkItemOption {
+            id: json_text(person, "accountId")
+            label: if json_text(person, "displayName") != "" { json_text(person, "displayName") } else { json_text(person, "accountId") }
+        } for person in json_items(assignees) if json_text(person, "accountId") != ""]
+    }
+    let current_labels: Vec<str> = [label.as_str() ?? "" for label in json_list(fields, "labels") if (label.as_str() ?? "") != ""]
+    let label_options: Vec<WorkItemOption> = []
+    for label in current_labels { label_options.push(WorkItemOption { id: label.clone(), label: label.clone() }) }
+    let found = api.get("/rest/api/3/label?maxResults=100")?
+    for label in json_list(found, "values") {
+        let name = label.as_str() ?? ""
+        if name != "" && !std.slice.any(label_options, { choice => choice.id == name }) { label_options.push(WorkItemOption { id: name.clone(), label: name.clone() }) }
+    }
+    let labels = WorkItemField { name: "Labels", is_multiple: true, current: current_labels, options: label_options }
+    let meta = api.get("/rest/api/3/issue/createmeta${with_query([("projectKeys", project_key), ("expand", "projects.issuetypes")])}")?
+    let types = [WorkItemOption { id: json_text(kind, "id"), label: json_text(kind, "name") } for kind in json_list(meta, "projects.0.issuetypes") if json_text(kind, "id") != ""]
+    let current_type = json_text(fields, "issuetype.id")
+    let issue_type = if types.len() == 0 { WorkItemField {} } else {
+        WorkItemField { name: "Type", current: if current_type == "" { [] } else { [current_type.clone()] }, options: types }
+    }
+    WorkItemControls { status, labels, issue_type, assignee, milestone: WorkItemField {} }
+}
+
+/// Sends one change of a Jira issue.
+fn update_jira_item(api: ServiceApi, imported: ImportedTodo, move change: WorkItemChange) needs { http.Call } fails { Problem, Unreachable } {
+    let issue_path = "/rest/api/3/issue/${imported.imported_id}"
+    match move change {
+        .SetStatus(id) => {
+            let body = json_fields([("transition", json_fields([("id", .Str { value: id })]))])
+            let _ = api.send(.Post, "$issue_path/transitions", body)?
+        }
+        .SetLabels(ids) => {
+            let body = json_fields([("fields", json_fields([("labels", json_of_texts(ids))]))])
+            let _ = api.send(.Put, issue_path, body)?
+        }
+        .SetType(id) => {
+            let body = json_fields([("fields", json_fields([("issuetype", json_object([("id", id)]))]))])
+            let _ = api.send(.Put, issue_path, body)?
+        }
+        .SetAssignee(id) => {
+            let body = json_fields([("accountId", if id == "" { .Null } else { .Str { value: id } })])
+            let _ = api.send(.Put, "$issue_path/assignee", body)?
+        }
+        .SetMilestone(_) => fail Problem { text: "Jira issues have no milestone." }
+    }
+}

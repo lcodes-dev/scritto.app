@@ -57,3 +57,74 @@ fn complete_linear_issue(api: ServiceApi, imported: ImportedTodo) needs { http.C
 }
 
 priv fn position_of(state: std.json.Value) -> f64 { json_at(state, "position").as_f64() ?? 0.0 }
+
+
+/// The fields of a Linear issue that can be changed, and the choices its team and project allow.
+fn read_linear_controls(api: ServiceApi, imported: ImportedTodo) -> WorkItemControls needs { http.Call } fails { Problem, Unreachable } {
+    let answer = api.query(r#"query($id: String!) { issue(id: $id) {
+        state { id name }
+        labels { nodes { id name } }
+        assignee { id name }
+        projectMilestone { id name }
+        team {
+            states { nodes { id name position } }
+            labels { nodes { id name } }
+            members { nodes { id name } }
+        }
+        project { projectMilestones { nodes { id name } } }
+    } }"#, [("id", imported.imported_id.clone())])?
+    let issue = json_at(answer, "data.issue")
+    let status = WorkItemField {
+        name: "Status", current: [json_text(issue, "state.id")]
+        options: [WorkItemOption { id: json_text(one, "id"), label: json_text(one, "name") } for one in json_list(issue, "team.states.nodes") if json_text(one, "id") != ""]
+    }
+    let options: Vec<WorkItemOption> = [
+        WorkItemOption { id: json_text(one, "id"), label: json_text(one, "name") }
+        for one in json_list(issue, "team.labels.nodes") if json_text(one, "id") != ""
+    ]
+    for one in json_list(issue, "labels.nodes") {
+        let id = json_text(one, "id")
+        if id != "" && !std.slice.any(options, { choice => choice.id == id }) { options.push(WorkItemOption { id: id.clone(), label: json_text(one, "name") }) }
+    }
+    let labels = WorkItemField {
+        name: "Labels", is_multiple: true
+        current: [json_text(one, "id") for one in json_list(issue, "labels.nodes") if json_text(one, "id") != ""]
+        options
+    }
+    let assignee_id = json_text(issue, "assignee.id")
+    let assignee = WorkItemField {
+        name: "Assignee", can_clear: true
+        current: if assignee_id == "" { [] } else { [assignee_id.clone()] }
+        options: [WorkItemOption { id: json_text(one, "id"), label: json_text(one, "name") } for one in json_list(issue, "team.members.nodes") if json_text(one, "id") != ""]
+    }
+    let milestone_id = json_text(issue, "projectMilestone.id")
+    let milestone = WorkItemField {
+        name: "Milestone", can_clear: true
+        current: if milestone_id == "" { [] } else { [milestone_id.clone()] }
+        options: [WorkItemOption { id: json_text(one, "id"), label: json_text(one, "name") } for one in json_list(issue, "project.projectMilestones.nodes") if json_text(one, "id") != ""]
+    }
+    WorkItemControls { status, labels, issue_type: WorkItemField {}, assignee, milestone }
+}
+
+/// Sends one change of a Linear issue.
+fn update_linear_item(api: ServiceApi, imported: ImportedTodo, move change: WorkItemChange) needs { http.Call } fails { Problem, Unreachable } {
+    let id = imported.imported_id
+    match move change {
+        .SetStatus(state_id) => {
+            let _ = api.query("mutation($$id: String!, $$stateId: String!) { issueUpdate(id: $$id, input: { stateId: $$stateId }) { success } }", [("id", id.clone()), ("stateId", state_id)])?
+        }
+        .SetLabels(ids) => {
+            let _ = api.query_values("mutation($$id: String!, $$labelIds: [String!]!) { issueUpdate(id: $$id, input: { labelIds: $$labelIds }) { success } }",
+                [("id", .Str { value: id.clone() }), ("labelIds", json_of_texts(ids))])?
+        }
+        .SetAssignee(assignee_id) => {
+            let _ = api.query_values("mutation($$id: String!, $$assigneeId: String) { issueUpdate(id: $$id, input: { assigneeId: $$assigneeId }) { success } }",
+                [("id", .Str { value: id.clone() }), ("assigneeId", if assignee_id == "" { .Null } else { .Str { value: assignee_id } })])?
+        }
+        .SetMilestone(milestone_id) => {
+            let _ = api.query_values("mutation($$id: String!, $$projectMilestoneId: String) { issueUpdate(id: $$id, input: { projectMilestoneId: $$projectMilestoneId }) { success } }",
+                [("id", .Str { value: id.clone() }), ("projectMilestoneId", if milestone_id == "" { .Null } else { .Str { value: milestone_id } })])?
+        }
+        .SetType(_) => fail Problem { text: "Linear issues have no type." }
+    }
+}

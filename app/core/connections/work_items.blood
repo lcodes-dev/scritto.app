@@ -107,6 +107,37 @@ pub struct JiraStep {
     pub name: str
 }
 
+/// One choice in a field of an item that can be changed.
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct WorkItemOption { pub id: str, pub label: str, pub tone: str = "" }
+
+/// A field of an item that can be changed, with its current choices and the choices the service allows.
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct WorkItemField {
+    /// "Status", "Labels", "Type", "Assignee" or "Milestone"; "" when the service doesn't let Scritto change it.
+    pub name: str = ""
+    pub is_multiple: bool = false
+    pub current: Vec<str> = []
+    pub options: Vec<WorkItemOption> = []
+    pub can_clear: bool = false
+}
+
+/// The fields of an item that can be changed on its service.
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct WorkItemControls {
+    pub status: WorkItemField = WorkItemField {}
+    pub labels: WorkItemField = WorkItemField {}
+    pub issue_type: WorkItemField = WorkItemField {}
+    pub assignee: WorkItemField = WorkItemField {}
+    pub milestone: WorkItemField = WorkItemField {}
+}
+
+/// What the person changed in an item, to be sent to its service.
+pub enum WorkItemChange { SetStatus(str), SetLabels(Vec<str>), SetType(str), SetAssignee(str), SetMilestone(str) }
+
 /// Where an imported to-do came from.
 struct ImportedTodo {
     todo_id: str
@@ -213,6 +244,35 @@ fn fetch_work_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { 
         "linear" => fetch_linear_item(api, imported)?
         "jira" => fetch_jira_item(api, imported)?
         service => fail Problem { text: "$service items open in $service." }
+    }
+}
+
+/// The fields of an item that can be changed, and the choices its service allows.
+pub fn read_work_item_controls(db: native.Database, todo_id: str, now: Now) -> WorkItemControls
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
+{
+    let imported = read_imported_todo(db, todo_id)?
+    if imported.connection.is_demo() { return WorkItemControls {} }
+    let api = connection_api(db, imported.connection, now)?
+    match api.service {
+        "github" => read_github_controls(api, imported)?
+        "linear" => read_linear_controls(api, imported)?
+        "jira" => read_jira_controls(api, imported)?
+        _ => WorkItemControls {}
+    }
+}
+
+/// Sends one change of an item to its service.
+pub fn update_work_item(db: native.Database, todo_id: str, move change: WorkItemChange, now: Now)
+    needs { native.Sqlite, ConnectionCalls } fails { native.SqlError, Problem, Unreachable }
+{
+    let imported = read_imported_todo(db, todo_id)?
+    let api = writing_api(db, imported.connection, now)?
+    match api.service {
+        "github" => update_github_item(api, imported, move change)?
+        "linear" => update_linear_item(api, imported, move change)?
+        "jira" => update_jira_item(api, imported, move change)?
+        service => fail Problem { text: "$service items are changed in $service." }
     }
 }
 

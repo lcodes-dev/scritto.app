@@ -223,3 +223,60 @@ fn merge_github_pull_request(api: ServiceApi, at: GithubItem, method: str, delet
         let _ = api.send(.Delete, path, .Null) ?? .Null
     }
 }
+
+
+/// The fields of a GitHub issue or pull request that can be changed, and the choices its repository allows.
+fn read_github_controls(api: ServiceApi, imported: ImportedTodo) -> WorkItemControls needs { http.Call } fails { Problem, Unreachable } {
+    let at = GithubItem.at(imported.address)?
+    let issue = api.get(at.issue_path())?
+    let labels = api.get("/repos/${at.repository}/labels?per_page=100")?
+    let assignees = api.get("/repos/${at.repository}/assignees?per_page=100")?
+    let milestones = api.get("/repos/${at.repository}/milestones?state=open&per_page=100")?
+    let is_pull_request = !json_at(issue, "pull_request").is_null()
+    let owner = (at.repository.split_once("/") ?? fail not_on_github()).before
+    let types: Vec<WorkItemOption> = if is_pull_request { [] } else { try {
+        let found = api.get("/orgs/${owner}/issue-types?per_page=100")?
+        let list = if found.is_array() { json_items(found) } else { json_list(found, "issue_types") }
+        [WorkItemOption { id: json_text(kind, "name"), label: json_text(kind, "name") } for kind in list if json_text(kind, "name") != ""]
+    } catch {
+        Problem { .. } | Unreachable { .. } => []
+    } }
+    let current_type = json_text(issue, "type.name")
+    let status = WorkItemField {
+        name: "Status", current: [json_text(issue, "state")]
+        options: [WorkItemOption { id: "open", label: "Open" }, WorkItemOption { id: "closed", label: "Closed" }]
+    }
+    let label_field = WorkItemField {
+        name: "Labels", is_multiple: true
+        current: [json_text(tag, "name") for tag in json_list(issue, "labels")]
+        options: [WorkItemOption { id: json_text(tag, "name"), label: json_text(tag, "name") } for tag in json_items(labels) if json_text(tag, "name") != ""]
+    }
+    let type_field = if types.len() == 0 { WorkItemField {} } else {
+        WorkItemField { name: "Type", current: if current_type == "" { [] } else { [current_type.clone()] }, options: types }
+    }
+    let assignee_field = WorkItemField {
+        name: "Assignee", can_clear: true
+        current: [json_text(person, "login") for person in json_list(issue, "assignees") if json_text(person, "login") != ""]
+        options: [WorkItemOption { id: json_text(person, "login"), label: json_text(person, "login") } for person in json_items(assignees) if json_text(person, "login") != ""]
+    }
+    let milestone_number = json_text(issue, "milestone.number")
+    let milestone_field = WorkItemField {
+        name: "Milestone", can_clear: true
+        current: if milestone_number == "" { [] } else { [milestone_number.clone()] }
+        options: [WorkItemOption { id: json_text(one, "number"), label: json_text(one, "title") } for one in json_items(milestones) if json_text(one, "number") != ""]
+    }
+    WorkItemControls { status, labels: label_field, issue_type: type_field, assignee: assignee_field, milestone: milestone_field }
+}
+
+/// Sends one change of a GitHub issue or pull request.
+fn update_github_item(api: ServiceApi, imported: ImportedTodo, move change: WorkItemChange) needs { http.Call } fails { Problem, Unreachable } {
+    let at = GithubItem.at(imported.address)?
+    let body = match move change {
+        .SetStatus(id) => json_object([("state", id)])
+        .SetLabels(ids) => json_fields([("labels", json_of_texts(ids))])
+        .SetType(id) => json_object([("type", id)])
+        .SetAssignee(id) => json_fields([("assignees", if id == "" { json_of_list([]) } else { json_of_texts([id]) })])
+        .SetMilestone(id) => json_fields([("milestone", if id == "" { .Null } else { std.json.Value.from_i64(std.num.parse_i64(id) ?? 0) })])
+    }
+    let _ = api.send(.Patch, at.issue_path(), body)?
+}

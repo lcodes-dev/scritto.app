@@ -67,13 +67,18 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
             if s.work_item is .Some(open) && open.item.connection_id == id { d.errands.push(.ReadWorkItem(open.item.todo_id.clone())) }
         }
         .WorkItem(item) => if shows_work_item(s, item.todo_id) {
+            let can_act = !item.needs_sign_in && !item.is_saved_copy
             s.show_work_item(item)
             d.ask_for_item_pictures(item, s)
+            if can_act { d.errands.push(.ReadWorkItemFields(item.todo_id.clone())) }
         }
+        .WorkItemFields { todo_id, controls } => if shows_work_item(s, todo_id) { s.show_work_item_controls(todo_id, controls) }
         .ItemPictures { todo_id, pictures } => s.show_item_pictures(todo_id, pictures)
         .OpenSaved(file) => d.open_saved(file, mut s)?
         .WorkItemChanged { todo_id, done } => if shows_work_item(s, todo_id) {
-            if done == "" { d.errands.push(.ReadWorkItem(todo_id.clone())) } else {
+            if done == "" {
+                d.errands.push(.ReadWorkItem(todo_id.clone()))
+            } else {
                 s.close_open_item()
                 d.tell(mut s, done)
             }

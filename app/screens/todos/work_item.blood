@@ -16,11 +16,17 @@ pub struct WorkItemPage {
     pub step_choice: Option<core.JiraStepChoice> = .None
     pub step_id: str = ""
     pub remembers_step: bool = true
+    /// The fields that can be changed on the service, once read.
+    pub controls: Option<core.WorkItemControls> = .None
 }
+
+@derive(Copy, Eq)
+pub enum WorkItemFieldKind { Status, Labels, IssueType, Assignee, Milestone }
 
 pub enum WorkItemMsg {
     Close, OnText { ix: u64, pointer: emailview.Pointer }, InComment(richtextview.Act), TryAgain, SignIn, SendComment, CloseItem, Complete, CompleteWithStep, Merge
     PickMethod(str), ToggleDeleteBranch, PickStep(str), ToggleRememberStep, OpenFile(core.WorkItemFile)
+    OpenField(WorkItemFieldKind), PickOption { field: WorkItemFieldKind, id: str }
 }
 
 /// How wide the item is, with the room beside it.
@@ -106,7 +112,12 @@ fn work_item_page(mut v: ui.View<Msg>, s: State, open: WorkItemPage) {
                         }
                         big_title(mut v, "title", c, item.title, 28.0, width - 2.0 * WORK_ITEM_SIDE)
                     }
-                    fact_chips(mut v, s.look, item.facts, width - 2.0 * WORK_ITEM_SIDE)
+                    let can_act = !item.needs_sign_in && !item.is_saved_copy
+                    if can_act && open.controls is .Some(controls) {
+                        field_controls(mut v, s, open, controls, width - 2.0 * WORK_ITEM_SIDE)
+                    }
+                    let facts = if can_act && open.controls is .Some(controls) { shown_facts(item.facts, controls) } else { item.facts.clone() }
+                    fact_chips(mut v, s.look, facts, width - 2.0 * WORK_ITEM_SIDE)
                     if item.problem != "" { paragraph(mut v, "problem", item.problem, Ink { size: 13.0, color: c.muted_foreground }) }
                     v.col("entries", ui.Box { gap: 12.0, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 0.0 } }) { mut v => for i in 0..item.entries.len() { work_item_entry(mut v, s, open, i) } }
                     if item.entries.len() <= 1 {
@@ -169,6 +180,72 @@ fn saved_copy_bar(mut v: ui.View<Msg>, look: Look, item: core.WorkItem) {
         words_filling(mut v, "text", "Can't reach ${item.service_name} · showing what was saved at ${item.saved_at_label}", Ink { size: 13.0, color: c.warn })
         button(mut v, look, "again", "Try again", ButtonParts { look: .Quiet }, .InWorkItem(.TryAgain))
     }
+}
+
+/// The current value of a field, as its chip shows it.
+fn field_value(field: core.WorkItemField) -> str {
+    if field.current.is_empty() {
+        return match field.name { "Assignee" => "Unassigned", "Milestone" => "No milestone", _ => "None" }
+    }
+    let labels: Vec<str> = []
+    for id in field.current {
+        let label = field.options.find({ option => option.id == id })
+        labels.push(if label is .Some(option) { option.label.clone() } else { id.clone() })
+    }
+    std.text.join(labels, ", ")
+}
+
+/// The fields that can be changed, each a button that opens its choices.
+fn field_controls(mut v: ui.View<Msg>, s: State, open: WorkItemPage, controls: core.WorkItemControls, room: f32) {
+    let fields: Vec<(WorkItemFieldKind, core.WorkItemField)> = []
+    for (kind, field) in [
+        (WorkItemFieldKind.Status, controls.status.clone()), (WorkItemFieldKind.Labels, controls.labels.clone())
+        (WorkItemFieldKind.IssueType, controls.issue_type.clone()), (WorkItemFieldKind.Assignee, controls.assignee.clone())
+        (WorkItemFieldKind.Milestone, controls.milestone.clone())
+    ] { if field.name != "" { fields.push((kind, field.clone())) } }
+    if fields.is_empty() { return }
+    let widths: Vec<f32> = []
+    for (_, field) in fields { widths.push(22.0 + v.measure_text("${field.name}: ${field_value(field)}", ui.Font.sized(13.0, MEDIUM))) }
+    wrapped(mut v, "fields", widths, room, 6.0) { mut v, i =>
+        let (kind, field) = fields[i]
+        field_chip(mut v, s, open, kind, field)
+    }
+}
+
+fn field_chip(mut v: ui.View<Msg>, s: State, open: WorkItemPage, kind: WorkItemFieldKind, field: core.WorkItemField) {
+    let look = s.look
+    let is_open = s.menu == .WorkItemField(kind)
+    v.row("field ${field.name}", ui.Box { w: .Hug }) { mut v =>
+        button(mut v, look, "field button", "${field.name}: ${field_value(field)}", ButtonParts { look: .Bordered, is_open }, .InWorkItem(.OpenField(kind)))
+        if is_open { field_menu(mut v, look, kind, field) }
+    }
+}
+
+/// The choices of one field of the open item.
+fn field_menu(mut v: ui.View<Msg>, look: Look, kind: WorkItemFieldKind, field: core.WorkItemField) {
+    menu(mut v, look, "menu", MenuPlace { width: 280.0, down: 32.0 }) { mut v =>
+        menu_title(mut v, look, field.name)
+        for option in field.options {
+            menu_row(mut v, look, option.label, "", .InWorkItem(.PickOption { field: kind, id: option.id.clone() }), option.tone, .Some(field.current.contains(option.id)))
+        }
+        if field.can_clear {
+            menu_divider(mut v, look, "divider")
+            menu_row(mut v, look, if kind == .Assignee { "Unassigned" } else { "No milestone" }, "", .InWorkItem(.PickOption { field: kind, id: "" }), "", .Some(field.current.is_empty()))
+        }
+    }
+}
+
+/// The facts that the editable fields don't already show.
+fn shown_facts(facts: [core.WorkItemFact], controls: core.WorkItemControls) -> Vec<core.WorkItemFact> {
+    let out: Vec<core.WorkItemFact> = []
+    for fact in facts {
+        let covered = controls.status.name != "" && fact.icon == "dot"
+            || controls.labels.name != "" && fact.icon == "tag"
+            || controls.issue_type.name != "" && fact.icon == "todo"
+            || controls.assignee.name != "" && fact.icon == "person"
+        if !covered { out.push(fact.clone()) }
+    }
+    out
 }
 
 /// What is known about the item, each on its own chip.

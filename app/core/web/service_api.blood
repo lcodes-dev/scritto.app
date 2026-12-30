@@ -60,9 +60,22 @@ fn ServiceApi.get_all_pages(api: ServiceApi, path: str) -> Vec<std.json.Value> n
 /// Linear's API. GraphQL says what went wrong in the answer; without this check every imported issue would look
 /// closed and be ticked off.
 fn ServiceApi.query(api: ServiceApi, query: str, variables: [(str, str)]) -> std.json.Value needs { http.Call } fails { Problem, Unreachable } {
+    api.graphql(query, if variables.len() == 0 { .Null } else { json_object(variables) })?
+}
+
+/// Linear's API with variables of other kinds, such as lists and null.
+fn ServiceApi.query_values(api: ServiceApi, query: str, variables: [(str, std.json.Value)]) -> std.json.Value
+    needs { http.Call } fails { Problem, Unreachable }
+{
+    api.graphql(query, if variables.len() == 0 { .Null } else { json_fields(variables) })?
+}
+
+priv fn ServiceApi.graphql(api: ServiceApi, query: str, variables: std.json.Value) -> std.json.Value
+    needs { http.Call } fails { Problem, Unreachable }
+{
     let body = std.json.object()
     body.push("query", .Str { value: query.clone() })
-    if variables.len() > 0 { body.push("variables", json_object(variables)) }
+    if !variables.is_null() { body.push("variables", variables) }
     let answer = api.send(.Post, "/graphql", body.finish())?
     if json_at(answer, "errors.0.message").as_str() is .Some(message) { fail Problem { text: "Linear refused the request: $message" } }
     answer

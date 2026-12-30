@@ -148,10 +148,11 @@ pub fn State.show_work_item(mut s: State, item: core.WorkItem) {
     if move std.mem.take(mut s.work_item) is .Some(before) {
         if before.item.todo_id == item.todo_id {
             let is_same = [entry.body.clone() for entry in before.item.entries] == [entry.body.clone() for entry in item.entries]
-            let WorkItemPage { comment, texts, pictures, .. } = move before
+            let WorkItemPage { comment, texts, pictures, controls, .. } = move before
             page.pictures = move pictures
             page.comment = move comment
             page.comment.placeholder = comment_hint(item)
+            page.controls = move controls
             if is_same { page.texts = move texts } else { s.closed_emails.append_move(move texts.list) }
         } else {
             let WorkItemPage { texts, .. } = move before
@@ -159,6 +160,13 @@ pub fn State.show_work_item(mut s: State, item: core.WorkItem) {
         }
     }
     s.work_item = .Some(move page)
+}
+
+/// Puts the fields that can be changed in the open item.
+pub fn State.show_work_item_controls(mut s: State, todo_id: str, controls: core.WorkItemControls) {
+    change_open(mut s.work_item) { mut open =>
+        if open.item.todo_id == todo_id { open.controls = .Some(controls.clone()) }
+    }
 }
 
 /// Puts pictures that were fetched in the open item's texts.
