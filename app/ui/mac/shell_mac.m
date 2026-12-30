@@ -156,6 +156,7 @@ typedef struct MacShell {
     GlassKnobs         glass;
     UiMetal         *metal;
     bool               metal_trace;
+    atomic_bool        occluded;
     // CADisplayLink instance on macOS 14.0+ (typed as id for pre-14 deployment-target safety).
     id                 display_link;
     bool               link_running;
@@ -758,11 +759,13 @@ static void sync_metal_view_layer(const MacShell *s, NSView *view) {
     if (!s || s->headless || !view) return;
     CALayer *ml = view.layer;
     if ([ml isKindOfClass:[CAMetalLayer class]]) {
-        NSSize bsz = view.bounds.size;
-        CGFloat pw = round(bsz.width * (CGFloat)s->scale);
-        CGFloat ph = round(bsz.height * (CGFloat)s->scale);
-        if (pw >= 1.0 && ph >= 1.0) {
-            ((CAMetalLayer *)ml).drawableSize = CGSizeMake(pw, ph);
+        if (!atomic_load_explicit(&s->occluded, memory_order_acquire)) {
+            NSSize bsz = view.bounds.size;
+            CGFloat pw = round(bsz.width * (CGFloat)s->scale);
+            CGFloat ph = round(bsz.height * (CGFloat)s->scale);
+            if (pw >= 1.0 && ph >= 1.0) {
+                ((CAMetalLayer *)ml).drawableSize = CGSizeMake(pw, ph);
+            }
         }
         ml.contentsScale = (CGFloat)s->scale;
     }
@@ -973,6 +976,7 @@ static void on_shader_ready(void *ctx) {
 
 static void set_display_link_active(MacShell *s, bool active) {
     if (!s || s->headless || !s->display_link) return;
+    if (atomic_load_explicit(&s->occluded, memory_order_acquire)) active = false;
     if (@available(macOS 14.0, *)) {
         CADisplayLink *dl = (CADisplayLink *)s->display_link;
         if (active && !s->link_running) {
@@ -2287,6 +2291,35 @@ static void notify_fullscreen_transition_failed(uint64_t handle, NSWindow *windo
     if (should_wake) post_wakeup_event();
 }
 
+static void shell_sync_occlusion(uint64_t handle, NSWindow *target) {
+    if (!target) return;
+    bool wake = false;
+    {
+        BORROW_SHELL(s, handle);
+        if (!s || s->headless || !s->window || s->window != target) return;
+        bool occluded = target.isMiniaturized || (target.occlusionState & NSWindowOcclusionStateVisible) == 0;
+        if (atomic_load_explicit(&s->occluded, memory_order_acquire) == occluded) return;
+        atomic_store_explicit(&s->occluded, occluded, memory_order_release);
+        if (s->metal) ui_metal_set_occluded(s->metal, occluded);
+        if (occluded) {
+            set_display_link_active(s, false);
+        } else {
+            s->sync_next_present = true;
+            pthread_mutex_lock(&s->mu);
+            if (!ui_shell_core_is_closing(&s->core)) {
+                if (!ui_shell_core_is_visible(&s->core)) {
+                    s->repaint_pending = true;
+                } else {
+                    wake = shell_queue_repaint_locked(s);
+                    if (!wake && s->ev_w_16 > 0 && s->ev_h_16 > 0) s->repaint_pending = true;
+                }
+            }
+            pthread_mutex_unlock(&s->mu);
+        }
+    }
+    if (wake) post_wakeup_event();
+}
+
 // Per-window delegate routing focus, close, failed full-screen transitions, and display-link
 // ticks strictly to its own shell.
 @interface UiWinDelegate : NSObject <NSWindowDelegate>
@@ -2343,6 +2376,15 @@ static void notify_fullscreen_transition_failed(uint64_t handle, NSWindow *windo
     notify_fullscreen_transition_failed(
         self.shellHandle, window, @UI_MAC_WINDOW_DID_FAIL_TO_EXIT_FULLSCREEN_NOTIFICATION
     );
+}
+- (void)windowDidChangeOcclusionState:(NSNotification *)n {
+    shell_sync_occlusion(self.shellHandle, n ? (NSWindow *)n.object : nil);
+}
+- (void)windowDidMiniaturize:(NSNotification *)n {
+    shell_sync_occlusion(self.shellHandle, n ? (NSWindow *)n.object : nil);
+}
+- (void)windowDidDeminiaturize:(NSNotification *)n {
+    shell_sync_occlusion(self.shellHandle, n ? (NSWindow *)n.object : nil);
 }
 - (void)windowDidResignKey:(NSNotification *)n {
     (void)n;
@@ -3051,6 +3093,7 @@ uint64_t blood_ui_open(uint64_t w, uint64_t h, const uint8_t *title, uint64_t ti
         }
 
         s->metal_trace = ui_metal_trace_enabled(s->metal);
+        if (atomic_load_explicit(&s->occluded, memory_order_acquire)) ui_metal_set_occluded(s->metal, true);
         s->a11y = ui_mac_a11y_create((__bridge void *)mv, on_a11y_action, s);
         ui_metal_set_icon_ready_cb(s->metal, on_icon_ready, s);
         ui_metal_set_shader_ready_cb(s->metal, on_shader_ready, s);

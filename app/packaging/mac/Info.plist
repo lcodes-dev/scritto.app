@@ -19,6 +19,11 @@
 		</dict>
 	</array>
 	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocLargeCache</key>
+		<string>0</string>
+	</dict>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSHumanReadableCopyright</key><string>© 2026 Lorenzo Cattaneo</string>

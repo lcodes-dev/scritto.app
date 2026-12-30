@@ -803,13 +803,28 @@ int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len) {
     @autoreleasepool {
         NSImage *icon = [[NSImage alloc] initWithData:[NSData dataWithBytes:svg length:(NSUInteger)svg_len]];
         if (icon == nil) return BLOOD_DESKTOP_ERR_FAILED;
-        /* The drawing has no margin, which the Dock expects around an icon: 100 of 1024 on each side. */
-        NSImage *framed = [NSImage imageWithSize:NSMakeSize(1024, 1024) flipped:NO drawingHandler:^BOOL(NSRect rect) {
-            (void)rect;
-            [icon drawInRect:NSMakeRect(100, 100, 824, 824)];
-            return YES;
-        }];
-        dispatch_async(dispatch_get_main_queue(), ^{ NSApp.applicationIconImage = framed; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            @autoreleasepool {
+                /* One 512 px bitmap: a drawingHandler at 1024 pt lets AppKit cache several 2048 px
+                   Retina CGImages. The drawing has no margin, which the Dock expects around an
+                   icon: 100 of 1024 on each side. */
+                NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                    pixelsWide:512 pixelsHigh:512 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+                    colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+                if (rep == nil) return;
+                rep.size = NSMakeSize(512, 512);
+                NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+                if (context == nil) return;
+                [NSGraphicsContext saveGraphicsState];
+                [NSGraphicsContext setCurrentContext:context];
+                context.imageInterpolation = NSImageInterpolationHigh;
+                [icon drawInRect:NSMakeRect(50, 50, 412, 412) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:NO hints:nil];
+                [NSGraphicsContext restoreGraphicsState];
+                NSImage *framed = [[NSImage alloc] initWithSize:NSMakeSize(512, 512)];
+                [framed addRepresentation:rep];
+                NSApp.applicationIconImage = framed;
+            }
+        });
         return BLOOD_DESKTOP_OK;
     }
 }

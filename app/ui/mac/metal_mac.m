@@ -538,6 +538,7 @@ struct UiMetal {
     uint32_t                   height_pt;
     float                      scale;
     bool                       headless;
+    atomic_bool                occluded;
     atomic_bool                offscreen_fresh;
     bool                       capturing_offscreen;
     UiLastFrame                last_frame;
@@ -6169,8 +6170,9 @@ UiMetal *ui_metal_create(void *ca_metal_layer_or_null, uint32_t width_pt, uint32
         if (srgb) { m->layer.colorspace = srgb; CGColorSpaceRelease(srgb); }
         m->layer.contentsScale = m->scale;
         m->layer.drawableSize = CGSizeMake(width_pt * m->scale, height_pt * m->scale);
-        // Keep 3 on the main layer to match RING_COUNT for stall-free 120 Hz ProMotion triple buffering.
-        m->layer.maximumDrawableCount = 3;
+        // Two drawables save one full-window IOSurface on Retina displays; RING_COUNT still allows
+        // three frames in flight.
+        m->layer.maximumDrawableCount = 2;
     } else {
         // A windowed renderer without a drawable layer can never present a frame.
         fprintf(stderr, "ui metal: windowed renderer without a CAMetalLayer\n");
@@ -6204,14 +6206,35 @@ void ui_metal_resize(UiMetal *m, uint32_t width_pt, uint32_t height_pt, float sc
     m->blur_h = 0u;
     m->blur_idle_frames = 0u;
     if (!m->headless) {
+        CGSize size = atomic_load_explicit(&m->occluded, memory_order_acquire)
+            ? CGSizeMake(1.0, 1.0) : CGSizeMake(width_pt * m->scale, height_pt * m->scale);
         if (m->layer) {
             m->layer.contentsScale = m->scale;
-            m->layer.drawableSize = CGSizeMake(width_pt * m->scale, height_pt * m->scale);
+            m->layer.drawableSize = size;
         }
         if (m->overlay_layer) {
             m->overlay_layer.contentsScale = m->scale;
-            m->overlay_layer.drawableSize = CGSizeMake(width_pt * m->scale, height_pt * m->scale);
+            m->overlay_layer.drawableSize = size;
         }
+    }
+}
+
+// Shrinks a hidden window's layers to 1x1 so CoreAnimation frees their full-window IOSurfaces.
+void ui_metal_set_occluded(UiMetal *m, bool occluded) {
+    if (!m || m->headless) return;
+    if (atomic_load_explicit(&m->occluded, memory_order_acquire) == occluded) return;
+    atomic_store_explicit(&m->occluded, occluded, memory_order_release);
+    CGSize size = occluded
+        ? CGSizeMake(1.0, 1.0)
+        : CGSizeMake(m->width_pt * m->scale, m->height_pt * m->scale);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (m->layer) m->layer.drawableSize = size;
+    if (m->overlay_layer) m->overlay_layer.drawableSize = size;
+    [CATransaction commit];
+    if (!occluded) {
+        m->last_frame.valid = false;
+        atomic_store(&m->offscreen_fresh, false);
     }
 }
 
@@ -6886,6 +6909,8 @@ uint64_t ui_metal_render_frame(
     if (!m) return 0;
     // Without a queue and its permits every frame would wait forever for a signal nothing sends.
     if (!m->queue || !m->inflight) return 0;
+    // Hidden windows have 1x1 layers: skip acquiring or presenting drawables until shown again.
+    if (atomic_load_explicit(&m->occluded, memory_order_acquire) && !offscreen_only) return 0;
     @autoreleasepool {
         bool use_offscreen = m->headless || offscreen_only;
         m->frame_offscreen = use_offscreen;
