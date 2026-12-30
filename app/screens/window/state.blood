@@ -127,6 +127,8 @@ pub struct State {
     pub is_replying: bool = false
     /// One for each conversation at most.
     pub drafting: Vec<DraftingReply> = []
+    /// What can't draft replies as it isn't installed, "Claude Code" or "Codex". Looked up when the menu opens.
+    pub missing_drafting_apps: Vec<str> = []
     pub asks: Vec<Ask> = []
     /// What is written in the things that are open, against what was saved of it.
     pub edits: Edits = Edits {}

@@ -41,28 +41,44 @@ priv fn codex_config() -> str needs { InstalledPrograms } fails { Problem } {
     "$home/.codex/config.toml"
 }
 
-/// Connects Claude Code and Codex when they are installed, so that the person doesn't have to: Claude Code with
-/// "claude mcp add" for every folder, Codex in its config. One that already points at this Scritto is left as it is.
-fn connect_installed_apps() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } {
-    let bridge = mcp_bridge_path()
-    if InstalledPrograms.find("claude") is .Some(claude) {
-        let current = answer_of_claude(claude, ["mcp", "get", "scritto"])
-        if !(current ?? "").contains(bridge) {
-            if current.is_some() { let _ = answer_of_claude(claude, ["mcp", "remove", "--scope", "user", "scritto"]) }
-            let _ = answer_of_claude(claude, ["mcp", "add", "--scope", "user", "scritto", "--", bridge.clone()])
-        }
-    }
-    if InstalledPrograms.find("codex").is_none() { return () }
-    let config = text_of_file(codex_config() ?? return ())
-    if !(config.contains("[mcp_servers.scritto]") && config.contains(bridge)) { add_to_codex() ?? () }
+/// Where Claude Code keeps the servers it has in every folder.
+priv fn claude_code_config() -> str needs { InstalledPrograms } {
+    let folder = InstalledPrograms.variable("CLAUDE_CONFIG_DIR")
+    "${if folder == "" { InstalledPrograms.variable("HOME") } else { folder }}/.claude.json"
 }
 
-/// None when it fails, such as for a server it doesn't have.
-priv fn answer_of_claude(claude: str, move arguments: Vec<str>) -> Option<str> needs { InstalledPrograms } {
+/// Connects Claude Code and Codex when they are installed, so that the person doesn't have to. One that already points at
+/// this Scritto is left as it is.
+fn connect_installed_apps() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } {
+    if !is_in_claude_code() && InstalledPrograms.find("claude").is_some() { add_to_claude_code() ?? () }
+    if !is_in_codex() && InstalledPrograms.find("codex").is_some() { add_to_codex() ?? () }
+}
+
+/// Puts Scritto among Claude Code's MCP servers for every folder, in place of an earlier entry for it. Takes some seconds.
+pub fn add_to_claude_code() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } fails { Problem } {
+    let claude = InstalledPrograms.find("claude") ?? fail Problem { text: "Claude Code isn't installed on this computer." }
+    // Fails when there is none yet.
+    let _ = ask_claude(claude, ["mcp", "remove", "--scope", "user", "scritto"])
+    if !ask_claude(claude, ["mcp", "add", "--scope", "user", "scritto", "--", mcp_bridge_path()]) { fail Problem { text: "Claude Code couldn't add Scritto. Try the setup command in a terminal." } }
+}
+
+/// Whether it did it.
+priv fn ask_claude(claude: str, move arguments: Vec<str>) -> bool needs { InstalledPrograms } {
     let words: Vec<str> = [claude.clone()]
     words.append_move(arguments)
-    try { .Some(InstalledPrograms.run(words, SECONDS_TO_CONNECT)?.stdout.clone()) } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => .None }
+    try { let _ = InstalledPrograms.run(words, SECONDS_TO_CONNECT)?; true } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => false }
 }
+
+/// Whether Claude Code has this Scritto in every folder.
+fn is_in_claude_code() -> bool needs { InstalledPrograms, std.sys.Fs, std.sys.Process } { scritto_in(claude_code_config()) == mcp_bridge_path() }
+
+fn is_in_codex() -> bool needs { InstalledPrograms, std.sys.Fs, std.sys.Process } {
+    let config = text_of_file(codex_config() ?? return false)
+    config.contains("[mcp_servers.scritto]") && config.contains(toml_text(mcp_bridge_path()))
+}
+
+/// The program of Scritto's MCP server in a config of Claude's, or "".
+priv fn scritto_in(file: str) -> str needs { std.sys.Fs } { json_text(std.json.Value.parse(text_of_file(file)) ?? .Null, "mcpServers.scritto.command") }
 
 /// Puts Scritto among the Claude app's MCP servers, keeping the others.
 pub fn add_to_claude_app() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } fails { Problem } {
@@ -73,7 +89,7 @@ pub fn add_to_claude_app() needs { InstalledPrograms, std.sys.Fs, std.sys.Proces
 fn is_in_claude_app() -> bool needs { InstalledPrograms, std.sys.Fs, std.sys.Process } {
     let bridge = mcp_bridge_path()
     let configs = claude_app_configs() ?? return false
-    configs.all { file => json_text(std.json.Value.parse(text_of_file(file)) ?? .Null, "mcpServers.scritto.command") == bridge }
+    configs.all { file => scritto_in(file) == bridge }
 }
 
 /// Puts Scritto among Codex's MCP servers, in place of an earlier entry for it.

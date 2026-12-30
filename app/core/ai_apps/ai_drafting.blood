@@ -103,6 +103,9 @@ pub fn ai_app_to_draft_reply(db: native.Database, conversation: str) -> str need
     ""
 }
 
+/// The apps that aren't installed. Ask in the background.
+pub fn missing_drafting_apps() -> Vec<str> needs { InstalledPrograms } { [app.clone() for app in ["Claude Code", "Codex"] if InstalledPrograms.find(program_of(app)).is_none()] }
+
 priv fn program_of(app_name: str) -> str { if app_name == "Codex" { "codex" } else { "claude" } }
 
 /// All that drafting a reply needs of Scritto's tools.

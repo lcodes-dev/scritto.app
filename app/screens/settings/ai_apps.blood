@@ -16,7 +16,7 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
     let screen = s.settings.ai_apps
     settings_page(mut v, s, "Claude Code and Codex") { mut v =>
         v.col("intro", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 0.0, bottom: 4.0 } }) { mut v =>
-            paragraph(mut v, "text", "Ask Claude Code or Codex to handle your mail from the terminal. What they make waits here for you to review.", Ink { size: 13.5, color: c.muted_foreground })
+            paragraph(mut v, "text", "Ask Claude Code or Codex to handle your mail from the terminal. What they make waits here for you to review. Draft reply works without adding them: Claude Code or Codex only has to be installed and signed in.", Ink { size: 13.5, color: c.muted_foreground })
         }
         card(mut v, look, "apps", CARD_RADIUS) { mut v =>
             server_row(mut v, look, screen)
@@ -24,10 +24,7 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
             setting_row(mut v, c, "claude app", false) { mut v =>
                 framed_icon(mut v, look, "sparkle", 8.0, c.card, c.foreground)
                 name_and_detail(mut v, c, "Claude app", if screen.is_in_claude_app { "Added. If Claude was open, reopen it to use Scritto." } else { "The desktop app, on its own settings" })
-                if screen.is_in_claude_app {
-                    icon(mut v, look, "added", "done", 14.0, c.ok)
-                    words(mut v, "added label", "Added", Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
-                } else { button(mut v, look, "add", "Add to the Claude app", ButtonParts {}, .InSettings(.AddToApp("Claude"))) }
+                added_or_button(mut v, look, screen.is_in_claude_app, "Add to the Claude app", "Claude")
             }
         }
         labelled_card(mut v, look, FrameTitle { title: "What they can do" }, "permissions", CARD_RADIUS) { mut v => permissions(mut v, look, screen) }
@@ -66,7 +63,14 @@ fn server_row(mut v: ui.View<Msg>, look: Look, screen: core.ClaudeCodeAndCodexSc
     }
 }
 
-/// A coding agent, when it was last used and the command that sets it up. Codex can also be added with one press.
+fn added_or_button(mut v: ui.View<Msg>, look: Look, is_added: bool, label: str, app: str) {
+    if is_added {
+        icon(mut v, look, "added", "done", 14.0, look.colors.ok)
+        words(mut v, "added label", "Added", Ink { size: 13.0, color: look.colors.muted_foreground, face: MEDIUM })
+    } else { button(mut v, look, "add", label, ButtonParts {}, .InSettings(.AddToApp(app.clone()))) }
+}
+
+/// A coding agent, when it was last used and the command that sets it up, which one press also does.
 fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: core.AiAppRow, shows_command: bool, copied: str) {
     let c = look.colors
     let is_codex = app.name == "Codex"
@@ -76,7 +80,7 @@ fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: core.AiAppRow, shows_command
             framed_icon(mut v, look, "terminal", 8.0, c.card, c.foreground)
             name_and_detail(mut v, c, if is_codex { "Codex app, CLI and IDE" } else { app.name }, app.detail)
             button(mut v, look, "command", "Setup command", ButtonParts { look: .Quiet, icon: "chevronDown", name: "Setup command for ${app.name}" }, .InSettings(.ShowCommand(app.name.clone())))
-            if is_codex { button(mut v, look, "add", "Add to Codex", ButtonParts {}, .InSettings(.AddToApp(app.name.clone()))) }
+            added_or_button(mut v, look, app.is_added, "Add to ${app.name}", app.name)
         }
         if shows_command { setup_command(mut v, look, app.setup_command, copied == app.setup_command) }
     }

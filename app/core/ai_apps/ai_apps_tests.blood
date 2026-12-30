@@ -24,7 +24,7 @@ test "Claude Code and Codex get and leave what they do in the Go app" {
                 "screen" => {
                     let screen = read_claude_code_and_codex_screen(db, now)?
                     for i in 0..screen.apps.len() { screen.apps[i].setup_command = "" }
-                    report.compare(c, [std.json.encode(screen).replace("\"isInClaudeApp\":false,", "")])
+                    report.compare(c, [std.json.encode(screen).replace("\"isInClaudeApp\":false,", "").replace("\"isAdded\":false,", "")])
                 }
                 _ => {
                     let asked = json_fields([("name", .Str { value: c.ask[1].clone() }), ("arguments", std.json.Value.parse(c.ask[2])?)])
@@ -192,17 +192,16 @@ test "installed programs are connected once, and one of them drafts the reply" {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
         let home = folder.path().clone()
-        // Knows the servers it was given.
-        made_up_program(folder, "claude", "case \"$$2\" in add) echo \"$$7\" > \"$$HOME/added\";; get) cat \"$$HOME/added\";; esac")?
+        // Keeps the server it was given.
+        made_up_program(folder, "claude", "[ \"$$2\" != add ] || echo \"{\\\"mcpServers\\\":{\\\"scritto\\\":{\\\"command\\\":\\\"$$7\\\"}}}\" > \"$$HOME/.claude.json\"")?
         made_up_program(folder, "codex", "echo 'no credits left'; exit 1")?
         provide { InstalledPrograms.Live([("HOME", home.clone()), ("PATH", "$home/bin:/bin:/usr/bin"), ("SHELL", "/bin/false")]) } {
+            assert !is_in_claude_code() && !is_in_codex() && missing_drafting_apps().is_empty()
             connect_installed_apps()
-            assert std.sys.Fs.read_text("$home/added")? == "${mcp_bridge_path()}\n"
-            assert std.sys.Fs.read_text("$home/.codex/config.toml")?.contains("[mcp_servers.scritto]")
+            assert is_in_claude_code() && is_in_codex()
             connect_installed_apps()
             let asked = std.sys.Fs.read_text("$home/asked")?.split("\n")
             assert asked.filter({ line => line.starts_with("mcp add") }).len() == 1
-            assert asked.filter({ line => line.starts_with("mcp get") }).len() == 2
 
             let db = sample_mailbox(folder)?
             defer db.close()

@@ -17,6 +17,7 @@ enum Errand {
     Comment { todo_id: str, text: str }, CloseItem { todo_id: str, label: str }, Merge { todo_id: str, label: str, method: str, deletes_branch: bool }
     Complete { todo_id: str, label: str, step_id: str, remembers_step: bool }
     LoadPictures { message_id: str, html: str }, LoadSignaturePictures(str), Unsubscribe(str), DraftReply { conversation_id: str, run: str }
+    FindDraftingApps, AddToClaudeCode
 }
 
 /// What an errand tells the window.
@@ -35,7 +36,7 @@ enum Answer {
     /// The item changed. `done` is for one that is finished, as "Merged kiko-shop#234".
     WorkItemChanged { todo_id: str, done: str }, WorkItemProblem { todo_id: str, problem: str }, StepChoice { todo_id: str, choice: core.JiraStepChoice }
     Pictures { message_id: str, html: str }, SignaturePictures { html: str, with_pictures: str }
-    DraftStarted { run: str, app_name: str }, DraftEnded { run: str, problem: str }
+    DraftStarted { run: str, app_name: str }, DraftEnded { run: str, problem: str }, MissingDraftingApps(Vec<str>)
     OpenPage(str)
     Say(str)
 }
@@ -104,7 +105,7 @@ fn Office.do_errand(o: Office, errand: Errand, profile: core.Profile, computer: 
         .ReadWorkItem(id) => .WorkItemProblem { todo_id: id.clone(), problem }
         .Comment { todo_id, .. } | .CloseItem { todo_id, .. } | .Merge { todo_id, .. } | .Complete { todo_id, .. } => .WorkItemProblem { todo_id: todo_id.clone(), problem }
         .DraftReply { run, .. } => .DraftEnded { run: run.clone(), problem }
-        .Export(_) | .SyncConnection(_) | .LoadPictures | .LoadSignaturePictures(_) | .LoadItemPictures | .OpenItemFile | .Unsubscribe(_) => .Say(problem)
+        .Export(_) | .SyncConnection(_) | .LoadPictures | .LoadSignaturePictures(_) | .LoadItemPictures | .OpenItemFile | .Unsubscribe(_) | .FindDraftingApps | .AddToClaudeCode => .Say(problem)
     })
 }
 
@@ -173,6 +174,11 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
             let result = core.unsubscribe(profile, conversation, now)?
             if result.web_page_to_open is .Some(page) { o.answer(.OpenPage(page.clone())) }
             o.answer(.Say(result.confirmation.clone()))
+        }
+        .FindDraftingApps => o.answer(.MissingDraftingApps(core.missing_drafting_apps()))
+        .AddToClaudeCode => {
+            core.add_to_claude_code()?
+            o.answer(.Say("Added to Claude Code. Sessions you start from now on can use it."))
         }
         .DraftReply { conversation_id, run } => o.draft_reply(db, conversation_id, run)?
         .ReadWorkItem(id) => o.answer(.WorkItem(core.read_work_item(db, id, now)?))

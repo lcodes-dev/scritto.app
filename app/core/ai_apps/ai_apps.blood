@@ -27,8 +27,10 @@ pub struct ClaudeCodeAndCodexScreen {
 pub struct AiAppRow {
     /// "Claude Code" or "Codex".
     pub name: str
-    /// "Last used 11:26 · 12 actions today", or "Not set up yet".
+    /// "Last used 11:26 · 12 actions today", "Not used yet" or "Not set up yet".
     pub detail: str
+    /// It can use this Scritto whenever the person asks it something. Draft reply doesn't need that.
+    @std.Json(default: true) pub is_added: bool
     /// What to run in a terminal to set it up.
     pub setup_command: str
 }
@@ -88,7 +90,7 @@ pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> Claud
         is_on
         on_since_label: match server.listening_since { .Some(since) if is_on => "on since ${now.short_time_label(since)}", _ => "" }
         server_problem: if is_on { server.problem.clone() } else { "" }
-        apps: [read_app_row(db, name, tool, now)? for (name, tool) in [("Claude Code", "claude"), ("Codex", "codex")]]
+        apps: [read_app_row(db, "Claude Code", "claude", is_in_claude_code(), now)?, read_app_row(db, "Codex", "codex", is_in_codex(), now)?]
         is_in_claude_app: is_in_claude_app()
         same_for_every_account: is_setting_on(db, "ai_same_for_every_account")?
         can_read_todos_and_notes: is_setting_on(db, "ai_read_plans")?
@@ -104,7 +106,7 @@ pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> Claud
     }
 }
 
-priv fn read_app_row(db: native.Database, name: str, tool: str, now: Now) -> AiAppRow needs { native.Sqlite, std.sys.Process, InstalledPrograms } fails { native.SqlError } {
+priv fn read_app_row(db: native.Database, name: str, tool: str, is_added: bool, now: Now) -> AiAppRow needs { native.Sqlite, std.sys.Process, InstalledPrograms } fails { native.SqlError } {
     let used = db.first("SELECT max(last_used_at) FROM ai_apps WHERE lower(name) LIKE ?1", [.Text("%$tool%")])?
     let last_used_at: Option<i64> = match used { .Some(row) => row.optional_int(0), .None => .None }
     let actions_today = db.int("SELECT count(*) FROM ai_activity WHERE app_name = ?1 AND happened_at >= ?2", [.Text(name.clone()), .Int(now.days_ago(0))])?
@@ -112,8 +114,9 @@ priv fn read_app_row(db: native.Database, name: str, tool: str, now: Now) -> AiA
     let bridge = mcp_bridge_path()
     AiAppRow {
         name: name.clone()
-        detail: match last_used_at { .Some(at) => "Last used ${now.short_time_label(at)}$actions", .None => "Not set up yet" }
-        setup_command: "$tool mcp add scritto -- ${if bridge.contains(" ") { "\"$bridge\"" } else { bridge }}"
+        detail: match last_used_at { .Some(at) => "Last used ${now.short_time_label(at)}$actions", .None => if is_added { "Not used yet" } else { "Not set up yet" } }
+        is_added
+        setup_command: "$tool mcp add ${if tool == "claude" { "--scope user " } else { "" }}scritto -- ${if bridge.contains(" ") { "\"$bridge\"" } else { bridge }}"
     }
 }
 

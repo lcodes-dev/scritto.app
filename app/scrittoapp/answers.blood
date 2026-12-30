@@ -86,6 +86,7 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
         .Pictures { message_id, html } => s.show_pictures(message_id, html)
         .SignaturePictures { html, with_pictures } => for known in mut d.signature_pictures { if known.0 == html { known.1 = .Some(with_pictures.clone()) } }
         .DraftStarted { run, app_name } => for one in mut s.drafting { if one.run == run { one.app_name = app_name.clone() } }
+        .MissingDraftingApps(apps) => s.missing_drafting_apps = apps.clone()
         .DraftEnded { run, problem } => d.end_draft(run, problem, mut s)?
     }
 }

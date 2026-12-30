@@ -82,6 +82,10 @@ fn Desk.hear_settings(mut d: Desk, what: screens.SettingsMsg, mut s: screens.Sta
             })
         }
         .AddToApp(app) => {
+            if app == "Claude Code" {
+                d.errands.push(.AddToClaudeCode)
+                return d.tell(mut s, "Adding Scritto to Claude Code…")
+            }
             if app == "Codex" { core.add_to_codex()? } else { core.add_to_claude_app()? }
             d.tell(mut s, "Added. Reopen ${if app == "Codex" { "Codex" } else { "the Claude app" }} to use it.")
         }

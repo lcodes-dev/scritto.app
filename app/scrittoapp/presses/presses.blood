@@ -63,6 +63,7 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .Typed(.Palette, _) | .InPalette(.Typed(_)) => d.look_up_at = .Some(std.perf.now_ns() + LOOK_UP_AFTER)
         .Pick(.TodoDay, .Day(day)) => d.change_todo(mut s) { mut todo => todo.due_on = .Some("$day") }?
         .Write(what) => d.hear_writing(what, mut s)?
+        .OpenMenu(.DraftingApp) => d.errands.push(.FindDraftingApps)
         .DraftReply(conversation) => d.draft_reply(conversation, mut s)?
         .DraftReplyWith { conversation_id, app } => {
             core.choose_drafting_app(db, app)?

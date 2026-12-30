@@ -117,7 +117,7 @@ fn draft_buttons(mut v: ui.View<Msg>, s: State, conversation: str) {
             if is_open {
                 menu(mut v, s.look, "apps", MenuPlace { width: 220.0, down: 4.0, across: 36.0, is_above: true, is_to_left: true }) { mut v =>
                     menu_title(mut v, s.look, "Draft with")
-                    for name in ["Claude Code", "Codex"] { menu_row(mut v, s.look, name, "", .DraftReplyWith { conversation_id: conversation.clone(), app: name.clone() }, "", .Some(name == app)) }
+                    for name in ["Claude Code", "Codex"] { menu_row(mut v, s.look, name, if s.missing_drafting_apps.contains(name) { "Not installed" } else { "" }, .DraftReplyWith { conversation_id: conversation.clone(), app: name.clone() }, "", .Some(name == app)) }
                 }
             }
         }
