@@ -38,16 +38,31 @@ pub fn SettingsPages.show_sign_in_code(mut p: SettingsPages, id: str, code: str)
 pub fn SettingsPages.end_sign_in(mut p: SettingsPages, id: str, problem: str) { p.change_sign_in(BrowserSignIn { id: id.clone(), problem: problem.clone(), ..BrowserSignIn.default() }) }
 
 /// The code to type on GitHub's page, below the service.
-fn sign_in_code(mut v: ui.View<Msg>, c: Palette, code: str) {
+fn sign_in_code(mut v: ui.View<Msg>, look: Look, is_copied: bool, code: str) {
     if code == "" { return }
+    let c = look.colors
     line(mut v, "line above the code", c.border)
     v.col("code", ui.Box { gap: 4.0, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
         paragraph(mut v, "how", "Type this code on GitHub's page. It's copied, so you can paste it.", Ink { size: 12.5, color: c.muted_foreground })
-        v.row("letters", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
-            for i in 0..code.len() { words(mut v, "letter $i", code[i..i + 1], Ink { size: 22.0, color: c.foreground, face: SEMIBOLD }) }
+        v.row("letters", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            let pill = v.style(ui.Style { bg: .Some(c.muted), hover_bg: .Some(c.selected), radius: c.corner(RADIUS) })
+            v.row("code pill", ui.Box { w: .Hug, gap: 2.0, align: .Center, pad: ui.Insets.xy(10.0, 4.0), style: pill }) { mut v =>
+                for i in 0..code.len() { words(mut v, "letter $i", code[i..i + 1], Ink { size: 22.0, color: c.foreground, face: SEMIBOLD }) }
+            }
+            v.on_click(.InSettings(.CopyCommand(code.clone())))
+            v.describe_click_label("Copy code")
+            v.describe_hint("Copy code")
+            copy_button(mut v, look, is_copied, .InSettings(.CopyCommand(code.clone())))
         }
     }
 }
 
 /// Why signing in failed.
-fn sign_in_problem(mut v: ui.View<Msg>, c: Palette, problem: str) { if problem != "" { paragraph(mut v, "sign-in problem", problem, Ink { size: 13.0, color: c.destructive }) } }
+fn sign_in_problem(mut v: ui.View<Msg>, look: Look, is_copied: bool, problem: str) {
+    if problem == "" { return }
+    let c = look.colors
+    v.row("sign-in problem", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.col("text", ui.Box { w: .Fill }) { mut v => paragraph(mut v, "sign-in problem", problem, Ink { size: 13.0, color: c.destructive }) }
+        copy_button(mut v, look, is_copied, .InSettings(.CopyCommand(problem.clone())))
+    }
+}

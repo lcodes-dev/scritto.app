@@ -64,7 +64,7 @@ fn connected_service(mut v: ui.View<Msg>, s: State, row: core.ConnectionRow, ix:
             connection_words(mut v, c, row.name, row.detail, "${row.imports} → To-do")
             if row.sync_problem != "" { paragraph(mut v, "problem", row.sync_problem, Ink { size: 12.5, color: c.destructive }) }
             if row.needs_sign_in { paragraph(mut v, "sign in", "Sign in again to let Scritto tick off, comment and complete items in ${row.name}.", Ink { size: 12.5, color: c.warn }) }
-            sign_in_problem(mut v, c, signing_in.problem)
+            sign_in_problem(mut v, look, s.settings.copied.text == signing_in.problem, signing_in.problem)
         }
         if row.needs_sign_in || row.needs_reconnecting {
             button(mut v, look, "reconnect", if signing_in.is_waiting { "Waiting…" } else if row.needs_sign_in { "Sign in again" } else { "Reconnect" }, ButtonParts { look: .Primary }, reconnect(row))
@@ -83,7 +83,7 @@ fn connected_service(mut v: ui.View<Msg>, s: State, row: core.ConnectionRow, ix:
             }
         }
     }
-    sign_in_code(mut v, c, signing_in.user_code)
+    sign_in_code(mut v, look, s.settings.copied.text == signing_in.user_code, signing_in.user_code)
     if s.settings.token_for == id { token_form(mut v, s, row.service, row.name, "New ${row.name} token", "Reconnect", false, id) }
 }
 
@@ -110,10 +110,10 @@ fn service_to_connect(mut v: ui.View<Msg>, s: State, to_add: core.ServiceToAdd) 
             }
         }
         if asks_for_token { token_form(mut v, s, to_add.service, to_add.name, "${to_add.name} token", "Connect", to_add.needs_site, to_add.service) } else {
-            sign_in_code(mut v, c, signing_in.user_code)
+            sign_in_code(mut v, look, s.settings.copied.text == signing_in.user_code, signing_in.user_code)
             if signing_in.problem != "" {
                 line(mut v, "line above the problem", c.border)
-                v.col("problem", ui.Box { pad: ui.Insets.xy(16.0, 12.0) }) { mut v => sign_in_problem(mut v, c, signing_in.problem) }
+                v.col("problem", ui.Box { pad: ui.Insets.xy(16.0, 12.0) }) { mut v => sign_in_problem(mut v, look, s.settings.copied.text == signing_in.problem, signing_in.problem) }
             }
         }
     }

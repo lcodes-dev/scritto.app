@@ -29,6 +29,7 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
     for email in mut closed { email.shown.close(mut sh) }
     if s.inbox.rows.len().to_i64() < s.inbox.conversation_count && scene.rect_of(end_of_mail_id()) is .Some(end) && end.y < scene.vp().h + READ_AHEAD { s.wants_more_rows = true }
     if s.copied.settle(mut sh) { scene.invalidate() }
+    if s.settings.copied.settle(mut sh) { scene.invalidate() }
     if s.load_pictures(mut sh) { scene.invalidate() }
     if move std.mem.take(mut s.conversation) is .Some(open) {
         if open.settle(s.look.colors, email_width(s.look.colors, page_width_in(width)), mut s.asks, mut sh) { scene.invalidate() }
@@ -69,8 +70,6 @@ pub fn settle(mut s: State, mut scene: ui.Scene<Msg>, mut sh: ui.Window) needs {
         for wheel in [title_wheel, notes_wheel] { if wheel is .Some(turn) { scene.input_with(mut s, turn, draw, on) } }
     } else if s.page == .Calendar {
         s.settle_calendar(mut scene, mut sh)
-    } else if s.page == .ClaudeCodeAndCodex || s.page == .Connections {
-        if s.settings.copied.settle(mut sh) { scene.invalidate() }
     } else if s.page == .Settings {
         s.settle_open_signature(signature_width_in(width), mut scene, mut sh)
     } else if s.page == .Notes && s.open_note.detail.note_id != "" {
