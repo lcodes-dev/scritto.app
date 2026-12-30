@@ -139,7 +139,7 @@ export default [
   lede: 'Week and month views show events from CalDAV calendars such as iCloud, Fastmail and Google, together with to-dos and reminders.',
   seq: {
     caption: 'One sync pass. If an event was changed on both sides, the server\'s version wins.',
-    actors: [['db', 'events', 'this computer', 'store'], ['sync', 'Calendar sync', 'every 5 minutes'], ['srv', 'Calendar server', 'CalDAV', 'out']],
+    actors: [['db', 'events', 'this computer', 'store'], ['sync', 'Calendar sync', 'every 30 seconds'], ['srv', 'Calendar server', 'CalDAV', 'out']],
   },
   steps: [
     { t: 'Events changed here are picked up first. Deleted ones wait until Undo is over.', l: 'needs_upload', a: ['db>sync'] },
@@ -151,10 +151,10 @@ export default [
   built: [
     'The original text of an event is kept, and a change rewrites only the lines it is about. What the app doesn\'t understand is sent back untouched.',
     'Repeating events are stored once, with their rule. Their days are worked out when a week is shown.',
-    'In the grid, events that overlap share the width. Dragging over free time makes a new one.',
+    'In the grid, events that overlap share the width. A click or a drag over free time makes a new one.',
   ],
   trade: [
-    ['The server wins a conflict', 'asking the person which to keep', 'It needs no dialog. A change made here in the same minutes as one elsewhere is lost.'],
+    ['The server wins a conflict', 'asking the person which to keep', 'It needs no dialog. A change made here in the same minutes as one elsewhere is lost, but an event deleted here is always deleted there.'],
     ['Common repeat rules only', 'all of the standard', 'Daily to yearly with weekdays, counts and ends work. An event with a rarer rule shows only its first time.'],
   ],
   code: [

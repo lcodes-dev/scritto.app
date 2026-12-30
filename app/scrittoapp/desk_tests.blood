@@ -181,7 +181,9 @@ test "a drafted reply shows in the reply box, and one that was stopped doesn't" 
              VALUES ('drafted', (SELECT id FROM sender_addresses LIMIT 1), (SELECT id FROM messages WHERE conversation_id = ?1 LIMIT 1), 'Codex', 'Count me in!', 0)", [.Text(conversation)])?
         w.desk.try_to(.Finish(.DraftEnded { run, problem: "" }), mut w.s)
         assert w.s.drafting.is_empty() && w.s.is_replying
-        assert w.s.writing.text.placeholder == "Count me in!"
+        assert w.s.writing.changes().body.starts_with("Count me in!")
+        w.press(.Write(.DropSuggestion))
+        assert w.s.writing.is_empty() && w.text("SELECT count(*) || '' FROM drafts WHERE suggested_by != ''")? == "0"
     }
 }
 

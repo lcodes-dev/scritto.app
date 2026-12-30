@@ -13,15 +13,20 @@ pub fn State.drafting_for(s: State, conversation: str) -> Option<DraftingReply> 
     .None
 }
 
-/// Shows the draft that just came in the reply box of the open conversation, unless the person is writing there.
-pub fn State.show_drafted_reply(mut s: State) {
+/// Shows the draft that just came in the reply box of the open conversation, unless the person wrote something there.
+/// `before` is the draft it takes the place of.
+pub fn State.show_drafted_reply(mut s: State, before: str) {
     let .Some(open) = s.conversation else { return }
-    if s.writing.draft.replying_to_conversation_id == open.data.screen.conversation_id && !s.writing.is_empty() { return }
+    let w = s.writing
+    if w.draft.replying_to_conversation_id == open.data.screen.conversation_id && !w.is_empty() && !(w.draft.attachments.is_empty() && w.holds(before)) { return }
     s.writing = open.new_reply(s.look.colors)
     s.is_replying = true
 }
 
-/// An empty reply to the open email.
+/// Whether the text is the draft of an AI app, unchanged.
+fn Writing.holds(w: Writing, suggestion: str) -> bool { w.written() == suggestion.trim() }
+
+/// A reply to the open email, with the draft of an AI app when one waits.
 fn Conversation.new_reply(open: Conversation, c: Palette) -> Writing {
     let from = open.data.reply_senders
     let w = Writing.new(c, core.DraftScreen {
@@ -29,7 +34,8 @@ fn Conversation.new_reply(open: Conversation, c: Palette) -> Writing {
         signature_id: default_signature(from.sender_choices, from.sender_address_id), signatures: from.signatures.clone()
         replying_to_conversation_id: open.data.screen.conversation_id.clone(), ..core.DraftScreen.default()
     }, REPLY_TEXT_HEIGHT)
-    w.text.placeholder = if open.data.screen.suggested_reply is .Some(suggested) { suggested.text.clone() } else { reply_hint(open.data.screen) }
+    w.text.placeholder = reply_hint(open.data.screen)
+    if open.data.screen.suggested_reply is .Some(suggested) { w.write_suggestion(suggested.text.trim()) }
     w
 }
 
@@ -62,7 +68,7 @@ fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen) 
     let look = s.look
     let c = look.colors
     let hint = match screen.suggested_reply {
-        .Some(suggested) => "Draft from ${suggested.suggested_by}: ${suggested.text.replace("\n", " ")}"
+        .Some(suggested) => "Draft from ${suggested.suggested_by}: ${one_line(suggested.text)}"
         .None => reply_hint(screen)
     }
     let asked = s.drafting_for(screen.conversation_id)
@@ -88,6 +94,8 @@ fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen) 
         }
     }
 }
+
+fn one_line(text: str) -> str { std.text.join([line.trim() for line in text.split("\n") if line.trim() != ""], " ") }
 
 /// Which app is drafting, and a button to stop it.
 fn drafting_status(mut v: ui.View<Msg>, look: Look, drafting: DraftingReply) {
@@ -138,10 +146,10 @@ fn open_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pa
     drop_strip(mut v, s, ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 4.0, bottom: 0.0 })
     if s.drafting_for(screen.conversation_id) is .Some(drafting) && drafting.problem == "" {
         v.row("drafting", ui.Box { pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v => drafting_status(mut v, look, drafting) }
-    } else if screen.suggested_reply is .Some(suggested) && w.text.editor.is_empty() {
+    } else if screen.suggested_reply is .Some(suggested) && (w.text.editor.is_empty() || w.holds(suggested.text)) {
         v.row("suggestion", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v =>
             words_filling(mut v, "from", "Draft from ${suggested.suggested_by}", Ink { size: 12.5, color: c.muted_foreground })
-            button(mut v, look, "use", "Use", ButtonParts { look: .Quiet, name: "Use the draft" }, .Write(.UseSuggestion(suggested.text.clone())))
+            if w.text.editor.is_empty() { button(mut v, look, "use", "Use", ButtonParts { look: .Quiet, name: "Use the draft" }, .Write(.UseSuggestion(suggested.text.clone()))) }
             button(mut v, look, "drop", "Drop", ButtonParts { look: .Quiet, name: "Drop the draft" }, .Write(.DropSuggestion))
         }
     }

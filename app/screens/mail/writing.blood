@@ -60,10 +60,16 @@ fn editor_of(draft: core.DraftScreen) -> richtext.Editor {
 /// Whether there is something to keep: text, or a file.
 pub fn Writing.is_empty(w: Writing) -> bool { w.text.editor.is_empty() && w.draft.attachments.is_empty() }
 
-/// What the draft keeps, with the quote below the text.
-pub fn Writing.changes(w: Writing) -> core.DraftChanges {
+/// The text without the empty lines at its end.
+fn Writing.written(w: Writing) -> str {
     let written = richtext.plain_text(w.text.editor.paragraphs)
     while written.ends_with("\n") { written = written[0..written.len() - 1].clone() }
+    written
+}
+
+/// What the draft keeps, with the quote below the text.
+pub fn Writing.changes(w: Writing) -> core.DraftChanges {
+    let written = w.written()
     core.DraftChanges {
         sender_address_id: w.draft.sender_address_id.clone(), to: w.to.value.clone(), cc: w.cc.value.clone(), bcc: w.bcc.value.clone(), subject: w.subject.value.clone()
         body: if w.draft.below == "" { written } else { "$written\n${w.draft.below}" }, below: w.draft.below.clone(), signature_id: w.draft.signature_id.clone(), follow_up_after_days: w.draft.follow_up_after_days
@@ -72,6 +78,12 @@ pub fn Writing.changes(w: Writing) -> core.DraftChanges {
 
 /// The styled version of its body.
 pub fn Writing.html(w: Writing) -> str { "${richtext.html_of(w.text.editor.paragraphs, w.text.editor.pictures)}${richtext.html_of_quoted(w.draft.below)}" }
+
+/// Puts the draft of an AI app in place of the text. Shorter text can't be put in while input is handled, as that draws the old lines once more.
+pub fn Writing.write_suggestion(mut w: Writing, text: str) {
+    w.text.editor.set_all(richtext.paragraphs_of(text, richtext.Marks {}))
+    w.text.touch()
+}
 
 fn change_writing(mut w: Writing, msg: WriteMsg) {
     match msg {
@@ -91,10 +103,7 @@ fn change_writing(mut w: Writing, msg: WriteMsg) {
             w.draft.below = ""
             w.shows_below = false
         }
-        .UseSuggestion(text) => {
-            w.text.editor.set_all(richtext.paragraphs_of(text, richtext.Marks {}))
-            w.text.touch()
-        }
+        .UseSuggestion(text) => w.write_suggestion(text)
         .MoveHighlight(by) => w.highlighted = moved_highlight(w.highlighted, by, w.offered.len())
         .AddPerson { field, person } => match field {
             .To => complete_address(mut w.to, person)

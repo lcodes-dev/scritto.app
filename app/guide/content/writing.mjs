@@ -121,12 +121,12 @@ export default [
     { t: 'It reads the conversation, and notes if there are any.', l: 'read_conversation', a: ['cli>mcp'] },
     { t: 'It gets plain text.', l: 'plain text', a: ['mcp>cli'] },
     { t: 'It hands in a draft.', l: 'write_reply', a: ['cli>mcp'] },
-    { t: 'The draft shows in the reply box, to use, change or drop.', l: 'waits there', a: ['mcp>win'] },
+    { t: 'The draft shows in the reply box, to send, change or drop.', l: 'waits there', a: ['mcp>win'] },
   ],
   built: [
     'Scritto has no AI service of its own and holds no key for one. It uses what the person already has and pays for.',
     'An email can be from anyone, so the program gets no other tools: no files, no commands, no web and no other MCP servers, whatever its own settings allow. Codex can also not write files.',
-    'The program has three minutes. If it stops with an error, its last line is shown.',
+    'The program has three minutes. If it stops with an error, its last line is shown. Stop ends it at once.',
   ],
   trade: [
     ['The person\'s own programs', 'an AI service built in', 'There is no extra account and no server of ours between. People without either program don\'t see the button.'],

@@ -98,8 +98,9 @@ fn Desk.end_draft(mut d: Desk, run: str, problem: str, mut s: screens.State) nee
     let done = s.drafting[i].clone()
     s.drafting.retain { one => one.run != run }
     if s.conversation is .Some(open) && open.data.screen.conversation_id == done.conversation_id {
+        let before = if open.data.screen.suggested_reply is .Some(suggested) { suggested.text.clone() } else { "" }
         d.read_conversation(mut s, done.conversation_id)?
-        s.show_drafted_reply()
+        s.show_drafted_reply(before)
     } else { d.tell(mut s, "${done.app_name} drafted your reply") }
 }
 

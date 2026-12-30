@@ -67,7 +67,8 @@ These were written for earlier versions. Check first whether they are still true
 - Attachments are kept inside the database while the email is a draft; very large files make it grow until sent.
 - Calendars: repeating events and changed single repeats are shown, but can only be changed in the app they come from.
   Repeat rules with parts other than interval, count, until, weekdays, month days and months show only the first one.
-- Calendars: when an event changed both here and on the server, the server's version wins.
+- Calendars: when an event changed both here and on the server, the server's version wins. An event deleted here is deleted there too, even if
+  it changed.
 - Calendars: events are kept from a year back to two years ahead. Time zones with Windows names (from Outlook
   invitations) are read as local time.
 - Calendars: there are no Outlook (Microsoft 365) calendars yet; they need Microsoft Graph instead of CalDAV.

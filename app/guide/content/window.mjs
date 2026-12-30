@@ -65,7 +65,7 @@ export default [
   lede: 'Seven loops run beside the window for as long as it is open. They sleep until something changes or a time comes.',
   flow: {
     caption: 'All loops wait on the same counter. A change by the person wakes those that may have to send it.',
-    nodes: { person: [0, 1, 'Person', 'archives, sends, edits', 'person'], news: [1, 1, 'News', 'two counters'], mail: [2, 0, 'Accounts', 'one task each'], outbox: [2, 1, 'Outbox', 'when Undo is over'], cal: [2, 2, 'Calendars, services', 'every 5 minutes'], other: [1, 2, 'Logos, bundles, MCP', 'when needed'], db: [3, 1, 'Database', 'all results', 'store'] },
+    nodes: { person: [0, 1, 'Person', 'archives, sends, edits', 'person'], news: [1, 1, 'News', 'two counters'], mail: [2, 0, 'Accounts', 'one task each'], outbox: [2, 1, 'Outbox', 'when Undo is over'], cal: [2, 2, 'Calendars, services', 'every 30 s, 5 min'], other: [1, 2, 'Logos, bundles, MCP', 'when needed'], db: [3, 1, 'Database', 'all results', 'store'] },
   },
   steps: [
     { t: 'A change by the person raises both counters.', a: ['person>news'] },

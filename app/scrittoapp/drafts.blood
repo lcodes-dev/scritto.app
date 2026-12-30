@@ -90,7 +90,11 @@ fn Desk.hear_writing(mut d: Desk, what: screens.WriteMsg, mut s: screens.State) 
     match what {
         .RemoveAttachment(id) => core.remove_draft_attachment(db, id)?
         .Send => d.send(mut s)?
-        .DropSuggestion => d.drop_suggestion(s)?
+        .DropSuggestion => {
+            d.drop_suggestion(s)?
+            // It is only offered while the text is the draft, or empty.
+            s.writing.write_suggestion("")
+        }
         .OpenInWindow => {
             let .Some(open) = s.conversation else { return }
             if s.writing.is_empty() && s.writing.draft.draft_id == "" {
