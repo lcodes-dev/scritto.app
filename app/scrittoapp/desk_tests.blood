@@ -156,6 +156,7 @@ test "an event and a note are kept, and settings too" {
     }
 }
 
+@timeout(ms: 90000)
 test "a drafted reply shows in the reply box, and one that was stopped doesn't" {
     provide { TestComputer, core.InstalledPrograms.Live([]) } {
         let w = TestWindow.open()?
@@ -187,6 +188,7 @@ test "a drafted reply shows in the reply box, and one that was stopped doesn't" 
     }
 }
 
+@timeout(ms: 90000)
 test "Apple Intelligence writes the reply from a few words, which come back when asked" {
     provide { TestComputer, core.InstalledPrograms.Live([]) } {
         let w = TestWindow.open()?

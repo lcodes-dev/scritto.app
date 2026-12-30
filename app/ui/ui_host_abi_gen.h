@@ -119,6 +119,7 @@ extern uint64_t blood_ui_close(uint64_t host);
 extern uint64_t blood_ui_adopt(uint64_t host);
 extern uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible);
 extern uint64_t blood_ui_set_title(uint64_t host, const uint8_t *title_ptr, uint64_t title_len);
+extern uint64_t blood_ui_bring_forward(uint64_t host);
 extern uint64_t blood_ui_set_theme(uint64_t host, uint64_t light);
 extern uint64_t blood_ui_set_window_level(uint64_t host, uint64_t level);
 extern void blood_ui_set_logical_size(uint64_t host, uint32_t w_pt, uint32_t h_pt);
@@ -136,6 +137,10 @@ extern uint64_t blood_ui_font(uint64_t host, uint64_t face, const uint8_t *spec_
 extern uint64_t blood_ui_field_offsets(uint64_t host, const uint8_t *text_ptr, uint64_t text_len, float size_pt, uint64_t face, const uint64_t *bytes_ptr, uint64_t bytes_len, float *out_ptr, uint64_t out_len);
 extern uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out_ptr, uint64_t out_len);
 extern uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text_ptr, uint64_t text_len);
+extern uint64_t blood_ui_clipboard_add(uint64_t host, const uint8_t *type_ptr, uint64_t type_len, const uint8_t *data_ptr, uint64_t data_len);
+extern uint64_t blood_ui_clipboard_read_as(uint64_t host, const uint8_t *type_ptr, uint64_t type_len, uint8_t *out_ptr, uint64_t out_len);
+extern uint64_t blood_ui_drag(uint64_t host, float *at_ptr, uint64_t at_len);
+extern uint64_t blood_ui_dropped_files(uint64_t host, uint8_t *out_ptr, uint64_t out_len);
 extern float blood_ui_measure_text(uint64_t host, const uint8_t *text_ptr, uint64_t text_len, float size_pt, uint64_t weight, const uint8_t *family_ptr, uint64_t family_len);
 extern uint64_t blood_ui_font_metrics(uint64_t host, float size_pt, uint64_t face, float *out_ptr, uint64_t out_len);
 extern uint64_t blood_ui_image(uint64_t host, uint64_t id, const uint8_t *rgba_ptr, uint64_t rgba_len, uint64_t w, uint64_t h);

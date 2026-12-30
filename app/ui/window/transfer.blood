@@ -1,0 +1,66 @@
+/// The clipboard's other types than plain text, and files dropped on the window. Scritto's, not Blood's.
+namespace ui
+
+/// Files that another app drags over the window, in points from its top left.
+pub enum Drag {
+    None
+    Over { x: f32, y: f32 }
+    /// `paths` is empty when they aren't files of this computer.
+    Dropped { x: f32, y: f32, paths: Vec<str> }
+}
+
+const FILE_LIST: str = "text/uri-list"
+const MOST_TRANSFERRED: u64 = 67108864
+
+/// Copies text together with other forms of it, such as ("text/html", "<b>Hi</b>"). Another app takes the one it likes.
+pub fn Window.clipboard_write_with(sh: ui.Window, text: str, others: [(str, Vec<u8>)]) -> bool needs { ui.WindowHost } {
+    let host = sh.core.host_handle()
+    for (kind, data) in others { let _ = ui.WindowHost.clipboard_add(host, std.bytes.of_str(kind), data) }
+    sh.clipboard_write(text)
+}
+
+/// What the clipboard has of a MIME type, such as "text/html" or "image/png".
+pub fn Window.clipboard_read_as(sh: ui.Window, kind: str) -> Option<Vec<u8>> needs { ui.WindowHost } {
+    let host = sh.core.host_handle()
+    let nothing: Vec<u8> = []
+    let len = ui.WindowHost.clipboard_read_as(host, std.bytes.of_str(kind), mut nothing)
+    if len == 0 || len > MOST_TRANSFERRED { return .None }
+    let data = std.Vec.filled<u8>(len, 0)
+    if ui.WindowHost.clipboard_read_as(host, std.bytes.of_str(kind), mut data) == len { .Some(move data) } else { .None }
+}
+
+/// The files that were copied in a file manager.
+pub fn Window.clipboard_files(sh: ui.Window) -> Vec<str> needs { ui.WindowHost } {
+    if sh.clipboard_read_as(FILE_LIST) is .Some(list) { paths_of(list) } else { [] }
+}
+
+/// What is dragged over the window. Ask at each turn: `Dropped` comes once.
+pub fn Window.drag(sh: ui.Window) -> Drag needs { ui.WindowHost } {
+    let host = sh.core.host_handle()
+    let at: Vec<f32> = [0.0, 0.0]
+    let stage = ui.WindowHost.drag(host, mut at)
+    if stage == 0 { return .None }
+    if stage == 1 { return .Over { x: at[0], y: at[1] } }
+    let nothing: Vec<u8> = []
+    let list = std.Vec.filled<u8>(ui.WindowHost.dropped_files(host, mut nothing), 0)
+    let _ = ui.WindowHost.dropped_files(host, mut list)
+    .Dropped { x: at[0], y: at[1], paths: paths_of(list) }
+}
+
+/// The local files in a URI list, which has one on each line and comments after "#".
+fn paths_of(list: [u8]) -> Vec<str> {
+    let paths: Vec<str> = []
+    for line in std.text.from_utf8_lossy(list).split("\n") {
+        let uri = line.trim()
+        if !uri.starts_with("file://") { continue }
+        let rest = uri[7..uri.len()]
+        let path = ""
+        std.enc.push_percent_decode_lossy(mut path, rest[(rest.find("/") ?? rest.len())..rest.len()])
+        if path != "" { paths.push(move path) }
+    }
+    paths
+}
+
+test "files are read from a URI list" {
+    assert paths_of(std.bytes.of_str("# copied\r\nfile:///tmp/plan%20%C3%A8.pdf\r\nfile://localhost/a\r\nhttps://example.com/b\r\n")) == ["/tmp/plan è.pdf", "/a"]
+}

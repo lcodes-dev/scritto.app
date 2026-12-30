@@ -55,7 +55,7 @@ fn connect_installed_apps() needs { InstalledPrograms, std.sys.Fs, std.sys.Proce
 }
 
 /// Puts Scritto among Claude Code's MCP servers for every folder, in place of an earlier entry for it. Takes some seconds.
-pub fn add_to_claude_code() needs { InstalledPrograms, std.sys.Fs, std.sys.Process } fails { Problem } {
+pub fn add_to_claude_code() needs { InstalledPrograms, std.sys.Process } fails { Problem } {
     let claude = InstalledPrograms.find("claude") ?? fail Problem { text: "Claude Code isn't installed on this computer." }
     // Fails when there is none yet.
     let _ = ask_claude(claude, ["mcp", "remove", "--scope", "user", "scritto"])

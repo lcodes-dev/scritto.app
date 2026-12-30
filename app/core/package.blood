@@ -36,5 +36,6 @@ Package {
         Dep { name: "web", allow_ffi: true, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "answers", caps: [.Fs, .Stdio] }
         Dep { name: "fakeservers", allow_ffi: true, caps: [.Fs, .Net, .Clock, .Random] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
     ]
 }

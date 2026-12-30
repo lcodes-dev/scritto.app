@@ -249,6 +249,11 @@ priv fn show_alert_with(host: u64, alert: ui.Alert) -> Option<ui.AlertId> needs 
     if tok >= 1u64 && tok <= 0x7FFF_FFFFu64 { ui.AlertId.from_raw(tok.to_i32()) } else { .None }
 }
 
+/// Asks the desktop to show the window above the others; false when closed or not possible.
+pub fn Window.bring_forward(sh: ui.Window) -> bool needs { ui.WindowHost } {
+    sh.core.host_handle() != 0u64 && ui.WindowHost.bring_forward(sh.core.host_handle()) == 1u64
+}
+
 /// Updates the window's theme and syncs native chrome appearance; returns `true` when the native host applied it.
 @budget(max_heap_allocs: 0)
 pub fn Window.set_theme(mut sh: ui.Window, theme: ui.tokens.Theme) -> bool needs { ui.WindowHost } {

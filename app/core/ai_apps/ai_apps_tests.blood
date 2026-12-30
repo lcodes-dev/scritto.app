@@ -68,7 +68,7 @@ priv fn status_with_key(key: str, path: str, origin: str) -> i64 needs { http.Ca
 }
 
 test "Claude Code does only what each account allows, and never sends" {
-    provide { AiComputer, InstalledPrograms.Live([]), http.DnsLookup, http.ClientFetch(SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
+    provide { AiComputer, InstalledPrograms.Live([]), http.DnsLookup, tls.Disabled, http.ClientFetch(SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
         defer folder.close()?
         let db = sample_mailbox(folder)?
@@ -133,7 +133,7 @@ test "Claude Code does only what each account allows, and never sends" {
 }
 
 test "the page says when another app has the port" {
-    provide { AiComputer, InstalledPrograms.Live([]), http.DnsLookup, http.ClientFetch(SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
+    provide { AiComputer, InstalledPrograms.Live([]), http.DnsLookup, tls.Disabled, http.ClientFetch(SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
         let db = new_test_database()?
         defer db.close()
         switch_setting(db, "mcp", true)?

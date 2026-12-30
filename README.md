@@ -19,13 +19,13 @@ Scritto is open source under the [GPLv3](LICENSE). There are two ways to get it:
 - **Themes:** Seven themes (Paper, Sage, Harbour, Lilac, Blood, Git, and Cutout) in light and dark modes.
 - **Updates and crash reports (ready-made app only):** Signed automatic updates from GitHub releases, and opt-in crash reports that are only sent if you choose to send one after a crash. Builds you make from source write errors to the terminal and send nothing.
 
-Scritto is written in [Blood](https://blood-lang.org) (currently pinned to `0.0.26`), with SQLite and OpenSSL 3.5 compiled into the app for TLS connections, password storage, and licence checks.
+Scritto is written in [Blood](https://blood-lang.org) (currently pinned to `0.0.28`), with SQLite and OpenSSL 3.5 compiled into the app for TLS connections, password storage, and licence checks.
 
 ## Repository layout
 
 - `app/` — the desktop app in [Blood](https://blood-lang.org). See [app/README.md](app/README.md) for the package layout, technical choices, and what has not been tested yet.
 - `brand/` — the app icons.
-- `mise.toml` — pins the Blood compiler version (`0.0.26`).
+- `mise.toml` — pins the Blood compiler version (`0.0.28`).
 
 The `scritto.app` website and licence server are kept in a separate private repository.
 
@@ -48,7 +48,7 @@ open build/Scritto.app
 
 ### Linux
 
-Tested on Ubuntu and Debian (x86-64). The first script installs the pinned Blood version (`0.0.26`), Clang 19, `wgpu-native`, and system dependencies, builds OpenSSL, and runs checks:
+Tested on Ubuntu and Debian (x86-64). The first script installs the pinned Blood version (`0.0.28`), Clang 19, `wgpu-native`, and system dependencies, builds OpenSSL, and runs checks:
 
 ```sh
 app/tools/setup-linux.sh

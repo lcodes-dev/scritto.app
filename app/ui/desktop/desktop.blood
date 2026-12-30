@@ -84,15 +84,27 @@ pub struct Notification {
 }
 
 /// Capability-gated host service for optional desktop integrations.
-pub service Host {
+pub shareable service Host {
     /// Opens a file or directory picker. Returns `.None` when the user cancels.
     fn open_files(opts: OpenFileOptions) -> Option<Vec<str>> fails { Error }
     /// Opens a save-file dialog. Returns `.None` when the user cancels.
     fn save_file(opts: SaveFileOptions) -> Option<str> fails { Error }
     /// Sets the application dock tile badge, or clears it when `.None` or empty.
     fn set_dock_badge(label: Option<str>) fails { Error }
+    /// Shows `drawing`, an SVG, as the app's icon: in the Dock while the app runs on macOS, and in the person's own icon
+    /// folder on Linux, for the app that `start` named.
+    fn set_app_icon(drawing: str) fails { Error }
+    /// Whether the person's computer has its dark look on now. Call it on the window's thread. Only on macOS so far.
+    fn is_dark() -> bool fails { Error }
     /// Opens a strictly validated `https://`, `http://`, or `mailto:` URL without a shell.
     fn open_url(url: str) fails { Error }
+    /// Opens a file with the app the person has for it.
+    fn open_file(path: str) fails { Error }
+    /// Says that the app `app_id`, such as "app.scritto.mail", starts, with the link it was started for or "". False
+    /// when it runs already: that one has the link now, and this one has to stop. Call it before any other.
+    fn start(app_id: str, link: str) -> bool fails { Error }
+    /// What was opened from outside, oldest first: a link, or "" when the app was started again without one.
+    fn poll_opened() -> Option<str> fails { Error }
     /// Reveals an existing absolute file or directory path in the system file manager without executing it.
     fn reveal_file(path: str) fails { Error }
     /// Posts a local desktop notification.
@@ -129,6 +141,11 @@ pub fn set_dock_badge(label: Option<str>) needs { Host } fails { Error } {
 /// Opens a validated `https://`, `http://`, or `mailto:` URL through the active `Host`.
 pub fn open_url(url: str) needs { Host } fails { Error } {
     Host.open_url(url)?
+}
+
+/// Opens an absolute file path with the person's app for it through the active `Host`.
+pub fn open_file(path: str) needs { Host } fails { Error } {
+    Host.open_file(path)?
 }
 
 /// Reveals an absolute file or directory path in the system file manager through the active `Host`.

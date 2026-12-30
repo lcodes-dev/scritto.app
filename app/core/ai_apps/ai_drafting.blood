@@ -152,11 +152,13 @@ priv fn process_id_file(run: str) -> str needs { InstalledPrograms } {
 pub fn stop_drafting(run: str) needs { InstalledPrograms, std.sys.Fs, std.sys.Process } {
     let file = process_id_file(run)
     let process = std.sys.Fs.read_text(file) ?? return write_file(file, "") ?? ()
-    let _: Option<std.sys.Output> = try std.sys.Process.run_status(std.sys.argv_command(["/bin/kill", mailmessage.trimmed(process)]))
+    match try std.sys.Process.run_status(std.sys.argv_command(["/bin/kill", mailmessage.trimmed(process)])) {
+        _ => ()
+    }
 }
 
 /// Has the app draft a reply to the conversation, which then waits in its reply box.
-pub fn draft_reply_with_ai_app(profile: Profile, conversation: str, app_name: str, run: str) needs { MailStore, InstalledPrograms, std.sys.Clock, std.sys.Process } fails { native.SqlError, std.sys.IoError, Problem } {
+pub fn draft_reply_with_ai_app(profile: Profile, conversation: str, app_name: str, run: str) needs { MailStore, InstalledPrograms, std.sys.Clock } fails { native.SqlError, std.sys.IoError, Problem } {
     let emails = conversation_as_text(profile.db, conversation, true, profile.now())?
     let reply = ask_ai_app("$DRAFTING_TASK\n\n$emails", app_name, run)?
     suggest_reply(profile, app_name, conversation, reply, profile.now())?
@@ -168,7 +170,7 @@ priv const DRAFTING_TASK: str = "Draft the person's reply to the newest email of
 struct FromWords { words: str, sender: str, email: str }
 
 /// The reply that Apple Intelligence writes from the few words the person typed. Its model is small: on its own it makes up answers.
-pub fn write_reply_from_words(db: native.Database, conversation: str, words: str, run: str) -> str needs { native.Sqlite, InstalledPrograms, std.sys.Fs, std.sys.Process } fails { native.SqlError, Problem } {
+pub fn write_reply_from_words(db: native.Database, conversation: str, words: str, run: str) -> str needs { native.Sqlite, InstalledPrograms, std.sys.Fs } fails { native.SqlError, Problem } {
     // Greets who wrote last, but not the person themself.
     let received = db.first("SELECT messages.sender_name, message_search.body_text FROM messages JOIN message_search ON message_id = messages.id
         WHERE conversation_id = ?1 AND mailbox != 'sent' ORDER BY received_at DESC LIMIT 1", [.Text(conversation.clone())])?
@@ -178,7 +180,7 @@ pub fn write_reply_from_words(db: native.Database, conversation: str, words: str
 
 /// What the app answers. The email in `asked` can be from anyone, so the app gets no tools, whatever the person allows in its
 /// own settings.
-fn ask_ai_app(asked: str, app_name: str, run: str) -> str needs { InstalledPrograms, std.sys.Fs, std.sys.Process } fails { Problem } {
+fn ask_ai_app(asked: str, app_name: str, run: str) -> str needs { InstalledPrograms, std.sys.Fs } fails { Problem } {
     let program = InstalledPrograms.find(program_of(app_name)) ?? fail Problem { text: "$app_name isn't installed on this computer." }
     let file = process_id_file(run)
     defer std.sys.Fs.remove(file) ?? ()

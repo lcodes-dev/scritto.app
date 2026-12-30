@@ -2,7 +2,7 @@
 namespace scrittomcp
 
 fn main() needs {} fails { std.sys.IoError } {
-    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(core.SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
+    provide { std.sys.Host, http.DnsLookup, tls.Disabled, http.ClientFetch(core.SCRITTO_ON_THIS_COMPUTER), http.Call.FromClient } {
         let key_file = core.mcp_key_file()
         let session = ""
         let input = std.bytes.Bytes.new()

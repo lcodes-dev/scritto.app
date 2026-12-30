@@ -1,7 +1,7 @@
 // Owned WGSL shaders for ui on Linux (libs/ui/linux/shaders.wgsl.inc), the port of mac/shaders.metal.inc:
 // - Instanced 80-byte QuadInst: continuous squircle corners, crisp 1px borders,
 //   Wallace analytical Gaussian box shadows (polynomial erf), rounded clip, Jimenez dither.
-// - Instanced 32-byte GlyphInst: FreeType R8 4-subpixel-bin atlas with linear-premultiplied blend.
+// - Instanced 32-byte GlyphInst: FreeType RGBA8 4-subpixel-bin atlas with linear-premultiplied blend.
 // - Instanced 64-byte StrokeInst: quadratic Bezier and circle-arc distance fields, an arc-length
 //   window with a feathered tail, dashes, and round caps, so a canvas line is one instance.
 // - Instanced 64-byte ImageInst: an uploaded RGBA8 texture stretched over a rect, clipped and tinted.
@@ -523,7 +523,7 @@ fn glyph_fs(in: GlyphVOut) -> @location(0) vec4<f32> {
             coverage_scale = coverage_scale * clamp(edge * (64.0 / f32(feather)), 0.0, 1.0);
         }
     }
-    var cov = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0).r;
+    var texels = textureSampleLevel(atlas, atlas_samp, in.uv, 0.0);
     if (in.frac.x > 0.0 || in.frac.y > 0.0) {
         // The glyph is frac of a pixel right of and below this pixel grid, so each pixel takes its
         // own texel and the ones to the left and above, weighted by frac: the bitmap moved by a
@@ -532,13 +532,20 @@ fn glyph_fs(in: GlyphVOut) -> @location(0) vec4<f32> {
         let texel = 1.0 / vec2<f32>(textureDimensions(atlas));
         let here = step(in.cell, in.size);
         let back = step(vec2<f32>(1.0), in.cell);
-        let c00 = cov * here.x * here.y;
-        let c10 = textureSampleLevel(atlas, atlas_samp, in.uv - vec2<f32>(texel.x, 0.0), 0.0).r * back.x * here.y;
-        let c01 = textureSampleLevel(atlas, atlas_samp, in.uv - vec2<f32>(0.0, texel.y), 0.0).r * here.x * back.y;
-        let c11 = textureSampleLevel(atlas, atlas_samp, in.uv - texel, 0.0).r * back.x * back.y;
-        cov = mix(mix(c00, c10, in.frac.x), mix(c01, c11, in.frac.x), in.frac.y);
+        let c00 = texels * here.x * here.y;
+        let c10 = textureSampleLevel(atlas, atlas_samp, in.uv - vec2<f32>(texel.x, 0.0), 0.0) * back.x * here.y;
+        let c01 = textureSampleLevel(atlas, atlas_samp, in.uv - vec2<f32>(0.0, texel.y), 0.0) * here.x * back.y;
+        let c11 = textureSampleLevel(atlas, atlas_samp, in.uv - texel, 0.0) * back.x * back.y;
+        texels = mix(mix(c00, c10, in.frac.x), mix(c01, c11, in.frac.x), in.frac.y);
     }
+    let cov = texels.a;
     if (cov <= 0.002) { discard; }
+    if (in.color.r < 0.0) {
+        // A picture, such as an emoji: its own colours, of which only the run's opacity changes anything.
+        let srgb = texels.rgb / cov;
+        let rgb = vec3<f32>(txb_srgb_decode(srgb.r), txb_srgb_decode(srgb.g), txb_srgb_decode(srgb.b));
+        return vec4<f32>(rgb * cov, cov) * in.color.a * coverage_scale;
+    }
     // Unpremultiply the linear run colour to judge polarity, then apply polarity-aware coverage.
     let lin = in.color;
     let alpha = max(lin.a, 1e-6);

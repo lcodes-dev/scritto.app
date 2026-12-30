@@ -3,7 +3,7 @@
 
     copy-ui.py BLOOD_SOURCE TO
 
-BLOOD_SOURCE is a checkout of github.com/anomalyco/blood, such as ~/.blood/src/v0.0.26. To move to a newer Blood, see
+BLOOD_SOURCE is a checkout of github.com/anomalyco/blood, such as ~/.blood/src/v0.0.28. To move to a newer Blood, see
 app/ui/README.md.
 """
 import re, shutil, sys

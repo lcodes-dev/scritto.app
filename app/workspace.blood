@@ -1,7 +1,7 @@
 /// Scritto. Tests: `blood test emailpage` in this folder.
 /// Each package's own `package.blood` says what it is for. `proofs` isn't part of the app.
 Workspace {
-    toolchain: "0.0.26"
+    toolchain: "0.0.28"
     // One to a line, so that sessions that work side by side can both add one.
     members: [
         "answers"
@@ -37,9 +37,7 @@ Workspace {
         "web"
     ]
     grants: [
-        Grant { via: ["http", "schedule"], caps: [.Clock] }
-        // `http` asks for Blood's own TLS, but Scritto's connections use the one of `openssl`.
-        Grant { via: ["http", "tls"], caps: [.Fs] }
-        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
+        Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }
     ]
 }
