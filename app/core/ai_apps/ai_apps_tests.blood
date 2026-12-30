@@ -24,7 +24,7 @@ test "Claude Code and Codex get and leave what they do in the Go app" {
                 "screen" => {
                     let screen = read_claude_code_and_codex_screen(db, now)?
                     for i in 0..screen.apps.len() { screen.apps[i].setup_command = "" }
-                    report.compare(c, [std.json.encode(screen).replace("\"isInClaudeApp\":false,", "").replace("\"isAdded\":false,", "").replace("\"draftingApps\":[\"Claude Code\",\"Codex\"],", "")])
+                    report.compare(c, [std.json.encode(screen).replace("\"isInClaudeApp\":false,", "").replace("\"isAdded\":false,", "").replace("\"draftingApps\":[\"Claude Code\",\"Codex\",\"Apple Intelligence\"],", "")])
                 }
                 _ => {
                     let asked = json_fields([("name", .Str { value: c.ask[1].clone() }), ("arguments", std.json.Value.parse(c.ask[2])?)])
@@ -187,6 +187,32 @@ test "a draft can be stopped, also before it starts" {
     }
 }
 
+/// What there is to choose from, with what is wrong in brackets.
+priv fn drafting_apps_found() -> str needs { InstalledPrograms } {
+    std.text.join([if app.problem == "" { app.name.clone() } else { "${app.name} (${app.problem})" } for app in find_drafting_apps()], ", ")
+}
+
+test "Apple Intelligence drafts only where the Mac has it" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let folder = std.r#test.TempDir.with_prefix("scritto")?
+        defer folder.close()?
+        let home = folder.path().clone()
+        let db = sample_mailbox(folder)?
+        defer db.close()
+        provide { InstalledPrograms.Live([("HOME", home.clone()), ("TMPDIR", "$home/"), ("PATH", "$home/bin:/bin:/usr/bin"), ("SHELL", "/bin/false")]) } {
+            made_up_program(folder, "scritto-apple-draft", "[ \"$$1\" != --check ] || { cat \"$$HOME/state\"; exit; }\necho Yes.")?
+            assert drafting_apps_found() == "Claude Code (Not installed), Codex (Not installed)"
+            write_file("$home/state", "Turned off in System Settings\n")?
+            assert drafting_apps_found() == "Claude Code (Not installed), Codex (Not installed), Apple Intelligence (Turned off in System Settings)"
+            let problem = try { let _ = ai_app_to_draft_reply(db)?; "" } catch { Problem { text } => text, _ => ? }
+            assert problem.starts_with("To draft replies, ")
+            write_file("$home/state", "")?
+            assert ai_app_to_draft_reply(db)? == APPLE_INTELLIGENCE
+            assert ask_ai_app("a reply", APPLE_INTELLIGENCE, "one")? == "Yes."
+        }
+    }
+}
+
 test "installed programs are connected once, and one of them drafts the reply" {
     provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
         let folder = std.r#test.TempDir.with_prefix("scritto")?
@@ -196,7 +222,7 @@ test "installed programs are connected once, and one of them drafts the reply" {
         made_up_program(folder, "claude", "[ \"$$2\" != add ] || echo \"{\\\"mcpServers\\\":{\\\"scritto\\\":{\\\"command\\\":\\\"$$7\\\"}}}\" > \"$$HOME/.claude.json\"\n[ \"$$1\" != -p ] || { cat > \"$$HOME/read\"; echo; echo 'Count me in!'; }")?
         made_up_program(folder, "codex", "echo 'no credits left'; exit 1")?
         provide { InstalledPrograms.Live([("HOME", home.clone()), ("PATH", "$home/bin:/bin:/usr/bin"), ("SHELL", "/bin/false")]) } {
-            assert !is_in_claude_code() && !is_in_codex() && missing_drafting_apps().is_empty()
+            assert !is_in_claude_code() && !is_in_codex() && drafting_apps_found() == "Claude Code, Codex"
             connect_installed_apps()
             assert is_in_claude_code() && is_in_codex()
             connect_installed_apps()

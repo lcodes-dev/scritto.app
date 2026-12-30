@@ -65,10 +65,14 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .Pick(.TodoDay, .Day(day)) => d.change_todo(mut s) { mut todo => todo.due_on = .Some("$day") }?
         .Write(what) => d.hear_writing(what, mut s)?
         .OpenMenu(.DraftingApp) => d.errands.push(.FindDraftingApps)
-        .DraftReply(conversation) => d.draft_reply(conversation, mut s)?
+        .DraftReply(conversation) => d.draft_reply(conversation, "", mut s)?
+        .WriteFromWords(conversation) => {
+            let words = s.writing.written()
+            if words.trim() != "" { d.draft_reply(conversation, words, mut s)? }
+        }
         .DraftReplyWith { conversation_id, app } => {
             core.choose_drafting_app(db, app)?
-            d.draft_reply(conversation_id, mut s)?
+            d.draft_reply(conversation_id, "", mut s)?
         }
         .StopDrafting(conversation) => if s.drafting_for(conversation) is .Some(drafting) {
             core.stop_drafting(drafting.run)
@@ -78,13 +82,14 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
     }
 }
 
-fn Desk.draft_reply(mut d: Desk, conversation: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
+/// `words` are what the person typed for Apple Intelligence.
+fn Desk.draft_reply(mut d: Desk, conversation: str, words: str, mut s: screens.State) needs { Changing } fails { native.SqlError, std.sys.IoError, core.Problem } {
     if s.conversation is .None { d.open_conversation(conversation, mut s)? }
     if s.drafting_for(conversation) is .Some(drafting) && drafting.problem == "" { return }
     let run = core.Ids.next()
     s.drafting.retain { one => one.conversation_id != conversation }
-    s.drafting.push(screens.DraftingReply { conversation_id: conversation.clone(), run: run.clone() })
-    d.errands.push(.DraftReply { conversation_id: conversation.clone(), run })
+    s.drafting.push(screens.DraftingReply { conversation_id: conversation.clone(), run: run.clone(), app_name: if words == "" { "" } else { core.APPLE_INTELLIGENCE }, words: words.clone() })
+    d.errands.push(.DraftReply { conversation_id: conversation.clone(), run, words: words.clone() })
 }
 
 /// Changes something, and shows what was done. Undo can take it back.

@@ -8,6 +8,8 @@ pub enum WriteMsg {
     Send, Discard, Close, BackToQuickReply, OpenInWindow
     /// Puts a draft that Claude Code or Codex wrote in the text, or throws it away.
     UseSuggestion(str), DropSuggestion
+    /// Puts back the words that a reply was written from.
+    BackToWords
     /// Goes to another of the people offered for the address that is typed, or puts one in its field.
     MoveHighlight(i64), AddPerson { field: FieldName, person: core.KnownPerson }
 }
@@ -26,6 +28,9 @@ pub struct Writing {
     pub problem: str = ""
     /// Whether it was started just now and nobody wrote in it yet.
     pub is_untouched: bool = false
+    /// Whether the text is the few words that Apple Intelligence is to write the reply from, and once it did, what they were.
+    pub is_from_words: bool = false
+    pub words: str = ""
     /// Whom To, Cc and Bcc can offer, those for the address that is typed now, and which one Enter takes.
     pub known_people: Vec<core.KnownPerson> = []
     offered: Vec<core.KnownPerson> = []
@@ -61,7 +66,7 @@ fn editor_of(draft: core.DraftScreen) -> richtext.Editor {
 pub fn Writing.is_empty(w: Writing) -> bool { w.text.editor.is_empty() && w.draft.attachments.is_empty() }
 
 /// The text without the empty lines at its end.
-fn Writing.written(w: Writing) -> str {
+pub fn Writing.written(w: Writing) -> str {
     let written = richtext.plain_text(w.text.editor.paragraphs)
     while written.ends_with("\n") { written = written[0..written.len() - 1].clone() }
     written

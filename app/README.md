@@ -14,7 +14,7 @@ their own computer. It started as a port of a Go app, which is on the `go` branc
 
 | Package | What it is |
 |---|---|
-| `scrittoapp`, `scrittomcp` | The two programs: the app, and the bridge that Claude Code and Codex start |
+| `scrittoapp`, `scrittomcp` | The two programs: the app, and the bridge that Claude Code and Codex start. The Mac app has a third, in Swift, for Apple Intelligence: `packaging/mac/apple-draft.swift` |
 | `scrittorelease` | Signs the list of releases, for updates. Not in the app |
 | `screens` | The pages |
 | `core` | Everything behind the window: database, mail, calendars, to-dos, notes, connections, licence, MCP server |

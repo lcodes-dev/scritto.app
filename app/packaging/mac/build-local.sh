@@ -39,6 +39,10 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 # Crash reports need the names of its functions, but not the rest that --symbols keeps, some of it beside the program.
 (cd "$work/app" && blood build scrittoapp.main --release --symbols -o "$work/Scritto" && blood build scrittomcp.main --release -o "$app/Contents/MacOS/scritto-mcp")
 strip -S -o "$app/Contents/MacOS/Scritto" "$work/Scritto"
+# For Draft reply with Apple Intelligence. The framework is only in macOS 26 and later, and the program starts without it.
+minimum=$(sed -n 's/.*LSMinimumSystemVersion<.key><string>\(.*\)<.string>.*/\1/p' "$here/Info.plist")
+cp "$here/apple-draft.swift" "$work/main.swift"
+xcrun swiftc -O -target "$(uname -m)-apple-macos$minimum" "$work/main.swift" -o "$app/Contents/MacOS/scritto-apple-draft"
 cp -R "$top/app/fonts" "$app/Contents/Resources/fonts"
 rm "$app/Contents/Resources/fonts/make_fonts.py"
 "$top/app/packaging/copy-licenses.sh" "$app/Contents/Resources/Licenses"
@@ -53,5 +57,6 @@ done
 iconutil -c icns "$icons" -o "$app/Contents/Resources/Scritto.icns"
 
 codesign --force --options runtime $time --sign "$identity" "$app/Contents/MacOS/scritto-mcp"
+codesign --force --options runtime $time --sign "$identity" "$app/Contents/MacOS/scritto-apple-draft"
 codesign --force --options runtime $time --sign "$identity" "$app"
 echo "$app"

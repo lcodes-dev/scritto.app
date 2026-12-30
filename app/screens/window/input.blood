@@ -121,11 +121,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             cmds.focus(s.address_field_id(field))
         }
         .Write(what) => s.in_email(what)
-        .OpenReply => {
-            if s.conversation is .Some(open) && s.writing.draft.replying_to_conversation_id != open.data.screen.conversation_id { s.writing = open.new_reply(s.look.colors) }
-            s.is_replying = true
-            s.keyboard = .IsWanted
-        }
+        .OpenReply => s.open_reply()
         .DraftReply(_) | .DraftReplyWith => s.menu = .None
         .CloseReply => s.is_replying = false
         .EditSignatures => {

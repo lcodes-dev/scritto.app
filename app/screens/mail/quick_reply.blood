@@ -5,8 +5,9 @@ namespace screens
 const REPLY_SIDE: f32 = 12.0
 pub const REPLY_TEXT_HEIGHT: f32 = 72.0
 
-/// A reply that Claude Code or Codex was asked for: the app that is writing it, "" until that is known, or why it can't.
-pub struct DraftingReply { pub conversation_id: str, pub run: str, pub app_name: str = "", pub problem: str = "" }
+/// A reply that an app was asked for: the app that is writing it, "" until that is known, or why it can't.
+/// `words` are what the person typed for Apple Intelligence.
+pub struct DraftingReply { pub conversation_id: str, pub run: str, pub app_name: str = "", pub problem: str = "", pub words: str = "" }
 
 pub fn State.drafting_for(s: State, conversation: str) -> Option<DraftingReply> {
     for one in s.drafting { if one.conversation_id == conversation { return .Some(one.clone()) } }
@@ -21,6 +22,30 @@ pub fn State.show_drafted_reply(mut s: State, before: str) {
     if w.draft.replying_to_conversation_id == open.data.screen.conversation_id && !w.is_empty() && !(w.draft.attachments.is_empty() && w.holds(before)) { return }
     s.writing = open.new_reply(s.look.colors)
     s.is_replying = true
+}
+
+/// Opens the reply box, with what was written there before.
+fn State.open_reply(mut s: State) {
+    if s.conversation is .Some(open) && s.writing.draft.replying_to_conversation_id != open.data.screen.conversation_id { s.writing = open.new_reply(s.look.colors) }
+    s.is_replying = true
+    s.keyboard = .IsWanted
+}
+
+/// Opens the reply box for the few words that Apple Intelligence writes the reply from.
+pub fn State.ask_for_words(mut s: State) {
+    s.open_reply()
+    if s.conversation is .Some(open) && open.data.screen.suggested_reply is .Some(suggested) && s.writing.holds(suggested.text) { s.writing.write_suggestion("") }
+    s.writing.is_from_words = true
+    s.writing.words = ""
+    s.writing.text.placeholder = "Your answer in a few words, such as “yes, 3 pm is fine”"
+}
+
+/// Puts the reply in the place of the words it was written from. False when they were changed in the meantime.
+pub fn Writing.write_from_words(mut w: Writing, words: str, reply: str) -> bool {
+    if w.written() != words { return false }
+    w.write_suggestion(reply)
+    w.words = words.clone()
+    true
 }
 
 /// Whether the text is the draft of an AI app, unchanged.
@@ -95,6 +120,17 @@ fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen) 
     }
 }
 
+/// Below the few words: a button to have the reply written, and then one to go back to them.
+fn from_words(mut v: ui.View<Msg>, look: Look, w: Writing, conversation: str, asked: Option<DraftingReply>) {
+    let c = look.colors
+    let problem = match asked { .Some(drafting) => drafting.problem.clone(), .None => "" }
+    v.row("from words", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v =>
+        let says = if problem != "" { problem } else if w.words != "" { "${core.APPLE_INTELLIGENCE} wrote this from “${one_line(w.words)}”. Check it before you send it." } else { "${core.APPLE_INTELLIGENCE} writes the reply from your words" }
+        v.col("says", ui.Box {}) { mut v => paragraph(mut v, "text", says, Ink { size: 12.5, color: if problem == "" { c.muted_foreground } else { c.destructive } }) }
+        if w.words != "" { button(mut v, look, "back", "Back to my words", ButtonParts { look: .Quiet }, .Write(.BackToWords)) } else { button(mut v, look, "write", "Write the reply", ButtonParts { icon: "sparkle" }, .WriteFromWords(conversation.clone())) }
+    }
+}
+
 fn one_line(text: str) -> str { std.text.join([line.trim() for line in text.split("\n") if line.trim() != ""], " ") }
 
 /// Which app is drafting, and a button to stop it.
@@ -117,7 +153,7 @@ fn draft_buttons(mut v: ui.View<Msg>, s: State, conversation: str) {
             if is_open {
                 menu(mut v, s.look, "apps", MenuPlace { width: 270.0, down: 4.0, across: 36.0, is_above: true, is_to_left: true }) { mut v =>
                     menu_title(mut v, s.look, "Draft with")
-                    for name in core.DRAFTING_APPS { menu_row(mut v, s.look, name, if s.missing_drafting_apps.contains(name) { "Not installed" } else { "" }, .DraftReplyWith { conversation_id: conversation.clone(), app: name.clone() }, "", .Some(name == app)) }
+                    for one in s.drafting_apps { menu_row(mut v, s.look, one.name, one.problem, .DraftReplyWith { conversation_id: conversation.clone(), app: one.name.clone() }, "", .Some(one.name == app)) }
                     menu_divider(mut v, s.look, "above note")
                     v.row("note", ui.Box { pad: ui.Insets.xy(8.0, 4.0) }) { mut v => paragraph(mut v, "text", "The $CLAUDE_DESKTOP_APP isn't listed because it only connects through MCP.", Ink { size: 12.0, color: s.look.colors.muted_foreground }) }
                     menu_row(mut v, s.look, "AI app settings", "", .GoTo(.ClaudeCodeAndCodex))
@@ -149,6 +185,7 @@ fn open_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen, pa
     drop_strip(mut v, s, ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 4.0, bottom: 0.0 })
     if s.drafting_for(screen.conversation_id) is .Some(drafting) && drafting.problem == "" {
         v.row("drafting", ui.Box { pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v => drafting_status(mut v, look, drafting) }
+    } else if w.is_from_words { from_words(mut v, look, w, screen.conversation_id, s.drafting_for(screen.conversation_id))
     } else if screen.suggested_reply is .Some(suggested) && (w.text.editor.is_empty() || w.holds(suggested.text)) {
         v.row("suggestion", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets { left: REPLY_SIDE, right: REPLY_SIDE, top: 0.0, bottom: 4.0 } }) { mut v =>
             words_filling(mut v, "from", "Draft from ${suggested.suggested_by}", Ink { size: 12.5, color: c.muted_foreground })

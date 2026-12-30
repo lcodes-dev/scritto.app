@@ -95,6 +95,10 @@ fn Desk.hear_writing(mut d: Desk, what: screens.WriteMsg, mut s: screens.State) 
             // It is only offered while the text is the draft, or empty.
             s.writing.write_suggestion("")
         }
+        .BackToWords => {
+            s.writing.write_suggestion(s.writing.words)
+            s.writing.words = ""
+        }
         .OpenInWindow => {
             let .Some(open) = s.conversation else { return }
             if s.writing.is_empty() && s.writing.draft.draft_id == "" {

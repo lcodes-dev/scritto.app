@@ -1,4 +1,4 @@
-/// Draft replies, which Claude Code or Codex writes when the person asks for one, and the MCP server, through which AI apps on
+/// Draft replies, which Claude Code, Codex or Apple Intelligence writes when the person asks for one, and the MCP server, through which AI apps on
 /// this computer control Scritto: they do only what each account allows, and never send mail. What they made is listed for 30
 /// days, to review or undo.
 namespace screens
@@ -16,11 +16,11 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
     let c = look.colors
     let screen = s.settings.ai_apps
     settings_page(mut v, s, "AI apps") { mut v =>
-        labelled_card(mut v, look, FrameTitle { title: "Draft replies" }, "drafts", CARD_RADIUS) { mut v => drafting_apps(mut v, look, screen.drafting_apps, s.missing_drafting_apps) }
+        labelled_card(mut v, look, FrameTitle { title: "Draft replies" }, "drafts", CARD_RADIUS) { mut v => drafting_apps(mut v, look, screen.drafting_apps, s.drafting_apps) }
         labelled_card(mut v, look, FrameTitle { title: "MCP" }, "mcp", CARD_RADIUS) { mut v =>
             card_intro(mut v, c, "MCP (Model Context Protocol) is the standard way for AI agents to use other apps. It lets you control Scritto directly from your agent: search and read your mail, write drafts, and add to-dos and notes.")
             server_row(mut v, c, screen)
-            let is_missing = s.missing_drafting_apps.contains("Claude Code")
+            let is_missing = s.drafting_apps.any({ one => one.name == "Claude Code" && one.problem != "" })
             connected_app(mut v, look, "sparkle", CLAUDE_DESKTOP_APP, "MCP only: you ask in its own chat window", screen.is_in_claude_app, false)
             for app in screen.apps {
                 let is_codex = app.name == "Codex"
@@ -62,16 +62,18 @@ fn section_in_card(mut v: ui.View<Msg>, c: Palette, title: str, detail: str) {
 }
 
 /// The apps to choose from for Draft reply. `to_draft_with` has the ones it tries, in order.
-fn drafting_apps(mut v: ui.View<Msg>, look: Look, to_draft_with: Vec<str>, missing: Vec<str>) {
+fn drafting_apps(mut v: ui.View<Msg>, look: Look, to_draft_with: Vec<str>, apps: Vec<core.DraftingApp>) {
     let c = look.colors
     card_intro(mut v, c, "Press Draft reply under an email, and the app you choose here reads that conversation and writes the answer in the reply box. You check it and send it.")
-    let used = to_draft_with.find({ app => !missing.contains(app) }) ?? ""
-    for name in core.DRAFTING_APPS {
-        let is_missing = missing.contains(name)
+    let used = to_draft_with.find({ name => apps.any({ app => app.name == name && app.problem == "" }) }) ?? ""
+    for core.DraftingApp { name, problem } in apps {
+        let is_missing = problem != ""
+        let is_apple = name == core.APPLE_INTELLIGENCE
         setting_row(mut v, c, name, false, !is_missing) { mut v =>
             radio(mut v, c, name == used)
-            name_and_detail(mut v, c, name, if is_missing { "Not installed" } else { "Installed on this computer" })
-            if is_missing { button(mut v, look, "install", "How to install", ButtonParts { name: "How to install $name" }, .OpenAddress(install_page(name))) }
+            name_and_detail(mut v, c, name, if is_missing { problem } else if is_apple { "You type a few words, and it writes the reply from them. The email stays on this Mac." } else { "Installed on this computer" })
+            let how = if is_apple { "How to turn on" } else { "How to install" }
+            if is_missing { button(mut v, look, "install", how, ButtonParts { name: "$how $name" }, .OpenAddress(install_page(name))) }
         }
         if !is_missing {
             v.on_click(.InSettings(.ChooseDraftingApp(name.clone())))
@@ -80,12 +82,12 @@ fn drafting_apps(mut v: ui.View<Msg>, look: Look, to_draft_with: Vec<str>, missi
     }
     let needs_one = used == ""
     setting_row(mut v, c, "note", false) { mut v =>
-        paragraph(mut v, "text", if needs_one { "Draft reply needs one of these two, installed and signed in. The $CLAUDE_DESKTOP_APP is MCP only." } else { "The $CLAUDE_DESKTOP_APP can't write these drafts. It connects only through MCP, below." },
+        paragraph(mut v, "text", if needs_one { "Draft reply needs one of these, ready to use. The $CLAUDE_DESKTOP_APP is MCP only." } else { "The $CLAUDE_DESKTOP_APP can't write these drafts. It connects only through MCP, below." },
             Ink { size: 12.5, color: if needs_one { c.warn } else { c.muted_foreground } })
     }
 }
 
-fn install_page(app: str) -> str { if app == "Codex" { "https://developers.openai.com/codex/cli/" } else { "https://code.claude.com/docs/en/setup" } }
+fn install_page(app: str) -> str { if app == core.APPLE_INTELLIGENCE { "https://support.apple.com/en-us/121115" } else if app == "Codex" { "https://developers.openai.com/codex/cli/" } else { "https://code.claude.com/docs/en/setup" } }
 
 /// The round mark of one choice among several.
 fn radio(mut v: ui.View<Msg>, c: Palette, is_on: bool) {

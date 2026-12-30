@@ -86,9 +86,20 @@ fn Desk.finish(mut d: Desk, answer: Answer, mut s: screens.State) needs { Changi
         .Pictures { message_id, html } => s.show_pictures(message_id, html)
         .SignaturePictures { html, with_pictures } => for known in mut d.signature_pictures { if known.0 == html { known.1 = .Some(with_pictures.clone()) } }
         .DraftStarted { run, app_name } => for one in mut s.drafting { if one.run == run { one.app_name = app_name.clone() } }
-        .MissingDraftingApps(apps) => s.missing_drafting_apps = apps.clone()
+        .DraftingApps(apps) => s.drafting_apps = apps.clone()
         .DraftEnded { run, problem } => d.end_draft(run, problem, mut s)?
+        .AskForWords(run) => if take_drafting(mut s, run) is .Some(_) { s.ask_for_words() }
+        .WroteFromWords { run, reply } => if take_drafting(mut s, run) is .Some(asked) {
+            if s.writing.write_from_words(asked.words, reply) { s.has_new_text = true } else { d.tell(mut s, "Your words changed, so the reply wasn't put in") }
+        }
     }
+}
+
+/// The draft that this is about, which is over now. None when it was stopped, or its conversation isn't open any more.
+fn take_drafting(mut s: screens.State, run: str) -> Option<screens.DraftingReply> {
+    let asked = s.drafting.find({ one => one.run == run })?.clone()
+    s.drafting.retain { one => one.run != run }
+    if s.conversation is .Some(open) && open.data.screen.conversation_id == asked.conversation_id { .Some(asked) } else { .None }
 }
 
 /// A draft that was stopped is no longer known here.

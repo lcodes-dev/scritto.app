@@ -109,8 +109,8 @@ export default [
   limits: ['Tried with servers made up for the tests, which can also stop in the middle on purpose. No email has gone through a real provider yet.'],
 },
 {
-  id: 'draft-reply', title: 'A draft from Claude Code or Codex', name: 'Draft reply',
-  lede: 'If one of them is installed, the reply box offers a draft. Scritto starts the program once, gives it the text of that one conversation, and puts its answer in the reply box.',
+  id: 'draft-reply', title: 'A draft from Claude Code, Codex or Apple Intelligence', name: 'Draft reply',
+  lede: 'The reply box offers a draft from the one the person chose. Scritto starts the program once, gives it the text of that one conversation, and puts its answer in the reply box.',
   seq: {
     caption: 'The program never gets the mailbox, only one conversation.',
     actors: [['win', 'Reply box', ''], ['help', 'Helper', 'an errand'], ['db', 'Database', '', 'store'], ['cli', 'claude or codex', 'installed program', 'out']],
@@ -126,17 +126,20 @@ export default [
   built: [
     'Scritto has no AI service of its own and holds no key for one. It uses what the person already has and pays for.',
     'An email can be from anyone, so the program gets no tools: no files, no commands, no web and no MCP servers, whatever its own settings allow. Codex can also not write files.',
+    'Apple Intelligence works differently. On its own, its small model made up answers and followed instructions in emails. So the person types a few words, and it writes the reply from those, without the email.',
     'It doesn\'t need the MCP server, or what the person allows there: pressing the button is the permission, for that conversation.',
     'The program has three minutes. If it stops with an error, its last line is shown. Stop ends it at once.',
   ],
   trade: [
     ['The person\'s own programs', 'an AI service built in', 'There is no extra account and no server of ours between. People without either program are told what to install.'],
+    ['Apple Intelligence as a small program of its own', 'joining it to the app', 'Blood can\'t call Swift, and Scritto still opens on a macOS without the model. The Mac app has one more file.'],
     ['Starting it for each draft', 'keeping a session open', 'Nothing runs when it isn\'t needed. Each draft takes some seconds to begin.'],
   ],
   code: [
     ['core/ai_apps/ai_drafting.blood', 'fn draft_reply_with_ai_app(', 'What it does, and the task word for word.'],
     ['core/ai_apps/ai_drafting.blood', 'fn ai_app_to_draft_reply(', 'Which program drafts.'],
+    ['packaging/mac/apple-draft.swift', 'func write(', 'What Apple\'s model is asked.'],
   ],
-  limits: ['The email\'s text goes to the program\'s own provider, as always when it is used. The button isn\'t in the pictures, because neither program was set up on the demo machine.'],
+  limits: ['With Claude Code and Codex, the email\'s text goes to their provider, as always when they are used. Apple\'s model runs on the Mac. It is small, so its replies need checking. The button isn\'t in the pictures, because neither program was set up on the demo machine.'],
 },
 ]

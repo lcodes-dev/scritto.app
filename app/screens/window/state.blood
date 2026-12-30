@@ -57,7 +57,7 @@ pub enum Msg {
     Restart
     StartNote, OpenNote(str), CloseNote, InNote(TextMsg), PutOffFollowUp
     /// Asks an AI app for a reply to the conversation: the one chosen before, or `app`, which is then the chosen one.
-    DraftReply(str), DraftReplyWith { conversation_id: str, app: str }, StopDrafting(str)
+    DraftReply(str), DraftReplyWith { conversation_id: str, app: str }, StopDrafting(str), WriteFromWords(str)
     InEmail(TextMsg), Write(WriteMsg)
     /// Opens the signatures in Settings, in the main window.
     EditSignatures
@@ -127,8 +127,8 @@ pub struct State {
     pub is_replying: bool = false
     /// One for each conversation at most.
     pub drafting: Vec<DraftingReply> = []
-    /// What can't draft replies as it isn't installed, "Claude Code" or "Codex". Looked up when the menu opens.
-    pub missing_drafting_apps: Vec<str> = []
+    /// What can draft replies. Looked up when the menu or the settings open.
+    pub drafting_apps: Vec<core.DraftingApp> = [core.DraftingApp { name: "Claude Code" }, core.DraftingApp { name: "Codex" }]
     pub asks: Vec<Ask> = []
     /// What is written in the things that are open, against what was saved of it.
     pub edits: Edits = Edits {}

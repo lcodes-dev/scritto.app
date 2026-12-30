@@ -187,6 +187,37 @@ test "a drafted reply shows in the reply box, and one that was stopped doesn't" 
     }
 }
 
+test "Apple Intelligence writes the reply from a few words, which come back when asked" {
+    provide { TestComputer, core.InstalledPrograms.Live([]) } {
+        let w = TestWindow.open()?
+        defer w.close()
+        core.fill_new_profile(w.desk.profile)?
+        let conversation = w.text("SELECT conversation_id FROM messages WHERE mailbox = 'inbox' ORDER BY received_at DESC LIMIT 1")?
+        w.press(.OpenConversation(conversation.clone()))
+        w.press(.DraftReply(conversation.clone()))
+        w.desk.try_to(.Finish(.AskForWords(w.s.drafting[0].run.clone())), mut w.s)
+        assert w.s.is_replying && w.s.drafting.is_empty()
+        // Without words there is nothing to write.
+        w.press(.WriteFromWords(conversation.clone()))
+        assert w.s.drafting.is_empty()
+        w.s.writing.text.editor.type_text("yes, 3 pm")
+        w.press(.WriteFromWords(conversation.clone()))
+        let asked = w.s.drafting[0].clone()
+        assert asked.words == "yes, 3 pm" && asked.app_name == core.APPLE_INTELLIGENCE
+        w.desk.try_to(.Finish(.WroteFromWords { run: asked.run, reply: "Hi Anna,\n\n3 pm works for me." }), mut w.s)
+        assert w.s.writing.written() == "Hi Anna,\n\n3 pm works for me."
+        w.press(.Write(.BackToWords))
+        assert w.s.writing.written() == "yes, 3 pm"
+
+        // Words that changed in the meantime stay.
+        w.press(.WriteFromWords(conversation))
+        w.s.writing.text.editor.type_text("!")
+        let run = w.s.drafting[0].run.clone()
+        w.desk.try_to(.Finish(.WroteFromWords { run, reply: "Hi." }), mut w.s)
+        assert w.s.writing.written().contains("yes, 3 pm") && w.toast() != ""
+    }
+}
+
 test "an email without a word is thrown away, and another keeps its text and files" {
     provide { TestComputer, core.InstalledPrograms.Live([]) } {
         let w = TestWindow.with_account()?
