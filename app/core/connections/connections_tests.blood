@@ -253,14 +253,18 @@ test "GitHub issue fields can be read and changed" {
         defer db.close()
         let now = thursday_morning()
         let issue = "/repos/studio/kiko-shop/issues/7"
-        let issue_body = r#"{"state": "open", "labels": [{"name": "bug"}], "assignees": [{"login": "me"}], "milestone": {"number": 3}, "type": {"name": "Bug"}}"#
-        let read = recorded([
-            (issue.clone(), issue_body)
-            ("/repos/studio/kiko-shop/labels", r#"[{"name": "bug"}, {"name": "ui"}]"#)
-            ("/repos/studio/kiko-shop/assignees", r#"[{"login": "me"}, {"login": "elena"}]"#)
-            ("/repos/studio/kiko-shop/milestones", r#"[{"number": 3, "title": "v1"}]"#)
-            ("/orgs/studio/issue-types", r#"[{"name": "Bug"}, {"name": "Feature"}]"#)
-        ])
+        let fields = r#"{"data": {"repository": {
+            "labels": {"nodes": [{"name": "bug"}, {"name": "ui"}]},
+            "assignableUsers": {"nodes": [{"login": "me"}, {"login": "elena"}]},
+            "milestones": {"nodes": [{"number": 3, "title": "v1"}]},
+            "issueOrPullRequest": {
+                "__typename": "Issue", "state": "OPEN",
+                "labels": {"nodes": [{"name": "bug"}]},
+                "assignees": {"nodes": [{"login": "me"}]},
+                "milestone": {"number": 3}, "issueType": {"name": "Bug"}
+            }
+        }}}"#
+        let read = recorded([("/graphql", fields), ("/orgs/studio/issue-types", r#"[{"name": "Bug"}, {"name": "Feature"}]"#)])
         let controls = provide { RecordedServer(read), http.Call.Loopback } { read_work_item_controls(db, todo, now)? }
         assert controls.status.name == "Status" && controls.status.current == ["open"]
         assert [option.id.clone() for option in controls.status.options] == ["open", "closed"]

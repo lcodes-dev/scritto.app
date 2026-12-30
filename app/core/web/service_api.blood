@@ -77,7 +77,7 @@ priv fn ServiceApi.graphql(api: ServiceApi, query: str, variables: std.json.Valu
     body.push("query", .Str { value: query.clone() })
     if !variables.is_null() { body.push("variables", variables) }
     let answer = api.send(.Post, "/graphql", body.finish())?
-    if json_at(answer, "errors.0.message").as_str() is .Some(message) { fail Problem { text: "Linear refused the request: $message" } }
+    if json_at(answer, "errors.0.message").as_str() is .Some(message) { fail Problem { text: "${service_name(api.service)} refused the request: $message" } }
     answer
 }
 

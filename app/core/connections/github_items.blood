@@ -27,13 +27,23 @@ priv fn GithubItem.pull_path(item: GithubItem) -> str { "/repos/${item.repositor
 
 priv const PAGE: str = "?per_page=100"
 
+/// Asks GitHub for a repository and one issue or pull request with its number.
+fn query_github(api: ServiceApi, at: GithubItem, query: str) -> (std.json.Value, std.json.Value, std.json.Value)
+    needs { http.Call } fails { Problem, Unreachable }
+{
+    let repository = at.repository.split_once("/") ?? fail not_on_github()
+    let number = std.num.parse_i64(at.number) ?? fail not_on_github()
+    let answer = api.query_values(query, [
+        ("owner", .Str { value: repository.before.clone() }), ("name", .Str { value: repository.after.clone() })
+        ("number", std.json.Value.from_i64(number))
+    ])?
+    let repo = json_at(answer, "data.repository")
+    (answer, repo, json_at(repo, "issueOrPullRequest"))
+}
+
 fn fetch_github_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
     let at = GithubItem.at(imported.address)?
-    let repository = at.repository.split_once("/") ?? fail not_on_github()
-    let query = GITHUB_ITEM_QUERY.replace("__NUMBER__", at.number)
-    let answer = api.query(query, [("owner", repository.before.clone()), ("name", repository.after.clone())])?
-    let repo = json_at(answer, "data.repository")
-    let issue = json_at(repo, "issueOrPullRequest")
+    let (answer, repo, issue) = query_github(api, at, GITHUB_ITEM_QUERY)?
     if issue.is_null() { fail Problem { text: "GitHub didn't give ${at.label()}." } }
     let me = json_text(answer, "data.viewer.login")
     let is_pull_request = json_text(issue, "__typename") == "PullRequest"
@@ -58,11 +68,11 @@ fn fetch_github_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs 
     item
 }
 
-priv const GITHUB_ITEM_QUERY: str = r#"query($owner: String!, $name: String!) {
+priv const GITHUB_ITEM_QUERY: str = r#"query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge
-    issueOrPullRequest(number: __NUMBER__) {
+    issueOrPullRequest(number: $number) {
       __typename
       ... on Issue {
         title body bodyHTML state createdAt
@@ -72,7 +82,8 @@ priv const GITHUB_ITEM_QUERY: str = r#"query($owner: String!, $name: String!) {
         comments(first: 100) { nodes { author { login } body bodyHTML createdAt } }
       }
       ... on PullRequest {
-        title body bodyHTML state isDraft merged mergeable mergeStateStatus
+        title body bodyHTML state isDraft merged mergeable mergeStateStatus createdAt
+        author { login }
         baseRefName headRefName headRefOid
         headRepository { nameWithOwner }
         headRepositoryOwner { login }
@@ -80,7 +91,7 @@ priv const GITHUB_ITEM_QUERY: str = r#"query($owner: String!, $name: String!) {
         reviewThreads { totalCount }
         commits(last: 1) {
           totalCount
-          nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { status conclusion } } } } } }
+          nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } }
         }
         reviewRequests(first: 100) { nodes { requestedReviewer { ... on User { login } } } }
         reviews(first: 100) { nodes { state body bodyHTML submittedAt author { login } } }
@@ -195,7 +206,11 @@ priv fn checks_fact(runs: [std.json.Value]) -> Option<WorkItemFact> {
     let failures: i64 = 0
     let is_running = false
     for run in runs {
-        if json_text(run, "status") != "COMPLETED" { is_running = true }
+        if json_text(run, "__typename") == "StatusContext" {
+            let state = json_text(run, "state")
+            if state == "PENDING" || state == "EXPECTED" { is_running = true }
+            else if state == "FAILURE" || state == "ERROR" { failures += 1 }
+        } else if json_text(run, "status") != "COMPLETED" { is_running = true }
         else if is_word_of("FAILURE|TIMED_OUT", json_text(run, "conclusion")) { failures += 1 }
     }
     if failures > 0 { .Some(WorkItemFact { icon: "failed", text: "${counted(failures, "check")} failed", tone: "bad" }) }
@@ -228,45 +243,66 @@ fn merge_github_pull_request(api: ServiceApi, at: GithubItem, method: str, delet
 /// The fields of a GitHub issue or pull request that can be changed, and the choices its repository allows.
 fn read_github_controls(api: ServiceApi, imported: ImportedTodo) -> WorkItemControls needs { http.Call } fails { Problem, Unreachable } {
     let at = GithubItem.at(imported.address)?
-    let issue = api.get(at.issue_path())?
-    let labels = api.get("/repos/${at.repository}/labels?per_page=100")?
-    let assignees = api.get("/repos/${at.repository}/assignees?per_page=100")?
-    let milestones = api.get("/repos/${at.repository}/milestones?state=open&per_page=100")?
-    let is_pull_request = !json_at(issue, "pull_request").is_null()
+    let (_, repo, issue) = query_github(api, at, GITHUB_CONTROLS_QUERY)?
     let owner = (at.repository.split_once("/") ?? fail not_on_github()).before
+    let is_pull_request = json_text(issue, "__typename") == "PullRequest"
+    let current_type = json_text(issue, "issueType.name")
     let types: Vec<WorkItemOption> = if is_pull_request { [] } else { try {
         let found = api.get("/orgs/${owner}/issue-types?per_page=100")?
         let list = if found.is_array() { json_items(found) } else { json_list(found, "issue_types") }
         [WorkItemOption { id: json_text(kind, "name"), label: json_text(kind, "name") } for kind in list if json_text(kind, "name") != ""]
     } catch {
-        Problem { .. } | Unreachable { .. } => []
+        Problem { .. } | Unreachable { .. } => if current_type == "" { [] } else { [WorkItemOption { id: current_type.clone(), label: current_type.clone() }] }
     } }
-    let current_type = json_text(issue, "type.name")
     let status = WorkItemField {
-        name: "Status", current: [json_text(issue, "state")]
+        name: "Status", current: [json_text(issue, "state").lower()]
         options: [WorkItemOption { id: "open", label: "Open" }, WorkItemOption { id: "closed", label: "Closed" }]
     }
     let label_field = WorkItemField {
         name: "Labels", is_multiple: true
-        current: [json_text(tag, "name") for tag in json_list(issue, "labels")]
-        options: [WorkItemOption { id: json_text(tag, "name"), label: json_text(tag, "name") } for tag in json_items(labels) if json_text(tag, "name") != ""]
+        current: [json_text(tag, "name") for tag in json_list(issue, "labels.nodes")]
+        options: [WorkItemOption { id: json_text(tag, "name"), label: json_text(tag, "name") } for tag in json_list(repo, "labels.nodes") if json_text(tag, "name") != ""]
     }
     let type_field = if types.len() == 0 { WorkItemField {} } else {
         WorkItemField { name: "Type", current: if current_type == "" { [] } else { [current_type.clone()] }, options: types }
     }
     let assignee_field = WorkItemField {
         name: "Assignee", can_clear: true
-        current: [json_text(person, "login") for person in json_list(issue, "assignees") if json_text(person, "login") != ""]
-        options: [WorkItemOption { id: json_text(person, "login"), label: json_text(person, "login") } for person in json_items(assignees) if json_text(person, "login") != ""]
+        current: [json_text(person, "login") for person in json_list(issue, "assignees.nodes") if json_text(person, "login") != ""]
+        options: [WorkItemOption { id: json_text(person, "login"), label: json_text(person, "login") } for person in json_list(repo, "assignableUsers.nodes") if json_text(person, "login") != ""]
     }
     let milestone_number = json_text(issue, "milestone.number")
     let milestone_field = WorkItemField {
         name: "Milestone", can_clear: true
         current: if milestone_number == "" { [] } else { [milestone_number.clone()] }
-        options: [WorkItemOption { id: json_text(one, "number"), label: json_text(one, "title") } for one in json_items(milestones) if json_text(one, "number") != ""]
+        options: [WorkItemOption { id: json_text(one, "number"), label: json_text(one, "title") } for one in json_list(repo, "milestones.nodes") if json_text(one, "number") != ""]
     }
     WorkItemControls { status, labels: label_field, issue_type: type_field, assignee: assignee_field, milestone: milestone_field }
 }
+
+priv const GITHUB_CONTROLS_QUERY: str = r#"query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    labels(first: 100) { nodes { name } }
+    assignableUsers(first: 100) { nodes { login } }
+    milestones(first: 100, states: OPEN) { nodes { number title } }
+    issueOrPullRequest(number: $number) {
+      __typename
+      ... on Issue {
+        state
+        labels(first: 100) { nodes { name } }
+        assignees(first: 100) { nodes { login } }
+        milestone { number }
+        issueType { name }
+      }
+      ... on PullRequest {
+        state
+        labels(first: 100) { nodes { name } }
+        assignees(first: 100) { nodes { login } }
+        milestone { number }
+      }
+    }
+  }
+}"#
 
 /// Sends one change of a GitHub issue or pull request.
 fn update_github_item(api: ServiceApi, imported: ImportedTodo, move change: WorkItemChange) needs { http.Call } fails { Problem, Unreachable } {
@@ -276,7 +312,10 @@ fn update_github_item(api: ServiceApi, imported: ImportedTodo, move change: Work
         .SetLabels(ids) => json_fields([("labels", json_of_texts(ids))])
         .SetType(id) => json_object([("type", id)])
         .SetAssignee(id) => json_fields([("assignees", if id == "" { json_of_list([]) } else { json_of_texts([id]) })])
-        .SetMilestone(id) => json_fields([("milestone", if id == "" { .Null } else { std.json.Value.from_i64(std.num.parse_i64(id) ?? 0) })])
+        .SetMilestone(id) => if id == "" { json_fields([("milestone", .Null)]) } else {
+            let number = std.num.parse_i64(id) ?? fail Problem { text: "That milestone number isn't valid." }
+            json_fields([("milestone", std.json.Value.from_i64(number))])
+        }
     }
     let _ = api.send(.Patch, at.issue_path(), body)?
 }
