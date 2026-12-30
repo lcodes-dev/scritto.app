@@ -123,11 +123,13 @@ fn keep_bundling_with_the_model(profile: Profile, source: ModelSource)
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.Changes)
         if !(has_mail_to_guess(profile.db) ?? false) {
+            model = .None
             News.wait_past(.Changes, seen, LOOK_AGAIN_EVERY)
             continue
         }
         if model is .None {
-            News.show_bundle_model("Downloading in the background, 135 MB")
+            let saved = (std.sys.Fs.exists("$folder/$NETWORK_FILE") ?? false) && (std.sys.Fs.exists("$folder/$TOKENIZER_FILE") ?? false)
+            if !saved { News.show_bundle_model("Downloading in the background, 135 MB") }
             try {
                 let network = model_file(source.address, NETWORK_FILE, source.network_sha256, folder)?
                 let tokenizer = model_file(source.address, TOKENIZER_FILE, source.tokenizer_sha256, folder)?

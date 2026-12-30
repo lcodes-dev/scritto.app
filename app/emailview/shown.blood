@@ -137,7 +137,9 @@ pub fn uploaded(address: str, mut sh: ui.Window, most_pixels: u64 = image.DEFAUL
         let (width, height) = (picture.w, picture.h)
         let longer = std.num.max(width, height)
         let shown = if longer <= LONGEST_UPLOAD_SIDE { picture } else {
-            try { image.resize(picture, std.num.max(width * LONGEST_UPLOAD_SIDE / longer, 1), std.num.max(height * LONGEST_UPLOAD_SIDE / longer, 1))? } catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => picture }
+            let small_w = std.num.max((width.to_u64() * LONGEST_UPLOAD_SIDE.to_u64() / longer.to_u64()).to_u32(), 1)
+            let small_h = std.num.max((height.to_u64() * LONGEST_UPLOAD_SIDE.to_u64() / longer.to_u64()).to_u32(), 1)
+            try { image.resize(picture, small_w, small_h)? } catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => picture }
         }
         Uploaded { id: sh.upload_image(shown.pixels, shown.w.to_u64(), shown.h.to_u64()), width: width.to_f32(), height: height.to_f32() }
     } catch { _ => Uploaded { id: ui.ImageId.none() } }
