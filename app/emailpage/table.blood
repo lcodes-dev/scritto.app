@@ -519,6 +519,87 @@ fn Content.table_width(mut c: Content, t: html.Tree, number: u32, whole: f32, ma
 /// A cell that is laid out and waits for its row's height.
 priv struct Waiting { places: Places, height: f32, base: f32 }
 
+/// Lays out each cell of a table and keeps its places until the row heights are known.
+priv fn Layout.wait_for_cells(mut l: Layout, t: html.Tree, g: Grid, starts: [f32], widths: [f32], mut bases: Vec<f32>)
+    -> Vec<Waiting> needs { Measure } fails { TooMuch } {
+    let out = std.mem.replace(mut l.out, Places {})
+    let waiting: Vec<Waiting> = []
+    for i in 0..g.cells.len() {
+        let first = g.cells[i].column
+        let last = first + g.cells[i].columns - 1
+        let cell_width = starts[last] + widths[last] - starts[first]
+        let ce = l.c.cell_edges(g, i, cell_width)
+        let cs = l.c.cell_style(g, i)
+        let kids = l.c.cell_kids(t, g, i)?
+        let d = Down { y: ce.top, first: .Some(ce.top) }
+        let node = if g.cells[i].node == html.NONE { g.node } else { g.cells[i].node }
+        l.kids(t, kids, node, ce.left, std.num.max(cell_width - ce.left - ce.right, 0.0), mut d)?
+        let height = d.settle() + ce.bottom
+        if cs.height is .Px { v } { height = std.num.max(height, v + if cs.border_box { 0.0 } else { ce.top + ce.bottom }) }
+        let places = std.mem.replace(mut l.out, Places {})
+        let base = if places.first_line >= 0.0 { places.first_line } else { height - ce.bottom }
+        let row = g.cells[i].row
+        if cs.vertical == .Baseline { bases[row] = std.num.max(bases[row], base) }
+        waiting.push(Waiting { places: move places, height, base })
+    }
+    l.out = move out
+    waiting
+}
+
+/// Sets the height of each row from its cells, including cells over several rows.
+priv fn Layout.table_row_heights(l: Layout, g: Grid, waiting: [Waiting], bases: [f32], down: f32, mut heights: Vec<f32>) {
+    for i in 0..g.cells.len() {
+        if g.cells[i].rows > 1 { continue }
+        let row = g.cells[i].row
+        let push_down = if l.c.cell_style(g, i).vertical == .Baseline { bases[row] - waiting[i].base } else { 0.0 }
+        heights[row] = std.num.max(heights[row], waiting[i].height + push_down)
+    }
+    // A cell over several rows makes the last of them higher.
+    for i in 0..g.cells.len() {
+        let count = g.cells[i].rows
+        if count < 2 { continue }
+        let have = down * (count - 1).to_f32()
+        for r in g.cells[i].row..g.cells[i].row + count { have += heights[r] }
+        if waiting[i].height > have { heights[g.cells[i].row + count - 1] += waiting[i].height - have }
+    }
+}
+
+/// Puts each cell in its place, with its box and joined borders. Returns where the table's text starts and ends.
+priv fn Layout.place_table_cells(mut l: Layout, g: Grid, starts: [f32], widths: [f32], tops: [f32], heights: [f32],
+    mut waiting: Vec<Waiting>, bases: [f32], s: Style) -> (f32, f32) {
+    let first_line: f32 = -1.0
+    let last_line: f32 = -1.0
+    for i in 0..g.cells.len() {
+        let row = g.cells[i].row
+        let end = row + g.cells[i].rows - 1
+        let height = tops[end] + heights[end] - tops[row]
+        let first = g.cells[i].column
+        let last = first + g.cells[i].columns - 1
+        let cs = l.c.cell_style(g, i)
+        let free = height - waiting[i].height
+        let lower = match cs.vertical {
+            .Top => 0.0
+            .Middle => free / 2.0
+            .Bottom => free
+            _ => std.num.max(std.num.min(bases[row] - waiting[i].base, free), 0.0)
+        }
+        if g.cells[i].node != html.NONE && (cs.has_look() || s.collapse) {
+            let box = Frame { node: g.cells[i].node, x: starts[first], y: tops[row], width: starts[last] + widths[last] - starts[first], height }
+            if s.collapse { l.joined_borders(g, i, box) }
+            if cs.has_look() {
+                l.out.boxes.push(box)
+                l.rects.push(box)
+            }
+        }
+        let base = waiting[i].places.first_line
+        let end_base = waiting[i].places.last_line
+        if row == 0 && base >= 0.0 && first_line < 0.0 { first_line = tops[row] + lower + base }
+        if end_base >= 0.0 { last_line = tops[row] + lower + end_base }
+        l.out.add(std.mem.replace(mut waiting[i].places, Places {}), starts[first], tops[row] + lower)
+    }
+    (first_line, last_line)
+}
+
 /// Lays out a table with its corner at `x` and `y`. Returns its size.
 fn Layout.table(mut l: Layout, t: html.Tree, number: u32, x: f32, y: f32, width: f32) -> (f32, f32)
     needs { Measure } fails { TooMuch } {
@@ -553,41 +634,8 @@ fn Layout.table(mut l: Layout, t: html.Tree, number: u32, x: f32, y: f32, width:
     for r in 0..rows {
         if g.rows[r] != html.NONE { if l.c.styles[g.rows[r].to_u64()].height is .Px { v } { heights[r] = v } }
     }
-    let waiting: Vec<Waiting> = []
-    let out = std.mem.replace(mut l.out, Places {})
-    for i in 0..g.cells.len() {
-        let first = g.cells[i].column
-        let last = first + g.cells[i].columns - 1
-        let cell_width = starts[last] + widths[last] - starts[first]
-        let ce = l.c.cell_edges(g, i, cell_width)
-        let cs = l.c.cell_style(g, i)
-        let kids = l.c.cell_kids(t, g, i)?
-        let d = Down { y: ce.top, first: .Some(ce.top) }
-        let node = if g.cells[i].node == html.NONE { g.node } else { g.cells[i].node }
-        l.kids(t, kids, node, ce.left, std.num.max(cell_width - ce.left - ce.right, 0.0), mut d)?
-        let height = d.settle() + ce.bottom
-        if cs.height is .Px { v } { height = std.num.max(height, v + if cs.border_box { 0.0 } else { ce.top + ce.bottom }) }
-        let places = std.mem.replace(mut l.out, Places {})
-        let base = if places.first_line >= 0.0 { places.first_line } else { height - ce.bottom }
-        let row = g.cells[i].row
-        if cs.vertical == .Baseline { bases[row] = std.num.max(bases[row], base) }
-        waiting.push(Waiting { places: move places, height, base })
-    }
-    l.out = move out
-    for i in 0..g.cells.len() {
-        if g.cells[i].rows > 1 { continue }
-        let row = g.cells[i].row
-        let push_down = if l.c.cell_style(g, i).vertical == .Baseline { bases[row] - waiting[i].base } else { 0.0 }
-        heights[row] = std.num.max(heights[row], waiting[i].height + push_down)
-    }
-    // A cell over several rows makes the last of them higher.
-    for i in 0..g.cells.len() {
-        let count = g.cells[i].rows
-        if count < 2 { continue }
-        let have = down * (count - 1).to_f32()
-        for r in g.cells[i].row..g.cells[i].row + count { have += heights[r] }
-        if waiting[i].height > have { heights[g.cells[i].row + count - 1] += waiting[i].height - have }
-    }
+    let waiting = l.wait_for_cells(t, g, starts, widths, mut bases)?
+    l.table_row_heights(g, waiting, bases, down, mut heights)
     let tall = e.top + e.bottom + if rows > 0 { down * (rows + 1).to_f32() } else { 0.0 }
     for h in heights { tall += h }
     if s.height is .Px { v } {
@@ -604,36 +652,7 @@ fn Layout.table(mut l: Layout, t: html.Tree, number: u32, x: f32, y: f32, width:
         at += h + down
     }
     l.row_boxes(t, g, x + e.left + across, width - e.left - e.right - across * 2.0, tops, heights)
-    let first_line: f32 = -1.0
-    let last_line: f32 = -1.0
-    for i in 0..g.cells.len() {
-        let row = g.cells[i].row
-        let end = row + g.cells[i].rows - 1
-        let height = tops[end] + heights[end] - tops[row]
-        let first = g.cells[i].column
-        let last = first + g.cells[i].columns - 1
-        let cs = l.c.cell_style(g, i)
-        let free = height - waiting[i].height
-        let lower = match cs.vertical {
-            .Top => 0.0
-            .Middle => free / 2.0
-            .Bottom => free
-            _ => std.num.max(std.num.min(bases[row] - waiting[i].base, free), 0.0)
-        }
-        if g.cells[i].node != html.NONE && (cs.has_look() || s.collapse) {
-            let box = Frame { node: g.cells[i].node, x: starts[first], y: tops[row], width: starts[last] + widths[last] - starts[first], height }
-            if s.collapse { l.joined_borders(g, i, box) }
-            if cs.has_look() {
-                l.out.boxes.push(box)
-                l.rects.push(box)
-            }
-        }
-        let base = waiting[i].places.first_line
-        let end_base = waiting[i].places.last_line
-        if row == 0 && base >= 0.0 && first_line < 0.0 { first_line = tops[row] + lower + base }
-        if end_base >= 0.0 { last_line = tops[row] + lower + end_base }
-        l.out.add(std.mem.replace(mut waiting[i].places, Places {}), starts[first], tops[row] + lower)
-    }
+    let (first_line, last_line) = l.place_table_cells(g, starts, widths, tops, heights, mut waiting, bases, s)
     if l.out.first_line < 0.0 { l.out.first_line = first_line }
     if last_line >= 0.0 { l.out.last_line = last_line }
     if has_box {

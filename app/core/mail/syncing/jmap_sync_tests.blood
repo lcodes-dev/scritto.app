@@ -188,27 +188,94 @@ fn TestMail.inbox_by_subject(mail: TestMail) -> str needs { native.Sqlite, std.s
     std.text.join(rows, ", ")
 }
 
+/// Mail in the inbox appears, and changes made in other apps arrive on the next pass.
+fn fastmail_inbox_changes(server: Fastmail, mail: TestMail) needs { MailStore, MailServers, News, http.Call } fails { native.SqlError, Problem, std.sys.IoError, ServerTrouble } {
+    server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+    server.deliver("inbox", "report@example.com", "Monthly report")
+    server.deliver("receipts", "receipt@example.com", "Your receipt")
+    mail.sync_fastmail()?
+    assert mail.inbox_by_subject()? == "Dinner on Friday (unread), Monthly report (unread)"
+    server.update("dinner@example.com", "inbox", true)
+    server.update("report@example.com", "archive", false)
+    server.deliver("inbox", "trip@example.com", "Trip to Turin")
+    mail.sync_fastmail()?
+    assert mail.inbox_by_subject()? == "Dinner on Friday, Trip to Turin (unread)"
+    server.delete("dinner@example.com")
+    mail.sync_fastmail()?
+    // Mail deleted on the server stays in Scritto, archived.
+    assert mail.inbox_by_subject()? == "Trip to Turin (unread)"
+    assert mail.inbox("Dinner")?.rows.len() == 1
+}
+
+/// Reading and archiving in scritto reach the server, also after it was in trouble.
+fn fastmail_reading_and_archiving(server: Fastmail, mail: TestMail) needs { MailStore, MailServers, News, http.Call } fails { native.SqlError, Problem, std.sys.IoError, ServerTrouble } {
+    server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+    mail.sync_fastmail()?
+    let dinner = mail.conversation_about("Dinner")?
+    mail.do_it(.MarkConversationRead(dinner.clone()))?
+    mail.do_it(.ArchiveConversation(dinner))?
+    // Longer than a change that is refused is tried.
+    for (status, answer, problem) in [
+        (503u16, "", "The mail server answered with an error (503).")
+        (200, r#"{"methodResponses": [["error", {"type": "serverUnavailable"}, "0"]]}"#, "The mail server isn't available right now.")
+    ] {
+        server.mail.with { mut m => m.trouble = .Some((status, answer.clone())) }
+        for _ in 0..6 {
+            let found = try { mail.sync_fastmail()?; "" } catch { ServerTrouble { text } => text, e => fail e }
+            assert found == problem
+        }
+    }
+    server.mail.with { mut m => m.trouble = .None }
+    mail.sync_fastmail()?
+    assert server.state_of("dinner@example.com") == "archive read"
+    assert mail.inbox_by_subject()? == ""
+}
+
+/// A refused change and a message without headers don't stop the sync.
+fn fastmail_refused_change(server: Fastmail, mail: TestMail) needs { MailStore, MailServers, News, http.Call } fails { native.SqlError, Problem, std.sys.IoError, ServerTrouble } {
+    server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
+    mail.sync_fastmail()?
+    mail.add_move_nobody_can_make()?
+    server.mail.with { mut m => { let _ = m.store("no headers at all", "inbox", false) } }
+    server.deliver("inbox", "trip@example.com", "Trip to Turin")
+    for _ in 0..5 { mail.sync_fastmail()? }
+    assert mail.inbox_by_subject()? == "Dinner on Friday (unread), Trip to Turin (unread)"
+    assert mail.given_up()? == "The server has no mailbox for nowhere."
+}
+
+/// Sending submits the email and keeps one copy in sent.
+fn fastmail_sending(server: Fastmail, mail: TestMail) needs { MailStore, MailServers, News, http.Call, mailmessage.Boundaries } fails { native.SqlError, Problem, std.sys.IoError, ServerTrouble } {
+    mail.sync_fastmail()?
+    let draft = start_draft(mail.db, mail.vault(), .Blank, right_now())?
+    save_draft(mail.db, draft, DraftChanges { sender_address_id: "account", to: "Anna Ferri <anna@example.com>", bcc: "marco@example.com", subject: "Lunch on Friday", body: "Shall we?" })?
+
+    // The server refuses it: it stays a draft, and nothing stays in Sent.
+    server.mail.with { mut m => m.refuses_to_send = true }
+    mail.do_it(.SendDraft(draft.clone()))?
+    send_due_emails(mail.profile(), unix_now() + 60)?
+    assert mail.today()?.not_sent[0].send_problem == "The server didn't send it: forbiddenFrom"
+    assert server.mail.with({ m => m.emails.len() }) == 0
+
+    server.mail.with { mut m => m.refuses_to_send = false }
+    mail.do_it(.SendDraft(draft))?
+    send_due_emails(mail.profile(), unix_now() + 60)?
+    mail.sync_fastmail()?
+    let submissions = server.mail.with { m => m.submissions.clone() }
+    assert submissions.len() == 1
+    let (recipients, raw) = submissions[0]
+    assert recipients == ["anna@example.com", "marco@example.com"]
+    assert raw.contains("Subject: Lunch on Friday")
+    assert server.state_of(message_id_in(raw)) == "sent read"
+    assert mail.db.int("SELECT count(*) FROM messages", [])? == 1
+}
+
 test "Fastmail: mail in the inbox appears, and changes made in other apps arrive on the next pass" {
     let server = Fastmail.new()
     defer server.close()
     provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
         let mail = new_mail_on_fastmail()?
         defer mail.close()
-        server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
-        server.deliver("inbox", "report@example.com", "Monthly report")
-        server.deliver("receipts", "receipt@example.com", "Your receipt")
-        mail.sync_fastmail()?
-        assert mail.inbox_by_subject()? == "Dinner on Friday (unread), Monthly report (unread)"
-        server.update("dinner@example.com", "inbox", true)
-        server.update("report@example.com", "archive", false)
-        server.deliver("inbox", "trip@example.com", "Trip to Turin")
-        mail.sync_fastmail()?
-        assert mail.inbox_by_subject()? == "Dinner on Friday, Trip to Turin (unread)"
-        server.delete("dinner@example.com")
-        mail.sync_fastmail()?
-        // Mail deleted on the server stays in Scritto, archived.
-        assert mail.inbox_by_subject()? == "Trip to Turin (unread)"
-        assert mail.inbox("Dinner")?.rows.len() == 1
+        fastmail_inbox_changes(server, mail)?
     }
 }
 
@@ -218,26 +285,7 @@ test "Fastmail: reading and archiving in Scritto reach the server, also after it
     provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
         let mail = new_mail_on_fastmail()?
         defer mail.close()
-        server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
-        mail.sync_fastmail()?
-        let dinner = mail.conversation_about("Dinner")?
-        mail.do_it(.MarkConversationRead(dinner.clone()))?
-        mail.do_it(.ArchiveConversation(dinner))?
-        // Longer than a change that is refused is tried.
-        for (status, answer, problem) in [
-            (503u16, "", "The mail server answered with an error (503).")
-            (200, r#"{"methodResponses": [["error", {"type": "serverUnavailable"}, "0"]]}"#, "The mail server isn't available right now.")
-        ] {
-            server.mail.with { mut m => m.trouble = .Some((status, answer.clone())) }
-            for _ in 0..6 {
-                let found = try { mail.sync_fastmail()?; "" } catch { ServerTrouble { text } => text, e => fail e }
-                assert found == problem
-            }
-        }
-        server.mail.with { mut m => m.trouble = .None }
-        mail.sync_fastmail()?
-        assert server.state_of("dinner@example.com") == "archive read"
-        assert mail.inbox_by_subject()? == ""
+        fastmail_reading_and_archiving(server, mail)?
     }
 }
 
@@ -247,14 +295,7 @@ test "Fastmail: a refused change and a message without headers don't stop the sy
     provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
         let mail = new_mail_on_fastmail()?
         defer mail.close()
-        server.deliver("inbox", "dinner@example.com", "Dinner on Friday")
-        mail.sync_fastmail()?
-        mail.add_move_nobody_can_make()?
-        server.mail.with { mut m => { let _ = m.store("no headers at all", "inbox", false) } }
-        server.deliver("inbox", "trip@example.com", "Trip to Turin")
-        for _ in 0..5 { mail.sync_fastmail()? }
-        assert mail.inbox_by_subject()? == "Dinner on Friday (unread), Trip to Turin (unread)"
-        assert mail.given_up()? == "The server has no mailbox for nowhere."
+        fastmail_refused_change(server, mail)?
     }
 }
 
@@ -264,28 +305,7 @@ test "Fastmail: sending submits the email and keeps one copy in Sent" {
     provide { FastmailComputer, http.Client.Stub(.empty()), FastmailWeb(server), http.Call.Loopback } {
         let mail = new_mail_on_fastmail()?
         defer mail.close()
-        mail.sync_fastmail()?
-        let draft = start_draft(mail.db, mail.vault(), .Blank, right_now())?
-        save_draft(mail.db, draft, DraftChanges { sender_address_id: "account", to: "Anna Ferri <anna@example.com>", bcc: "marco@example.com", subject: "Lunch on Friday", body: "Shall we?" })?
-
-        // The server refuses it: it stays a draft, and nothing stays in Sent.
-        server.mail.with { mut m => m.refuses_to_send = true }
-        mail.do_it(.SendDraft(draft.clone()))?
-        send_due_emails(mail.profile(), unix_now() + 60)?
-        assert mail.today()?.not_sent[0].send_problem == "The server didn't send it: forbiddenFrom"
-        assert server.mail.with({ m => m.emails.len() }) == 0
-
-        server.mail.with { mut m => m.refuses_to_send = false }
-        mail.do_it(.SendDraft(draft))?
-        send_due_emails(mail.profile(), unix_now() + 60)?
-        mail.sync_fastmail()?
-        let submissions = server.mail.with { m => m.submissions.clone() }
-        assert submissions.len() == 1
-        let (recipients, raw) = submissions[0]
-        assert recipients == ["anna@example.com", "marco@example.com"]
-        assert raw.contains("Subject: Lunch on Friday")
-        assert server.state_of(message_id_in(raw)) == "sent read"
-        assert mail.db.int("SELECT count(*) FROM messages", [])? == 1
+        fastmail_sending(server, mail)?
     }
 }
 

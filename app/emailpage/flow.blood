@@ -192,9 +192,21 @@ priv fn Content.letter_width(mut c: Content, font: u16, letter: u32) -> f32 need
 
 // Where lines can end.
 
-/// Whether a line can end after "-" (first row) or "?" (second), before each character from "!" to "~". As Chromium does.
-const AFTER_DASH: str = "0110111101101001111111111001110111111111111111111111111111110111111111111111111111111111111101"
-const AFTER_QUESTION: str = "0011110101101001111111111001110111111111111111111111111111110111111111111111111111111111111101"
+/// Whether a line can end after "-", before printable ASCII `b`. As Chromium does.
+priv fn breaks_after_dash(b: u32) -> bool {
+    match b {
+        '!' | '$' | ')' | ',' | '.' | '/' | ':' | ';' | '?' | ']' | '}' => false
+        _ => true
+    }
+}
+
+/// Whether a line can end after "?", before printable ASCII `b`. As Chromium does.
+priv fn breaks_after_question(b: u32) -> bool {
+    match b {
+        '!' | '"' | '\'' | ')' | ',' | '.' | '/' | ':' | ';' | '?' | ']' | '}' => false
+        _ => true
+    }
+}
 
 priv fn is_wide(c: u32) -> bool {
     c >= 0x2e80 && c <= 0x9fff && !is_wide_close(c) || c >= 0xac00 && c <= 0xd7af || c >= 0xf900 && c <= 0xfaff || c >= 0x1100 && c <= 0x115f
@@ -212,13 +224,12 @@ priv fn is_wide_close(c: u32) -> bool {
 fn can_break(before: u32, a: u32, b: u32) -> bool {
     if a == 0x200b { return true }
     if a > 32 && a < 127 && b > 32 && b < 127 {
-        let row: u64 = (b - 33).to_u64()
         if a == '-' {
             // A minus sign stays with its number.
             if b >= '0' && b <= '9' { return before > 127 || before < 128 && html.is_letter_or_digit(before) }
-            return AFTER_DASH.byte(row) == '1'
+            return breaks_after_dash(b)
         }
-        if a == '?' { return AFTER_QUESTION.byte(row) == '1' }
+        if a == '?' { return breaks_after_question(b) }
         if b != '(' && b != '<' && b != '[' && b != '{' { return false }
         return !html.is_letter_or_digit(a) && match a { '$' | '\'' | '(' | '/' | '@' | '[' | '^' | '_' | '`' | '{' | '<' => false, _ => true }
     }

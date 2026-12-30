@@ -343,6 +343,9 @@ priv fn innermost(opened: Vec<Opened>, parent: u32) -> Opened {
 /// A box or picture on the line, with its places when it has some of its own.
 priv struct OnLine { places: Places, width: f32, height: f32, above: f32, x: f32 = 0.0 }
 
+/// One line gathered from a flow, before it is placed.
+priv struct GatheredLine { line: Vec<Bitten>, boxes: Vec<OnLine>, end_parts: Option<u64>, end_bit: u64 }
+
 /// How high the text of a style reaches above and below the line it stands on, with the space between lines.
 priv fn Content.reach(mut c: Content, node: u32) -> (f32, f32) needs { Measure } {
     let h = c.heights(node)
@@ -424,90 +427,10 @@ priv fn Layout.lines(mut l: Layout, t: html.Tree, index: u32, parent: u32, x: f3
     // A box that didn't fit on the line, for the next one: boxes in boxes would else be laid out twice at each level.
     let put_off: Option<(u64, OnLine)> = .None
     while bit < flow.bits.len() {
-        let line: Vec<Bitten> = []
-        let boxes: Vec<OnLine> = []
-        let used: f32 = 0.0
-        let has_ink = false
-        // Where the line can end: how many parts stay, and where the next line starts.
-        let end_parts: Option<u64> = .None
-        let end_bit: u64 = 0
         let start_bit = bit
         let start_cut = cut
-        while bit < flow.bits.len() {
-            let b = flow.bits[bit]
-            l.c.work_on(1)?
-            let whole_bit = cut == 0
-            if b.breaks && whole_bit && (bit != start_bit || start_cut != 0) && line.len() > 0 {
-                end_parts = .Some(line.len())
-                end_bit = bit
-                if used_ink(flow.bits, line) > width + FITS { break }
-            }
-            match b.kind {
-                .LineEnd => {
-                    line.push(Bitten { bit, start: b.start, end: b.end, width: 0.0 })
-                    bit += 1
-                    end_parts = .Some(line.len())
-                    end_bit = bit
-                    break
-                }
-                .Space | .Open | .Close => {
-                    line.push(Bitten { bit, start: b.start, end: b.end, width: b.width })
-                    used += b.width
-                    bit += 1
-                }
-                .Atom => {
-                    let placed = match std.mem.replace(mut put_off, .None) {
-                        .Some((number, box)) => if number == bit { move box } else { l.atom(t, b.node, width)? }
-                        .None => l.atom(t, b.node, width)?
-                    }
-                    if used + placed.width > width + FITS && end_parts is .Some(_) && has_ink {
-                        put_off = .Some((bit, move placed))
-                        break
-                    }
-                    line.push(Bitten { bit, start: 0, end: 0, width: placed.width })
-                    used += placed.width
-                    boxes.push(move placed)
-                    has_ink = true
-                    bit += 1
-                }
-                .Word => {
-                    let from = if cut > 0 { cut } else { b.start }
-                    let word = b.width
-                    if cut > 0 {
-                        let (rest, part) = l.c.letters_that_fit(b, from, width - used, false)
-                        word = if rest == b.end { part } else { 1000000000.0 }
-                    }
-                    let s = l.c.styles[b.node.to_u64()]
-                    if used + word <= width + FITS || s.white == .Pre || s.white == .Nowrap {
-                        line.push(Bitten { bit, start: from, end: b.end, width: word })
-                        used += word
-                        has_ink = true
-                        cut = 0
-                        bit += 1
-                        continue
-                    }
-                    if end_parts is .Some(_) && !s.break_all { break }
-                    if s.break_all || s.wrap != .Never {
-                        let (rest, part) = l.c.letters_that_fit(b, from, width - used, !has_ink)
-                        if rest > from {
-                            line.push(Bitten { bit, start: from, end: rest, width: part })
-                            used += part
-                            has_ink = true
-                            cut = if rest < b.end { rest } else { 0 }
-                            if cut == 0 { bit += 1 }
-                        } else if end_parts is .Some(_) { break }
-                        end_parts = .Some(line.len())
-                        end_bit = bit
-                        break
-                    }
-                    line.push(Bitten { bit, start: from, end: b.end, width: word })
-                    used += word
-                    has_ink = true
-                    cut = 0
-                    bit += 1
-                }
-            }
-        }
+        let gathered = l.gather_line(t, flow.bits, width, mut bit, mut cut, mut put_off, start_bit, start_cut)?
+        let GatheredLine { line, boxes, end_parts, end_bit } = move gathered
         if end_parts is .Some(parts) {
             if bit < flow.bits.len() {
                 if end_bit != bit { cut = 0 }
@@ -523,6 +446,94 @@ priv fn Layout.lines(mut l: Layout, t: html.Tree, index: u32, parent: u32, x: f3
         }
     }
     l.c.flows[index.to_u64()] = move flow
+}
+
+/// Gathers the parts of one line from a flow, stopping where it breaks.
+priv fn Layout.gather_line(mut l: Layout, t: html.Tree, bits: [Bit], width: f32, mut bit: u64, mut cut: u32,
+    mut put_off: Option<(u64, OnLine)>, start_bit: u64, start_cut: u32) -> GatheredLine needs { Measure } fails { TooMuch } {
+    let line: Vec<Bitten> = []
+    let boxes: Vec<OnLine> = []
+    let used: f32 = 0.0
+    let has_ink = false
+    // Where the line can end: how many parts stay, and where the next line starts.
+    let end_parts: Option<u64> = .None
+    let end_bit: u64 = 0
+    while bit < bits.len() {
+        let b = bits[bit]
+        l.c.work_on(1)?
+        let whole_bit = cut == 0
+        if b.breaks && whole_bit && (bit != start_bit || start_cut != 0) && line.len() > 0 {
+            end_parts = .Some(line.len())
+            end_bit = bit
+            if used_ink(bits, line) > width + FITS { break }
+        }
+        match b.kind {
+            .LineEnd => {
+                line.push(Bitten { bit, start: b.start, end: b.end, width: 0.0 })
+                bit += 1
+                end_parts = .Some(line.len())
+                end_bit = bit
+                break
+            }
+            .Space | .Open | .Close => {
+                line.push(Bitten { bit, start: b.start, end: b.end, width: b.width })
+                used += b.width
+                bit += 1
+            }
+            .Atom => {
+                let placed = match std.mem.replace(mut put_off, .None) {
+                    .Some((number, box)) => if number == bit { move box } else { l.atom(t, b.node, width)? }
+                    .None => l.atom(t, b.node, width)?
+                }
+                if used + placed.width > width + FITS && end_parts is .Some(_) && has_ink {
+                    put_off = .Some((bit, move placed))
+                    break
+                }
+                line.push(Bitten { bit, start: 0, end: 0, width: placed.width })
+                used += placed.width
+                boxes.push(move placed)
+                has_ink = true
+                bit += 1
+            }
+            .Word => {
+                let from = if cut > 0 { cut } else { b.start }
+                let word = b.width
+                if cut > 0 {
+                    let (rest, part) = l.c.letters_that_fit(b, from, width - used, false)
+                    word = if rest == b.end { part } else { 1000000000.0 }
+                }
+                let s = l.c.styles[b.node.to_u64()]
+                if used + word <= width + FITS || s.white == .Pre || s.white == .Nowrap {
+                    line.push(Bitten { bit, start: from, end: b.end, width: word })
+                    used += word
+                    has_ink = true
+                    cut = 0
+                    bit += 1
+                    continue
+                }
+                if end_parts is .Some(_) && !s.break_all { break }
+                if s.break_all || s.wrap != .Never {
+                    let (rest, part) = l.c.letters_that_fit(b, from, width - used, !has_ink)
+                    if rest > from {
+                        line.push(Bitten { bit, start: from, end: rest, width: part })
+                        used += part
+                        has_ink = true
+                        cut = if rest < b.end { rest } else { 0 }
+                        if cut == 0 { bit += 1 }
+                    } else if end_parts is .Some(_) { break }
+                    end_parts = .Some(line.len())
+                    end_bit = bit
+                    break
+                }
+                line.push(Bitten { bit, start: from, end: b.end, width: word })
+                used += word
+                has_ink = true
+                cut = 0
+                bit += 1
+            }
+        }
+    }
+    GatheredLine { line, boxes, end_parts, end_bit }
 }
 
 /// The width of a line up to its last letter or box.
@@ -594,15 +605,19 @@ priv fn Layout.atom(mut l: Layout, t: html.Tree, node: u32, whole: f32) -> OnLin
     OnLine { places: move places, width: size.0 + margin.left + margin.right, height, above: if above < 0.0 { height } else { above } }
 }
 
-/// Puts the parts of a line in their places.
-priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bitten>, move boxes: Vec<OnLine>, mut opened: Vec<Opened>
-    parent: u32, x: f32, width: f32, mut down: Down) needs { Measure } {
+/// Where a line's trailing spaces end, and how wide what is before them is.
+priv fn line_ink(bits: [Bit], parts: [Bitten]) -> (u64, f32) {
     // Spaces at the end of a line take no room.
     let end = parts.len()
     while end > 0 && (bits[parts[end - 1].bit].kind == .Space || bits[parts[end - 1].bit].kind == .LineEnd
         || bits[parts[end - 1].bit].kind == .Close && parts[end - 1].width == 0.0) { end -= 1 }
     let used: f32 = 0.0
     for i in 0..end { used += parts[i].width }
+    (end, used)
+}
+
+/// Whether the line has anything to show.
+priv fn line_shown(bits: [Bit], parts: [Bitten]) -> bool {
     let shown = false
     for part in parts {
         match bits[part.bit].kind {
@@ -611,13 +626,13 @@ priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bi
             _ => shown = true
         }
     }
-    let align = l.c.styles[parent.to_u64()].align
-    let free = std.num.max(width - used, 0.0)
-    let left = x + match align { .Center | .ByCenter => free / 2.0, .Right | .ByRight => free, _ => 0.0 }
+    shown
+}
 
-    // How high the line is, from all that is on it.
+/// How high and how low a line reaches, and each box's shift from its baseline.
+priv fn Layout.line_metrics(mut l: Layout, parent: u32, bits: [Bit], parts: [Bitten], boxes: [OnLine], mut opened: Vec<Opened>)
+    -> (f32, f32, Vec<f32>) needs { Measure } {
     let (above, below) = l.c.reach(parent)
-    let start_opened = opened.clone()
     for one in opened {
         let r = l.c.reach(one.node)
         above = std.num.max(above, r.0 - one.shift)
@@ -664,22 +679,13 @@ priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bi
             _ => {}
         }
     }
-    if !shown {
-        return
-    }
     if highest > above + below { below = highest - above }
-    let top = down.settle()
-    let bottom = top + above + below
-    let base = top + above
-    if l.out.first_line < 0.0 { l.out.first_line = base }
-    l.out.last_line = base
-    if l.mark is .Some(mark) {
-        l.mark = .None
-        l.place_mark(t, mark, base, top, bottom)
-    }
+    (above, below, shifts)
+}
 
-    // Now each part can go in its place.
-    opened = move start_opened
+/// Puts the parts of a line in their places.
+priv fn Layout.place_parts(mut l: Layout, parent: u32, bits: [Bit], parts: [Bitten], move boxes: Vec<OnLine>, shifts: [f32],
+    mut opened: Vec<Opened>, left: f32, base: f32, top: f32, bottom: f32, end: u64) needs { Measure } {
     for i in 0..opened.len() { opened[i].x = left }
     let at = left
     let box: u64 = 0
@@ -732,6 +738,31 @@ priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bi
         if i < end { at += part.width }
     }
     for one in opened { l.inline_box(one, at, base) }
+}
+
+/// Lays out one line of text and boxes.
+priv fn Layout.line(mut l: Layout, t: html.Tree, bits: [Bit], move parts: Vec<Bitten>, move boxes: Vec<OnLine>, mut opened: Vec<Opened>
+    parent: u32, x: f32, width: f32, mut down: Down) needs { Measure } {
+    let (end, used) = line_ink(bits, parts)
+    let shown = line_shown(bits, parts)
+    let align = l.c.styles[parent.to_u64()].align
+    let free = std.num.max(width - used, 0.0)
+    let left = x + match align { .Center | .ByCenter => free / 2.0, .Right | .ByRight => free, _ => 0.0 }
+
+    let start_opened = opened.clone()
+    let (above, below, shifts) = l.line_metrics(parent, bits, parts, boxes, mut opened)
+    if !shown { return }
+    let top = down.settle()
+    let bottom = top + above + below
+    let base = top + above
+    if l.out.first_line < 0.0 { l.out.first_line = base }
+    l.out.last_line = base
+    if l.mark is .Some(mark) {
+        l.mark = .None
+        l.place_mark(t, mark, base, top, bottom)
+    }
+
+    l.place_parts(parent, bits, parts, move boxes, shifts, mut start_opened, left, base, top, bottom, end)
     down.y = bottom
 }
 

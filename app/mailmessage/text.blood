@@ -108,24 +108,16 @@ priv fn decode_transfer(body: [u8], encoding: str) -> Vec<u8> {
     }
 }
 
-/// The value of a base64 character, or 255.
-priv fn base64_value(c: u8) -> u8 {
-    if c >= 'A' && c <= 'Z' { return c - 'A' }
-    if c >= 'a' && c <= 'z' { return c - 'a' + 26 }
-    if c >= '0' && c <= '9' { return c - '0' + 52 }
-    if c == '+' { 62 } else if c == '/' { 63 } else { 255 }
-}
-
 /// As much as can be read of base64, up to the group of four with its first mistake.
 priv fn decode_base64(body: [u8]) -> Vec<u8> {
     let end = body.len()
-    while end > 0 && (body[end - 1] == '=' || is_white(body[end - 1])) { end -= 1 }
+    while end > 0 && (body[end - 1] == '=' || emailpage.is_transfer_white(body[end - 1])) { end -= 1 }
     let out: Vec<u8> = Vec.with_capacity(body.len() / 4 * 3 + 3)
     let bits: u32 = 0
     let count: u64 = 0
     for c in body[0..end] {
-        if c == '\r' || c == '\n' || c == ' ' || c == '\t' { continue }
-        let value = base64_value(c)
+        if emailpage.is_transfer_white(c) { continue }
+        let value = emailpage.base64_value(c, false)
         if value == 255 { return out }
         bits = (bits << 6) | value.to_u32()
         count += 1
@@ -153,8 +145,6 @@ priv fn hex_value(c: u8) -> u8 {
     255
 }
 
-priv fn is_white(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }
-
 /// Quoted-printable: what follows a mistake is left out, and a body that starts
 /// with one stays as it is.
 priv fn decode_quoted_printable(body: [u8]) -> Vec<u8> {
@@ -166,7 +156,7 @@ priv fn decode_quoted_printable(body: [u8]) -> Vec<u8> {
         let has_end = end < body.len()
         let stop = if has_end { end + 1 } else { end }
         let last = stop
-        while last > at && is_white(body[last - 1]) { last -= 1 }
+        while last > at && emailpage.is_transfer_white(body[last - 1]) { last -= 1 }
         let ending = if !has_end { "" } else if end > at && body[end - 1] == '\r' { "\r\n" } else { "\n" }
         if last > at && body[last - 1] == '=' {
             let rest = last

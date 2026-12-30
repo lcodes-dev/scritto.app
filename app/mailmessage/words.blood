@@ -37,7 +37,7 @@ priv fn decode_words(text: str) -> str needs { native.Iconv } {
 }
 
 priv fn is_blank(bytes: [u8]) -> bool {
-    for c in bytes { if !is_white(c) { return false } }
+    for c in bytes { if !emailpage.is_transfer_white(c) { return false } }
     true
 }
 
@@ -48,7 +48,7 @@ priv fn decode_word(kind: u8, text: [u8]) -> Option<Vec<u8>> {
         let length = cleaned.len()
         while length > 0 && cleaned.len() - length < 2 && cleaned[length - 1] == '=' { length -= 1 }
         if cleaned.len() % 4 != 0 { return .None }
-        for i in 0..length { if base64_value(cleaned[i]) == 255 { return .None } }
+        for i in 0..length { if emailpage.base64_value(cleaned[i], false) == 255 { return .None } }
         return .Some(decode_base64(cleaned))
     }
     if kind != 'q' && kind != 'Q' { return .None }
@@ -62,7 +62,7 @@ priv fn decode_word(kind: u8, text: [u8]) -> Option<Vec<u8>> {
             i += 2
         } else if c == '_' {
             out.push(' ')
-        } else if (c >= ' ' && c <= '~') || is_white(c) {
+        } else if (c >= ' ' && c <= '~') || emailpage.is_transfer_white(c) {
             out.push(c)
         } else {
             return .None

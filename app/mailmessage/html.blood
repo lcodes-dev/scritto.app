@@ -73,6 +73,6 @@ pub fn html_to_text(source: str) -> str {
 
 priv fn tag_name(tag: str) -> str {
     let bytes: [u8] = tag
-    for i in 0..bytes.len() { if is_white(bytes[i]) || bytes[i] == '/' { return tag[0..i].clone() } }
+    for i in 0..bytes.len() { if emailpage.is_transfer_white(bytes[i]) || bytes[i] == '/' { return tag[0..i].clone() } }
     tag.clone()
 }

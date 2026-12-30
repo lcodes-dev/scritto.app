@@ -32,12 +32,18 @@ fn stamp(mut v: ui.View<Msg>, c: Palette) {
 
 struct SidebarItem { label: str, icon: str, is_chosen: bool, count: i64 = 0, is_strong: bool = false }
 
+/// A row of the sidebar with its chosen look and room for its content.
+fn sidebar_row_box(mut v: ui.View<Msg>, look: Look, is_chosen: bool, side: f32, between: f32) -> ui.Box {
+    let style = sidebar_row(mut v, look, is_chosen)
+    ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: between, pad: ui.Insets { left: side, right: 12.0, top: 0.0, bottom: 0.0 }, style }
+}
+
 fn sidebar_item(mut v: ui.View<Msg>, look: Look, item: SidebarItem, move msg: Msg) {
     let c = look.colors
-    let style = sidebar_row(mut v, look, item.is_chosen)
     let is_printed = c.is_git && !is_narrow(v.width())
     let (side, between): (f32, f32) = if is_printed { (9.0, 0.0) } else { (11.0, 10.0) }
-    v.row(item.label, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: between, pad: ui.Insets { left: side, right: 12.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+    let box = sidebar_row_box(mut v, look, item.is_chosen, side, between)
+    v.row(item.label, box) { mut v =>
         if is_printed { return menu_columns(mut v, c, item) }
         if item.is_chosen { stamp(mut v, c) }
         icon(mut v, look, "icon", item.icon, 16.0, if item.is_chosen { c.sidebar_selected_foreground } else { c.sidebar_muted })
@@ -80,9 +86,9 @@ fn account_place(mut v: ui.View<Msg>, s: State, ix: u64) {
 fn account_item(mut v: ui.View<Msg>, s: State, account: core.SidebarAccount) {
     let c = s.look.colors
     let is_chosen = if account.is_archived { s.page == .ArchivedAccount } else { s.page == .Inbox } && is_account_chosen(s, account.account_id)
-    let style = sidebar_row(mut v, s.look, is_chosen)
     let (side, between): (f32, f32) = if c.is_git && !is_narrow(v.width()) { (5.0, 2.0) } else { (15.0, 8.0) }
-    v.row(account.account_id, ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, gap: between, pad: ui.Insets { left: side, right: 12.0, top: 0.0, bottom: 0.0 }, style }) { mut v =>
+    let box = sidebar_row_box(mut v, s.look, is_chosen, side, between)
+    v.row(account.account_id, box) { mut v =>
         if is_chosen { stamp(mut v, c) }
         let color = color_from(account.color)
         v.row("dot", ui.Box { w: .Fixed { pt: 11.0 } }) { mut v => dot(mut v, "dot", 7.0, if account.is_paused { color.with_alpha(0.35) } else { color }) }

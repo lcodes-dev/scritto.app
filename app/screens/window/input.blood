@@ -26,18 +26,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.filters.shows_sent = false
         }
         .DismissToast | .Undo => s.toast = .None
-        .OpenMenu(menu) => {
-            s.menu = if s.menu == menu { .None } else { menu }
-            if s.conversation is .Some(open) && open.first_text(s.menu) is .Some(text) {
-                s.menu_text.set(text)
-                cmds.focus(menu_field_id(if s.menu == .Later { "later" } else { "add" }))
-            }
-            if s.menu == .SignatureLink {
-                s.menu_text.set("")
-                if s.settings.open_signature is .Some(form) { cmds.focus(settings_field_id(s.look.colors.is_git, "signatures"
-                    ["details of ${form.signature_id}", "Signature", "part", "box", "buttons", "link", "address", "down", "panel", "field place", "field", "typed"])) }
-            }
-        }
+        .OpenMenu(menu) => s.on_menu(menu, mut cmds)
         .CloseMenu => s.menu = .None
         .OpenPalette => s.open_palette(mut cmds)
         .InPalette(what) => if s.in_palette(move what) is .Some(does) { return on(mut s, does.clone(), move cmds) }
@@ -73,35 +62,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
             s.calendar.on(move what)
             s.menu = .None
         }
-        .InSettings(.ChooseTheme(theme)) => s.choose_look(theme, s.settings.screen.appearance.clone())
-        .InSettings(.ChooseAppearance(appearance)) => {
-            let theme = s.look.theme
-            s.choose_look(theme, appearance)
-        }
-        .InSettings(.ToggleSignature(id)) => s.settings.toggle_signature(s.look.colors, id)
-        .InSettings(.WriteSignatureAs { is_html }) => {
-            let c = s.look.colors
-            change_open(mut s.settings.open_signature) { mut form => form.write_as(c, is_html) }
-        }
-        .InSettings(.InSignature(change)) => change_open(mut s.settings.open_signature) { mut form => change_text(mut form.text, change, mut cmds) }
-        .InSettings(.StartAddress) => change_open(mut s.settings.open_account) { mut form =>
-            form.new_address = .Some(ui.TextField {})
-            cmds.focus(settings_field_id(s.look.colors.is_git, "accounts", ["details of ${form.account_id}", "new address", "field", "typed"]))
-        }
-        .InSettings(.PickSignaturePicture) => s.asks.push(.Pick(.Signature))
-        .InSettings(.LinkSignature) => {
-            let address = typed_link(s.menu_text.value)
-            s.menu = .None
-            if address != "" { change_open(mut s.settings.open_signature) { mut form =>
-                form.text.editor.link_to(address)
-                form.text.touch()
-            } }
-        }
-        .InSettings(what) => {
-            if what is .AskForToken(_) { s.form = Form {} }
-            s.settings.on(move what)
-            s.menu = .None
-        }
+        .InSettings(what) => s.on_settings(move what, mut cmds)
         .AddAccount(what) => s.new_account.on(move what, mut s.form)
         .OpenDialog(dialog) => {
             s.dialog = dialog
@@ -158,6 +119,55 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         _ => {}
     }
     move cmds
+}
+
+/// Opens or closes a menu, and puts the cursor in its field when it has one.
+fn State.on_menu(mut s: State, menu: Menu, mut cmds: ui.Cmds<Msg>) {
+    s.menu = if s.menu == menu { .None } else { menu }
+    if s.conversation is .Some(open) && open.first_text(s.menu) is .Some(text) {
+        s.menu_text.set(text)
+        cmds.focus(menu_field_id(if s.menu == .Later { "later" } else { "add" }))
+    }
+    if s.menu == .SignatureLink {
+        s.menu_text.set("")
+        if s.settings.open_signature is .Some(form) { cmds.focus(settings_field_id(s.look.colors.is_git, "signatures"
+            ["details of ${form.signature_id}", "Signature", "part", "box", "buttons", "link", "address", "down", "panel", "field place", "field", "typed"])) }
+    }
+}
+
+/// The settings changes that the window handles itself before passing the rest on.
+fn State.on_settings(mut s: State, move msg: SettingsMsg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .ChooseTheme(theme) => s.choose_look(theme, s.settings.screen.appearance.clone())
+        .ChooseAppearance(appearance) => {
+            let theme = s.look.theme
+            s.choose_look(theme, appearance)
+        }
+        .ToggleSignature(id) => s.settings.toggle_signature(s.look.colors, id)
+        .WriteSignatureAs { is_html } => {
+            let c = s.look.colors
+            change_open(mut s.settings.open_signature) { mut form => form.write_as(c, is_html) }
+        }
+        .InSignature(change) => change_open(mut s.settings.open_signature) { mut form => change_text(mut form.text, change, mut cmds) }
+        .StartAddress => change_open(mut s.settings.open_account) { mut form =>
+            form.new_address = .Some(ui.TextField {})
+            cmds.focus(settings_field_id(s.look.colors.is_git, "accounts", ["details of ${form.account_id}", "new address", "field", "typed"]))
+        }
+        .PickSignaturePicture => s.asks.push(.Pick(.Signature))
+        .LinkSignature => {
+            let address = typed_link(s.menu_text.value)
+            s.menu = .None
+            if address != "" { change_open(mut s.settings.open_signature) { mut form =>
+                form.text.editor.link_to(address)
+                form.text.touch()
+            } }
+        }
+        what => {
+            if what is .AskForToken(_) { s.form = Form {} }
+            s.settings.on(move what)
+            s.menu = .None
+        }
+    }
 }
 
 /// What was typed in a field, but for the search field, which also has a menu.

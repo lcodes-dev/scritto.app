@@ -2,19 +2,58 @@
 /// which our SVG renderer doesn't do.
 namespace screens
 
-const PAPER_ICON: str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="824" height="824" viewBox="100 100 824 824"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3EEE6"/><stop offset="1" stop-color="#DDD3C5"/></linearGradient></defs><g><rect x="100" y="100" width="824" height="824" rx="184" fill="url(#bg)"/><g transform="rotate(-5 512 466)"><rect x="262" y="216" width="500" height="520" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(262 206)"><rect width="500" height="520" rx="40" fill="#FFFDF9"/><path d="M0 104 V40 A40 40 0 0 1 40 0 H460 A40 40 0 0 1 500 40 V104 Z" fill="#E8835C"/></g></g><g transform="rotate(3 512 536)"><rect x="252" y="286" width="520" height="520" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(252 276)"><rect width="520" height="520" rx="40" fill="#FFFDF9"/><circle cx="48" cy="64" r="24" fill="#3D5BD6"/><path d="M37 64 l8 9 l15 -17" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><line x1="96" y1="64" x2="470" y2="64" stroke="#E3DBCF" stroke-width="16" stroke-linecap="round"/></g></g><g transform="rotate(0 512 581)"><rect x="242" y="366" width="540" height="450" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(242 356)"><rect width="540" height="450" rx="40" fill="#FFFDF9"/></g></g><line x1="566" y1="470" x2="730" y2="470" stroke="#DCD2C4" stroke-width="16" stroke-linecap="round"/><line x1="566" y1="530" x2="710" y2="530" stroke="#DCD2C4" stroke-width="16" stroke-linecap="round"/><line x1="566" y1="590" x2="730" y2="590" stroke="#DCD2C4" stroke-width="16" stroke-linecap="round"/><line x1="566" y1="650" x2="670" y2="650" stroke="#DCD2C4" stroke-width="16" stroke-linecap="round"/><path transform="translate(414,584) scale(0.2,-0.2) translate(-597.9,-735.5)" d="M984.2 1367.7 845.4 1389.7 972.1 1496.2H991.4L1066.4 1007.9L1036.7 1001.6L819.7 1341.6L904.6 1239.3Q825.4 1318.2 744.9 1353.4Q664.5 1388.7 580.4 1388.7Q456.9 1388.7 402.8 1332.7Q348.8 1276.8 348.8 1188.3Q348.8 1125.4 378.6 1082.8Q408.3 1040.2 459.8 1010.8Q511.3 981.4 577.3 958.3Q643.3 935.3 715.7 910.7Q788.1 886.2 859.9 853.7Q931.8 821.3 991.2 771.3Q1050.6 721.4 1086.5 646Q1122.4 570.6 1122.4 459.2Q1122.4 311.3 1042.3 202.3Q962.3 93.4 828.7 34.1Q695.1 -25.2 532.6 -25.2Q425.9 -25.2 338 -12.1Q250.1 1 154.8 36.9L73.5 441.3H105.8L382.3 21.9L203.5 139.9Q293.5 90 366.4 63.4Q439.2 36.9 518.9 36.9Q640.2 36.9 718.4 71.5Q796.6 106.2 834.5 168.2Q872.5 230.2 872.5 313.4Q872.5 393.9 836.7 446.6Q800.9 499.2 741.6 534Q682.4 568.7 611.1 594.1Q539.9 619.5 468.5 645.6Q397.1 671.6 332.7 702.8Q268.4 734 218.5 778Q168.7 822.1 139.7 885.4Q110.8 948.8 110.8 1038.8Q110.8 1166.7 175 1260Q239.2 1353.2 356.4 1404.2Q473.6 1455.2 631.8 1455.2Q731.9 1455.2 814 1434.2Q896.1 1413.2 984.2 1367.7Z" fill="#201D19"/></g><rect x="102" y="102" width="820" height="820" rx="182" fill="none" stroke="#503719" stroke-opacity=".14" stroke-width="4"/></svg>"##
+/// The colors and letter of one app icon.
+struct IconColors {
+    top: str
+    bottom: str
+    card: str
+    third_card: str
+    tab: str
+    tick: str
+    top_line: str
+    text_line: str
+    letter: str
+    shadow: str
+    outline: str
+    letter_place: str
+    letter_path: str
+    has_text_lines: bool
+}
 
-const PLUM_ICON: str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="824" height="824" viewBox="100 100 824 824"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A3C6C"/><stop offset="1" stop-color="#3E1C39"/></linearGradient></defs><g><rect x="100" y="100" width="824" height="824" rx="184" fill="url(#bg)"/><g transform="rotate(-5 512 466)"><rect x="262" y="216" width="500" height="520" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(262 206)"><rect width="500" height="520" rx="40" fill="#FBF7F4"/><path d="M0 104 V40 A40 40 0 0 1 40 0 H460 A40 40 0 0 1 500 40 V104 Z" fill="#F0A35E"/></g></g><g transform="rotate(3 512 536)"><rect x="252" y="286" width="520" height="520" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(252 276)"><rect width="520" height="520" rx="40" fill="#FBF7F4"/><circle cx="48" cy="64" r="24" fill="#7A3C6C"/><path d="M37 64 l8 9 l15 -17" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><line x1="96" y1="64" x2="470" y2="64" stroke="#E3D5DF" stroke-width="16" stroke-linecap="round"/></g></g><g transform="rotate(0 512 581)"><rect x="242" y="366" width="540" height="450" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(242 356)"><rect width="540" height="450" rx="40" fill="#FBFAF5"/></g></g><path transform="translate(512,584) scale(0.2,-0.2) translate(-543.3,-698.7)" d="M571.6 -25.7Q491 -25.7 436.6 -8.6Q382.2 8.4 348.8 25Q315.4 41.6 297.2 41.6Q281.8 41.6 273.1 31.6Q264.4 21.7 257.7 9.1Q251 -3.4 240.8 -13.4Q230.6 -23.4 212.4 -23.4Q184.7 -23.4 168.4 -6.1Q152.1 11.1 144.6 47.6L84.1 321.5Q78.4 349.5 90 370.7Q101.5 391.9 129.4 399Q157.8 406.1 176.3 395.8Q194.8 385.6 213.9 350.4Q250.7 268.5 299.5 215.1Q348.4 161.7 412.6 135.6Q476.8 109.4 556.9 109.4Q651.1 109.4 711.3 160.1Q771.6 210.8 772 295.9Q772.4 351.4 748.7 397.4Q725 443.3 653.7 487.4Q582.4 531.5 441.2 581.2Q300.5 629.9 217.4 693.7Q134.3 757.5 97.8 839.3Q61.2 921.1 61.2 1022.8Q61.2 1138 114.4 1228.3Q167.6 1318.6 264.3 1370.9Q360.9 1423.1 489.1 1423.1Q572.2 1423.5 626.9 1405.7Q681.6 1387.9 717.1 1370.1Q752.6 1352.3 775 1352.3Q796.2 1352.3 804.3 1369.9Q812.3 1387.4 822.9 1404.9Q833.5 1422.5 861.8 1422.5Q889.9 1422.5 905.2 1403.3Q920.5 1384.2 935.7 1333.2L1019.6 1053Q1030.2 1018.3 1021.6 995.9Q1013 973.6 982.1 963.4Q952.8 953.8 930.5 965.3Q908.2 976.8 893.6 1007.7Q854.8 1104.2 797.3 1165.8Q739.7 1227.3 668.8 1256.5Q597.9 1285.7 517.8 1285.7Q424 1285.7 365.3 1230.5Q306.6 1175.2 306.6 1088.1Q306.6 1032.4 330.9 985.2Q355.2 938.1 426.6 892.1Q498.1 846 639.3 792Q781.8 736.8 864.5 674.3Q947.2 611.7 982.1 535Q1017 458.2 1016.5 357.7Q1016.5 248 962.1 161.1Q907.7 74.1 808 24.2Q708.3 -25.7 571.6 -25.7Z" fill="#5A2A52"/></g><rect x="102" y="102" width="820" height="820" rx="182" fill="none" stroke="#503719" stroke-opacity=".14" stroke-width="4"/></svg>"##
+const PAPER_LETTER_PATH: str = r#"M984.2 1367.7 845.4 1389.7 972.1 1496.2H991.4L1066.4 1007.9L1036.7 1001.6L819.7 1341.6L904.6 1239.3Q825.4 1318.2 744.9 1353.4Q664.5 1388.7 580.4 1388.7Q456.9 1388.7 402.8 1332.7Q348.8 1276.8 348.8 1188.3Q348.8 1125.4 378.6 1082.8Q408.3 1040.2 459.8 1010.8Q511.3 981.4 577.3 958.3Q643.3 935.3 715.7 910.7Q788.1 886.2 859.9 853.7Q931.8 821.3 991.2 771.3Q1050.6 721.4 1086.5 646Q1122.4 570.6 1122.4 459.2Q1122.4 311.3 1042.3 202.3Q962.3 93.4 828.7 34.1Q695.1 -25.2 532.6 -25.2Q425.9 -25.2 338 -12.1Q250.1 1 154.8 36.9L73.5 441.3H105.8L382.3 21.9L203.5 139.9Q293.5 90 366.4 63.4Q439.2 36.9 518.9 36.9Q640.2 36.9 718.4 71.5Q796.6 106.2 834.5 168.2Q872.5 230.2 872.5 313.4Q872.5 393.9 836.7 446.6Q800.9 499.2 741.6 534Q682.4 568.7 611.1 594.1Q539.9 619.5 468.5 645.6Q397.1 671.6 332.7 702.8Q268.4 734 218.5 778Q168.7 822.1 139.7 885.4Q110.8 948.8 110.8 1038.8Q110.8 1166.7 175 1260Q239.2 1353.2 356.4 1404.2Q473.6 1455.2 631.8 1455.2Q731.9 1455.2 814 1434.2Q896.1 1413.2 984.2 1367.7Z"#
+const PLUM_LETTER_PATH: str = r#"M571.6 -25.7Q491 -25.7 436.6 -8.6Q382.2 8.4 348.8 25Q315.4 41.6 297.2 41.6Q281.8 41.6 273.1 31.6Q264.4 21.7 257.7 9.1Q251 -3.4 240.8 -13.4Q230.6 -23.4 212.4 -23.4Q184.7 -23.4 168.4 -6.1Q152.1 11.1 144.6 47.6L84.1 321.5Q78.4 349.5 90 370.7Q101.5 391.9 129.4 399Q157.8 406.1 176.3 395.8Q194.8 385.6 213.9 350.4Q250.7 268.5 299.5 215.1Q348.4 161.7 412.6 135.6Q476.8 109.4 556.9 109.4Q651.1 109.4 711.3 160.1Q771.6 210.8 772 295.9Q772.4 351.4 748.7 397.4Q725 443.3 653.7 487.4Q582.4 531.5 441.2 581.2Q300.5 629.9 217.4 693.7Q134.3 757.5 97.8 839.3Q61.2 921.1 61.2 1022.8Q61.2 1138 114.4 1228.3Q167.6 1318.6 264.3 1370.9Q360.9 1423.1 489.1 1423.1Q572.2 1423.5 626.9 1405.7Q681.6 1387.9 717.1 1370.1Q752.6 1352.3 775 1352.3Q796.2 1352.3 804.3 1369.9Q812.3 1387.4 822.9 1404.9Q833.5 1422.5 861.8 1422.5Q889.9 1422.5 905.2 1403.3Q920.5 1384.2 935.7 1333.2L1019.6 1053Q1030.2 1018.3 1021.6 995.9Q1013 973.6 982.1 963.4Q952.8 953.8 930.5 965.3Q908.2 976.8 893.6 1007.7Q854.8 1104.2 797.3 1165.8Q739.7 1227.3 668.8 1256.5Q597.9 1285.7 517.8 1285.7Q424 1285.7 365.3 1230.5Q306.6 1175.2 306.6 1088.1Q306.6 1032.4 330.9 985.2Q355.2 938.1 426.6 892.1Q498.1 846 639.3 792Q781.8 736.8 864.5 674.3Q947.2 611.7 982.1 535Q1017 458.2 1016.5 357.7Q1016.5 248 962.1 161.1Q907.7 74.1 808 24.2Q708.3 -25.7 571.6 -25.7Z"#
 
-const GREEN_ICON: str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="824" height="824" viewBox="100 100 824 824"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E9A68"/><stop offset="1" stop-color="#22603F"/></linearGradient></defs><g><rect x="100" y="100" width="824" height="824" rx="184" fill="url(#bg)"/><g transform="rotate(-5 512 466)"><rect x="262" y="216" width="500" height="520" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(262 206)"><rect width="500" height="520" rx="40" fill="#FBFAF5"/><path d="M0 104 V40 A40 40 0 0 1 40 0 H460 A40 40 0 0 1 500 40 V104 Z" fill="#E8835C"/></g></g><g transform="rotate(3 512 536)"><rect x="252" y="286" width="520" height="520" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(252 276)"><rect width="520" height="520" rx="40" fill="#FBFAF5"/><circle cx="48" cy="64" r="24" fill="#2E7D53"/><path d="M37 64 l8 9 l15 -17" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><line x1="96" y1="64" x2="470" y2="64" stroke="#C9D8CC" stroke-width="16" stroke-linecap="round"/></g></g><g transform="rotate(0 512 581)"><rect x="242" y="366" width="540" height="450" rx="40" fill="#3a2010" opacity=".16"/><g transform="translate(242 356)"><rect width="540" height="450" rx="40" fill="#FBFAF5"/></g></g><path transform="translate(512,584) scale(0.2,-0.2) translate(-597.9,-735.5)" d="M984.2 1367.7 845.4 1389.7 972.1 1496.2H991.4L1066.4 1007.9L1036.7 1001.6L819.7 1341.6L904.6 1239.3Q825.4 1318.2 744.9 1353.4Q664.5 1388.7 580.4 1388.7Q456.9 1388.7 402.8 1332.7Q348.8 1276.8 348.8 1188.3Q348.8 1125.4 378.6 1082.8Q408.3 1040.2 459.8 1010.8Q511.3 981.4 577.3 958.3Q643.3 935.3 715.7 910.7Q788.1 886.2 859.9 853.7Q931.8 821.3 991.2 771.3Q1050.6 721.4 1086.5 646Q1122.4 570.6 1122.4 459.2Q1122.4 311.3 1042.3 202.3Q962.3 93.4 828.7 34.1Q695.1 -25.2 532.6 -25.2Q425.9 -25.2 338 -12.1Q250.1 1 154.8 36.9L73.5 441.3H105.8L382.3 21.9L203.5 139.9Q293.5 90 366.4 63.4Q439.2 36.9 518.9 36.9Q640.2 36.9 718.4 71.5Q796.6 106.2 834.5 168.2Q872.5 230.2 872.5 313.4Q872.5 393.9 836.7 446.6Q800.9 499.2 741.6 534Q682.4 568.7 611.1 594.1Q539.9 619.5 468.5 645.6Q397.1 671.6 332.7 702.8Q268.4 734 218.5 778Q168.7 822.1 139.7 885.4Q110.8 948.8 110.8 1038.8Q110.8 1166.7 175 1260Q239.2 1353.2 356.4 1404.2Q473.6 1455.2 631.8 1455.2Q731.9 1455.2 814 1434.2Q896.1 1413.2 984.2 1367.7Z" fill="#1F5A3B"/></g><rect x="102" y="102" width="820" height="820" rx="182" fill="none" stroke="#503719" stroke-opacity=".14" stroke-width="4"/></svg>"##
+fn paper_icon_colors() -> IconColors {
+    IconColors {
+        top: "#F3EEE6", bottom: "#DDD3C5", card: "#FFFDF9", third_card: "#FFFDF9", tab: "#E8835C", tick: "#3D5BD6"
+        top_line: "#E3DBCF", text_line: "#DCD2C4", letter: "#201D19", shadow: "#3a2010", outline: "#503719"
+        letter_place: "translate(414,584) scale(0.2,-0.2) translate(-597.9,-735.5)", letter_path: PAPER_LETTER_PATH, has_text_lines: true
+    }
+}
+
+fn plum_icon_colors() -> IconColors {
+    IconColors {
+        top: "#7A3C6C", bottom: "#3E1C39", card: "#FBF7F4", third_card: "#FBFAF5", tab: "#F0A35E", tick: "#7A3C6C"
+        top_line: "#E3D5DF", text_line: "", letter: "#5A2A52", shadow: "#3a2010", outline: "#503719"
+        letter_place: "translate(512,584) scale(0.2,-0.2) translate(-543.3,-698.7)", letter_path: PLUM_LETTER_PATH, has_text_lines: false
+    }
+}
+
+fn green_icon_colors() -> IconColors {
+    IconColors {
+        top: "#3E9A68", bottom: "#22603F", card: "#FBFAF5", third_card: "#FBFAF5", tab: "#E8835C", tick: "#2E7D53"
+        top_line: "#C9D8CC", text_line: "", letter: "#1F5A3B", shadow: "#3a2010", outline: "#503719"
+        letter_place: "translate(512,584) scale(0.2,-0.2) translate(-597.9,-735.5)", letter_path: PAPER_LETTER_PATH, has_text_lines: false
+    }
+}
 
 /// The app icon called `name`, as a drawing. "theme" is the paper one in the theme's colors.
 fn app_icon(name: str, look: Look) -> str {
     match name {
-        "plum" => PLUM_ICON.clone()
-        "green" => GREEN_ICON.clone()
+        "plum" => render_icon(plum_icon_colors())
+        "green" => render_icon(green_icon_colors())
         "theme" => in_colors_of(look.theme, look.colors)
-        _ => PAPER_ICON.clone()
+        _ => render_icon(paper_icon_colors())
     }
 }
 
@@ -31,12 +70,34 @@ fn in_colors_of(theme: Theme, c: Palette) -> str {
     // Paper's main color is its text's, so its tick has one of its own.
     let tick = if theme != .Paper { hex(c.primary) } else if c.is_dark { "#6E8BFF" } else { "#3D5BD6" }
     let shadow = if c.is_dark { "#000000" } else { "#3a2010" }
-    let drawing = PAPER_ICON.clone()
-    for (from, to) in [
-        ("#F3EEE6", hex(top)), ("#DDD3C5", hex(bottom)), ("#FFFDF9", hex(card)), ("#3D5BD6", tick.clone()), ("#201D19", hex(letter))
-        ("#DCD2C4", hex(mixed(card, c.foreground, 0.16))), ("#E3DBCF", hex(mixed(card, c.foreground, 0.12))), ("#3a2010", shadow.clone()), ("#503719", shadow.clone())
-    ] { drawing = drawing.replace(from, to) }
-    drawing
+    render_icon(IconColors {
+        top: hex(top), bottom: hex(bottom), card: hex(card), third_card: hex(card), tab: "#E8835C", tick
+        top_line: hex(mixed(card, c.foreground, 0.12)), text_line: hex(mixed(card, c.foreground, 0.16)), letter: hex(letter)
+        shadow: shadow.clone(), outline: shadow
+        letter_place: "translate(414,584) scale(0.2,-0.2) translate(-597.9,-735.5)", letter_path: PAPER_LETTER_PATH, has_text_lines: true
+    })
+}
+
+fn render_icon(c: IconColors) -> str {
+    let text_lines = if !c.has_text_lines { "" } else {
+        std.text.join([
+            "<line x1=\"566\" y1=\"470\" x2=\"730\" y2=\"470\" stroke=\"${c.text_line}\" stroke-width=\"16\" stroke-linecap=\"round\"/>"
+            "<line x1=\"566\" y1=\"530\" x2=\"710\" y2=\"530\" stroke=\"${c.text_line}\" stroke-width=\"16\" stroke-linecap=\"round\"/>"
+            "<line x1=\"566\" y1=\"590\" x2=\"730\" y2=\"590\" stroke=\"${c.text_line}\" stroke-width=\"16\" stroke-linecap=\"round\"/>"
+            "<line x1=\"566\" y1=\"650\" x2=\"670\" y2=\"650\" stroke=\"${c.text_line}\" stroke-width=\"16\" stroke-linecap=\"round\"/>"
+        ], "")
+    }
+    std.text.join([
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"824\" height=\"824\" viewBox=\"100 100 824 824\">"
+        "<defs><linearGradient id=\"bg\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"${c.top}\"/><stop offset=\"1\" stop-color=\"${c.bottom}\"/></linearGradient></defs>"
+        "<g><rect x=\"100\" y=\"100\" width=\"824\" height=\"824\" rx=\"184\" fill=\"url(#bg)\"/>"
+        "<g transform=\"rotate(-5 512 466)\"><rect x=\"262\" y=\"216\" width=\"500\" height=\"520\" rx=\"40\" fill=\"${c.shadow}\" opacity=\".16\"/><g transform=\"translate(262 206)\"><rect width=\"500\" height=\"520\" rx=\"40\" fill=\"${c.card}\"/><path d=\"M0 104 V40 A40 40 0 0 1 40 0 H460 A40 40 0 0 1 500 40 V104 Z\" fill=\"${c.tab}\"/></g></g>"
+        "<g transform=\"rotate(3 512 536)\"><rect x=\"252\" y=\"286\" width=\"520\" height=\"520\" rx=\"40\" fill=\"${c.shadow}\" opacity=\".16\"/><g transform=\"translate(252 276)\"><rect width=\"520\" height=\"520\" rx=\"40\" fill=\"${c.card}\"/><circle cx=\"48\" cy=\"64\" r=\"24\" fill=\"${c.tick}\"/><path d=\"M37 64 l8 9 l15 -17\" fill=\"none\" stroke=\"#fff\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><line x1=\"96\" y1=\"64\" x2=\"470\" y2=\"64\" stroke=\"${c.top_line}\" stroke-width=\"16\" stroke-linecap=\"round\"/></g></g>"
+        "<g transform=\"rotate(0 512 581)\"><rect x=\"242\" y=\"366\" width=\"540\" height=\"450\" rx=\"40\" fill=\"${c.shadow}\" opacity=\".16\"/><g transform=\"translate(242 356)\"><rect width=\"540\" height=\"450\" rx=\"40\" fill=\"${c.third_card}\"/></g></g>"
+        text_lines
+        "<path transform=\"${c.letter_place}\" d=\"${c.letter_path}\" fill=\"${c.letter}\"/></g>"
+        "<rect x=\"102\" y=\"102\" width=\"820\" height=\"820\" rx=\"182\" fill=\"none\" stroke=\"${c.outline}\" stroke-opacity=\".14\" stroke-width=\"4\"/></svg>"
+    ], "")
 }
 
 /// The color part of the way from one to the other.

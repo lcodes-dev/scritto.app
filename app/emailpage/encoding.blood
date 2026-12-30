@@ -1,0 +1,12 @@
+/// Base64 and the whitespace that MIME bodies ignore.
+namespace emailpage
+
+/// The whitespace of MIME bodies: space, tab, carriage return and line feed.
+pub fn is_transfer_white(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+/// The value of a base64 character, or 255. URL-safe decoding also reads `-` and `_`.
+pub fn base64_value(c: u8, is_url_safe: bool) -> u8 {
+    if c >= 'A' && c <= 'Z' { c - 'A' } else if c >= 'a' && c <= 'z' { c - 'a' + 26 } else if c >= '0' && c <= '9' {
+        c - '0' + 52
+    } else if c == '+' || is_url_safe && c == '-' { 62 } else if c == '/' || is_url_safe && c == '_' { 63 } else { 255 }
+}

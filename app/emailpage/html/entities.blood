@@ -24,17 +24,16 @@ pub fn is_letter_or_digit(c: u32) -> bool { c >= '0' && c <= '9' || c >= 'a' && 
 
 /// The characters a name stands for.
 priv fn named(name: [u8]) -> Option<(u32, u32)> {
-    let names: [u8] = ENTITY_NAMES
     let low: u64 = 0
-    let high: u64 = ENTITY_STARTS.len() - 1
+    let high: u64 = ENTITIES.len()
     while low < high {
         let middle = (low + high) / 2
-        let start = ENTITY_STARTS[middle].to_u64()
-        let size = ENTITY_STARTS[middle + 1].to_u64() - start
+        let entry: [u8] = ENTITIES[middle].0
+        let size = entry.len()
         let i: u64 = 0
-        while i < size && i < name.len() && names[start + i] == name[i] { i += 1 }
-        if i == size && i == name.len() { return .Some((ENTITY_VALUES[middle * 2], ENTITY_VALUES[middle * 2 + 1])) }
-        if i == size || (i < name.len() && names[start + i] < name[i]) { low = middle + 1 } else { high = middle }
+        while i < size && i < name.len() && entry[i] == name[i] { i += 1 }
+        if i == size && i == name.len() { return .Some((ENTITIES[middle].1, ENTITIES[middle].2)) }
+        if i == size || (i < name.len() && entry[i] < name[i]) { low = middle + 1 } else { high = middle }
     }
     .None
 }

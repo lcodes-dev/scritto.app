@@ -14,12 +14,6 @@ pub struct Picture {
     pub alt: str = ""
 }
 
-priv fn base64_value(c: u8) -> u32 {
-    if c >= 'A' && c <= 'Z' { (c - 'A').to_u32() } else if c >= 'a' && c <= 'z' { (c - 'a').to_u32() + 26 } else if c >= '0' && c <= '9' {
-        (c - '0').to_u32() + 52
-    } else if c == '+' || c == '-' { 62 } else if c == '/' || c == '_' { 63 } else { 64 }
-}
-
 /// The bytes of a `data:` address, at most `most` of them. None if it isn't base64.
 pub fn data_of(address: str, most: u64) -> Option<Vec<u8>> {
     let bytes: [u8] = address
@@ -34,9 +28,9 @@ pub fn data_of(address: str, most: u64) -> Option<Vec<u8>> {
         let c = bytes[i]
         if c == '=' || out.len() >= most { break }
         if html.is_white(c) { continue }
-        let value = base64_value(c)
-        if value > 63 { return .None }
-        group = group * 64 + value
+        let value = base64_value(c, true)
+        if value == 255 { return .None }
+        group = group * 64 + value.to_u32()
         count += 1
         if count == 4 {
             out.push((group / 65536).to_u8())

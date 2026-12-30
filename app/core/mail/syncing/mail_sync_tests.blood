@@ -67,6 +67,23 @@ fn with_mail_server(acts_like_gmail: bool, check: (TestMail, fakeservers.MailSer
     }
 }
 
+/// Runs a check with a mail server and the background sync loop on an account.
+@inline
+fn with_syncing_loop(check: (TestMail, fakeservers.MailServer) -> () from { check } fails E) needs { AccountLoop, std.sys.Env } fails { E, native.SqlError, Problem, std.sys.IoError } {
+    let server = fakeservers.MailServer.start(false)?
+    defer server.close()
+    let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
+    defer mail.close()
+    let profile = mail.profile()
+    scope {
+        let serving = fork { server.serve() }
+        defer serving.cancel()
+        let syncing = fork { keep_accounts_in_sync(profile, []) }
+        defer syncing.cancel()
+        check(mail, server)?
+    }
+}
+
 test "new mail on the server appears in the inbox" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
@@ -83,6 +100,14 @@ fn with_dinner_synced(mail: TestMail, server: fakeservers.MailServer) -> str nee
     server.deliver("INBOX", "first@example.com", "Dinner on Friday")
     mail.sync()?
     mail.conversation_about("Dinner")?
+}
+
+/// Moves the dinner message to Trash on the server and syncs it away from the inbox.
+fn trash_dinner(mail: TestMail, server: fakeservers.MailServer) needs { AccountLoop } fails { connection.Error, imap.Error, native.SqlError, std.sys.IoError, Problem } {
+    with_dinner_synced(mail, server)?
+    server.move_message("first@example.com", "INBOX", "Trash")
+    mail.sync()?
+    assert mail.inbox_subjects()? == ""
 }
 
 test "archiving in Scritto moves the message on the server" {
@@ -117,10 +142,7 @@ test "what is read goes both ways" {
 test "a message moved to the trash elsewhere follows in one sync" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
-            with_dinner_synced(mail, server)?
-            server.move_message("first@example.com", "INBOX", "Trash")
-            mail.sync()?
-            assert mail.inbox_subjects()? == ""
+            trash_dinner(mail, server)?
             assert mail.inbox("dinner")?.conversation_count == 0
         }?
     }
@@ -129,10 +151,7 @@ test "a message moved to the trash elsewhere follows in one sync" {
 test "mail moved from the trash back to the inbox appears again" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
         with_mail_server(false) { mail, server =>
-            with_dinner_synced(mail, server)?
-            server.move_message("first@example.com", "INBOX", "Trash")
-            mail.sync()?
-            assert mail.inbox_subjects()? == ""
+            trash_dinner(mail, server)?
             server.move_message("first@example.com", "Trash", "INBOX")
             mail.sync()?
             mail.sync()?
@@ -335,45 +354,52 @@ fn count_starting(commands: [str], start: str) -> u64 {
     count
 }
 
+/// New mail and changes go both ways while syncing, with as few commands as possible.
+fn syncing_both_ways(mail: TestMail, server: fakeservers.MailServer) needs { AccountLoop, std.sys.Clock } fails { native.SqlError, Problem } {
+    server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+    assert wait_until { => (mail.inbox_subjects() ?? "") == "Dinner on Friday" && server.is_idling() }
+    let dinner = mail.conversation_about("Dinner")?
+    let _ = server.take_commands()
+
+    mail.do_it(.OpenConversation(dinner.clone()))?
+    assert wait_until { => server.is_read("first@example.com") && server.is_idling() }
+    let commands = server.take_commands()
+    assert count_starting(commands, "UID STORE") == 1
+    assert count_starting(commands, "LIST") == 0
+
+    mail.do_it(.ArchiveConversation(dinner))?
+    assert wait_until { => server.folders_of("first@example.com") == "Archive" && server.is_idling() }
+    commands = server.take_commands()
+    assert count_starting(commands, "UID MOVE") == 1
+    assert count_starting(commands, "LIST") == 0
+    assert count_starting(commands, "UID SEARCH ALL") == 0
+
+    // Something that is no work for the server doesn't reach it.
+    News.announce_by_person()
+    std.tasks.sleep(std.time.millis(200)) ?? ()
+    assert server.take_commands().is_empty()
+
+    News.ask_for_new_mail(.Some("account"))
+    assert wait_until { => server.is_idling() }
+    assert count_starting(server.take_commands(), "LIST") == 1
+}
+
+/// Pausing ends the connection at once, and resuming opens another.
+fn pausing_sync(mail: TestMail, server: fakeservers.MailServer) needs { AccountLoop, std.sys.Clock } fails { native.SqlError } {
+    assert wait_until { => server.is_idling() }
+    pause_syncing(mail.db, "account", true)?
+    News.announce_by_person()
+    server.deliver("INBOX", "first@example.com", "Dinner on Friday")
+    std.tasks.sleep(std.time.millis(200)) ?? ()
+    assert mail.inbox_subjects()? == ""
+    pause_syncing(mail.db, "account", false)?
+    News.announce_by_person()
+    assert wait_until { => (mail.inbox_subjects() ?? "") == "Dinner on Friday" }
+}
+
 test "while syncing, new mail and changes go both ways without asking, each with as little as possible" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
-        let server = fakeservers.MailServer.start(false)?
-        defer server.close()
-        let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
-        defer mail.close()
-        let profile = mail.profile()
-        scope {
-            let serving = fork { server.serve() }
-            defer serving.cancel()
-            let syncing = fork { keep_accounts_in_sync(profile, []) }
-            defer syncing.cancel()
-            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
-            assert wait_until { => (mail.inbox_subjects() ?? "") == "Dinner on Friday" && server.is_idling() }
-            let dinner = mail.conversation_about("Dinner")?
-            let _ = server.take_commands()
-
-            mail.do_it(.OpenConversation(dinner.clone()))?
-            assert wait_until { => server.is_read("first@example.com") && server.is_idling() }
-            let commands = server.take_commands()
-            assert count_starting(commands, "UID STORE") == 1
-            assert count_starting(commands, "LIST") == 0
-
-            mail.do_it(.ArchiveConversation(dinner))?
-            assert wait_until { => server.folders_of("first@example.com") == "Archive" && server.is_idling() }
-            commands = server.take_commands()
-            assert count_starting(commands, "UID MOVE") == 1
-            assert count_starting(commands, "LIST") == 0
-            assert count_starting(commands, "UID SEARCH ALL") == 0
-
-            // Something that is no work for the server doesn't reach it.
-            News.announce_by_person()
-            std.tasks.sleep(std.time.millis(200)) ?? ()
-            assert server.take_commands().is_empty()
-
-            News.ask_for_new_mail(.Some("account"))
-            assert wait_until { => server.is_idling() }
-            assert count_starting(server.take_commands(), "LIST") == 1
-        }
+        with_syncing_loop { mail, server => syncing_both_ways(mail, server)? }?
     }
 }
 
@@ -407,26 +433,7 @@ test "mail that the server doesn't tell of is found all the same" {
 
 test "pausing ends the connection at once, and resuming opens another" {
     provide { ServersComputer, http.Client.Stub(.empty()) } {
-        let server = fakeservers.MailServer.start(false)?
-        defer server.close()
-        let mail = new_mail_on(server.port, 0, fakeservers.MAIL_PASSWORD)?
-        defer mail.close()
-        let profile = mail.profile()
-        scope {
-            let serving = fork { server.serve() }
-            defer serving.cancel()
-            let syncing = fork { keep_accounts_in_sync(profile, []) }
-            defer syncing.cancel()
-            assert wait_until { => server.is_idling() }
-            pause_syncing(mail.db, "account", true)?
-            News.announce_by_person()
-            server.deliver("INBOX", "first@example.com", "Dinner on Friday")
-            std.tasks.sleep(std.time.millis(200)) ?? ()
-            assert mail.inbox_subjects()? == ""
-            pause_syncing(mail.db, "account", false)?
-            News.announce_by_person()
-            assert wait_until { => (mail.inbox_subjects() ?? "") == "Dinner on Friday" }
-        }
+        with_syncing_loop { mail, server => pausing_sync(mail, server)? }?
     }
 }
 
