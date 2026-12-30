@@ -37,7 +37,11 @@ pub struct Shown {
 
 /// Opens an email that `emailpage` made safe to show. `words` are searched words in small letters.
 pub fn Shown.open(safe_html: str, words: [str], width: f32, quote_open: bool, faces: Faces, theme: emailpage.Theme, mut sh: ui.Window) -> Shown needs { ui.WindowHost } {
-    let email = emailpage.Email.open(safe_html, words)
+    Shown.of(emailpage.Email.open(safe_html, words), width, quote_open, faces, theme, mut sh)
+}
+
+/// Lays out an email that `emailpage` opened.
+pub fn Shown.of(move email: emailpage.Email, width: f32, quote_open: bool, faces: Faces, theme: emailpage.Theme, mut sh: ui.Window) -> Shown needs { ui.WindowHost } {
     let page = { provide { InWindow(sh, faces) } { emailpage.Page.new(mut email, width, quote_open) } }
     let shown = Shown { email: move email, page: move page, faces, theme }
     shown.redraw(mut sh)

@@ -93,7 +93,7 @@ priv fn safe_body_html(message: mailmessage.Message) -> str needs { native.Iconv
     put_pictures_in(html, pictures)
 }
 
-priv fn address_lines(message: mailmessage.Message) -> Vec<AddressLine> needs { native.Iconv } {
+fn address_lines(message: mailmessage.Message) -> Vec<AddressLine> needs { native.Iconv } {
     let from = message.from()
     let reply_to = if message.reply_to() == from { [] } else { message.reply_to() }
     let lines: Vec<AddressLine> = []

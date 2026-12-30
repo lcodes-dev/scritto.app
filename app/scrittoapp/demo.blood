@@ -15,6 +15,7 @@ struct Demo {
     @std.Json(rename: "archivedAccount", default: true) archived_account: Option<str>
     @std.Json(rename: "sendersDecided", default: true) senders_decided: u64
     @std.Json(default: true) conversation: Option<screens.ConversationData>
+    @std.Json(rename: "emailSource", default: true) email_source: Option<core.EmailSource>
     @std.Json(default: true) confirmation: Option<core.ActionResult>
     @std.Json(default: true) todo: Option<core.TodoScreen>
     @std.Json(rename: "openTodo", default: true) open_todo: Option<core.TodoDetail>
@@ -70,7 +71,7 @@ fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) ->
     let writing = screens.Writing.new(colors, (demo.draft ?? core.DraftScreen.default()).clone(), screens.COMPOSER_TEXT_HEIGHT)
     writing.known_people = demo.known_people.clone()
     let filters = demo.filters ?? core.InboxFilters.default()
-    screens.State {
+    let s = screens.State {
         look: screens.Look { theme, colors, icons: screens.Icons.new(), fonts: fonts.clone() }
         page: if demo.draft is .Some(_) { .Composer } else { page_named(demo.page) }, sidebar: demo.sidebar ?? core.SidebarScreen.default(), update: demo.update ?? core.UpdateScreen { version: "1.0.0", ..core.UpdateScreen.default() }, licence: demo.licence ?? core.LicenceScreen.default(), toast: demo.confirmation.clone()
         crash_report: demo.crash_report.clone()
@@ -95,6 +96,8 @@ fn state_of(move demo: Demo, theme: screens.Theme, is_dark: bool, fonts: str) ->
         is_dark_outside: is_dark, palette: screens.CommandPalette { found: demo.capture ?? core.QuickCapture.default() }
         writing: move writing
     }
+    if demo.email_source is .Some(source) { s.show_email_source(source) }
+    move s
 }
 
 /// Shows the example mail. What the person does only changes the window.

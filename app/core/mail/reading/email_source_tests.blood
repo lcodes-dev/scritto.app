@@ -1,0 +1,35 @@
+namespace core
+
+const SOURCE_EMAIL: str = "Return-Path: <bounce@a.example>\r\nAuthentication-Results: mx.example.com; dkim=pass header.i=@a.example header.s=k1; dkim=pass header.i=@a.example header.s=k2; dmarc=fail (p=NONE) header.from=a.example;\r\n spf=pass (says dkim=fail) smtp.mailfrom=bounce@mail.a.example\r\nAuthentication-Results: elsewhere.example; dmarc=pass header.from=bank.example\r\nReceived: from out.a.example (out.a.example [192.0.2.1]) by mx.example.com with ESMTPS\r\n id 1; Wed, 23 Dec 2026 07:14:09 +0000 (UTC)\r\nReceived: by out.a.example; Wed, 23 Dec 2026 08:12:05 +0100\r\nFrom: Anna <anna@a.example>\r\nTo: me@example.com\r\nSubject: Plans: a/b\r\nDate: Wed, 23 Dec 2026 08:12:00 +0100\r\nMessage-ID: <plans@a.example>\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nPGI+Q2nDoDwvYj4=\r\n"
+
+test "an email's source shows its checks, the way it came, its headers and its decoded HTML" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let id = mail.save("inbox", SOURCE_EMAIL)?
+        let source = read_email_source(mail.db, mail.vault(), id, thursday_morning())?
+        assert source.checks == [
+            SenderCheck { name: "SPF", result: "pass", domain: "mail.a.example" }, SenderCheck { name: "DKIM", result: "pass", domain: "a.example" }
+            SenderCheck { name: "DMARC", result: "fail", domain: "a.example" }
+        ]
+        assert ["${step.from}>${step.by} ${step.delay}" for step in source.steps] == [">out.a.example ", "out.a.example>mx.example.com after 2 min"]
+        assert source.headers.len() == 12 && source.headers[0].name == "Return-Path" && source.headers[0].value == "<bounce@a.example>"
+        assert std.slice.any(source.facts, { fact => fact.name == "Message ID" && fact.value == "<plans@a.example>" })
+        assert source.html == "<b>Cià</b>"
+        assert source.source == SOURCE_EMAIL.replace("\r\n", "\n") && !source.source_is_cut
+
+        let file = save_email_file(mail.db, mail.vault(), id, mail.folder.join("") ?? "")?
+        assert file.ends_with("Plans- a-b.eml") && std.sys.Fs.read_text(file)? == SOURCE_EMAIL
+    }
+}
+
+test "only the start of a large email shows, and an email without checks has none" {
+    provide { std.sys.Host, native.Sqlite, native.Iconv, Ids.Live } {
+        let mail = new_test_mail()?
+        defer mail.close()
+        let id = mail.save("inbox", "From: a@a.example\r\n\r\n${"è".repeat(150_000)}")?
+        let source = read_email_source(mail.db, mail.vault(), id, thursday_morning())?
+        assert source.source.len() < MOST_SOURCE_SHOWN + 3 && source.source_is_cut && source.size_label == "300 KB" && !source.html_is_cut && source.html == ""
+        assert source.checks.is_empty() && source.steps.is_empty()
+    }
+}

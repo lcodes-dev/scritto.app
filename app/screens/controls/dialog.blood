@@ -2,7 +2,7 @@
 namespace screens
 
 @derive(Copy, Eq)
-pub enum Dialog { None, AddCalendar, AddGoogleCalendar, AddICloudCalendar, AddFastmailCalendar, AddCalDavCalendar, AddCalendarHere, ArchiveAccount(u64), RemoveAccount(u64), SignInAgain(u64), SendAgain, DeleteSignature }
+pub enum Dialog { None, AddCalendar, AddGoogleCalendar, AddICloudCalendar, AddFastmailCalendar, AddCalDavCalendar, AddCalendarHere, ArchiveAccount(u64), RemoveAccount(u64), SignInAgain(u64), SendAgain, DeleteSignature, EmailSource }
 
 /// What is typed in the open dialog, or in the form on the page.
 pub struct Form {
@@ -31,6 +31,10 @@ fn dialog(mut v: ui.View<Msg>, s: State) {
     let is_small = s.dialog is .ArchiveAccount(_) | .RemoveAccount(_) | .SignInAgain(_) | .SendAgain | .DeleteSignature
     dimmed_window(mut v, "behind the dialog", if is_small { 0.4 } else { 0.3 }, .OpenDialog(.None))
     v.key(.Escape, ui.Mods {}, .OpenDialog(.None))
+    if s.dialog == .EmailSource {
+        if s.email_source is .Some(open) { email_source_dialog(mut v, s.look, open) }
+        return
+    }
     v.col("dialog place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
         v.col("dialog", ui.Box { w: .Fixed { pt: if is_small { 420.0 } else { 460.0 } }, gap: 12.0, pad: ui.Insets.all(21.0), style }) { mut v =>
             match s.dialog {

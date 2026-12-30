@@ -20,9 +20,8 @@ pub struct SettingsPages {
     pub sign_ins: Vec<BrowserSignIn> = []
     /// The coding agents whose setup command shows.
     pub shown_commands: Vec<str> = []
-    /// The setup command or sign-in code that was copied last, and when, in milliseconds. Until it is in the clipboard that is 0.
-    pub copied_command: str = ""
-    copied_at: u64 = 0
+    /// The setup command or sign-in code that was copied last.
+    pub copied: Copied = Copied {}
     /// What the test of the notifications gave.
     pub notification_test: str = ""
 }
@@ -57,7 +56,7 @@ fn SettingsPages.on(mut p: SettingsPages, move msg: SettingsMsg) {
         .InCode(act) => change_open(mut p.open_signature) { mut form => form.code.hear(act.clone()) }
         .AskForToken(id) => p.token_for = id.clone()
         .ShowCommand(app) => if p.shown_commands.contains(app) { p.shown_commands.retain { shown => shown != app } } else { p.shown_commands.push(app.clone()) }
-        .CopyCommand(command) => p.put_in_clipboard(command)
+        .CopyCommand(command) => p.copied = Copied.of(command)
         .SignInToService(id) | .Reconnect(id) => p.start_sign_in(id)
         .SameForEveryAccount(is_same) => p.ai_apps.same_for_every_account = is_same
         .Allow { account_id, permission, is_allowed } => for account in mut p.ai_apps.accounts {
@@ -65,11 +64,6 @@ fn SettingsPages.on(mut p: SettingsPages, move msg: SettingsMsg) {
         }
         _ => {}
     }
-}
-
-fn SettingsPages.put_in_clipboard(mut p: SettingsPages, text: str) {
-    p.copied_command = text.clone()
-    p.copied_at = 0
 }
 
 fn SettingsPages.switch_named(p: SettingsPages, setting: str) -> core.SettingSwitch {

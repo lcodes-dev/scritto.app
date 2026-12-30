@@ -45,6 +45,7 @@ pub enum Msg {
     /// For the search field that shows: the open conversation's, or else the page's.
     Search(SearchMsg)
     InConversation(ConversationMsg)
+    InEmailSource(EmailSourceMsg)
     InTodo(TodoMsg)
     InWorkItem(WorkItemMsg)
     InCalendar(CalendarMsg), OpenDialog(Dialog)
@@ -91,6 +92,8 @@ pub struct State {
     pub menu_text: ui.TextField = ui.TextField {}
     /// The conversation that shows over the page.
     pub conversation: Option<Conversation> = .None
+    /// The headers and source of one email, in a dialog.
+    pub email_source: Option<OpenEmailSource> = .None
     pub todo: TodoPage
     /// The GitHub, Jira or Linear item that shows over the page.
     pub work_item: Option<WorkItemPage> = .None

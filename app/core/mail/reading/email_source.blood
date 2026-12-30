@@ -1,0 +1,141 @@
+/// The technical side of a saved email: the sender checks, the servers it came through, its headers, HTML and source.
+namespace core
+
+@derive(std.Json, std.Default)
+@std.Json(rename_all: "camelCase")
+pub struct EmailSource {
+    pub message_id: str
+    pub subject: str
+    pub facts: Vec<EmailFact>
+    /// What the person's own provider found out about the sender. Empty when it wrote nothing that can be trusted.
+    pub checks: Vec<SenderCheck>
+    /// The servers it came through, first to last.
+    pub steps: Vec<DeliveryStep>
+    /// As written, in the email's order.
+    pub headers: Vec<EmailFact>
+    /// The HTML as it was sent, decoded; "" without any.
+    pub html: str
+    /// The whole email as it arrived.
+    pub source: str
+    /// Whether `html` and `source` are only the start.
+    pub html_is_cut: bool
+    pub source_is_cut: bool
+    /// Of all of it, as "240 KB".
+    pub size_label: str
+}
+
+@derive(std.Json, std.Default)
+pub struct EmailFact { pub name: str, pub value: str }
+
+@derive(std.Json, std.Default, Eq, Show)
+pub struct SenderCheck {
+    /// "SPF", "DKIM" or "DMARC".
+    pub name: str
+    /// "pass", "fail", "none"…
+    pub result: str
+    /// The domain it is about, or "".
+    pub domain: str
+}
+
+@derive(std.Json, std.Default, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct DeliveryStep {
+    /// "" when the server doesn't say.
+    pub from: str
+    pub by: str
+    pub time_label: str
+    /// "after 3 s", or "" for the first one.
+    pub delay: str
+}
+
+/// How many bytes of an email's source and HTML show. More is mostly attachments, and the saved file has all of it.
+const MOST_SOURCE_SHOWN: u64 = 100_000
+
+pub fn read_email_source(db: native.Database, vault: str, id: str, now: Now) -> EmailSource needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let raw = read_raw_message(db, vault, id)?
+    let .Some(email) = mailmessage.parse(raw) else { fail Problem { text: "The saved message could not be read." } }
+    let row = db.first("SELECT accounts.provider, accounts.email_address, received_at, subject FROM messages JOIN accounts ON accounts.id = messages.account_id WHERE messages.id = ?1", [.Text(id.clone())])?
+    let .Some(saved) = row else { fail Problem { text: "This email is gone." } }
+    let html = html_as_sent(email)
+    let size = size_label(raw.len().to_i64())
+    EmailSource {
+        message_id: id.clone()
+        subject: shown_subject(saved.text(3))
+        facts: email_facts(email, size, now.full_time_label(saved.int(2)))
+        checks: sender_checks(authentication_results(email), saved.text(0), saved.text(1))
+        steps: delivery_steps(email, now)
+        headers: [EmailFact { name: header.name.clone(), value: header.raw_value.clone() } for header in email.headers.all]
+        html: start_of(std.bytes.of_str(html))
+        source: start_of(raw)
+        html_is_cut: html.len() > MOST_SOURCE_SHOWN
+        source_is_cut: raw.len() > MOST_SOURCE_SHOWN
+        size_label: size
+    }
+}
+
+/// Saves the email as a file that other mail apps open too, and returns its path.
+pub fn save_email_file(db: native.Database, vault: str, id: str, folder: str) -> str needs { native.Sqlite, std.sys.Fs } fails { native.SqlError, std.sys.IoError } {
+    let subject = db.text("SELECT subject FROM messages WHERE id = ?1", [.Text(id.clone())])?
+    save_in_folder(folder, "${safe_file_name(shown_subject(subject))}.eml", read_raw_message(db, vault, id)?)?
+}
+
+priv fn start_of(text: [u8]) -> str { std.text.from_utf8_lossy(text[0..std.num.min(text.len(), MOST_SOURCE_SHOWN)]).replace("\r\n", "\n") }
+
+priv fn email_facts(email: mailmessage.Message, size: str, received: str) -> Vec<EmailFact> needs { native.Iconv } {
+    let facts = [EmailFact { name: line.label.clone(), value: std.text.join(line.people, ", ") } for line in address_lines(email)]
+    let kinds = ["${part.content_type.kind}/${part.content_type.subtype}" for part in email.parts]
+    let others: [(str, str)] = [
+        ("Return path", email.headers.raw("Return-Path") ?? ""), ("Message ID", email.headers.raw("Message-ID") ?? ""), ("Sent", email.headers.raw("Date") ?? ""), ("Received", received.clone())
+        ("Mailing list", email.headers.get("List-Id") ?? ""), ("Written with", email.headers.get("X-Mailer") ?? email.headers.get("User-Agent") ?? "")
+        ("Parts", std.text.join(kinds, ", ")), ("Size", size.clone())
+    ]
+    for (name, value) in others { if value != "" { facts.push(EmailFact { name: name.clone(), value: value.clone() }) } }
+    facts
+}
+
+/// SPF, DKIM and DMARC as the provider's own headers have them, in that order.
+fn sender_checks(headers: [str], provider: str, email_address: str) -> Vec<SenderCheck> {
+    let results: Vec<(str, str, str)> = []
+    for header in trusted_results(headers, provider, email_address) { results.append_move(check_results_in(header)) }
+    let checks: Vec<SenderCheck> = []
+    for name in ["spf", "dkim", "dmarc"] {
+        for (method, result, domain) in results {
+            let check = SenderCheck { name: name.upper(), result: result.clone(), domain: domain.clone() }
+            if method == name && !checks.contains(check) { checks.push(check) }
+        }
+    }
+    checks
+}
+
+/// Each server adds its Received header above the earlier ones: "from mail.a.example (…) by mx.b.example with … ; date".
+fn delivery_steps(email: mailmessage.Message, now: Now) -> Vec<DeliveryStep> {
+    let steps: Vec<DeliveryStep> = []
+    let before: Option<i64> = .None
+    for i in 0..email.headers.all.len() {
+        let header = email.headers.all[email.headers.all.len() - 1 - i]
+        if !std.text.eq_ignore_ascii_case(header.name, "Received") { continue }
+        let end = std.text.rfind(header.raw_value, ";") ?? header.raw_value.len()
+        let words = mailmessage.words(results_only(header.raw_value[0..end]))
+        let at: Option<i64> = match mailmessage.parse_date(header.raw_value[std.num.min(end + 1, header.raw_value.len())..]) { .Some(date) => .Some(date.unix), .None => .None }
+        steps.push(DeliveryStep {
+            from: word_after(words, "from"), by: word_after(words, "by")
+            time_label: if at is .Some(unix) { now.full_time_label(unix) } else { "" }
+            delay: if at is .Some(unix) && before is .Some(earlier) { delay_label(unix - earlier) } else { "" }
+        })
+        if at is .Some(_) { before = at }
+    }
+    steps
+}
+
+priv fn word_after(words: [str], name: str) -> str {
+    for i in 1..words.len() { if words[i - 1].lower() == name { return words[i].clone() } }
+    ""
+}
+
+/// The clocks of two servers can differ, so a step can seem to come before the one it follows.
+priv fn delay_label(seconds: i64) -> str {
+    if seconds <= 0 { return "at once" }
+    if seconds < 60 { return "after $seconds s" }
+    if seconds < 3600 { return "after ${seconds / 60} min" }
+    if seconds < 86_400 { "after ${seconds / 3600} h" } else { "after ${seconds / 86_400} days" }
+}

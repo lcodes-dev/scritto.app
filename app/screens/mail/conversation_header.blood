@@ -61,6 +61,7 @@ fn more_menu(mut v: ui.View<Msg>, look: Look, screen: core.ConversationScreen, a
     menu(mut v, look, "more", MenuPlace { width: 200.0, down: 46.0, across }) { mut v =>
         menu_row(mut v, look, "Reply to everyone", "", .InConversation(.Reply { message_id: message_id.clone(), to_everyone: true }))
         menu_row(mut v, look, "Forward", "", .InConversation(.Forward(message_id.clone())))
+        menu_row(mut v, look, "Headers and source", "", .InConversation(.ShowSource(message_id.clone())))
         menu_row(mut v, look, "Mark as unread", "", .InConversation(.MarkUnread))
         menu_row(mut v, look, "Move to Trash", "", .Act(.MoveToTrash(screen.conversation_id.clone())))
     }

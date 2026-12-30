@@ -44,6 +44,7 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .Export(account) => d.export(account, mut s)
         .Act(action) => d.act(action, mut s)?
         .InConversation(what) => if s.conversation is .Some(open) { d.hear_conversation(what, open.data.screen.clone(), mut s)? }
+        .InEmailSource(.Save) => if s.email_source is .Some(open) { d.tell_saved(core.save_email_file(db, d.profile.vault, open.data.message_id, downloads_folder())?, mut s) }
         .InTodo(what) => d.hear_todo(what, mut s)?
         .InWorkItem(what) => if s.work_item is .Some(open) { d.hear_work_item(what, open.item.clone(), mut s)? }
         .InCalendar(what) => d.hear_calendar(what, mut s)?
