@@ -54,14 +54,10 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-/// A press outside a menu closes it: this lies between the page and the menu.
+/// What closes the open menu.
 fn menu_cover(mut v: ui.View<Msg>, s: State) {
     if s.menu == .None || s.menu == .Suggestions && !s.has_suggestions() { return }
-    let cover = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) })
-    v.rect("outside the menu", ui.Box { h: .Fill, style: cover })
-    v.on_click(.CloseMenu)
-    v.decorative()
-    v.key(.Escape, ui.Mods {}, .CloseMenu)
+    window_cover(mut v, "outside the menu", ui.Color.clear(), .CloseMenu)
 }
 
 /// "Archived · Undo" at the bottom of the window, for a few seconds after a change.

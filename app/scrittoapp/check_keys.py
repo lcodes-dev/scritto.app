@@ -36,6 +36,8 @@ CHECKS = [
     ("nor in the one of the inbox", "--key ctrl+2 --click 600,96 --key c", DRAFTS, 0),
     ("nor after a letter there that offers filters", "--key ctrl+2 --click 600,96 --key a --key c", DRAFTS, 0),
     ("nor after one in the field of an open conversation", f"--key ctrl+2 --click {ROW} --click 600,26 --key t --key c", DRAFTS, 0),
+    ("Escape closes a dialog, and then C starts an email", f"--key ctrl+2 --click {ROW} --click 1111,394 --key escape --key c", DRAFTS, 1),
+    ("and it closes a menu", f"--key ctrl+2 --click {ROW} --click 1246,28 --key escape --key c", DRAFTS, 1),
     ("E does nothing without a row under the pointer", "--key ctrl+2 --key e", conversations_in("inbox"), 0),
     ("E archives the row under the pointer", f"--key ctrl+2 --hover {ROW} --key e", conversations_in("inbox"), -1),
     ("and then the one that comes there", f"--key ctrl+2 --hover {ROW} --key e --key e", conversations_in("inbox"), -2),
