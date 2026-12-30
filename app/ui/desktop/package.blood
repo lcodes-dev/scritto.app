@@ -17,12 +17,8 @@ Package {
             frameworks: ["AppKit", "Foundation", "Security", "UniformTypeIdentifiers", "UserNotifications"]
         }
         linux: Link {
-            c_sources: [
-                "linux/desktop_linux.c", "linux/dialogs_linux.c", "linux/instance_linux.c", "linux/notifications_linux.c", "linux/secrets_linux.c"
-            ]
-            include_dirs: ["linux"]
-            c_flags: ["-std=c23", "-Wall", "-Wextra", "-I/usr/include/dbus-1.0"]
-            libs: ["dbus-1"]
+            c_sources: ["desktop_stub.c"]
+            c_flags: ["-std=c11", "-Wall", "-Wextra"]
         }
     }
 }

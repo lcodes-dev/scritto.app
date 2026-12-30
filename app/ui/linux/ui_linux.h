@@ -151,7 +151,6 @@ uint64_t blood_linux_window_display(uint64_t host, UiDisplayMetrics *out, uint64
 // QuadInst.flags, ImageInst.flags and StrokeInst.meta[2]: this bit puts the instance on the overlay layer.
 #define UI_FLAG_OVERLAY 4u
 #define UI_ATLAS_DIM    2048u
-#define UI_ATLAS_BYTES  4u
 // The most pixels a side the Linux host asks a GPU for, in an image or a window.
 #define UI_MAX_IMAGE_DIM 16384u
 #define UI_NO_CLIP      0xFFFFFFFFu
@@ -169,7 +168,7 @@ bool         ui_linux_a11y_update(
 bool         ui_linux_a11y_announce(UiLinuxA11y *a, const uint8_t *text, uint64_t text_len, bool polite);
 void         ui_linux_a11y_destroy(UiLinuxA11y *a);
 
-// Text (text_linux.c, for wgpu_linux.c): an RGBA8 2048x2048 glyph atlas in 4 subpixel bins, rasterized
+// Text (text_linux.c, for wgpu_linux.c): an R8 2048x2048 glyph atlas in 4 subpixel bins, rasterized
 // by FreeType from the faces Fontconfig finds, shaped by HarfBuzz.
 typedef struct UiText UiText;
 UiText        *ui_text_create(float scale);

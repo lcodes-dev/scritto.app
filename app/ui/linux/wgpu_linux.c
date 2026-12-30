@@ -50,8 +50,8 @@ UI_LINUX_DEP_LIB("wgpu_native");
 #define MAX_CLIPS       16384u
 _Static_assert(MAX_CLIPS == UI_CLIP_CAP, "MAX_CLIPS must match ui_clips.h UI_CLIP_CAP");
 #define INITIAL_IMAGE_INSTS 1024u
-// Image ids are 1..MAX_IMAGES; 0 names none.
-#define MAX_IMAGES      256u
+// Image ids are 1..UI_MAX_IMAGES; 0 names none.
+#define MAX_IMAGES      UI_MAX_IMAGES
 
 // One uploaded image: its texture and the bind group image_fs reads it through. Releasing them
 // while a submitted frame still reads them is safe: wgpu keeps a resource alive for its work.
@@ -707,7 +707,7 @@ static bool make_resources(UiGpu *g) {
     WGPUTextureDescriptor ad = WGPU_TEXTURE_DESCRIPTOR_INIT;
     ad.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
     ad.size = (WGPUExtent3D){ UI_ATLAS_DIM, UI_ATLAS_DIM, 1 };
-    ad.format = WGPUTextureFormat_RGBA8Unorm;
+    ad.format = WGPUTextureFormat_R8Unorm;
     g->atlas_tex = wgpuDeviceCreateTexture(g->device, &ad);
     g->atlas_view = g->atlas_tex ? wgpuTextureCreateView(g->atlas_tex, NULL) : NULL;
 
@@ -1472,10 +1472,10 @@ uint64_t ui_gpu_render_scene(
         dst.texture = g->atlas_tex;
         dst.origin = (WGPUOrigin3D){ 0, dy0, 0 };
         WGPUTexelCopyBufferLayout lay = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
-        lay.bytesPerRow = UI_ATLAS_DIM * UI_ATLAS_BYTES;
+        lay.bytesPerRow = UI_ATLAS_DIM;
         lay.rowsPerImage = dy1 - dy0;
         WGPUExtent3D ext = { UI_ATLAS_DIM, dy1 - dy0, 1 };
-        wgpuQueueWriteTexture(g->queue, &dst, ui_text_atlas(g->text) + (size_t)dy0 * UI_ATLAS_DIM * UI_ATLAS_BYTES, (size_t)(dy1 - dy0) * UI_ATLAS_DIM * UI_ATLAS_BYTES, &lay, &ext);
+        wgpuQueueWriteTexture(g->queue, &dst, ui_text_atlas(g->text) + (size_t)dy0 * UI_ATLAS_DIM, (size_t)(dy1 - dy0) * UI_ATLAS_DIM, &lay, &ext);
     }
     FrameUniforms u = { .viewport_pt = { (float)g->width_pt, (float)g->height_pt }, .scale = g->scale, .frame_ix = g->frame_ix++ };
     wgpuQueueWriteBuffer(g->queue, g->uni_buf, 0, &u, sizeof(u));
@@ -2245,8 +2245,6 @@ UI_LINUX_DEP_LIB("freetype");
 #include <hb-ft.h>
 #include "hb_linux.h"
 
-#include "fallback_linux.h"
-
 #define MEASURE_PATH_CAP  1024u
 #define MEASURE_FONT_CAP  64u
 #define MEASURE_REG_CAP   256u
@@ -2273,7 +2271,6 @@ typedef struct {
     uint32_t   px_q4;
     FT_Face    ft;
     hb_font_t *hb;
-    float      zoom;
     uint64_t   last_use;
     bool       used;
 } MeasureSizedFont;
@@ -2284,6 +2281,7 @@ typedef struct {
     FT_Library        ft;
     hb_buffer_t      *buf;
     MeasureFaceFile   sys_faces[UI_FACE_USER];
+    MeasureFaceFile   fallback;
     MeasureRegFace    reg_faces[MEASURE_REG_CAP];
     MeasureSizedFont  fonts[MEASURE_FONT_CAP];
     uint64_t          clock;
@@ -2353,20 +2351,15 @@ static bool ui_measure_ensure_init_locked(void) {
     ui_measure_fc_find("monospace", FC_WEIGHT_REGULAR, false, &g_measure.sys_faces[UI_FACE_MONO]);
     ui_measure_fc_find("sans-serif", FC_WEIGHT_LIGHT, false, &g_measure.sys_faces[UI_FACE_LIGHT]);
     ui_measure_fc_find("monospace", FC_WEIGHT_REGULAR, false, &g_measure.sys_faces[UI_FACE_TABULAR_MONO]);
+    if (!ui_measure_fc_find("DejaVu Sans", FC_WEIGHT_REGULAR, true, &g_measure.fallback) &&
+        !ui_measure_fc_find("Noto Sans", FC_WEIGHT_REGULAR, true, &g_measure.fallback)) {
+        g_measure.fallback = g_measure.sys_faces[0];
+    }
     if (!g_measure.sys_faces[0].set) {
         g_measure.failed = true;
         return false;
     }
     return true;
-}
-
-static void ui_measure_fallback_file(int font, MeasureFaceFile *out) {
-    memset(out, 0, sizeof(*out));
-    const char *path = ui_fallback_file(font, &out->face_ix);
-    if (!path) return;
-    int n = snprintf(out->path, sizeof(out->path), "%s", path);
-    out->path_hash = ui_measure_fnv1a((const uint8_t *)out->path, (size_t)n);
-    out->set = true;
 }
 
 static MeasureSizedFont *ui_measure_get_sized_locked(const MeasureFaceFile *ff, uint32_t px_q4) {
@@ -2392,9 +2385,25 @@ static MeasureSizedFont *ui_measure_get_sized_locked(const MeasureFaceFile *ff, 
         if (slot->ft) FT_Done_Face(slot->ft);
         memset(slot, 0, sizeof(*slot));
     }
-    float zoom = 1.0f;
-    FT_Face ft_face = ui_open_face(g_measure.ft, ff->path, ff->face_ix, px_q4, &zoom);
-    if (!ft_face) return NULL;
+    FT_Face ft_face = NULL;
+    if (FT_New_Face(g_measure.ft, ff->path, ff->face_ix, &ft_face) != 0) return NULL;
+    if (FT_Set_Char_Size(ft_face, 0, (FT_F26Dot6)(px_q4 * 16u), 72, 72) != 0) {
+        bool selected = false;
+        if (ft_face->num_fixed_sizes > 0 && ft_face->available_sizes) {
+            int best = 0;
+            double want_px = (double)px_q4 * 0.25;
+            double best_diff = fabs((double)ft_face->available_sizes[0].height - want_px);
+            for (int si = 1; si < ft_face->num_fixed_sizes; si++) {
+                double d = fabs((double)ft_face->available_sizes[si].height - want_px);
+                if (d < best_diff) { best_diff = d; best = si; }
+            }
+            selected = FT_Select_Size(ft_face, best) == 0;
+        }
+        if (!selected) {
+            FT_Done_Face(ft_face);
+            return NULL;
+        }
+    }
     hb_font_t *hb = hb_ft_font_create_referenced(ft_face);
     if (!hb) {
         FT_Done_Face(ft_face);
@@ -2406,7 +2415,6 @@ static MeasureSizedFont *ui_measure_get_sized_locked(const MeasureFaceFile *ff, 
     slot->px_q4 = px_q4;
     slot->ft = ft_face;
     slot->hb = hb;
-    slot->zoom = zoom;
     slot->last_use = ++g_measure.clock;
     slot->used = true;
     return slot;
@@ -2554,32 +2562,46 @@ float ui_text_measure(
         if (!ff) ff = &g_measure.sys_faces[0];
     }
 
+    MeasureSizedFont *fb = ui_measure_get_sized_locked(&g_measure.fallback, px_q4);
     MeasureSizedFont *f = ui_measure_get_sized_locked(ff, px_q4);
     if (!f) {
         pthread_mutex_unlock(&g_measure_mu);
         return 0.0f;
     }
+    if (fb && (!fb->used || fb->px_q4 != px_q4 || fb->path_hash != g_measure.fallback.path_hash ||
+               fb->face_ix != g_measure.fallback.face_ix || strcmp(fb->path, g_measure.fallback.path) != 0)) {
+        fb = NULL;
+    }
+    if (fb == f) fb = NULL;
+
+    ui_hb_shape_utf8(f->hb, f->ft, g_measure.buf, text, (uint32_t)text_len);
+    unsigned int count = 0;
+    const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(g_measure.buf, &count);
+    const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(g_measure.buf, &count);
     double w_px = 0.0;
-    for (uint32_t at = 0; at < (uint32_t)text_len;) {
-        UiTextPiece piece = ui_text_piece(f->ft, text, (uint32_t)text_len, at);
-        at = piece.to;
-        MeasureSizedFont *own = f;
-        MeasureFaceFile other;
-        if (piece.font != UI_OWN_FONT) {
-            f->last_use = ++g_measure.clock; // so that the other font doesn't take its place
-            ui_measure_fallback_file(piece.font, &other);
-            own = ui_measure_get_sized_locked(&other, px_q4);
-            if (!own) continue;
+    for (unsigned int i = 0; i < count; i++) {
+        uint32_t cl = info[i].cluster;
+        uint8_t ch = cl < text_len ? text[cl] : 0u;
+        if (ch == '\t' || ch == '\r' || ch == '\n') {
+            if (ch == '\t') {
+                hb_font_t *shb = f->hb;
+                hb_codepoint_t sg = 0;
+                if (!hb_font_get_nominal_glyph(shb, ' ', &sg) && fb && fb->used) {
+                    shb = fb->hb;
+                    if (!hb_font_get_nominal_glyph(shb, ' ', &sg)) sg = 0;
+                }
+                if (sg != 0) w_px += (double)hb_font_get_glyph_h_advance(shb, sg) / 64.0;
+            }
+            continue;
         }
-        ui_hb_shape_utf8(own->hb, own->ft, g_measure.buf, text, (uint32_t)text_len, piece.from, piece.to);
-        unsigned int count = 0;
-        const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(g_measure.buf, &count);
-        const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(g_measure.buf, &count);
-        for (unsigned int i = 0; i < count; i++) {
-            uint32_t cluster = info[i].cluster;
-            if (ui_hb_is_blank(text, (uint32_t)text_len, cluster)) w_px += (double)ui_hb_blank_advance(own->hb, text[cluster]);
-            else w_px += (double)pos[i].x_advance / 64.0 * (double)own->zoom;
+        if (info[i].codepoint == 0u && fb && fb->used) {
+            FT_UInt fg = FT_Get_Char_Index(fb->ft, ui_utf8_scalar_at(text, (uint32_t)text_len, info[i].cluster));
+            if (fg != 0u && FT_Load_Glyph(fb->ft, fg, FT_LOAD_DEFAULT | FT_LOAD_TARGET_LIGHT) == 0) {
+                w_px += (double)fb->ft->glyph->advance.x / 64.0;
+                continue;
+            }
         }
+        w_px += (double)pos[i].x_advance / 64.0;
     }
     float out_pt = w_px > 0.0 ? (float)(w_px / (double)sc) : 0.0f;
     if (cacheable) {

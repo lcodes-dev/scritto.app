@@ -2232,20 +2232,6 @@ uint64_t blood_ui_now_ns(void) {
     return ui_host_table_for_each(&g_shells, match_scripted_headless, NULL) ? 0uLL : mono_ns();
 }
 
-// What a Wayland desktop gave the app that asked for the window, such as a browser with a link: only with it may the
-// window come forward. `ui.desktop` puts it here.
-char blood_ui_activation_token[256];
-
-uint64_t blood_ui_bring_forward(uint64_t host) {
-    BORROW_SHELL(s, host);
-    if (!s || s->dead) return 0u;
-    uint64_t asked = 0u;
-    if (s->kind == UI_SURFACE_WAYLAND) asked = wayland_bring_forward(s, blood_ui_activation_token);
-    else if (s->kind == UI_SURFACE_XCB) asked = x11_bring_forward(s);
-    blood_ui_activation_token[0] = '\0';
-    return asked;
-}
-
 uint64_t blood_ui_open(uint64_t w, uint64_t h, const uint8_t *title, uint64_t title_len, uint64_t kind) {
     return blood_linux_open_kind(w, h, title, title_len, kind);
 }
@@ -2734,6 +2720,18 @@ uint64_t blood_ui_ime_commit(uint64_t host, uint8_t *out, uint64_t out_cap) {
 uint64_t blood_ui_font_features(uint64_t host, uint64_t face, const uint8_t *features, uint64_t features_len) {
     (void)host; (void)face; (void)features; (void)features_len; return 0uLL;
 }
+uint64_t blood_ui_show_alert(
+    uint64_t host,
+    const uint8_t *title, uint64_t title_len,
+    const uint8_t *message, uint64_t message_len,
+    const uint8_t *confirm, uint64_t confirm_len,
+    const uint8_t *cancel, uint64_t cancel_len,
+    uint64_t flags
+) {
+    (void)host; (void)title; (void)title_len; (void)message; (void)message_len;
+    (void)confirm; (void)confirm_len; (void)cancel; (void)cancel_len; (void)flags;
+    return 0uLL;
+}
 void blood_ui_wait(uint64_t wait_ms) {
     if (wait_ms == 0uLL || tl_linux_in_live_cb) return;
     int timeout = wait_ms > 2000uLL ? 2000 : (int)wait_ms;
@@ -2752,9 +2750,6 @@ UI_LINUX_INTERNAL uint64_t wayland_clipboard_read(LinuxShell *s, uint8_t *out, u
 UI_LINUX_INTERNAL uint64_t wayland_clipboard_write(LinuxShell *s, const uint8_t *text, size_t len);
 UI_LINUX_INTERNAL uint64_t x11_clipboard_read(LinuxShell *s, uint8_t *out, uint64_t cap);
 UI_LINUX_INTERNAL uint64_t x11_clipboard_write(LinuxShell *s, const uint8_t *text, size_t len);
-UI_LINUX_INTERNAL uint8_t *wayland_clipboard_read_as(LinuxShell *s, const char *type, size_t *out_len);
-UI_LINUX_INTERNAL uint8_t *x11_clipboard_read_as(LinuxShell *s, const char *type, size_t *out_len);
-UI_LINUX_INTERNAL void x11_finish_drop(LinuxShell *s);
 #endif
 
 // Windowed hosts delegate to Wayland wl_data_device or X11 CLIPBOARD (with a per-window local
@@ -2772,59 +2767,9 @@ uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t l
     BORROW_SHELL(s, host);
     if (!s || s->dead || (len > 0uLL && !text) || len > (4uLL * 1024uLL * 1024uLL)) return 0uLL;
     if (len > 0uLL && ui_utf8_clamp(text, (size_t)len, (size_t)len) != (size_t)len) return 0uLL;
-    transfer_offer_staged();
     if (s->kind == UI_SURFACE_WAYLAND) return wayland_clipboard_write(s, text, (size_t)len);
     if (s->kind == UI_SURFACE_XCB) return x11_clipboard_write(s, text, (size_t)len);
     return 0uLL;
-}
-
-uint64_t blood_ui_clipboard_add(uint64_t host, const uint8_t *type, uint64_t type_len, const uint8_t *data, uint64_t len) {
-    (void)host;
-    return transfer_stage(type, (size_t)type_len, data, (size_t)len) ? 1uLL : 0uLL;
-}
-
-// Something that is asked for twice: for its length, and then to have it.
-static uint64_t give_once(uint8_t **kept, size_t *kept_len, uint8_t *out, uint64_t cap) {
-    if (cap == 0uLL) return *kept ? *kept_len : 0uLL;
-    uint64_t len = *kept && *kept_len <= cap ? *kept_len : 0uLL;
-    if (len) memcpy(out, *kept, len);
-    free(*kept);
-    *kept = NULL;
-    return len;
-}
-
-uint64_t blood_ui_clipboard_read_as(uint64_t host, const uint8_t *type, uint64_t type_len, uint8_t *out, uint64_t cap) {
-    static uint8_t *kept;
-    static size_t kept_len;
-    BORROW_SHELL(s, host);
-    if (!s || s->dead || type_len == 0uLL || type_len >= TRANSFER_TYPE_CAP) return 0uLL;
-    if (cap == 0uLL) {
-        char name[TRANSFER_TYPE_CAP] = "";
-        memcpy(name, type, type_len);
-        free(kept);
-        kept = NULL;
-        if (s->kind == UI_SURFACE_WAYLAND) kept = wayland_clipboard_read_as(s, name, &kept_len);
-        if (s->kind == UI_SURFACE_XCB) kept = x11_clipboard_read_as(s, name, &kept_len);
-    }
-    return give_once(&kept, &kept_len, out, cap);
-}
-
-// Files over the window (1), or dropped on it (2): then blood_ui_dropped_files has them.
-uint64_t blood_ui_drag(uint64_t host, float *at, uint64_t at_len) {
-    BORROW_SHELL(s, host);
-    if (!s || s->dead || at_len < 2uLL) return 0uLL;
-    if (s->kind == UI_SURFACE_XCB) x11_finish_drop(s);
-    if (g_drag.window != s) return 0uLL;
-    at[0] = g_drag.x;
-    at[1] = g_drag.y;
-    return (uint64_t)g_drag.stage;
-}
-
-uint64_t blood_ui_dropped_files(uint64_t host, uint8_t *out, uint64_t cap) {
-    (void)host;
-    uint64_t len = give_once(&g_drag.uris, &g_drag.len, out, cap);
-    if (cap > 0uLL || len == 0uLL) g_drag = (Drag){ 0 };
-    return len;
 }
 
 
@@ -2950,8 +2895,6 @@ uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible) { return blood_li
 uint64_t blood_ui_set_title(uint64_t host, const uint8_t *title, uint64_t title_len) {
     (void)host; (void)title; (void)title_len; errno = ENOSYS; return 0u;
 }
-char blood_ui_activation_token[256];
-uint64_t blood_ui_bring_forward(uint64_t host) { (void)host; errno = ENOSYS; return 0u; }
 uint64_t blood_ui_set_theme(uint64_t host, uint64_t light) {
     (void)host; (void)light; errno = ENOSYS; return 0u;
 }
@@ -3112,20 +3055,24 @@ uint64_t blood_ui_unwatch_fd(uint64_t watch) { (void)watch; return 0u; }
 uint64_t blood_ui_font_features(uint64_t host, uint64_t face, const uint8_t *features, uint64_t features_len) {
     (void)host; (void)face; (void)features; (void)features_len; return 0uLL;
 }
+uint64_t blood_ui_show_alert(
+    uint64_t host,
+    const uint8_t *title, uint64_t title_len,
+    const uint8_t *message, uint64_t message_len,
+    const uint8_t *confirm, uint64_t confirm_len,
+    const uint8_t *cancel, uint64_t cancel_len,
+    uint64_t flags
+) {
+    (void)host; (void)title; (void)title_len; (void)message; (void)message_len;
+    (void)confirm; (void)confirm_len; (void)cancel; (void)cancel_len; (void)flags;
+    return 0uLL;
+}
 void blood_ui_wait(uint64_t wait_ms) { (void)wait_ms; }
 uint64_t blood_ui_clipboard_read(uint64_t host, uint8_t *out, uint64_t cap) {
     (void)host; (void)out; (void)cap;
     errno = ENOSYS;
     return 0uLL;
 }
-uint64_t blood_ui_clipboard_add(uint64_t host, const uint8_t *type, uint64_t type_len, const uint8_t *data, uint64_t len) {
-    (void)host; (void)type; (void)type_len; (void)data; (void)len; return 0uLL;
-}
-uint64_t blood_ui_clipboard_read_as(uint64_t host, const uint8_t *type, uint64_t type_len, uint8_t *out, uint64_t cap) {
-    (void)host; (void)type; (void)type_len; (void)out; (void)cap; return 0uLL;
-}
-uint64_t blood_ui_drag(uint64_t host, float *at, uint64_t at_len) { (void)host; (void)at; (void)at_len; return 0uLL; }
-uint64_t blood_ui_dropped_files(uint64_t host, uint8_t *out, uint64_t cap) { (void)host; (void)out; (void)cap; return 0uLL; }
 uint64_t blood_ui_clipboard_write(uint64_t host, const uint8_t *text, uint64_t len) {
     (void)host; (void)text; (void)len;
     errno = ENOSYS;

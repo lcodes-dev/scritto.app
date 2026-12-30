@@ -4,14 +4,12 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "ui_linux.h"
-#include "transfer_linux.h"
 #include "../ui_ime.h"
 #include "../ui_inbox.h"
 
 #if UI_LINUX_HAS_SHELL
 #include "third_party/xdg-shell-client-protocol.h"
 #include "third_party/xdg-decoration-unstable-v1-client-protocol.h"
-#include "third_party/xdg-activation-v1-client-protocol.h"
 #include "third_party/cursor-shape-v1-client-protocol.h"
 #if UI_LINUX_HAS_TEXT_INPUT
 #include "third_party/text-input-unstable-v3-client-protocol.h"
@@ -137,7 +135,6 @@ typedef struct LinuxShell {
     bool                  wl_scale_pending; // a new buffer scale waits for a buffer that fits it
     struct xdg_wm_base   *xdg_base;
     struct zxdg_decoration_manager_v1 *deco_mgr;
-    struct xdg_activation_v1 *activation;
     struct zxdg_toplevel_decoration_v1 *deco;
     struct wl_seat       *wl_seat;
     uint32_t              wl_seat_ver;
@@ -183,6 +180,7 @@ typedef struct LinuxShell {
     bool                  acked_full; // the last acked configure was fullscreen
     double                ptr_x, ptr_y;
     bool                  axis_fine;
+    int32_t               axis_discrete_y;
 
     // Keyboard: xkbcommon state, and key repeat on Wayland (X11 repeats on its own).
     struct xkb_context   *xkb_ctx;
@@ -344,7 +342,6 @@ UI_LINUX_INTERNAL uint64_t wayland_set_visible(LinuxShell *s);
 UI_LINUX_INTERNAL void     wayland_clear_remap_backoff(LinuxShell *s);
 UI_LINUX_INTERNAL uint64_t wayland_toggle_fullscreen(LinuxShell *s);
 UI_LINUX_INTERNAL void     wayland_set_title(LinuxShell *s);
-UI_LINUX_INTERNAL uint64_t wayland_bring_forward(LinuxShell *s, const char *token);
 UI_LINUX_INTERNAL uint64_t wayland_set_cursor(LinuxShell *s, uint32_t kind);
 UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
 #if UI_LINUX_HAS_TEXT_INPUT
@@ -364,7 +361,6 @@ UI_LINUX_INTERNAL void     x11_set_visible(LinuxShell *s);
 UI_LINUX_INTERNAL uint64_t x11_set_window_level(LinuxShell *s, uint64_t level);
 UI_LINUX_INTERNAL uint64_t x11_toggle_fullscreen(LinuxShell *s);
 UI_LINUX_INTERNAL void     x11_set_title(LinuxShell *s);
-UI_LINUX_INTERNAL uint64_t x11_bring_forward(LinuxShell *s);
 UI_LINUX_INTERNAL uint64_t x11_set_cursor(LinuxShell *s, uint32_t kind);
 UI_LINUX_INTERNAL uint64_t fill_x11_display(LinuxShell *s, bool at_pointer, UiDisplayMetrics *out);
 
