@@ -111,7 +111,8 @@ fn closed_reply(mut v: ui.View<Msg>, s: State, screen: core.ConversationScreen) 
     if problem != "" {
         v.row("problem", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 0.0, bottom: 10.0 } }) { mut v => paragraph(mut v, "text", problem, Ink { size: 13.0, color: c.destructive }) }
     }
-    if screen.linked.len() > 0 {
+    // Apple Intelligence only gets the words that the person types.
+    if screen.linked.len() > 0 && !(s.conversation is .Some(open) && open.data.drafting_app == core.APPLE_INTELLIGENCE) {
         line(mut v, "line above linked", c.border)
         v.row("linked", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
             icon(mut v, look, "icon", "link", 13.0, c.faint)
