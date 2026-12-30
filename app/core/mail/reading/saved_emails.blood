@@ -47,7 +47,6 @@ pub layer KeptEmails.InMemory: KeptEmails {
 
     fn keep(file: str, email: SavedEmail) {
         let bytes = email.safe_html.len()
-        if bytes > MOST_KEPT_BYTES { return }
         kept.with { mut all =>
             let kept_bytes: u64 = 0
             let at: u64 = 0
@@ -61,7 +60,7 @@ pub layer KeptEmails.InMemory: KeptEmails {
             }
             all.push(KeptEmail { file: file.clone(), email: email.clone(), bytes })
             kept_bytes += bytes
-            while !all.is_empty() && (all.len() > MOST_KEPT || kept_bytes > MOST_KEPT_BYTES) {
+            while all.len() > 1 && (all.len() > MOST_KEPT || kept_bytes > MOST_KEPT_BYTES) {
                 kept_bytes -= all[0].bytes
                 all.drop_front(1)
             }
@@ -120,7 +119,7 @@ fn address_lines(message: mailmessage.Message) -> Vec<AddressLine> needs { nativ
     lines
 }
 
-test "kept emails stay under the byte budget, replace a file and skip oversized ones" {
+test "kept emails stay under the byte budget, replace a file and always keep the newest" {
     provide { KeptEmails.InMemory } {
         let body = "a".repeat(MOST_KEPT_BYTES / 3 + 1)
         for name in ["one", "two", "three"] {
@@ -143,7 +142,7 @@ test "kept emails stay under the byte budget, replace a file and skip oversized 
             authentication_results: [], can_unsubscribe: false
         }
         KeptEmails.keep("huge", huge)
-        assert KeptEmails.find("huge") is .None
-        assert KeptEmails.find("two") is .Some(_) && KeptEmails.find("three") is .Some(_)
+        assert KeptEmails.find("huge") is .Some(_)
+        assert KeptEmails.find("two") is .None && KeptEmails.find("three") is .None
     }
 }

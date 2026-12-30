@@ -58,11 +58,7 @@ struct BundleModel { tokenizer: unigram.Tokenizer, network: onnx.Model, kinds: V
 /// The bundle, "" for mail from a person, and the average meaning of its examples.
 struct KindOfMail { bundle: str, meaning: Vec<f32> }
 
-fn BundleModel.read(network: [u8], tokenizer: [u8]) -> BundleModel fails { onnx.Unsupported, unigram.NotATokenizer } {
-    BundleModel.of(move unigram.Tokenizer.read(tokenizer)?, move onnx.Model.read(network)?)?
-}
-
-priv fn BundleModel.of(move tokenizer: unigram.Tokenizer, move network: onnx.Model) -> BundleModel fails { onnx.Unsupported } {
+fn BundleModel.of(move tokenizer: unigram.Tokenizer, move network: onnx.Model) -> BundleModel fails { onnx.Unsupported } {
     let model = BundleModel { tokenizer: move tokenizer, network: move network, kinds: [] }
     model.learn("newsletters", NEWSLETTERS)?
     model.learn("notifications", NOTIFICATIONS)?
@@ -207,7 +203,7 @@ fn model_file(address: str, name: str, sha256: str, folder: str) -> Vec<u8>
 enum Guessed { NothingToRead, AllRead, SomeFailed }
 
 /// Reads one batch of inbox mail that the headers left out of bundles, newest first, with its subject and first lines. A
-/// message the model can't read is left for a later try.
+/// message the model can't read is marked checked, so it stays bundled by its headers.
 /// Mail the model hasn't read yet: an inbox message the headers didn't bundle, from someone the person hasn't written to.
 const TO_GUESS: str = "mailbox = 'inbox' AND bundle_guess IS NULL AND checked_by_bundle_model = 0
     AND lower(sender_address) NOT IN (SELECT email_address FROM people_i_wrote_to)
@@ -221,14 +217,13 @@ fn guess_bundles(db: native.Database, mut model: BundleModel) -> Guessed needs {
     let messages = db.rows("SELECT id, subject || '. ' || preview FROM messages
          WHERE $TO_GUESS ORDER BY received_at DESC LIMIT ?1", [.Int(MESSAGES_READ_AT_ONCE)])?
     if messages.is_empty() { return .NothingToRead }
-    let result: Guessed = .AllRead
     for message in messages {
         if std.tasks.scope_cancelled() { break }
         let bundle = model.guess(message.text(1)) ?? {
-            result = .SomeFailed
+            db.run("UPDATE messages SET checked_by_bundle_model = 1 WHERE id = ?1", [.Text(message.text(0))])?
             continue
         }
         db.run("UPDATE messages SET bundle_guess = nullif(?2, ''), checked_by_bundle_model = 1 WHERE id = ?1", [.Text(message.text(0)), .Text(bundle)])?
     }
-    result
+    .AllRead
 }

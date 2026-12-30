@@ -111,7 +111,7 @@ fn State.load_pictures(mut s: State, mut sh: ui.Window) -> bool needs { ui.Windo
         s.look.logos.insert(move key, emailview.uploaded_drawing(std.bytes.of_str(app_icon(name, s.look)), mut sh).id)
         is_new = true
     }
-    if s.look.logos.len() > 128 {
+    if is_new && s.look.logos.len() > 128 {
         for key in s.look.logos.keys() {
             if key.starts_with("data:") && !std.slice.any(shown, { one => one == key }) {
                 if s.look.logos.remove(key) is .Some(id) { if !id.is_none() { sh.release_image(id) } }

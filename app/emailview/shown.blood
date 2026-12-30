@@ -20,8 +20,8 @@ pub struct Shown {
     pub drawing: emailpage.Drawing = emailpage.Drawing {}
     priv faces: Faces
     priv theme: emailpage.Theme
-    /// The uploaded pictures by their node, as an email can show one many times.
-    priv uploads: Map<u32, ui.ImageId> = Map.new()
+    /// The uploaded pictures, each once.
+    priv uploads: Vec<ui.ImageId> = []
     /// Those of the drawing's pictures, in its order.
     priv images: Vec<ui.ImageId> = []
     /// Where each letter of the drawing's spaced texts starts, by the text's place in the drawing.
@@ -60,8 +60,8 @@ pub fn Shown.resize(mut s: Shown, width: f32, mut sh: ui.Window) needs { ui.Wind
 
 /// Releases the pictures, before the email is forgotten.
 pub fn Shown.close(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
-    for image in s.uploads.values() { if !image.is_none() { sh.release_image(image) } }
-    s.uploads = Map.new()
+    for image in s.uploads { if !image.is_none() { sh.release_image(image) } }
+    s.uploads = []
     s.images = []
 }
 
@@ -70,15 +70,17 @@ priv fn Shown.redraw(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
     s.drawing = s.page.draw(s.email, s.theme)
     s.close(mut sh)
     let left = MOST_PIXELS
+    // Only while uploading: an address can hold the whole picture.
+    let by_address: Map<str, ui.ImageId> = Map.new()
     for p in s.drawing.pictures {
         if p.is_missing { s.images.push(ui.ImageId.none()); continue }
-        if !s.uploads.contains(p.node) {
-            let address = s.email.picture_address(p.node)
-            let picture = uploaded(address, mut sh, left)
-            left -= std.num.min(left, (picture.width * picture.height).to_u64())
-            s.uploads.insert(p.node, picture.id)
-        }
-        s.images.push(s.uploads.get_cloned(p.node) ?? ui.ImageId.none())
+        let address = s.email.picture_address(p.node)
+        if by_address.get_cloned(address) is .Some(image) { s.images.push(image); continue }
+        let picture = uploaded(address, mut sh, left)
+        left -= std.num.min(left, (picture.width * picture.height).to_u64())
+        s.uploads.push(picture.id)
+        s.images.push(picture.id)
+        by_address.insert(address, picture.id)
     }
     s.fits = [s.fit_of(t.font, sh) for t in s.drawing.texts]
     s.letters = [s.places_of_letters(t, sh) for t in s.drawing.texts]

@@ -805,22 +805,21 @@ int32_t blood_ui_desktop_set_app_icon(const uint8_t *svg, uint64_t svg_len) {
         if (icon == nil) return BLOOD_DESKTOP_ERR_FAILED;
         dispatch_async(dispatch_get_main_queue(), ^{
             @autoreleasepool {
-                /* One 512 px bitmap: a drawingHandler at 1024 pt lets AppKit cache several 2048 px
-                   Retina CGImages. The drawing has no margin, which the Dock expects around an
-                   icon: 100 of 1024 on each side. */
+                /* One 512 px bitmap declared as 256 pt, so AppKit caches no larger copy. The drawing
+                   has no margin, which the Dock expects around an icon: 100 of 1024 on each side. */
                 NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
                     pixelsWide:512 pixelsHigh:512 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
                     colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
                 if (rep == nil) return;
-                rep.size = NSMakeSize(512, 512);
+                rep.size = NSMakeSize(256, 256);
                 NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
                 if (context == nil) return;
                 [NSGraphicsContext saveGraphicsState];
                 [NSGraphicsContext setCurrentContext:context];
                 context.imageInterpolation = NSImageInterpolationHigh;
-                [icon drawInRect:NSMakeRect(50, 50, 412, 412) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:NO hints:nil];
+                [icon drawInRect:NSMakeRect(25, 25, 206, 206) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:NO hints:nil];
                 [NSGraphicsContext restoreGraphicsState];
-                NSImage *framed = [[NSImage alloc] initWithSize:NSMakeSize(512, 512)];
+                NSImage *framed = [[NSImage alloc] initWithSize:NSMakeSize(256, 256)];
                 [framed addRepresentation:rep];
                 NSApp.applicationIconImage = framed;
             }

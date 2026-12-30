@@ -4,7 +4,9 @@ namespace core
 fn made_up_model_file(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.read("answers/data/bundle_model/$name")? }
 
 fn made_up_model() -> BundleModel needs { std.sys.Fs } fails { std.sys.IoError, onnx.Unsupported, unigram.NotATokenizer } {
-    BundleModel.read(made_up_model_file(NETWORK_FILE)?, made_up_model_file(TOKENIZER_FILE)?)?
+    let network = made_up_model_file(NETWORK_FILE)?
+    let tokenizer = made_up_model_file(TOKENIZER_FILE)?
+    BundleModel.of(move unigram.Tokenizer.read(tokenizer)?, move onnx.Model.read(network)?)?
 }
 
 /// Where a stub serves the made-up model.
