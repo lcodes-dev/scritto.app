@@ -8,7 +8,11 @@ fn window_shortcuts(mut v: ui.View<Msg>, s: State) {
         ('6', with_command, .GoTo(.Later)), ('k', with_command, .OpenPalette), ('z', with_command, .Undo), ('n', with_command, .WriteEmail), ('n', ui.Mods { cmd: true, shift: true }, .CheckForNewMail)
         ('r', with_command, .CheckForNewMailHere), ('f', with_command, .FindInConversation)
     ]
-    if !s.is_writing() { add_letters(mut keys, s) }
+    if !s.is_writing() {
+        add_letters(mut keys, s)
+        let selected = s.selected_text()
+        if selected != "" { keys.push(('c', with_command, .Copy(selected))) }
+    }
     for (letter, mods, does) in keys { v.key(.Char { ch: letter }, mods, does.clone()) }
     v.key(.Escape, ui.Mods {}, .GoBack)
 }
@@ -24,6 +28,11 @@ fn add_letters(mut keys: Vec<(u32, ui.Mods, Msg)>, s: State) {
     keys.push(('r', ui.Mods {}, .InConversation(.Reply { message_id: message_id.clone(), to_everyone: false })))
     keys.push(('a', ui.Mods {}, .InConversation(.Reply { message_id: message_id.clone(), to_everyone: true })))
     keys.push(('f', ui.Mods {}, .InConversation(.Forward(message_id.clone()))))
+}
+
+/// The text that is selected in the open emails, or in the comments of a work item.
+fn State.selected_text(s: State) -> str {
+    if s.conversation is .Some(open) { open.emails.selected_text() } else if s.work_item is .Some(item) { item.texts.selected_text() } else { "" }
 }
 
 /// Whether an editor has the keyboard. Unlike the fields of `ui`, it leaves letters to the shortcuts.

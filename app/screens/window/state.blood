@@ -37,7 +37,7 @@ pub enum Menu { None, FilterKeys, Suggestions, Later, Add, AddTodo, AddEvent, Ad
 
 pub enum Msg {
     GoTo(Page), OpenAccount(str), OpenConversation(str), OpenTodo(str), OpenWorkItem(str), OpenEvent(str), OpenBundle(str), OpenDraft(str)
-    OpenLaterMenu(str), OpenPalette, InPalette(PaletteMsg), WriteEmail, Reply(str), Join(str), CheckForNewMail, CheckForNewMailHere, GoBack, GoToPreviousPlace, FindInConversation, Act(Action), Undo, DismissToast
+    OpenLaterMenu(str), OpenPalette, InPalette(PaletteMsg), WriteEmail, Reply(str), Join(str), CheckForNewMail, CheckForNewMailHere, GoBack, GoToPreviousPlace, FindInConversation, Copy(str), Act(Action), Undo, DismissToast
     Typed(FieldName, ui.FieldChange), OpenMenu(Menu), CloseMenu, Export(str)
     ToggleUnread, ToggleDone, ToggleSpam, ToggleSent
     /// Sends a draft that couldn't be sent, at once or after a question.
@@ -81,6 +81,8 @@ pub struct State {
     pub filter: SearchField
     pub hint: Hint = Hint {}
     blood: BloodInk = BloodInk {}
+    /// The text of an email or a comment that was copied last.
+    copied: Copied = Copied {}
     pub toast: Option<core.ActionResult> = .None
     /// Until when it shows. 0 when it is new.
     pub toast_until: u64 = 0

@@ -195,7 +195,7 @@ fn Desk.save_edits(d: Desk, mut s: screens.State) needs { native.Sqlite, core.Id
 /// Whether the message only concerns the window: pointing, menus, and typing, which is saved from what is open.
 fn is_in_the_window(msg: screens.Msg) -> bool {
     match msg {
-        .Typed(_, _) | .InNote(_) | .InEmail(_) | .OpenMenu(_) | .CloseMenu | .OpenPalette | .InPalette(_) | .FindInConversation | .PutOffFollowUp | .DismissToast => true
+        .Typed(_, _) | .InNote(_) | .InEmail(_) | .OpenMenu(_) | .CloseMenu | .OpenPalette | .InPalette(_) | .FindInConversation | .Copy(_) | .PutOffFollowUp | .DismissToast => true
         .OpenDialog(_) | .OpenAddress(_) | .Pick(_, _) | .GoToPreviousPlace => true
         .Search(.MoveHighlight(_)) | .Write(.MoveHighlight(_)) => true
         .InConversation(.OnEmail) => true

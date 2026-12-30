@@ -45,6 +45,7 @@ earlier one (left) and the new one (right) in one picture. An unchanged page giv
 ## Check the keys
 
 `python3 scrittoapp/check_keys.py /tmp/scrittoapp PROFILE` presses letters, Ctrl+Z and text in the window and looks in the database.
+Keys of a dialog or a menu have to be declared inside it or its `window_cover`: `ui` leaves out those of what lies behind.
 It takes 8 seconds. Emails in their own windows: `proofs/desktop/composers.sh`.
 
 ## Colors and text

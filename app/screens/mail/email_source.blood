@@ -103,9 +103,9 @@ fn email_source_dialog(mut v: ui.View<Msg>, look: Look, open: OpenEmailSource) {
     let width = source_dialog_width(v.width())
     // What saving says shows below it.
     let height = std.num.min(v.height() - 112.0, 760.0)
-    v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, .InEmailSource(.Copy))
     v.col("dialog place", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
         v.col("dialog", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, gap: 12.0, pad: ui.Insets.all(SOURCE_SIDE), style }) { mut v =>
+            v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, .InEmailSource(.Copy))
             v.row("top", ui.Box { gap: 12.0, align: .Center }) { mut v =>
                 v.col("titles", ui.Box { gap: 1.0 }) { mut v =>
                     dialog_title(mut v, c, "Headers and source")

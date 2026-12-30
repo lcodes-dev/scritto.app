@@ -128,6 +128,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .CloseNote => s.close_note()
         .GoBack => s.go_back()
         .GoToPreviousPlace => for step in s.take_previous_place() { cmds = on(mut s, step.clone(), move cmds) }
+        .Copy(text) => s.copied = Copied.of(text)
         .FindInConversation => cmds.focus(find_field_id())
         .PutOffFollowUp => s.open_note.is_follow_up_put_off = true
         .ToggleDone => {

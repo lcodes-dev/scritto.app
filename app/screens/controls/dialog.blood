@@ -30,7 +30,6 @@ fn dialog(mut v: ui.View<Msg>, s: State) {
     let style = v.style(floating(c, 12.0))
     let is_small = s.dialog is .ArchiveAccount(_) | .RemoveAccount(_) | .SignInAgain(_) | .SendAgain | .DeleteSignature
     dimmed_window(mut v, "behind the dialog", if is_small { 0.4 } else { 0.3 }, .OpenDialog(.None))
-    v.key(.Escape, ui.Mods {}, .OpenDialog(.None))
     if s.dialog == .EmailSource {
         if s.email_source is .Some(open) { email_source_dialog(mut v, s.look, open) }
         return
@@ -47,11 +46,17 @@ fn dialog(mut v: ui.View<Msg>, s: State) {
     }
 }
 
-/// The window behind what lies over it, darkened by `darkness` of black. A press there closes that.
+/// The window behind what lies over it, darkened by `darkness` of black.
 fn dimmed_window(mut v: ui.View<Msg>, key: str, darkness: f32, move closes: Msg) {
     // `ui` mixes colors as light, the Go app as numbers.
-    let style = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - darkness, 2.2))) })
-    v.rect(key, ui.Box { h: .Fill, style })
+    window_cover(mut v, key, ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - darkness, 2.2)), move closes)
+}
+
+/// Lies between the page and what is open over it. A press there and Escape close that.
+fn window_cover(mut v: ui.View<Msg>, key: str, color: ui.Color, move closes: Msg) {
+    let style = v.style(ui.Style { overlay: true, bg: .Some(color) })
+    // Inside of the cover, because `ui` leaves out the keys of what lies behind it.
+    v.stack(key, ui.Box { h: .Fill, style }) { mut v => v.key(.Escape, ui.Mods {}, closes.clone()) }
     v.on_click(move closes)
     v.decorative()
 }
