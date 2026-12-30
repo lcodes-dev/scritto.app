@@ -215,11 +215,16 @@ fn Desk.open_note(d: Desk, id: str, mut s: screens.State) needs { Reading } fail
 }
 
 /// The item shows as Scritto knows it until its service answers.
-fn Desk.open_work_item(mut d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError } {
+fn Desk.open_work_item(mut d: Desk, id: str, mut s: screens.State) needs { Reading } fails { native.SqlError, core.Problem } {
     let .Some(todo) = core.read_todo_detail(d.profile.db, id, d.now())? else { return }
     let .Some(link) = todo.imported else { return }
     s.close_open_item()
-    s.show_work_item(core.WorkItem { todo_id: id.clone(), service: link.service.clone(), kind: link.kind.clone(), title: todo.title.clone(), problem: "Reading it…", is_open: !todo.is_done, ..core.WorkItem.default() })
+    let cached = core.read_cached_work_item(d.profile.db, id, d.now())?
+    if cached is .Some(item) {
+        s.show_work_item(item)
+    } else {
+        s.show_work_item(core.WorkItem { todo_id: id.clone(), service: link.service.clone(), kind: link.kind.clone(), title: todo.title.clone(), problem: "Reading it…", is_open: !todo.is_done, ..core.WorkItem.default() })
+    }
     d.errands.push(.ReadWorkItem(id.clone()))
 }
 

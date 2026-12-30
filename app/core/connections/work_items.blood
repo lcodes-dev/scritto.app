@@ -193,6 +193,15 @@ priv fn finish_work_item(db: native.Database, move item: WorkItem, imported: Imp
     item
 }
 
+/// The item as it was saved when it was last read, for showing it before the service answers.
+pub fn read_cached_work_item(db: native.Database, todo_id: str, now: Now) -> Option<WorkItem>
+    needs { native.Sqlite, Secrets } fails { native.SqlError, Problem }
+{
+    let imported = read_imported_todo(db, todo_id)?
+    let item = read_work_item_copy(db, todo_id)? ?? return .None
+    .Some(finish_work_item(db, item, imported, can_write_with(imported.connection.service, imported.connection.id), now)?)
+}
+
 priv fn read_work_item_copy(db: native.Database, todo_id: str) -> Option<WorkItem> needs { native.Sqlite } fails { native.SqlError } {
     let kept = db.first("SELECT item FROM work_item_copies WHERE todo_id = ?1", [.Text(todo_id.clone())])? ?? return .None
     try { .Some(std.json.decode<WorkItem>(kept.text(0))?) } catch { std.json.Bad { .. } => .None }

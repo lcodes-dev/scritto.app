@@ -29,11 +29,15 @@ priv const PAGE: str = "?per_page=100"
 
 fn fetch_github_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs { http.Call } fails { Problem, Unreachable } {
     let at = GithubItem.at(imported.address)?
-    let me = json_text(api.get("/user")?, "login")
-    let issue = api.get_with_html(at.issue_path())?
-    let comments = api.get_with_html("${at.issue_path()}/comments$PAGE")?
-    let is_pull_request = !json_at(issue, "pull_request").is_null()
-    let is_open = json_text(issue, "state") == "open"
+    let repository = at.repository.split_once("/") ?? fail not_on_github()
+    let query = GITHUB_ITEM_QUERY.replace("__NUMBER__", at.number)
+    let answer = api.query(query, [("owner", repository.before.clone()), ("name", repository.after.clone())])?
+    let repo = json_at(answer, "data.repository")
+    let issue = json_at(repo, "issueOrPullRequest")
+    if issue.is_null() { fail Problem { text: "GitHub didn't give ${at.label()}." } }
+    let me = json_text(answer, "data.viewer.login")
+    let is_pull_request = json_text(issue, "__typename") == "PullRequest"
+    let is_open = json_text(issue, "state") == "OPEN"
     let item = WorkItem {
         heading: at.label()
         label: at.label()
@@ -41,27 +45,61 @@ fn fetch_github_item(api: ServiceApi, imported: ImportedTodo) -> WorkItem needs 
         address: imported.address.clone()
         is_open
         can_close: is_open
-        entries: [github_entry(issue, me, if is_pull_request { "opened this pull request" } else { "opened this issue" }, "created_at")]
+        entries: [github_entry(issue, me, if is_pull_request { "opened this pull request" } else { "opened this issue" }, "createdAt")]
     }
-    for comment in json_items(comments) { item.entries.push(github_entry(comment, me, "commented", "created_at")) }
+    for comment in json_list(issue, "comments.nodes") { item.entries.push(github_entry(comment, me, "commented", "createdAt")) }
     if is_pull_request {
-        add_pull_request(mut item, api, at, me)?
+        add_pull_request(mut item, issue, repo, at, me)
         return item
     }
     item.facts.push(github_state_fact(is_open, false, false))
-    if has_login(json_list(issue, "assignees"), me) { item.facts.push(WorkItemFact { icon: "person", text: "Assigned to you" }) }
-    for tag in json_list(issue, "labels") { item.facts.push(WorkItemFact { icon: "tag", text: json_text(tag, "name") }) }
+    if has_login(json_list(issue, "assignees.nodes"), me) { item.facts.push(WorkItemFact { icon: "person", text: "Assigned to you" }) }
+    for tag in json_list(issue, "labels.nodes") { item.facts.push(WorkItemFact { icon: "tag", text: json_text(tag, "name") }) }
     item
 }
 
+priv const GITHUB_ITEM_QUERY: str = r#"query($owner: String!, $name: String!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge
+    issueOrPullRequest(number: __NUMBER__) {
+      __typename
+      ... on Issue {
+        title body bodyHTML state createdAt
+        author { login }
+        assignees(first: 100) { nodes { login } }
+        labels(first: 100) { nodes { name } }
+        comments(first: 100) { nodes { author { login } body bodyHTML createdAt } }
+      }
+      ... on PullRequest {
+        title body bodyHTML state isDraft merged mergeable mergeStateStatus
+        baseRefName headRefName headRefOid
+        headRepository { nameWithOwner }
+        headRepositoryOwner { login }
+        changedFiles additions deletions
+        reviewThreads { totalCount }
+        commits(last: 1) {
+          totalCount
+          nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { status conclusion } } } } } }
+        }
+        reviewRequests(first: 100) { nodes { requestedReviewer { ... on User { login } } } }
+        reviews(first: 100) { nodes { state body bodyHTML submittedAt author { login } } }
+        comments(first: 100) { nodes { author { login } body bodyHTML createdAt } }
+        labels(first: 100) { nodes { name } }
+        assignees(first: 100) { nodes { login } }
+      }
+    }
+  }
+}"#
+
 priv fn github_entry(written: std.json.Value, me: str, verb: str, moment: str) -> WorkItemEntry {
     let entry = WorkItemEntry { author: github_author(written, me), verb: verb.clone(), at: json_moment(written, moment), body: mailmessage.trimmed(json_text(written, "body")) }
-    entry.add_github_attachments(json_text(written, "body_html"))
+    entry.add_github_attachments(json_text(written, "bodyHTML"))
     entry
 }
 
 priv fn github_author(written: std.json.Value, me: str) -> str {
-    let login = json_text(written, "user.login")
+    let login = json_text(written, "author.login")
     if login == me { "You" } else { login }
 }
 
@@ -74,29 +112,32 @@ priv fn github_state_fact(is_open: bool, is_merged: bool, is_draft: bool) -> Wor
     else { WorkItemFact { icon: "dot", text: "Open", tone: "good" } }
 }
 
+priv fn requests_review_from(issue: std.json.Value, me: str) -> bool {
+    std.slice.any(json_list(issue, "reviewRequests.nodes"), { node => json_text(node, "requestedReviewer.login") == me })
+}
+
 /// Adds a pull request's reviews, checks, changes and, when it can be merged now, the choice of how.
-priv fn add_pull_request(mut item: WorkItem, api: ServiceApi, at: GithubItem, me: str) needs { http.Call } fails { Problem, Unreachable } {
-    let pull = api.get(at.pull_path())?
-    let approved_by = add_reviews(mut item.entries, json_items(api.get_with_html("${at.pull_path()}/reviews$PAGE")?), me)
-    let is_draft = json_is_true(pull, "draft")
-    item.facts.push(github_state_fact(item.is_open, json_is_true(pull, "merged"), is_draft))
-    if has_login(json_list(pull, "requested_reviewers"), me) { item.facts.push(WorkItemFact { icon: "eye", text: "Review requested from you" }) }
-    let checks = checks_fact(json_list(api.get("/repos/${at.repository}/commits/${json_text(pull, "head.sha")}/check-runs$PAGE")?, "check_runs"))
+priv fn add_pull_request(mut item: WorkItem, issue: std.json.Value, repository: std.json.Value, at: GithubItem, me: str) {
+    let approved_by = add_reviews(mut item.entries, json_list(issue, "reviews.nodes"), me)
+    let is_draft = json_is_true(issue, "isDraft")
+    item.facts.push(github_state_fact(item.is_open, json_is_true(issue, "merged"), is_draft))
+    if requests_review_from(issue, me) { item.facts.push(WorkItemFact { icon: "eye", text: "Review requested from you" }) }
+    let checks = checks_fact(json_list(issue, "commits.nodes.0.commit.statusCheckRollup.contexts.nodes"))
     if checks is .Some(fact) { item.facts.push(fact.clone()) }
-    let base = json_text(pull, "base.ref")
-    let has_conflicts = json_at(pull, "mergeable").as_bool() == .Some(false) || json_text(pull, "mergeable_state") == "dirty"
-    let commits = json_number(pull, "commits")
+    let base = json_text(issue, "baseRefName")
+    let has_conflicts = json_text(issue, "mergeable") == "CONFLICTING" || json_text(issue, "mergeStateStatus") == "DIRTY"
+    let commits = json_number(issue, "commits.totalCount")
     item.changes = .Some(PullRequestChanges {
-        files: json_number(pull, "changed_files")
-        added: json_number(pull, "additions")
-        removed: json_number(pull, "deletions")
-        code_comments: json_number(pull, "review_comments")
+        files: json_number(issue, "changedFiles")
+        added: json_number(issue, "additions")
+        removed: json_number(issue, "deletions")
+        code_comments: json_number(issue, "reviewThreads.totalCount")
         address: "${item.address}/files"
     })
     if !item.is_open { return }
 
     if has_conflicts { item.facts.push(WorkItemFact { icon: "warning", text: "Conflicts with $base" }) }
-    let author = github_author(pull, me)
+    let author = github_author(issue, me)
     let wants = if author == "You" { "want" } else { "wants" }
     item.facts.push(WorkItemFact { icon: "branch", text: "$author $wants to merge ${counted(commits, "commit")} into $base" })
 
@@ -104,23 +145,24 @@ priv fn add_pull_request(mut item: WorkItem, api: ServiceApi, at: GithubItem, me
     if checks is .Some(fact) && fact.tone == "bad" { waits_for.push("the checks pass") }
     if has_conflicts { waits_for.push("the conflict is fixed") }
     if is_draft { waits_for.push("it's ready for review") }
-    if waits_for.len() == 0 && json_text(pull, "mergeable_state") == "blocked" { waits_for.push("the reviews and checks the repository asks for are done") }
+    if waits_for.len() == 0 && json_text(issue, "mergeStateStatus") == "BLOCKED" { waits_for.push("the reviews and checks the repository asks for are done") }
     if waits_for.len() > 0 {
         item.problem = "It can be merged once ${std.text.join(waits_for, " and ")}, on GitHub."
         return
     }
-    let repository = api.get("/repos/${at.repository}")?
     let summary: Vec<str> = []
     if checks is .Some(fact) { summary.push(fact.text.clone()) }
     if approved_by.len() > 0 { summary.push("Approved by ${std.text.join(approved_by, ", ")}") }
+    let head_owner = json_text(issue, "headRepositoryOwner.login")
+    let head_branch = json_text(issue, "headRefName")
     item.merge = .Some(MergeChoice {
         question: "Merge ${item.label} into $base?"
-        branch: json_text(pull, "head.label")
+        branch: "$head_owner:$head_branch"
         commits
         summary: if summary.len() == 0 { "" } else { "${std.text.join(summary, " · ")}." }
         methods: merge_methods(repository)
-        can_delete_branch: json_text(pull, "head.repo.full_name") == at.repository
-        deletes_branch_itself: json_is_true(repository, "delete_branch_on_merge")
+        can_delete_branch: json_text(issue, "headRepository.nameWithOwner") == at.repository
+        deletes_branch_itself: json_is_true(repository, "deleteBranchOnMerge")
     })
 }
 
@@ -128,7 +170,7 @@ priv fn add_pull_request(mut item: WorkItem, api: ServiceApi, at: GithubItem, me
 priv fn add_reviews(mut entries: Vec<WorkItemEntry>, reviews: [std.json.Value], me: str) -> Vec<str> {
     let approved_by: Vec<str> = []
     for review in reviews {
-        let entry = github_entry(review, me, "reviewed", "submitted_at")
+        let entry = github_entry(review, me, "reviewed", "submittedAt")
         match json_text(review, "state") {
             "APPROVED" => {
                 entry.review = "Approved"
@@ -153,8 +195,8 @@ priv fn checks_fact(runs: [std.json.Value]) -> Option<WorkItemFact> {
     let failures: i64 = 0
     let is_running = false
     for run in runs {
-        if json_text(run, "status") != "completed" { is_running = true }
-        else if is_word_of("failure|timed_out", json_text(run, "conclusion")) { failures += 1 }
+        if json_text(run, "status") != "COMPLETED" { is_running = true }
+        else if is_word_of("FAILURE|TIMED_OUT", json_text(run, "conclusion")) { failures += 1 }
     }
     if failures > 0 { .Some(WorkItemFact { icon: "failed", text: "${counted(failures, "check")} failed", tone: "bad" }) }
     else if is_running { .Some(WorkItemFact { icon: "later", text: "Checks running", tone: "warn" }) }
@@ -165,7 +207,7 @@ priv fn checks_fact(runs: [std.json.Value]) -> Option<WorkItemFact> {
 /// The ways of merging the repository allows.
 priv fn merge_methods(repository: std.json.Value) -> Vec<str> {
     let methods: Vec<str> = []
-    for (method, setting) in [("merge", "allow_merge_commit"), ("squash", "allow_squash_merge"), ("rebase", "allow_rebase_merge")] {
+    for (method, setting) in [("merge", "mergeCommitAllowed"), ("squash", "squashMergeAllowed"), ("rebase", "rebaseMergeAllowed")] {
         if json_at(repository, setting).as_bool() != .Some(false) { methods.push(method.clone()) }
     }
     methods

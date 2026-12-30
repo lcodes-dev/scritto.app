@@ -4,7 +4,7 @@ namespace core
 priv const SYNC_CALENDARS_EVERY: i64 = 30
 /// Calendars whose server doesn't say when they change are read whole.
 priv const READ_WHOLE_CALENDARS_EVERY: i64 = 300
-priv const SYNC_CONNECTIONS_EVERY: i64 = 300
+priv const SYNC_CONNECTIONS_EVERY: i64 = 30
 
 /// Keeps mail, calendars and connections in step, sends the outbox, looks up brand logos, sorts mail into bundles with
 /// the on-device model, serves Claude Code and Codex, asks once about the licence, keeps `app` (see `installed_app`) up to
@@ -78,9 +78,12 @@ priv fn keep_calendars_in_sync(profile: Profile) needs { native.Sqlite, Ids, Sec
 /// Imports every few minutes, and soon sends what the person changed, such as a Todoist task they ticked off.
 priv fn keep_connections_in_sync(profile: Profile) needs { native.Sqlite, Ids, Secrets, TokenRenewals, http.Client, std.sys.Clock, News } {
     let next_import = unix_now()
+    let answered_requests = News.new_mail_requests_of(EVERY_ACCOUNT)
     while !std.tasks.scope_cancelled() {
         let seen = News.latest(.ChangesByThePerson)
-        let imports = unix_now() >= next_import
+        let requests = News.new_mail_requests_of(EVERY_ACCOUNT)
+        let imports = unix_now() >= next_import || requests != answered_requests
+        answered_requests = requests
         for id in connections_to_sync(profile.db) ?? [] {
             // `http.Call` can't be shared between tasks. What goes wrong is kept on the connection.
             provide { http.Call.FromClient } {
@@ -93,7 +96,7 @@ priv fn keep_connections_in_sync(profile: Profile) needs { native.Sqlite, Ids, S
             }
         }
         if imports { next_import = unix_now() + SYNC_CONNECTIONS_EVERY }
-        News.wait_for_work(seen, std.num.max(next_import - unix_now(), 1).to_u64() * connection.SECOND) { => something_waits_for_a_service(profile.db) ?? false }
+        News.wait_for_work(seen, std.num.max(next_import - unix_now(), 1).to_u64() * connection.SECOND) { => News.new_mail_requests_of(EVERY_ACCOUNT) != requests || (something_waits_for_a_service(profile.db) ?? false) }
     }
 }
 

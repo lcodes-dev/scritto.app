@@ -13,6 +13,8 @@ const LOOK_UP_AFTER: u64 = 180 * MILLISECOND
 const TOAST_SHOWS: u64 = 5000 * MILLISECOND
 /// The trial counts down, and the licence can change, while Scritto stays open.
 const READ_LICENCE_EVERY: u64 = 3600 * 1000 * MILLISECOND
+/// How often an open work item is read again from its service.
+const REFRESH_WORK_ITEM_EVERY: u64 = 30 * 1000 * MILLISECOND
 
 struct Desk {
     /// The person's changes go through `profile.db`. The screens are read from `reader`, so they never wait for the loops.
@@ -38,6 +40,8 @@ struct Desk {
     app_icon: Option<str> = .None
     /// The sender that a pressed notification is about, who shows first.
     first_sender: str = ""
+    /// When to read the open work item again, in nanoseconds.
+    work_item_refresh_at: u64 = 0
     /// The emails of the open conversation whose pictures were asked for.
     pictures_asked: Vec<str> = []
     /// The signatures, as they are saved now.
@@ -111,6 +115,13 @@ fn Desk.turn(mut d: Desk, mut s: screens.State, at: u64, is_last: bool) -> bool 
         d.try_to(.LookUp, mut s)
         shows_more = true
     }
+    if s.work_item is .Some(open) {
+        if d.work_item_refresh_at == 0 { d.work_item_refresh_at = at + REFRESH_WORK_ITEM_EVERY }
+        else if at >= d.work_item_refresh_at {
+            d.work_item_refresh_at = at + REFRESH_WORK_ITEM_EVERY
+            d.errands.push(.ReadWorkItem(open.item.todo_id.clone()))
+        }
+    } else { d.work_item_refresh_at = 0 }
     if at >= d.read_licence_at {
         d.read_licence_at = at + READ_LICENCE_EVERY
         d.try_to(.ReadLicence, mut s)
