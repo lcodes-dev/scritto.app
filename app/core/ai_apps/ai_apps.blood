@@ -1,4 +1,4 @@
-/// Claude Code and Codex on this computer: what they may do with each account's mail, which of them connected, and what
+/// The AI apps that reach Scritto through MCP on this computer: what they may do with each account's mail, which of them connected, and what
 /// they made, which the person can review or undo for 30 days. They never send mail. From go/core/ai_apps.go.
 namespace core
 
@@ -15,6 +15,8 @@ pub struct ClaudeCodeAndCodexScreen {
     pub server_problem: str
     pub apps: Vec<AiAppRow>
     @std.Json(default: true) pub is_in_claude_app: bool
+    /// `apps_to_draft_with`.
+    @std.Json(default: true) pub drafting_apps: Vec<str>
     pub same_for_every_account: bool
     pub can_read_todos_and_notes: bool
     pub accounts: Vec<AccountPermissions>
@@ -68,17 +70,19 @@ pub struct ActivityRow {
     pub still_exists: bool
 }
 
-/// What an account allows. Reading and drafting are allowed before the person chose, so connecting Claude Code or Codex
-/// is enough for Draft reply.
+/// What an account allows the apps that reach Scritto through MCP. Reading and drafting are allowed before the person chose.
 @derive(Copy, Eq, Show)
 pub enum AiPermission { Read, Draft, Plan }
 
 priv fn AiPermission.column(p: AiPermission) -> str { match p { .Read => "can_read", .Draft => "can_draft", .Plan => "can_plan" } }
 
-/// The name an app shows under: Claude Code and Codex by theirs, others as they call themselves.
+/// What the Claude desktop app calls itself.
+priv const CLAUDE_DESKTOP: str = "claude-ai"
+
+/// The name an app shows under: Claude's and Codex by theirs, others as they call themselves.
 fn app_label(client_name: str) -> str {
     let lower = client_name.lower()
-    if lower.contains("claude") { "Claude Code" } else if lower.contains("codex") { "Codex" } else if client_name == "" { "An AI app" } else { client_name.clone() }
+    if lower == CLAUDE_DESKTOP { "Claude desktop app" } else if lower.contains("claude") { "Claude Code" } else if lower.contains("codex") { "Codex" } else if client_name == "" { "An AI app" } else { client_name.clone() }
 }
 
 pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> ClaudeCodeAndCodexScreen
@@ -92,6 +96,7 @@ pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> Claud
         server_problem: if is_on { server.problem.clone() } else { "" }
         apps: [read_app_row(db, "Claude Code", "claude", is_in_claude_code(), now)?, read_app_row(db, "Codex", "codex", is_in_codex(), now)?]
         is_in_claude_app: is_in_claude_app()
+        drafting_apps: apps_to_draft_with(db)?
         same_for_every_account: is_setting_on(db, "ai_same_for_every_account")?
         can_read_todos_and_notes: is_setting_on(db, "ai_read_plans")?
         accounts: db.all("SELECT accounts.id, accounts.email_address, accounts.color, accounts.archived_at IS NOT NULL,
@@ -107,7 +112,7 @@ pub fn read_claude_code_and_codex_screen(db: native.Database, now: Now) -> Claud
 }
 
 priv fn read_app_row(db: native.Database, name: str, tool: str, is_added: bool, now: Now) -> AiAppRow needs { native.Sqlite, std.sys.Process, InstalledPrograms } fails { native.SqlError } {
-    let used = db.first("SELECT max(last_used_at) FROM ai_apps WHERE lower(name) LIKE ?1", [.Text("%$tool%")])?
+    let used = db.first("SELECT max(last_used_at) FROM ai_apps WHERE lower(name) LIKE ?1 AND lower(name) != ?2", [.Text("%$tool%"), .Text(CLAUDE_DESKTOP.clone())])?
     let last_used_at: Option<i64> = match used { .Some(row) => row.optional_int(0), .None => .None }
     let actions_today = db.int("SELECT count(*) FROM ai_activity WHERE app_name = ?1 AND happened_at >= ?2", [.Text(name.clone()), .Int(now.days_ago(0))])?
     let actions = if actions_today == 0 { "" } else { " · ${counted(actions_today, "action")} today" }

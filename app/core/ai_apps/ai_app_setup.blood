@@ -110,11 +110,11 @@ fn write_file(file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError
 
 priv fn with_scritto_in_claude_app_config(existing: str, bridge: str) -> str fails { Problem } {
     let config = if mailmessage.trimmed(existing) == "" { json_fields([]) } else {
-        std.json.Value.parse(existing) ?? fail Problem { text: "The Claude app's settings file isn't valid JSON, so Scritto left it alone." }
+        std.json.Value.parse(existing) ?? fail Problem { text: "The Claude desktop app's settings file isn't valid JSON, so Scritto left it alone." }
     }
-    if !config.is_object() { fail Problem { text: "The Claude app's settings file isn't what Scritto expects, so it left it alone." } }
+    if !config.is_object() { fail Problem { text: "The Claude desktop app's settings file isn't what Scritto expects, so it left it alone." } }
     let servers = config.get("mcpServers") ?? json_fields([])
-    if !servers.is_object() { fail Problem { text: "The Claude app's server list isn't what Scritto expects, so it left it alone." } }
+    if !servers.is_object() { fail Problem { text: "The Claude desktop app's server list isn't what Scritto expects, so it left it alone." } }
     let with_scritto = with_field(servers, "scritto", json_object([("command", bridge.clone())]))
     "${std.json.format_pretty(with_field(config, "mcpServers", with_scritto).encode()) ?? ""}\n"
 }

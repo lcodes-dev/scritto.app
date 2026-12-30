@@ -1,4 +1,4 @@
-/// Connections: Claude Code and Codex, and GitHub, Jira, Linear and Todoist, whose open work comes into To-do.
+/// Connections: AI agents, and GitHub, Jira, Linear and Todoist, whose open work comes into To-do.
 namespace screens
 
 fn connections(mut v: ui.View<Msg>, s: State) {
@@ -6,7 +6,7 @@ fn connections(mut v: ui.View<Msg>, s: State) {
     let c = look.colors
     let screen = s.settings.connections
     settings_page(mut v, s, "Connections") { mut v =>
-        page_intro(mut v, c, "Let Claude Code and Codex help with your mail, and bring work from the tools you use into To-do. Ticking off a Todoist task ticks it off in Todoist; GitHub, Jira and Linear items open on their own page, where you can comment, close, merge or complete them.")
+        page_intro(mut v, c, "Let AI agents control Scritto through MCP, and bring work from the tools you use into To-do. Ticking off a Todoist task ticks it off in Todoist; GitHub, Jira and Linear items open on their own page, where you can comment, close, merge or complete them.")
         labelled_card(mut v, look, FrameTitle { title: "Connected", count: "${screen.connected.len() + 1}" }, "connected", CARD_RADIUS, s.menu is .Connection(_)) { mut v =>
             ai_apps_row(mut v, look, s.settings.ai_apps.is_on)
             for i in 0..screen.connected.len() { connected_service(mut v, s, screen.connected[i], i) }
@@ -42,11 +42,11 @@ fn ai_apps_row(mut v: ui.View<Msg>, look: Look, is_on: bool) {
     let style = v.style(row_style(c.card, c.hover, 0.0))
     v.row("ai apps", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0), style }) { mut v =>
         terminal_tile(mut v, look)
-        v.col("words", ui.Box { gap: 1.0 }) { mut v => connection_words(mut v, c, "Claude Code and Codex", status, "Reply drafts → Inbox, to-dos and notes → To-do, Notes · never sends mail") }
+        v.col("words", ui.Box { gap: 1.0 }) { mut v => connection_words(mut v, c, "AI agents through MCP", status, "Reply drafts → Inbox, to-dos and notes → To-do, Notes · never sends mail") }
         icon(mut v, look, "next", "next", 14.0, c.faint)
     }
     v.on_click(.GoTo(.ClaudeCodeAndCodex))
-    v.describe_click_label("Claude Code and Codex, $status")
+    v.describe_click_label("AI agents through MCP, $status")
 }
 
 /// Reconnects in the browser, or asks for a new token.

@@ -1,4 +1,4 @@
-/// Settings: accounts, connections, Claude Code and Codex, mail, new senders, and last how Scritto looks.
+/// Settings: accounts, connections, AI, mail, new senders, and last how Scritto looks.
 namespace screens
 
 /// What Settings and the pages behind it show.
@@ -18,8 +18,7 @@ pub struct SettingsPages {
     /// The connection or the service whose token is asked for.
     pub token_for: str = ""
     pub sign_ins: Vec<BrowserSignIn> = []
-    /// The coding agents whose setup command shows.
-    pub shown_commands: Vec<str> = []
+    pub shows_commands: bool = false
     /// The setup command or sign-in code that was copied last.
     pub copied: Copied = Copied {}
     /// What the test of the notifications gave.
@@ -37,7 +36,7 @@ pub enum SettingsMsg {
     /// Links the selected text to the address in the menu's field.
     LinkSignature
     SyncConnection(str), Reconnect(str), ForgetJiraSteps, Disconnect(str), AskForToken(str), SignInToService(str), Connect(str)
-    ShowCommand(str), CopyCommand(str), AddToApp(str), SameForEveryAccount(bool), Allow { account_id: str, permission: str, is_allowed: bool }, UndoActivity(str), DisconnectAiApps
+    ChooseDraftingApp(str), ShowCommands, CopyCommand(str), AddToApp(str), SameForEveryAccount(bool), Allow { account_id: str, permission: str, is_allowed: bool }, UndoActivity(str), DisconnectAiApps
 }
 
 /// Changes what the window can change by itself. The rest waits for the core.
@@ -55,7 +54,8 @@ fn SettingsPages.on(mut p: SettingsPages, move msg: SettingsMsg) {
         .ChooseSignature { address, signature } => change_open(mut p.open_account) { mut form => form.addresses[address.to_u64()].address.signature_id = signature.clone() }
         .InCode(act) => change_open(mut p.open_signature) { mut form => form.code.hear(act.clone()) }
         .AskForToken(id) => p.token_for = id.clone()
-        .ShowCommand(app) => if p.shown_commands.contains(app) { p.shown_commands.retain { shown => shown != app } } else { p.shown_commands.push(app.clone()) }
+        .ChooseDraftingApp(app) => p.ai_apps.drafting_apps = [app.clone()]
+        .ShowCommands => p.shows_commands = !p.shows_commands
         .CopyCommand(command) => p.copied = Copied.of(command)
         .SignInToService(id) | .Reconnect(id) => p.start_sign_in(id)
         .SameForEveryAccount(is_same) => p.ai_apps.same_for_every_account = is_same
@@ -135,11 +135,12 @@ fn page_intro(mut v: ui.View<Msg>, c: Palette, text: str) {
     }
 }
 
-/// A row of a card in Settings. A line goes above all but the first.
+/// A row of a card in Settings. A line goes above all but the first. With `is_pressed` it shows that a press on it does something.
 @inline
-fn setting_row(mut v: ui.View<Msg>, c: Palette, key: str, is_first: bool, inside: (mut ui.View<Msg>) -> ()) {
+fn setting_row(mut v: ui.View<Msg>, c: Palette, key: str, is_first: bool, is_pressed: bool = false, inside: (mut ui.View<Msg>) -> ()) {
     if !is_first { line(mut v, "line above $key", c.border) }
-    v.row(key, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0) }) { mut v => inside(mut v) }
+    let style = v.style(if is_pressed { row_style(c.card, c.hover, 0.0) } else { ui.Style {} })
+    v.row(key, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v => inside(mut v) }
 }
 
 fn name_and_detail(mut v: ui.View<Msg>, c: Palette, name: str, detail: str) {
@@ -160,9 +161,7 @@ fn switch_row(mut v: ui.View<Msg>, c: Palette, choice: core.SettingSwitch, is_fi
 @inline
 fn choice_row(mut v: ui.View<Msg>, look: Look, name: str, detail: str, summary: str, is_first: bool, move msg: Msg, badge: (mut ui.View<Msg>) -> ()) {
     let c = look.colors
-    if !is_first { line(mut v, "line above $name", c.border) }
-    let style = v.style(row_style(c.card, c.hover, 0.0))
-    v.row(name, ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 10.0), style }) { mut v =>
+    setting_row(mut v, c, name, is_first, true) { mut v =>
         badge(mut v)
         name_and_detail(mut v, c, name, detail)
         if summary != "" { words(mut v, "summary", summary, Ink { size: 12.5, color: c.muted_foreground }) }
@@ -187,10 +186,8 @@ fn blocked_summary(blocked: [str]) -> str {
     if parts.is_empty() { "None" } else { std.text.join(parts, ", ") }
 }
 
-/// "Claude Code: last used 11:26 · Codex: not set up yet".
-fn ai_apps_summary(apps: [core.AiAppRow]) -> str {
-    std.text.join(["${app.name}: ${if app.detail == "" { "" } else { "${app.detail[0..1].lower()}${app.detail[1..app.detail.len()]}" }}" for app in apps], " · ")
-}
+/// "last used 11:26" from "Last used 11:26".
+fn in_a_sentence(text: str) -> str { if text == "" { "" } else { "${text[0..1].lower()}${text[1..text.len()]}" } }
 
 fn settings(mut v: ui.View<Msg>, s: State) {
     let look = s.look
@@ -211,8 +208,8 @@ fn settings(mut v: ui.View<Msg>, s: State) {
             }
             page_row(mut v, look, if connected.is_empty() { "GitHub, Jira, Linear and Todoist" } else { "Add a connection" }, "Bring in issues and tasks assigned to you", "", .Connections, connected.is_empty())
         }
-        labelled_card(mut v, look, FrameTitle { title: "Claude Code and Codex" }, "ai apps", CARD_RADIUS) { mut v =>
-            page_row(mut v, look, "Draft replies with your coding agent", ai_apps_summary(p.ai_apps.apps), if p.ai_apps.is_on { "On" } else { "Off" }, .ClaudeCodeAndCodex, true)
+        labelled_card(mut v, look, FrameTitle { title: "AI" }, "ai apps", CARD_RADIUS) { mut v =>
+            page_row(mut v, look, "Draft replies and MCP", "Who writes your drafts, and which AI agents can control Scritto", if p.ai_apps.is_on { "MCP on" } else { "MCP off" }, .ClaudeCodeAndCodex, true)
             switch_row(mut v, c, p.switch_named("find_meetings_in_mail"), false)
             switch_row(mut v, c, p.switch_named("meeting_notes_on_join"), false)
             setting_row(mut v, c, "bundles", false) { mut v =>

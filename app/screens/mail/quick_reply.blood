@@ -115,9 +115,12 @@ fn draft_buttons(mut v: ui.View<Msg>, s: State, conversation: str) {
         v.stack("app", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
             button(mut v, s.look, "button", "Choose who drafts", ButtonParts { icon: "chevronDown", look: .Quiet, hides_label: true, is_open }, .OpenMenu(.DraftingApp))
             if is_open {
-                menu(mut v, s.look, "apps", MenuPlace { width: 220.0, down: 4.0, across: 36.0, is_above: true, is_to_left: true }) { mut v =>
+                menu(mut v, s.look, "apps", MenuPlace { width: 270.0, down: 4.0, across: 36.0, is_above: true, is_to_left: true }) { mut v =>
                     menu_title(mut v, s.look, "Draft with")
-                    for name in ["Claude Code", "Codex"] { menu_row(mut v, s.look, name, if s.missing_drafting_apps.contains(name) { "Not installed" } else { "" }, .DraftReplyWith { conversation_id: conversation.clone(), app: name.clone() }, "", .Some(name == app)) }
+                    for name in core.DRAFTING_APPS { menu_row(mut v, s.look, name, if s.missing_drafting_apps.contains(name) { "Not installed" } else { "" }, .DraftReplyWith { conversation_id: conversation.clone(), app: name.clone() }, "", .Some(name == app)) }
+                    menu_divider(mut v, s.look, "above note")
+                    v.row("note", ui.Box { pad: ui.Insets.xy(8.0, 4.0) }) { mut v => paragraph(mut v, "text", "The $CLAUDE_DESKTOP_APP isn't listed because it only connects through MCP.", Ink { size: 12.0, color: s.look.colors.muted_foreground }) }
+                    menu_row(mut v, s.look, "AI app settings", "", .GoTo(.ClaudeCodeAndCodex))
                 }
             }
         }

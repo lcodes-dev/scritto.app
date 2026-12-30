@@ -9,6 +9,7 @@ fn Desk.hear(mut d: Desk, msg: screens.Msg, mut s: screens.State) needs { Changi
         .GoTo(page) => {
             s.senders_decided = 0
             if page != .NewSenders { d.first_sender = "" }
+            if page == .ClaudeCodeAndCodex { d.errands.push(.FindDraftingApps) }
             if page == .Inbox || page == .Today { s.filters.shows_done = (core.read_setting(db, SHOWS_DONE)? ?? "") == "on" }
         }
         .ToggleDone => core.save_setting(db, SHOWS_DONE, if s.filters.shows_done { "on" } else { "off" })?

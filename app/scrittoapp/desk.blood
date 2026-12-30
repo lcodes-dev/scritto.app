@@ -203,7 +203,7 @@ fn is_in_the_window(msg: screens.Msg) -> bool {
         .InTodo(.InTitle(_)) | .InTodo(.InNotes(_)) => true
         .InCalendar(.InTitle(_)) | .InCalendar(.InNotes(_)) | .InCalendar(.OnHours) => true
         .InWorkItem(.OnText) | .InWorkItem(.InComment(_)) => true
-        .InSettings(.InSignature(_)) | .InSettings(.InCode(_)) | .InSettings(.StartAddress) | .InSettings(.ShowCommand(_)) | .InSettings(.CopyCommand(_)) => true
+        .InSettings(.InSignature(_)) | .InSettings(.InCode(_)) | .InSettings(.StartAddress) | .InSettings(.ShowCommands) | .InSettings(.CopyCommand(_)) => true
         _ => false
     }
 }

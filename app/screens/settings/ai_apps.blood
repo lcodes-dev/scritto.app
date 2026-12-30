@@ -1,5 +1,6 @@
-/// Claude Code and Codex, which reach Scritto on this computer, do only what each account allows, and never send mail.
-/// What they made is listed for 30 days, to review or undo.
+/// Draft replies, which Claude Code or Codex writes when the person asks for one, and the MCP server, through which AI apps on
+/// this computer control Scritto: they do only what each account allows, and never send mail. What they made is listed for 30
+/// days, to review or undo.
 namespace screens
 
 fn allow(mut a: core.AccountPermissions, permission: str, is_allowed: bool) {
@@ -14,88 +15,126 @@ fn ai_apps(mut v: ui.View<Msg>, s: State) {
     let look = s.look
     let c = look.colors
     let screen = s.settings.ai_apps
-    settings_page(mut v, s, "Claude Code and Codex") { mut v =>
-        v.col("intro", ui.Box { pad: ui.Insets { left: 4.0, right: 4.0, top: 0.0, bottom: 4.0 } }) { mut v =>
-            paragraph(mut v, "text", "Ask Claude Code or Codex to handle your mail from the terminal. What they make waits here for you to review. Draft reply works without adding them: Claude Code or Codex only has to be installed and signed in.", Ink { size: 13.5, color: c.muted_foreground })
-        }
-        card(mut v, look, "apps", CARD_RADIUS) { mut v =>
-            server_row(mut v, look, screen)
-            for app in screen.apps { ai_app_row(mut v, look, app, s.settings.shown_commands.contains(app.name), s.settings.copied.text) }
-            setting_row(mut v, c, "claude app", false) { mut v =>
-                framed_icon(mut v, look, "sparkle", 8.0, c.card, c.foreground)
-                name_and_detail(mut v, c, "Claude app", if screen.is_in_claude_app { "Added. If Claude was open, reopen it to use Scritto." } else { "The desktop app, on its own settings" })
-                added_or_button(mut v, look, screen.is_in_claude_app, "Add to the Claude app", "Claude")
+    settings_page(mut v, s, "AI apps") { mut v =>
+        labelled_card(mut v, look, FrameTitle { title: "Draft replies" }, "drafts", CARD_RADIUS) { mut v => drafting_apps(mut v, look, screen.drafting_apps, s.missing_drafting_apps) }
+        labelled_card(mut v, look, FrameTitle { title: "MCP" }, "mcp", CARD_RADIUS) { mut v =>
+            card_intro(mut v, c, "MCP (Model Context Protocol) is the standard way for AI agents to use other apps. It lets you control Scritto directly from your agent: search and read your mail, write drafts, and add to-dos and notes.")
+            server_row(mut v, c, screen)
+            let is_missing = s.missing_drafting_apps.contains("Claude Code")
+            connected_app(mut v, look, "sparkle", CLAUDE_DESKTOP_APP, "MCP only: you ask in its own chat window", screen.is_in_claude_app, false)
+            for app in screen.apps {
+                let is_codex = app.name == "Codex"
+                connected_app(mut v, look, "terminal", app.name, "${if is_codex { "Its app, a terminal or your editor" } else { "In a terminal or your editor" }} · ${in_a_sentence(app.detail)}", app.is_added, !is_codex && is_missing)
             }
+            setup_commands(mut v, s)
+            section_in_card(mut v, c, "What agents can do through MCP", "Only for agents connected through MCP: the Draft reply button doesn't need any of this. Agents can never send an email.")
+            permissions(mut v, look, screen)
         }
-        labelled_card(mut v, look, FrameTitle { title: "What they can do" }, "permissions", CARD_RADIUS) { mut v => permissions(mut v, look, screen) }
         let count: u64 = 0
         for group in screen.activity { count += group.rows.len() }
         labelled_card(mut v, look, FrameTitle { title: "Activity", count: "$count" }, "activity", CARD_RADIUS) { mut v => activity(mut v, look, screen.activity) }
         gap(mut v, "above disconnect", 24.0)
         card(mut v, look, "disconnect", CARD_RADIUS) { mut v =>
             v.row("row", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
-                name_and_detail(mut v, c, "Disconnect Claude Code and Codex", "Stops the server and forgets both. Drafts, to-dos and notes they made stay. Set up again any time with the commands above.")
+                name_and_detail(mut v, c, "Disconnect every agent", "Stops the MCP server and forgets which agents used it. What they made stays, and so does Draft reply.")
                 button(mut v, look, "button", "Disconnect", ButtonParts { look: .Danger }, .InSettings(.DisconnectAiApps))
             }
         }
     }
 }
 
-fn server_row(mut v: ui.View<Msg>, look: Look, screen: core.ClaudeCodeAndCodexScreen) {
+/// How the app that is only for MCP is called, to tell it from Claude Code.
+const CLAUDE_DESKTOP_APP: str = "Claude desktop app"
+
+/// What a card is for, above its first row.
+fn card_intro(mut v: ui.View<Msg>, c: Palette, text: str) {
+    v.row("intro", ui.Box { pad: ui.Insets.xy(16.0, 10.0) }) { mut v => paragraph(mut v, "text", text, Ink { size: 13.0, color: c.muted_foreground }) }
+}
+
+/// The title of a part of a card, and what it is about.
+fn section_in_card(mut v: ui.View<Msg>, c: Palette, title: str, detail: str) {
+    line(mut v, "line above $title", c.input)
+    v.col(title, ui.Box { gap: 2.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 14.0, bottom: 10.0 } }) { mut v =>
+        words_filling(mut v, "title", title, Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
+        v.describe_heading()
+        paragraph(mut v, "detail", detail, Ink { size: 12.5, color: c.muted_foreground })
+    }
+}
+
+/// The apps to choose from for Draft reply. `to_draft_with` has the ones it tries, in order.
+fn drafting_apps(mut v: ui.View<Msg>, look: Look, to_draft_with: Vec<str>, missing: Vec<str>) {
     let c = look.colors
-    v.row("server", ui.Box { gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
-        terminal_tile(mut v, look)
+    card_intro(mut v, c, "Press Draft reply under an email, and the app you choose here reads that conversation and writes the answer in the reply box. You check it and send it.")
+    let used = to_draft_with.find({ app => !missing.contains(app) }) ?? ""
+    for name in core.DRAFTING_APPS {
+        let is_missing = missing.contains(name)
+        setting_row(mut v, c, name, false, !is_missing) { mut v =>
+            radio(mut v, c, name == used)
+            name_and_detail(mut v, c, name, if is_missing { "Not installed" } else { "Installed on this computer" })
+            if is_missing { button(mut v, look, "install", "How to install", ButtonParts { name: "How to install $name" }, .OpenAddress(install_page(name))) }
+        }
+        if !is_missing {
+            v.on_click(.InSettings(.ChooseDraftingApp(name.clone())))
+            v.describe_click_label("Draft replies with $name")
+        }
+    }
+    let needs_one = used == ""
+    setting_row(mut v, c, "note", false) { mut v =>
+        paragraph(mut v, "text", if needs_one { "Draft reply needs one of these two, installed and signed in. The $CLAUDE_DESKTOP_APP is MCP only." } else { "The $CLAUDE_DESKTOP_APP can't write these drafts. It connects only through MCP, below." },
+            Ink { size: 12.5, color: if needs_one { c.warn } else { c.muted_foreground } })
+    }
+}
+
+fn install_page(app: str) -> str { if app == "Codex" { "https://developers.openai.com/codex/cli/" } else { "https://code.claude.com/docs/en/setup" } }
+
+/// The round mark of one choice among several.
+fn radio(mut v: ui.View<Msg>, c: Palette, is_on: bool) {
+    let style = v.style(ui.Style { border: .Some(if is_on { c.primary } else { c.input }), border_w: 1.5, radius: 9.0 })
+    v.row("radio", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style }) { mut v => if is_on { dot(mut v, "dot", 9.0, c.primary) } }
+}
+
+fn server_row(mut v: ui.View<Msg>, c: Palette, screen: core.ClaudeCodeAndCodexScreen) {
+    setting_row(mut v, c, "server", false) { mut v =>
         v.col("words", ui.Box { gap: 1.0 }) { mut v =>
-            v.row("name", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                words(mut v, "text", "On this computer", Ink { size: 14.0, color: c.foreground, face: SEMIBOLD })
-                if screen.is_on && screen.server_problem == "" {
-                    let style = v.style(ui.Style { bg: .Some(tint(c.card, c.hover)), radius: c.corner(9.0) })
-                    v.row("running", ui.Box { w: .Hug, gap: 4.0, align: .Center, pad: ui.Insets.xy(8.0, 1.0), style }) { mut v =>
-                        dot(mut v, "dot", 9.0, c.muted_foreground)
-                        words(mut v, "text", "Running", Ink { size: 11.5, color: c.muted_foreground })
-                    }
-                }
-            }
-            words_filling(mut v, "detail", joined("scritto-mcp · only this computer can reach it", screen.on_since_label), Ink { size: 12.5, color: c.muted_foreground })
+            name_and_detail(mut v, c, "MCP server", joined("Only agents on this computer can reach it", screen.on_since_label))
             if screen.server_problem != "" { paragraph(mut v, "problem", screen.server_problem, Ink { size: 12.5, color: c.destructive }) }
         }
-        setting_switch(mut v, c, "On this computer", screen.is_on, .InSettings(.Switch { setting: "mcp", is_on: !screen.is_on }))
+        setting_switch(mut v, c, "MCP server", screen.is_on, .InSettings(.Switch { setting: "mcp", is_on: !screen.is_on }))
     }
 }
 
-fn added_or_button(mut v: ui.View<Msg>, look: Look, is_added: bool, label: str, app: str) {
-    if is_added {
-        icon(mut v, look, "added", "done", 14.0, look.colors.ok)
-        words(mut v, "added label", "Added", Ink { size: 13.0, color: look.colors.muted_foreground, face: MEDIUM })
-    } else { button(mut v, look, "add", label, ButtonParts {}, .InSettings(.AddToApp(app.clone()))) }
-}
-
-/// A coding agent, when it was last used and the command that sets it up, which one press also does.
-fn ai_app_row(mut v: ui.View<Msg>, look: Look, app: core.AiAppRow, shows_command: bool, copied: str) {
+/// An app that can control Scritto, which one press adds Scritto to.
+fn connected_app(mut v: ui.View<Msg>, look: Look, icon_name: str, name: str, detail: str, is_added: bool, is_missing: bool) {
     let c = look.colors
-    let is_codex = app.name == "Codex"
-    line(mut v, "line above ${app.name}", c.border)
-    v.col(app.name, ui.Box { gap: 8.0, pad: ui.Insets.xy(16.0, 10.0) }) { mut v =>
-        v.row("app", ui.Box { gap: 12.0, align: .Center }) { mut v =>
-            framed_icon(mut v, look, "terminal", 8.0, c.card, c.foreground)
-            name_and_detail(mut v, c, if is_codex { "Codex app, CLI and IDE" } else { app.name }, app.detail)
-            button(mut v, look, "command", "Setup command", ButtonParts { look: .Quiet, icon: "chevronDown", name: "Setup command for ${app.name}" }, .InSettings(.ShowCommand(app.name.clone())))
-            added_or_button(mut v, look, app.is_added, "Add to ${app.name}", app.name)
-        }
-        if shows_command { setup_command(mut v, look, app.setup_command, copied == app.setup_command) }
+    setting_row(mut v, c, name, false) { mut v =>
+        framed_icon(mut v, look, icon_name, 8.0, c.card, c.foreground)
+        name_and_detail(mut v, c, name, if is_missing { "Not installed" } else { detail })
+        if is_added {
+            icon(mut v, look, "added", "done", 14.0, c.ok)
+            words(mut v, "added label", "Added", Ink { size: 13.0, color: c.muted_foreground, face: MEDIUM })
+        } else if !is_missing { button(mut v, look, "add", "Add", ButtonParts { name: "Add Scritto to $name" }, .InSettings(.AddToApp(name.clone()))) }
     }
 }
 
-/// The command to run in a terminal, to copy.
-fn setup_command(mut v: ui.View<Msg>, look: Look, command: str, is_copied: bool) {
+/// The commands that add Scritto in a terminal, behind a button.
+fn setup_commands(mut v: ui.View<Msg>, s: State) {
+    let look = s.look
     let c = look.colors
-    let style = bordered(mut v, tint(c.card, c.hover), c.border, c.corner(RADIUS))
-    v.col("setup", ui.Box { gap: 6.0, pad: ui.Insets { left: 40.0, right: 0.0, top: 0.0, bottom: 0.0 } }) { mut v =>
-        v.row("line", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, right: 5.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
-            paragraph(mut v, "text", "$$ $command", Ink { size: 12.5, color: c.foreground, face: MONO })
-            copy_button(mut v, look, is_copied, .InSettings(.CopyCommand(command.clone())))
+    let is_open = s.settings.shows_commands
+    setting_row(mut v, c, "commands", false) { mut v =>
+        words_filling(mut v, "text", "Rather use a terminal?", Ink { size: 12.5, color: c.muted_foreground })
+        button(mut v, look, "show", if is_open { "Hide the commands" } else { "Show the commands" }, ButtonParts { look: .Quiet, icon: "chevronDown" }, .InSettings(.ShowCommands))
+    }
+    if !is_open { return }
+    v.col("setup", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 0.0, bottom: 12.0 } }) { mut v =>
+        for app in s.settings.ai_apps.apps {
+            let command = app.setup_command
+            let style = bordered(mut v, tint(c.card, c.hover), c.border, c.corner(RADIUS))
+            v.row(app.name, ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, right: 5.0, top: 5.0, bottom: 5.0 }, style }) { mut v =>
+                paragraph(mut v, "text", "$$ $command", Ink { size: 12.5, color: c.foreground, face: MONO })
+                copy_button(mut v, look, s.settings.copied.text == command, .InSettings(.CopyCommand(command.clone())))
+            }
         }
-        paragraph(mut v, "how", "Run it in any terminal, then ask: “Draft a reply to Marco about the Q4 budget”", Ink { size: 12.5, color: c.muted_foreground })
     }
 }
 
@@ -105,14 +144,14 @@ const PERMISSION_WIDTH: f32 = 88.0
 fn permissions(mut v: ui.View<Msg>, look: Look, screen: core.ClaudeCodeAndCodexScreen) {
     let c = look.colors
     let faint_ink = Ink { size: 12.5, color: c.muted_foreground }
-    setting_row(mut v, c, "same", true) { mut v =>
+    setting_row(mut v, c, "same", false) { mut v =>
         name_and_detail(mut v, c, "Same for every account", "Turn on to give all accounts one set of permissions")
         setting_switch(mut v, c, "Same for every account", screen.same_for_every_account, .InSettings(.SameForEveryAccount(!screen.same_for_every_account)))
     }
     line(mut v, "line above columns", c.border)
     v.row("columns", ui.Box { pad: ui.Insets.xy(16.0, 8.0) }) { mut v =>
         words_filling(mut v, "account", "Account", faint_ink)
-        for name in ["Read", "Drafts", "To-dos, notes", "Send"] {
+        for name in ["Read", "Drafts", "To-dos, notes"] {
             v.row(name, ui.Box { w: .Fixed { pt: PERMISSION_WIDTH }, justify: .Center }) { mut v => words(mut v, "name", name, faint_ink) }
         }
     }
@@ -128,11 +167,8 @@ fn permissions(mut v: ui.View<Msg>, look: Look, screen: core.ClaudeCodeAndCodexS
                 v.on_click(.InSettings(.Allow { account_id: account.account_id.clone(), permission: permission.clone(), is_allowed: !is_allowed }))
                 v.describe_click_label("$name for ${account.email_address}")
             }
-            // Sending is off everywhere.
-            permission_box(mut v, look, "send", false, tint(c.card, c.border.with_alpha(0.5)))
         }
     }
-    setting_row(mut v, c, "send note", false) { mut v => paragraph(mut v, "text", "Send is off everywhere, so nothing goes out until you press Send.", faint_ink) }
     setting_row(mut v, c, "plans", false) { mut v =>
         name_and_detail(mut v, c, "Read to-dos and notes", "Shared across all accounts, with the calendar")
         setting_switch(mut v, c, "Read to-dos and notes", screen.can_read_todos_and_notes, .InSettings(.Switch { setting: "ai_read_plans", is_on: !screen.can_read_todos_and_notes }))

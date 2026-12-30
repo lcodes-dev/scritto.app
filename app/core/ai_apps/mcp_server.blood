@@ -32,7 +32,7 @@ fn keep_mcp_server_running(profile: Profile, place: McpPlace) needs { McpServing
         let served = try { serve_until_switched_off(profile, place)?; true } catch { std.sys.IoError { .. } => false }
         if served { continue }
         show_server_state(AiAppServerState {
-            problem: "Another app uses port ${place.port}, so Claude Code and Codex can't reach Scritto. Tries again every minute."
+            problem: "Another app uses port ${place.port}, so agents can't reach Scritto. Tries again every minute."
         })
         let _ = News.wait_past(.ChangesByThePerson, seen, TRY_AGAIN_AFTER)
     }

@@ -104,14 +104,19 @@ fn call_tool(profile: Profile, app_name: str, asked: std.json.Value, now: Now) -
 }
 
 /// The newest email of a conversation.
-struct NewestEmail { subject: str, id: str, sender_name: str }
+struct NewestEmail { account: str, subject: str, id: str, sender_name: str }
+
+fn newest_email(db: native.Database, conversation: str) -> NewestEmail needs { native.Sqlite } fails { native.SqlError, Problem } {
+    let row = db.first("SELECT account_id, subject, id, sender_name FROM messages WHERE conversation_id = ?1 ORDER BY received_at DESC LIMIT 1", [.Text(conversation.clone())])?
+        ?? fail Problem { text: "There is no conversation with this id." }
+    NewestEmail { account: row.text(0), subject: row.text(1), id: row.text(2), sender_name: row.text(3) }
+}
 
 /// Fails unless the conversation's account allows it.
 priv fn newest_email_allowing(db: native.Database, conversation: str, permission: AiPermission) -> NewestEmail needs { native.Sqlite } fails { native.SqlError, Problem } {
-    let row = db.first("SELECT account_id, subject, id, sender_name FROM messages WHERE conversation_id = ?1 ORDER BY received_at DESC LIMIT 1", [.Text(conversation.clone())])?
-        ?? fail Problem { text: "There is no conversation with this id." }
-    if !accounts_that_allow(db, permission)?.contains(row.text(0)) { fail Problem { text: "The person switched this off in Scritto for this account." } }
-    NewestEmail { subject: row.text(1), id: row.text(2), sender_name: row.text(3) }
+    let newest = newest_email(db, conversation)?
+    if !accounts_that_allow(db, permission)?.contains(newest.account) { fail Problem { text: "The person switched this off in Scritto for this account." } }
+    newest
 }
 
 priv fn search_mail_for_app(db: native.Database, query: str, limit: i64, now: Now) -> str needs { native.Sqlite } fails { native.SqlError } {
@@ -127,12 +132,17 @@ priv fn lines_or(lines: Vec<str>, nothing: str) -> str { if lines.is_empty() { n
 
 priv fn read_conversation_for_app(db: native.Database, conversation: str, now: Now) -> str needs { native.Sqlite } fails { native.SqlError, Problem } {
     let _ = newest_email_allowing(db, conversation, .Read)?
+    conversation_as_text(db, conversation, is_setting_on(db, "ai_read_plans")?, now)?
+}
+
+/// Every email of a conversation as plain text, and with `shows_linked` a line for each to-do, event and note made from it.
+fn conversation_as_text(db: native.Database, conversation: str, shows_linked: bool, now: Now) -> str needs { native.Sqlite } fails { native.SqlError } {
     let parts = db.all("SELECT messages.sender_name, messages.sender_address, messages.recipients, messages.received_at, messages.subject, message_search.body_text
          FROM messages JOIN message_search ON message_search.message_id = messages.id
          WHERE messages.conversation_id = ?1 ORDER BY messages.received_at", [.Text(conversation.clone())]) { row =>
         "From: ${row.text(0)} <${row.text(1)}>\nTo: ${row.text(2)}\nDate: ${now.full_time_label(row.int(3))}\nSubject: ${row.text(4)}\n\n${row.text(5)}"
     }?
-    let linked = if is_setting_on(db, "ai_read_plans")? { read_linked_to_conversation(db, conversation, now)? } else { [] }
+    let linked = if shows_linked { read_linked_to_conversation(db, conversation, now)? } else { [] }
     if !linked.is_empty() {
         let lines: Vec<str> = ["Made from this conversation:"]
         lines.append_move(["${item.kind} ${item.id} · ${item.title}${if item.is_done { " (done)" } else { "" }} · ${item.detail}" for item in linked])
@@ -141,10 +151,16 @@ priv fn read_conversation_for_app(db: native.Database, conversation: str, now: N
     std.text.join(parts, "\n\n----------\n\n")
 }
 
-/// Replaces the reply the apps drafted before in the same conversation.
 priv fn write_reply_for_app(profile: Profile, app_name: str, conversation: str, text: str, now: Now) -> str needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
+    let _ = newest_email_allowing(profile.db, conversation, .Draft)?
+    suggest_reply(profile, app_name, conversation, text, now)?
+    "The reply waits in the conversation for the person to use. It has not been sent."
+}
+
+/// Puts a reply in the conversation for the person to use, in place of the one the apps drafted before.
+fn suggest_reply(profile: Profile, app_name: str, conversation: str, text: str, now: Now) needs { MailStore } fails { native.SqlError, std.sys.IoError, Problem } {
     let db = profile.db
-    let newest = newest_email_allowing(db, conversation, .Draft)?
+    let newest = newest_email(db, conversation)?
     let draft = start_draft(db, profile.vault, .Reply { message: newest.id.clone(), to_everyone: false }, now)?
     db.run("DELETE FROM drafts WHERE suggested_by != '' AND id != ?1 AND replying_to_message_id IN (SELECT id FROM messages WHERE conversation_id = ?2)",
         [.Text(draft.clone()), .Text(conversation.clone())])?
@@ -154,7 +170,6 @@ priv fn write_reply_for_app(profile: Profile, app_name: str, conversation: str, 
         app_name: app_name.clone(), summary: "Drafted a reply to ${newest.sender_name}", about: newest.subject.clone()
         kind: "draft", id: draft, conversation: .Some(conversation.clone())
     }, now)?
-    "The reply waits in the conversation for the person to use. It has not been sent."
 }
 
 /// Writes from the first address of an account that allows drafts.

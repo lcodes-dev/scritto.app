@@ -1,7 +1,7 @@
 {
  "confirmation": {
   "canBeUndone": false,
-  "confirmation": "To draft replies, connect Claude Code or Codex in Settings › Connections",
+  "confirmation": "To draft replies, install Claude Code or Codex and sign in to it",
   "draftToReopen": "",
   "replyToMessageId": "",
   "service": ""

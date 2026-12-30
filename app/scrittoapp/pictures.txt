@@ -145,9 +145,9 @@
 11-settings/connections-add-jira --click 1110,518
 11-settings/connections-needs-reconnecting-staged
 11-settings/claude-code-off
-11-settings/claude-code-off-whole-page --size 1280,1300
-11-settings/claude-code-setup-command --click 1060,202
-11-settings/claude-code-on-with-activity-staged --size 1280,1400 --click 1060,202 --click 1060,202 --hover 1060,202
+11-settings/claude-code-off-whole-page --size 1280,1500
+11-settings/claude-code-setup-command --size 1280,1300 --click 1060,706
+11-settings/claude-code-on-with-activity-staged --size 1280,1500
 01-start/licence-trial-ended-staged
 01-start/licence-refunded-staged
 01-start/crash-report

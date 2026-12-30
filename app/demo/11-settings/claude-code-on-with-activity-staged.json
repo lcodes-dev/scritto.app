@@ -1,5 +1,9 @@
 {
  "aiApps": {
+  "draftingApps": [
+   "Claude Code",
+   "Codex"
+  ],
   "accounts": [
    {
     "accountId": "demo-personal",
@@ -59,6 +63,7 @@
   ],
   "apps": [
    {
+    "isAdded": true,
     "detail": "Last used 11:26 · 3 actions today",
     "name": "Claude Code",
     "setupCommand": "claude mcp add scritto -- /tmp/scritto-mcp"
@@ -69,6 +74,7 @@
     "setupCommand": "codex mcp add scritto -- /tmp/scritto-mcp"
    }
   ],
+  "isInClaudeApp": true,
   "canReadTodosAndNotes": false,
   "isOn": true,
   "onSinceLabel": "on since 09:12",

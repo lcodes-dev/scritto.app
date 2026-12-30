@@ -2,7 +2,7 @@
 /// the key Scritto keeps for it. From go/core/mcp_bridge.go.
 namespace core
 
-priv const NOT_REACHABLE: str = "Scritto isn't open, or Claude Code and Codex are switched off in Scritto's Connections."
+priv const NOT_REACHABLE: str = "Scritto isn't open, or its MCP server is switched off in Scritto's Settings, under AI apps."
 
 /// How scritto-mcp asks: Scritto listens on this computer, without TLS.
 pub const SCRITTO_ON_THIS_COMPUTER: http.ClientFetchConfig = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }

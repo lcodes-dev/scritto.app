@@ -1,5 +1,9 @@
 {
  "aiApps": {
+  "draftingApps": [
+   "Claude Code",
+   "Codex"
+  ],
   "accounts": [
    {
     "accountId": "demo-personal",

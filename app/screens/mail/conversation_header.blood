@@ -15,7 +15,7 @@ fn page_name(page: Page, otherwise: str = "Back") -> str {
         .Notes => "Notes"
         .Settings => "Settings"
         .Connections => "Connections"
-        .ClaudeCodeAndCodex => "Claude Code and Codex"
+        .ClaudeCodeAndCodex => "AI apps"
         _ => otherwise.clone()
     }
 }

@@ -180,7 +180,7 @@ fn Office.attempt(o: Office, errand: Errand, profile: core.Profile, computer: st
             core.add_to_claude_code()?
             o.answer(.Say("Added to Claude Code. Sessions you start from now on can use it."))
         }
-        .DraftReply { conversation_id, run } => o.draft_reply(db, conversation_id, run)?
+        .DraftReply { conversation_id, run } => o.draft_reply(profile, conversation_id, run)?
         .ReadWorkItem(id) => o.answer(.WorkItem(core.read_work_item(db, id, now)?))
         .LoadItemPictures { item, loaded } => o.answer(.ItemPictures { todo_id: item.todo_id.clone(), pictures: core.load_item_pictures(db, item, loaded, now)? })
         .OpenItemFile { connection_id, file } => o.answer(.OpenSaved(core.save_item_file(db, connection_id, file, downloads_folder(), now)?))
@@ -227,10 +227,9 @@ fn Office.add_account(o: Office, profile: core.Profile, account: core.NewPasswor
 }
 
 /// The app that the person chose writes the reply, which then shows in the reply box.
-fn Office.draft_reply(o: Office, db: native.Database, conversation: str, run: str) needs { Outside } fails { native.SqlError, core.Problem } {
-    let app = core.ai_app_to_draft_reply(db, conversation)?
-    if app == "" { fail core.Problem { text: "To draft replies, connect Claude Code or Codex in Settings › Connections." } }
+fn Office.draft_reply(o: Office, profile: core.Profile, conversation: str, run: str) needs { Outside } fails { native.SqlError, std.sys.IoError, core.Problem } {
+    let app = core.ai_app_to_draft_reply(profile.db)?
     o.answer(.DraftStarted { run: run.clone(), app_name: app.clone() })
-    core.draft_reply_with_ai_app(conversation, app, run)?
+    core.draft_reply_with_ai_app(profile, conversation, app, run)?
     o.answer(.DraftEnded { run: run.clone(), problem: "" })
 }

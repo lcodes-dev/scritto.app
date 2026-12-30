@@ -148,7 +148,7 @@ fn palette_commands(s: State) -> Vec<PaletteRow> {
         ("Go to", "Go to Calendar", shortcut_text("4"), "", .GoTo(.Calendar)), ("Go to", "Go to Notes", shortcut_text("5"), "", .GoTo(.Notes))
         ("Go to", "New note", "", "write notes", .StartNote), ("Go to", "Connections", "", "github jira linear todoist import", .GoTo(.Connections))
         ("Go to", "Go to Later", shortcut_text("6"), "snoozed put off", .GoTo(.Later)), ("Go to", "Add an account", "", "", .GoTo(.AddAccount))
-        ("Go to", "Rules", "", "filter automatic", .GoTo(.Rules)), ("Go to", "Claude Code and Codex", "", "mcp ai codex", .GoTo(.ClaudeCodeAndCodex))
+        ("Go to", "Rules", "", "filter automatic", .GoTo(.Rules)), ("Go to", "AI apps", "", "mcp claude code codex draft replies agents", .GoTo(.ClaudeCodeAndCodex))
         ("Go to", "Blocked senders", "", "unblock filter", .GoTo(.BlockedSenders)), ("Go to", "Settings", "", "preferences mcp ai notifications alias signature from", .GoTo(.Settings))
         ("Mail", "New message", "C", "write compose", .WriteEmail)
         ("Mail", "Undo", shortcut_text("Z"), "", .Undo), ("Plan", "New to-do", "", "task", .GoTo(.Todo)), ("Plan", "New event", "", "meeting calendar", .Act(.AddEventInTheNextHour))
