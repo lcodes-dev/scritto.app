@@ -200,15 +200,22 @@ test "Apple Intelligence drafts only where the Mac has it" {
         let db = sample_mailbox(folder)?
         defer db.close()
         provide { InstalledPrograms.Live([("HOME", home.clone()), ("TMPDIR", "$home/"), ("PATH", "$home/bin:/bin:/usr/bin"), ("SHELL", "/bin/false")]) } {
-            made_up_program(folder, "scritto-apple-draft", "[ \"$$1\" != --check ] || { cat \"$$HOME/state\"; exit; }\necho Yes.")?
-            assert drafting_apps_found() == "Claude Code (Not installed), Codex (Not installed)"
+            made_up_program(folder, "scritto-apple-draft", "[ \"$$1\" != --check ] || { cat \"$$HOME/state\"; exit; }\ncat")?
+            // Codex can be installed on the computer that runs this: it is also looked for in /opt/homebrew/bin.
+            let others = drafting_apps_found()
+            let has_others = InstalledPrograms.find("claude").is_some() || InstalledPrograms.find("codex").is_some()
+            assert !others.contains(APPLE_INTELLIGENCE)
             write_file("$home/state", "Turned off in System Settings\n")?
-            assert drafting_apps_found() == "Claude Code (Not installed), Codex (Not installed), Apple Intelligence (Turned off in System Settings)"
+            assert drafting_apps_found() == "$others, Apple Intelligence (Turned off in System Settings)"
             let problem = try { let _ = ai_app_to_draft_reply(db)?; "" } catch { Problem { text } => text, _ => ? }
-            assert problem.starts_with("To draft replies, ")
+            assert has_others || problem.starts_with("To draft replies, ")
             write_file("$home/state", "")?
-            assert ai_app_to_draft_reply(db)? == APPLE_INTELLIGENCE
-            assert ask_ai_app("a reply", APPLE_INTELLIGENCE, "one")? == "Yes."
+            assert has_others || ai_app_to_draft_reply(db)? == APPLE_INTELLIGENCE
+            // Francesca wrote, and then the person did.
+            let asked = write_reply_from_words(db, "01MATF2HPKKMVNEX8CC5CDJ1Y0", "yes, on Sunday", "one")?
+            assert asked.contains("\"sender\":\"Francesca Neri\"") && asked.contains("Hi Lorenzo,")
+            db.run("UPDATE messages SET mailbox = 'sent'", [])?
+            assert write_reply_from_words(db, "01MATF2HPKKMVNEX8CC5CDJ1Y0", "yes, on Sunday", "two")? == "{\"words\":\"yes, on Sunday\",\"sender\":\"\",\"email\":\"\"}"
         }
     }
 }

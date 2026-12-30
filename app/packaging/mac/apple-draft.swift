@@ -99,7 +99,7 @@ func lines(_ email: String) -> [String] {
 /// Greets the sender as they did: "Dear Mr Cattaneo," from James Moore gives "Dear James Moore,", and "Ciao Lorenzo!" from Marco
 /// Rossi "Ciao Marco,". "" when they didn't.
 func greeting(_ asked: Asked) -> String {
-    let words = (lines(asked.email).first ?? "").replacing(/^Egregi[oa]/, with: "Gentile").split(separator: " ")
+    let words = (lines(asked.email).first ?? "").replacing(#/^Egregi[oa]/#, with: "Gentile").split(separator: " ")
     guard let first = words.first?.trimmingCharacters(in: .punctuationCharacters), greetings.contains(first.lowercased()), words.count <= 5 else { return "" }
     let name = words.count > 2 ? asked.sender : String(asked.sender.split(separator: " ").first ?? "")
     return "\(first) \(name),"

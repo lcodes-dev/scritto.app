@@ -169,9 +169,11 @@ struct FromWords { words: str, sender: str, email: str }
 
 /// The reply that Apple Intelligence writes from the few words the person typed. Its model is small: on its own it makes up answers.
 pub fn write_reply_from_words(db: native.Database, conversation: str, words: str, run: str) -> str needs { native.Sqlite, InstalledPrograms, std.sys.Fs, std.sys.Process } fails { native.SqlError, Problem } {
-    let newest = newest_email(db, conversation)?
-    let email = db.text("SELECT body_text FROM message_search WHERE message_id = ?1", [.Text(newest.id.clone())])?
-    ask_ai_app(std.json.encode(FromWords { words: words.clone(), sender: newest.sender_name.clone(), email }), APPLE_INTELLIGENCE, run)?
+    // Greets who wrote last, but not the person themself.
+    let received = db.first("SELECT messages.sender_name, message_search.body_text FROM messages JOIN message_search ON message_id = messages.id
+        WHERE conversation_id = ?1 AND mailbox != 'sent' ORDER BY received_at DESC LIMIT 1", [.Text(conversation.clone())])?
+    let (sender, email) = match received { .Some(row) => (row.text(0), row.text(1)), .None => ("", "") }
+    ask_ai_app(std.json.encode(FromWords { words: words.clone(), sender, email }), APPLE_INTELLIGENCE, run)?
 }
 
 /// What the app answers. The email in `asked` can be from anyone, so the app gets no tools, whatever the person allows in its
