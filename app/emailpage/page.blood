@@ -135,9 +135,12 @@ pub struct DrawnText {
 
 /// A picture. Without its own size there is no picture, and its description is shown instead.
 pub struct DrawnPicture {
-    pub address: str, pub alt: str, pub is_missing: bool, pub x: f32, pub y: f32, pub width: f32, pub height: f32, pub font: Font
+    pub node: u32, pub alt: str, pub is_missing: bool, pub x: f32, pub y: f32, pub width: f32, pub height: f32, pub font: Font
     pub color: Color
 }
+
+/// The address of the picture at `node`, usually a `data:` address.
+pub fn Email.picture_address(email: Email, node: u32) -> str { email.tree.nodes[node.to_u64()].value_of("src") }
 
 /// Everything to draw: all boxes in order, then pictures, then texts.
 pub struct Drawing { pub boxes: Vec<DrawnBox> = [], pub pictures: Vec<DrawnPicture> = [], pub texts: Vec<DrawnText> = [] }
@@ -185,7 +188,7 @@ pub fn Page.draw(page: Page, email: Email, theme: Theme) -> Drawing {
         if page.is_hidden(node) { continue }
         let s = page.layout.c.styles[node.to_u64()]
         d.pictures.push(DrawnPicture {
-            address: email.tree.nodes[node.to_u64()].value_of("src"), alt: page.layout.c.pictures[picture].alt.clone()
+            node, alt: page.layout.c.pictures[picture].alt.clone()
             is_missing: page.layout.c.pictures[picture].width <= 0.0, x: placed.x, y: placed.y, width: placed.width, height: placed.height
             font: Font { size: s.size, weight: s.weight, italic: s.italic, mono: s.mono }, color: looks[node.to_u64()].ink
         })

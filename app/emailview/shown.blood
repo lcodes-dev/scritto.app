@@ -20,8 +20,8 @@ pub struct Shown {
     pub drawing: emailpage.Drawing = emailpage.Drawing {}
     priv faces: Faces
     priv theme: emailpage.Theme
-    /// The uploaded pictures by their address, as an email can show one many times.
-    priv uploads: Map<str, ui.ImageId> = Map.new()
+    /// The uploaded pictures by their node, as an email can show one many times.
+    priv uploads: Map<u32, ui.ImageId> = Map.new()
     /// Those of the drawing's pictures, in its order.
     priv images: Vec<ui.ImageId> = []
     /// Where each letter of the drawing's spaced texts starts, by the text's place in the drawing.
@@ -72,12 +72,13 @@ priv fn Shown.redraw(mut s: Shown, mut sh: ui.Window) needs { ui.WindowHost } {
     let left = MOST_PIXELS
     for p in s.drawing.pictures {
         if p.is_missing { s.images.push(ui.ImageId.none()); continue }
-        if !s.uploads.contains(p.address) {
-            let picture = uploaded(p.address, mut sh, left)
+        if !s.uploads.contains(p.node) {
+            let address = s.email.picture_address(p.node)
+            let picture = uploaded(address, mut sh, left)
             left -= std.num.min(left, (picture.width * picture.height).to_u64())
-            s.uploads.insert(p.address.clone(), picture.id)
+            s.uploads.insert(p.node, picture.id)
         }
-        s.images.push(s.uploads.get_cloned(p.address) ?? ui.ImageId.none())
+        s.images.push(s.uploads.get_cloned(p.node) ?? ui.ImageId.none())
     }
     s.fits = [s.fit_of(t.font, sh) for t in s.drawing.texts]
     s.letters = [s.places_of_letters(t, sh) for t in s.drawing.texts]
@@ -110,6 +111,8 @@ priv fn Shown.places_of_letters(s: Shown, t: emailpage.DrawnText, sh: ui.Window)
 const MOST_PIXELS: u64 = 200_000_000
 /// The longest side a picture is uploaded at, enough for twice the widest page on a Retina screen.
 const LONGEST_UPLOAD_SIDE: u32 = 1600
+/// The longest side a sender's logo is uploaded at; it shows at 20 to 36 points.
+const LOGO_UPLOAD_SIDE: u32 = 128
 
 /// How many pixels wide a picture made of lines is drawn.
 const SVG_WIDTH: u64 = 128
@@ -126,8 +129,13 @@ pub fn uploaded_drawing(data: [u8], mut sh: ui.Window) -> Uploaded needs { ui.Wi
     } catch { _ => Uploaded { id: ui.ImageId.none() } }
 }
 
+/// Puts a sender's logo in the window, shrunk to the size it shows at.
+pub fn uploaded_logo(address: str, mut sh: ui.Window) -> Uploaded needs { ui.WindowHost } {
+    uploaded(address, mut sh, image.DEFAULT_MAX_PIXELS, LOGO_UPLOAD_SIDE)
+}
+
 /// Puts the picture that a data address holds in the window. Its id is none when it can't be read or has more pixels.
-pub fn uploaded(address: str, mut sh: ui.Window, most_pixels: u64 = image.DEFAULT_MAX_PIXELS) -> Uploaded needs { ui.WindowHost } {
+pub fn uploaded(address: str, mut sh: ui.Window, most_pixels: u64 = image.DEFAULT_MAX_PIXELS, longest_side: u32 = LONGEST_UPLOAD_SIDE) -> Uploaded needs { ui.WindowHost } {
     let .Some(data) = emailpage.data_of(address, 40_000_000) else { return Uploaded { id: ui.ImageId.none() } }
     if address.starts_with("data:image/svg") {
         return uploaded_drawing(data, mut sh)
@@ -136,9 +144,9 @@ pub fn uploaded(address: str, mut sh: ui.Window, most_pixels: u64 = image.DEFAUL
         let picture = image.decode(data, image.Caps { max_pixels: std.num.min(most_pixels, image.DEFAULT_MAX_PIXELS) })?
         let (width, height) = (picture.w, picture.h)
         let longer = std.num.max(width, height)
-        let shown = if longer <= LONGEST_UPLOAD_SIDE { picture } else {
-            let small_w = std.num.max((width.to_u64() * LONGEST_UPLOAD_SIDE.to_u64() / longer.to_u64()).to_u32(), 1)
-            let small_h = std.num.max((height.to_u64() * LONGEST_UPLOAD_SIDE.to_u64() / longer.to_u64()).to_u32(), 1)
+        let shown = if longer <= longest_side { picture } else {
+            let small_w = std.num.max((width.to_u64() * longest_side.to_u64() / longer.to_u64()).to_u32(), 1)
+            let small_h = std.num.max((height.to_u64() * longest_side.to_u64() / longer.to_u64()).to_u32(), 1)
             try { image.resize(picture, small_w, small_h)? } catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => picture }
         }
         Uploaded { id: sh.upload_image(shown.pixels, shown.w.to_u64(), shown.h.to_u64()), width: width.to_f32(), height: height.to_f32() }

@@ -29,8 +29,9 @@ pub struct AddressLine {
 }
 
 const MOST_KEPT: u64 = 50
+const MOST_KEPT_BYTES: u64 = 16 * 1024 * 1024
 
-struct KeptEmail { file: str, email: SavedEmail }
+struct KeptEmail { file: str, email: SavedEmail, bytes: u64 }
 
 pub layer KeptEmails.InMemory: KeptEmails {
     /// Oldest first.
@@ -45,9 +46,25 @@ pub layer KeptEmails.InMemory: KeptEmails {
     }
 
     fn keep(file: str, email: SavedEmail) {
+        let bytes = email.safe_html.len()
+        if bytes > MOST_KEPT_BYTES { return }
         kept.with { mut all =>
-            all.push(KeptEmail { file: file.clone(), email: email.clone() })
-            if all.len() > MOST_KEPT { all.drop_front(1) }
+            let kept_bytes: u64 = 0
+            let at: u64 = 0
+            while at < all.len() {
+                if all[at].file == file {
+                    let _ = all.try_remove(at)
+                } else {
+                    kept_bytes += all[at].bytes
+                    at += 1
+                }
+            }
+            all.push(KeptEmail { file: file.clone(), email: email.clone(), bytes })
+            kept_bytes += bytes
+            while !all.is_empty() && (all.len() > MOST_KEPT || kept_bytes > MOST_KEPT_BYTES) {
+                kept_bytes -= all[0].bytes
+                all.drop_front(1)
+            }
         }
     }
 }
@@ -101,4 +118,32 @@ fn address_lines(message: mailmessage.Message) -> Vec<AddressLine> needs { nativ
         if !people.is_empty() { lines.push(AddressLine { label: label.clone(), people }) }
     }
     lines
+}
+
+test "kept emails stay under the byte budget, replace a file and skip oversized ones" {
+    provide { KeptEmails.InMemory } {
+        let body = "a".repeat(MOST_KEPT_BYTES / 3 + 1)
+        for name in ["one", "two", "three"] {
+            KeptEmails.keep(name, SavedEmail {
+                safe_html: body.clone(), attachment_names: [], address_lines: [], sender_name: "", reply_to: ""
+                authentication_results: [], can_unsubscribe: false
+            })
+        }
+        assert KeptEmails.find("one") is .None
+        assert KeptEmails.find("two") is .Some(_) && KeptEmails.find("three") is .Some(_)
+        let small = SavedEmail {
+            safe_html: "small", attachment_names: [], address_lines: [], sender_name: "", reply_to: ""
+            authentication_results: [], can_unsubscribe: false
+        }
+        KeptEmails.keep("two", small)
+        assert KeptEmails.find("two") is .Some(email) && email.safe_html == "small"
+        assert KeptEmails.find("three") is .Some(_)
+        let huge = SavedEmail {
+            safe_html: "a".repeat(MOST_KEPT_BYTES + 1), attachment_names: [], address_lines: [], sender_name: "", reply_to: ""
+            authentication_results: [], can_unsubscribe: false
+        }
+        KeptEmails.keep("huge", huge)
+        assert KeptEmails.find("huge") is .None
+        assert KeptEmails.find("two") is .Some(_) && KeptEmails.find("three") is .Some(_)
+    }
 }
