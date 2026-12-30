@@ -29,8 +29,8 @@ export default [
   limits: ['Some words in Settings still speak of macOS on Linux, as in the Go app.'],
 },
 {
-  id: 'mcp', title: 'The door for Claude Code and Codex', name: 'MCP server',
-  lede: 'Scritto can answer Claude Code and Codex on the same computer through MCP, a common protocol for tools. It is off until the person switches it on.',
+  id: 'mcp', title: 'The door for Claude and Codex', name: 'MCP server',
+  lede: 'Scritto can answer the Claude desktop app, Claude Code and Codex on the same computer through MCP, a common protocol for tools. It is off until the person switches it on.',
   seq: {
     caption: 'The programs talk to a small helper, which knows the port and the key.',
     actors: [['cli', 'Claude Code', 'or Codex', 'out'], ['bridge', 'scritto-mcp', 'small program'], ['srv', 'MCP server', '127.0.0.1'], ['db', 'Database', '', 'store']],
@@ -73,7 +73,7 @@ export default [
   ],
   built: [
     'The permissions are Read, Drafts, and To-dos and notes. Reading to-dos, notes and the calendar is one more switch, because those aren\'t tied to an account.',
-    'The Send column on the page is there to say that it is off everywhere.',
+    'They are only about MCP. The Draft reply button needs none of them.',
   ],
   trade: [
     ['No tool for sending', 'sending with a confirmation', 'An email could contain instructions meant for the program. Without a way to send, the harm stays small.'],

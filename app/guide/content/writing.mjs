@@ -86,7 +86,7 @@ export default [
     ['screens/window/edited.blood', 'fn State.find_edits(', 'What differs from the saved one.'],
     ['scrittoapp/desk.blood', 'fn Desk.save_edits(', 'The one place where open things are saved.'],
   ],
-  limits: ['A crash loses at most the last pause, a little over half a second of typing.'],
+  limits: ['A crash loses at most the last pause, a little over half a second of typing.', 'The reply box under an email is the exception: its text is only saved once it has a file, is opened in a window or is sent. Quitting before that loses it.'],
 },
 {
   id: 'sending', title: 'Sending, at most once', name: 'Sending',

@@ -64,6 +64,12 @@ These were written for earlier versions. Check first whether they are still true
 - Blocking a sender only hides their mail in Scritto; nothing is moved or deleted on the server.
 - A sent copy is put in the server's Sent folder for iCloud, Fastmail and other IMAP accounts; Gmail and Outlook keep
   their own. If that copy fails, the email is only in Scritto's Sent.
+- Text in the reply box under an email isn't saved until it has a file, is opened in a window of its own or is sent, so quitting Scritto
+  before that loses it. Emails in their own windows are saved while typing.
+- Draft reply with Apple Intelligence: of 32 made-up cases, 16 were ready to send, 12 needed a small correction and 4 said something
+  wrong. Watch it in daily use before the first release, and decide then whether it stays.
+- The guide's pictures (`app/guide/pictures`) are from before the new AI apps page and the changed reply box. Take those two again,
+  move their places to click in `content/screens.mjs`, and publish the guide again.
 - Attachments are kept inside the database while the email is a draft; very large files make it grow until sent.
 - Calendars: repeating events and changed single repeats are shown, but can only be changed in the app they come from.
   Repeat rules with parts other than interval, count, until, weekdays, month days and months show only the first one.
